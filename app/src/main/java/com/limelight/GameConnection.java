@@ -170,11 +170,13 @@ final class GameConnection {
         final com.limelight.nvstream.NvConnection conn = game.conn;
         ClipboardSync.ImageTransport transport = conn.hasImageClipboard()
                 ? new ClipboardSync.ImageTransport() {
-                    @Override public com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef uploadBlob(String mime, java.io.File file) throws Exception {
-                        return conn.uploadClipboardBlob(mime, file);
+                    @Override public com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef uploadBlob(
+                            String mime, java.io.File file, com.limelight.nvstream.http.TransferCancel cancel) throws Exception {
+                        return conn.uploadClipboardBlob(mime, file, cancel);
                     }
-                    @Override public String downloadBlob(String id, java.io.File dest) throws Exception {
-                        return conn.downloadClipboardBlob(id, dest);
+                    @Override public String downloadBlob(
+                            String id, java.io.File dest, com.limelight.nvstream.http.TransferCancel cancel) throws Exception {
+                        return conn.downloadClipboardBlob(id, dest, cancel);
                     }
                 }
                 : null;

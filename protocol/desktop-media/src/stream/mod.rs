@@ -324,6 +324,12 @@ pub use types::{
     prune_teardowns, reap_session, sheet_chord, spawn_background, spawn_background_checked,
 };
 
+/// A clipboard action, and what ends its transfer once a newer copy comes.
+type ClipboardWork = (
+    clipboard_sync::AsyncAction,
+    std::sync::Arc<nightjar_core::http::TransferCancel>,
+);
+
 // Kept in `stream/mod.rs` so `desktop-config`'s `strings::tests` scans every marked stream literal.
 const MSG_IMAGE_TOO_LARGE: &str = en("The image is too large for the PC’s clipboard: {}");
 const MSG_LOCAL_NOT_PNG: &str = en("The image on this device’s clipboard is no valid PNG: {}");
@@ -638,7 +644,7 @@ pub struct Streaming {
     /// Clipboard sync, while the PC offered it.
     clipboard_sync: Option<clipboard_sync::Sync<clipboard_sync::Sdl>>,
     /// Serialized background worker channel for clipboard HTTPS/file-staging actions.
-    clipboard_async_tx: Option<std::sync::mpsc::Sender<clipboard_sync::AsyncAction>>,
+    clipboard_async_tx: Option<std::sync::mpsc::Sender<ClipboardWork>>,
     command: CommandGate,
     audio_status: ([u8; 16], Instant),
     controller_mouse_active: bool,
@@ -1112,15 +1118,18 @@ impl Streaming {
     }
 
     fn enqueue_clipboard_sync_action(&mut self, action: clipboard_sync::AsyncAction) {
+        let Some(stop) = self.clipboard_sync.as_ref().map(|sync| sync.transfers()) else {
+            return;
+        };
         if self.clipboard_async_tx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel::<clipboard_sync::AsyncAction>();
+            let (tx, rx) = std::sync::mpsc::channel::<ClipboardWork>();
             let shared = self.shared.clone();
             if std::thread::Builder::new()
                 .name("clipboard sync io".into())
                 .spawn(move || {
-                    for action in rx {
+                    for (action, stop) in rx {
                         let client = lock(&shared.host_client).clone();
-                        let done = clipboard_sync::run_async_action(client.as_deref(), action);
+                        let done = clipboard_sync::run_async_action(client.as_deref(), action, &stop);
                         shared.notify(Notice::ClipboardSyncAsync(done));
                     }
                 })
@@ -1132,7 +1141,7 @@ impl Streaming {
             }
         }
         if let Some(tx) = &self.clipboard_async_tx
-            && tx.send(action).is_err()
+            && tx.send((action, stop)).is_err()
         {
             self.clipboard_async_tx = None;
         }

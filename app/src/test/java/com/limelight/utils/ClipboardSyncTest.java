@@ -388,13 +388,15 @@ public class ClipboardSyncTest {
         final byte[] pngBytes = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4};
         ClipboardSync.ImageTransport transport = new ClipboardSync.ImageTransport() {
             @Override
-            public com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef uploadBlob(String mime, java.io.File file) {
+            public com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef uploadBlob(
+                    String mime, java.io.File file, com.limelight.nvstream.http.TransferCancel cancel) {
                 return new com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef(
                         "0123456789abcdef0123456789abcdef", mime, file.length());
             }
 
             @Override
-            public String downloadBlob(String id, java.io.File dest) throws Exception {
+            public String downloadBlob(
+                    String id, java.io.File dest, com.limelight.nvstream.http.TransferCancel cancel) throws Exception {
                 try (java.io.FileOutputStream out = new java.io.FileOutputStream(dest)) {
                     out.write(pngBytes);
                 }
@@ -427,6 +429,40 @@ public class ClipboardSyncTest {
         assertEquals(2, clipboard.writtenImages.size());
         assertTrue(messages.isEmpty());
 
+        imgSync.stop();
+    }
+
+    @Test
+    public void aNewerCopyEndsTheTransferOfAnOlderOne() throws Exception {
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.BlockingQueue<String> ended = new java.util.concurrent.LinkedBlockingQueue<>();
+        ClipboardSync.ImageTransport transport = new ClipboardSync.ImageTransport() {
+            @Override
+            public com.limelight.nvstream.http.NvHTTP.ClipboardBlobRef uploadBlob(
+                    String mime, java.io.File file, com.limelight.nvstream.http.TransferCancel cancel) {
+                throw new AssertionError("nothing was copied here");
+            }
+
+            @Override
+            public String downloadBlob(
+                    String id, java.io.File dest, com.limelight.nvstream.http.TransferCancel cancel) throws Exception {
+                started.countDown();
+                while (!cancel.isCancelled()) Thread.sleep(1);
+                ended.add(id);
+                throw new java.io.IOException("cancelled");
+            }
+        };
+        java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ClipboardSync imgSync = new ClipboardSync(
+                context, bridge, clipboard, messages::add, true, transport, worker, Runnable::run);
+        imgSync.connectionStarted(true);
+        imgSync.receivedBlobRef("older", ClipboardSync.MIME_PNG, 100_000, null);
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        clipboard.text = "copied meanwhile";
+        clipboard.listener.run();
+        assertEquals("older", ended.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(Collections.singletonList("copied meanwhile"), bridge.sent);
+        assertTrue(clipboard.writtenImages.isEmpty());
         imgSync.stop();
     }
 
