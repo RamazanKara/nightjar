@@ -826,8 +826,12 @@ class FrameLatencyStats {
      * Decoded to on screen since the last call, as a line for the log, or null without frames. It is
      * not display wait: it adds the compositor's queueing and the panel to what display wait counts.
      */
-    synchronized String takeScanoutLatency() {
-        return metrics.takeScanoutLatency();
+    String takeScanoutLatency() {
+        FrameLatencyMetrics.Scanout sample;
+        synchronized (this) {
+            sample = metrics.takeScanoutLatency();
+        }
+        return sample == null ? null : sample.line();
     }
 
     /**
@@ -1024,12 +1028,16 @@ class FrameLatencyStats {
         return summarize(nowNs, Math.max(0, windowNs), true, false);
     }
 
+    // Only the health and overlay readers share this scratch space. Frame callbacks never wait for sorting.
+    private final FrameLatencyMetrics.Snapshot snapshot = new FrameLatencyMetrics.Snapshot();
+
     private double[][] summarize(long nowNs, long windowNs, boolean recentOnly, boolean median) {
-        long[][] snapshot;
-        synchronized (this) {
-            snapshot = metrics.snapshotSamples(nowNs, windowNs, recentOnly);
+        synchronized (snapshot) {
+            synchronized (this) {
+                metrics.snapshotSamples(snapshot, recentOnly);
+            }
+            return snapshot.summarize(nowNs, windowNs, recentOnly, median);
         }
-        return FrameLatencyMetrics.summarizeSnapshot(snapshot, median);
     }
 
     synchronized void setLiveCsvCaptureEnabled(boolean enabled) {
