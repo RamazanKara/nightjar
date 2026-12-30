@@ -84,4 +84,5 @@
     <string name="doctor_packets_no">Küçük paketler işe yaramadı. Otomatik moda dönüldü.</string>
     <string name="doctor_packets_short">Karşılaştırma için yeterli veri yok. Otomatik moda dönüldü.</string>
     <string name="doctor_packets_save_failed">Paket boyutu kaydedilemedi.</string>
+    <string name="stream_restore_low">Bit hızı hâlâ 2 Mbps. Yayın menüsünden artırın.</string>
 </resources>

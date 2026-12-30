@@ -84,4 +84,5 @@
     <string name="doctor_packets_no">Smaller packets did not help. Auto restored.</string>
     <string name="doctor_packets_short">Too little data to compare. Auto restored.</string>
     <string name="doctor_packets_save_failed">Could not save the packet size.</string>
+    <string name="stream_restore_low">Bitrate is still at 2 Mbps. Raise it in the stream menu.</string>
 </resources>

@@ -88,4 +88,5 @@
     <string name="doctor_packets_no">Mniejsze pakiety nie pomogły. Przywrócono tryb automatyczny.</string>
     <string name="doctor_packets_short">Za mało danych do porównania. Przywrócono tryb automatyczny.</string>
     <string name="doctor_packets_save_failed">Nie udało się zapisać rozmiaru pakietów.</string>
+    <string name="stream_restore_low">Przepływność nadal wynosi 2 Mb/s. Zwiększ ją w menu transmisji.</string>
 </resources>

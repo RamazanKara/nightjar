@@ -82,4 +82,5 @@
     <string name="doctor_packets_no">较小的数据包没有改善效果。已恢复自动模式。</string>
     <string name="doctor_packets_short">数据不足，无法比较。已恢复自动模式。</string>
     <string name="doctor_packets_save_failed">无法保存数据包大小。</string>
+    <string name="stream_restore_low">码率仍为 2 Mbps。请在串流菜单中调高。</string>
 </resources>

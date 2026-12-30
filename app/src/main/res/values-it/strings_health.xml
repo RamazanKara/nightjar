@@ -84,4 +84,5 @@
     <string name="doctor_packets_no">I pacchetti più piccoli non hanno aiutato. Modalità automatica ripristinata.</string>
     <string name="doctor_packets_short">Dati insufficienti per il confronto. Modalità automatica ripristinata.</string>
     <string name="doctor_packets_save_failed">Impossibile salvare la dimensione dei pacchetti.</string>
+    <string name="stream_restore_low">Il bitrate è ancora a 2 Mbps. Aumentalo nel menu dello streaming.</string>
 </resources>

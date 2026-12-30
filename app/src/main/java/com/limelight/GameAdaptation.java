@@ -712,6 +712,7 @@ final class GameAdaptation {
 
     void setAdaptiveBitrateEnabled(boolean enabled, boolean remember) {
         // Automatic bitrate on again: a reconnect starts from the saved bitrate with it.
+        if (enabled && game.rateChanges != null) game.rateChanges.cancelRestore();
         if (enabled) game.sessionManualBitrate = 0;
         if (remember) {
             // This PC's Lower bitrate: Lower it sooner while on, The PC decides when turned off.

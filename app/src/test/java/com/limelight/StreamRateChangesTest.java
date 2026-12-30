@@ -33,6 +33,89 @@ public class StreamRateChangesTest {
         assertEquals(0, changes.nextExpiryMs());
     }
 
+    private void cut() {
+        assertTrue(changes.lowerWhileAway(20000, 1));
+        changes.onResult(bitrate(sent.get(0)[0], 2000, STATUS_APPLIED, REASON_NONE), 2);
+    }
+
+    private StreamRateChanges.Outcome reply(int kbps, int status, long now) {
+        return changes.onResult(bitrate(sent.get(sent.size() - 1)[0], kbps, status, REASON_NONE), now);
+    }
+
+    @Test public void restoreRetriesAfterLocalSendFailure() {
+        cut();
+        sendWorks = false;
+        changes.restoreAfterAway(10);
+        assertEquals(1, sent.size());
+        assertTrue(changes.nextExpiryMs() > 10);
+        sendWorks = true;
+        changes.expire(changes.nextExpiryMs());
+        assertEquals(20000, sent.get(1)[1]);
+        assertTrue(reply(20000, STATUS_APPLIED, 800).takesBitrate);
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
+    @Test public void lostRestoreQueriesAndRetriesOnlyWhenStillLow() {
+        cut();
+        changes.restoreAfterAway(10);
+        changes.expire(changes.nextExpiryMs());
+        assertEquals(0, sent.get(2)[1]);
+        assertFalse(reply(2000, STATUS_UNCHANGED, 5100).takesBitrate);
+        changes.expire(changes.nextExpiryMs());
+        assertEquals(20000, sent.get(3)[1]);
+        // This time only the acknowledgement was lost.
+        changes.expire(changes.nextExpiryMs());
+        assertEquals(0, sent.get(4)[1]);
+        assertEquals(StreamRateChanges.Answer.RESTORED, reply(20000, STATUS_UNCHANGED, 11000).answer);
+        assertEquals(0, changes.nextExpiryMs());
+        changes.expire(60000);
+        assertEquals(5, sent.size());
+    }
+
+    @Test public void repeatedRefusalWarnsOnlyAfterThreeConfirmedCuts() {
+        cut();
+        changes.restoreAfterAway(10);
+        for (int i = 1; i <= 3; i++) {
+            StreamRateChanges.Outcome outcome = reply(2000, STATUS_REFUSED, i * 1000L);
+            assertFalse(outcome.takesBitrate);
+            assertEquals(i == 3 ? StreamRateChanges.Answer.RESTORE_LOW :
+                    StreamRateChanges.Answer.RESTORE_PENDING, outcome.answer);
+            changes.expire(changes.nextExpiryMs());
+        }
+        assertEquals(4, sent.size());
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
+    @Test public void unansweredRestoresAndQueriesStopWithoutClaimingTheRateIsLow() {
+        cut();
+        changes.restoreAfterAway(10);
+        for (int n = 0; n < 6; n++) assertTrue(changes.expire(changes.nextExpiryMs()).isEmpty());
+        assertEquals(7, sent.size());
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
+    @Test public void newerManualBitrateSupersedesARetryAndItsLateAnswer() {
+        cut();
+        changes.restoreAfterAway(10);
+        int old = sent.get(1)[0];
+        changes.expire(changes.nextExpiryMs());
+        assertTrue(changes.sendManual(30000, 0, 5100));
+        assertFalse(changes.onResult(bitrate(old, 20000, STATUS_APPLIED, REASON_NONE), 5200).takesBitrate);
+        assertFalse(changes.onResult(bitrate(sent.get(2)[0], 2000, STATUS_UNCHANGED, REASON_NONE), 5300).takesBitrate);
+        assertTrue(reply(30000, STATUS_APPLIED, 5400).takesBitrate);
+        changes.expire(60000);
+        assertEquals(4, sent.size());
+    }
+
+    @Test public void automaticControllerCancelsPendingRestore() {
+        cut();
+        changes.restoreAfterAway(10);
+        changes.startAutomatic(30000, 30);
+        assertFalse(reply(20000, STATUS_APPLIED, 40).takesBitrate);
+        assertEquals(0, changes.nextExpiryMs());
+        changes.stopAutomatic();
+    }
+
     /** An automatic reconnect starts loss-based bitrate again from the cut, below the stream's own ceiling. */
     @Test public void aResumedHintControllerReturnsToTheCutAndMayClimbBack() {
         ClientHintBitrateController c = new ClientHintBitrateController(20_000, 0, 0);

@@ -82,4 +82,5 @@
     <string name="doctor_packets_no">작은 패킷으로 개선되지 않아 자동으로 복원했습니다.</string>
     <string name="doctor_packets_short">비교할 데이터가 부족해 자동으로 복원했습니다.</string>
     <string name="doctor_packets_save_failed">패킷 크기를 저장하지 못했습니다.</string>
+    <string name="stream_restore_low">비트 전송률이 아직 2 Mbps입니다. 스트리밍 메뉴에서 높이세요.</string>
 </resources>

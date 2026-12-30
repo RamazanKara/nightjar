@@ -82,4 +82,5 @@
     <string name="doctor_packets_no">小さいパケットでは改善しませんでした。自動に戻しました。</string>
     <string name="doctor_packets_short">比較するデータが不足しています。自動に戻しました。</string>
     <string name="doctor_packets_save_failed">パケットサイズを保存できませんでした。</string>
+    <string name="stream_restore_low">ビットレートはまだ 2 Mbps です。配信メニューで上げてください。</string>
 </resources>
