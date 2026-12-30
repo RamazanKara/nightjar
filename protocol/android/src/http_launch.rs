@@ -19,6 +19,17 @@ use crate::http::{CLIENTS, caps_from_arg, error_json, invalid_client, new_jstrin
 use crate::native_api;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientCancelAutoRate(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) {
+    if let Some(client) = CLIENTS.get(handle) {
+        client.canceller().cancel_nowait();
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientCheckAutoRate(
     mut env: JNIEnv,
     _: JClass,
