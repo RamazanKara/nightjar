@@ -42,10 +42,10 @@ struct Sample {
     shown: u64,
 }
 
-fn matched(settings: &Settings, fps_millihz: u32, hz: f32) -> bool {
+fn matched(settings: &Settings, fps_millihz: u32, hz: f32, using_vrr: bool) -> bool {
     let display = (hz * 1_000.0).round() as u32;
     settings.vsync
-        && !settings.vrr
+        && !using_vrr
         && !settings.frame_generation.on()
         && matches!(
             settings.frame_pacing,
@@ -90,41 +90,39 @@ impl QueuedFlip {
             return;
         };
         // A missing flip, repeated refresh, phase step or resize starts the proof over.
-        if !self.last.replace(s).is_some_and(|prev| {
+        let Some(prev) = self.last.replace(s).filter(|prev| {
             s.count == prev.count.wrapping_add(1)
                 && s.refresh == prev.refresh.wrapping_add(1)
                 && s.shown.saturating_sub(prev.shown).abs_diff(period) < period / 4
-                && s.ready.saturating_sub(prev.ready).abs_diff(period) < period / 4
-        }) {
+                && s.ready > prev.ready
+        }) else {
             self.window = Window::default();
             return;
-        }
+        };
         let delay = s.shown - s.ready;
         if let Some((at, before)) = self.trial {
             if s.ready > at
                 && let Some(after) = self.window.add(s.shown, delay, 1_000_000)
             {
                 if after + period * 2 / 3 > before {
-                    self.failures += 1;
-                    self.retry_at = at + (5_000_000 << self.failures);
+                    self.failed(at);
                 }
                 eprintln!(
                     "nightjar: pacing: decode to screen {before} to {after} us after leaving one picture out"
                 );
-                if self.failures == 3 {
-                    eprintln!(
-                        "nightjar: pacing: three attempts did not save a refresh, leaving this queue alone"
-                    );
-                }
                 self.trial = None;
                 self.window = Window::default();
             }
             return;
         }
-        // Keep the grid's normal draw lead and the desktop's deadline. A composed
-        // window can report a further refresh behind the submitted count.
-        let depth = u64::from(flip.present_count.wrapping_sub(s.count)).max(1);
-        if depth > 3 || delay <= depth * period + deadline + period / 4 || self.failures == 3 {
+        // A composed window can report two presents behind. We only want to
+        // recover one. Each picture must have been ready for the previous scan,
+        // with the usual lead and deadline, however unevenly the pictures came.
+        let depth = flip.present_count.wrapping_sub(s.count);
+        if !(1..=3).contains(&depth)
+            || prev.shown.saturating_sub(s.ready) <= deadline + period / 4
+            || self.failures == 3
+        {
             self.window = Window::default();
         } else if let Some(mean) = self.window.add(s.shown, delay, 2_000_000)
             && s.shown >= self.retry_at
@@ -133,8 +131,23 @@ impl QueuedFlip {
         }
     }
 
-    fn take(&mut self, now: u64, period: u64, eligible: bool) -> bool {
-        if !eligible {
+    fn failed(&mut self, at: u64) {
+        self.failures += 1;
+        self.retry_at = at + (5_000_000 << self.failures);
+        if self.failures == 3 {
+            eprintln!(
+                "nightjar: pacing: three attempts without a confirmed saving, leaving this queue alone"
+            );
+        }
+    }
+
+    fn take(&mut self, now: u64, period: u64, eligible: bool, fresh: bool) -> bool {
+        // The picture replacing the omitted one is not fresh. Keep measuring
+        // that trial. Losing eligibility, e.g. opening the menu, cancels it.
+        if !eligible && let Some((at, _)) = self.trial.take() {
+            self.failed(at);
+        }
+        if !eligible || !fresh {
             self.last = None;
             self.window = Window::default();
             self.drain = None;
@@ -167,7 +180,6 @@ impl super::Streaming {
         let period = super::render::refresh_period_us(hz);
         let eligible = self.no_wait_present
             && self.pacer.mode == PacingMode::Vsync
-            && !self.plan.vrr
             && self.vrr.held(self.pacer.mode) == 1
             && !self.skipped.must_wait()
             && self.skipped.hold().as_micros() < u128::from(period)
@@ -178,11 +190,9 @@ impl super::Streaming {
                 &self.settings,
                 self.shared.fps_millihz.load(Ordering::Relaxed),
                 hz,
+                self.plan.vrr && self.vrr.display_vrr(),
             );
-        if !eligible {
-            self.queued_flip.trial = None;
-        }
-        if self.queued_flip.take(now, period, eligible && fresh) {
+        if self.queued_flip.take(now, period, eligible, fresh) {
             self.skipped.draw_at(now + period + period / 2);
             eprintln!(
                 "nightjar: pacing: DXGI shows a spare refresh, letting the next picture replace this one at {now} us"
@@ -201,35 +211,100 @@ mod tests {
     fn only_a_fixed_screen_at_the_stream_rate_without_generation_is_eligible() {
         let mut s = Settings {
             vsync: true,
-            vrr: false,
+            vrr: true,
             frame_generation: FrameGeneration::Off,
             frame_pacing: FramePacing::Balanced,
             ..Settings::default()
         };
         for fps in [0, 60_000, 90_000, 120_001, 144_000] {
-            assert!(!matched(&s, fps, 120.0));
+            assert!(!matched(&s, fps, 120.0, false));
         }
-        assert!(matched(&s, 120_000, 120.0));
-        assert!(matched(&s, 119_880, 120.0));
+        assert!(matched(&s, 120_000, 120.0, false));
+        assert!(matched(&s, 119_880, 120.0, false));
         for mode in [FramePacing::Smoothness, FramePacing::CapFps] {
             s.frame_pacing = mode;
-            assert!(!matched(&s, 120_000, 120.0));
+            assert!(!matched(&s, 120_000, 120.0, false));
         }
         s.frame_pacing = FramePacing::Latency;
-        assert!(matched(&s, 120_000, 120.0));
-        s.vrr = true;
-        assert!(!matched(&s, 120_000, 120.0));
-        s.vrr = false;
+        assert!(matched(&s, 120_000, 120.0, false));
+        assert!(!matched(&s, 120_000, 120.0, true));
         s.vsync = false;
-        assert!(!matched(&s, 120_000, 120.0));
+        assert!(!matched(&s, 120_000, 120.0, false));
         s.vsync = true;
         s.frame_generation = FrameGeneration::Own;
-        assert!(!matched(&s, 120_000, 120.0));
+        assert!(!matched(&s, 120_000, 120.0, false));
+    }
+
+    #[test]
+    fn vrr_requested_allows_the_fixed_or_windowed_fallback_only() {
+        use crate::stream::present::{PacingMode, VrrPacing, VrrSync};
+        use crate::stream::scanline::{RaceCapability, Reason, Verdict};
+        let settings = Settings {
+            vsync: true,
+            vrr: true,
+            frame_pacing: FramePacing::Balanced,
+            ..Settings::default()
+        };
+        for reason in [Reason::NoVrr, Reason::Windowed] {
+            let mut mode = PacingMode::HostTimes;
+            let mut vrr = VrrPacing::new(true, PacingMode::Vsync, VrrSync::Present1, mode);
+            assert!(!matched(&settings, 120_000, 120.0, vrr.display_vrr()));
+            let off = Verdict::Off(
+                reason,
+                RaceCapability {
+                    tearing: true,
+                    vrr: false,
+                    flip_inferred: false,
+                    scanline: true,
+                },
+            );
+            vrr.step(&mut mode, Some(&off), 0);
+            assert_eq!(mode, PacingMode::Vsync);
+            assert!(matched(&settings, 120_000, 120.0, vrr.display_vrr()));
+        }
+    }
+
+    #[test]
+    fn queue_depth_two_needs_one_spare_scan_even_when_arrivals_vary() {
+        let mut q = QueuedFlip::default();
+        for n in 3..=207_u32 {
+            let now = 1_000_000 + u64::from(n) * 10_000;
+            let ready = now - if n % 2 == 0 { 0 } else { 4_000 };
+            q.observe(
+                Flip {
+                    present_count: n,
+                    stat_present_count: n - 2,
+                    stat_present_refresh: n,
+                    stat_sync_refresh: n,
+                    stat_sync_us: now,
+                    ..Default::default()
+                },
+                ready,
+                10_000,
+                5_000,
+            );
+        }
+        assert!(q.take(3_080_000, 10_000, true, true));
+    }
+
+    #[test]
+    fn cancelling_three_measurements_stops_further_attempts() {
+        let mut q = QueuedFlip::default();
+        let mut tries = 0;
+        for n in 1..=8_000 {
+            if tell(&mut q, n, 25_000) {
+                tries += 1;
+                assert!(!q.take(0, 10_000, true, false));
+                assert!(q.trial.is_some());
+                assert!(!q.take(0, 10_000, false, true));
+            }
+        }
+        assert_eq!((tries, q.failures), (3, 3));
     }
 
     fn tell(q: &mut QueuedFlip, count: u32, delay: u64) -> bool {
         let now = u64::from(count) * 10_000 + 1_000_000;
-        let drain = q.take(now, 10_000, true);
+        let drain = q.take(now, 10_000, true, true);
         q.observe(
             Flip {
                 present_count: count,
@@ -284,7 +359,7 @@ mod tests {
         for (pair, min_gap) in attempts.windows(2).zip([500, 1000, 2000]) {
             assert!(pair[1] - pair[0] >= min_gap);
         }
-        assert!(!q.take(80_000_000, 10_000, false));
+        assert!(!q.take(80_000_000, 10_000, false, true));
         assert_eq!(q.failures, 3);
     }
 }
