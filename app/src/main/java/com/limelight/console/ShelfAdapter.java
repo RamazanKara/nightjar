@@ -331,7 +331,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         private void setLargeLines() {
             boolean grid = env.cardWidthPx > 0;
             title.setMinLines(grid ? 1 : 2);
-            title.setMaxLines(2);
+            // The TV stage already speaks and displays the full name above a cropped banner.
+            title.setMaxLines(!env.names && banner ? 1 : 2);
             badge.setMaxLines(grid ? 2 : 1);
         }
 

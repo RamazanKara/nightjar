@@ -166,6 +166,7 @@ public final class DemoLauncherActivity extends Activity {
         Intent intent = new Intent(this, target).putExtra("state", screen).putExtra("fit", getIntent().getStringExtra("fit"))
                 .putExtra("dlg", getIntent().getStringExtra("dlg"))
                 .putExtra("facts", getIntent().getBooleanExtra("facts", false))
+                .putExtra("checkShelf", getIntent().getBooleanExtra("checkShelf", false))
                 .putExtra("align", getIntent().getStringExtra("align"))
                 .putExtra("pairwait", getIntent().getBooleanExtra("pairwait", false))
                 .putExtra("setupcard", getIntent().getBooleanExtra("setupcard", false))

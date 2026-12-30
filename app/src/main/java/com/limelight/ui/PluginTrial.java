@@ -34,6 +34,7 @@ final class PluginTrial {
     private final TextView keep;
     private final PageMetrics metrics;
     private final View content;
+    private final int barWidth;
 
     PluginTrial(NightjarActivity host) {
         this.host = host;
@@ -41,8 +42,11 @@ final class PluginTrial {
         FrameLayout root = host.findViewById(android.R.id.content);
         content = root.getChildAt(0);
         bar = line();
-        boolean column = host.getResources().getConfiguration().screenWidthDp < 570
-                * host.getResources().getConfiguration().fontScale;
+        android.content.res.Configuration config = host.getResources().getConfiguration();
+        boolean tv = metrics.form == GlassForm.TELEVISION;
+        // A second line of buttons takes the shelf's space at large text sizes on a TV.
+        barWidth = tv ? Math.max(640, Math.round(570 * config.fontScale)) : 640;
+        boolean column = !tv && config.screenWidthDp < 570 * config.fontScale;
         bar.setOrientation(column ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         int space = metrics.px(12);
         bar.setPadding(space, space, space, space);
@@ -64,7 +68,11 @@ final class PluginTrial {
         hint.setText(R.string.plugin_look_around);
         hint.setTextSize(14);
         hint.setTextColor(MaterialColors.getColor(bar, com.google.android.material.R.attr.colorOnSurfaceVariant));
-        words.addView(hint);
+        if (tv && config.fontScale >= 1.5f) {
+            title.setContentDescription(title.getText() + " " + hint.getText());
+        } else {
+            words.addView(hint);
+        }
         bar.addView(words, new LinearLayout.LayoutParams(column ? -1 : 0, -2, column ? 0 : 1));
         LinearLayout actions = line();
         keep = button(actions, true, column);
@@ -74,7 +82,7 @@ final class PluginTrial {
         else lp.setMarginStart(space);
         bar.addView(actions, lp);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        int insetStart = Math.max(space, metrics.px((host.getResources().getConfiguration().screenWidthDp - 640) / 2));
+        int insetStart = Math.max(space, metrics.px((config.screenWidthDp - barWidth) / 2));
         params.setMargins(insetStart, 0, insetStart, space);
         root.addView(bar, params);
         ViewCompat.setAccessibilityPaneTitle(bar, title.getText());
@@ -100,7 +108,7 @@ final class PluginTrial {
         if (insets == null || root.getWidth() == 0) return;
         androidx.core.graphics.Insets edges = insets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-        int inset = Math.max(space, (root.getWidth() - edges.left - edges.right - metrics.px(640)) / 2);
+        int inset = Math.max(space, (root.getWidth() - edges.left - edges.right - metrics.px(barWidth)) / 2);
         int bottom = edges.bottom;
         View tabs = host.findViewById(R.id.shell_bottom);
         if (tabs != null && tabs.isShown() && tabs.getHeight() > 0) {

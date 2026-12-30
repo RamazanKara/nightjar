@@ -32,7 +32,11 @@ public final class DemoConsoleHome extends ConsoleHomeActivity {
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         if (focusLatency != null) focusLatency.onKey(event);
-        return super.dispatchKeyEvent(event);
+        boolean handled = super.dispatchKeyEvent(event);
+        if (event.getAction() == android.view.KeyEvent.ACTION_UP && getIntent().getBooleanExtra("checkShelf", false)) {
+            findViewById(R.id.console_list).postDelayed(() -> DemoShelfCheck.check(this), 600);
+        }
+        return handled;
     }
 
     @Override protected void onStart() {

@@ -55,7 +55,9 @@ final class PluginStage {
         spacing = plugin.spacing;
         phone = m.phone();
         tv = m.form == GlassForm.TELEVISION;
-        shortHome = !detail && !phone && !tv && plugin.getResources().getConfiguration().screenHeightDp < 480;
+        // The TV stage stays above the list. At large text sizes use the short layout so a full row fits.
+        shortHome = !detail && !phone && (tv ? ShelfAdapter.largeType(plugin)
+                : plugin.getResources().getConfiguration().screenHeightDp < 480);
         center = "center".equals(page.optString("stage"));
         line = "line".equals(page.optString("stage"));
         panel = page.optBoolean("panel") || line;
@@ -82,7 +84,7 @@ final class PluginStage {
         if (AppTheme.figtreeCovers(plugin.getResources().getConfiguration().getLocales().get(0))) {
             title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(plugin, R.font.nj_face_title));
         }
-        title.setTextSize(line ? (phone ? 18 : 22) : phone ? (center ? 34 : 30) : m.large ? 48 : tv ? 42 : shortHome ? 26 : 32);
+        title.setTextSize(line ? (phone ? 18 : 22) : phone ? (center ? 34 : 30) : m.large ? 48 : shortHome ? 26 : tv ? 42 : 32);
         title.setLineSpacing(0, 1);
         title.setMaxLines(Integer.MAX_VALUE);
         TextView status = stage.findViewById(R.id.stage_status);
@@ -148,7 +150,7 @@ final class PluginStage {
         int bottom;
         if (center) {
             measure(words, inner);
-            actions.center(m.px(m.large ? 104 : tv ? 84 : phone ? 96 : shortHome ? 56 : 72), m.px(52), m.px(phone ? 12 : 22));
+            actions.center(m.px(m.large ? 104 : shortHome ? 56 : tv ? 84 : phone ? 96 : 72), m.px(52), m.px(phone ? 12 : 22));
             measure(actions, inner);
             if (!stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
             measure(label, inner);
@@ -158,7 +160,7 @@ final class PluginStage {
             bottom = actionsY + actions.getMeasuredHeight() + m.px(shortHome ? 4 : 12) + label.getMeasuredHeight();
             int height = stage.getResources().getConfiguration().screenHeightDp;
             int goal = m.px(phone ? (detail ? 430 : 586)
-                    : detail ? 340 : Math.min(m.large ? 450 : tv ? 300 : 244, height - (m.large ? 300 : 220)));
+                    : detail ? 340 : Math.min(m.large ? 450 : tv && !shortHome ? 300 : 244, height - (m.large ? 300 : 220)));
             bottom = Math.max(bottom + m.px(phone || m.large ? 16 : 4), goal);
             stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(bottom + m.px(68), EXACTLY));
         } else {
@@ -185,7 +187,7 @@ final class PluginStage {
             if (inline) w -= actions.getMeasuredWidth() + gap;
             measure(words, w);
             int wh = words.getMeasuredHeight();
-            int after = m.px(spacing * (line ? 14 : phone ? 16 : tv ? 14 : 18));
+            int after = m.px(spacing * (line ? 14 : phone ? 16 : tv ? (shortHome ? 6 : 14) : 18));
             if (above) {
                 wordsY = y + pictureHeight + m.px(panel ? 14 : 24);
                 actionsX = x;
