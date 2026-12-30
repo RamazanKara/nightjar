@@ -585,7 +585,7 @@ impl Streaming {
                     if texture == self.texture.texture {
                         texture = self.texture.sdl_texture(renderer);
                     }
-                    let source = self.texture.source_rect(texture);
+                    let source = self.texture.source_rect(texture, &dst);
                     let ten_bit = self.texture.is_ten_bit_source();
                     #[cfg(windows)]
                     let lut_drawn = lut_active
@@ -618,15 +618,12 @@ impl Streaming {
                     if lut_drawn {
                         way = Way::Lut;
                     } else {
-                        let src_ptr = source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
-                        SDL_RenderTextureRotated(
+                        frame_warp::render_flipped(
                             renderer,
                             texture,
-                            src_ptr,
+                            source.as_ref(),
                             &dst,
-                            180.0,
-                            std::ptr::null(),
-                            SDL_FLIP_NONE,
+                            &mut self.texture.warp_mesh,
                         );
                     }
                 } else if lut_active {
@@ -635,7 +632,7 @@ impl Streaming {
                     let lut_drawn = {
                         let can_direct_mat = self.texture.can_direct_materialize(texture);
                         if can_direct_mat {
-                            let source = self.texture.source_rect(texture);
+                            let source = self.texture.source_rect(texture, &dst);
                             let warp_snapshot = self.texture.warp.clone();
                             let mut warp_mesh_unused = frame_warp::Mesh::default();
                             let video_tex = &mut self.texture;
@@ -670,7 +667,7 @@ impl Streaming {
                                 );
                                 false
                             } else {
-                                let source = self.texture.source_rect(texture);
+                                let source = self.texture.source_rect(texture, &dst);
                                 self.lut.draw_video(
                                     renderer,
                                     texture,
@@ -690,7 +687,7 @@ impl Streaming {
                         if texture == self.texture.texture {
                             texture = self.texture.sdl_texture(renderer);
                         }
-                        let source = self.texture.source_rect(texture);
+                        let source = self.texture.source_rect(texture, &dst);
                         self.lut.draw_video(
                             renderer,
                             texture,
@@ -713,7 +710,7 @@ impl Streaming {
                         if texture == self.texture.texture {
                             texture = self.texture.sdl_texture(renderer);
                         }
-                        let source = self.texture.source_rect(texture);
+                        let source = self.texture.source_rect(texture, &dst);
                         frame_warp::render_texture(
                             renderer,
                             texture,
@@ -730,7 +727,7 @@ impl Streaming {
                         texture = self.texture.sdl_texture(renderer);
                     }
                     // The video texture's alignment padding stays out of the picture.
-                    let source = self.texture.source_rect(texture);
+                    let source = self.texture.source_rect(texture, &dst);
                     frame_warp::render_texture(
                         renderer,
                         texture,

@@ -43,6 +43,11 @@ public class UpscalingShaderTest {
 
     @Test
     public void frameWarpReadsTheMaskWhereThePixelIsThenFillsAndProbes() throws Exception {
+        for (String name : new String[] {"bilinear.frag", "warp.frag"}) {
+            String shader = source(name);
+            int clamp = shader.indexOf(", halfTexel, 1.0 - halfTexel);");
+            assertTrue(clamp >= 0 && shader.indexOf("textureTransform * vec4(at, 0.0, 1.0)") > clamp);
+        }
         String warp = source("warp.frag");
         assertTrue(warp.contains("uniform vec3 warp;"));
         assertTrue(warp.contains("uniform vec4 lens;"));
