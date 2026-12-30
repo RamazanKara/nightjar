@@ -25,6 +25,7 @@ enum Op {
     AddSample {
         sample: Sample,
         source: Source,
+        seconds: Option<u32>,
     },
     AddFailure {
         path: Path,
@@ -72,7 +73,12 @@ pub(super) fn call(input: &str) -> Option<String> {
                 caps,
                 spent_ms,
             } => result = json!(s.next_probe(now, k, baseline, &fixed, &caps, spent_ms)),
-            Op::AddSample { sample, source } => s.add_sample(now, k, sample, source),
+            Op::AddSample {
+                sample,
+                source: Source::Stream,
+                seconds: Some(seconds),
+            } => s.add_stream(now, k, sample, seconds),
+            Op::AddSample { sample, source, .. } => s.add_sample(now, k, sample, source),
             Op::AddFailure { path } => s.add_failure(now, k, path),
             Op::AddLink { link } => s.add_link(now, k, link),
             Op::AddPc { pc } => s.add_pc(now, k, pc),

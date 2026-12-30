@@ -268,7 +268,7 @@ fn local() -> (Request, Store) {
     q.record.device.samples[0].decode_us = 5000;
     let mut s = Store::default();
     for x in &q.record.device.samples {
-        s.add_sample(q.now, &q.key, x.clone(), Source::Stream);
+        s.add_stream(q.now, &q.key, x.clone(), 120);
     }
     (q, s)
 }
@@ -325,14 +325,14 @@ fn probe_priority_quarantine_and_expiry() {
         |s: &Store, key: &Key, spent| s.next_probe(q.now, key, q.baseline, &[], &caps(), spent);
     assert_eq!(probe(&s, k, 0).unwrap().path, q.baseline.path);
     assert!(probe(&s, k, 3001).is_none());
-    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Stream);
+    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Probe);
     let p = probe(&s, k, 1000).unwrap();
     assert_eq!(p.path.output, Output::Vulkan);
     s.add_failure(q.now, k, p.path);
     s.measure_again(k);
     let mut other = k.clone();
     other.network.push('2');
-    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Stream);
+    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Probe);
     assert_ne!(probe(&s, &other, 0).unwrap().path, p.path);
     other.system.push('2');
     assert_eq!(probe(&s, &other, 0).unwrap().path, q.baseline.path);
@@ -485,4 +485,189 @@ fn stale_or_mismatched_device_cannot_apply_a_probe() {
             .start(q.now + 31 * 86400, &q.key, q.baseline, &[], &caps())
             .is_none()
     );
+}
+
+#[test]
+fn faster_requires_matched_sources_and_real_pair_supersedes_probes() {
+    let (q, _) = local();
+    let mut store = Store::default();
+    let k = &q.key;
+    let base = q.record.device.samples[0].clone();
+    let alt = q.record.device.samples[1].clone();
+    let launch = |s: &mut Store| s.start(q.now, k, q.baseline, &[], &caps());
+    store.add_stream(q.now, k, base.clone(), 120);
+    store.add_sample(q.now, k, alt.clone(), Source::Probe);
+    assert!(launch(&mut store).is_none());
+    assert_eq!(
+        store
+            .next_probe(q.now, k, q.baseline, &[], &caps(), 0)
+            .unwrap()
+            .path,
+        base.path
+    );
+    store.add_sample(
+        q.now,
+        k,
+        Sample {
+            decode_us: 6000,
+            ..base.clone()
+        },
+        Source::Probe,
+    );
+    let mut store = Store::from_blob(&store.blob());
+    let a = launch(&mut store).unwrap();
+    assert_eq!((a.reason, a.before, a.after), (Reason::Faster, 8000, 5000));
+    store.add_stream(
+        q.now,
+        k,
+        Sample {
+            decode_us: 5000,
+            ..alt.clone()
+        },
+        120,
+    );
+    assert!(launch(&mut store).is_none());
+    store.add_sample(q.now + 1, k, alt.clone(), Source::Probe);
+    assert!(
+        store
+            .start(q.now + 1, k, q.baseline, &[], &caps())
+            .is_none()
+    );
+    let mut reverse = Store::default();
+    reverse.add_sample(q.now, k, base, Source::Probe);
+    reverse.add_stream(q.now, k, alt, 120);
+    assert!(launch(&mut reverse).is_none());
+}
+
+#[test]
+fn only_rescue_can_change_pacing() {
+    let (mut q, _) = local();
+    let mut p = q.baseline.path;
+    p.pacing = Pacing::Latency;
+    q.candidates[0].path = p;
+    q.record.device.samples[1].path = p;
+    assert!(decide(&q).stream.is_none());
+    let full = request();
+    q.record.link = full.record.link;
+    q.record.pc = full.record.pc;
+    q.record.device.samples[0].missed_per_mille = 45;
+    assert_eq!(decide(&q).rows, [Row::Pacing]);
+}
+
+#[test]
+fn failed_real_rescue_blocks_other_bad_paths_even_after_reload() {
+    let q = request();
+    let k = &q.key;
+    let mut store = Store::default();
+    let mut c = caps();
+    c.outputs.push(Output::OpenGl);
+    let base = q.record.device.samples[0].clone();
+    let alt = q.record.device.samples[1].clone();
+    let launch = |s: &mut Store, at| s.start(at, k, q.baseline, &[], &c);
+    store.add_pc(q.now, k, q.record.pc.clone().unwrap());
+    store.add_link(q.now, k, q.record.link.clone().unwrap());
+    store.add_sample(q.now, k, base.clone(), Source::Probe);
+    store.add_sample(q.now, k, alt.clone(), Source::Probe);
+    store.add_sample(
+        q.now,
+        k,
+        Sample {
+            path: Path {
+                output: Output::OpenGl,
+                ..alt.path
+            },
+            decode_us: 4000,
+            ..alt.clone()
+        },
+        Source::Probe,
+    );
+    store.add_stream(
+        q.now,
+        k,
+        Sample {
+            missed_per_mille: 0,
+            ..base.clone()
+        },
+        120,
+    );
+    assert!(
+        launch(&mut store, q.now).is_none(),
+        "bad baseline probe lost to healthy stream"
+    );
+    store.add_stream(q.now, k, base.clone(), 120);
+    let a = launch(&mut store, q.now).unwrap();
+    assert_eq!((a.reason, a.stream.path), (Reason::FewerMisses, alt.path));
+    store.ended(q.now + 120, k, Outcome::Tie);
+    store.add_stream(
+        q.now + 120,
+        k,
+        Sample {
+            missed_per_mille: base.missed_per_mille,
+            ..alt
+        },
+        120,
+    );
+    let mut store = Store::from_blob(&store.blob());
+    assert!(store.line(q.now + 120, k).is_none());
+    assert!(
+        launch(&mut store, q.now + 121).is_none(),
+        "must not switch to third path"
+    );
+    let later = q.now + 120 + 7 * 86400;
+    store.add_pc(later, k, q.record.pc.unwrap());
+    store.add_link(later, k, q.record.link.unwrap());
+    assert_eq!(
+        launch(&mut store, later).unwrap().stream.path.output,
+        Output::OpenGl
+    );
+}
+
+#[test]
+fn short_streams_do_not_enter_the_store_even_with_many_frames() {
+    let (q, _) = local();
+    let sample = Sample {
+        frames: 8000,
+        ..q.record.device.samples[0].clone()
+    };
+    let ask = |seconds| {
+        let v = serde_json::json!({"op":"add_sample","now":q.now,"key":q.key,"sample":sample,"source":"stream","seconds":seconds});
+        let answer: serde_json::Value = serde_json::from_str(&call(&v.to_string())).unwrap();
+        Store::from_blob(answer["blob"].as_str().unwrap()).blob()
+    };
+    assert_eq!(ask(119), Store::default().blob());
+    assert_ne!(ask(120), Store::default().blob());
+}
+
+#[test]
+fn no_gain_in_real_frame_time_cancels_the_rescue_before_ended() {
+    let q = request();
+    let mut store = Store::default();
+    let k = &q.key;
+    store.add_pc(q.now, k, q.record.pc.unwrap());
+    store.add_link(q.now, k, q.record.link.unwrap());
+    let base = Sample {
+        missed_per_mille: 0,
+        decode_us: 13000,
+        ..q.record.device.samples[0].clone()
+    };
+    let alt = q.record.device.samples[1].clone();
+    store.add_stream(q.now, k, base.clone(), 120);
+    store.add_sample(q.now, k, alt.clone(), Source::Probe);
+    let start = |s: &mut Store, at| s.start(at, k, q.baseline, &[], &caps());
+    assert_eq!(
+        start(&mut store, q.now).unwrap().reason,
+        Reason::FrameBudget
+    );
+    store.add_stream(
+        q.now + 120,
+        k,
+        Sample {
+            path: alt.path,
+            ..base
+        },
+        120,
+    );
+    store.ended(q.now + 120, k, Outcome::Win);
+    store.add_stream(q.now + 240, k, alt, 120);
+    assert!(start(&mut store, q.now + 241).is_none());
 }

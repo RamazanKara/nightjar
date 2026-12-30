@@ -8,12 +8,15 @@ impl Sample {
             && self.output_p95_us > 0
             && self.missed_per_mille <= 1000
     }
-    fn time(&self) -> u64 {
+    pub(super) fn time(&self) -> u64 {
         u64::from(self.decode_us) + u64::from(self.spread_us) + u64::from(self.output_p95_us)
     }
 }
 
-pub(super) fn choose(q: &Request) -> Option<Decision> {
+pub(super) fn choose<'a>(
+    q: &'a Request,
+    paired: Option<(&'a [Sample], &'a [Sample])>,
+) -> Option<Decision> {
     let r = &q.record;
     let base = q.baseline;
     let m = base.path.mode;
@@ -25,11 +28,16 @@ pub(super) fn choose(q: &Request) -> Option<Decision> {
     {
         return None;
     }
-    let sample = |s: Stream| {
-        r.device
-            .samples
-            .iter()
-            .find(|x| x.path == s.path && x.valid())
+    // A standalone request is a single cohort. Store supplies each cohort separately.
+    let pair = |s: Stream| {
+        let both = |samples: &'a [Sample]| {
+            let get = |path| samples.iter().find(|x| x.path == path && x.valid());
+            Some((get(base.path)?, get(s.path)?))
+        };
+        match paired {
+            Some((streams, probes)) => both(streams).or_else(|| both(probes)),
+            None => both(&r.device.samples),
+        }
     };
     let encode = |s: Stream| {
         r.pc.as_ref()?
@@ -37,21 +45,20 @@ pub(super) fn choose(q: &Request) -> Option<Decision> {
             .find(|e| e.mode == s.path.mode && e.encode_p95_us > 0 && e.max_kbps >= s.kbps)
             .map(|e| e.encode_p95_us)
     };
-    let old = sample(base)?;
-    let before = old.time();
-    let limit = (before * 3 / 4).min(before.saturating_sub(2000));
     q.candidates
         .iter()
         .filter_map(|&s| {
             let rows = changes(base, s);
             if rows.is_empty()
-                || rows.iter().any(|row| {
-                    q.fixed.contains(row) || !matches!(row, Row::Output | Row::Pacing | Row::Codec)
-                })
+                || rows
+                    .iter()
+                    .any(|row| q.fixed.contains(row) || !matches!(row, Row::Output | Row::Codec))
             {
                 return None;
             }
-            let new = sample(s)?;
+            let (old, new) = pair(s)?;
+            let before = old.time();
+            let limit = (before * 3 / 4).min(before.saturating_sub(2000));
             let after = new.time();
             if after > limit
                 || new.missed_per_mille > old.missed_per_mille
