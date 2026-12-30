@@ -57,8 +57,10 @@ impl Page {
     fn interrupt_at(&mut self, now: Instant) {
         self.ready = None;
         if let Some(worker) = self.worker.take() {
+            // Stopping the request may itself wake the worker and mark it finished.
+            let running = !worker.finished.load(Ordering::Acquire);
             worker.stop();
-            if self.retries < 2 && !worker.finished.load(Ordering::Acquire) {
+            if self.retries < 2 && running {
                 self.retries += 1;
                 self.spent = None;
                 self.retry_at = Some(now + COOLDOWN);

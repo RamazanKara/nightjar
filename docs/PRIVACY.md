@@ -81,7 +81,8 @@ information with that PC. Host discovery also uses your local network.
 send about a quarter second of test packets at the rate Auto would request.
 They contain no game pictures, audio or input. This check runs only in the
 foreground on an unmetered local network, never on mobile data. At 40 Mbps
-the test packets use about 1.15 MB. After a minute, browsing again on the
+the test packets use about 1.15 MB. If you interrupt a check, Nightjar can
+try again up to twice, at least five seconds apart. After a minute, browsing again on the
 same page can trigger one more check. Starting a game cancels the page check.
 A compatible PC can also offer a check when you start a new stream. On
 uncapped mobile data this can use up to 32 Mbps for that quarter second.
