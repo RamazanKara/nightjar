@@ -55,6 +55,16 @@ public class ControlCenterFavoritesTest {
         }
     }
 
+    @Test public void everyChoiceHasANameInTheEditor() throws Exception {
+        var labels = StreamMenuModel.labels();
+        var row = new ControlCenterFavorites("row:cover_controls", null, null, null);
+        assertEquals(List.of("cover_controls"), row.pins);
+        assertEquals(R.string.cover_controls, ControlCenterFavorites.title("cover_controls", labels));
+        var unnamed = new ArrayList<String>();
+        for (String id : row.choices) if (ControlCenterFavorites.title(id, labels) == 0) unnamed.add(id);
+        assertEquals("Quality opens its own editor", List.of("rate_change"), unnamed);
+    }
+
     private static void assertCurtain(StreamMenu menu, boolean active, String words) {
         menu.refresh();
         var pin = (TileGrid.Tile) menu.row(PRIVACY_CURTAIN);
