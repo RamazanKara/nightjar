@@ -416,8 +416,8 @@ impl Roamer {
     /// network changes from Public to Private) lets the new ones through, and the host moves
     /// the session to them. Only while video or audio still arrive: in a dropout nothing does,
     /// the host goes on sending to the old ports, and those are the quickest way back, while a
-    /// move needs its answer first and counts as a new network on the host. After a move that
-    /// fails the attempt runs on; sockets it left behind move again ([`Roamer::move_all`]).
+    /// move needs its answer first. After a failed move the attempt runs on and sockets it
+    /// left behind move again ([`Roamer::move_all`]).
     fn rebind(&self) {
         let mut state = lock(&self.state);
         if state.held {
@@ -572,7 +572,7 @@ impl Roamer {
                 next.set(receive);
             }
             if let Some(ping) = &path.ping {
-                ping.rebind(socket);
+                ping.rebind(socket, !same_address(state.local, local));
             }
         }
         if let (Some(mic), Some(socket)) = (microphone.as_mut(), mic_socket) {
