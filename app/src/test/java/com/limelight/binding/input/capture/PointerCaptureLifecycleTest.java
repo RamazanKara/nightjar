@@ -41,6 +41,21 @@ public class PointerCaptureLifecycleTest {
     }
 
     @Test
+    public void legacyCaptureUsesTheSameRequestAfterFocusAndDeviceChanges() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        CaptureView view = new CaptureView(activity);
+        AndroidNativePointerCaptureProvider provider = new AndroidNativePointerCaptureProvider(activity, view);
+        provider.enableCapture();
+        provider.onWindowFocusChanged(false);
+        provider.onWindowFocusChanged(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertEquals(2, view.requests);
+        provider.onInputDeviceAdded(2);
+        assertEquals(3, view.requests);
+        provider.disableCapture();
+    }
+
+    @Test
     public void delayedFocusCallbackCannotCaptureAfterInputWasDisabled() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         CaptureView view = new CaptureView(activity);

@@ -1,6 +1,7 @@
 package com.limelight;
 
 import android.annotation.SuppressLint;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -81,6 +82,9 @@ final class GameTouchInput {
     /** Called on the UI thread when input devices are added, changed, or removed. */
     void onInputDevicesChanged() {
         if (game.prefConfig == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            physicalTouchpad.cancelIfDisconnected();
+        }
         boolean externalMouse = hasExternalMouse();
         boolean externalMouseRemoved = hadExternalMouse && !externalMouse;
         hadExternalMouse = externalMouse;
@@ -126,6 +130,9 @@ final class GameTouchInput {
         }
         if (game.inputCaptureProvider != null && game.grabbedInput) {
             if (showSystem) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                    physicalTouchpad.cancelTouchpad();
+                }
                 game.inputCaptureProvider.showCursor();
             } else {
                 game.inputCaptureProvider.hideCursor();
@@ -656,6 +663,11 @@ final class GameTouchInput {
                  (eventSource & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE)
         {
             if (GameMouseInput.isMouseOrNonFingerEvent(event, eventSource)) {
+                if (eventSource == InputDevice.SOURCE_TOUCHPAD
+                        && GamePhysicalTouchpad.isCapturedClick(Build.VERSION.SDK_INT,
+                                event.getActionMasked(), event.getActionButton())) {
+                    return physicalTouchpad.handleCapturedClick(event);
+                }
                 float mouseOffsetX = transformed ? coordOffsetX
                         : (view != null ? GameNativeTouchSender.getStreamViewOffsetX(game, view) : 0f);
                 float mouseOffsetY = transformed ? coordOffsetY

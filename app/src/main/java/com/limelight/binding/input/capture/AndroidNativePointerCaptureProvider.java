@@ -82,6 +82,17 @@ public class AndroidNativePointerCaptureProvider extends AndroidPointerIconCaptu
         targetView.releasePointerCapture();
     }
 
+    private void requestCapture() {
+        // Android 17's no-argument request converts a touchpad to SOURCE_MOUSE_RELATIVE.
+        // Both TrackpadContext and native PC gestures need the individual contacts, even
+        // when the pad connects after a mouse. Mice stay relative in either capture mode.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            targetView.requestPointerCapture(View.POINTER_CAPTURE_MODE_ABSOLUTE);
+        } else {
+            targetView.requestPointerCapture();
+        }
+    }
+
     @Override
     public void hideCursor() {
         super.hideCursor();
@@ -91,7 +102,7 @@ public class AndroidNativePointerCaptureProvider extends AndroidPointerIconCaptu
 
         // Capture now if we have a capture-capable device
         if (hasCaptureCompatibleInputDevice()) {
-            targetView.requestPointerCapture();
+            requestCapture();
         }
     }
 
@@ -176,7 +187,7 @@ public class AndroidNativePointerCaptureProvider extends AndroidPointerIconCaptu
         // Check if we've added a capture-compatible device
         if (isCapturing && !isCursorVisible && targetView.hasWindowFocus() &&
                 !targetView.hasPointerCapture() && hasCaptureCompatibleInputDevice()) {
-            targetView.requestPointerCapture();
+            requestCapture();
         }
     }
 
