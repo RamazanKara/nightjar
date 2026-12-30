@@ -144,6 +144,8 @@ pub fn start_bitrate(settings: &Settings, w: u32, h: u32, fps: u32, pyrowave: bo
         nightjar_policy::pyrowave::start_kbps(settings.bitrate_kbps, settings.bitrate_kbps == 0, w, h, fps, link_mbps)
     } else if settings.bitrate_kbps == 0 {
         config::default_bitrate_kbps(w, h, fps)
+    } else if settings.codec.is_pyrowave() {
+        nightjar_policy::bitrate::pyrowave_fallback_kbps(settings.bitrate_kbps, w, h, fps)
     } else {
         settings.bitrate_kbps.min(nightjar_policy::bitrate::MAX_BITRATE_KBPS)
     }

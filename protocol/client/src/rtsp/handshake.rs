@@ -698,6 +698,15 @@ impl Handshake {
             )
         };
         let pyrowave = format & sdp::VIDEO_FORMAT_MASK_PYROWAVE != 0;
+        // DESCRIBE can withdraw a PyroWave offer made in serverinfo.
+        if !pyrowave && config.supported_video_formats & sdp::VIDEO_FORMAT_MASK_PYROWAVE != 0 {
+            self.out.config.bitrate_kbps = nightjar_policy::bitrate::pyrowave_fallback_kbps(
+                config.bitrate_kbps.max(0) as u32,
+                config.width as u32,
+                config.height as u32,
+                config.fps as u32,
+            ) as i32;
+        }
         if config.experimental_packed_444 {
             self.out.config.packed444_version = info.packed_version(format);
         }

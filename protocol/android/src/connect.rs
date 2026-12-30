@@ -542,6 +542,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_firstB
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_pyroWaveStartKbps(
     _: JNIEnv,
     _: JClass,
+    chosen: jboolean,
     negotiated_formats: jint,
     configured_kbps: jint,
     automatic_bitrate: jboolean,
@@ -552,6 +553,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_pyroWa
     bitrate_limit_kbps: jint,
 ) -> jint {
     pyro_wave_start_kbps(
+        chosen != 0,
         negotiated_formats as u32,
         configured_kbps.max(0) as u32,
         automatic_bitrate != 0,

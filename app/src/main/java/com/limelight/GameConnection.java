@@ -775,6 +775,7 @@ final class GameConnection {
             }
             game.findViewById(R.id.inputOnlyStatus).setVisibility(
                     game.app.getRole() == NvApp.Role.INPUT_ONLY || game.externalPresentation != null ? View.VISIBLE : View.GONE);
+            if (game.decoderRenderer != null) game.conn.noteActiveFormat(game.decoderRenderer.getActiveVideoFormat());
             game.currentBitrate = game.app.isSmallStreamInputOnly() ? game.prefConfig.bitrate : game.conn.getStartBitrateKbps();
             game.overlays.notePyroWaveFallback();
             game.adaptation.startStreamBitrate();
