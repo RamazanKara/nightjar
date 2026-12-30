@@ -2,7 +2,7 @@
 //! through an AudioQueue, which keeps 25 ms of filled buffers ahead of the device. Here the
 //! device's own callback takes its period straight from the playout's queue, and nothing waits
 //! but what the network needs. Other rates and a chosen output stay on SDL, and so does everything
-//! when this output does not open, stops asking, or a microphone opens (`direct_output`
+//! when this output does not open or stops asking (`direct_output`
 //! in `pipeline/audio.rs`).
 //!
 //! Spatial sound's 7.1 plays here too, through the system's own spatial mixer in front of the
@@ -298,6 +298,8 @@ pub(super) enum Route {
     Either,
     BuiltInSpeakers,
     OtherSpeakers,
+    #[cfg(any(target_os = "ios", test))]
+    HandsFree,
 }
 
 /// The kind of output the sound comes out of now, as a name for `SoundMemory`.
@@ -307,6 +309,8 @@ pub(super) fn output_kind() -> &'static str {
         Route::Either => "bluetooth or usb",
         Route::BuiltInSpeakers => "built-in speakers",
         Route::OtherSpeakers => "other speakers",
+        #[cfg(any(target_os = "ios", test))]
+        Route::HandsFree => "bluetooth hands-free",
     }
 }
 
@@ -316,6 +320,8 @@ impl Route {
             Self::Headphones => Kind::Headphones,
             Self::Either => Kind::Unknown,
             Self::BuiltInSpeakers | Self::OtherSpeakers => Kind::Speakers,
+            #[cfg(any(target_os = "ios", test))]
+            Self::HandsFree => Kind::Speakers,
         }
     }
 
@@ -329,16 +335,25 @@ impl Route {
             Self::Headphones | Self::Either => 1,
             Self::BuiltInSpeakers => 2,
             Self::OtherSpeakers => 3,
+            #[cfg(any(target_os = "ios", test))]
+            Self::HandsFree => 3,
         }
     }
 
     /// The first output of the audio session's route.
     #[cfg(not(target_os = "macos"))]
     fn now() -> Self {
-        match crate::ios_bridge::audio_route() {
+        Self::mobile(crate::ios_bridge::audio_route())
+    }
+
+    #[cfg(any(not(target_os = "macos"), test))]
+    fn mobile(route: i32) -> Self {
+        match route {
             1 => Self::Headphones,
             2 => Self::BuiltInSpeakers,
             3 => Self::OtherSpeakers,
+            #[cfg(any(target_os = "ios", test))]
+            4 => Self::HandsFree,
             _ => Self::Either,
         }
     }
@@ -424,17 +439,15 @@ pub fn switched_off() -> bool {
     std::env::var("NIGHTJAR_AUDIO_UNIT").is_ok_and(|v| v.trim() == "0")
 }
 
-/// What this device says about its output, for Spatial sound. SDL plays a picked output, and on
-/// iOS a stream with a microphone, and SDL places nothing.
-pub fn probe(wanted: &str, microphone: bool) -> Answer {
+/// What this device says about its output, for Spatial sound. SDL plays a picked output.
+pub fn probe(wanted: &str) -> Answer {
     if !wanted.trim().is_empty() {
         return Answer::default();
     }
     let route = Route::now();
-    let sdl = switched_off() || (microphone && !cfg!(target_os = "macos"));
     Answer {
         output: route.kind(),
-        renders: !sdl
+        renders: !switched_off()
             && route.for_headphones()
             && Unit::find(TYPE_MIXER, SUBTYPE_SPATIAL_MIXER).is_ok(),
         height: false,
@@ -968,6 +981,15 @@ mod tests {
     }
 
     #[test]
+    fn hands_free_folds_surround_until_stereo_returns() {
+        for (port, headphones) in [(0, true), (4, false), (0, true), (1, true), (2, false)] {
+            let route = Route::mobile(port);
+            assert_eq!(route.for_headphones(), headphones);
+            assert_eq!(route.mixer_output() == 1, headphones);
+        }
+    }
+
+    #[test]
     fn only_known_speakers_are_no_headphones() {
         let built_in = code(b"bltn");
         assert_eq!(Route::of(built_in, code(b"hdpn")), Route::Headphones);
@@ -985,7 +1007,7 @@ mod tests {
         ] {
             assert_eq!(route.for_headphones(), route.mixer_output() == 1);
         }
-        assert_eq!(probe("A picked output", false), Answer::default());
+        assert_eq!(probe("A picked output"), Answer::default());
     }
 
     /// The spatial mixer takes 7.1 on this machine's default output where there is one.

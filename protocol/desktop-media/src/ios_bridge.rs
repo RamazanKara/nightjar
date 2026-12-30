@@ -687,8 +687,8 @@ pub fn audio_route_generation() -> u64 {
     }
 }
 
-/// What the sound comes out of: 1 headphones, 2 the device's own speakers, 3 other speakers, 0 for
-/// Bluetooth and USB, which may be either.
+/// What the sound comes out of: 1 headphones, 2 the device's own speakers, 3 other speakers,
+/// 4 mono hands-free audio, 0 for Bluetooth stereo and USB, which may be either.
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 pub fn audio_route() -> i32 {
     // SAFETY: reads the shared `AVAudioSession`'s route.

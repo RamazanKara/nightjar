@@ -339,6 +339,10 @@ impl Streaming {
                 if enabling {
                     crate::ios_bridge::request_mic_permission();
                 }
+                #[cfg(target_os = "ios")]
+                if want_mic || self.mobile.ios_audio_mic_state.is_some_and(|(was, _)| was) {
+                    self.shared.microphone_changed();
+                }
                 crate::ios_bridge::configure_audio_session(
                     want_mic,
                     self.settings.mic_allow_bluetooth,

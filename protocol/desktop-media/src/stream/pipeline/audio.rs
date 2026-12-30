@@ -557,6 +557,16 @@ unsafe fn sdl_device_name(stream: *mut SDL_AudioStream) -> String {
 #[cfg(any(target_vendor = "apple", test))]
 const DIRECT_STALLED_US: u64 = 3_000_000;
 
+/// After changing the microphone, give RemoteIO 50 normal 5 ms callbacks to resume.
+/// Keep checking through delayed route notifications, then allow slow Bluetooth starts again.
+#[cfg(any(target_vendor = "apple", test))]
+fn checking_microphone(last_pull: u64, changed: u64) -> bool {
+    changed != 0 && last_pull.saturating_sub(changed) < 2_000_000
+}
+
+#[cfg(any(target_vendor = "apple", test))]
+const MIC_STALLED_US: u64 = 250_000;
+
 /// What the direct CoreAudio output is judged by.
 #[cfg(any(target_vendor = "apple", test))]
 #[derive(Clone, Copy)]
@@ -571,7 +581,7 @@ struct DirectOutput {
     news: bool,
     /// Placed surround was made for another kind of output than the one in use.
     outdated: bool,
-    /// SDL opened a microphone in this stream.
+    /// An iOS microphone just opened or closed.
     microphone: bool,
     /// For how long it has not asked for sound though it could.
     silent_us: u64,
@@ -587,9 +597,9 @@ enum Direct {
 }
 
 /// Whether the direct output goes on playing. While the app is held nothing is judged: opening an
-/// output then would take the sound back from a call or another app. A microphone hands the sound
-/// to SDL, which else gives iOS' audio session a category for recording alone, and ends the
-/// session with the microphone. On iOS and tvOS a new route, the end of a call and the way back
+/// output then would take the sound back from a call or another app. SDL leaves the stream's
+/// audio session to the app (`ios-audio-session-close.patch`), so a healthy output can keep playing.
+/// On iOS and tvOS a new route, the end of a call and the way back
 /// from the background need a new output; macOS moves it to a new default output itself, but
 /// placed surround is made for headphones or for speakers, so it opens again there too, once: SDL
 /// and the output watch both tell of the same headphones.
@@ -597,11 +607,11 @@ enum Direct {
 fn direct_output(output: DirectOutput) -> Direct {
     if output.held {
         Direct::Keep
-    } else if output.mobile && output.microphone {
-        Direct::GiveUp
     } else if output.news && (output.mobile || output.placed && output.outdated) {
         Direct::Reopen
-    } else if output.silent_us >= DIRECT_STALLED_US {
+    } else if output.silent_us >= DIRECT_STALLED_US
+        || (output.mobile && output.microphone && output.silent_us >= MIC_STALLED_US)
+    {
         Direct::GiveUp
     } else {
         Direct::Keep
@@ -1292,14 +1302,19 @@ impl Audio {
         if held || news {
             self.core_audio_excused_us = now;
         }
+        #[cfg(target_os = "ios")]
+        let changed = self.shared.microphone_changed_us.load(Ordering::Acquire);
+        #[cfg(not(target_os = "ios"))]
+        let changed = 0;
+        let last_pull = output.asked_us().max(self.core_audio_excused_us);
         let next = direct_output(DirectOutput {
             mobile,
             placed: output.placed().is_some(),
             held,
             news,
             outdated: news && output.placed().is_some_and(|placed| placed.outdated()),
-            microphone: self.shared.sdl_microphone.load(Ordering::Acquire),
-            silent_us: now.saturating_sub(output.asked_us().max(self.core_audio_excused_us)),
+            microphone: checking_microphone(last_pull, changed),
+            silent_us: now.saturating_sub(last_pull.max(changed)),
         });
         if held {
             // A change is still news when the sound is ours again.
@@ -1806,19 +1821,38 @@ mod direct_output_tests {
     }
 
     #[test]
-    fn a_microphone_hands_the_sound_to_sdl_on_phones_only() {
-        for news in [false, true] {
-            let speaking = DirectOutput {
+    fn changing_the_microphone_keeps_a_healthy_output_and_checks_a_stalled_one_promptly() {
+        assert!(!checking_microphone(1, 0));
+        assert!(checking_microphone(1, 3_000_000));
+        assert!(checking_microphone(1_500_000, 1));
+        assert!(!checking_microphone(2_000_001, 1));
+        for placed in [false, true] {
+            let checking = DirectOutput {
                 microphone: true,
-                news,
+                placed,
+                silent_us: 249_999,
                 ..PHONE
             };
-            assert_eq!(direct_output(speaking), Direct::GiveUp);
-            let mac = DirectOutput {
-                mobile: false,
-                ..speaking
+            assert_eq!(direct_output(checking), Direct::Keep);
+            let stuck = DirectOutput {
+                silent_us: 250_000,
+                ..checking
             };
-            assert_eq!(direct_output(mac), Direct::Keep);
+            assert_eq!(direct_output(stuck), Direct::GiveUp);
+            assert_eq!(
+                direct_output(DirectOutput {
+                    news: true,
+                    ..stuck
+                }),
+                Direct::Reopen
+            );
+            assert_eq!(
+                direct_output(DirectOutput {
+                    mobile: false,
+                    ..stuck
+                }),
+                Direct::Keep
+            );
         }
     }
 

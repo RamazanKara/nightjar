@@ -33,8 +33,6 @@ pub struct Start {
     /// The channels the stream has.
     channels: u8,
     output_device: String,
-    /// The launch counted on a microphone that leaves the sound to SDL.
-    microphone: bool,
 }
 
 impl Start {
@@ -63,7 +61,7 @@ impl Start {
         settings: &Settings,
         role: AppRole,
         capabilities: &HostCapabilities,
-        probe: impl FnOnce(&str, bool) -> Device,
+        probe: impl FnOnce(&str) -> Device,
     ) -> Self {
         if !Self::asked(settings, role) {
             return Self::default();
@@ -72,11 +70,9 @@ impl Start {
             headphone_surround: capabilities.has(Feature::HeadphoneSurround),
             layout_714: capabilities.has(Feature::Surround714),
         };
-        let microphone = counts_on_microphone(settings.microphone, pc);
         let start = Self {
             output_device: settings.audio_output_device.clone(),
-            microphone,
-            ..Self::with(probe(&settings.audio_output_device, microphone), pc)
+            ..Self::with(probe(&settings.audio_output_device), pc)
         };
         eprintln!("nightjar: spatial sound: {}", start.line());
         start
@@ -122,33 +118,23 @@ impl Start {
     }
 }
 
-/// Whether the launch leaves the sound to a microphone's SDL output. Only the stream's start
-/// tells whether the PC takes a microphone. A PC that can place the sound does so then; with any
-/// other this device tries, and a microphone that does open takes the sound over.
-fn counts_on_microphone(wanted: bool, pc: Pc) -> bool {
-    wanted && pc.headphone_surround
-}
-
 /// What this device says about the output named `wanted` (empty is the default one).
-/// `microphone`: on iOS a microphone leaves the sound to SDL, which places nothing.
-fn probe(wanted: &str, microphone: bool) -> Device {
+fn probe(wanted: &str) -> Device {
     #[cfg(windows)]
     {
-        let _ = microphone;
         super::wasapi::probe(wanted)
     }
     #[cfg(target_vendor = "apple")]
     {
-        super::coreaudio::probe(wanted, microphone)
+        super::coreaudio::probe(wanted)
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = microphone;
         super::pactl::probe(wanted)
     }
     #[cfg(not(any(windows, target_vendor = "apple", target_os = "linux")))]
     {
-        let _ = (wanted, microphone);
+        let _ = wanted;
         Device::default()
     }
 }
@@ -323,13 +309,12 @@ impl Streaming {
         }
         let (by, was) = (start.plan.by, self.spatial_sound.followed);
         let (shared, client) = (self.shared.clone(), self.audio_client());
-        let microphone = start.microphone || shared.sdl_microphone.load(Ordering::Acquire);
         let wanted = start.output_device.clone();
         self.spatial_sound.busy = true;
         if let Err(error) = std::thread::Builder::new()
             .name("spatial-sound".into())
             .spawn(move || {
-                let device = probe(&wanted, microphone);
+                let device = probe(&wanted);
                 let no_client = || "the PC can't be asked".to_owned();
                 let look = follow(
                     by,
@@ -602,7 +587,7 @@ mod tests {
     }
 
     #[test]
-    fn the_launch_asks_the_device_with_the_microphone_in_mind() {
+    fn the_launch_uses_the_headphone_mixer_even_with_the_microphone_on() {
         let capabilities = |features: &str| {
             let native = format!(
                 r#"{{"api_version":1,"host":{{"name":"RL","version":"8.1.0","unique_id":"rl"}},"features":[{features}],"permissions":{{"list":true,"view":true,"launch":true,"host_control":false}}}}"#
@@ -619,30 +604,22 @@ mod tests {
             audio_output_device: "Buds".into(),
             ..Settings::default()
         };
-        // iOS: with a microphone SDL has the sound, and places nothing.
-        let ios = |wanted: &str, microphone: bool| {
+        let ios = |wanted: &str| {
             assert_eq!(wanted, "Buds");
-            device(Output::Headphones, !microphone)
+            device(Output::Headphones, true)
         };
         let start = |settings: &Settings, features| {
             Start::asking(settings, AppRole::Stream, &capabilities(features), ios)
         };
         let surround = r#""audio.headphone_surround""#;
         let pc = start(&settings, surround);
-        assert_eq!((pc.plan.by, pc.microphone), (By::Pc, true));
+        assert_eq!(pc.plan.by, By::Device);
         let alone = start(&settings, "");
-        assert_eq!((alone.plan.by, alone.microphone), (By::Device, false));
+        assert_eq!(alone.plan.by, By::Device);
         let silent = Settings {
             microphone: false,
             ..settings
         };
         assert_eq!(start(&silent, surround).plan.by, By::Device);
-    }
-
-    #[test]
-    fn a_microphone_counts_only_where_the_pc_can_place_the_sound() {
-        assert!(counts_on_microphone(true, RUBYLIGHT));
-        assert!(!counts_on_microphone(true, Pc::default()));
-        assert!(!counts_on_microphone(false, RUBYLIGHT));
     }
 }
