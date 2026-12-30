@@ -1615,6 +1615,15 @@ impl App {
                             self.pad_poll
                                 .next_in(now, pads_open, true, pad_active, true)
                         });
+                        #[cfg(target_os = "linux")]
+                        if let Some((streaming, _)) = &self.streaming
+                            && streaming.wait_for_presentation(
+                                pad_wait.map_or(remaining, |pad| pad.min(remaining)),
+                            )
+                        {
+                            // Pump SDL below, then let present() take the private answers.
+                            break;
+                        }
                         match stream_sleep(remaining, pad_wait) {
                             StreamSleep::EventTimeoutMs(ms) => {
                                 if self.next_stream_event(&mut event, ms) {

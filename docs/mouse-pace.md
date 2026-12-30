@@ -148,6 +148,13 @@ that keys, clicks and motion wait out V-Sync, and nothing else changes.
 By calculation a key, click or move waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms on
 average); it has not been measured on a device.
 
+When a new picture is waiting for the Wayland desktop to confirm the previous one,
+the main thread waits for the display socket or a worker's wake signal. The input
+thread has already handed the devices back. Reading the socket queues input for
+SDL and the answer for Nightjar, each on its usual queue. A controller poll or a
+missing answer still has a deadline. An interrupted wait cancels the prepared
+read before SDL takes over again.
+
 ### macOS: reading the application's queue before Metal's present
 
 macOS gives the main thread every key, click and scroll, and a captured mouse's moves too unless

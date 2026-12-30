@@ -1129,6 +1129,8 @@ fn init_app_inner(
             event.r#type = wake_event;
             SDL_PushEvent(&mut event);
         }
+        #[cfg(target_os = "linux")]
+        stream::wl_presentation::wake();
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         ios_main::wake();
     });
