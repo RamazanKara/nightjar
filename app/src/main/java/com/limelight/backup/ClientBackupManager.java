@@ -93,8 +93,14 @@ public final class ClientBackupManager {
 
     private static final String IDENTITY_FILE_NAME = "identity.json";
 
+    private static List<String> withLookStores(String... names) {
+        List<String> stores = new ArrayList<>(Arrays.asList(names));
+        stores.addAll(PluginStore.STORES);
+        return Collections.unmodifiableList(stores);
+    }
+
     /** Named SharedPreferences stores grouped into per-PC/per-game profiles. */
-    static final List<String> PROFILE_STORES = Collections.unmodifiableList(Arrays.asList(
+    static final List<String> PROFILE_STORES = withLookStores(
             "HostStreamProfiles",
             "StreamProfiles",
             "AppStreamSettings",
@@ -107,9 +113,8 @@ public final class ClientBackupManager {
             "ControllerAxisMaps",
             "ControllerMapLayers",
             "nightjar_gyro_mapping",
-            PluginStore.STORE,
             GamepadStickCalibration.PREFS_NAME
-    ));
+    );
 
     /** Named SharedPreferences stores holding custom touch and on-screen controller layouts. */
     static final List<String> TOUCH_LAYOUT_STORES = Collections.unmodifiableList(Arrays.asList(
@@ -123,12 +128,11 @@ public final class ClientBackupManager {
      * written even when empty, so that a backup without one is an older one, whose restore leaves this
      * device's values alone.
      */
-    private static final Set<String> STORES_NEWER_THAN_801 = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+    private static final Set<String> STORES_NEWER_THAN_801 = Collections.unmodifiableSet(new HashSet<>(withLookStores(
             "AdaptiveQuality",
             "HostDisplayChoices",
             "open_play",
-            "ControllerMapLayers",
-            PluginStore.STORE
+            "ControllerMapLayers"
     )));
 
     /** Keys excluded from default SharedPreferences export (transient/device-only). */
@@ -157,7 +161,7 @@ public final class ClientBackupManager {
                 GamepadStickCalibration.PREFS_NAME}) {
             STORE_TYPES.put(store, "s");
         }
-        STORE_TYPES.put(PluginStore.STORE, "s");
+        for (String store : PluginStore.STORES) STORE_TYPES.put(store, "s");
         STORE_TYPES.put("AppQuitOnLeave", "ss");
     }
 
@@ -596,7 +600,8 @@ public final class ClientBackupManager {
         }
         try {
             JSONObject payload = buildPayload(includePairingIdentity);
-            payload.getJSONObject("sections").getJSONObject("profileStores").remove(PluginStore.STORE);
+            JSONObject stores = payload.getJSONObject("sections").getJSONObject("profileStores");
+            for (String store : PluginStore.STORES) stores.remove(store);
             String digest = includePairingIdentity ? null : settingsDigest(payload);
             // Repeating a backup pushes the previous generation out of the folder.
             if (automatic && digest != null && digest.equals(syncPrefs().getString(KEY_LAST_SYNC_DIGEST, null))) {

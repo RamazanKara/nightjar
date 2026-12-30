@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
 
 import com.limelight.ui.PluginSession;
+import com.limelight.ui.PluginStore;
 
 import java.util.Locale;
 
@@ -17,7 +18,7 @@ public final class PluginViews {
 
     private static SharedPreferences prefs(Context context, String id) {
         return id.isEmpty() ? PreferenceManager.getDefaultSharedPreferences(context)
-                : context.getSharedPreferences("NightjarView." + id, Context.MODE_PRIVATE);
+                : context.getSharedPreferences(PluginStore.VIEW_PREFIX + id, Context.MODE_PRIVATE);
     }
 
     public static HomeView read(Context context, boolean tv) {
