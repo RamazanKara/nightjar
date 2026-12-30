@@ -34,7 +34,9 @@ fn a_display_change_reaches_both_sides_before_a_swap() {
     assert_eq!((second, first), (120, 120));
     assert_eq!(display_targets(Some(1), None).collect::<Vec<_>>(), [1]);
     let source = include_str!("session.rs");
-    let change = &source[source.find("fn stream_display_changed(").unwrap()..];
+    // With the line's start, or it finds this test.
+    let change = &source[source.find("\n    fn stream_display_changed(").unwrap()..];
+    let change = &change[..change.find("\n    }\n").unwrap()];
     let sides = change.find("stream.display_changed(").unwrap();
     assert!(sides < change.find("presenter.take_swapchain(").unwrap());
 }
