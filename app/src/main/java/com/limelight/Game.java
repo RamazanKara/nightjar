@@ -1004,6 +1004,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
     @Override public void clipboardSyncRefused(int reason) { fromClipboard(sync -> sync.refused(reason)); }
     @Override public void launchCurtainChanged() { streamConnection.launchCurtain.changed(); }
+    @Override public void guestsChanged() {
+        runOnUiThread(() -> {
+            if (streamGuests != null) streamGuests.changed();
+        });
+    }
     @Override public void partyAudio(byte[] payload) { runOnUiThread(() -> menuActions.onPartyAudioWire(payload)); }
 
     @Override

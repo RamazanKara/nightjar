@@ -701,6 +701,11 @@ impl ControlSession {
             {
                 events::stream_dvr(p)
             }
+            ptype::GUESTS_CHANGED
+                if extensions && self.caps.supports_control_message(ptype::GUESTS_CHANGED) =>
+            {
+                rubylight_protocol::guests_changed::decode(p).then_some(ControlEvent::GuestsChanged)
+            }
             ptype::LAUNCH_CURTAIN
                 if extensions && self.caps.supports_control_message(ptype::LAUNCH_CURTAIN) =>
             {

@@ -9,9 +9,9 @@
 
 use crate::{
     capture_latency, clipboard_sync, control, controller_identity, cursor_shape, fec_report,
-    frame_warp, input_repeat, keyboard_layout, launch_curtain, motion_cover, party_audio, pen,
-    phase_lock, pipeline_rates, ps_speaker_pcm, quick_suspend, rate_change, screen_change,
-    steam_controller, stream_dvr, text_input, transport_feedback, usb,
+    frame_warp, guests_changed, input_repeat, keyboard_layout, launch_curtain, motion_cover,
+    party_audio, pen, phase_lock, pipeline_rates, ps_speaker_pcm, quick_suspend, rate_change,
+    screen_change, steam_controller, stream_dvr, text_input, transport_feedback, usb,
 };
 use core::ops::RangeInclusive;
 
@@ -128,6 +128,10 @@ pub const CONTROL_IDS: &[(u16, &str)] = &[
     (
         screen_change::SCREEN_CHANGE_MESSAGE_TYPE,
         "screen change of a foldable",
+    ),
+    (
+        guests_changed::GUESTS_CHANGED_MESSAGE_TYPE,
+        "guests changed",
     ),
     (0x5601, "DualSense haptics"),
     (
@@ -296,6 +300,7 @@ mod tests {
             0x5554, // numbered input
             0x5559, // motion cover
             0x555E, // screen change
+            0x555F, // guests changed
         ];
         assert_eq!(new, expected);
     }

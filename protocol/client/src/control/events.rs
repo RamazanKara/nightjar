@@ -329,6 +329,8 @@ pub enum ControlEvent {
     /// The host's launch curtain state (0x5548) for a launch that asked, for
     /// `nightjar_policy::launch_curtain`. Never coalesced.
     LaunchCurtain(rubylight_protocol::launch_curtain::CurtainState),
+    /// Read the current guest list through the authenticated native API.
+    GuestsChanged,
     /// The host's Couch Party Audio authoritative state sync (0x554C).
     PartyAudio(rubylight_protocol::party_audio::PartyAudioState),
     /// What became of a [`ClientMessage::ScreenChange`](super::messages::ClientMessage)

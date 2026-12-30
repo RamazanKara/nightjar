@@ -328,6 +328,7 @@ final class NvConnectionActions {
                                 conn.nativeUsbForwarding = capabilities.offersUsbForwarding();
                                 conn.nativeImageClipboard =
                                         capabilities.has(NativeCapabilities.CLIPBOARD_IMAGE);
+                                conn.nativeMayInvite = capabilities.mayInvite();
                                 conn.nativeSessionGuests =
                                         capabilities.has(NativeCapabilities.SESSION_GUESTS)
                                                 || capabilities.has(

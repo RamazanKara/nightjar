@@ -25,7 +25,7 @@ import java.util.Set;
 /**
  * Guests from other devices, on the device playing (feature session.guests): asks "X wants to join your game" with
  * Let in and Deny while the host waits for an answer, and lists the guests in the stream menu with what each may do,
- * the keyboard and mouse, Kick and Block. Reads the host every 2 s while it may manage guests, every 10 s otherwise.
+ * the keyboard and mouse, Kick and Block. Older hosts are read every 2 s for the player, every 10 s otherwise.
  * Where the PC offers invites and this device may make them, the Guests menu also makes an invite to play over the
  * internet, to share with a friend.
  */
@@ -41,7 +41,10 @@ final class StreamGuests {
     private volatile NativeGuests latest;
     private volatile Thread polling;
     /** Whether the PC offers invites and this device may make them, read once when polling starts. */
-    private volatile boolean mayInvite;
+    private boolean mayInvite;
+    private boolean notices;
+    private boolean changed;
+    private NativeGuests missedInBackground;
     private AlertDialog prompt;
     private int promptFor = -1;
 
@@ -50,7 +53,9 @@ final class StreamGuests {
         this.client = client;
     }
 
-    void start() {
+    void start(boolean mayInvite, boolean notices) {
+        this.mayInvite = mayInvite;
+        this.notices = notices;
         Thread thread = new Thread(this::poll, "Stream guests");
         thread.setDaemon(true);
         polling = thread;
@@ -73,13 +78,21 @@ final class StreamGuests {
         return guests != null && guests.manage;
     }
 
+    // A notice racing a read still schedules another. Many notices need only one read.
+    synchronized void changed() {
+        changed = true;
+        notifyAll();
+    }
+
+    void resumed() {
+        if (missedInBackground != null) {
+            show(missedInBackground);
+            missedInBackground = null;
+        }
+    }
+
     private void poll() {
         Thread self = Thread.currentThread();
-        try {
-            mayInvite = client.capabilities().mayInvite();
-        } catch (NativeApiException e) {
-            LimeLog.info("Invites not offered: " + e.getMessage());
-        }
         while (polling == self) {
             NativeGuests read = null;
             try {
@@ -89,15 +102,35 @@ final class StreamGuests {
             }
             if (read != null) show(read);
             try {
-                Thread.sleep(nextPollMs(read));
+                awaitChange(nextPollMs(read, notices));
             } catch (InterruptedException e) {
                 return;
             }
         }
     }
 
+    /** A burst of changes schedules one read. A negative wait means no deadline. */
     @VisibleForTesting
-    static long nextPollMs(NativeGuests read) {
+    static long waitMs(boolean changed, long elapsed, long delay) {
+        // Even a friend repeatedly joining and withdrawing leaves time after the input guard.
+        if (changed) return Math.max(0, NativeGuests.POLL_MS - elapsed);
+        return delay == 0 ? -1 : Math.max(0, delay - elapsed);
+    }
+
+    private synchronized void awaitChange(long delay) throws InterruptedException {
+        long answeredAt = android.os.SystemClock.elapsedRealtime();
+        while (polling == Thread.currentThread()) {
+            long left = waitMs(changed, android.os.SystemClock.elapsedRealtime() - answeredAt, delay);
+            if (left == 0) break;
+            wait(Math.max(0, left));
+        }
+        changed = false;
+    }
+
+    /** Zero waits until a change or stop. Only a negotiated stream may wait indefinitely. */
+    @VisibleForTesting
+    static long nextPollMs(NativeGuests read, boolean notices) {
+        if (notices && read != null) return read.quiet ? 0 : 30_000;
         return read != null && read.manage ? NativeGuests.POLL_MS : IDLE_POLL_MS;
     }
 
@@ -129,12 +162,17 @@ final class StreamGuests {
 
     private void show(NativeGuests read) {
         game.runOnUiThread(() -> {
-            if (polling == null || !canShowUi()) return;
+            if (polling == null) return;
+            if (!canShowUi()) {
+                missedInBackground = read;
+                return;
+            }
             latest = read;
             if (prompt != null && stale(read, promptFor)) {
-                prompt.dismiss();
+                AlertDialog stale = prompt;
                 prompt = null;
                 promptFor = -1;
+                stale.dismiss();
             }
             if (prompt != null) return;
             List<NativeGuests.Request> ask = toAsk(read, asked);
@@ -184,6 +222,13 @@ final class StreamGuests {
             if (prompt == dialog) {
                 prompt = null;
                 promptFor = -1;
+                // Back leaves the list unchanged. No notice would bring up the next friend.
+                if (game.streamMenu != dialog) {
+                    // Another dialog covered this question before it could be answered.
+                    asked.remove(request.id);
+                } else if (latest != null) {
+                    show(latest);
+                }
             }
         });
     }
@@ -311,8 +356,12 @@ final class StreamGuests {
                 LimeLog.warning("Guest " + action + " failed: " + e.getMessage());
                 game.runOnUiThread(() -> {
                     // An answer that did not reach the host asks again while the host still waits.
-                    if (answers(action)) asked.remove(id);
-                    if (!canShowUi()) return;
+                    if (answers(action)) {
+                        asked.remove(id);
+                        changed();
+                    }
+                    // A late failure for the previous friend must not replace the next question.
+                    if (!canShowUi() || (prompt != null && promptFor != id)) return;
                     // The answer to the player's own press: no warning that a setting turns off.
                     game.menuActions.showStreamDialog(new NavigationDialogBuilder(game)
                             .setMessage(failureText(game, e))

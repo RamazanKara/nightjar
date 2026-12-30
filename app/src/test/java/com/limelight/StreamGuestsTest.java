@@ -56,10 +56,35 @@ public class StreamGuestsTest {
     }
 
     @Test
+    public void repeatedJoinChangesLeaveTimeToAnswerAfterTheInputGuard() {
+        for (long delay : new long[] {0, 30_000}) {
+            for (int i = 0; i < 50; i++) {
+                assertEquals(2_000 - i * 2, StreamGuests.waitMs(true, i * 2, delay));
+            }
+            assertEquals(1_000, StreamGuests.waitMs(true, StreamGuests.JOIN_PROMPT_INPUT_GUARD_MS, delay));
+            assertEquals(1, StreamGuests.waitMs(true, 1_999, delay));
+            assertEquals(0, StreamGuests.waitMs(true, 2_000, delay));
+            assertEquals(0, StreamGuests.waitMs(true, 60_000, delay));
+        }
+        assertEquals(-1, StreamGuests.waitMs(false, 60_000, 0));
+        assertEquals(1_500, StreamGuests.waitMs(false, 500, 2_000));
+    }
+
+    @Test
+    public void onlyANegotiatedQuietStreamCanWaitForAChange() {
+        NativeGuests quiet = new NativeGuests(true, -1, -1, "PC", NativeGuests.CONTROLLER,
+                4, 1, -1, NONE, Collections.emptyList(), true);
+        assertEquals(0, StreamGuests.nextPollMs(quiet, true));
+        assertEquals(2_000, StreamGuests.nextPollMs(quiet, false));
+        assertEquals(30_000, StreamGuests.nextPollMs(guests(true, -1, NONE, Arrays.asList(TABLET, TV)), true));
+        assertEquals(StreamGuests.IDLE_POLL_MS, StreamGuests.nextPollMs(null, true));
+    }
+
+    @Test
     public void theManagerLooksOftenAndEveryoneElseRarely() {
-        assertEquals(NativeGuests.POLL_MS, StreamGuests.nextPollMs(guests(true, -1, NONE, Collections.emptyList())));
-        assertEquals(StreamGuests.IDLE_POLL_MS, StreamGuests.nextPollMs(guests(false, -1, NONE, Collections.emptyList())));
-        assertEquals(StreamGuests.IDLE_POLL_MS, StreamGuests.nextPollMs(null));
+        assertEquals(NativeGuests.POLL_MS, StreamGuests.nextPollMs(guests(true, -1, NONE, Collections.emptyList()), false));
+        assertEquals(StreamGuests.IDLE_POLL_MS, StreamGuests.nextPollMs(guests(false, -1, NONE, Collections.emptyList()), false));
+        assertEquals(StreamGuests.IDLE_POLL_MS, StreamGuests.nextPollMs(null, false));
     }
 
     @Test

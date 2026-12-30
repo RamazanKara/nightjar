@@ -89,6 +89,7 @@ pub mod ptype {
     /// Rubylight's launch curtain: the host's state of a game's start (host to client).
     pub const LAUNCH_CURTAIN: u16 =
         rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE;
+    pub const GUESTS_CHANGED: u16 = rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE;
     /// Rubylight's Couch Party Audio routing & spatial mix (both ways).
     pub const PARTY_AUDIO: u16 = rubylight_protocol::party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE;
     /// Rubylight's numbered input (client to host) and its confirmation (host to client).

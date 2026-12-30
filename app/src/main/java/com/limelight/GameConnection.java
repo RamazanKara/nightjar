@@ -365,7 +365,8 @@ final class GameConnection {
         NativeApiClient client = game.conn.nativeApiClient();
         if (client == null) return;
         game.streamGuests = new StreamGuests(game, client);
-        game.streamGuests.start();
+        game.streamGuests.start(game.conn.mayInviteGuests(),
+                MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_GUESTS_CHANGED));
     }
 
     private void startHostLossWatch() {

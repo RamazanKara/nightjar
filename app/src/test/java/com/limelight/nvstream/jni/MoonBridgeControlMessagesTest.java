@@ -34,6 +34,7 @@ public class MoonBridgeControlMessagesTest {
         java.put("CONTROL_MESSAGE_STREAM_DVR", MoonBridge.CONTROL_MESSAGE_STREAM_DVR);
         java.put("CONTROL_MESSAGE_PARTY_AUDIO", MoonBridge.CONTROL_MESSAGE_PARTY_AUDIO);
         java.put("CONTROL_MESSAGE_SCREEN_CHANGE", MoonBridge.CONTROL_MESSAGE_SCREEN_CHANGE);
+        java.put("CONTROL_MESSAGE_GUESTS_CHANGED", MoonBridge.CONTROL_MESSAGE_GUESTS_CHANGED);
 
         Map<String, Integer> listed = new TreeMap<>();
         try (InputStream input = getClass().getResourceAsStream("/protocol/control-messages.txt")) {

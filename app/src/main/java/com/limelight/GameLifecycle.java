@@ -908,6 +908,7 @@ final class GameLifecycle {
 
     void onResume() {
         game.foreground = true;
+        if (game.streamGuests != null) game.streamGuests.resumed();
         if (game.keyboardInput != null && game.desktopWindowFocused) {
             game.keyboardInput.setAccessibilityKeyTargetActive(true);
         }

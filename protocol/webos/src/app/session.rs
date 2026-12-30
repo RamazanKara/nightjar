@@ -161,17 +161,17 @@ impl<'a> App<'a> {
         if !self.overlay.guests.start_read(Instant::now()) {
             return;
         }
-        let client = match self.hosts.client(&uuid) {
-            Ok(client) => client,
-            Err(_) => return self.overlay.guests.read_failed(),
-        };
-        let offered = self.overlay.guests.offered();
         let tx = self.tx.clone();
-        std::thread::spawn(move || {
-            crate::guests::read(&client, offered, |answer| {
+        let guests = &mut self.overlay.guests;
+        if !guests.reader.request(
+            guests.offered().is_none(),
+            || self.hosts.client(&uuid).ok().map(std::sync::Arc::new),
+            move |answer| {
                 send_event(&tx, Event::Guests { session_id, answer });
-            });
-        });
+            },
+        ) {
+            guests.read_failed();
+        }
     }
 
     /// Whether this stream's PC tells what it knows of the stream (`GET /stream/doctor`).
@@ -379,6 +379,7 @@ impl<'a> App<'a> {
         self.guide_check_until = None;
         self.close_menu();
         self.sync_stream_input_mode();
+        self.overlay.guests = Default::default();
         self.overlay.sample = None;
         self.overlay.poor = false;
         self.pads.stream_ended(self.sdl);

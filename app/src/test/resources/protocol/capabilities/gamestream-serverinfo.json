@@ -92,6 +92,7 @@
     "workstation_agent": "unsupported",
     "game_updates": "unsupported",
     "screen_change": "unsupported",
+    "guests_changed": "unsupported",
     "headphone_surround": "unsupported"
   }
 }
