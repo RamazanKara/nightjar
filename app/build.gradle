@@ -618,8 +618,8 @@ android {
         minSdk 25
         targetSdk 36
 
-        versionName "8.2.1"
-        versionCode = 466
+        versionName "8.3.0"
+        versionCode = 467
 
         resValue "string", "app_name", brandName
         buildConfigField "boolean", "NETWORK_SDKS", project.hasProperty('overlaySdk') ? 'true' : 'false'

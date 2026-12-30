@@ -8,6 +8,145 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.3.0
+
+**Nightjar 8.3.0 checks your connection while you choose a game, so Auto can start with a bitrate that fits, and it can wear five new looks.** You also choose what’s on the first page of the Control Center, put the on-screen controls below the picture, and get four extra buttons on the outer screen of a foldable. Update Rubylight on the PC too: it now also runs on a Mac.
+
+### Thank you!
+
+Thanks to **NickMagic25** (@NickMagic25), who made the help for Steam Controller access on the Mac ([#441](https://github.com/RamazanKara/Rubylight/pull/441)) and reported what happens after an update ([#508](https://github.com/RamazanKara/nightjar/issues/508)).
+
+Thanks to **Kamil Postrożny** (@KamilPostrozny), who made LG TVs better four times: the picture timing option ([#455](https://github.com/RamazanKara/Rubylight/pull/455)), the detailed stream statistics ([#470](https://github.com/RamazanKara/Rubylight/pull/470)), a controller mouse that moves smoothly ([#471](https://github.com/RamazanKara/Rubylight/pull/471)) and HDR calibration on the TV itself ([#473](https://github.com/RamazanKara/Rubylight/pull/473)).
+
+Thanks to [@nickcst](https://github.com/RamazanKara/nightjar/issues/491), [@isair](https://github.com/RamazanKara/nightjar/issues/503), [@Senescento and @jazzyr85](https://github.com/RamazanKara/nightjar/issues/446), [@drauziooppenheimer](https://github.com/RamazanKara/nightjar/issues/379), [@joseluisametller](https://github.com/RamazanKara/nightjar/issues/521), [@GBry](https://github.com/RamazanKara/nightjar/issues/460), [@ObsoleteSavior](https://github.com/RamazanKara/nightjar/issues/471), [@rhkim1292](https://github.com/RamazanKara/nightjar/issues/487), [@razz2234](https://github.com/RamazanKara/nightjar/issues/497), [@vincentbobi-boop](https://github.com/RamazanKara/nightjar/issues/510) and [@stalingodmode](https://github.com/RamazanKara/nightjar/issues/518) for their reports and ideas.
+
+The PC side has its first Mac host, written by [**Karan Misra**](https://github.com/kidoman) (@kidoman, [#397](https://github.com/RamazanKara/Rubylight/pull/397)).
+
+Thanks to **freender** (@freender) for the idea behind the look **Showcase**: one game that fills the screen, one big Play button and a row of games below ([#507](https://github.com/RamazanKara/nightjar/issues/507)).
+
+Thanks to [@SirvanD](https://github.com/RamazanKara/nightjar/issues/517), who like razz2234 asked for a Control Center you arrange yourself, and to [@Lropss](https://github.com/RamazanKara/nightjar/issues/522) for spotting that the quick settings showed the wrong resolution.
+
+Thanks to **Slowie** (@dwojc6), who brought 120 Hz to Apple TV ([#474](https://github.com/RamazanKara/Rubylight/pull/474)).
+
+Thanks to **cliwen21** (@cliwen21), whose fix keeps Home at one size on Apple TV ([#475](https://github.com/RamazanKara/Rubylight/pull/475)).
+
+### What’s new
+
+- **Your connection is checked before you press Play.** While you choose a game at home, Nightjar finds out how much your connection can carry. With **Auto**, even the first stream then starts with a bitrate that fits, and climbs as far as the network allows. On a simulated 9 Mbit/s line, the picture stood still for 0.19 seconds over the whole start instead of 1.07. Update Rubylight too.
+- **Five new looks.** Open **Settings → Plugins** and give Nightjar another face: **Showcase** with one game and one big Play button, **Pebble** with soft colors and round covers, **High Score** like an arcade at night, **Ledger** with your library as one quick list, or **Almanac** with everything about a game on one page. Try a look first, then keep it or go back. Hold **Settings** for a second to return to Nightjar’s own look. On iPhone, iPad and Apple TV, the page is called **Looks**. On Android, you need Android 11 or newer.
+- **Make a look of your own.** A look is one small text file. [The guide](https://github.com/RamazanKara/Rubylight/blob/main/client/plugins/README.md) shows how to change one and send it in. The ones we accept come with Nightjar for everybody.
+- **Controls below the picture.** Keep the whole game in view on Android, iPhone and iPad: the picture moves up, and the on-screen controls get the space below it with a layout of their own. The picture fills the screen again when a controller takes over.
+- **Your actions in the Control Center.** Put up to seven of them on the first page, or switch to a compact panel: **More → Quick → Edit Control Center** ([#517](https://github.com/RamazanKara/nightjar/issues/517), [#519](https://github.com/RamazanKara/nightjar/issues/519)).
+- **Playnite Fullscreen on your home screen.** It gets its own tile when Rubylight finds Playnite on the PC. Choose **Open when Nightjar starts** in its menu to go straight to your games.
+- **The privacy curtain shows what it covers.** You see how many of the PC’s monitors are covered, and Nightjar warns you if that changes.
+- **Smaller packets for difficult networks.** If a network keeps losing pictures, Stream Doctor can reconnect with smaller packets. It remembers what helped for that PC and network, and you can undo it.
+
+#### Android
+
+- **Foldables: four more buttons on the outer screen.** While you play on the inside, your fingers reach four buttons on the back. Choose them under **Controller → Cover controls**. Using both screens can need more battery.
+- **Turn the tablet, and the PC’s display turns along.** With **Automatic** orientation and the display at your screen’s resolution, the virtual display follows. If the PC or the tablet can’t do that during a stream, Nightjar reconnects for a moment ([#510](https://github.com/RamazanKara/nightjar/issues/510)).
+- **The whole width of an unfolded phone.** **Fit** uses it for widescreen streams. **Safe fit** keeps the picture clear of the camera.
+- **Smooth over lost frames, now in HDR10** on more devices. It can use more power and takes the place of upscaling and Dolby Vision.
+- **Android 17: keyboard touchpads keep their gestures** while the mouse is captured, with tap to click, dragging and scrolling.
+
+#### Computers and LG TVs
+
+- **Steam Deck and Steam Machine: keep the Steam buttons for yourself.** Turn on **Settings → Controller → Keep Steam buttons on this device**, and Steam and Quick Access stay with your device ([#471](https://github.com/RamazanKara/nightjar/issues/471)).
+- **Who reads the Steam Controller from 2026?** **Settings → Controller → Read Steam Controller (2026) directly** lets you choose between Nightjar and Steam. **Automatic** works as before.
+- **Quick wheel on Start or Guide.** Turn on **Hold Start radial wheel**, then choose the button under **Radial wheel button**. A short press still goes to the PC.
+- **Sound a little sooner, or steadier.** On Windows, and on Linux with PipeWire, **Settings → Audio → Sound output delay** can bring the sound about 5 ms sooner (**Short**), or help if it crackles (**Normal**).
+- **Linux desktops with AMD graphics: steady clocks.** **Settings → Expert → AMD stable clocks** can shorten the decode time of HEVC streams in 1440p and 4K at 60 fps. It uses more power. AMD settings only show with an AMD card.
+- **Mac: help when a Steam Controller stops working after an update.** Nightjar shows how to give it access again. You find the help any time under **Settings → Controller → Steam Controller access** ([#508](https://github.com/RamazanKara/nightjar/issues/508)). Thanks to **NickMagic25** (@NickMagic25, [#441](https://github.com/RamazanKara/Rubylight/pull/441)).
+- **LG TVs: Display phase lock.** Turn it on under **Settings → Display & image**, and compatible PCs send each picture in time with your TV. It’s off at first, because it’s extra work for the TV. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#455](https://github.com/RamazanKara/Rubylight/pull/455)).
+- **LG TVs: a smoother mouse with the controller.** It follows small stick movements and updates up to 250 times a second. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#471](https://github.com/RamazanKara/Rubylight/pull/471)).
+- **LG TVs: see where a delay comes from.** The statistics show how long pictures take to reach the TV’s player, and compatible PCs add their own times. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#470](https://github.com/RamazanKara/Rubylight/pull/470)).
+- **LG TVs: HDR that fits your TV.** On webOS 5 or later, **Settings → Video → HDR display calibration** shows its test pictures in HDR, so games on a compatible PC can match how dark and bright your TV gets. If the TV can’t show them in HDR, you see a preview. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#473](https://github.com/RamazanKara/Rubylight/pull/473)).
+- **LG TVs: start right in a game.** Nightjar can open your last game or one you choose. Press Back during the three-second countdown to cancel.
+
+- **Apple TV: 120 Hz.** Play in 1080p or 1440p at 120 fps when your TV has that mode. Pick the new preset under **Settings → Video**. The TV may go black for a moment as it switches, and gets its earlier mode back when you leave the stream. A future tvOS update can take 120 Hz away. Thanks to **Slowie** (@dwojc6, [#474](https://github.com/RamazanKara/Rubylight/pull/474)).
+
+### Smoother and faster
+
+- **Touch aiming without an edge.** Look (Mouse), aiming by dragging and mouse gyro keep turning when your finger or the pointer reaches the edge of the screen. New layouts use exactly the sensitivity you set, and your old ones keep theirs.
+- **Fast swipes turn farther.** In **Look (Stick)** on Android, a quick swipe turns more, and the stick comes to rest sooner ([#497](https://github.com/RamazanKara/nightjar/issues/497)).
+- **60 fps, steadier on fast screens.** On Android, **Balanced** gives each picture its place on a 120 Hz screen in advance, so motion can be more even.
+- **Frame Warp without jumps.** It stays smooth when camera updates go missing or the game changes its sensitivity, and tears less with the fastest setting.
+- **A device that stays cooler.** When Android slows your device down because of heat, Nightjar pauses frame generation until it has cooled. With **Thermal protection** on and the bitrate on Auto, it can also ask a compatible PC for less. Apple and Linux devices can lower the quality in the heat, too.
+- **Less data in the background.** When you switch to another app on Android, a stream with a fixed bitrate uses less data and asks for your bitrate again as soon as you return. The PC needs live bitrate changes, as Rubylight has them ([#460](https://github.com/RamazanKara/nightjar/issues/460)).
+- **Fewer freezes on busy Wi-Fi.** Nightjar tells Rubylight when pictures start arriving late, so the PC can slow down before the picture stops.
+- **Copying doesn’t get in the way.** Touch and requests for a fresh picture get through while a large image is on its way, and a new copy no longer waits for an older one.
+- **Sound without holes on Android.** Stereo and surround cover short gaps in the network and fade out softly in longer ones. For surround, you need Android 12L or newer.
+- **Sound catches up sooner** after several packets were lost, and Dolby Digital starts sooner when you connect or reconnect.
+- **Android: ready a little sooner.** Starting a game skips a second download of your game list, and your input works a moment earlier.
+
+#### Computers, iPhone, iPad, Apple TV and LG TVs
+
+- **Windows: move the window, and the game keeps running.** While a window was dragged or resized, the picture used to stand still. In our measurements, the longest pause went from 1,912 to 27 ms.
+- **Windows: a short hiccup doesn’t leave a delay behind.** In a window, or with VRR off and V-Sync on, Nightjar can take back the extra refresh. In our measurements, four of four corrections saved one refresh at a fixed 120 Hz.
+- **Computers: no waiting for the video check.** Nightjar checks what your computer can decode while you browse your games.
+- **Linux with Wayland: the next picture is drawn a touch sooner.**
+- **Small computers: less delay without a video chip.** If you choose H.264 and the processor decodes it on its own, the PC now splits each picture across up to four cores. It costs a little bitrate ([#503](https://github.com/RamazanKara/nightjar/issues/503)).
+- **Mac, iPhone, iPad and Apple TV: less work for the same picture.** Nightjar no longer draws pictures the screen has no time to show, and does less while its window is hidden, minimized or in the background.
+- **LG TVs: a bitrate that leaves room on the cable.** Automatic no longer fills a wired connection to the brim, also at 4K and 120 Hz ([#491](https://github.com/RamazanKara/nightjar/issues/491)).
+- **More memory for the stream.** On iPhone, iPad, LG TVs and small computers, game covers make room while you play.
+- **iPhone and iPad: game sound keeps playing when you turn the microphone on or off.** It also comes back right away when you return to Nightjar.
+
+### Fixes
+
+- **Picture and sound keep going after a damaged packet arrives.** If the stream does lose its place, it finds its way back by itself in a moment.
+- **Dolby Vision: the whole picture flickers in brightness.** With Rubylight 8.3.0 on the PC, small highlights are far less likely to cause that, so update the PC too ([#521](https://github.com/RamazanKara/nightjar/issues/521)).
+- **The game list doesn’t load, although the PC is on.** Nightjar tries another address of the same PC that it already trusts. The address you chose stays.
+- **HEVC with HDR is missing.** It stays available when only the PC’s 8-bit check failed ([Rubylight #459](https://github.com/RamazanKara/Rubylight/issues/459)).
+- **Quick settings show the wrong resolution.** **Screen** now names what your next stream really asks for, also with a size or frame rate of your own ([#522](https://github.com/RamazanKara/nightjar/issues/522)).
+- **A controller that doesn’t work, and no reason why.** Nightjar now tells you whether Rubylight needs administrator rights, the controller driver needs repair or reconnecting may help.
+- **A bitrate far too high when PyroWave isn’t available.** Other codecs start with a normal one ([#518](https://github.com/RamazanKara/nightjar/issues/518)).
+
+#### Android
+
+- **HEVC freezes on some TVs.** Nightjar no longer fills a decoder that has few places with pictures for later, and gives slow ones more time between two attempts to recover.
+- **Stream Doctor blames the PC for the wrong things.** It stays quiet about a PC that delivers every picture, and names the decoder when that one is too slow.
+- **Settings are empty after you turn a tablet or resize the window.**
+- **The connection message of a game shortcut can’t be read** when Nightjar is dark and the phone is light.
+- **HDR looks washed out on Sony TVs with Android 9.** Nightjar no longer triggers the TV’s own switch to game mode. For the lowest delay, set the TV’s picture mode to **Game** yourself ([#487](https://github.com/RamazanKara/nightjar/issues/487)).
+- **Games without HDR look too dark** when a 10-bit 4:4:4 stream keeps HDR on. They have their normal brightness now.
+- **8BitDo Pro 3: its receiver isn’t recognized as an Xbox controller.** Nightjar now knows more of these receivers, even when Android only sees a keyboard. If you don’t want Android to offer Nightjar for them, turn off **USB controller driver** ([#446](https://github.com/RamazanKara/nightjar/issues/446)).
+- **Judder on TVs that report a lower refresh rate than the stream has.** Nightjar now tries to get the TV’s timing reports going again ([#379](https://github.com/RamazanKara/nightjar/issues/379)).
+- **Settings → App → Language opens the TV’s own list of languages** on some Android TVs. Nightjar now shows its own list there.
+- **Surround stays stereo** after the TV changes its mode again, or while a receiver is still waking up.
+- **Choosing a picture ends the stream.** On Android 10 to 13, Nightjar warns you first if that would happen.
+- **Changing several settings, one page at a time.** The Control Center now stays on its page.
+- **Send system keys leads nowhere.** The version from GitHub now opens the right page of the Accessibility settings.
+
+#### Computers, iPhone, iPad, Apple TV and LG TVs
+
+- **Text looks soft at its original size.** Text and fine lines stay sharp now, also in 1080p.
+- **Dark gradients show steps.** They look smoother in 10-bit streams on Linux and Apple devices, and MetalFX places the edges of colors more accurately.
+- **Linux: 10-bit streams without HDR look far too bright** when the graphics card can’t hand its pictures straight to the screen. Their colors are right now.
+- **Work windows stay black after the graphics driver restarts.** On Windows and Linux, they get their picture back.
+- **Linux: HDR is gone after the graphics driver restarts.** It comes back with the stream. If the screen can only show SDR then, Nightjar says so.
+- **Split Screen: the second side ignores a new screen.** Both sides adapt when you move the window or turn HDR on or off.
+- **Mac: variable refresh rate stays off after one hitch.** It now comes back during the stream.
+- **Apple TV: Home jumps between two sizes** while you move around with the remote. It keeps one size now. Thanks to **cliwen21** (@cliwen21, [#475](https://github.com/RamazanKara/Rubylight/pull/475)).
+- **Apple TV shows Wi-Fi although a cable is connected.**
+- **LG TVs: HDR turns on although the player can only show SDR.** Automatic HDR checks the TV first.
+- **LG TVs: the pointer comes back over the game.** On newer models, Nightjar asks the TV to hide it again.
+- **LG TVs: Nightjar keeps working behind other apps.** It stops checking your PCs and drawing until you return.
+- **Older LG TVs: the sound stays late after one interruption.** The delay goes away again once the network settles, and short gaps fade softly.
+
+<details><summary>Under the hood</summary>
+
+- On Xiaomi devices with an XRing chip, enter `nightjar.xring-hevc=1` in **Custom decoder flags** to try faster HEVC decoding. Compare the times under **Video codec**, and clear the flag if the picture suffers or the device runs hot.
+- The connection check sends test data for about a quarter of a second. While you choose a game, it only runs in your home network and never over mobile data.
+- The statistics no longer count a picture as shown when a decoder only repeats its time.
+- The stream check uses less memory and time on Android, Android 14 and later skip screen measurements nothing needs, and Work looks for updates less often while the picture is still.
+- With an updated PC, Nightjar hears about guests instead of asking every two seconds.
+- LG TVs keep repairing the picture while they wait for a new one from the PC.
+- On Mac, iPhone and iPad, a 4:4:4 stream gives its memory back when it ends.
+- A PC you remove on Android takes its learned sound setting with it.
+- Problem reports list which USB devices were connected and disconnected.
+
+</details>
+
 ## New in 8.2.1
 
 **Nightjar 8.2.1 is a smaller release after 8.2.0's big one: sound that starts right on networks with short pauses, surround that comes back after the TV changes its mode, PCs you can hide, Wi-Fi-aware streaming on LG TVs, and many fixes for Android, Apple TV, iPhone, Mac and Linux.**

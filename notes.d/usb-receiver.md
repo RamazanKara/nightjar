@@ -1,2 +1,0 @@
-## en
-- Nightjar now recognizes more 8BitDo Pro 3 receivers in Xbox mode when Android sees only a keyboard. Turn off the USB controller driver to stop Android offering Nightjar for Xbox receivers when USB forwarding is off. Problem reports now show when USB devices connected or disconnected and their vendor and product IDs. Thanks to **Senescento** ([#446](https://github.com/RamazanKara/nightjar/issues/446)).
