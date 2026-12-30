@@ -37,14 +37,17 @@ inline std::string dataspaceName(int32_t value) {
 }
 
 // Sample newly presented pictures, never a repeated frame. Require consecutive
-// disagreements on the same side of the renderer so a format transition, a
-// single stale frame or missing NDK support cannot by itself trigger a restart.
+// disagreements of the window so a format transition, a single stale frame or
+// missing NDK support cannot by itself trigger a restart. Vulkan reads the
+// decoder's pictures and not their tag, which some decoders set wrong: it is
+// only reported.
 struct HdrDataspaces {
     // The pacer may still hold SDR pictures when the HDR swapchain is created.
     int64_t sinceNs = 0;
     int32_t input = -1, output = -1;
-    int inputMisses = 0, outputMisses = 0;
+    int outputMisses = 0;
     int skip = 0;
+    bool inputMiss = false;
     bool sampled = false;
     bool decoderWindow = false;
     enum Retry { kNone, kAccepted, kRefused } retry = kNone;
@@ -56,25 +59,24 @@ struct HdrDataspaces {
         return false;
     }
 
-    bool mismatch() const { return inputMisses >= 3 || outputMisses >= 3; }
+    bool mismatch() const { return outputMisses >= 3; }
 
     void sample(int32_t in, int32_t out, int32_t expected, bool fromWindow = false) {
         sampled = true;
-        if (decoderWindow != fromWindow) inputMisses = 0;
         decoderWindow = fromWindow;
         input = in;
         output = out;
-        inputMisses = hdrMismatch(in, expected, false) ? std::min(inputMisses + 1, 3) : 0;
+        inputMiss = hdrMismatch(in, expected, false);
         outputMisses = hdrMismatch(out, expected, true) ? std::min(outputMisses + 1, 3) : 0;
         // Clear a recovered mismatch before the next Java poll. In steady
         // state, read only once per 120 new pictures outside the queue lock.
-        skip = inputMisses || outputMisses ? 0 : 119;
+        skip = outputMisses ? 0 : 119;
     }
 
     std::string report() const {
         if (!sampled) return {};
         return std::string(" | Vulkan dataspace: decoder ") + (decoderWindow ? "window " : "image ") +
-               dataspaceName(input) + (inputMisses ? " mismatch" : "") +
+               dataspaceName(input) + (inputMiss ? " mismatch" : "") +
                ", window " + dataspaceName(output) + (outputMisses ? " mismatch" : "") +
                (retry == kAccepted ? " (retry accepted)" : retry == kRefused ? " (retry refused)" : "") +
                (mismatch() ? ", confirmed" : "");

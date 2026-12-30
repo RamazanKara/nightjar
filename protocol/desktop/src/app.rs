@@ -478,6 +478,17 @@ impl App {
         }
     }
 
+    pub(crate) fn set_device_hidden(&mut self, key: String, hidden: bool) {
+        let keys = self.launcher.device_visibility(key, hidden);
+        match self.store.save_hidden_devices(&keys) {
+            Ok(()) => self.launcher.saved_device_visibility(keys),
+            Err(e) => {
+                eprintln!("nightjar: could not save hidden devices: {e}");
+                self.save_failed();
+            }
+        }
+    }
+
     /// Says once a run that a save failed, with the folder Nightjar could not write to: without
     /// it a read-only config folder drops every change at the next start without a word. The
     /// change itself stays for this run. The log keeps every failure.

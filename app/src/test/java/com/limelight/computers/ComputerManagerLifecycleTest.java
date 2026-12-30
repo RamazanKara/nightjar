@@ -243,6 +243,8 @@ public class ComputerManagerLifecycleTest {
             assertTrue(HostNotices.claim(service, "another-host", HostNotices.Notice.PYROWAVE_FALLBACK));
             HostNames.set(service, computer.uuid, "Removed PC");
             HostNames.set(service, "another-host", "Retained PC");
+            HiddenDevices.set(service, computer.uuid, true);
+            HiddenDevices.set(service, "another-host", true);
 
             service.removeComputer(computer);
             for (String file : files) {
@@ -255,6 +257,8 @@ public class ComputerManagerLifecycleTest {
             assertFalse(HostNotices.claim(service, "another-host", HostNotices.Notice.PYROWAVE_FALLBACK));
             assertNull(HostNames.get(service, computer.uuid));
             assertEquals("Retained PC", HostNames.get(service, "another-host"));
+            assertEquals("added again, it is in sight",
+                    Collections.singleton("another-host"), HiddenDevices.keys(service));
         } finally {
             controller.destroy();
         }

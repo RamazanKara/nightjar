@@ -198,21 +198,7 @@ impl App {
                     eprintln!("nightjar: could not save favourites: {e}");
                 }
             }
-            Command::SetDeviceHidden { key, hidden } => {
-                let mut keys = self.launcher.hidden_devices.clone();
-                if hidden {
-                    keys.insert(key);
-                } else {
-                    keys.remove(&key);
-                }
-                match self.store.save_hidden_devices(&keys) {
-                    Ok(()) => self.launcher.saved_device_visibility(keys),
-                    Err(e) => {
-                        eprintln!("nightjar: could not save hidden devices: {e}");
-                        self.save_failed();
-                    }
-                }
-            }
+            Command::SetDeviceHidden { key, hidden } => self.set_device_hidden(key, hidden),
             Command::SetHidden { games, hidden } => {
                 if config::set_hidden(&mut self.launcher.hidden_games, games, hidden)
                     && let Err(e) = self.store.save_hidden_games(&self.launcher.hidden_games)
@@ -1088,6 +1074,7 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 }
             }
             Command::Remove(host) => {
+                let key = self.hosts.get(host).map(|h| h.record.unique_id.clone());
                 let removed = remove_host(
                     &mut self.hosts,
                     &self.store,
@@ -1098,6 +1085,10 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 );
                 if removed.is_err() {
                     self.save_failed();
+                }
+                // Added again it must be in sight, not only behind Show hidden.
+                if let Some(key) = key.filter(|key| self.launcher.hidden_devices.contains(key)) {
+                    self.set_device_hidden(key, false);
                 }
             }
             Command::Refresh(host) => {

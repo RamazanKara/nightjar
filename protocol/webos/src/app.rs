@@ -617,9 +617,11 @@ impl<'a> App<'a> {
         launcher.tv = true;
         // Interface scale's Auto, which Reset all settings goes back to, is the size of a first start.
         launcher.auto_zoom = Some(crate::settings::tv_zoom_percent());
-        // Favourite and hidden games, as the desktop keeps them (favourites.json, hidden_games.json).
+        // Favourite and hidden games and hidden PCs, as the desktop keeps them (favourites.json,
+        // hidden_games.json, hidden-devices.json).
         launcher.favourites = store.favourites();
         launcher.hidden_games = store.hidden_games();
+        launcher.hidden_devices = store.hidden_devices();
         // Every webOS TV that runs Nightjar shows HDR10: HDR's Auto turns it on, as on an HDR
         // monitor.
         launcher.hdr_display = true;

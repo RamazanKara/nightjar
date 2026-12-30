@@ -939,7 +939,8 @@ impl StreamOverlay {
     }
 
     /// Ensures overlay fallback fonts for `lang` and the session's `app_name`/`host_name` without
-    /// rescanning immutable title strings or locking `ctx` once fonts have settled.
+    /// rescanning immutable title strings or locking `ctx` once fonts have settled. Runs ahead of
+    /// the overlay's pass.
     pub(crate) fn ensure_fonts(
         &mut self,
         ctx: &egui::Context,
@@ -966,7 +967,7 @@ impl StreamOverlay {
         self.fonts_settled = None;
         let mut scripts = theme::ScriptSet::current(ctx);
         scripts.merge(title_scripts);
-        theme::fonts_for_scripts(ctx, lang, scripts);
+        theme::fonts_before_pass(ctx, lang, scripts);
         let wanted = scripts.without_primary(lang);
         let settled = ctx.data(|d| d.get_temp::<strings::Lang>(theme::fonts_key()) == Some(lang))
             && theme::ScriptSet::current(ctx) == wanted;

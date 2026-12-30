@@ -451,6 +451,10 @@ impl<'a> App<'a> {
                 if let Some(uuid) = self.uuid_of(host) {
                     self.hosts.remove(&uuid);
                     self.ids.remove(&uuid);
+                    // Added again it must be in sight, not only behind Show hidden.
+                    if self.launcher.hidden_devices.contains(&uuid) {
+                        self.set_device_hidden(uuid, false);
+                    }
                 }
                 self.sync_model();
             }
@@ -667,6 +671,7 @@ impl<'a> App<'a> {
                     self.save_failed("hidden games", &e);
                 }
             }
+            Command::SetDeviceHidden { key, hidden } => self.set_device_hidden(key, hidden),
             Command::Shortcuts => self.launcher.open(Screen::Shortcuts),
             Command::SaveShortcuts => {
                 self.save_shortcuts();
@@ -695,6 +700,14 @@ impl<'a> App<'a> {
                 .launcher
                 .message(tr("Open on another device"), ABOUT_SOURCE),
             _ => self.unavailable(),
+        }
+    }
+
+    fn set_device_hidden(&mut self, key: String, hidden: bool) {
+        let keys = self.launcher.device_visibility(key, hidden);
+        match self.store.save_hidden_devices(&keys) {
+            Ok(()) => self.launcher.saved_device_visibility(keys),
+            Err(e) => self.save_failed("hidden devices", &e),
         }
     }
 

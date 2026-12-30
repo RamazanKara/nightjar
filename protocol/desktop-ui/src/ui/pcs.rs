@@ -313,6 +313,17 @@ impl Launcher {
         self.hidden_devices = keys;
     }
 
+    /// The hidden devices with `key` hidden or shown, to save before [`Self::saved_device_visibility`].
+    pub fn device_visibility(&self, key: String, hidden: bool) -> std::collections::BTreeSet<String> {
+        let mut keys = self.hidden_devices.clone();
+        if hidden {
+            keys.insert(key);
+        } else {
+            keys.remove(&key);
+        }
+        keys
+    }
+
     pub(super) fn hidden_count(&self, hosts: &Hosts) -> usize {
         if self.hidden_devices.is_empty() {
             return 0;

@@ -167,8 +167,10 @@ static void checkHdrBufferTags() {
     assert(state.report() == " | Vulkan dataspace: decoder image BT.2020 PQ limited, window BT.2020 PQ full");
     for (int i = 1; i < 120; i++) assert(!state.due(100 + i));
     assert(state.due(220));
+    // Vulkan reads the picture, not its tag: a decoder's wrong one is reported and changes nothing.
     state.sample(srgb, PQ, PQ);
-    assert(!state.mismatch() && state.due(221));
+    assert(!state.mismatch() && !state.due(221));
+    assert(state.report() == " | Vulkan dataspace: decoder image BT.709 sRGB full mismatch, window BT.2020 PQ full");
     state.sample(srgb, srgb, PQ);
     assert(!state.mismatch() && state.due(222));
     state.sample(-1, srgb, PQ);
@@ -191,9 +193,8 @@ static void checkHdrBufferTags() {
     assert(state.report().find("decoder window BT.709 sRGB full mismatch") != std::string::npos);
     for (int i = 1; i <= 3; i++) {
         state.sample(limitedHlg, PQ, PQ);
-        assert(state.mismatch() == (i == 3));
+        assert(!state.mismatch() && !state.due(226));
     }
-    assert(state.due(226));
     state.sample(limitedPq, PQ, PQ);
     assert(!state.mismatch());
 }

@@ -147,6 +147,11 @@ pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
     set_faces(ctx, lang, scripts, Call::InPass);
 }
 
+/// [`fonts_for_scripts`] ahead of a pass, maybe the context's first.
+pub fn fonts_before_pass(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
+    set_faces(ctx, lang, scripts, Call::BeforePass);
+}
+
 /// When the faces are chosen.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Call {
@@ -156,7 +161,7 @@ pub(super) enum Call {
     BeforePass,
 }
 
-pub(super) fn set_faces(ctx: &egui::Context, lang: Lang, scripts: ScriptSet, call: Call) {
+fn set_faces(ctx: &egui::Context, lang: Lang, scripts: ScriptSet, call: Call) {
     let wanted = scripts.without_primary(lang);
     let applied_lang = ctx.data(|d| d.get_temp::<Lang>(fonts_key()));
     let applied_scripts = ctx.data(|d| d.get_temp::<ScriptSet>(extra_scripts_key()));

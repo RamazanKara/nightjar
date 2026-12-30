@@ -545,6 +545,8 @@ public class ComputerManagerService extends Service {
         ConsoleRepository.forgetHost(this, computer.uuid);
         HostNotices.forget(this, computer.uuid);
         HostNames.forget(this, computer.uuid);
+        // Added again it must be in sight, not only behind Show hidden.
+        HiddenDevices.set(this, computer.uuid, false);
         PinnedAddresses.set(this, computer.uuid, null);
         AppQuitOnLeave.forget(this, computer.uuid);
         AppStreamSettings.forget(this, computer.uuid);
