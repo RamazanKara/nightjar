@@ -8,6 +8,33 @@ build can differ. Measurements of the host and of both together are in Rubylight
 [measurement record](https://github.com/RamazanKara/Rubylight/blob/main/rust/PERFORMANCE.md).
 The frame pacing **Low latency** was called Lowest latency up to 8.1.2; it is the same mode.
 
+## Balanced at 60 fps on a 120 Hz Android screen
+
+On 30 December 2026 four one-minute runs used a moving 640×360 AVC picture
+at 28 Mbps on the same 120 Hz screen. The PC captured a window with WGC and
+encoded with AMF. The first and last runs gave the decoder its display time
+in advance, with 1.7 ms for handoff. The middle two used the display callback.
+All four had the usual decoder queue recovery and a 35% window brightness.
+
+| Release path | PC fps | Decoder to screen, median / p95 | Holds other than two refreshes | Unseen pictures |
+|---|---|---|---|---|
+| In advance | 59.828 | 19.43 / 27.46 ms | 29 | 1 |
+| Display callback | 59.886 | 25.64 / 31.05 ms | 44 | 15 |
+| Display callback | 59.876 | 25.19 / 30.60 ms | 55 | 27 |
+| In advance | 59.780 | 20.44 / 30.13 ms | 43 | 1 |
+
+SurfaceFlinger provided the actual display times. The new path reduced uneven
+holds by 27% and unseen pictures from 42 to 2. The mean of the two medians fell
+by 5.48 ms. No run showed a three-refresh hold followed by one refresh.
+An earlier tablet comparison also showed fewer uneven holds and unseen
+pictures, but added 3.49 ms. Its source was less steady and the test builds
+had different callback handling from the final builds.
+
+This applies to direct SDR output with a valid local Android frame timeline
+and deadline, when the display gives each picture two, three or four turns.
+HDR, uneven ratios such as 60 fps on 144 Hz, and screens with unknown
+timing keep their previous pacing.
+
 ## When the decoder repeats the time it was given
 
 On 30 December 2026 four one-minute Android runs used Ultra low latency, direct output,
