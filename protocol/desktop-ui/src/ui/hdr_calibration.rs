@@ -40,8 +40,8 @@ pub const fn calibration_notice(output_hdr: bool, kms_active: bool) -> HdrCalibr
     }
 }
 
-/// The notice the page shows. A TV has no system setting that turns HDR on, and one that has not said
-/// why there is no HDR picture yet is still about to show it.
+/// The notice the page shows. An LG TV (`tv`) has no system setting that turns HDR on, and one that has
+/// not said why there is no HDR picture yet is still about to show it.
 const fn shown_notice(
     output_hdr: bool,
     notice: HdrCalibrationNotice,
@@ -272,7 +272,7 @@ impl Launcher {
                     let notice = shown_notice(
                         self.hdr_calibration_output_hdr,
                         self.hdr_calibration_notice,
-                        tv,
+                        tv && !self.apple_tv,
                     );
                     if let Some(text) = notice_text(notice) {
                         ui.add_space(4.0);
