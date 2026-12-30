@@ -343,6 +343,9 @@ sdl_api! {
 /// Guarded by a mutex so [`disable_wake`] synchronises with any in-flight push before `SDL_Quit`.
 static WAKE_PUSH: Mutex<Option<unsafe extern "C" fn(*mut Event) -> c_int>> = Mutex::new(None);
 
+#[cfg(test)]
+pub static AUDIO_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Gates legacy SDL audio FFI calls against process-wide `SDL_Quit` teardown. Audio workers hold
 /// a read guard across each non-blocking SDL audio call; [`disable_audio`] takes the write lock
 /// before `SDL_Quit`, so even a detached worker after shutdown timeout can never race teardown.
@@ -753,6 +756,7 @@ mod tests {
 
     #[test]
     fn audio_guard_blocks_disable_audio_until_dropped_and_refuses_after() {
+        let _guard = AUDIO_TEST.lock().unwrap_or_else(|p| p.into_inner());
         enable_audio();
         let guard = audio_guard().expect("audio active");
         let disabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

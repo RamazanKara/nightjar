@@ -1646,11 +1646,19 @@ impl QueueLevel {
         self.gaps += 1;
         if self.gaps >= MANY_GAPS && !self.keeps {
             self.keeps = true;
+        }
+    }
+
+    /// The caller has dropped both audio locks before any logging.
+    fn report_switch(&self) {
+        if self.keeps {
             logf!(
                 "audio: the TV ran out of sound {MANY_GAPS} times within a minute; up to {} ms \
                  stay queued until the network settles",
                 KEEP_US / 1000
             );
+        } else {
+            logf!("audio: the TV's queue follows the network again");
         }
     }
 
@@ -1691,7 +1699,9 @@ impl QueueLevel {
         let mut lead = 0;
         if concealed_us != 0 || silent_us != 0 {
             self.ran_dry(now_us);
-            if silent_us > 0 {
+            // After a busy decoder the next callback may already have
+            // queued a recovery tail. Never split it from real sound.
+            if silent_us > 0 && waiting_us == 0 {
                 lead = if self.keeps {
                     START_LEAD_US
                 } else {
@@ -1708,7 +1718,6 @@ impl QueueLevel {
             self.clean_us = (self.clean_us * 2).min(4 * CLEAN_US);
             self.gaps = 0;
             self.reserve = Self::reserve(self.packet_us, self.period_us);
-            logf!("audio: the TV's queue follows the network again");
         }
         let step = if lost {
             self.reserve.lost(now_us)
@@ -1801,6 +1810,26 @@ impl AudioRenderer for SdlAudio {
     }
 
     fn play(&mut self, packet: Option<&[u8]>) {
+        let kept = self.level.keeps;
+        self.enqueue(packet);
+        if self.level.keeps != kept {
+            self.level.report_switch();
+        }
+    }
+
+    fn cleanup(&mut self) {
+        if self.started
+            && let Some(out) = &self.out
+        {
+            logf!("{}, {}", self.level.summary(), out.report);
+        }
+        self.out = None;
+        self.started = false;
+    }
+}
+
+impl SdlAudio {
+    fn enqueue(&mut self, packet: Option<&[u8]>) {
         let Some(out) = &self.out else { return };
         let Some(_sdl_guard) = crate::sdl::audio_guard() else {
             return;
@@ -1839,8 +1868,21 @@ impl AudioRenderer for SdlAudio {
             return;
         };
         if packet.is_none() {
+            // A covered loss was already rejected above. Keep the decoder
+            // reserved but let SDL drain any waiting sound during this PLC.
+            drop(queue);
+            #[cfg(test)]
+            if let Some(callback) = out.pull.during_loss {
+                callback(&out.pull);
+            }
             decoder.decode(None, &mut self.pcm);
             to_stereo(&self.pcm, decoder.channels, &mut self.stereo);
+            queue = out.pull.queue.lock().unwrap_or_else(|e| e.into_inner());
+            if queue.silent > 0 {
+                // A pull used the lost packet's time while Opus was busy.
+                self.level.reserve.passed();
+                return;
+            }
         }
         drop(decoder);
         if lead_us == 0 {
@@ -1851,7 +1893,11 @@ impl AudioRenderer for SdlAudio {
             let len = queue.samples.len() + lead_frames as usize * 2;
             queue.samples.resize(len, 0);
         }
-        queue.append(&mut self.stereo, packet.is_none(), silent != 0);
+        queue.append(
+            &mut self.stereo,
+            packet.is_none(),
+            silent != 0 && waiting_us == 0,
+        );
         drop(queue);
         self.shared.sound_packet(true);
         if !self.started {
@@ -1859,16 +1905,6 @@ impl AudioRenderer for SdlAudio {
             unsafe { (out.pause)(out.device, 0) };
             self.started = true;
         }
-    }
-
-    fn cleanup(&mut self) {
-        if self.started
-            && let Some(out) = &self.out
-        {
-            logf!("{}, {}", self.level.summary(), out.report);
-        }
-        self.out = None;
-        self.started = false;
     }
 }
 
@@ -2951,13 +2987,19 @@ mod tests {
     }
 
     fn tv_queue(seconds: u64, stall: Option<u64>) -> (Vec<u32>, u32) {
-        tv_queue_of(seconds, stall, 512, false)
+        tv_queue_of(seconds, stall, 150, 512, false)
     }
 
     /// Pairs of 5 ms packets every 10 ms into a queue the TV takes `samples` from; `stall` is
-    /// when (ms) 150 ms of packets are held back and come at once, `keeps` the rule until 8.0.2.
+    /// when (ms) `delay` ms of packets are held back and come at once, `keeps` the rule until 8.0.2.
     /// Returns what waited at the end of each second in us, and how often the TV found too little.
-    fn tv_queue_of(seconds: u64, stall: Option<u64>, samples: u32, keeps: bool) -> (Vec<u32>, u32) {
+    fn tv_queue_of(
+        seconds: u64,
+        stall: Option<u64>,
+        delay: u64,
+        samples: u32,
+        keeps: bool,
+    ) -> (Vec<u32>, u32) {
         let period_us = samples * 1000 / 48;
         let mut level = QueueLevel::new(240, 48_000);
         level.keeps = keeps;
@@ -2970,7 +3012,7 @@ mod tests {
         for pair in 0..seconds * 100 {
             let sent = pair * 10;
             let at = match stall {
-                Some(from) if (from..from + 150).contains(&sent) => from + 150,
+                Some(from) if (from..from + delay).contains(&sent) => from + delay,
                 _ => sent,
             } * 1000;
             let mut silent = 0;
@@ -3005,6 +3047,15 @@ mod tests {
     }
 
     #[test]
+    fn paired_tv_queue_releases_one_50_ms_stall_within_forty_seconds() {
+        let (waited, _) = tv_queue_of(120, Some(60_000), 50, 512, false);
+        let mean = |s: &[u32]| s.iter().sum::<u32>() / s.len() as u32;
+        let before = mean(&waited[40..60]);
+        let after = mean(&waited[100..]);
+        assert!(after <= before + 5_000, "{before} us -> {after} us");
+    }
+
+    #[test]
     fn the_tv_queue_gives_a_stall_back() {
         let (waited, dry) = tv_queue(120, Some(30_000));
         assert!((1..=14).contains(&dry), "only the stall itself: {dry}");
@@ -3020,8 +3071,8 @@ mod tests {
     fn a_tv_that_takes_more_at_once_has_no_more_gaps_than_before() {
         for samples in [512, 1024, 2048] {
             for stall in [None, Some(30_000)] {
-                let (_, before) = tv_queue_of(120, stall, samples, true);
-                let (_, dry) = tv_queue_of(120, stall, samples, false);
+                let (_, before) = tv_queue_of(120, stall, 150, samples, true);
+                let (_, dry) = tv_queue_of(120, stall, 150, samples, false);
                 assert!(dry <= before, "{samples} {stall:?}: {dry}, was {before}");
             }
         }

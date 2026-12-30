@@ -136,8 +136,11 @@ struct Second {
     long: i64,
     /// Where on-time packets sat.
     top: i64,
-    /// Skipping real sound changed what the device had to play.
-    trimmed: bool,
+    /// Larger than the ordinary spread of paired packets on an SDL pull.
+    tv_burst: bool,
+    /// Another independent burst preceded this one, or playback started
+    /// with a multi-packet backlog before the TV had a chance to drain it.
+    tv_pattern: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -525,6 +528,7 @@ impl Reserve {
         }
         // The high end, not the highest: Windows hands a host two periods a slot early about
         // twice a second (nightjar#74).
+        let first = self.margins[0];
         let at = self.margins.len() * 9 / 10;
         let top = *self.margins.select_nth_unstable(at).1;
         let mut jumped = false;
@@ -588,11 +592,21 @@ impl Reserve {
         if self.seconds.len() == self.history.seconds() {
             self.seconds.pop_front();
         }
+        // The second packet of a pair adds a whole packet to the spread
+        // caused by the unknown phase of one device pull. Neither is jitter.
+        // Ignore the queue's own trims, but keep a backlog present from the
+        // very first pull. It can span several host periods (even on a LAN).
+        let spread = self.device_us + self.packet_us;
+        let startup = self.seconds.is_empty() && top - first > spread;
+        let tv_burst = self.history == History::Tv && (startup || (!trimmed && top - low > spread));
+        let tv_pattern =
+            tv_burst && (startup || self.seconds.iter().rev().skip(1).any(|s| s.tv_burst));
         self.seconds.push_back(Second {
             low,
             long,
             top,
-            trimmed,
+            tv_burst,
+            tv_pattern,
         });
         self.since_trim += 1;
 
@@ -684,17 +698,12 @@ impl Reserve {
     fn needed_low(&self, long: bool) -> Option<i64> {
         let low = |second: &Second| if long { second.long } else { second.low };
         let latest = (0..self.seconds.len()).min_by_key(|&i| low(&self.seconds[i]))?;
-        // Keep a TV peak beyond the short window only if another second
-        // varied by more than the unknown phase of one device pull.
-        // Exclude the queue's own trims and neighbours of the same stall.
+        // A recurring TV burst can be 90 s apart. Remember that it
+        // recurred even when its predecessor leaves the two-minute window.
         if self.history == History::Silent
             || (self.history == History::Tv
                 && (self.seconds.len() - latest <= MEMORY
-                    || self.seconds.iter().enumerate().any(|(i, second)| {
-                        !second.trimmed
-                            && i.abs_diff(latest) > 1
-                            && second.top - low(second) > self.device_us
-                    })))
+                    || self.seconds.iter().any(|s| s.tv_pattern)))
         {
             return Some(low(&self.seconds[latest]));
         }
