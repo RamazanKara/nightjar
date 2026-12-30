@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 use super::files::{Files, Kind, LAST_WAIT, turn};
 use super::kinds::{
     COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS, OSC_BELOW,
-    OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS, SHORTCUTS,
+    OSC_BELOW_PORTRAIT, OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS,
+    SHORTCUTS,
 };
 use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
 use crate::notify_internet_enabled;
@@ -975,12 +976,14 @@ impl Store {
         )
     }
 
-    pub fn osc_below(&self) -> PadLayout {
-        self.osc_layout(&OSC_BELOW, PadLayout::default_below)
+    pub fn osc_below(&self) -> [PadLayout; 2] {
+        [&OSC_BELOW, &OSC_BELOW_PORTRAIT]
+            .map(|kind| self.osc_layout(kind, PadLayout::default_below))
     }
 
-    pub fn save_osc_below(&self, layout: &PadLayout) -> std::io::Result<()> {
-        self.save(&OSC_BELOW, layout)
+    pub fn save_osc_below(&self, layouts: &[PadLayout; 2]) -> std::io::Result<()> {
+        self.save(&OSC_BELOW, &layouts[0])?;
+        self.save(&OSC_BELOW_PORTRAIT, &layouts[1])
     }
 
     fn osc_layout(&self, kind: &'static Kind, default: fn() -> PadLayout) -> PadLayout {

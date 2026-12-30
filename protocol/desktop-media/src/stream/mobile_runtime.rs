@@ -191,7 +191,7 @@ pub struct MobileRuntime {
     pub game_pads: Option<crate::config::GamePads>,
     pub pad_layout_landscape: PadLayout,
     pub pad_layout_portrait: PadLayout,
-    pub pad_layout_below: PadLayout,
+    pub pad_layout_below: [PadLayout; 2],
     /// Fitted picture in window points, with logical points per millimetre for both thumbs.
     pub above_pad: Option<(nightjar_policy::panel_follow::Rect, f32)>,
     pub(super) outside_picture: Vec<u64>,
@@ -271,7 +271,7 @@ impl MobileRuntime {
             game_pads: None,
             pad_layout_landscape: PadLayout::default_landscape(),
             pad_layout_portrait: PadLayout::default_portrait(),
-            pad_layout_below: PadLayout::default_below(),
+            pad_layout_below: std::array::from_fn(|_| PadLayout::default_below()),
             above_pad: None,
             outside_picture: Vec::new(),
             last_pad_state: VirtualGamepadState::default(),
@@ -313,7 +313,7 @@ impl MobileRuntime {
 
     pub fn active_layout(&self, portrait: bool) -> &PadLayout {
         if self.above_pad.is_some() {
-            &self.pad_layout_below
+            &self.pad_layout_below[usize::from(portrait)]
         } else if portrait {
             &self.pad_layout_portrait
         } else {
@@ -323,7 +323,7 @@ impl MobileRuntime {
 
     pub fn active_layout_mut(&mut self, portrait: bool) -> &mut PadLayout {
         if self.above_pad.is_some() {
-            &mut self.pad_layout_below
+            &mut self.pad_layout_below[usize::from(portrait)]
         } else if portrait {
             &mut self.pad_layout_portrait
         } else {
@@ -334,7 +334,7 @@ impl MobileRuntime {
     /// Split-borrows the virtual pad runtime alongside the active layout without cloning its `BTreeMap`.
     pub fn pad_parts_mut(&mut self, portrait: bool) -> (&mut OnScreenPadRuntime, &PadLayout) {
         let layout = if self.above_pad.is_some() {
-            &self.pad_layout_below
+            &self.pad_layout_below[usize::from(portrait)]
         } else if portrait {
             &self.pad_layout_portrait
         } else {
@@ -1082,7 +1082,8 @@ mod tests {
         let vp = mobile.video_viewport(Some((video, area)), (900., 900.));
         assert_eq!(vp.to_video_norm(0.5, vp.h / 2.), (0.5, 0.5));
         mobile.active_layout_mut(false).controls.clear();
-        assert!(mobile.active_layout(true).controls.is_empty());
+        assert!(!mobile.active_layout(true).controls.is_empty());
+        assert!(mobile.active_layout(false).controls.is_empty());
         mobile.above_pad = None;
         assert_eq!(mobile.active_layout(false), &original);
     }

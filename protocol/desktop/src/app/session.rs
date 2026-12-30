@@ -1200,6 +1200,7 @@ impl App {
             };
             let below = if cfg!(target_os = "ios")
                 && streaming.settings.osc_below
+                && !streaming.settings.osc_only_l3_r3
                 && !streaming.mobile.on_monitor
                 && self.split.is_none()
                 && (streaming.onscreen_pad_shown(&self.pads) || self.overlay.osc_editor.active)

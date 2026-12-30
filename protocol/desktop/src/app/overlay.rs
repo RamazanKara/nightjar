@@ -2240,7 +2240,7 @@ pub(crate) fn draw_overlay(
                 w: usable.width().max(1.0),
                 h: usable.height().max(1.0),
             };
-            let portrait = screen.height() > screen.width() && pane.is_none();
+            let portrait = screen.height() > screen.width() && (pane.is_none() || below);
             let global_scale = nightjar_policy::onscreen_pad::pad_scale(s.settings.osc_scale);
             let face_style = match s.settings.emulated_controller.as_str() {
                 "ps4" | "ps5" | "playstation" => ui::onscreen_pad::FaceGlyphStyle::PlayStation,

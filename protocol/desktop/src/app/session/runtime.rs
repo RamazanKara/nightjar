@@ -632,7 +632,7 @@ type OscLayouts = (
 struct DiskWorkerQueue {
     settings: Option<(Store, Box<config::Settings>)>,
     osc: Option<OscLayouts>,
-    below: Option<(Store, nightjar_policy::onscreen_pad::PadLayout)>,
+    below: Option<(Store, [nightjar_policy::onscreen_pad::PadLayout; 2])>,
     stop: bool,
 }
 
@@ -709,7 +709,7 @@ impl DiskIoWorker {
         cvar.notify_one();
     }
 
-    fn enqueue_below(&self, store: Store, layout: nightjar_policy::onscreen_pad::PadLayout) {
+    fn enqueue_below(&self, store: Store, layout: [nightjar_policy::onscreen_pad::PadLayout; 2]) {
         let (lock, cvar) = &*self.shared;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
         queue.below = Some((store, layout));
@@ -1045,6 +1045,7 @@ mod disk_io_tests {
         worker.enqueue_osc(store.clone(), None, land.clone(), port.clone());
         let mut below = PadLayout::default_below();
         below.controls.values_mut().for_each(|c| c.scale = 0.9);
+        let below = [below, PadLayout::default_below()];
         worker.enqueue_below(store.clone(), below.clone());
 
         io.flush_and_join(&settings, &store, None, &waker);

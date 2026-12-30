@@ -2838,7 +2838,7 @@ category = "category_input_main"
 tier = "main"
 kind = "bool"
 xml_default = "false"
-scope = "global"
+scope = "layer"
 shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
 advice = "When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls."
 

@@ -68,6 +68,7 @@ public final class HostStreamProfile {
     public Boolean vulkanRender;
     /** On-screen gamepad overlay override; null follows the layers below. */
     public Boolean onscreenController;
+    public Boolean oscBelow;
     /** Built-in device gyro fallback override; null follows the layers below. */
     public Boolean gamepadMotionFallback;
     /** Touch input mode override (0..=5, see {@link com.limelight.binding.input.touch.TouchMode}); null follows the layers below. */
@@ -79,7 +80,7 @@ public final class HostStreamProfile {
     public enum Field {
         RESOLUTION, REFRESH, BITRATE, CODEC, UPSCALING, SHARPNESS, HDR, VRR, YUV444, FULL_RANGE, PACING,
         VIRTUAL_DISPLAY, RENDER_SCALE, DISPLAY_SCALE, RTX_HDR, RTX_VIDEO, HDR_FORMAT, PLAY_HOST_AUDIO, MUTE_AUDIO,
-        EMULATED_CONTROLLER, SDR_10BIT, FRAME_WARP, FRAME_GENERATION, VULKAN_RENDER, ONSCREEN_CONTROLLER,
+        EMULATED_CONTROLLER, SDR_10BIT, FRAME_WARP, FRAME_GENERATION, VULKAN_RENDER, ONSCREEN_CONTROLLER, OSC_BELOW,
         GAMEPAD_MOTION_FALLBACK, TOUCH_MODE, AUDIO_CONFIG, USB_AUTO_FORWARDING
     }
 
@@ -155,7 +156,7 @@ public final class HostStreamProfile {
                 rtxHdr == null && rtxVideo == null && hdrFormat == null &&
                 playHostAudio == null && muteAudio == null && emulatedController == null && usbAutoForwarding == null &&
                 sdr10bit == null && frameWarp == null && frameGeneration == null && vulkanRender == null &&
-                onscreenController == null && gamepadMotionFallback == null && touchMode == null && audioConfig == null;
+                onscreenController == null && oscBelow == null && gamepadMotionFallback == null && touchMode == null && audioConfig == null;
     }
 
     public boolean has(Field field) {
@@ -185,6 +186,7 @@ public final class HostStreamProfile {
             case FRAME_GENERATION: return frameGeneration != null;
             case VULKAN_RENDER: return vulkanRender != null;
             case ONSCREEN_CONTROLLER: return onscreenController != null;
+            case OSC_BELOW: return oscBelow != null;
             case GAMEPAD_MOTION_FALLBACK: return gamepadMotionFallback != null;
             case TOUCH_MODE: return touchMode != null;
             case AUDIO_CONFIG: return audioConfig != null;
@@ -224,6 +226,7 @@ public final class HostStreamProfile {
             case FRAME_GENERATION: frameGeneration = from.frameGeneration; break;
             case VULKAN_RENDER: vulkanRender = from.vulkanRender; break;
             case ONSCREEN_CONTROLLER: onscreenController = from.onscreenController; break;
+            case OSC_BELOW: oscBelow = from.oscBelow; break;
             case GAMEPAD_MOTION_FALLBACK: gamepadMotionFallback = from.gamepadMotionFallback; break;
             case TOUCH_MODE: touchMode = from.touchMode; break;
             case AUDIO_CONFIG: audioConfig = from.audioConfig; break;
@@ -335,6 +338,7 @@ public final class HostStreamProfile {
         if (frameGeneration != null) config.frameGeneration = frameGeneration;
         if (vulkanRender != null) config.vulkanRender = vulkanRender;
         if (onscreenController != null) config.onscreenController = onscreenController;
+        if (oscBelow != null) config.oscBelow = oscBelow;
         if (gamepadMotionFallback != null) config.gamepadMotionSensorsFallbackToDevice = gamepadMotionFallback;
         if (touchMode != null) {
             config.touchMode = touchMode;
@@ -383,6 +387,7 @@ public final class HostStreamProfile {
         if (frameGeneration == global.frameGeneration) frameGeneration = null;
         if (vulkanRender != null && vulkanRender == global.vulkanRender) vulkanRender = null;
         if (onscreenController != null && onscreenController == global.onscreenController) onscreenController = null;
+        if (oscBelow != null && oscBelow == global.oscBelow) oscBelow = null;
         if (gamepadMotionFallback != null && gamepadMotionFallback == global.gamepadMotionSensorsFallbackToDevice) {
             gamepadMotionFallback = null;
         }
@@ -429,6 +434,7 @@ public final class HostStreamProfile {
         if (frameGeneration != null) out.append(";frame_generation=").append(frameGeneration.value);
         if (vulkanRender != null) out.append(";vulkan_render=").append(vulkanRender);
         if (onscreenController != null) out.append(";osc=").append(onscreenController);
+        if (oscBelow != null) out.append(";osc_below=").append(oscBelow);
         if (gamepadMotionFallback != null) out.append(";gyro_fallback=").append(gamepadMotionFallback);
         if (touchMode != null) out.append(";touch_mode=").append(touchMode);
         if (audioConfig != null) out.append(";audio=").append(audioConfig);
@@ -582,6 +588,9 @@ public final class HostStreamProfile {
                 break;
             case "osc":
                 profile.onscreenController = parseBoolean(field);
+                break;
+            case "osc_below":
+                profile.oscBelow = parseBoolean(field);
                 break;
             case "gyro_fallback":
                 profile.gamepadMotionFallback = parseBoolean(field);

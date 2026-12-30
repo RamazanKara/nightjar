@@ -821,7 +821,8 @@ impl Streaming {
                         if osc_active {
                             // The pane below iPhone Duo's fold is wider than tall: the landscape layout's.
                             let pane = self.mobile.controls_pane;
-                            let portrait = portrait && pane.is_none();
+                            let portrait =
+                                portrait && (pane.is_none() || self.mobile.above_pad.is_some());
                             let safe_pt =
                                 pane.unwrap_or_else(|| self.mobile.safe_insets_for(window));
                             let safe = super::mobile_runtime::SafeInsets {

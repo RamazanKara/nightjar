@@ -181,7 +181,7 @@ public final class ModernController {
 
     private void load() {
         if (belowMm > 0) {
-            layout = PadLayout.parse(store.getString(PadLayoutKeys.BELOW, null));
+            layout = PadLayout.parse(store.getString(PadLayoutKeys.below(landscape), null));
             layout.belowPicture(belowMm);
             return;
         }
@@ -689,6 +689,7 @@ public final class ModernController {
      * Unconditionally releases all held keys, mouse buttons, sticks, and zones before swapping views.
      */
     public boolean switchToPreset(String targetPresetId, boolean toggleBack) {
+        if (belowMm > 0) return false;
         String cleanId = PadNamedPresets.sanitizeId(targetPresetId);
         if (cleanId.isEmpty()) return false;
         if (toggleBack && cleanId.equals(transientPresetId)) {
@@ -915,7 +916,7 @@ public final class ModernController {
             setAutoHideDesktop(closing.autoHideDesktop());
             String pendingPresetId = closing.pendingGamePresetId();
             if (belowMm > 0) {
-                store.edit().putString(PadLayoutKeys.BELOW, closing.draftForSave().serialize()).apply();
+                store.edit().putString(PadLayoutKeys.below(landscape), closing.draftForSave().serialize()).apply();
                 load();
             } else if (transientPresetId != null && !closing.hasLayoutChanges()) {
                 // A preset switched to for this session, left as it was: Done keeps it nowhere.

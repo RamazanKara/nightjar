@@ -406,7 +406,7 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         android_key: "checkbox_osc_below",
         desktop_key: "osc_below",
         tier: "main",
-        scope: "global",
+        scope: "layer",
     },
     SharedSetting {
         android_key: "checkbox_keyboard_follows_text_fields",
