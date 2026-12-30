@@ -125,6 +125,12 @@ public final class UpscalingPolicy {
      */
     static float[] checkOutputFormat(MediaFormat format, boolean packed, int streamWidth, int streamHeight,
                                      boolean insetEdges, boolean hostHdr, boolean sdr10, UpscalingPolicy policy) {
+        return checkOutputFormat(format, packed, streamWidth, streamHeight, insetEdges, hostHdr, sdr10, false, policy);
+    }
+
+    static float[] checkOutputFormat(MediaFormat format, boolean packed, int streamWidth, int streamHeight,
+                                     boolean insetEdges, boolean hostHdr, boolean sdr10, boolean pqWarp,
+                                     UpscalingPolicy policy) {
         int width = format.getInteger(MediaFormat.KEY_WIDTH);
         int height = format.getInteger(MediaFormat.KEY_HEIGHT);
         if (packed) {
@@ -138,11 +144,11 @@ public final class UpscalingPolicy {
         } else {
             if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
                 int transfer = format.getInteger(MediaFormat.KEY_COLOR_TRANSFER);
-                if (transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG) {
+                if (transfer == MediaFormat.COLOR_TRANSFER_HLG || (transfer == MediaFormat.COLOR_TRANSFER_ST2084) != pqWarp) {
                     policy.fail(Reason.HDR);
                 }
             }
-            if (format.containsKey(MediaFormat.KEY_COLOR_FORMAT) &&
+            if (!pqWarp && format.containsKey(MediaFormat.KEY_COLOR_FORMAT) &&
                     format.getInteger(MediaFormat.KEY_COLOR_FORMAT) == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010) {
                 policy.fail(colorReason(Reason.HDR, hostHdr, sdr10));
             }

@@ -75,6 +75,19 @@ public class UpscalingShaderTest {
         assertTrue(warp.contains("vec4(rgb * fade, 1.0)"));
     }
 
+    @Test
+    public void pqWarpFadesOnlyTheExposedEdgeBeforeCalibration() throws Exception {
+        String base = source("warp.frag");
+        for (String fragment : new String[]{base, GlesUpscaler.withShaderDefine(base, "LUT3D")}) {
+            String pq = GlesUpscaler.withShaderDefine(fragment, "WARP_PQ");
+            assertTrue(pq.indexOf("#define WARP_PQ 1") > pq.indexOf("#extension"));
+            int fade = pq.indexOf("if (fade < 1.0) rgb = fadePq(rgb, fade);");
+            int reset = pq.indexOf("fade = 1.0;", fade);
+            assertTrue(fade > pq.indexOf("vec3 rgb = texture(source"));
+            assertTrue(reset > fade && reset < pq.indexOf("applyLut3D(rgb * fade)"));
+        }
+    }
+
     // The row reaches warp.frag as the PC gave it, through GlesFrameWarpV2, and a picture drawn as it is has none.
     @Test
     public void frameWarpSetsTheRowFromTheLastFourFloats() throws Exception {

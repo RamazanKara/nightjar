@@ -65,6 +65,18 @@ bool frameWarpProbe(vec2 p, out vec2 at, out float fade) {
     return false;
 }
 
+#ifdef WARP_PQ
+// ST 2084. Only the exposed border changes brightness. The interior and HUD keep
+// their original PQ codes, including values between adjacent 8-bit levels.
+vec3 fadePq(vec3 rgb, float scale) {
+    const float m1 = 0.1593017578125, m2 = 78.84375;
+    const float c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
+    vec3 e = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / m2));
+    vec3 y = max(e - c1, 0.0) / (c2 - c3 * e) * pow(scale, m1);
+    return pow((c1 + c2 * y) / (1.0 + c3 * y), vec3(m2));
+}
+#endif
+
 void main() {
     vec2 at = uv;
     float fade = 1.0;
@@ -110,6 +122,10 @@ void main() {
         vec3 s1 = texture(source, (textureTransform * vec4(a1, 0.0, 1.0)).xy).rgb;
         rgb = rgb * 0.5 + (s0 + s1) * 0.25;
     }
+#ifdef WARP_PQ
+    if (fade < 1.0) rgb = fadePq(rgb, fade);
+    fade = 1.0;
+#endif
 #ifdef LUT3D
     if (lutEnabled != 0) color = vec4(applyLut3D(rgb * fade), 1.0);
     else color = vec4(rgb * fade, 1.0);

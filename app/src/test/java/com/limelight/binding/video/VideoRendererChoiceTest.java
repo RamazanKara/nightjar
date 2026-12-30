@@ -17,6 +17,19 @@ public class VideoRendererChoiceTest {
     }
 
     @Test
+    public void motionCoverPqFallbackNeedsVerifiableDecoderColorAndPreservesVulkan() {
+        for (int sdk : new int[]{32, 33}) {
+            for (boolean supported : new boolean[]{true, false}) {
+                VideoRendererChoice choice = VideoRendererChoice.choose(false, false, sdk, () -> supported,
+                        false, Mode.OFF, true, true, false, true);
+                assertEquals(supported ? VideoRendererChoice.Renderer.VULKAN :
+                        sdk >= 33 ? VideoRendererChoice.Renderer.GLES : VideoRendererChoice.Renderer.DIRECT, choice.renderer);
+                assertEquals(supported || sdk >= 33, choice.frameWarp);
+            }
+        }
+    }
+
+    @Test
     public void vulkanOffKeepsTheDirectPathAndNeverProbes() {
         VideoRendererChoice choice = VideoRendererChoice.choose(false, false, 34, () -> {
             throw new AssertionError("must not probe when Vulkan is off");

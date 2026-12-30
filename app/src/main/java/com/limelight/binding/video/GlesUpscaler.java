@@ -2,6 +2,7 @@ package com.limelight.binding.video;
 
 import android.content.Context;
 import android.graphics.SurfaceTexture;
+import android.hardware.DataSpace;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -10,6 +11,7 @@ import android.opengl.EGLExt;
 import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES30;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Process;
@@ -96,6 +98,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     private final Context appContext;
     private final int sharpnessSetting;
     private final boolean frameWarp;
+    private final boolean followsInput;
     private final boolean colorLutOnly;
     private final int pictureWidth, pictureHeight;
     private String vertexShaderSource;
@@ -165,7 +168,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         this(context, output, mode, width, height, stretch, sharpness, policy, packing, tenBit, hdrMetadata, false);
     }
 
-    /** With {@code frameWarp}, an SDR presenter that draws Frame Warp with bilinear sampling and no upscaling. */
+    /** With {@code frameWarp}, a presenter that draws Frame Warp with bilinear sampling and no upscaling. */
     GlesUpscaler(Context context, Surface output, UpscalingPolicy.Mode mode, int width, int height,
                  boolean stretch, int sharpness, UpscalingPolicy policy, Packed444 packing,
                  boolean tenBit, byte[] hdrMetadata, boolean frameWarp) {
@@ -182,7 +185,8 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                  boolean tenBit, byte[] hdrMetadata, boolean frameWarp, boolean colorLutOnly) {
         this.appContext = context.getApplicationContext();
         this.sharpnessSetting = sharpness;
-        this.frameWarp = frameWarp && packing == null && !tenBit;
+        this.frameWarp = frameWarp && packing == null;
+        this.followsInput = this.frameWarp && MoonBridge.frameWarpFollowsInput();
         this.colorLutOnly = colorLutOnly && !this.frameWarp && packing == null && !tenBit;
         this.pictureWidth = width;
         this.pictureHeight = height;
@@ -266,6 +270,10 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
 
     PackedHdr10Plus hdr10Plus() {
         return hdr10Plus;
+    }
+
+    boolean drawsPqWarp() {
+        return frameWarp && tenBit;
     }
 
     /** Whether this presenter draws Frame Warp. */
@@ -412,6 +420,12 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             policy.fail(UpscalingPolicy.Reason.UNSUPPORTED);
             return;
         }
+        if (drawsPqWarp() && (!eglExtensions.contains("EGL_EXT_gl_colorspace_bt2020_pq") ||
+                !eglExtensions.contains("EGL_EXT_surface_SMPTE2086_metadata") ||
+                !eglExtensions.contains("EGL_EXT_surface_CTA861_3_metadata"))) {
+            policy.fail(UpscalingPolicy.Reason.HDR);
+            return;
+        }
         int[] attributes = {
                 EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
                 EGL14.EGL_RED_SIZE, tenBit ? 10 : 8, EGL14.EGL_GREEN_SIZE, tenBit ? 10 : 8, EGL14.EGL_BLUE_SIZE, tenBit ? 10 : 8,
@@ -461,11 +475,15 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         String firstAsset = frameWarp ? "warp.frag" :
                 packing != null ? "packed444.frag" : mode == UpscalingPolicy.Mode.FSR1 ? "easu.frag" :
                         mode == UpscalingPolicy.Mode.SGSR1 ? "sgsr.frag" : "bilinear.frag";
-        upscaleProgram = program(vertex, fragmentSource(shaderSource(context, firstAsset), firstAsset, packing, false));
+        String fragment = fragmentSource(shaderSource(context, firstAsset), firstAsset, packing, false);
+        upscaleProgram = program(vertex, drawsPqWarp() ? withShaderDefine(fragment, "WARP_PQ") : fragment);
         GLES30.glUseProgram(upscaleProgram);
         GLES30.glUniform1i(GLES30.glGetUniformLocation(upscaleProgram, "source"), 0);
         transformUniform = GLES30.glGetUniformLocation(upscaleProgram, "textureTransform");
-        if (frameWarp) initializeFrameWarp();
+        if (frameWarp) {
+            initializeFrameWarp();
+            if (tenBit) updateHdr();
+        }
         if (packing != null) {
             GLES30.glUniform4i(GLES30.glGetUniformLocation(upscaleProgram, "picture"),
                     packing.width, packing.height, packing.paddedWidth, packing.paddedHeight);
@@ -555,7 +573,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         if (vertexShaderSource == null || finalFragmentAsset == null) return false;
         String fragSrc = fragmentSource(shaderSource(appContext, finalFragmentAsset),
                 finalFragmentAsset, packing, true);
-        int prog = program(vertexShaderSource, fragSrc);
+        int prog = program(vertexShaderSource, drawsPqWarp() ? withShaderDefine(fragSrc, "WARP_PQ") : fragSrc);
         lutFinalProgram = prog;
         GLES30.glUseProgram(prog);
         GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "source"), 0);
@@ -691,7 +709,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     }
 
     private void applyLutUniformState() {
-        boolean domainMatches = packing != null ? (hdr == lutForHdr) : !lutForHdr;
+        boolean domainMatches = hdr == lutForHdr;
         boolean active = lutUploaded && lutEnabled && lutTexture != 0 && domainMatches && lutFinalProgram != 0;
         if (lutFinalProgram != 0 && lutEnabledUniform >= 0) {
             GLES30.glUseProgram(lutFinalProgram);
@@ -1031,6 +1049,15 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         try {
             frameAvailable = false;
             texture.updateTexImage();
+            if (drawsPqWarp()) {
+                // Refuse a decoder that tone maps for SurfaceTexture before showing its first pixel.
+                int space = Build.VERSION.SDK_INT >= 33 ? texture.getDataSpace() : 0;
+                if (Build.VERSION.SDK_INT < 33 || DataSpace.getStandard(space) != DataSpace.STANDARD_BT2020 ||
+                        DataSpace.getTransfer(space) != DataSpace.TRANSFER_ST2084) {
+                    policy.fail(UpscalingPolicy.Reason.HDR);
+                    return;
+                }
+            }
             if (!frames.consume(texture.getTimestamp(), frame)) return;
             workStartNs = frame[0];
             gpuStartNs = System.nanoTime();
@@ -1061,7 +1088,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                 // With the host's model locked, shown at the next refresh rather than at a later one the pacing asked
                 // for: the shift is taken as it is drawn, and would miss the turn until then, a step at every picture
                 // (as VulkanRenderer::presentsAhead()). A draw that finds the model newly locked is shown as asked.
-                if (drawnActive) presentNs = Math.min(presentNs, gpuStartNs);
+                if (followsInput && drawnActive) presentNs = Math.min(presentNs, gpuStartNs);
             }
             render(frame[3], presentNs);
         } catch (RuntimeException e) {
@@ -1204,7 +1231,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                 hdrMetadata = copy;
                 updateHdr();
             } catch (RuntimeException e) {
-                LimeLog.warning("Packed chroma HDR output failed: " + e);
+                LimeLog.warning("GLES HDR output failed: " + e);
                 failGpu(e);
             }
         });
@@ -1212,6 +1239,12 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
 
     private void updateHdr() {
         require(!hdr || tenBit, "10-bit HDR output");
+        if (packing != null) updatePackedColor();
+        applyLutUniformState();
+        if (tenBit) updateWindowMetadata();
+    }
+
+    private void updatePackedColor() {
         GLES30.glUseProgram(upscaleProgram);
         GLES30.glUniform4i(GLES30.glGetUniformLocation(upscaleProgram, "colorimetry"),
                 tenBit ? 1 : 0, packing.colorRange, hdr ? 2 : packing.colorSpace, hdr ? 1 : 0);
@@ -1220,8 +1253,9 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             GLES30.glUniform4i(lutColorimetryUniform,
                     tenBit ? 1 : 0, packing.colorRange, hdr ? 2 : packing.colorSpace, hdr ? 1 : 0);
         }
-        applyLutUniformState();
-        if (!tenBit) return;
+    }
+
+    private void updateWindowMetadata() {
         String extensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS);
         ByteBuffer metadata = hdr && hdrMetadata != null && hdrMetadata.length >= 24 ?
                 ByteBuffer.wrap(hdrMetadata).order(ByteOrder.LITTLE_ENDIAN) : null;

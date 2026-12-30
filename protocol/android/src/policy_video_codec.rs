@@ -107,6 +107,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRe
     frame_warp: jboolean,
     hdr_or_ten_bit: jboolean,
     color_lut: jboolean,
+    gles_pq: jboolean,
 ) -> jint {
     renderer::choose_resolved_with_lut(
         vulkan_preferred != JNI_FALSE,
@@ -118,6 +119,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRe
         frame_warp != JNI_FALSE,
         hdr_or_ten_bit != JNI_FALSE,
         color_lut != JNI_FALSE,
+        gles_pq != JNI_FALSE,
     )
     .pack()
 }
