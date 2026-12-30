@@ -34,6 +34,8 @@ public final class PluginSession {
     private static JSONObject look;
     private static String key;
     private static int revision;
+    private static long pausedAt, away;
+    private static boolean background, restoring;
 
     private PluginSession() {}
 
@@ -89,11 +91,35 @@ public final class PluginSession {
         return a != null && a.isTouchExplorationEnabled();
     }
 
+    // Idle time belongs to the foreground launcher. A call or a stream can last longer than the trial.
+    private static long now() {
+        return (pausedAt == 0 ? SystemClock.elapsedRealtime() : pausedAt) - away;
+    }
+
     static void start(Context c) {
-        if (!supported() || state != null) return;
-        state = PluginStore.read(c);
+        if (!supported() || restoring || state != null && !background) return;
+        background = false;
+        if (state == null) state = PluginStore.read(c);
+        if (trial()) return;
         JSONObject saved = state.optJSONObject("saved");
         if (saved != null && !saved.optString("id").isEmpty()) event(c, "start", null);
+    }
+
+    /** The restore worker replaces several stores. No outgoing event may overwrite a restored choice. */
+    public static void beginRestore() {
+        restoring = true;
+        MAIN.removeCallbacks(DEADLINE);
+    }
+
+    public static void endRestore(Context c) {
+        restoring = false;
+        if (!supported()) return;
+        state = null;
+        active = new JSONObject();
+        start(c);
+        changed();
+        schedule();
+        if (visible.isEmpty()) leave(c);
     }
 
     public static void choose(Context c, String action, String id, String palette) {
@@ -107,12 +133,13 @@ public final class PluginSession {
     }
 
     static void event(Context c, String action, JSONObject choice) {
+        if (restoring || state == null) return;
         boolean trying = trial();
         String previous = id(), color = palette();
         try {
             JSONObject request = new JSONObject().put("op", "event").put("state", state)
                     .put("event", new JSONObject().put("action", action).put("choice", choice))
-                    .put("now_ms", SystemClock.elapsedRealtime()).put("screen_reader", reader(c));
+                    .put("now_ms", now()).put("screen_reader", reader(c));
             JSONObject response = call(request);
             JSONObject next = response.getJSONObject("state");
             boolean choiceChanged = !state.optJSONObject("saved").optString("id")
@@ -121,7 +148,15 @@ public final class PluginSession {
                     || "own".equals(action) || "healthy".equals(action) || "exit".equals(action);
             if (persistent && (!state.optString("saved").equals(next.optString("saved"))
                     || !state.optString("guard").equals(next.optString("guard")))) {
-                if (!PluginStore.write(c, next)) throw new JSONException("plugin storage");
+                if (!PluginStore.write(c, next)) {
+                    // A guard we could not save cannot protect the player. Keep this process on the own look.
+                    state = new JSONObject().put("saved", new JSONObject()).put("guard", new JSONObject());
+                    active = new JSONObject();
+                    changed();
+                    schedule();
+                    Toast.makeText(c, R.string.plugin_invalid, Toast.LENGTH_LONG).show();
+                    return;
+                }
             }
             state = next;
             active = response.getJSONObject("active");
@@ -183,7 +218,9 @@ public final class PluginSession {
 
     /** Prepare before Game starts a connection. Dialogs created later only read this prepared context. */
     public static Context prepareControls(Activity owner) {
-        if (Build.VERSION.SDK_INT < 30 || look == null) return null;
+        if (Build.VERSION.SDK_INT < 30 || state == null) return null;
+        leave(owner);
+        if (look == null) return null;
         try {
             return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), look);
         } catch (Exception | LinkageError failure) {
@@ -201,18 +238,23 @@ public final class PluginSession {
 
     private static void schedule() {
         MAIN.removeCallbacks(DEADLINE);
-        if (visible.isEmpty()) return;
+        if (visible.isEmpty() || background || restoring || state == null) return;
         long at = Long.MAX_VALUE;
         JSONObject guard = state.optJSONObject("guard");
         if (guard != null && !guard.isNull("started_ms")) at = guard.optLong("started_ms") + 60000;
         if (trial() && !reader(visible.iterator().next())) {
             at = Math.min(at, state.optJSONObject("trial").optLong("last_input_ms") + 30000);
         }
-        if (at != Long.MAX_VALUE) MAIN.postDelayed(DEADLINE, Math.max(0, at - SystemClock.elapsedRealtime()));
+        if (at != Long.MAX_VALUE) MAIN.postDelayed(DEADLINE, Math.max(0, at - now()));
     }
 
     static void resume(NightjarActivity a) {
         if (!supported()) return;
+        if (pausedAt != 0) {
+            away += SystemClock.elapsedRealtime() - pausedAt;
+            pausedAt = 0;
+        }
+        start(a);
         visible.add(a);
         if (trial()) event(a, "tick", null);
         else if (!id().isEmpty()) schedule();
@@ -220,13 +262,18 @@ public final class PluginSession {
 
     static void pause(NightjarActivity a) {
         if (!visible.remove(a) || !visible.isEmpty()) return;
+        if (trial()) pausedAt = SystemClock.elapsedRealtime();
         MAIN.removeCallbacks(DEADLINE);
     }
 
     static void stop(NightjarActivity a) {
-        if (visible.isEmpty() && !a.isChangingConfigurations() && state != null) {
-            JSONObject guard = state.optJSONObject("guard");
-            if (guard != null && !guard.isNull("started_ms")) event(a, "exit", null);
-        }
+        if (visible.isEmpty() && !a.isChangingConfigurations()) leave(a);
+    }
+
+    private static void leave(Context c) {
+        if (background || state == null || restoring || id().isEmpty()) return;
+        MAIN.removeCallbacks(DEADLINE);
+        background = true;
+        event(c, "exit", null);
     }
 }

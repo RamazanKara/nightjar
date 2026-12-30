@@ -77,7 +77,7 @@ public final class PluginContext extends ContextThemeWrapper {
             JSONObject parts = look.getJSONObject("parts");
             JSONObject shape = parts.getJSONObject("shape");
             loader.radius(shape.getInt("control"), R.dimen.nj_radius_capsule, R.dimen.nj_radius_control,
-                    R.dimen.nj_radius_tile, R.dimen.nj_radius_tab_inset);
+                    R.dimen.nj_radius_tile, R.dimen.nj_radius_tab_inset, R.dimen.control_center_pill_radius);
             loader.radius(shape.getInt("cover"), R.dimen.nj_radius_cover, R.dimen.nj_radius_cover_tv);
             loader.radius(shape.getInt("surface"), R.dimen.nj_radius_sheet, R.dimen.nj_radius_panel, R.dimen.nj_radius_group);
             JSONObject faces = parts.getJSONObject("faces");
