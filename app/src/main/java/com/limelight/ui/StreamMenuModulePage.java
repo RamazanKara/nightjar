@@ -568,7 +568,7 @@ final class StreamMenuModulePage {
         return activity.getString(R.string.stream_audio_volume_percent, Math.max(0, Math.min(100, pct)));
     }
 
-    private static boolean privacyCurtainActive(Options o) {
+    static boolean privacyCurtainActive(Options o) {
         return o.privacyCurtainStatus != null
                 && o.privacyCurtainStatus.active
                 && o.privacyCurtainStatus.monitorsCovered > 0
@@ -576,7 +576,7 @@ final class StreamMenuModulePage {
                     || o.privacyCurtainStatus.mode == com.limelight.nativeapi.NativePrivacyCurtain.Mode.POSTER);
     }
 
-    private static boolean privacyCurtainEnabled(Options o) {
+    static boolean privacyCurtainEnabled(Options o) {
         return !o.privacyCurtainBusy && (o.privacyCurtainStatus != null || o.privacyCurtainUnread);
     }
 

@@ -92,6 +92,7 @@ final class ControlCenterLine extends TileGrid {
     // The stack's parts closer together and its foot lower, where that keeps it under the picture.
     private boolean close;
     private boolean draggable;
+    boolean ordered;
     private Drawable grabber;
 
     ControlCenterLine(Context context) {
@@ -388,7 +389,7 @@ final class ControlCenterLine extends TileGrid {
     }
 
     private int baseHigh() {
-        return close ? touch : px(56);
+        return close ? touch : Math.max(touch, px(56));
     }
 
     private int stackGap() {
@@ -543,7 +544,7 @@ final class ControlCenterLine extends TileGrid {
         setColumns(before.size() + after.size() + 1);
         int gap = between(), pad = inside(), inner = width - 2 * pad;
         // Return stands in the row's very middle: both sides are as wide as the fuller one, whose tiles the other's share.
-        int cell = rowCell(width), startWide = (wide ? before.size() : sides()) * (cell + gap), endWide = (wide ? after.size() : sides()) * (cell + gap);
+        int cell = rowCell(width), startWide = (wide || (ordered && before.isEmpty()) ? before.size() : sides()) * (cell + gap), endWide = (wide ? after.size() : sides()) * (cell + gap);
         int most = getResources().getDimensionPixelSize(wide ? R.dimen.control_center_line_track_most : R.dimen.control_center_line_home_most);
         int free = inner - startWide - endWide;
         // The middle takes what the tiles leave, up to its widest; on a very wide window the row ends where its tiles do.
@@ -583,6 +584,7 @@ final class ControlCenterLine extends TileGrid {
         int inside = px(6), between = px(4), rail = railWide + 2 * inside;
         List<MaterialButton> before = startTiles(), after = endTiles();
         Collections.reverse(after);
+        if (ordered) Collections.reverse(after.subList(Math.min(after.size(), exits.size() + 1), after.size()));
         // In the bar beside the picture where one is wide enough, with a hair's room to the edge.
         int startAt = Math.max(px(2), Math.min(px(12), (barStart - rail) / 2)), endAt = Math.max(px(2), Math.min(px(12), (barEnd - rail) / 2));
         for (boolean first : new boolean[] {true, false}) {
@@ -639,6 +641,10 @@ final class ControlCenterLine extends TileGrid {
     /** The order of the two short rows: what stood next to Return first, then what stood behind it. */
     private List<MaterialButton> stackTiles() {
         List<MaterialButton> before = startTiles(), after = shown(end), tiles = new ArrayList<>();
+        if (ordered) {
+            before.addAll(after);
+            return before;
+        }
         Collections.reverse(before);
         int first = Math.min(STACK_COLUMNS, before.size());
         tiles.addAll(before.subList(0, first));

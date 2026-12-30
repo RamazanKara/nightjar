@@ -842,6 +842,7 @@ final class SettingRules {
             PerformanceHudConfig hud = PerformanceHudConfig.load(prefs);
             return !hud.isDefaultContentPresentation() || hud.hdrContrast || hud.customPositionEnabled;
         }
+        if (com.limelight.ui.ControlCenterFavorites.KEY.equals(key)) return !prefs.getString(key, "").isEmpty();
         if ("radial_wheel_places".equals(key)) {
             return !prefs.getString(com.limelight.binding.input.WheelSlots.PREF, "").isEmpty();
         }
