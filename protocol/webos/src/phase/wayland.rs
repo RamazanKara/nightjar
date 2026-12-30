@@ -223,9 +223,12 @@ fn output_rate(answer: &[u8], config: super::PhaseConfig) -> Option<u32> {
         return None;
     }
     let value = &json["configs"]["tv.hw.SoCOutputFrameRate"];
-    let hz = value
-        .as_f64()
-        .or_else(|| value.as_str()?.trim().parse::<f64>().ok())?;
+    // webOS 6 names the unit: "120Hz".
+    let hz = value.as_f64().or_else(|| {
+        let text = value.as_str()?.trim();
+        let number = text.strip_suffix("Hz").unwrap_or(text);
+        number.trim_end().parse::<f64>().ok()
+    })?;
     let rate = (hz * 100.0).round() as u32;
     // SDL parses the integer part of this field. Do not accept a stale panel probe.
     let told = config.screen_rate_x100;
@@ -957,7 +960,9 @@ mod tests {
         for answer in [
             r#"{"configs":{"tv.hw.supportFrc":true}}"#,
             r#"{"configs":{"tv.hw.SoCOutputFrameRate":"60"}}"#,
-            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"120Hz"}}"#,
+            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"60Hz"}}"#,
+            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"Hz"}}"#,
+            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"100_120Hz"}}"#,
             r#"{"returnValue":false,"configs":{"tv.hw.SoCOutputFrameRate":"120"}}"#,
         ] {
             assert_eq!(output_rate(answer.as_bytes(), config), None);
@@ -968,6 +973,14 @@ mod tests {
                 config
             ),
             Some(11988)
+        );
+        // An LG C1 (webOS 6.5.3) answers with the unit.
+        assert_eq!(
+            output_rate(
+                br#"{"configs":{"tv.hw.SoCOutputFrameRate":"120Hz"}}"#,
+                config
+            ),
+            Some(12000)
         );
         config.screen_rate_x100 = 6000;
         assert_eq!(
