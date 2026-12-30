@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 mod bridge;
 mod faster;
+mod history;
 mod paths;
 mod store;
 #[cfg(test)]

@@ -395,3 +395,80 @@ fn operations_round_trip_the_opaque_blob() {
     assert_eq!(l["result"]["can_undo"], true);
     assert_eq!(l["result"]["rows"][0], "output");
 }
+
+#[test]
+fn existing_book_judges_only_matching_streams() {
+    use rubylight_native_api::advice as tips;
+    let q = request();
+    let mut book = tips::Book::default();
+    let a = Applied {
+        baseline: q.baseline,
+        stream: Stream {
+            kbps: 16000,
+            ..q.baseline
+        },
+        rows: vec![Row::Kbps],
+        reason: Reason::LinkBudget,
+        before: 24000,
+        after: 19200,
+        limit: 20000,
+    };
+    let mut r = tips::Record {
+        seconds: 600,
+        ended: q.now - 1000,
+        setup: tips::Setup {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            codec: tips::Codec::Hevc,
+            bitrate_kbps: 20000,
+            ..Default::default()
+        },
+        place: tips::Place {
+            peer: "p".into(),
+            network: "n".into(),
+            ..Default::default()
+        },
+        uneven: Some(10),
+        lossy: Some(0),
+        shown_ms: Some(10.),
+        ..Default::default()
+    };
+    book.add(r.clone(), q.now);
+    r.ended = q.now;
+    r.setup.bitrate_kbps = 16000;
+    r.shown_ms = Some(17.);
+    r.place.network = "other".into();
+    book.add(r.clone(), q.now);
+    assert_eq!(a.from_history(&book, q.now), Outcome::Tie);
+    r.place.network = "n".into();
+    book.add(r.clone(), q.now);
+    assert_eq!(a.from_history(&book, q.now), Outcome::Regression);
+    r.own_settings = true;
+    book.add(r, q.now);
+    assert_eq!(a.from_history(&book, q.now), Outcome::Tie);
+}
+
+#[test]
+fn stale_or_mismatched_device_cannot_apply_a_probe() {
+    let (q, s) = local();
+    for field in 0..4 {
+        let mut k = q.key.clone();
+        match field {
+            0 => k.app.clear(),
+            1 => k.system.push('2'),
+            2 => k.screen.push('2'),
+            _ => k.device.push('2'),
+        }
+        assert!(
+            s.clone()
+                .start(q.now, &k, q.baseline, &[], &caps())
+                .is_none()
+        );
+    }
+    assert!(
+        s.clone()
+            .start(q.now + 31 * 86400, &q.key, q.baseline, &[], &caps())
+            .is_none()
+    );
+}

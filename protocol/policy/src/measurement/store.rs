@@ -259,7 +259,7 @@ impl Store {
             pc_at: e.pc.as_ref().map_or(0, |x| x.0),
             pc: e.pc.clone().map(|x| x.1),
         };
-        let d = decide(&Request {
+        let mut request = Request {
             now,
             key: k.clone(),
             baseline: b,
@@ -268,7 +268,19 @@ impl Store {
             record,
             enabled: true,
             blocked_until: e.trial.blocked_until,
+        };
+        // Keep a qualifying incumbent until the comparison is settled. A fresh
+        // alternative cannot reset the loss count on every launch.
+        let incumbent = prior
+            .as_ref()
+            .filter(|a| a.baseline == b && request.candidates.contains(&a.stream));
+        let decision = incumbent.and_then(|a| {
+            let all = std::mem::replace(&mut request.candidates, vec![a.stream]);
+            let current = super::choose(&request);
+            request.candidates = all;
+            current
         });
+        let d = decision.unwrap_or_else(|| decide(&request));
         let a = Applied {
             baseline: b,
             stream: d.stream?,
@@ -289,9 +301,21 @@ impl Store {
         e.active = true;
         Some(a)
     }
+    pub fn ended_with_book(
+        &mut self,
+        now: u64,
+        k: &Key,
+        book: &rubylight_native_api::advice::Book,
+    ) {
+        let outcome = self
+            .get(k)
+            .and_then(|e| e.applied.as_ref())
+            .map_or(Outcome::Tie, |a| a.from_history(book, now));
+        self.ended(now, k, outcome);
+    }
     pub fn ended(&mut self, now: u64, k: &Key, outcome: Outcome) {
         let e = self.entry(k);
-        if e.active {
+        if e.active && now >= e.last {
             e.active = false;
             e.shown = e.shown.saturating_add(1);
             if e.trial.observe(now, outcome) == Action::Undo {
