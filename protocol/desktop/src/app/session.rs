@@ -33,6 +33,10 @@ fn a_display_change_reaches_both_sides_before_a_swap() {
     }
     assert_eq!((second, first), (120, 120));
     assert_eq!(display_targets(Some(1), None).collect::<Vec<_>>(), [1]);
+    let source = include_str!("session.rs");
+    let change = &source[source.find("fn stream_display_changed(").unwrap()..];
+    let sides = change.find("stream.display_changed(").unwrap();
+    assert!(sides < change.find("presenter.take_swapchain(").unwrap());
 }
 
 impl App {
@@ -42,6 +46,17 @@ impl App {
             self.split.as_mut().and_then(SplitScreen::other_mut),
         ) {
             stream.display_changed(self.renderer);
+        }
+        // With VRR on only one side, the other's change may have been the last one the shared
+        // swapchain took.
+        #[cfg(target_os = "linux")]
+        if self
+            .split
+            .as_ref()
+            .is_some_and(|split| split.other().is_some())
+            && let Some((presenter, _)) = self.streaming.as_mut()
+        {
+            presenter.take_swapchain(self.renderer);
         }
     }
 
