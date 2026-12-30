@@ -549,6 +549,9 @@ impl Plugins {
     }
 
     pub(super) fn preview(&mut self, path: PathBuf) {
-        self.author = Some(Author::new(path));
+        // What it shows is there in the first frame.
+        let mut author = Author::new(path);
+        author.read_now();
+        self.author = Some(author);
     }
 }
