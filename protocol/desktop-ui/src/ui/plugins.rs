@@ -339,6 +339,11 @@ impl Launcher {
         }
     }
 
+    #[cfg(feature = "test-support")]
+    pub fn plugins_backgrounded(&self) -> bool {
+        self.plugins.backgrounded
+    }
+
     pub fn plugin_background(&mut self, background: bool) {
         self.plugins.backgrounded = background;
         if background {

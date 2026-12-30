@@ -298,6 +298,7 @@ impl App {
             }
             SDL_RaiseWindow(self.window);
         }
+        self.launcher.plugin_background(false);
         self.window_changed = true;
     }
 

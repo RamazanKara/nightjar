@@ -1064,6 +1064,8 @@ impl App {
         // Gameplay can consume focus changes without sending them to egui.
         // SAFETY: the launcher owns the same live SDL window on the main thread.
         let (flags, has_keyboard) = unsafe { (SDL_GetWindowFlags(self.window), SDL_HasKeyboard()) };
+        #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+        self.launcher.plugin_background(!window_shown(flags));
         self.gui
             .launcher_after_stream(launcher::launcher_focus_after_stream(flags, has_keyboard));
         self.launcher.refocus();
@@ -2396,9 +2398,9 @@ impl App {
     }
 
     fn dispatch_stream_event_inner(&mut self, event: &SDL_Event) {
-        self.track_visibility(event);
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
+        track_visibility(&mut self.launcher, kind);
         if kind == SDL_EVENT_QUIT {
             self.quit_requested = true;
         }
