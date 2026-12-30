@@ -1671,7 +1671,9 @@ impl App {
         }
         streaming.pump();
         if let Some(host) = self.hosts.get(streaming.host_id) {
-            self.overlay.session_snapshot.update(host);
+            if streaming.menu_visible || self.overlay.session_page_requested {
+                self.overlay.session_snapshot.update(host);
+            }
             self.overlay.curtain_art = streaming
                 .curtain_down()
                 .then(|| host.art.get(&streaming.app().id).cloned())
@@ -2705,26 +2707,31 @@ impl App {
         // mouse duplicates) BEFORE the floating orb, privacy/launch curtain, or stream forwarding
         // so banner interactions (Approve session, Deny, Pause, Take over, Reset, Actions) NEVER
         // leak to the remote PC or prematurely bump `human_input_epoch`.
-        let direct_touch = matches!(
-            kind,
-            SDL_EVENT_FINGER_DOWN
-                | SDL_EVENT_FINGER_MOTION
-                | SDL_EVENT_FINGER_UP
-                | SDL_EVENT_FINGER_CANCELED
-        ) && unsafe {
-            // SAFETY: union member matches the touch finger event checked above.
-            SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT
+        let banner_consumed = if self.overlay.agent_banner_rect.is_some()
+            || self.overlay.agent_banner_any_pointer_active()
+        {
+            let direct_touch = matches!(
+                kind,
+                SDL_EVENT_FINGER_DOWN
+                    | SDL_EVENT_FINGER_MOTION
+                    | SDL_EVENT_FINGER_UP
+                    | SDL_EVENT_FINGER_CANCELED
+            ) && unsafe {
+                // SAFETY: union member matches the touch finger event checked above.
+                SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT
+            };
+            route_stream_event_to_agent_banner(
+                &mut self.overlay,
+                &mut self.gui,
+                event,
+                Scale::of(self.window),
+                streaming.is_captured_relative(),
+                direct_touch,
+                &mut streaming.needs_redraw,
+            )
+        } else {
+            false
         };
-        let scale = Scale::of(self.window);
-        let banner_consumed = route_stream_event_to_agent_banner(
-            &mut self.overlay,
-            &mut self.gui,
-            event,
-            scale,
-            streaming.is_captured_relative(),
-            direct_touch,
-            &mut streaming.needs_redraw,
-        );
         streaming.set_agent_banner_pointer_active(self.overlay.agent_banner_any_pointer_active());
         if banner_consumed {
             return;
@@ -2886,11 +2893,12 @@ impl App {
                 ui::stream_hud::OrbPointerRouting::PassToStream => {}
             }
         }
-        if self
-            .overlay
-            .magnifier
-            .takes(event, kind, scale, streaming.is_captured_relative())
-        {
+        if self.overlay.magnifier.takes(
+            event,
+            kind,
+            || Scale::of(self.window),
+            streaming.is_captured_relative(),
+        ) {
             return;
         }
         // Microphone only's window has its own buttons; its chords still reach the stream. The
