@@ -373,6 +373,78 @@ pub fn tv_zoom_percent() -> u32 {
         .unwrap_or(150)
 }
 
+/// webOSTV.js deviceInfo().hdr10 reads this Boolean. Access may be denied to a native app.
+pub fn hdr10_support() -> Option<bool> {
+    hdr10_answer(&crate::locale::ask_webos(
+        "luna://com.webos.service.config/getConfigs",
+        r#"{"configNames":["tv.model.supportHDR"]}"#,
+    )?)
+}
+
+fn hdr10_answer(answer: &[u8]) -> Option<bool> {
+    let reply: serde_json::Value = serde_json::from_slice(answer).ok()?;
+    if reply["returnValue"].as_bool() == Some(false) {
+        return None;
+    }
+    reply["configs"]["tv.model.supportHDR"].as_bool()
+}
+
+/// Only Recommended uses this. Keep the 4K default without an answer, never on NDL v1.
+pub fn recommended_hdr(
+    path: crate::ndl::MediaPath,
+    display: Display,
+    support: Option<bool>,
+) -> bool {
+    path == crate::ndl::MediaPath::DirectMedia
+        && support.unwrap_or(display.width >= 3840 && display.height >= 2160)
+}
+
+#[cfg(test)]
+mod hdr_tests {
+    use super::*;
+    use crate::ndl::MediaPath::{DirectMedia, Legacy, Unavailable};
+    use nightjar_policy::simple_profile as simple;
+
+    #[test]
+    fn only_a_boolean_hdr_answer_overrides_the_panel_default() {
+        assert_eq!(
+            hdr10_answer(br#"{"returnValue":true,"configs":{"tv.model.supportHDR":false}}"#),
+            Some(false)
+        );
+        assert_eq!(
+            hdr10_answer(br#"{"configs":{"tv.model.supportHDR":true}}"#),
+            Some(true)
+        );
+        for answer in [
+            r#"{"returnValue":false,"configs":{"tv.model.supportHDR":true}}"#,
+            r#"{"configs":{"tv.model.supportHDR":"false"}}"#,
+            r#"{"configs":{}}"#,
+            "no reply",
+        ] {
+            assert_eq!(hdr10_answer(answer.as_bytes()), None);
+        }
+    }
+
+    #[test]
+    fn hdr_auto_follows_the_video_path_and_the_tv() {
+        let uhd = tv_display(Some((3840, 2160)), None, Some(5));
+        let hd = tv_display(Some((1920, 1080)), None, Some(5));
+        let auto = |path, display, answer| {
+            let mut caps = simple::Capabilities::default();
+            caps.display.hdr = recommended_hdr(path, display, answer);
+            caps.decoder.hdr = true;
+            caps.decoder.hevc = true;
+            simple::values(simple::recommended(&caps), &caps).hdr
+        };
+        assert!(!auto(Legacy, uhd, Some(true)));
+        assert!(!auto(Unavailable, uhd, None));
+        assert!(!auto(DirectMedia, uhd, Some(false)));
+        assert!(auto(DirectMedia, hd, Some(true)));
+        assert!(auto(DirectMedia, uhd, None));
+        assert!(!auto(DirectMedia, hd, None));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

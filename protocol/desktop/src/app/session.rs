@@ -107,9 +107,12 @@ impl App {
         // Back press must not escape to the overlay or the returning launcher.
         self.gui.cancel_launcher_nav();
         self.launcher.stream_takes_controllers();
-        #[cfg(target_os = "tvos")]
+        // SAFETY: SDL_GetSystemRAM has no preconditions and returns MiB.
+        if cfg!(target_os = "tvos")
+            || (!cfg!(target_os = "ios") && hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() }))
         {
-            self.hosts.trim_for_tv_stream();
+            self.hosts
+                .trim_for_stream(&self.gui.ctx, connecting.host_id, connecting.plan().app.id);
             self.gui.release_unused_textures();
         }
         self.stick_nav.clear();

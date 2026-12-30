@@ -173,7 +173,11 @@ impl<'a> App<'a> {
         }
         match event {
             Event::HostsChanged => self.sync_model(),
-            Event::Panel(display) => self.launcher.display = display,
+            Event::Panel { display, hdr } => {
+                self.launcher.display = display;
+                self.launcher.hdr_display = hdr;
+                self.dirty = true;
+            }
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
                 self.dirty = true;
@@ -265,6 +269,8 @@ impl<'a> App<'a> {
                 let egui = self.egui.clone();
                 if let Some(host) = self.model.get_mut(id)
                     && host.art_versions.get(&app_id) == Some(&version)
+                    // The disk cache already has the result of a request overtaken by a stream.
+                    && !matches!(host.art.get(&app_id), Some(Art::Dropped))
                 {
                     let art = egui.load_texture(
                         format!("art-{id}-{app_id}"),
@@ -371,6 +377,7 @@ impl<'a> App<'a> {
                 if let Some(id) = self.id_of(&uuid)
                     && let Some(host) = self.model.get_mut(id)
                     && host.hero_art_versions.get(&app_id) == Some(&version)
+                    && !matches!(host.hero_art.get(&app_id), Some(Art::Dropped))
                 {
                     let art = match art {
                         Some((image, prepared)) => {
@@ -512,6 +519,13 @@ impl<'a> App<'a> {
                 self.held_keys.clear();
                 self.pads.held_mouse_buttons.clear();
                 self.running_launch = Some(connecting.launch);
+                super::render::trim_stream_art(
+                    &mut self.model,
+                    &self.egui,
+                    (connecting.launch.host, connecting.launch.app),
+                );
+                self.art_used.clear();
+                self.art_landed = false;
                 self.overlay = Overlay {
                     bitrate_kbps: running.bitrate_kbps,
                     curtain_native,
