@@ -1816,6 +1816,7 @@ dependencies = [
  "qrcodegen",
  "rubylight-native-api",
  "rubylight-protocol",
+ "rustix",
  "serde_json",
  "skrifa",
 ]

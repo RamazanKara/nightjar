@@ -126,6 +126,33 @@ static void nj_vt444_drain(NJVt444Presenter *s) {
     }
 }
 
+// Called on the presenting thread, between draws. Keep the queue and compiled shader.
+static void nj_vt444_clear_ring(NJVt444Presenter *s) {
+    nj_vt444_drain(s);
+    for (int i = 0; i < NJ_RING; i++) {
+        s->targets[i] = nil;
+        if (s->ring[i]) {
+            CFRelease(s->ring[i]);
+            s->ring[i] = NULL;
+        }
+    }
+    s->next = s->outWidth = s->outHeight = 0;
+    s->frames = 0;
+    CVMetalTextureCacheFlush(s.cache, 0);
+}
+
+void nj_vt444_release_ring(void) {
+    @autoreleasepool {
+        NSMutableDictionary *contexts = nj_vt444_contexts();
+        [nj_vt444_lock lock];
+        NSArray *presenters = contexts.allValues;
+        [nj_vt444_lock unlock];
+        for (NJVt444Presenter *s in presenters) {
+            nj_vt444_clear_ring(s);
+        }
+    }
+}
+
 static void nj_vt444_evict(NJVt444Presenter *failed) {
     if (!failed || !failed.device) return;
     NSMutableDictionary<NSNumber *, NJVt444Presenter *> *contexts = nj_vt444_contexts();
@@ -228,15 +255,7 @@ int nj_vt444_draw(void *metal_layer, void *shared_queue, void *pixel_buffer, con
         }
         // A new size retires the ring behind its queued conversions.
         if ((s->outWidth != 0 || s->outHeight != 0) && (s->outWidth != width || s->outHeight != height)) {
-            nj_vt444_drain(s);
-            for (int i = 0; i < NJ_RING; i++) {
-                if (s->ring[i]) {
-                    CFRelease(s->ring[i]);
-                    s->ring[i] = NULL;
-                }
-                s->targets[i] = nil;
-            }
-            CVMetalTextureCacheFlush(s.cache, 0);
+            nj_vt444_clear_ring(s);
         }
         s->outWidth = width;
         s->outHeight = height;

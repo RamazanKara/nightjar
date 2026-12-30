@@ -1436,6 +1436,13 @@ impl Streaming {
         self.panel_size = size;
     }
 
+    /// Puts this stream's sync interval and present mode on the swapchain, which the other side of
+    /// Split Screen may have set for itself.
+    #[cfg(target_os = "linux")]
+    pub fn take_swapchain(&mut self, renderer: *mut SDL_Renderer) {
+        self.sync_vrr(renderer, true);
+    }
+
     pub fn display_changed(&mut self, renderer: *mut SDL_Renderer) {
         if let Some(warp) = &mut self.frame_warp {
             warp.display_changed();

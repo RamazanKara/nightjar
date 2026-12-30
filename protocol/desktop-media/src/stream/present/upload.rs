@@ -6,6 +6,8 @@ use super::*;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 #[path = "macos_cache.rs"]
 mod macos_cache;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub(super) use macos_cache::any as vt_wrapped;
 
 /// Borrowed or movable picture source for `VideoTexture::upload` / `upload_take`.
 pub(super) enum FrameSource<'a> {

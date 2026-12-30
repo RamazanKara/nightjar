@@ -727,6 +727,34 @@ fn tv_decoder_behind_tick_detects_throughput_buffer_and_submit_stalls() {
 }
 
 #[test]
+fn background_parks_pc_polls_even_after_the_stream_stops() {
+    use super::events::pause_host_polling;
+    assert!(pause_host_polling(true, false, false));
+    assert!(pause_host_polling(false, true, false));
+    assert!(pause_host_polling(false, false, true));
+    assert!(!pause_host_polling(false, false, false));
+}
+
+#[test]
+fn background_defers_dirty_frames_and_input_without_spinning() {
+    let now = Instant::now();
+    let mut dirty = true;
+    let mut repaint = Some(now);
+    let hidden = WaitSchedule {
+        background: true,
+        has_waker: true,
+        dirty,
+        has_input: true,
+        repaint_at: repaint,
+        ..Default::default()
+    };
+    assert!(!should_draw_frame(true, &mut dirty, true, &mut repaint, false, now));
+    assert_eq!(hidden.wait_ms(now), 200);
+    assert!(should_draw_frame(false, &mut dirty, false, &mut repaint, false, now));
+    assert!(!dirty);
+}
+
+#[test]
 fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
     let now = Instant::now();
     let idle = WaitSchedule {
@@ -737,6 +765,7 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
     let mut dirty = false;
     let mut repaint_at = None;
     assert!(!should_draw_frame(
+        false,
         &mut dirty,
         false,
         &mut repaint_at,
@@ -765,6 +794,7 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
     };
     assert_eq!(held.wait_ms(now), 75);
     assert!(should_draw_frame(
+        false,
         &mut dirty,
         false,
         &mut repaint_at,
@@ -787,6 +817,7 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
     assert_eq!(scheduled.wait_ms(now), 12);
     repaint_at = Some(now + Duration::from_millis(12));
     assert!(!should_draw_frame(
+        false,
         &mut dirty,
         false,
         &mut repaint_at,
@@ -794,6 +825,7 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
         now
     ));
     assert!(should_draw_frame(
+        false,
         &mut dirty,
         false,
         &mut repaint_at,

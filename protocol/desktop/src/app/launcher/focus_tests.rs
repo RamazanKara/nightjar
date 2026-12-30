@@ -177,6 +177,46 @@ fn a_key_the_game_saw_released_is_fresh_after_the_stream() {
     assert_eq!(enter(&mut gui), Some(false));
 }
 
+#[test]
+fn restoring_during_a_stream_unpauses_plugins_without_a_pin() {
+    let mut launcher = crate::ui::Launcher::new(
+        Default::default(),
+        Default::default(),
+        Default::default(),
+        crate::stream_types::Display {
+            width: 1280,
+            height: 720,
+            refresh_hz: 60.,
+            refresh_reported: true,
+        },
+    );
+    assert!(launcher.pin.is_none());
+    for (hidden, visible) in [
+        (SDL_EVENT_WINDOW_HIDDEN, SDL_EVENT_WINDOW_SHOWN),
+        (SDL_EVENT_WINDOW_MINIMIZED, SDL_EVENT_WINDOW_RESTORED),
+    ] {
+        launcher.plugin_background(true);
+        let mut track = |kind: SDL_EventType, window| {
+            // SAFETY: a zeroed event with the window member of `kind` filled in.
+            let mut event: SDL_Event = unsafe { std::mem::zeroed() };
+            event.window.r#type = kind;
+            event.window.windowID = SDL_WindowID(window);
+            super::track_visibility(&mut launcher, &event, SDL_WindowID(1));
+            launcher.plugins_backgrounded()
+        };
+        assert!(!track(visible, 1));
+        assert!(
+            !track(hidden, 2),
+            "a Work window went, the launcher is still there"
+        );
+        assert!(track(hidden, 1));
+        assert!(
+            track(visible, 2),
+            "a Work window came, the launcher is still hidden"
+        );
+    }
+}
+
 /// A reconnect waits until no button came for a second: X and Start too, which do nothing there.
 #[test]
 fn the_launcher_hears_of_every_controller_button() {
