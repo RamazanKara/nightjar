@@ -118,6 +118,33 @@ pub enum Medium {
     Other,
 }
 
+#[cfg(any(test, target_os = "ios", target_os = "tvos"))]
+impl Medium {
+    /// en0 can be Ethernet on Apple TV and iPad. A cable must be the only active LAN medium.
+    pub fn apple_mobile(name: &str, wired: bool, wifi: bool, cellular: bool) -> Self {
+        if name.starts_with("pdp_ip") || (wifi && name.starts_with("en")) {
+            Self::Wireless
+        } else if wired {
+            Self::Wired
+        } else if wifi || cellular || name.starts_with("en") {
+            Self::Wireless
+        } else {
+            Self::Other
+        }
+    }
+}
+
+#[test]
+fn apple_mobile_cable_on_the_primary_or_usb_interface_is_wired() {
+    for name in ["en0", "en1", "en2"] {
+        let cable = Medium::apple_mobile(name, true, false, false);
+        assert_eq!(Toward::of(cable, 0), Some(Toward { wireless: false, link_mbps: 0 }));
+        assert_eq!(Medium::apple_mobile(name, true, true, false), Medium::Wireless);
+        assert_eq!(Medium::apple_mobile(name, false, false, false), Medium::Wireless);
+    }
+    assert_eq!(Medium::apple_mobile("pdp_ip0", true, false, true), Medium::Wireless);
+}
+
 /// The route to one host: whether it leaves over Wi-Fi or cellular, and the speed of the port when
 /// it is wired.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

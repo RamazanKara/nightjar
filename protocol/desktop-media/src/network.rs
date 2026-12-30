@@ -1014,31 +1014,10 @@ fn read() -> Result<Network, String> {
 fn ios_interface(name: &str) -> (Interface, bool) {
     let vpn = name.starts_with("utun") || name.starts_with("ipsec") || name.starts_with("ppp");
     let cellular = name.starts_with("pdp_ip");
-    let nw = crate::ios_bridge::read_network_info();
-    let medium = if nw.is_some_and(|n| n.wired && !n.wifi) && name.starts_with("en") {
-        Medium::Wired
-    } else if cellular {
-        Medium::Wireless
-    } else if name == "en0" {
-        Medium::Wireless
-    } else if name.starts_with("en") {
-        // USB-C / Lightning Ethernet adapter on iPad or iPhone (en1/en2/...).
-        if nw.is_some_and(|n| n.wired && !n.wifi) {
-            Medium::Wired
-        } else {
-            Medium::Wireless
-        }
-    } else if let Some(n) = nw {
-        if n.wired {
-            Medium::Wired
-        } else if n.wifi || n.cellular {
-            Medium::Wireless
-        } else {
-            Medium::Other
-        }
-    } else {
-        Medium::Other
-    };
+    let (wired, wifi, mobile) = crate::ios_bridge::read_network_info()
+        .map(|n| (n.wired, n.wifi, n.cellular))
+        .unwrap_or_default();
+    let medium = Medium::apple_mobile(name, wired, wifi, mobile);
     (Interface { adapter: name.to_owned(), medium, link_mbps: 0, vpn }, cellular)
 }
 
