@@ -234,6 +234,41 @@ public class GameStreamMenuTest {
     }
 
     @Test
+    public void firstRowEditorTakesTheControllerAndReturnsToQuick() {
+        Game game = streamingGame("rubylight-serverinfo.xml");
+        StreamMenu menu = open(game);
+        menu.row(StreamMenu.Item.MORE).performClick();
+        menu.select(ControlCenterModel.QUICK);
+        for (int visit = 0; visit < 2; visit++) {
+            java.util.ArrayList<View> buttons = new java.util.ArrayList<>();
+            menu.sheet().getWindow().getDecorView().findViewsWithText(buttons,
+                    game.getString(R.string.title_control_center_favorites), View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, buttons.size());
+            assertTrue(buttons.get(0).requestFocusFromTouch());
+            buttons.get(0).performClick();
+            idle();
+            assertTrue(game.streamMenu instanceof com.limelight.ui.ActionSheet);
+            assertEquals(1, game.suppressPipRefCount);
+            assertFalse(menu.sheet().isShowing());
+            android.app.Dialog editor = game.streamMenu;
+            if (visit == 0) {
+                game.steerStreamMenu(android.view.KeyEvent.KEYCODE_BUTTON_B);
+                idle();
+                assertSame(menu.sheet(), game.streamMenu);
+                assertEquals(ControlCenterModel.QUICK, menu.module());
+                assertTrue(menu.row(StreamMenu.Item.FIRST_ROW).hasFocus());
+            } else {
+                game.connected = false;
+                game.streamMenu.dismiss();
+                idle();
+                assertNull(game.streamMenu);
+                assertEquals(0, game.suppressPipRefCount);
+            }
+            assertFalse(editor.isShowing());
+        }
+    }
+
+    @Test
     public void aSettingCannotReopenTheMenuAfterTheStreamEnds() {
         Game game = streamingGame("rubylight-serverinfo.xml");
         StreamMenu menu = open(game);

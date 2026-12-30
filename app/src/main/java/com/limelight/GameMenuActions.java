@@ -18,6 +18,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.AppQuitOnLeave;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.ControlCenterFavorites;
 import com.limelight.ui.NavigationDialogBuilder;
 
 import org.xmlpull.v1.XmlPullParserException;
@@ -676,6 +677,8 @@ final class GameMenuActions {
         Runnable action = null;
         ComputerDetails details = game.conn.getHostDetails();
         switch (item) {
+            case FIRST_ROW:
+                return () -> showStreamDialog(ControlCenterFavorites.create(streamMenuSheet.sheet().getContext(), game));
             case PC_KEYBOARD: {
                 boolean open = systemKeyboardAtMenu;
                 action = () -> game.keyboardInput.togglePcKeyboard(open);
