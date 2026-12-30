@@ -56,6 +56,9 @@ void nj_display_link_tv_rate(float hz) {
 }
 @property (nonatomic, strong) CADisplayLink *link;
 - (void)onDisplayLink:(CADisplayLink *)sender;
+#if TARGET_OS_TV
+- (void)followTvRate:(CADisplayLink *)link;
+#endif
 @end
 
 @implementation NJDisplayLink
@@ -71,17 +74,24 @@ void nj_display_link_tv_rate(float hz) {
     return self;
 }
 
+#if TARGET_OS_TV
+- (void)followTvRate:(CADisplayLink *)link {
+    float hz = atomic_load(&g_tv_hz);
+    if (hz == tv_hz) {
+        return;
+    }
+    if (tv_hz == 0) {
+        own_range = link.preferredFrameRateRange;
+    }
+    tv_hz = hz;
+    // 119.88 lies between whole rates.
+    link.preferredFrameRateRange = hz > 0 ? CAFrameRateRangeMake(floorf(hz), ceilf(hz), hz) : own_range;
+}
+#endif
+
 - (void)onDisplayLink:(CADisplayLink *)sender {
 #if TARGET_OS_TV
-    float hz = atomic_load(&g_tv_hz);
-    if (hz != tv_hz) {
-        if (tv_hz == 0) {
-            own_range = sender.preferredFrameRateRange;
-        }
-        tv_hz = hz;
-        float rate = roundf(hz);
-        sender.preferredFrameRateRange = hz > 0 ? CAFrameRateRangeMake(rate, rate, rate) : own_range;
-    }
+    [self followTvRate:sender];
 #endif
     double ts = sender.timestamp;
     double target = sender.targetTimestamp;
@@ -125,6 +135,9 @@ void *nj_display_link_new(void *native_window) {
             float maxF = (float)maxFps;
             link.preferredFrameRateRange = CAFrameRateRangeMake(60.0f, maxF, maxF);
         }
+#if TARGET_OS_TV
+        [holder followTvRate:link];
+#endif
         [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         holder.link = link;
         return (__bridge_retained void *)holder;

@@ -629,7 +629,11 @@ pub(crate) fn connect(
         experimental_packed_444: packed444,
         packed444_modes: plan.packed_modes,
         client_refresh_rate_x100: refresh_x100 as i32,
-        screen_rate_x100: screen_rate_x100(settings, plan.display, plan.kms_planes),
+        screen_rate_x100: screen_rate_x100(
+            settings,
+            plan.display,
+            plan.kms_planes || cfg!(target_os = "tvos"),
+        ),
         color_space: if settings.hdr {
             COLORSPACE_REC_2020
         } else {
