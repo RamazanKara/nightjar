@@ -56,8 +56,7 @@ impl Launcher {
     /// Initializes an interactive calibration session for the current display and opens the
     /// full-screen calibration page.
     pub fn open_hdr_calibration(&mut self) {
-        // Only the Apple TV app can draw the calibration pattern in HDR on a TV.
-        if self.tv && !cfg!(target_os = "tvos") {
+        if !(crate::platform_hooks::hooks().hdr_calibration_supported)() {
             return;
         }
         let existing = self.hdr_calibration_store.get(&self.current_display_id);

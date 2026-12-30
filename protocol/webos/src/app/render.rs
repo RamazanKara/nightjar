@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nightjar_desktop_config::strings::notice_shown;
 use nightjar_desktop_ui::hosts_model::Art;
-use nightjar_desktop_ui::ui::{Dialog, View, WakingView};
+use nightjar_desktop_ui::ui::{Dialog, Screen, View, WakingView};
 use nightjar_policy::http::AppRole;
 
 use super::{App, MAX_COVER_TEXTURES, MAX_WIDE_TEXTURES};
@@ -43,6 +43,7 @@ impl<'a> App<'a> {
             }),
             overlay_sampling: self.stream_shows.overlay || self.overlay.open,
             overlay_sample_at: self.overlay.sample.map(|(at, ..)| at),
+            hdr_cal_flush_at: self.hdr_cal.next_flush_at(),
         }
     }
 
@@ -71,11 +72,13 @@ impl<'a> App<'a> {
         )
     }
 
-    /// Whether the TV's video shows through the window. Remote Input has none.
+    /// Whether the TV's video shows through the window. Remote Input has none; on-TV HDR
+    /// calibration draws its 10-bit PQ test pattern on the NDL video plane underneath.
     pub fn transparent(&self) -> bool {
         self.running
             .as_ref()
             .is_some_and(|running| running.role != AppRole::InputOnly)
+            || self.hdr_cal.active()
     }
 
     /// The input gathered since the last frame.
@@ -85,12 +88,19 @@ impl<'a> App<'a> {
     }
 
     pub fn draw(&mut self, ui: &mut egui::Ui) {
-        nightjar_desktop_ui::theme::set_over_video(ui.ctx(), self.streaming());
+        nightjar_desktop_ui::theme::set_over_video(
+            ui.ctx(),
+            self.streaming() || self.hdr_cal.active(),
+        );
         self.points_per_pixel = 1.0 / ui.ctx().pixels_per_point().max(0.01);
         if self.streaming() {
             self.draw_curtain(ui);
             self.draw_overlay(ui.ctx());
             return;
+        }
+        if self.launcher.screen == Screen::HdrCalibration && !self.hdr_cal.active() {
+            let pattern = self.launcher.hdr_calibration.pattern();
+            crate::hdr_calibration::paint_sdr_fallback(ui.ctx(), &pattern);
         }
         let view = View {
             hosts: &self.model,
@@ -155,6 +165,7 @@ impl<'a> App<'a> {
         {
             self.pending_replace = None;
         }
+        self.sync_hdr_calibration();
     }
 
     /// Drops distant `Art::Ready` textures back to `Art::Dropped` when the TV holds more than
@@ -242,6 +253,7 @@ pub(super) struct WaitSchedule {
     pub(super) clock_probe_in: Option<Duration>,
     pub(super) overlay_sampling: bool,
     pub(super) overlay_sample_at: Option<Instant>,
+    pub(super) hdr_cal_flush_at: Option<Instant>,
 }
 
 impl WaitSchedule {
@@ -277,6 +289,9 @@ impl WaitSchedule {
         }
         if let Some(next) = self.nav_repeat_in {
             cap(next);
+        }
+        if let Some(at) = self.hdr_cal_flush_at {
+            cap(at.saturating_duration_since(now));
         }
         if self.in_controller_test {
             cap(Duration::from_millis(16));

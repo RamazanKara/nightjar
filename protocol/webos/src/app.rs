@@ -563,6 +563,8 @@ pub struct App<'a> {
     screen_awake_applied: Option<bool>,
     /// Last applied host-polling pause state, reconciled in `pump` (see `sync_host_polling`).
     polling_paused: bool,
+    /// Active NDL HDR10 video plane for `Screen::HdrCalibration`.
+    hdr_cal: crate::hdr_calibration::Presenter,
 }
 
 impl<'a> App<'a> {
@@ -643,6 +645,9 @@ impl<'a> App<'a> {
         launcher.hidden_games = store.hidden_games();
         launcher.hidden_devices = store.hidden_devices();
         launcher.hdr_display = crate::settings::recommended_hdr(path, display, None);
+        launcher.hdr_calibration_store = store.hdr_calibrations();
+        launcher.current_display_id = "builtin".into();
+        launcher.current_display_name = crate::hdr_calibration::display_name();
         launcher.input_source = InputSource::Remote;
         egui.options_mut(|o| o.zoom_with_keyboard = false);
         let waker: nightjar_desktop_config::hosts_types::Waker = Arc::new(|| {});
@@ -710,6 +715,7 @@ impl<'a> App<'a> {
             was_streaming: false,
             screen_awake_applied: None,
             polling_paused: false,
+            hdr_cal: crate::hdr_calibration::Presenter::default(),
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
@@ -904,6 +910,7 @@ impl<'a> App<'a> {
         self.cancel_start();
         self.launcher.finish_plugins();
         self.save_open_page();
+        self.hdr_cal.close();
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
