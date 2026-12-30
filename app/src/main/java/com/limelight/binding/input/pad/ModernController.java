@@ -50,6 +50,7 @@ public final class ModernController {
 
     private final Context context;
     private final FrameLayout frame;
+    private final float belowMm;
     private final PreferenceConfiguration prefs;
     private final String gameKey;
     /** The game's names, {@link #gameKey} first: what is taken away under one must not come back under the other. */
@@ -121,6 +122,12 @@ public final class ModernController {
     /** @param otherGameKey the name another way to start this game saves under, or null */
     public ModernController(Context context, FrameLayout frame, HeldInputState.Sink sink,
                             PreferenceConfiguration prefs, String gameKey, String otherGameKey) {
+        this(context, frame, sink, prefs, gameKey, otherGameKey, 0);
+    }
+
+    public ModernController(Context context, FrameLayout frame, HeldInputState.Sink sink,
+                            PreferenceConfiguration prefs, String gameKey, String otherGameKey, float belowMm) {
+        this.belowMm = belowMm;
         this.context = context;
         this.frame = frame;
         this.prefs = prefs;
@@ -173,6 +180,11 @@ public final class ModernController {
     }
 
     private void load() {
+        if (belowMm > 0) {
+            layout = PadLayout.parse(store.getString(PadLayoutKeys.BELOW, null));
+            layout.belowPicture(belowMm);
+            return;
+        }
         loadLayout();
         // Buttons and zones can fall back to the other orientation. Sensor opt-in cannot.
         if (PadGyroConfig.owner(layout) == null) return;
@@ -283,10 +295,10 @@ public final class ModernController {
      */
     public void setControllers(List<String[]> connected) {
         controllers = connected == null ? Collections.emptyList() : new ArrayList<>(connected);
-        if (editor != null || Objects.equals(controllerModel, chooseController())) return;
+        if (belowMm > 0 || editor != null || Objects.equals(controllerModel, chooseController())) return;
         releaseInput();
         load();
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyAppearance();
         place();
         if (onLayoutChanged != null) onLayoutChanged.run();
@@ -326,6 +338,7 @@ public final class ModernController {
 
     /** Repositions custom buttons and edge-to-edge touch zones when Safe Fit or cutout padding flips. */
     public void setSafeInsets(int left, int top, int right, int bottom) {
+        if (belowMm > 0) return;
         if (overlay.setSafeInsets(left, top, right, bottom)) {
             place();
         }
@@ -395,7 +408,7 @@ public final class ModernController {
         }
         overlay.setHaptics(prefs.vibrateOsc);
         overlay.setPointerSink(pointerSink);
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyPassiveFrameRateCategory();
         frame.setTag(R.id.pad_safe_insets_observer, safeInsetsListener);
         frame.addOnLayoutChangeListener(resize);
@@ -456,9 +469,9 @@ public final class ModernController {
                 // The control's box grown by the knob's overhang on every side; the control keeps the box.
                 around(knob, params, view.knobOverhang(params.width, params.height));
             }
-            view.setRestingAlpha(prefs.oscOpacity / 100f * layout.spec(control).opacity / 100f);
+            view.setRestingAlpha(opacity() * layout.spec(control).opacity / 100f);
         }
-        overlay.place(shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.place(shown, editor != null, opacity());
         updateGestureExclusion(padL, padT, width, height, density);
     }
 
@@ -579,6 +592,10 @@ public final class ModernController {
         }
     }
 
+    private float opacity() {
+        return belowMm > 0 ? 1f : prefs.oscOpacity / 100f;
+    }
+
     public void show() {
         shown = true;
         place();
@@ -604,7 +621,7 @@ public final class ModernController {
         if (editor != null) return;
         releaseInput();
         load();
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyAppearance();
         place();
         if (onLayoutChanged != null) onLayoutChanged.run();
@@ -687,7 +704,7 @@ public final class ModernController {
         }
         releaseInput();
         load();
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyAppearance();
         place();
         if (onLayoutChanged != null) onLayoutChanged.run();
@@ -701,7 +718,7 @@ public final class ModernController {
         previousTransientPresetId = null;
         releaseInput();
         load();
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyAppearance();
         place();
         if (onLayoutChanged != null) onLayoutChanged.run();
@@ -792,10 +809,14 @@ public final class ModernController {
 
     /** The visible controls, in the frame's coordinates, so overlays keep clear of them. */
     public void collectVisibleBounds(List<Rect> out) {
+        int first = out.size();
         for (PadControlView view : views.values()) {
             com.limelight.ui.OverlayPlacement.addVisible(view, frame, out);
         }
         overlay.collectVisibleBounds(out);
+        if (belowMm > 0) {
+            for (int i = first; i < out.size(); i++) out.get(i).offset(frame.getLeft(), frame.getTop());
+        }
     }
 
     /** Keeps passive on-screen controller views from casting Android 15+ frame-rate votes. */
@@ -820,6 +841,7 @@ public final class ModernController {
      * below it; NaN when none of them shows.
      */
     public float topRowBottom() {
+        if (belowMm > 0) return Float.NaN;
         int padL = frame.getPaddingLeft(), padT = frame.getPaddingTop();
         int padR = frame.getPaddingRight(), padB = frame.getPaddingBottom();
         int width = Math.max(0, frame.getWidth() - padL - padR);
@@ -867,10 +889,10 @@ public final class ModernController {
         if (editor != null) return;
         releaseInput();
         // Only with names the controller whose layout shows, else the controller that connected last.
-        editTarget = controllerModel != null ? controllerModel
+        editTarget = belowMm > 0 ? null : controllerModel != null ? controllerModel
                 : controllers.isEmpty() ? null : controllers.get(controllers.size() - 1)[0];
         editTargetName = editTarget == null ? null : controllerName(editTarget);
-        editor = new PadEditor(context, this, painter, layout.copy(), perGame, gameKey != null,
+        editor = new PadEditor(context, this, painter, layout.copy(), perGame, belowMm == 0 && gameKey != null,
                 editTargetName, controllerModel != null);
         place();
         frame.addView(editor, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
@@ -892,7 +914,10 @@ public final class ModernController {
         if (save) {
             setAutoHideDesktop(closing.autoHideDesktop());
             String pendingPresetId = closing.pendingGamePresetId();
-            if (transientPresetId != null && !closing.hasLayoutChanges()) {
+            if (belowMm > 0) {
+                store.edit().putString(PadLayoutKeys.BELOW, closing.draftForSave().serialize()).apply();
+                load();
+            } else if (transientPresetId != null && !closing.hasLayoutChanges()) {
                 // A preset switched to for this session, left as it was: Done keeps it nowhere.
                 load();
             } else if (pendingPresetId != null && !closing.forController()) {
@@ -918,7 +943,7 @@ public final class ModernController {
         } else load(); // Cancel after a rotation shows the new orientation's saved layout, not the old one.
         PadPictures.removeUnused(store);
         // Cancel also restores the glyphs and pointer mode the editor previewed.
-        overlay.sync(layout, shown, false, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, false, opacity());
         applyAppearance();
         place();
         if (onLayoutChanged != null) onLayoutChanged.run();
@@ -1036,7 +1061,7 @@ public final class ModernController {
         perGame = forThisGame && gameKey != null;
         // Another connected controller with its own layout still brings it.
         if (chooseController() != null) load();
-        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        overlay.sync(layout, shown, editor != null, opacity());
         applyAppearance();
     }
 

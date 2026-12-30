@@ -95,6 +95,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int audioHapticsNoiseGate = com.limelight.binding.audio.AudioHapticsEngine.DEFAULT_NOISE_GATE_PCT;
     public boolean onscreenController;
     /** Hide the on-screen controls while an external gamepad is connected, and bring them back when it leaves. */
+    public boolean oscBelow;
     public boolean oscAutoHideOnController = true;
     public boolean onlyL3R3;
     public boolean onscreenOwnPlayer;

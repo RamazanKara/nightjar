@@ -545,6 +545,7 @@ final class GameMenuActions {
         options.coverAvailable = game.coverControls != null && game.coverControls.offered();
         options.coverEnabled = options.coverAvailable && game.coverControls.enabled();
         options.onscreenControls = game.prefConfig.onscreenController;
+        options.controlsBelow = game.prefConfig.oscBelow;
         boolean isTv = (game.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
@@ -691,6 +692,12 @@ final class GameMenuActions {
             case CONTROLLER_MOUSE: action = () -> { if (game.controllerHandler != null) game.controllerHandler.toggleMouseEmulationFromMenu(); }; break;
             case COVER_CONTROLS: action = () -> {
                 if (game.coverControls != null) game.coverControls.toggle();
+            }; break;
+            case CONTROLS_BELOW: action = () -> {
+                game.prefConfig.oscBelow = !game.prefConfig.oscBelow;
+                DualScreen.saveSettings(game, editor -> editor.putBoolean(
+                        com.limelight.preferences.PreferenceConfiguration.OSC_BELOW_PREF_STRING, game.prefConfig.oscBelow));
+                game.onscreenControls.updatePlacement();
             }; break;
             case ONSCREEN_CONTROLS: action = () -> game.touchInput.setOnscreenControlsEnabled(!game.prefConfig.onscreenController); break;
             case CONTROLS_LAYOUT: action = game.touchInput::showControllerLayoutDialog; break;

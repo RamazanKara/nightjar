@@ -151,7 +151,28 @@ public final class AdaptiveLayout {
         tracker.removeWindowLayoutInfoListener(listener);
     }
 
+    private Rect streamHinge;
+
+    /** Keep controls clear of the gesture bar even when transient system bars are hidden. */
+    public boolean controlsBelow(int videoWidth, int videoHeight, float perMm, float[] out) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) return false;
+        Rect hinge = streamHinge;
+        if (hinge != null && hinge.width() <= hinge.height()) return false;
+        Insets gestures = windowInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
+        Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        int top = Math.max(root.getPaddingTop(), cutout.top);
+        int bottom = Math.max(root.getPaddingBottom(), Math.max(cutout.bottom, gestures.bottom));
+        if (hinge != null) {
+            top = cutout.top;
+            bottom = Math.max(cutout.bottom, gestures.bottom);
+        }
+        return com.limelight.nvstream.jni.NightjarInputJni.controlsBelow(root.getWidth(), root.getHeight(),
+                root.getPaddingLeft(), top, root.getPaddingRight(), bottom,
+                hinge == null ? -1 : hinge.top, hinge == null ? -1 : hinge.bottom, videoWidth, videoHeight, perMm, out);
+    }
+
     private void update() {
+        streamHinge = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) {
             setRootPadding(0, 0, 0, 0);
             return;
@@ -222,6 +243,7 @@ public final class AdaptiveLayout {
         activity.getWindow().getDecorView().getLocationOnScreen(windowOrigin);
         Rect hinge = new Rect(fold.getBounds());
         hinge.offset(windowOrigin[0] - origin[0], windowOrigin[1] - origin[1]);
+        if (streaming) streamHinge = hinge;
         Rect pane = usablePane(available, hinge, fold.getOrientation() == FoldingFeature.Orientation.VERTICAL,
                 ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
         setRootPadding(pane.left, pane.top, width - pane.right, height - pane.bottom);

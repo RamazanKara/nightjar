@@ -858,6 +858,7 @@ final class StreamSettingsRowBindings {
                     (PreferenceCategory) fragment.findPreference("category_onscreen_controls");
             screen.removePreference(category);
             fragment.removeSetting("checkbox_show_onscreen_controls");
+            fragment.removeSetting("checkbox_osc_below");
             // The floating menu button is for touch; a TV opens the menu from the remote or controller.
             PreferenceCategory menu = (PreferenceCategory) fragment.findPreference("category_stream_menu");
             Preference floating = fragment.findPreference(PreferenceConfiguration.FLOATING_MENU_BUTTON_PREF_STRING);

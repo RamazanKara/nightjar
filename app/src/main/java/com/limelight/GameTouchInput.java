@@ -433,10 +433,7 @@ final class GameTouchInput {
         if (enabled) {
             game.showOnscreenController();
         } else {
-            if (game.modernController != null) {
-                game.modernController.finishEditing(false);
-                game.modernController.hide();
-            }
+            game.hideOnscreenControllers();
         }
         // The microphone button's default place follows the on-screen controller's top row.
         if (game.micButton != null) game.micButton.place();
@@ -740,6 +737,12 @@ final class GameTouchInput {
     }
 
     private boolean routeTouch(View view, MotionEvent event) {
+        if (game.streamView != null && game.streamView.abovePad() && !TouchMode.isRelative(touchMode())
+                && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            float x = event.getX() + GameNativeTouchSender.getStreamViewOffsetX(game, view);
+            float y = event.getY() + GameNativeTouchSender.getStreamViewOffsetY(game, view);
+            if (x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight()) return false;
+        }
         if (game.streamView != null) {
             game.keyboardInput.noteStreamPress(view, event);
         }

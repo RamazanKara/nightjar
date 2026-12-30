@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">손을 떼면 원위치로</string>
     <string name="pad_slider_lt">왼쪽 트리거</string>
     <string name="pad_slider_rt">오른쪽 트리거</string>
+    <string name="title_osc_below">화면 아래에 조작 버튼 표시</string>
+    <string name="summary_osc_below" formatted="false">공간이 충분하면 영상을 위로 옮기고 조작 버튼이 들어가도록 최대 15%까지 축소합니다.</string>
 </resources>

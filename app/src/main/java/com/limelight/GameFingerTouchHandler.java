@@ -161,6 +161,7 @@ final class GameFingerTouchHandler {
     }
 
     private boolean isInTrackpadArea(float x, float y) {
+        if (game.streamView != null && game.streamView.abovePad() && y >= game.streamView.getY() + game.streamView.getHeight()) return true;
         if (trackpadArea == null || trackpadArea.isFull()) return true;
         View parent = (View) game.streamView.getParent();
         if (parent == null) return true;

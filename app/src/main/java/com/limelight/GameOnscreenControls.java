@@ -16,6 +16,9 @@ import com.limelight.nvstream.http.NvApp;
 final class GameOnscreenControls {
     private final Game game;
     private final int[] pointerMoveDelta = new int[2];
+    private FrameLayout lower;
+    private float perMm;
+    private final float[] boxes = new float[8];
     private NvApp profileApp;
     private String profileKey;
 
@@ -106,13 +109,69 @@ final class GameOnscreenControls {
         // when the moving began, and hiding them now would close their open editor and drop its draft.
     }
 
+    /** Reuse the controller and editor in a frame confined to the pad, leaving the stream root
+     * and all of its other overlays at window size. A turn inside the same mode only moves views. */
+    void updatePlacement() {
+        if (game.adaptiveLayout == null || game.prefConfig == null || game.streamView == null) return;
+        if (!game.prefConfig.oscBelow && lower == null) return;
+        android.util.DisplayMetrics metrics = game.getResources().getDisplayMetrics();
+        // Even the smallest 8 mm button gets a 48 dp touch target.
+        float mm = Math.max(metrics.xdpi / 25.4f, metrics.density * 6);
+        boolean below = game.prefConfig.oscBelow && game.externalPresentation == null
+                && !SplitScreen.isSide(game.getIntent()) && onscreenControlsShown()
+                && game.adaptiveLayout.controlsBelow(game.prefConfig.width, game.prefConfig.height, mm, boxes);
+        boolean switchFrame = below != (lower != null) || (below && mm != perMm);
+        if (switchFrame && game.modernController != null && game.modernController.isEditing()) return;
+        FrameLayout root = (FrameLayout) game.streamView.getParent();
+        boolean restore = false;
+        if (switchFrame) {
+            if (game.modernController != null) {
+                restore = game.modernController.isShown();
+                game.modernController.destroy();
+                game.modernController = null;
+            }
+            if (lower != null) root.removeView(lower);
+            lower = null;
+            if (below) {
+                perMm = mm;
+                lower = new FrameLayout(game);
+                lower.setBackgroundColor(android.graphics.Color.BLACK);
+                lower.setOnTouchListener((v, event) ->
+                        event.getToolType(0) != android.view.MotionEvent.TOOL_TYPE_FINGER ||
+                        !com.limelight.binding.input.touch.TouchMode.isRelative(game.touchInput.touchMode()));
+                root.addView(lower);
+            }
+        }
+        game.streamView.setAbovePad(below ? boxes : null);
+        game.messages.setTopNotices(below ? root : null);
+        if (below) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lower.getLayoutParams();
+            int left = Math.round(boxes[4]) - root.getPaddingLeft();
+            int top = Math.round(boxes[5]) - root.getPaddingTop();
+            int width = Math.round(boxes[6]), height = Math.round(boxes[7]);
+            if (lp.width != width || lp.height != height || lp.leftMargin != left || lp.topMargin != top) {
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+                lp.width = width;
+                lp.height = height;
+                lp.leftMargin = left;
+                lp.topMargin = top;
+                lower.setLayoutParams(lp);
+            }
+        }
+        if (restore && onscreenControlsShown()) {
+            ensureModernController();
+            game.modernController.show();
+        }
+    }
+
     void hideOnscreenControllers() {
         if (game.modernController != null) {
             // Moving the game buttons puts the controls aside only for a while: an open editor of theirs is the
             // player's work and keeps its draft.
             if (!movingGameButtons()) game.modernController.finishEditing(false);
-            game.modernController.hide();
+            if (game.modernController != null) game.modernController.hide();
         }
+        updatePlacement();
         if (game.micButton != null) game.micButton.place();
         if (game.menuButton != null) game.menuButton.place();
         if (game.performanceOverlayScroll != null) game.performanceOverlayScroll.requestLayout();
@@ -124,6 +183,7 @@ final class GameOnscreenControls {
             game.hideOnscreenControllers();
             return;
         }
+        updatePlacement();
         ensureModernController();
         // The stream may have turned while a pad kept the controls off the screen, so the switch brings this
         // orientation's layout back with the controls, as onConfigurationChanged would have.
@@ -143,7 +203,7 @@ final class GameOnscreenControls {
                 game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), game.app.getAppUuid(), game.app.getStableId(),
                 game.app.getAppId());
         game.modernController = new ModernController(game,
-                (FrameLayout) game.streamView.getParent(), new HeldInputState.Sink() {
+                lower != null ? lower : (FrameLayout) game.streamView.getParent(), new HeldInputState.Sink() {
                     // The WASD stick: Windows virtual-key codes, sent like the PC keyboard's keys.
                     @Override public void key(int key, boolean down) { game.keyboardInput.sendOnScreenKey(key, down); }
                     @Override public void mouse(int button, boolean down) {
@@ -155,7 +215,7 @@ final class GameOnscreenControls {
                         if (game.controllerHandler != null) game.controllerHandler.reportOscState(buttons,
                                 leftX, leftY, rightX, rightY, leftTrigger, rightTrigger);
                     }
-                }, game.prefConfig, profile, other);
+                }, game.prefConfig, profile, other, lower == null ? 0 : perMm);
         if (game.app != null && !game.app.isMicOnly() && !game.app.isControlAction()) {
             game.modernController.setGyroInput(game.controllerHandler, () ->
                     game.foreground && game.connected && game.grabbedInput && game.desktopWindowFocused
@@ -238,6 +298,8 @@ final class GameOnscreenControls {
             }
         });
         game.modernController.setOnLayoutChanged(() -> {
+            updatePlacement();
+            if (game.modernController == null) return;
             if (game.micButton != null) game.micButton.place();
             if (game.menuButton != null) game.menuButton.place();
             // An editor opened while a gamepad kept the controls off brings them back only if it should; a layout
