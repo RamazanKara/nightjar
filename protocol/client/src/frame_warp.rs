@@ -764,6 +764,50 @@ struct StickSample {
     stick: (i16, i16),
 }
 
+/// The drawn turn before confidence, lens and scanout. Blend only across a gap
+/// in tags. A peek for a redraw that never happens must not start a transition.
+#[derive(Clone, Copy, Debug)]
+struct TaggedTurn {
+    frame: u32,
+    at_us: u64,
+    shift: [f32; 2],
+    tagged: bool,
+    remaining_us: u64,
+}
+
+impl TaggedTurn {
+    const FADE_US: u64 = 66_667; // four 60 Hz pictures
+
+    fn next(previous: Option<Self>, frame: u32, at_us: u64, target: Option<[f32; 2]>) -> Self {
+        let mut next = Self {
+            frame,
+            at_us,
+            shift: target.unwrap_or_default(),
+            tagged: target.is_some(),
+            remaining_us: 0,
+        };
+        let Some(prev) = previous else { return next };
+        // Never reuse a turn across a seek or a large frame-number jump.
+        if frame.wrapping_sub(prev.frame) > MAX_EXTRAPOLATION {
+            return next;
+        }
+        let remaining = if prev.tagged == next.tagged {
+            prev.remaining_us
+        } else {
+            Self::FADE_US
+        };
+        let elapsed = at_us.saturating_sub(prev.at_us);
+        if elapsed < remaining {
+            next.remaining_us = remaining - elapsed;
+            let keep = next.remaining_us as f32 / remaining as f32;
+            for (shift, old) in next.shift.iter_mut().zip(prev.shift) {
+                *shift += (old - *shift) * keep;
+            }
+        }
+        next
+    }
+}
+
 /// The pure state behind [`FrameWarp`], on microseconds from the stream's start.
 #[derive(Debug)]
 pub struct Predictor {
@@ -772,6 +816,8 @@ pub struct Predictor {
     fading: Option<Model>,
     weight: f32,
     weight_at_us: Option<u64>,
+    gain_from: Option<(u64, Model)>,
+    turn: Option<TaggedTurn>,
     tags: [Option<Tag>; TAG_SLOTS],
     newest: Option<u32>,
     /// Configured stream frame period in seconds (`1.0 / fps`), when known.
@@ -825,6 +871,8 @@ impl Predictor {
             fading: None,
             weight: 0.0,
             weight_at_us: None,
+            gain_from: None,
+            turn: None,
             tags: [None; TAG_SLOTS],
             newest: None,
             configured_frame_period_s: None,
@@ -922,7 +970,39 @@ impl Predictor {
         self.weight - elapsed as f32 / FADE.as_micros() as f32 > 0.0
     }
 
+    /// Blend the calibration, never the player's input. A stop or reversal still
+    /// reaches the very next draw even when the host is adjusting sensitivity.
+    fn gains_at(&self, mut model: Model, now_us: u64) -> Model {
+        if let Some((at, old)) = self.gain_from {
+            let elapsed = now_us.saturating_sub(at);
+            if elapsed < TaggedTurn::FADE_US {
+                let t = elapsed as f32 / TaggedTurn::FADE_US as f32;
+                let blend =
+                    |a: [f32; 2], b: [f32; 2]| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t);
+                if old.mouse_locked && model.mouse_locked {
+                    model.mouse_gain = blend(old.mouse_gain, model.mouse_gain);
+                }
+                if old.stick_locked && model.stick_locked {
+                    model.stick_gain = blend(old.stick_gain, model.stick_gain);
+                }
+            }
+        }
+        model
+    }
+
     pub fn on_model(&mut self, model: Model) {
+        if !model.locked()
+            && let (Some(old), Some(at)) = (self.fading, self.weight_at_us)
+        {
+            self.fading = Some(self.gains_at(old, at));
+        }
+        self.gain_from = self.model.zip(self.weight_at_us).and_then(|(old, at)| {
+            (old.locked()
+                && model.locked()
+                && old.picture_width == model.picture_width
+                && old.picture_height == model.picture_height)
+                .then(|| (at, self.gains_at(old, at)))
+        });
         if model.locked() || self.v2.gyro_locked() {
             self.fading = Some(model);
         }
@@ -1201,20 +1281,88 @@ impl Predictor {
                 self.v2.clear_fading();
             }
             if drawn {
+                self.turn = None;
                 self.record([0.0; 2], now_us);
             }
             return Warp::default();
         };
-        let Some((tag, extrapolated)) = self.tag(frame) else {
+        let (shift, rate) = if let Some((tag, extrapolated)) = self.tag(frame) {
+            if drawn {
+                self.extrapolated += u64::from(extrapolated);
+                self.warped += 1;
+            }
+            let (shift, rate) =
+                self.turn_for_tag(frame, now_us, tag, self.gains_at(model, now_us), locked);
+            (Some(shift), (!extrapolated).then_some(rate))
+        } else {
             if drawn {
                 self.untagged += 1;
-                self.record([0.0; 2], now_us);
             }
-            return Warp::default();
+            if self.turn.is_none() {
+                if drawn {
+                    self.record([0.0; 2], now_us);
+                }
+                return Warp::default();
+            }
+            (None, None)
         };
-        if extrapolated && drawn {
-            self.extrapolated += 1;
+        let turn = TaggedTurn::next(self.turn, frame, now_us, shift);
+        if drawn {
+            self.turn = Some(turn);
         }
+        let yaw = self.weight * confidence;
+        let scale = [yaw, yaw * pitch_confidence];
+        let shift = [turn.shift[0] * scale[0], turn.shift[1] * scale[1]];
+        // Under a lens the picture turns in 3D via exact 2-DOF rotational homography
+        // `R_x(pitch) * R_y(-yaw)` (zero in-plane roll until host roll calibration exists).
+        let (pixels, mut lens, mut cross) = match model.lens() {
+            Some(focal) => lens_homography(
+                shift,
+                0.0,
+                focal,
+                (model.picture_width, model.picture_height),
+            ),
+            None => (shift, FLAT, [0.0, 0.0]),
+        };
+        let active =
+            pixels.iter().any(|s| s.abs() >= 0.01) || cross.iter().any(|c| c.abs() >= 1e-4);
+        if active
+            && locked
+            && let Some(rate) = rate
+        {
+            scanout.apply(&model, rate, shift, scale, &mut lens, &mut cross);
+        }
+        let row = self.v2.row_with_cross(frame, cross);
+        let pixels = if active { pixels } else { [0.0; 2] };
+        if drawn {
+            self.record(pixels, now_us);
+        }
+        Warp {
+            pixels,
+            uv: if active {
+                [
+                    pixels[0] / f32::from(model.picture_width.max(1)),
+                    pixels[1] / f32::from(model.picture_height.max(1)),
+                ]
+            } else {
+                [0.0; 2]
+            },
+            lens: if active { lens } else { FLAT },
+            active,
+            armed: true,
+            mask_generation: self.mask_generation.filter(|_| active),
+            v2: if active { row } else { DEFAULT_ROW },
+        }
+    }
+
+    fn turn_for_tag(
+        &self,
+        frame: u32,
+        now_us: u64,
+        tag: Tag,
+        model: Model,
+        locked: bool,
+    ) -> ([f32; 2], [f32; 2]) {
         let mut shift = [0.0f32; 2];
         if model.mouse_locked {
             let x = i64::from(
@@ -1246,54 +1394,12 @@ impl Predictor {
         let (turn, gyro_rate) = self
             .v2
             .gyro_shift_fading(frame, now_us, frame_period_us, !locked);
-        shift = [shift[0] + turn[0], shift[1] + turn[1]];
-        let scale = [
-            self.weight * confidence,
-            self.weight * confidence * pitch_confidence,
-        ];
-        for ((value, limit), factor) in shift.iter_mut().zip(model.max_offset).zip(scale) {
-            *value = value.clamp(-limit, limit) * factor;
+        for axis in 0..2 {
+            shift[axis] =
+                (shift[axis] + turn[axis]).clamp(-model.max_offset[axis], model.max_offset[axis]);
+            rate[axis] += gyro_rate[axis];
         }
-        // Under a lens the picture turns in 3D via exact 2-DOF rotational homography
-        // `R_x(pitch) * R_y(-yaw)` (zero in-plane roll until host roll calibration exists).
-        let (pixels, mut lens, mut cross) = match model.lens() {
-            Some(focal) => lens_homography(
-                shift,
-                0.0,
-                focal,
-                (model.picture_width, model.picture_height),
-            ),
-            None => (shift, FLAT, [0.0, 0.0]),
-        };
-        let active =
-            pixels.iter().any(|s| s.abs() >= 0.01) || cross.iter().any(|c| c.abs() >= 1e-4);
-        if active && locked && !extrapolated {
-            rate[0] += gyro_rate[0];
-            rate[1] += gyro_rate[1];
-            scanout.apply(&model, rate, shift, scale, &mut lens, &mut cross);
-        }
-        let row = self.v2.row_with_cross(frame, cross);
-        let pixels = if active { pixels } else { [0.0; 2] };
-        if drawn {
-            self.warped += 1;
-            self.record(pixels, now_us);
-        }
-        Warp {
-            pixels,
-            uv: if active {
-                [
-                    pixels[0] / f32::from(model.picture_width.max(1)),
-                    pixels[1] / f32::from(model.picture_height.max(1)),
-                ]
-            } else {
-                [0.0; 2]
-            },
-            lens: if active { lens } else { FLAT },
-            active,
-            armed: true,
-            mask_generation: self.mask_generation.filter(|_| active),
-            v2: if active { row } else { DEFAULT_ROW },
-        }
+        (shift, rate)
     }
 
     fn record(&mut self, shift: [f32; 2], now_us: u64) {
