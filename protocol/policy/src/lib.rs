@@ -51,6 +51,7 @@ pub mod launch_monitor;
 pub mod library_order;
 pub mod magnifier;
 pub mod mdns;
+pub mod measurement;
 pub mod metered;
 pub mod mic_route;
 pub mod monitor_output;
