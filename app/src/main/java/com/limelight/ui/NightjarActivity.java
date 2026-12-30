@@ -98,6 +98,21 @@ public abstract class NightjarActivity extends AppCompatActivity {
     private int pluginRevision;
     private android.content.Context pageContext;
     private PluginTrial trial;
+    private android.content.res.Configuration pageSize;
+
+    /** Installed on Home below search, selection, wake and connection handlers. */
+    protected final void installTrialBack() {
+        if (!PluginSession.trial()) return;
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (trial != null && PluginSession.trial()) trial.back();
+                else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+    }
 
     /** Only the views of launcher pages use the wrapper. Dialogs and setup receive this activity. */
     protected final void setLauncherContent(int layout) {
@@ -117,6 +132,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
                 setContentView(layout);
                 return;
             }
+            pageSize = new android.content.res.Configuration(getResources().getConfiguration());
             setContentView(page);
         }
     }
@@ -182,7 +198,12 @@ public abstract class NightjarActivity extends AppCompatActivity {
         // A new theme lays the screen out again anyway, for the form it then has.
         if (!followsForm() || form == null || recreatingForForm || recreatingForTheme || isFinishing() || isDestroyed()) return;
         GlassForm now = GlassForm.of(this);
-        if (now == form || holdsForm()) return;
+        android.content.res.Configuration size = getResources().getConfiguration();
+        boolean resized = pageSize != null && (pageSize.screenWidthDp != size.screenWidthDp
+                || pageSize.screenHeightDp != size.screenHeightDp || pageSize.densityDpi != size.densityDpi
+                || pageSize.orientation != size.orientation || pageSize.fontScale != size.fontScale
+                || pageSize.getLayoutDirection() != size.getLayoutDirection());
+        if ((!resized && now == form) || holdsForm()) return;
         form = now;
         recreatingForForm = true;
         recreate();

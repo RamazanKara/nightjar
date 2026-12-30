@@ -18,7 +18,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.RequiresApi;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -79,28 +78,47 @@ final class PluginTrial {
         params.setMargins(insetStart, 0, insetStart, space);
         root.addView(bar, params);
         ViewCompat.setAccessibilityPaneTitle(bar, title.getText());
+        // A shell may consume insets before this sibling sees them. The root still knows about
+        // the pinned taskbar, the three buttons and a navigation bar along either short edge.
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> fit(root, params, space));
         ViewCompat.setOnApplyWindowInsetsListener(bar, (v, insets) -> {
-            androidx.core.graphics.Insets edges = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                    | WindowInsetsCompat.Type.displayCutout());
-            int inset = Math.max(space, (root.getWidth() - metrics.px(640)) / 2);
-            int bottom = edges.bottom + space;
-            View tabs = host.findViewById(R.id.shell_bottom);
-            if (tabs != null) bottom += ShellItem.stackedHeight(host);
-            params.setMargins(inset + edges.left, 0, inset + edges.right, bottom);
-            bar.setLayoutParams(params);
+            fit(root, params, space);
             return insets;
         });
-        host.getOnBackPressedDispatcher().addCallback(host, new OnBackPressedCallback(true) {
-            @Override public void handleOnBackPressed() {
-                if (!bar.hasFocus() && enter()) return;
-                PluginSession.event(host, "back", null);
-            }
-        });
         bar.post(() -> {
-            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-            if (insets != null) ViewCompat.dispatchApplyWindowInsets(bar, insets);
-            if (metrics.form == GlassForm.TELEVISION) enter();
+            fit(root, params, space);
+            if (home() && (metrics.form == GlassForm.TELEVISION || !bar.isInTouchMode())) enter();
         });
+    }
+
+    private boolean home() {
+        return host instanceof com.limelight.console.ConsoleHomeActivity;
+    }
+
+    private void fit(FrameLayout root, FrameLayout.LayoutParams params, int space) {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+        if (insets == null || root.getWidth() == 0) return;
+        androidx.core.graphics.Insets edges = insets.getInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        int inset = Math.max(space, (root.getWidth() - edges.left - edges.right - metrics.px(640)) / 2);
+        int bottom = edges.bottom;
+        View tabs = host.findViewById(R.id.shell_bottom);
+        if (tabs != null && tabs.isShown() && tabs.getHeight() > 0) {
+            int[] xy = new int[2];
+            root.getLocationInWindow(xy);
+            int base = xy[1] + root.getHeight();
+            tabs.getLocationInWindow(xy);
+            bottom = Math.max(bottom, base - xy[1]);
+        }
+        if (params.leftMargin == inset + edges.left && params.rightMargin == inset + edges.right
+                && params.bottomMargin == bottom + space) return;
+        params.setMargins(inset + edges.left, 0, inset + edges.right, bottom + space);
+        bar.setLayoutParams(params);
+    }
+
+    void back() {
+        if (!bar.isInTouchMode() && !bar.hasFocus() && enter()) return;
+        PluginSession.event(host, "back", null);
     }
 
     private LinearLayout line() {
