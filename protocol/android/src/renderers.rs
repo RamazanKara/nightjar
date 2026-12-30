@@ -834,26 +834,26 @@ fn shared_decoder() -> MutexGuard<'static, Option<(opus::Decoder, usize)>> {
     DECODER.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Opus packet loss concealment of `frames` stereo frames into `pcm`, for the AAudio callback
-/// when the network stalls: the frames concealed, or 0 when there is no stereo decoder or the
+/// Opus packet loss concealment of `frames` interleaved frames into `pcm`, for the AAudio callback
+/// when the network stalls: the frames concealed, or 0 when the layout changed or the
 /// decode thread holds it (the callback must not wait). `frames` is a multiple of 2.5 ms.
 ///
 /// # Safety
-/// `pcm` holds `frames * 2` samples.
-pub unsafe extern "C" fn conceal(pcm: *mut i16, frames: i32) -> i32 {
+/// `pcm` holds `frames * channels` samples.
+pub unsafe extern "C" fn conceal(pcm: *mut i16, frames: i32, channels: i32) -> i32 {
     let mut guard = match DECODER.try_lock() {
         Ok(guard) => guard,
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
         Err(TryLockError::WouldBlock) => return 0,
     };
-    let Some((decoder, 2)) = guard.as_mut() else {
+    let Some((decoder, layout)) = guard.as_mut() else {
         return 0;
     };
-    if pcm.is_null() || frames <= 0 {
+    if pcm.is_null() || frames <= 0 || channels as usize != *layout {
         return 0;
     }
-    // SAFETY: caller guarantees `pcm` holds `frames * 2` writable samples.
-    let pcm = unsafe { std::slice::from_raw_parts_mut(pcm, frames as usize * 2) };
+    // SAFETY: caller guarantees `pcm` holds `frames * channels` writable samples.
+    let pcm = unsafe { std::slice::from_raw_parts_mut(pcm, frames as usize * *layout) };
     let concealed = decoder.decode(None, pcm, frames as usize).max(0);
     if background_muted() {
         pcm.fill(0);

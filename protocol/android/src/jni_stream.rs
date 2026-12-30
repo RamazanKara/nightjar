@@ -49,7 +49,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_audioConceale
     _: JNIEnv,
     _: JClass,
 ) -> jlong {
-    let conceal: unsafe extern "C" fn(*mut i16, i32) -> i32 = renderers::conceal;
+    let conceal: unsafe extern "C" fn(*mut i16, i32, i32) -> i32 = renderers::conceal;
     conceal as usize as jlong
 }
 
