@@ -1054,6 +1054,14 @@ impl VideoTexture {
         true
     }
 
+    /// The active texture and idle SDL wrappers also hold the presenter's IOSurfaces.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    pub(super) fn drop_vt444_wrappers(&mut self) {
+        if self.held_vt.is_some() && self.format == SDL_PIXELFORMAT_BGRA32 {
+            self.destroy();
+        }
+    }
+
     pub fn destroy(&mut self) {
         // While the pass that reads it is still there: the set goes back behind its last draw.
         #[cfg(windows)]

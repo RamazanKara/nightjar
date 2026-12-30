@@ -1349,6 +1349,7 @@ pub mod native {
             bt2020: bool,
             out_slot_buffer: *mut *mut c_void,
         ) -> i32;
+        fn nj_vt444_release_ring();
         // Read-only plane access for the `"gpu"` renderer's plane-shader presenter
         // (`vt444_presenter.m`): locks the buffer (balanced by `nj_vt444_unlock` in
         // the guard's drop) and returns both plane bases and row bytes, or -1.
@@ -1455,6 +1456,12 @@ pub mod native {
                 self.raw = std::ptr::null_mut();
             }
         }
+    }
+
+    /// On the presenting thread between draws, after dropping SDL's wrapped pictures.
+    pub(crate) fn release_vt444_ring() {
+        // SAFETY: stream shutdown and suspension run on the same thread as draw_vt444.
+        unsafe { nj_vt444_release_ring() };
     }
 
     /// Converts one native 4:4:4 biplanar picture into the Metal presenter's next output
