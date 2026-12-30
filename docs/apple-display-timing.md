@@ -18,6 +18,10 @@ Nightjar checks the turn after upload, before drawing the picture and the overla
 
 It does not use two drawables instead of three: that queue is shorter but never drains.
 
+## Trying Real VRR again on a Mac
+
+A hitch can make the times Metal reports look like a fixed refresh rate. Missing times can have the same effect. On a screen that offers a variable rate, Nightjar uses the existing display check to try again after ten seconds. It forgets the earlier samples before judging the new ones. If the screen still behaves like a fixed one, automatic retries stop. Leaving full screen and returning gives it another try. A screen that offers only fixed rates keeps its original timing.
+
 ## How early a display needs a picture
 
 Apple documents no such time, and [some systems show each picture a whole refresh later](https://developer.apple.com/forums/thread/780668). So Nightjar starts with 3 ms (`PRESENT_LEAD_US`) and learns the rest (`Lead`) from [`presentedTime`](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime), which Metal tells through a presented handler on each drawable. SDL makes the drawables, so its Metal renderers hand each one to Nightjar first (`metal-command-queue.patch`).

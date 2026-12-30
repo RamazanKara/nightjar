@@ -1397,3 +1397,84 @@ fn at_the_displays_top_rate_no_picture_waits_in_metals_queue() {
     }
     assert_eq!(follows.free_at(now + 9_000), now + 9_000, "free again");
 }
+
+#[test]
+fn a_hitch_gets_one_real_vrr_retry_but_a_fixed_display_does_not_flap() {
+    use crate::stream::present::{RECHECK_FIRST_US, VrrPacing, VrrSync, told_vrr_verdict};
+    let mut follows = Follows::default();
+    follows.asked(Some((8_333, 25_000)), false);
+    let mut mode = PacingMode::HostTimes;
+    let mut pacing = VrrPacing::new(true, PacingMode::Vsync, VrrSync::Off, mode);
+    let mut serial = 0_u64;
+    let mut pictures = |follows: &mut Follows, count: u64, hitch: bool| {
+        for _ in 0..count {
+            serial += 1;
+            let issued = serial * 16_667;
+            let delay = if hitch && serial.is_multiple_of(2) {
+                8_000
+            } else {
+                2_500
+            };
+            follows.presented(issued, Some(serial));
+            follows.shown(serial, Some(issued as i64 + delay));
+        }
+    };
+    let verdict = |f: &Follows| told_vrr_verdict(true, f.follows().unwrap());
+    pictures(&mut follows, 121, true);
+    assert!(matches!(follows.fixed(), Some(Fixed::Rounds(_))));
+    pacing.step(&mut mode, Some(&verdict(&follows)), 0);
+    pacing.step(&mut mode, Some(&verdict(&follows)), 0);
+    assert_eq!(mode, PacingMode::Vsync);
+    assert!(!pacing.recheck_due(RECHECK_FIRST_US - 1));
+    assert!(pacing.recheck_due(RECHECK_FIRST_US));
+    follows.recheck();
+    pacing.step(&mut mode, Some(&verdict(&follows)), RECHECK_FIRST_US);
+    assert_eq!(mode, PacingMode::HostTimes);
+    pictures(&mut follows, 600, false);
+    assert_eq!(follows.fixed(), None);
+    pictures(&mut follows, 240, true);
+    assert!(matches!(follows.fixed(), Some(Fixed::Rounds(_))));
+    pacing.step(&mut mode, Some(&verdict(&follows)), 30_000_000);
+    pacing.step(&mut mode, Some(&verdict(&follows)), 30_000_001);
+    assert_eq!(mode, PacingMode::Vsync);
+    assert!(!pacing.recheck_due(u64::MAX));
+    for _ in 0..5 {
+        assert_eq!(follows.follows_verdict(true, || true), None);
+        assert_eq!(follows.follows_verdict(false, || true), Some(false));
+        assert!(matches!(follows.fixed(), Some(Fixed::Rounds(_))));
+    }
+    assert_eq!(follows.follows_verdict(true, || false), None);
+    assert_eq!(follows.follows_verdict(false, || true), Some(true));
+    pacing.step(&mut mode, Some(&verdict(&follows)), 31_000_000);
+    assert_eq!(mode, PacingMode::HostTimes);
+    pictures(&mut follows, 121, true);
+    pacing.step(&mut mode, Some(&verdict(&follows)), 33_000_000);
+    pacing.step(&mut mode, Some(&verdict(&follows)), 33_000_001);
+    assert_eq!(mode, PacingMode::Vsync);
+    assert!(
+        !pacing.recheck_due(u64::MAX),
+        "the second failure is remembered"
+    );
+}
+
+#[test]
+fn fullscreen_retries_missing_metal_times_but_never_a_fixed_rate_screen() {
+    let mut follows = Follows::default();
+    follows.asked(Some((8_333, 25_000)), false);
+    for serial in 1..=600 {
+        follows.presented(serial * 16_667, None);
+    }
+    assert_eq!(follows.fixed(), Some(Fixed::Untold));
+    assert_eq!(follows.follows_verdict(true, || false), None);
+    follows.recheck();
+    assert_eq!(follows.fixed(), Some(Fixed::Untold));
+    let _ = follows.follows_verdict(false, || true);
+    assert_eq!(follows.follows(), Some(true));
+    follows.presented(11_000_000, None);
+    assert_eq!(follows.fixed(), None);
+    follows.asked(None, false);
+    assert_eq!(follows.follows_verdict(true, || false), None);
+    let _ = follows.follows_verdict(false, || true);
+    follows.recheck();
+    assert_eq!(follows.fixed(), Some(Fixed::Steps));
+}

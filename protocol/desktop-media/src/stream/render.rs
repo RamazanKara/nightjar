@@ -152,6 +152,8 @@ impl Streaming {
         let before = self.pacer.mode;
         let display_vrr = self.vrr.display_vrr();
         let now = session::now_us();
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let told_verdict = self.follows_verdict(renderer);
         let probe = self.race_probe.as_ref();
         if let Some(probe) = probe {
             Self::distrust_scan_line(&mut self.vrr, probe);
@@ -164,8 +166,6 @@ impl Streaming {
             .map(|kms_vrr| {
                 present::told_vrr_verdict(self.vrr.probe_tears(self.pacer.mode), kms_vrr)
             });
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-        let told_verdict = self.follows_verdict();
         #[cfg(windows)]
         let told_verdict: Option<scanline::Verdict> = None;
         let verdict = told_verdict
@@ -254,6 +254,8 @@ impl Streaming {
             && let Some(probe) = self.race_probe.as_mut()
         {
             probe.recheck();
+            #[cfg(target_os = "macos")]
+            self.follows.recheck();
         }
         if let Some(interval) = interval {
             if crate::render_device::event_pending() || self.plan.device.is_removed() {

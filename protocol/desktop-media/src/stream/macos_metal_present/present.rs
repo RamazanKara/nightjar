@@ -336,16 +336,27 @@ impl Streaming {
 
     /// Whether the display follows a Real VRR stream, for the display check. None while the stream's
     /// window is not fullscreen, which the check says itself, and before the display was asked.
-    pub(in crate::stream) fn follows_verdict(&self) -> Option<Verdict> {
+    pub(in crate::stream) fn follows_verdict(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+    ) -> Option<Verdict> {
+        if !self.plan.vrr {
+            return None;
+        }
         let windowed = self
             .race_probe
             .as_ref()
             .is_none_or(|probe| matches!(probe.verdict(), Verdict::Off(Reason::Windowed, _)));
-        if !self.plan.vrr || windowed {
-            return None;
-        }
+        // A probe calls a fullscreen window without focus windowed, too. Only SDL's
+        // actual fullscreen flag can start a new trial after a fixed verdict.
+        let fullscreen = || {
+            // SAFETY: the live renderer's window on the presenting thread.
+            unsafe {
+                SDL_GetWindowFlags(SDL_GetRenderWindow(renderer)) & SDL_WINDOW_FULLSCREEN != 0
+            }
+        };
         self.follows
-            .follows()
+            .follows_verdict(windowed, fullscreen)
             .map(|follows| told_vrr_verdict(self.vrr.probe_tears(self.pacer.mode), follows))
     }
 
