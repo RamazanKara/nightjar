@@ -119,9 +119,11 @@ struct SdlManagedWindow {
     last_remote_logical: (i32, i32),
     last_modal: bool,
     /// Drawn on the processor from the start: this device has nothing better.
+    #[cfg(any(windows, target_os = "linux"))]
     software: bool,
     /// After a graphics reset it got no renderer, or only the processor's: when to try again,
     /// and how many tries there were.
+    #[cfg(any(windows, target_os = "linux"))]
     again: Option<(Instant, u32)>,
 }
 
@@ -688,7 +690,9 @@ impl NativeWindowBackend for SdlWindowBackend {
                 last_remote_bounds: desc.bounds,
                 last_remote_logical: initial_logical,
                 last_modal: desc.modal,
+                #[cfg(any(windows, target_os = "linux"))]
                 software: nightjar_desktop_media::sdl::renderer_is(renderer, "software"),
+                #[cfg(any(windows, target_os = "linux"))]
                 again: None,
             },
         );
