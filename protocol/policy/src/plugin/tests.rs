@@ -80,6 +80,32 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
     (luma(a).max(luma(b)) + 0.05) / (luma(a).min(luma(b)) + 0.05)
 }
 
+fn painted(ground: Rgb, ink: Rgb, alpha: u8) -> Rgb {
+    let fraction = f64::from(alpha) / 255.;
+    let [r, g, b] = [16, 8, 0].map(|shift: u32| {
+        let from = f64::from((ground.0 >> shift) & 255);
+        let to = f64::from((ink.0 >> shift) & 255);
+        (from + (to - from) * fraction).round() as u32
+    });
+    Rgb((r << 16) | (g << 8) | b)
+}
+
+#[test]
+fn high_score_keeps_the_pink_grid_at_both_painted_opacities() {
+    let plugin = bundled("high-score").unwrap();
+    for palette in &plugin.palettes {
+        let l = plugin.resolve(&palette.id, &Options::default()).unwrap();
+        let bg = l.parts.background;
+        assert_eq!(bg.ink, Some(Rgb(0xff3fa4)));
+        let colors = l.colors.unwrap();
+        for alpha in [0x2b, 0x22] {
+            let floor = painted(bg.to_night.unwrap(), bg.ink.unwrap(), alpha);
+            assert!(contrast(colors.text, floor) > 10.);
+            assert!(contrast(colors.quiet, floor) > 4.5);
+        }
+    }
+}
+
 #[test]
 fn random_sevens_end_readable_on_all_supported_pairs() {
     let mut seed = 7;
@@ -110,7 +136,10 @@ fn random_sevens_end_readable_on_all_supported_pairs() {
             c.control,
             c.selected,
             bg.to.unwrap(),
-            bg.ink.unwrap(),
+            painted(bg.to.unwrap(), bg.ink.unwrap(), 0x2b),
+            painted(c.canvas, bg.ink.unwrap(), 0x2b),
+            painted(bg.to.unwrap(), bg.ink.unwrap(), 0x22),
+            painted(c.canvas, bg.ink.unwrap(), 0x22),
         ] {
             assert!(if day {
                 contrast(g, Rgb(0)) >= 13.5
@@ -246,18 +275,77 @@ fn two_crashes_even_before_the_first_picture_but_not_clean_exits() {
 }
 
 #[test]
-fn foreground_guard_ignores_background_evictions_but_counts_two_failed_starts() {
+fn two_crashes_after_returning_from_home_disable_the_look() {
     let mut s = State {
         saved: choice(),
         ..State::default()
     };
-    for _ in 0..2 {
+    for failures in 0..2 {
+        assert!(s.apply(Event::Start, 0, false).is_none());
+        assert_eq!(s.guard.failures, failures);
+        s.apply(Event::Exit, 5_000, false);
+        assert!(s.guard.started_ms.is_none());
+        assert!(s.apply(Event::Start, 10_000, false).is_none());
+        // Crash immediately on return, restoring only the on-disk fields.
+        s = serde_json::from_value(json!({"saved": s.saved, "guard":s.guard})).unwrap();
+    }
+    assert_eq!(
+        s.apply(Event::Start, 0, false).unwrap().reason,
+        Reason::Crashes
+    );
+    assert!(s.saved.id.is_empty());
+}
+
+#[test]
+fn healthy_or_a_new_choice_forgives_an_earlier_crash() {
+    let mut s = State {
+        saved: choice(),
+        ..State::default()
+    };
+    for reset in [
+        Event::Healthy,
+        Event::Use {
+            choice: Choice {
+                id: "ledger".into(),
+                ..Choice::default()
+            },
+        },
+        Event::Own,
+    ] {
+        assert!(s.apply(Event::Start, 0, false).is_none());
+        assert!(s.apply(Event::Start, 10, false).is_none());
+        assert_eq!(s.guard.failures, 1);
+        assert!(
+            s.apply(
+                Event::Use {
+                    choice: s.saved.clone()
+                },
+                500,
+                false
+            )
+            .is_none()
+        );
+        assert_eq!(s.guard.failures, 1);
+        assert!(s.apply(reset, 60_010, false).is_none());
+        assert_eq!(s.guard.failures, 0);
+        s.apply(Event::Exit, 61_000, false);
+    }
+}
+
+#[test]
+fn home_button_is_neutral_but_crashes_preparing_stream_controls_count() {
+    let mut s = State {
+        saved: choice(),
+        ..State::default()
+    };
+    for _ in 0..10 {
         assert!(s.apply(Event::Start, 0, false).is_none());
         s.apply(Event::Exit, 9_000, false);
         s = serde_json::from_value(json!({"saved": s.saved, "guard":s.guard})).unwrap();
     }
     assert!(s.apply(Event::Start, 0, false).is_none());
     assert_eq!(s.active().id, "showcase");
+    // Exit comes after the stream controls are ready. Neither attempt got that far.
     assert!(s.apply(Event::Start, 0, false).is_none());
     assert_eq!(
         s.apply(Event::Start, 0, false).unwrap().reason,
@@ -318,6 +406,7 @@ fn a_day_gradient_never_replaces_the_night_canvas() {
         look.parts.background.to_night,
         Some(look.colors.unwrap().canvas)
     );
+    v["background"]["kind"] = json!("floor");
     v["background"]["toNight"] = json!("#FFFFFF");
     v["background"]["ink"] = json!("#FFFFFF");
     let p = read(v.to_string().as_bytes()).unwrap();

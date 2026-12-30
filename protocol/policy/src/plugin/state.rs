@@ -16,9 +16,12 @@ impl State {
     }
 
     fn use_choice(&mut self, choice: Choice, now_ms: u64) {
+        let changed = self.saved.id != choice.id || self.saved.palette != choice.palette;
         self.saved = choice;
         self.trial = None;
-        self.arm(now_ms);
+        if changed || self.saved.id.is_empty() {
+            self.arm(now_ms);
+        }
     }
 
     fn disable(&mut self, reason: Reason, now_ms: u64) -> Notice {
@@ -35,8 +38,16 @@ impl State {
             self.guard = Guard::default();
             return None;
         }
-        let failed = self.guard.id == self.saved.id && self.guard.started_ms.is_some();
-        if failed && self.guard.failures >= 1 {
+        // An early, clean departure is neutral. Only a full healthy minute
+        // or a new choice forgives a previous failure.
+        let failures = if self.guard.id == self.saved.id {
+            self.guard
+                .failures
+                .saturating_add(u8::from(self.guard.started_ms.is_some()))
+        } else {
+            0
+        };
+        if failures >= 2 {
             return Some(self.disable(Reason::Crashes, now_ms));
         }
         match self.saved.checked() {
@@ -44,7 +55,7 @@ impl State {
             Err(reason) => return Some(self.disable(reason, now_ms)),
         }
         self.arm(now_ms);
-        self.guard.failures = u8::from(failed);
+        self.guard.failures = failures;
         None
     }
 
@@ -91,9 +102,7 @@ impl State {
             }
             Event::Back => self.trial = None,
             Event::Own => self.use_choice(Choice::default(), now_ms),
-            Event::Exit => {
-                self.guard = Guard::default();
-            }
+            Event::Exit => self.guard.started_ms = None,
             Event::Healthy => {
                 if self
                     .guard
