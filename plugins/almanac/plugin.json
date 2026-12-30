@@ -11,7 +11,7 @@
   "shape": { "control": 6, "surface": 6, "cover": 4, "line": 1 },
   "space": "regular", "type": { "titles": "serif", "text": "figtree" },
   "background": { "kind": "plain" }, "focus": { "ring": "text", "grow": 1 }, "motion": "calm", "sounds": "wood",
-  "home": { "stage": "beside", "picture": "cover", "at": "start", "facts": "chips", "about": true, "rows": ["recent", "stores"], "library": "rows", "covers": "poster", "names": "under" },
+  "home": { "stage": "beside", "picture": "cover", "at": "start", "facts": "chips", "about": true, "rows": ["recent", "favourites", "stores"], "library": "rows", "covers": "poster", "names": "under" },
   "game": { "stage": "beside", "picture": "cover", "at": "start", "facts": "tiles", "blocks": ["about", "ratings", "time", "alike", "stream"] },
   "texts": {
     "de": {"summary": "Alles über ein Spiel auf einer Seite.", "description": "Für alle, die vor dem Spielen gern lesen. Direkt neben dem Cover siehst du Genres, Bewertungen, Spieldauer und ähnliche Spiele aus deiner Sammlung. Tagsüber helles Papier, abends dunkle Tinte.", "palettes": {"green": "Wald", "oxblood": "Dunkelrot"}},

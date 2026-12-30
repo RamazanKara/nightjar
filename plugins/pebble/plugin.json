@@ -11,7 +11,7 @@
   "shape": { "control": "round", "surface": 32, "cover": 26, "line": 0 },
   "space": "roomy", "type": { "titles": "rounded", "text": "rounded" },
   "background": { "kind": "glow", "to": "#FFE3EC", "toNight": "#3A2350" }, "focus": { "ring": "accent", "grow": 1.04 }, "motion": "calm", "sounds": "wood",
-  "home": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "none", "rows": ["library"], "library": "grid", "covers": "square", "names": "under" },
+  "home": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "none", "rows": ["favourites", "library"], "library": "grid", "covers": "square", "names": "under" },
   "game": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "chips", "blocks": ["about", "stream"] },
   "texts": {
     "de": {"summary": "Sanfte Farben und große runde Cover.", "description": "Groß, freundlich und übersichtlich. Runde Cover in einem Raster, wenig Text und sanfte Farben, die sich der Tageszeit anpassen. Ideal fürs Familientablet und für kleine Hände.", "palettes": {"violet": "Flieder", "mint": "Minze"}},
