@@ -15,8 +15,15 @@ const STEPS: usize = 64;
 struct Step {
     name: &'static str,
     at: Duration,
-    /// How long it took; `None` for a moment, such as a request's arrival.
-    took: Option<Duration>,
+    took: Took,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Took {
+    /// Something that happened, such as a request's arrival.
+    Moment,
+    Running,
+    For(Duration),
 }
 
 #[derive(Debug)]
@@ -46,31 +53,40 @@ impl Timeline {
         }))
     }
 
-    fn add(&self, name: &'static str, began: Instant, took: Option<Duration>) {
+    /// The step's place in the list, if it was taken.
+    fn add(&self, name: &'static str, began: Instant, took: Took) -> Option<usize> {
         let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if inner.finished || inner.steps.len() >= STEPS {
-            return;
+            return None;
         }
         let at = began.saturating_duration_since(inner.began);
         inner.steps.push(Step { name, at, took });
+        Some(inner.steps.len() - 1)
     }
 
-    /// Runs `work` as the step `name`.
+    /// Runs `work` as the step `name`. The first picture may come before it ends.
     pub fn step<T>(&self, name: &'static str, work: impl FnOnce() -> T) -> T {
         let began = Instant::now();
+        let place = self.add(name, began, Took::Running);
         let result = work();
-        self.add(name, began, Some(began.elapsed()));
+        let took = began.elapsed();
+        let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // `finish` empties the list for good.
+        if let Some(step) = place.and_then(|place| inner.steps.get_mut(place)) {
+            step.took = Took::For(took);
+        }
+        drop(inner);
         result
     }
 
     /// A step that began at `began` and took `took`, measured by its caller.
     pub fn took(&self, name: &'static str, began: Instant, took: Duration) {
-        self.add(name, began, Some(took));
+        self.add(name, began, Took::For(took));
     }
 
     /// Something that happened now.
     pub fn mark(&self, name: &'static str) {
-        self.add(name, Instant::now(), None);
+        self.add(name, Instant::now(), Took::Moment);
     }
 
     /// The host finishes this launch only once a first picture has left
@@ -83,7 +99,8 @@ impl Timeline {
     }
 
     /// The first picture is out: the milliseconds since the start, and the steps in the order
-    /// they began, as `name=at+took` or `name=at`, in milliseconds. `None` when it was before.
+    /// they began, as `name=at+took`, `name=at+running` or `name=at`, in milliseconds. `None`
+    /// when it was before.
     pub fn finish(&self) -> Option<(u64, String)> {
         let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if std::mem::replace(&mut inner.finished, true) {
@@ -104,9 +121,11 @@ impl Timeline {
                 step.name.replace(' ', "_"),
                 step.at.as_millis()
             );
-            if let Some(took) = step.took {
-                let _ = write!(line, "+{}", took.as_millis());
-            }
+            let _ = match step.took {
+                Took::Moment => Ok(()),
+                Took::Running => write!(line, "+running"),
+                Took::For(took) => write!(line, "+{}", took.as_millis()),
+            };
         }
         Some((total, line))
     }
@@ -127,9 +146,22 @@ mod tests {
         // The display ends, and so is recorded, before the limiter that began first.
         timeline.took("display", began + ms(4), ms(300));
         timeline.took("frame limiter", began + ms(3), ms(389));
-        timeline.add("play", began + ms(500), None);
+        timeline.add("play", began + ms(500), Took::Moment);
         let (_, line) = timeline.finish().unwrap();
         assert_eq!(line, "frame_limiter=3+389 display=4+300 play=500");
+    }
+
+    #[test]
+    fn a_step_the_first_picture_overtakes_is_listed_as_running() {
+        let timeline = Timeline::since(Instant::now() + ms(60_000));
+        timeline.step("frame limiter", || {
+            timeline.step("display", || ());
+            assert_eq!(
+                timeline.finish().unwrap().1,
+                "frame_limiter=0+running display=0+0"
+            );
+        });
+        assert!(timeline.0.lock().unwrap().steps.is_empty());
     }
 
     #[test]

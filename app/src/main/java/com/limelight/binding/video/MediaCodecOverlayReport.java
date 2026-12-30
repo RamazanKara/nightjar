@@ -82,6 +82,7 @@ final class MediaCodecOverlayReport {
                 (repairs != null ? " | " + repairs.describe() : "") +
                 " | input waits " + r.telemetry.inputStalls.total() + ", worst " + r.telemetry.inputStalls.totalMaxMs() + " ms" +
                 ", input buffer " + r.telemetry.inputBufferBytes + " B, " + r.telemetry.receiveBufferStats() +
+                r.framePresenter.surfaceStamps.report() +
                 " | output " + (output == null ? "none" : FullRangePolicy.outputDescription(output)) +
                 (directHdr10PlusLine != null ? " | " + directHdr10PlusLine : "") +
                 (vulkanUse != null ? " | " + vulkanUse : "") +

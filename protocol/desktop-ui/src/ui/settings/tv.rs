@@ -63,6 +63,8 @@ const HIDDEN: &[&str] = &[
     // Center is driven with the D-pad, always at the interface's size.
     "control_center_scale",
     "background_controllers",
+    "local_steam_buttons",
+    "steam_controller_direct",
     "disable_ui_gamepad",
     // The webOS app has no Hold Start wheel.
     "gamepad_radial_wheel",
@@ -121,6 +123,7 @@ const HIDDEN: &[&str] = &[
     "renderer",
     "display_output",
     "amd_low_latency_decode",
+    "amd_stable_clocks",
     "steamos_dock_vrr_recovery",
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",

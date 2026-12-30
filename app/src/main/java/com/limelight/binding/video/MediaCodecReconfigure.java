@@ -95,16 +95,17 @@ final class MediaCodecReconfigure {
         }
     }
 
+    // The picture's size: packed 4:4:4 is coded twice as high, which would make landscape look like portrait.
     int[] getStreamSize() {
+        Packed444 packing = r.packing;
+        if (packing != null) return new int[] {packing.width, packing.height};
         return new int[] {streamWidth, streamHeight};
     }
 
     /** The size of the pictures that came, without packing or padding; {0, 0} before the decoder said it. */
     int[] receivedSize() {
-        Packed444 packing = r.packing;
-        if (packing != null) return new int[] {packing.width, packing.height};
         // PyroWave decodes at the stream's size and has no decoder output format.
-        if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) return getStreamSize();
+        if (r.packing != null || (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) return getStreamSize();
         PictureSize size = pictureSize;
         return size == null ? new int[2] : new int[] {size.width, size.height};
     }
@@ -133,13 +134,19 @@ final class MediaCodecReconfigure {
         return published == null ? null : published.limits.clone();
     }
 
+    // Packed 4:4:4 keeps its size: the chroma layout belongs to the one it started with.
     private ReconfigureCaps publishedReconfigureCaps() {
-        if (r.decoderFailure != null || r.stopping || r.vulkanRenderer != null) return null;
+        if (hasEnded() || r.vulkanRenderer != null || r.packing != null) return null;
         return reconfigureLimits;
     }
 
+    /** The decoder failed for good or the stream stops: no other size, and no new stream for one. */
+    boolean hasEnded() {
+        return r.decoderFailure != null || r.stopping;
+    }
+
     boolean reconfigureLimitsPending() {
-        return reconfigureLimitsRebuilding && r.decoderFailure == null && !r.stopping;
+        return reconfigureLimitsRebuilding && !hasEnded();
     }
 
     boolean runUnlessRebuilding(Runnable action) {
@@ -223,17 +230,24 @@ final class MediaCodecReconfigure {
         return alignment > 1 ? (value + alignment - 1) / alignment * alignment : value;
     }
 
-    boolean prepareForReconfigure(int width, int height) {
-        if (r.decoderFailure != null || r.stopping) return false;
-        // Read first: the configure that published it saw packing set up.
+    // Whether the stream can take this size now and keep its picture: a size change would drop the GLES
+    // presenter. Checks the decoder's combined maximum without scheduling a resize or showing a refusal.
+    boolean canRotateInPlace(int width, int height) {
         ReconfigureCaps published = publishedReconfigureCaps();
-        if (r.packing != null) {
-            MoonBridge.bridgeClDisplayMessage("Reconnect to change the logical size of a packed full-chroma stream.");
-            return false;
-        }
-        if (published == null) {
-            return false;
-        }
+        return published != null && r.upscaler == null
+                && resizeRequest(published, width, height) != null;
+    }
+
+    boolean prepareForReconfigure(int width, int height) {
+        ReconfigureCaps published = publishedReconfigureCaps();
+        if (published == null) return false;
+        ResizeRequest request = resizeRequest(published, width, height);
+        if (request == null) return false;
+        pendingResize.set(request);
+        return true;
+    }
+
+    private ResizeRequest resizeRequest(ReconfigureCaps published, int width, int height) {
         // A request the input thread has not applied yet already raised the maximum.
         ResizeRequest waiting = pendingResize.get();
         int[] max = StreamResizePolicy.coveringMax(r.maxDecodeWidth, r.maxDecodeHeight, width, height);
@@ -241,10 +255,9 @@ final class MediaCodecReconfigure {
         if (!published.caps.isSizeSupported(width, height) || !published.caps.isSizeSupported(max[0], max[1])) {
             LimeLog.warning("Decoder cannot switch to " + width + "x" + height + " within " +
                     max[0] + "x" + max[1]);
-            return false;
+            return null;
         }
-        pendingResize.set(new ResizeRequest(width, height, max[0], max[1], waiting));
-        return true;
+        return new ResizeRequest(width, height, max[0], max[1], waiting);
     }
 
     void cancelReconfigure() {
