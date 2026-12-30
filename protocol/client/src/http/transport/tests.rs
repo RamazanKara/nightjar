@@ -1182,3 +1182,33 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
     assert_eq!(launch.stream_address.as_deref(), Some("127.0.0.1"));
     server.join().unwrap();
 }
+
+#[test]
+fn clipboard_download_keeps_receiving_past_the_normal_request_deadline() {
+    let host_name = Host::parse("127.0.0.1").unwrap();
+    let body = [
+        b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".as_slice(),
+        &1u32.to_be_bytes(),
+        &1u32.to_be_bytes(),
+    ]
+    .concat();
+    let expected = body.clone();
+    let (port, server) = host(move |mut socket| {
+        read_head_of(&mut socket);
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 24\r\n\r\n")
+            .unwrap();
+        for piece in body.chunks(2) {
+            std::thread::sleep(Duration::from_millis(100));
+            if socket.write_all(piece).is_err() {
+                break;
+            }
+        }
+    });
+    let mut request = transfer(&host_name, port, "api/v1/clipboard/blob/id");
+    request.timeouts.connect = Duration::from_millis(250);
+    request.timeouts.read = Some(Duration::from_millis(650));
+    let image = super::super::clipboard_image::download_body(&request, &Cancel::default()).unwrap();
+    assert_eq!(image.body, expected);
+    server.join().unwrap();
+}

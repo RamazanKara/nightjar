@@ -10,7 +10,7 @@ pub(crate) use tls::{io_tls_error, tls_config, tls_config_observe_server_cert, t
 use transfer::{CONTINUE_WAIT, ContinueBy, continue_elapsed};
 #[cfg(test)]
 use transfer::{PROGRESS_BYTES, Throttle, is_continue_elapsed, send_upload};
-pub(crate) use transfer::{Upload, download, download_optional, upload};
+pub(crate) use transfer::{Upload, download, download_checked, download_optional, upload};
 
 use super::Error;
 use super::wire::{Reader, read_response_with_headers};
