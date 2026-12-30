@@ -159,7 +159,8 @@ mod native {
                     if self.loan.is_none()
                         && let Some(pads) = self.pads.as_deref_mut()
                     {
-                        self.loan = Some(stream.direct_motion.lend(std::mem::take(pads)));
+                        self.loan =
+                            Some(stream.direct_motion.lend(std::mem::take(pads)).for_move());
                     }
                     ACTIVE.set(true);
                 }

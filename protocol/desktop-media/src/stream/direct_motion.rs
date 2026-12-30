@@ -405,6 +405,8 @@ struct Frozen {
     rules: Option<Rules>,
     /// The loop's controllers, from before its present until after it.
     pads: Option<Lent>,
+    #[cfg(any(target_os = "windows", test))]
+    moving: bool,
 }
 
 /// Filter-sent DOWN inputs, separate from `Frozen` so `take_sent_down` never blocks under `Loan::pads`.
@@ -1446,6 +1448,14 @@ unsafe fn route_for_platform<I: InputSink>(
             SDL_EVENT_GAMEPAD_REMOVED => {
                 shared.last_pad_check_us.store(0, Ordering::Relaxed);
                 lock(&shared.pad_activity).remove_pad(event.gdevice.which.0);
+                // SDL has sent this pad's releases. Its handle and slot stay put
+                // until the window thread returns. Do not queue the other pad's
+                // whole drag behind this removal. An arrival still waits.
+                #[cfg(any(target_os = "windows", test))]
+                if shared.frozen.try_lock().is_ok_and(|frozen| frozen.moving) {
+                    mark(event, 0, None);
+                    return true;
+                }
                 mark(event, QUEUED_PAD, Some(&shared.queued_pads));
             }
             kind if is_barrier(kind) => mark_barrier(event, &shared.ordered, &shared.queued),
@@ -1551,9 +1561,20 @@ impl Loan {
         Pads(lock(&self.0))
     }
 
+    #[cfg(any(target_os = "windows", test))]
+    pub(super) fn for_move(self) -> Self {
+        lock(&self.0).moving = true;
+        self
+    }
+
     /// The controllers back, after the present.
     pub fn take_back(self) -> Gamepads {
-        lock(&self.0)
+        let mut frozen = lock(&self.0);
+        #[cfg(any(target_os = "windows", test))]
+        {
+            frozen.moving = false;
+        }
+        frozen
             .pads
             .take()
             .expect("the controllers lent for the present")
