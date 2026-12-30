@@ -3759,4 +3759,4 @@
 ["Your games", "Trò chơi của bạn"]
 ["Not in use", "Không dùng"]
 ["Controls below the picture", "Nút điều khiển bên dưới hình ảnh"]
-["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "Khi có đủ chỗ, hình ảnh sẽ dịch lên trên và có thể thu nhỏ tối đa 15% để nhường chỗ cho các nút điều khiển."]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "Hình ảnh dịch lên trên và thu nhỏ khi cần để các nút điều khiển nằm bên dưới, không che trò chơi."]

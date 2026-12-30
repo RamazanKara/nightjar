@@ -3759,4 +3759,4 @@
 ["Your games", "Deine Spiele"]
 ["Not in use", "Nicht aktiv"]
 ["Controls below the picture", "Steuerung unter dem Bild"]
-["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "Wenn genug Platz ist, rückt das Bild nach oben und wird für die Steuerung um bis zu 15 % verkleinert."]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "Das Bild rückt nach oben und wird bei Bedarf kleiner, damit die Steuerung darunter liegt und das Spiel nicht verdeckt."]

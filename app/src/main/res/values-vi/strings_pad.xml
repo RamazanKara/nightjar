@@ -207,5 +207,5 @@
     <string name="pad_slider_lt">Cò trái</string>
     <string name="pad_slider_rt">Cò phải</string>
     <string name="title_osc_below">Nút điều khiển bên dưới hình ảnh</string>
-    <string name="summary_osc_below" formatted="false">Khi có đủ chỗ, hình ảnh sẽ dịch lên trên và có thể thu nhỏ tối đa 15% để nhường chỗ cho các nút điều khiển.</string>
+    <string name="summary_osc_below">Hình ảnh dịch lên trên và thu nhỏ khi cần để các nút điều khiển nằm bên dưới, không che trò chơi.</string>
 </resources>

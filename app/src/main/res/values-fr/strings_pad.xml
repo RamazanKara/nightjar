@@ -207,5 +207,5 @@
     <string name="pad_slider_lt">Gâchette gauche</string>
     <string name="pad_slider_rt">Gâchette droite</string>
     <string name="title_osc_below">Commandes sous l’image</string>
-    <string name="summary_osc_below" formatted="false">Si la place le permet, l’image remonte et peut être réduite de 15 % au maximum pour laisser la place aux commandes.</string>
+    <string name="summary_osc_below">L’image remonte et rétrécit si nécessaire, pour que les commandes soient en dessous sans masquer le jeu.</string>
 </resources>

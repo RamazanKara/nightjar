@@ -3759,4 +3759,4 @@
 ["Your games", "Oyunlarınız"]
 ["Not in use", "Kullanımda değil"]
 ["Controls below the picture", "Görüntünün altında kontroller"]
-["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "Yeterli yer varsa görüntü yukarı taşınır ve kontrollere yer açmak için en fazla %15 küçültülür."]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "Görüntü yukarı taşınır ve gerekirse küçülür; böylece kontroller altında kalır ve oyunu kapatmaz."]

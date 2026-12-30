@@ -575,7 +575,7 @@ fn controller_rows(
             rows,
             &["osc_below"],
             "Controls below the picture",
-            "When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.",
+            "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.",
             |ui, s| toggle(ui, &mut s.osc_below),
         );
         setting_row(

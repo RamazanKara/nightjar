@@ -207,5 +207,5 @@
     <string name="pad_slider_lt">Gatillo izquierdo</string>
     <string name="pad_slider_rt">Gatillo derecho</string>
     <string name="title_osc_below">Controles debajo de la imagen</string>
-    <string name="summary_osc_below" formatted="false">Si hay espacio, la imagen se desplaza hacia arriba y puede reducirse hasta un 15 % para dejar sitio a los controles.</string>
+    <string name="summary_osc_below">La imagen sube y se reduce si hace falta para que los controles queden debajo y no tapen el juego.</string>
 </resources>

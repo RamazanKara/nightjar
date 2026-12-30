@@ -3759,4 +3759,4 @@
 ["Your games", "你的游戏"]
 ["Not in use", "未使用"]
 ["Controls below the picture", "在画面下方显示控件"]
-["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "空间足够时，画面会移至顶部，必要时最多缩小 15%，为控件留出空间。"]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "画面会移至顶部，必要时缩小，让控件位于画面下方，不遮挡游戏。"]

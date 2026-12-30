@@ -2840,7 +2840,7 @@ kind = "bool"
 xml_default = "false"
 scope = "layer"
 shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
-advice = "When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls."
+advice = "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game."
 
 [[android_setting]]
 key = "checkbox_keyboard_follows_text_fields"

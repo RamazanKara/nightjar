@@ -3759,4 +3759,4 @@
 ["Your games", "Ваши игры"]
 ["Not in use", "Не используется"]
 ["Controls below the picture", "Управление под изображением"]
-["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "Если места достаточно, изображение сдвигается вверх и при необходимости уменьшается не более чем на 15%, чтобы поместились кнопки."]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "Изображение сдвигается вверх и при необходимости уменьшается, чтобы кнопки были под ним и не закрывали игру."]

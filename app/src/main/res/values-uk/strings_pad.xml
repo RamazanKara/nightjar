@@ -207,5 +207,5 @@
     <string name="pad_slider_lt">Лівий курок</string>
     <string name="pad_slider_rt">Правий курок</string>
     <string name="title_osc_below">Керування під зображенням</string>
-    <string name="summary_osc_below" formatted="false">Якщо місця достатньо, зображення зміщується вгору й за потреби зменшується щонайбільше на 15%, щоб умістити кнопки.</string>
+    <string name="summary_osc_below">Зображення зміщується вгору й за потреби зменшується, щоб кнопки були під ним і не закривали гру.</string>
 </resources>
