@@ -317,13 +317,13 @@ impl WorkspacePanel {
         let mut used = None;
         group_row(ui, |ui| {
             entered = name_field(ui, id, &mut self.save_name, focus);
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let labels = TEMPLATES.map(|template| tr(template_label(template)));
             let current = TEMPLATES.iter().position(|t| *t == self.template);
             if let Some(n) = rows::choices(ui, Id::unique(TEMPLATE_ID), &labels, current) {
                 self.template = TEMPLATES[n];
             }
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let valid = valid_draft(ui, &self.save_name);
             let acts = [
                 Act::new(Id::unique(SAVE_ID), tr("Save workspace"))
@@ -402,7 +402,7 @@ impl WorkspacePanel {
         let mut used = None;
         group_row(ui, |ui| {
             entered = name_field(ui, id, &mut self.rename_name, focus);
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let valid = valid_draft(ui, &self.rename_name);
             let acts = [
                 Act::new(Id::unique(RENAME_SAVE_ID), tr("Save"))
@@ -524,7 +524,7 @@ fn name_field(ui: &mut Ui, id: Id, name: &mut String, focus: bool) -> bool {
     // A name's bytes are counted, so it never has more characters than this.
     const MOST: usize = 128;
     let label = rows::line(ui, &Line::facts(tr("Workspace name")));
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     let editing = ui.memory(|memory| memory.has_focus(id));
     let response = rows::field(ui, id, name, "", MOST).labelled_by(label.id);
     scrub_undoer(ui.ctx(), id);
@@ -573,7 +573,7 @@ fn valid_draft(ui: &mut Ui, draft: &str) -> bool {
                 "Use a name of up to 128 UTF-8 bytes without control characters.",
             )),
         );
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         return false;
     }
     true

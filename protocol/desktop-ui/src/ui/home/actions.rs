@@ -98,7 +98,7 @@ impl Launcher {
         };
         let shown = Frame::new().inner_margin(margin).show(ui, |ui| {
             ui.set_width(width - f32::from(margin.left) - f32::from(margin.right));
-            ui.spacing_mut().item_spacing.y = space::XS;
+            ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::XS);
             ui.label(
                 RichText::new(&title)
                     .font(semibold(text::BODY))
@@ -116,7 +116,7 @@ impl Launcher {
             &mut shapes,
             ui.ctx(),
             rect,
-            t::RADIUS_GROUP,
+            crate::theme::plugin_metrics::surface(t::RADIUS_GROUP),
             glass::Material::Menu,
         );
         ui.painter().set(place, egui::Shape::Vec(shapes));
@@ -127,7 +127,7 @@ impl Launcher {
         let close = round_button(ui, close, Icon::Close, tr("Dismiss"));
         self.focus_item(&close, "setup-card-dismiss", false);
         self.stop_on_card(ui, rect, &close);
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         if close.clicked() {
             self.settings.setup_card_host = None;
             // Its button goes with it: a controller goes on at the page's first item.

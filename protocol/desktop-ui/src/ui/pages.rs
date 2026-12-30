@@ -144,7 +144,7 @@ impl Launcher {
                 };
             }
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         // Rows whose label says it all: the list beside each names what it is set to.
         const NO_HINT: &str = "";
         let pad = pads.pads.iter().find(|p| p.key == self.controller_key);
@@ -258,7 +258,7 @@ impl Launcher {
                     &self.controller_key,
                     find,
                 );
-                ui.add_space(space::M);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             }
             let selected = CONNECT_AS
                 .iter()
@@ -405,7 +405,7 @@ impl Launcher {
                 found =
                     self.controller_editor
                         .show(ui, &mut remaps, pad, &self.controller_key, find);
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.label(
                     RichText::new(tr(
                         "Connect as, dead zones and motion follow the main settings. To change the controller type games see here, use Emulated controller.",
@@ -509,7 +509,7 @@ impl Launcher {
                 }
                 // The PC has a web UI, but its saved address makes no link to it.
                 Some(Err(why)) => {
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     ui.label(
                         RichText::new(tr("The PC’s web UI"))
                             .font(semibold(text::BODY))
@@ -531,7 +531,7 @@ impl Launcher {
                 .or(host.away_readiness.map(super::pcs::away_readiness_words));
             if let Some(words) = away {
                 ui.label(RichText::new(words).color(ON_SURFACE));
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             }
             if let Some(hint) = host.private_network_hint {
                 use nightjar_policy::away::PrivateNetworkHint;
@@ -541,7 +541,7 @@ impl Launcher {
                     }
                     PrivateNetworkHint::Shared => tr("This PC shared a private network address."),
                 });
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             }
             // A quiet button: the web UI's above is the page's other action, and neither is the main one.
             let button = row(
@@ -566,7 +566,7 @@ impl Launcher {
             }
             if state.is_some() {
                 // What the check says keeps clear of the focus ring of its button over it.
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             }
             match &state {
                 None => {}
@@ -774,7 +774,7 @@ impl Launcher {
                 }
             }
             if !coop.games.is_empty() {
-                ui.add_space(space::M);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::M));
                 ui.label(
                     RichText::new(tr("Co-op games on this PC"))
                         .font(semibold(text::BODY))
@@ -891,7 +891,7 @@ impl Launcher {
             cancel = item_row(ui, &words, stays, *ON_SURFACE_VARIANT, bar, |ui| {
                 quiet_button(ui, "Cancel").clicked()
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         }
         if let Some(error) = &open.transfer_error {
             ui.label(RichText::new(error).color(ERROR));
@@ -902,7 +902,7 @@ impl Launcher {
         if let Some(done) = &open.done {
             ui.label(RichText::new(done).color(ON_SURFACE));
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         match &open.place {
             Place::Folders => {
                 if !open.loading && open.error.is_none() && open.folders.is_empty() {
@@ -1037,7 +1037,7 @@ impl Launcher {
                     .inner;
                 let close = text_button(ui, "Close");
                 if open.quota_limit_bytes > 0 {
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     ui.label(
                         RichText::new(format!(
                             "{} / {}",
@@ -1061,7 +1061,7 @@ impl Launcher {
             let words = trf(en("Saving {}: {} of {}"), &[&dl.title, &sizes.0, &sizes.1]);
             let bar = |ui: &mut Ui| progress_bar(ui, done, total);
             item_row(ui, &words, "", *ON_SURFACE_VARIANT, bar, |_| {});
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         }
         if let Some(error) = &open.action_error {
             ui.label(RichText::new(error).color(ERROR));
@@ -1085,7 +1085,7 @@ impl Launcher {
         {
             commands.push(Command::ShareFile(saved.clone()));
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         if !open.loading && open.error.is_none() && open.clips.is_empty() {
             ui.label(
                 RichText::new(tr(en("No clips saved on this PC yet."))).color(ON_SURFACE_VARIANT),
@@ -1248,7 +1248,7 @@ pub(super) fn item_row<R>(
 pub(super) fn progress_bar(ui: &mut Ui, done: u64, total: u64) {
     const WIDEST: f32 = 320.0;
     let fraction = (done as f64 / total.max(1) as f64).clamp(0.0, 1.0);
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     ui.scope(|ui| {
         ui.visuals_mut().extreme_bg_color = shade::TINT_TRACK_FILL.get();
         ui.add(
@@ -1280,7 +1280,7 @@ pub(super) fn remote_report(
         ui.label(RichText::new(tr(route)).color(ON_SURFACE_VARIANT));
     }
     // What was measured, as one group of read-only rows under what the check says.
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     let unmeasured = || tr("Not measured").to_owned();
     let ms = |v: Option<f64>| v.map_or_else(unmeasured, |v| trf("{} ms", &[&format!("{v:.1}")]));
     value_row(

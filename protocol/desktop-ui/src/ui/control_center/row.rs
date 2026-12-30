@@ -526,7 +526,11 @@ pub(super) fn above(
         let bottom = if beside { area.bottom() } else { line };
         let size = vec2(width, room.target() + 2.0 * space::XS);
         let rect = Rect::from_min_size(pos2(area.right() - width, bottom - size.y), size);
-        surface(ui, rect, tokens::RADIUS_TILE);
+        surface(
+            ui,
+            rect,
+            crate::theme::plugin_metrics::surface(tokens::RADIUS_TILE),
+        );
         let track = rect.shrink(space::XS);
         if let Some(side) = side::side_switch(ui, frame, switch, track, asked) {
             shown.side = Some(side);

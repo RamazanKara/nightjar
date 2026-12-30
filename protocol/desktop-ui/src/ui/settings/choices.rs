@@ -166,20 +166,20 @@ pub(super) enum NoResults {
 /// The search found nothing: say so, and offer the pages that answer most questions and the way
 /// back. The one clicked.
 pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
-    ui.add_space(space::XXL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XXL));
     ui.vertical_centered(|ui| {
         ui.label(
             RichText::new(trf("No settings match “{}”", &[&query]))
                 .font(semibold(text::CARD_TITLE))
                 .color(ON_SURFACE),
         );
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         ui.label(
             RichText::new(tr("Try another word, or pick a section."))
                 .font(regular(text::LABEL))
                 .color(ON_SURFACE_VARIANT),
         );
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
         let mut chosen = None;
         for (page, name) in [
             (NoResults::ConnectionTest, en("Connection test")),
@@ -190,7 +190,7 @@ pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
             if quiet_button(ui, name).clicked() {
                 chosen = Some(page);
             }
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         }
         chosen
     })
@@ -200,7 +200,7 @@ pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
 /// What "Customized only" says with nothing to list. A PC's, game's or profile's page says above
 /// that it uses the main settings.
 pub(super) fn nothing_customized(ui: &mut Ui, layered: bool) {
-    ui.add_space(space::XXL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XXL));
     ui.vertical_centered(|ui| {
         if !layered {
             ui.label(
@@ -208,7 +208,7 @@ pub(super) fn nothing_customized(ui: &mut Ui, layered: bool) {
                     .font(semibold(text::CARD_TITLE))
                     .color(ON_SURFACE),
             );
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         }
         ui.label(
             RichText::new(if layered {

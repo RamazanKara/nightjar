@@ -592,7 +592,7 @@ fn draw_mcp_setup_card(
                     .font(regular(text::LABEL))
                     .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             ui.add(
                 egui::Label::new(
                     RichText::new(MCP_CLIENT_CONFIG_JSON)
@@ -602,7 +602,7 @@ fn draw_mcp_setup_card(
                 )
                 .wrap(),
             );
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             ui.horizontal(|ui| {
                 let copy = quiet_button(ui, en("Copy MCP config"));
                 if copy.clicked() {

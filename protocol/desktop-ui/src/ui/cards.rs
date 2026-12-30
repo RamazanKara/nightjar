@@ -186,7 +186,7 @@ pub(super) fn list_row(
         let height = list_height() - 2.0 * PAD;
         vec2((height * t::COVER_ASPECT).round(), height)
     };
-    let left = PAD + cover.x + space::L;
+    let left = PAD + cover.x + crate::theme::plugin_metrics::gap(space::L);
     let rect = surface_row(ui, list_height(), left);
     let id = ui.scope_id().with(("list-slot", key));
     let response = ui
@@ -203,7 +203,7 @@ pub(super) fn list_row(
     }
     let ctx = ui.ctx().clone();
     let feel = glass::feel(&ctx, &response, 1.0, 1.0);
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let inner = rect.shrink(4.0);
     let mut out = Vec::new();
     paint_lift(&mut out, &ctx, inner, r, feel.lift);
@@ -212,7 +212,7 @@ pub(super) fn list_row(
     paint_cover(ui, image, cover_id, name, art, false);
     if badge == Badge::NotInstalled {
         let mut veil = Vec::new();
-        let r = t::RADIUS_COVER.min(image.width() / 5.0);
+        let r = crate::theme::plugin_metrics::cover(t::RADIUS_COVER).min(image.width() / 5.0);
         glass::solid(&mut veil, &ctx, image, r, NIGHT.gamma_multiply(0.55));
         ui.painter().extend(veil);
     }

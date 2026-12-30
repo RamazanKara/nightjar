@@ -89,7 +89,7 @@ fn show_peripherals(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInt
         );
     }
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     switch(
         ui,
         REMEMBER_IDENTITIES_ID,
@@ -240,7 +240,7 @@ fn show_clipboard(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInten
     ];
     rows::row(ui, "", &lines, &[]);
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     switch(
         ui,
         NOTIFICATIONS_ID,

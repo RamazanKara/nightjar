@@ -54,7 +54,12 @@ pub fn edit(ui: &mut Ui, saved: &mut String, tv: bool) -> bool {
                 .selected(selected)
                 .min_size(vec2(ui.available_width(), height)),
         );
-        crate::ui::focus_ring(ui, response.rect, &response, crate::theme::radius::CONTROL);
+        crate::ui::focus_ring(
+            ui,
+            response.rect,
+            &response,
+            crate::theme::plugin_metrics::control_u8(crate::theme::radius::CONTROL),
+        );
         if focus == Some(index) {
             response.request_focus();
             response.scroll_to_me(None);

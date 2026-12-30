@@ -168,10 +168,17 @@ fn pager(ui: &mut Ui, id: Id, covers: Rect, forward: bool) -> bool {
         &mut shapes,
         ctx,
         rect,
-        t::RADIUS_CONTROL,
+        crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
         glass::Material::Menu,
     );
-    paint_lift(&mut shapes, ctx, rect, t::RADIUS_CONTROL, feel.lift);
+    paint_lift(
+        &mut shapes,
+        ctx,
+        rect,
+        // The arrow stands on the page as a menu does.
+        crate::theme::plugin::corner(t::RADIUS_CONTROL),
+        feel.lift,
+    );
     let icon = if forward { Icon::Right } else { Icon::Back };
     let glyph = Rect::from_center_size(rect.center(), Vec2::splat(20.0));
     shapes.extend(icons::shapes(icon, glyph, *ON_SURFACE));
@@ -239,7 +246,7 @@ impl Launcher {
             &mut shapes,
             ui.ctx(),
             press.shrink2(vec2(0.0, 4.0)),
-            t::RADIUS_CONTROL,
+            crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
             feel.lift,
         );
         let mut x = words.left();
@@ -267,7 +274,7 @@ impl Launcher {
             ui,
             press.shrink2(vec2(0.0, inset)),
             &response,
-            radius::CONTROL,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
         );
         self.focus_item(&response, &key, false);
         if response.clicked() {

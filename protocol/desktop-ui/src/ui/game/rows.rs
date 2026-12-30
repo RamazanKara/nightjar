@@ -473,7 +473,8 @@ impl Launcher {
             (None, RowAct::Nothing) => 0.0,
             (None, _) => CHEVRON - 4.0,
         };
-        let room = (width - 2.0 * ROW_PAD - trailing - space::L).max(40.0);
+        let room = (width - 2.0 * ROW_PAD - trailing - crate::theme::plugin_metrics::gap(space::L))
+            .max(40.0);
         let ink = if row.enabled { *ON_SURFACE } else { *OUTLINE };
         let set = |words: &str, font: egui::FontId, line: f32, ink: Color32, rows: usize| {
             let format = egui::TextFormat {
@@ -532,7 +533,7 @@ impl Launcher {
         }
         let ctx = ui.ctx();
         let feel = glass::feel(ctx, &response, 1.0, 1.0);
-        let r = f32::from(radius::CONTROL);
+        let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
         let inner = rect.shrink2(vec2(4.0, 4.0));
         let mut out = Vec::new();
         if row.enabled {

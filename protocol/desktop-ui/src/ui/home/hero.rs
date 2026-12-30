@@ -355,7 +355,7 @@ impl Launcher {
                 .title
                 .expand2(vec2(8.0, if self.tv { 0.0 } else { 2.0 })),
             &title,
-            radius::CONTROL,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
         );
         self.focus_item(&title, "hero-cover", false);
         let mut press = title;

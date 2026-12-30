@@ -188,7 +188,7 @@ impl Launcher {
             .color(ON_SURFACE_VARIANT),
         );
         if paired.len() < 2 {
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             ui.label(
                 RichText::new(tr(
                     "Split screen needs two paired PCs. Pair another PC first.",
@@ -243,7 +243,7 @@ impl Launcher {
         self.split_group(ui, width, &screen, &paired, &bases, &mut page);
         let layout = self.split_draft.layout;
         if two_columns {
-            let gap = space::L;
+            let gap = crate::theme::plugin_metrics::gap(space::L);
             let column = (width - gap) / 2.0;
             let top = ui.cursor().min;
             for side in Side::BOTH {
@@ -260,7 +260,7 @@ impl Launcher {
                 self.split_group(ui, width, &side_rows(side), &paired, &bases, &mut page);
             }
         }
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
         self.split_start(ui, width, missing, &mut page, commands);
 
         if let Some(pick) = self.split_pick_closed.take() {
@@ -355,7 +355,7 @@ impl Launcher {
             &mut shapes,
             ui.ctx(),
             group,
-            design_tokens::RADIUS_GROUP,
+            crate::theme::plugin_metrics::surface(design_tokens::RADIUS_GROUP),
             group_fill(),
         );
         ui.painter().extend(shapes);
@@ -544,7 +544,13 @@ impl Launcher {
         // Both bars end at the same place, before the bitrate's field and the share's words.
         let share = share_line(self.split_draft.layout, self.split_draft.share);
         let words = measure_value(ui, &share).max(FIELD_W);
-        let right = rect.right() - ROW_PAD - if beside { words + space::M } else { 0.0 };
+        let right = rect.right()
+            - ROW_PAD
+            - if beside {
+                words + crate::theme::plugin_metrics::gap(space::M)
+            } else {
+                0.0
+            };
         let room = if beside {
             (rect.width() * 0.4).min(right - rect.left() - ROW_PAD - 180.0)
         } else {
@@ -718,7 +724,7 @@ impl Launcher {
                 _ => {}
             }
             if let Err(why) = &ready {
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.label(
                     RichText::new(tr(why))
                         .font(regular(text::LABEL))
@@ -938,7 +944,7 @@ fn paint_row(
 ) {
     let ctx = ui.ctx();
     let inner = rect.shrink2(vec2(4.0, 3.0));
-    let round = design_tokens::RADIUS_CONTROL;
+    let round = crate::theme::plugin_metrics::control(design_tokens::RADIUS_CONTROL);
     let feel = glass::feel(ctx, response, 1.0, 1.0);
     let mut out = Vec::new();
     widgets::paint_lift(&mut out, ctx, inner, round, feel.lift);
@@ -966,23 +972,23 @@ fn paint_row(
             let along = widgets::switch_along(ctx, response.id, *on);
             widgets::switch_shapes(&mut shapes, ctx, track, along);
             ui.painter().extend(shapes);
-            right = track.left() - space::M;
+            right = track.left() - crate::theme::plugin_metrics::gap(space::M);
         }
         End::Choice(value, chosen) => {
             let icon = Rect::from_center_size(pos2(right - 8.0, middle), Vec2::splat(16.0));
             icons::paint(ui.painter(), Icon::Down, icon, *ON_SURFACE_VARIANT);
-            right = icon.left() - space::S;
+            right = icon.left() - crate::theme::plugin_metrics::gap(space::S);
             let ink: Color32 = if *chosen { *ON_SURFACE } else { *ACCENT_TEXT };
             let value = one_line(value, regular(text::BODY), ink, rect.width() * 0.6);
             let at = pos2(right - value.size().x, middle - value.size().y / 2.0);
-            right = at.x - space::M;
+            right = at.x - crate::theme::plugin_metrics::gap(space::M);
             ui.painter().galley(at, value, ink);
         }
         End::Field(width) => {
             right = if beside {
-                response.rect.left() - space::S
+                response.rect.left() - crate::theme::plugin_metrics::gap(space::S)
             } else {
-                right - width - space::M
+                right - width - crate::theme::plugin_metrics::gap(space::M)
             };
         }
         End::Words(value) => {
@@ -990,9 +996,9 @@ fn paint_row(
             let at = pos2(right - value.size().x, middle - value.size().y / 2.0);
             right = if beside {
                 // Up to the bar, whose response this is.
-                response.rect.left() - space::S
+                response.rect.left() - crate::theme::plugin_metrics::gap(space::S)
             } else {
-                at.x - space::M
+                at.x - crate::theme::plugin_metrics::gap(space::M)
             };
             ui.painter().galley(at, value, *ON_SURFACE);
         }

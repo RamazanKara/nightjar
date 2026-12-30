@@ -100,11 +100,14 @@ pub(crate) fn words_and_control<R>(
     let (taken, drawn_in) = ui
         .data(|d| d.get_temp::<(Vec2, u64)>(key))
         .unwrap_or((CONTROL_FIRST, 0));
-    let under = sharing.words_min.min(width * WORDS_SHARE) + space::L + taken.x > width;
+    let under = sharing.words_min.min(width * WORDS_SHARE)
+        + crate::theme::plugin_metrics::gap(space::L)
+        + taken.x
+        > width;
     let words_w = if under {
         width
     } else {
-        width - taken.x - space::L
+        width - taken.x - crate::theme::plugin_metrics::gap(space::L)
     };
     let lines = words(ui, words_w);
     let gaps = lines.len().saturating_sub(1) as f32 * LINE_GAP;
@@ -113,7 +116,7 @@ pub(crate) fn words_and_control<R>(
     let target = design_tokens::SIZE_TOUCH_MIN;
     let (height, slot, layout) = if under {
         // The ring of a button there keeps clear of the words.
-        let top = place.top() + AIR + words_h + space::M;
+        let top = place.top() + AIR + words_h + crate::theme::plugin_metrics::gap(space::M);
         let slot = Rect::from_min_size(Pos2::new(place.left(), top), vec2(width, target));
         let layout = Layout::left_to_right(Align::Center).with_main_wrap(true);
         (AIR + words_h, slot, layout)
@@ -134,7 +137,7 @@ pub(crate) fn words_and_control<R>(
     );
     held.spacing_mut().interact_size.y = target;
     if under {
-        held.spacing_mut().item_spacing.y = space::S;
+        held.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::S);
         held.spacing_mut().combo_width = (width - sharing.list_end).max(LIST_MIN);
     } else if narrow {
         held.spacing_mut().combo_width = LIST_MIN;
@@ -171,7 +174,7 @@ pub(crate) fn words_and_control<R>(
             ui.multiply_opacity(line.strength);
             let first = ui.label(line.galley).rect;
             if let Some(after) = line.after {
-                let at = first.right_top() + vec2(space::S, 0.0);
+                let at = first.right_top() + vec2(crate::theme::plugin_metrics::gap(space::S), 0.0);
                 let place = Rect::from_min_size(at, after.size());
                 ui.put(place, egui::Label::new(after));
             }

@@ -62,7 +62,7 @@ pub(super) fn draw(
     let row = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| {
         group_row(ui, |ui| {
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = space::XS;
+                ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::XS);
                 add(ui);
             });
         });

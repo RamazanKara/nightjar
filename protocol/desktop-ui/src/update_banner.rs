@@ -68,7 +68,7 @@ pub fn show(ctx: &egui::Context, state: &UpdateBannerState) -> Option<UpdateBann
         .anchor(egui::Align2::RIGHT_BOTTOM, offset)
         .show(ctx, |ui| {
             egui::Frame::new().inner_margin(PAD).show(ui, |ui| {
-                let corner = design_tokens::RADIUS_PANEL;
+                let corner = crate::theme::plugin_metrics::surface(design_tokens::RADIUS_PANEL);
                 glass_behind(ui, Material::Menu, corner, PAD, |ui| {
                     ui.set_max_width(width);
                     action = notice(ui, state);
@@ -98,7 +98,7 @@ fn notice(ui: &mut egui::Ui, state: &UpdateBannerState) -> Option<UpdateBannerAc
     if let Some(failure) = &state.failure_text {
         ui.colored_label(ui.visuals().error_fg_color, failure);
     }
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     // Neither on an Apple TV, and no empty line for them.
     if state.can_install || state.opens_page {
         ui.horizontal_wrapped(|ui| {

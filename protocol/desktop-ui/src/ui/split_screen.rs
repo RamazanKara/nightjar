@@ -199,7 +199,7 @@ pub fn selector(ctx: &egui::Context, view: &SelectorView) -> bool {
                     screen.min + vec2(r.x as f32, r.y as f32),
                     vec2(r.w as f32, r.h as f32),
                 )
-                .shrink(space::L);
+                .shrink(crate::theme::plugin_metrics::gap(space::L));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 child.vertical_centered(|ui| {
                     ui.label(
@@ -212,7 +212,7 @@ pub fn selector(ctx: &egui::Context, view: &SelectorView) -> bool {
                             .font(regular(text::BODY))
                             .color(Color32::from_gray(210)),
                     );
-                    ui.add_space(space::M);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
                     let here: Vec<_> = view.inputs.iter().filter(|i| i.side == side).collect();
                     if here.is_empty() {
                         ui.label(
@@ -232,7 +232,7 @@ pub fn selector(ctx: &egui::Context, view: &SelectorView) -> bool {
                             semibold(text::BODY),
                             Color32::WHITE,
                         );
-                        let size = vec2(22.0 + space::S + galley.size().x, 28.0);
+                        let size = vec2(22.0 + crate::theme::plugin_metrics::gap(space::S) + galley.size().x, 28.0);
                         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                         let icon_rect = Rect::from_min_size(
                             pos2(rect.left(), rect.center().y - 11.0),
@@ -240,7 +240,7 @@ pub fn selector(ctx: &egui::Context, view: &SelectorView) -> bool {
                         );
                         icons::paint(ui.painter(), icon, icon_rect, Color32::WHITE);
                         let text_pos = pos2(
-                            icon_rect.right() + space::S,
+                            icon_rect.right() + crate::theme::plugin_metrics::gap(space::S),
                             rect.center().y - galley.size().y / 2.0,
                         );
                         ui.painter().galley(text_pos, galley, Color32::WHITE);
@@ -262,7 +262,7 @@ pub fn selector(ctx: &egui::Context, view: &SelectorView) -> bool {
                         .font(regular(text::BODY))
                         .color(Color32::WHITE),
                 );
-                ui.add_space(space::XS);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                 done = primary_button(ui, tr("Done")).clicked();
             });
         });
@@ -318,7 +318,8 @@ impl QuestionView {
 pub fn question(ctx: &egui::Context, area: Rect, view: &QuestionView) -> Option<Answer> {
     let id = egui::Id::unique("split-question");
     // A row of buttons where they fit, else one under the other, as in a tall half.
-    let width = (area.width() - 2.0 * space::XL).clamp(200.0, 460.0);
+    let width =
+        (area.width() - 2.0 * crate::theme::plugin_metrics::gap(space::XL)).clamp(200.0, 460.0);
     let mut clicked = None;
     egui::Area::new(id)
         .order(egui::Order::Foreground)
@@ -329,8 +330,8 @@ pub fn question(ctx: &egui::Context, area: Rect, view: &QuestionView) -> Option<
             widgets::glass_behind(
                 ui,
                 glass::Material::Panel,
-                design_tokens::RADIUS_SHEET,
-                space::L,
+                crate::theme::plugin_metrics::surface(design_tokens::RADIUS_SHEET),
+                crate::theme::plugin_metrics::gap(space::L),
                 |ui| {
                     ui.set_width(width);
                     ui.add(
@@ -341,9 +342,9 @@ pub fn question(ctx: &egui::Context, area: Rect, view: &QuestionView) -> Option<
                         )
                         .wrap(),
                     );
-                    ui.add_space(space::XS);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                     ui.label(RichText::new(&view.body).color(ON_SURFACE_VARIANT));
-                    ui.add_space(space::M);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
                     ui.horizontal_wrapped(|ui| {
                         for (answer, words) in &view.answers {
                             let button = match answer {

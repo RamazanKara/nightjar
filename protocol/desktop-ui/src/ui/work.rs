@@ -215,7 +215,7 @@ impl WorkUiState {
         let low = Form::of(ui.ctx()).is_low();
         head::show(self, ui, pc, work, &mut subview_intents);
         if !matches!(self.webauthn_state, CeremonyState::Idle) {
-            ui.add_space(space::XL);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
             if let Some(action) = webauthn::show_banner(ui, &self.webauthn_state, tv) {
                 self.last_webauthn_action = Some(action);
             }
@@ -226,12 +226,24 @@ impl WorkUiState {
             work.phase,
             WorkSessionPhase::Active | WorkSessionPhase::Detached | WorkSessionPhase::Blocked
         ) {
-            ui.add_space(if low { space::L } else { space::XXL });
+            ui.add_space(if low {
+                crate::theme::plugin_metrics::gap(space::L)
+            } else {
+                crate::theme::plugin_metrics::gap(space::XXL)
+            });
             self.show_tabs(ui);
-            ui.add_space(if low { space::S } else { space::XL });
+            ui.add_space(if low {
+                crate::theme::plugin_metrics::gap(space::S)
+            } else {
+                crate::theme::plugin_metrics::gap(space::XL)
+            });
             self.tab
         } else {
-            ui.add_space(if low { space::L } else { space::XXXL });
+            ui.add_space(if low {
+                crate::theme::plugin_metrics::gap(space::L)
+            } else {
+                crate::theme::plugin_metrics::gap(space::XXXL)
+            });
             WorkTab::Overview
         };
         if tab != WorkTab::Overview {
@@ -383,7 +395,10 @@ impl WorkUiState {
                         response.request_focus();
                     }
                     if (bring_into_view && selected) || response.gained_focus() {
-                        ui.scroll_to_rect(place.expand2(vec2(space::XXL, 0.0)), None);
+                        ui.scroll_to_rect(
+                            place.expand2(vec2(crate::theme::plugin_metrics::gap(space::XXL), 0.0)),
+                            None,
+                        );
                     }
                     if response.clicked() {
                         self.tab = tab;

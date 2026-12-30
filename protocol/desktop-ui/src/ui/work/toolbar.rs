@@ -703,7 +703,7 @@ impl WorkToolbar {
             says = format!("{says}\n{words}");
         }
         let aside = if dot.is_some() {
-            ARROW_DOT + space::XS
+            ARROW_DOT + crate::theme::plugin_metrics::gap(space::XS)
         } else {
             0.0
         };
@@ -732,7 +732,10 @@ impl WorkToolbar {
             vec2(ARROW_ICON, ARROW_ICON),
         );
         if let Some((ink, _)) = dot {
-            let left = icon.center().x - ARROW_INK / 2.0 - space::XS - ARROW_DOT / 2.0;
+            let left = icon.center().x
+                - ARROW_INK / 2.0
+                - crate::theme::plugin_metrics::gap(space::XS)
+                - ARROW_DOT / 2.0;
             let middle = pos2(left, rect.center().y);
             shapes.push(Shape::circle_filled(middle, ARROW_DOT / 2.0, ink));
         }
@@ -819,9 +822,9 @@ impl WorkToolbar {
             }
             if self.viewers_open {
                 ui.set_max_width(drawn.width.max(300.0_f32.min(room)));
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.separator();
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 self.show_viewer_management(ui, state, now, intents);
             }
         });
@@ -1158,7 +1161,7 @@ impl WorkToolbar {
                 .font(semibold(text::LABEL))
                 .color(*ON_SURFACE),
         );
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         if state.viewers.is_empty() {
             ui.label(
                 RichText::new(tr("No paired viewers are currently watching."))
@@ -1169,7 +1172,7 @@ impl WorkToolbar {
         }
         for viewer in &state.viewers {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = space::S;
+                ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::S);
                 ui.label(
                     RichText::new(&viewer.device)
                         .font(semibold(text::LABEL))
@@ -1376,10 +1379,21 @@ fn opaque_bar_surface(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui)) {
         .rect;
     let (fill, width, ink) = bar_colors();
     let mut shapes = Vec::new();
-    glass::solid(&mut shapes, ui.ctx(), rect, t::RADIUS_PANEL, fill);
-    glass::rim(&mut shapes, ui.ctx(), rect, t::RADIUS_PANEL, width, &|_| {
-        ink
-    });
+    glass::solid(
+        &mut shapes,
+        ui.ctx(),
+        rect,
+        crate::theme::plugin_metrics::surface(t::RADIUS_PANEL),
+        fill,
+    );
+    glass::rim(
+        &mut shapes,
+        ui.ctx(),
+        rect,
+        crate::theme::plugin_metrics::surface(t::RADIUS_PANEL),
+        width,
+        &|_| ink,
+    );
     ui.painter().set(place, Shape::Vec(shapes));
 }
 

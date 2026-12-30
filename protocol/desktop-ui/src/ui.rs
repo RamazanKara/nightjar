@@ -33,13 +33,13 @@ mod hdr_calibration;
 mod help;
 mod home;
 mod host_details_limiter;
-pub mod macro_editor;
 pub mod hub_conflict;
 mod icons;
 mod latency_bench;
 pub mod launch_curtain;
 mod launch_scene;
 mod library;
+pub mod macro_editor;
 mod navigation;
 pub mod numpad;
 pub mod onscreen_pad;
@@ -90,8 +90,8 @@ pub use about::SOURCE as ABOUT_SOURCE;
 pub use cards::focus_has_options;
 use cards::*;
 pub(crate) use chrome::BACK_SIZE;
-pub use covers::{is_no_game, tile_ends};
 use covers::*;
+pub use covers::{is_no_game, tile_ends};
 #[cfg(any(target_os = "ios", test))]
 pub use dialogs::MenuOutcome;
 use dialogs::*;
@@ -843,7 +843,7 @@ impl Launcher {
             if pin.up() {
                 ui.painter().rect_filled(ctx.content_rect(), 0.0, *NIGHT);
             }
-            if crate::theme::plugin::original(|| pin.ui(ui, &pcs, &mut commands)) {
+            if crate::theme::plugin::original_in(ui, |ui| pin.ui(ui, &pcs, &mut commands)) {
                 return commands;
             }
         }
@@ -937,7 +937,8 @@ impl Launcher {
             ui.painter().image(
                 image.id(),
                 full,
-                self.plugins.background_uv(matches!(self.screen, Screen::Game { .. })),
+                self.plugins
+                    .background_uv(matches!(self.screen, Screen::Game { .. })),
                 Color32::WHITE,
             );
         }
@@ -976,7 +977,7 @@ impl Launcher {
         );
         self.settle_play(&ctx, &view, &sources, &mut commands);
         // Every page scrolls whole beneath the bar, so whatever is revealed rests below it.
-        self.scroll_inset = frame::room_top(&ctx) + space::S;
+        self.scroll_inset = frame::room_top(&ctx) + crate::theme::plugin_metrics::gap(space::S);
         let drawn_screen = self.screen;
         if drawn_screen != Screen::Home
             && let Some(tip) = &mut self.tip
@@ -1017,7 +1018,10 @@ impl Launcher {
                     {
                         let top = ui.cursor().top() - frame::page_top(ui.ctx());
                         self.phone_row(ui, &view, top);
-                        ui.add_space(design_tokens::SIZE_TOUCH_MIN + space::L);
+                        ui.add_space(
+                            design_tokens::SIZE_TOUCH_MIN
+                                + crate::theme::plugin_metrics::gap(space::L),
+                        );
                     }
                     self.header(ui, &view, &mut commands);
                     self.work_page(ui, pc, &mut commands);
@@ -1145,7 +1149,7 @@ impl Launcher {
         }
         // A page action may just have opened a dialog, after the input check above.
         let centered = self.centered_dialog();
-        crate::theme::plugin::original(|| self.dialogs(&ctx, &view, &mut commands));
+        crate::theme::plugin::original(&ctx, || self.dialogs(&ctx, &view, &mut commands));
         self.wake_again(&ctx, &commands);
         numpad::show(&ctx);
         // Disabled controls are still readable. Hide the page and its navigation together.

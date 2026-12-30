@@ -48,7 +48,10 @@ impl Launcher {
                 if let Some(key) = self.focused_key.as_deref() {
                     let mut parts = key.split(':');
                     if matches!(parts.next(), Some("continue" | "recent" | "favourite")) {
-                        return Some((parts.next()?.parse().ok()?, Some(parts.next()?.parse().ok()?)));
+                        return Some((
+                            parts.next()?.parse().ok()?,
+                            Some(parts.next()?.parse().ok()?),
+                        ));
                     }
                     // A shelf of merged copies may not have a single known PC yet.
                     if key.contains(":game:") {
@@ -280,7 +283,9 @@ impl Launcher {
         if staged.is_none() {
             if library_loading(self, view) {
                 // The shelves take the stage's place under the bar until the first game is known.
-                ui.add_space(frame::bar_end(ui.ctx()) + space::S);
+                ui.add_space(
+                    frame::bar_end(ui.ctx()) + crate::theme::plugin_metrics::gap(space::S),
+                );
             } else {
                 let _placed = self.no_games(ui, view, None, commands);
                 #[cfg(test)]
@@ -293,7 +298,7 @@ impl Launcher {
             if self.in_library(host)
                 && let Some(error) = &host.native.error
             {
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.label(
                     RichText::new(format!("{}: {}", host.display_name(), tr(error))).color(ERROR),
                 );

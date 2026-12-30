@@ -675,9 +675,9 @@ fn up_the_list(ui: &Ui, rows: Rect) {
     let above = ui.ctx().viewport(|v| {
         let drawn = &v.prev_pass.widgets;
         let in_list = |r: Rect| r.center().x < rows.left();
-        let from = drawn.get(id).filter(|w| {
-            w.layer_id == ui.layer_id() && in_list(w.rect) && !w.sense.senses_drag()
-        })?;
+        let from = drawn
+            .get(id)
+            .filter(|w| w.layer_id == ui.layer_id() && in_list(w.rect) && !w.sense.senses_drag())?;
         drawn
             .get_layer(from.layer_id)
             .filter(|w| {
@@ -977,7 +977,7 @@ impl Launcher {
             let mut add = |side: &mut Ui| {
                 self.settings_search(side);
                 self.customized_switch(side);
-                side.add_space(space::S);
+                side.add_space(crate::theme::plugin_metrics::gap(space::S));
                 self.section_list(side, sections, layered, ListPlace::Side, commands)
             };
             if own_scroll {
@@ -1077,7 +1077,7 @@ impl Launcher {
         if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
             self.presets_row(&mut column, commands);
             // A card of its own: the rows' group would otherwise join it.
-            column.add_space(space::L);
+            column.add_space(crate::theme::plugin_metrics::gap(space::L));
         }
         let before = (layered && keys).then(|| self.edit_overrides.keys().count());
         self.settings_rows(&mut column, view, commands, profile_result);
@@ -1285,7 +1285,7 @@ impl Launcher {
             let global_list = self.screen == Screen::Settings && self.settings_view.listing();
             if self.settings_view.stacked && (global_list || safe_area::duo(ui.ctx()).is_none()) {
                 heading(ui, words, ui.available_width());
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             } else {
                 self.page_head(ui, view, words, commands);
             }
@@ -1297,7 +1297,7 @@ impl Launcher {
             &trf("Results for “{}”", &[&query]),
             ui.available_width().min(SETTINGS_W),
         );
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let total: usize = self.settings_view.found.iter().sum();
         let mut manage = false;
         ui.horizontal_wrapped(|ui| {
@@ -1329,7 +1329,7 @@ impl Launcher {
     ) {
         let width = ui.available_width().min(SETTINGS_W);
         let title_w = title_line(ui, words, f32::MAX).size().x;
-        let room = width - title_w - space::L;
+        let room = width - title_w - crate::theme::plugin_metrics::gap(space::L);
         if room >= 160.0 {
             ui.allocate_ui_with_layout(
                 vec2(width, CONTROL_HEIGHT),
@@ -1346,7 +1346,7 @@ impl Launcher {
             heading(ui, words, width);
             self.scope_control(ui, view, width, commands);
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     }
 
     /// The open section's rows, or every row the search finds or "Customized only" lists.
@@ -1651,7 +1651,7 @@ impl Launcher {
             } else if listing && !searching && rows.drawn.is_empty() {
                 nothing_customized(ui, layered);
             }
-            ui.add_space(space::XL);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
         }
         match instead {
             Some(NoResults::Clear) => {

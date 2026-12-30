@@ -1566,7 +1566,7 @@ pub(super) fn draw_controls_sections(
                 |ui, s| {
                     // Both choices in the open, sized as the page's other buttons: no list to
                     // open over the row above.
-                    let gap = space::S;
+                    let gap = crate::theme::plugin_metrics::gap(space::S);
                     let words = |name: &str| {
                         ui.painter()
                             .layout_no_wrap(
@@ -1853,7 +1853,7 @@ fn draw_wake_relay_row(
                     .font(regular(text::LABEL))
                     .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             ui.add_enabled_ui(!status.busy, |ui| {
                 if can_reenroll && quiet_button(ui, "Re-enroll").clicked() {
                     commands.push(Command::WakeRelayReenroll);

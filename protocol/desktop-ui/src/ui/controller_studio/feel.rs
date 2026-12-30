@@ -47,7 +47,7 @@ pub(in crate::ui) fn play(ui: &Ui, id: Id) {
 fn scene(ui: &Ui, rect: Rect) {
     ui.painter().rect(
         rect,
-        CornerRadius::same(radius::CONTROL),
+        CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
         *NIGHT,
         Stroke::new(1.0, *OUTLINE_VARIANT),
         StrokeKind::Inside,
@@ -90,7 +90,7 @@ struct Pair {
 fn paint_pairs(ui: &mut Ui, pairs: &[Pair], least: f32, id: Id) {
     const LINE_H: f32 = 52.0;
     const ARROW: f32 = 16.0;
-    let gap = space::S;
+    let gap = crate::theme::plugin_metrics::gap(space::S);
     let width = ui.available_width();
     // Both buttons have a column as wide as the widest name, so the arrows stand under each other.
     let widest = |name: fn(&Pair) -> &str| {
@@ -98,7 +98,8 @@ fn paint_pairs(ui: &mut Ui, pairs: &[Pair], least: f32, id: Id) {
         widths.fold(0.0, f32::max)
     };
     let (from_w, to_w) = (widest(|pair| &pair.from), widest(|pair| &pair.to));
-    let least = least.max(from_w + ARROW + to_w + 4.0 * space::S);
+    let least =
+        least.max(from_w + ARROW + to_w + 4.0 * crate::theme::plugin_metrics::gap(space::S));
     let fit = ((width + gap) / (least + gap)) as usize;
     // Four in a line, or two and two.
     let per_line = if fit >= pairs.len() { pairs.len() } else { 2 };
@@ -121,13 +122,18 @@ fn paint_pairs(ui: &mut Ui, pairs: &[Pair], least: f32, id: Id) {
             continue;
         }
         let mut shapes = Vec::new();
-        glass::control(&mut shapes, ui.ctx(), at, f32::from(radius::CONTROL));
+        glass::control(
+            &mut shapes,
+            ui.ctx(),
+            at,
+            f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+        );
         if pair.down {
             glass::rim(
                 &mut shapes,
                 ui.ctx(),
                 at,
-                f32::from(radius::CONTROL),
+                f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
                 2.0,
                 &|_| *ACCENT_TEXT,
             );
@@ -281,7 +287,7 @@ pub(in crate::ui) fn paddles(ui: &mut Ui, shown: &Shown, game: StudioLayout) {
             );
         }
     }
-    ui.add_space(space::M);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
     let pairs: Vec<Pair> = [1, 0, 3, 2]
         .into_iter()
         .map(|n: usize| Pair {
@@ -360,7 +366,7 @@ pub(in crate::ui) fn vibration(
                 .rect_stroke(bar(level), round, Stroke::new(1.2, ink), StrokeKind::Inside);
         }
     }
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     let height = tall(tv);
     let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let face = Face::new(None, tr("Test"), Tone::Quiet, sized(tv));
@@ -384,12 +390,13 @@ pub(in crate::ui) fn vibration(
                 .rect_filled(swatch, CornerRadius::same(3), *ACCENT_TEXT);
         }
         let at = pos2(swatch.right() + 6.0, y);
-        let room = button_at.left() - at.x - space::S;
-        x = words(ui, at, Align2::LEFT_CENTER, name, false, room).right() + space::L;
+        let room = button_at.left() - at.x - crate::theme::plugin_metrics::gap(space::S);
+        x = words(ui, at, Align2::LEFT_CENTER, name, false, room).right()
+            + crate::theme::plugin_metrics::gap(space::L);
     }
     let supported = shown.rumble_supported != Some(false);
     if !supported {
-        let room = button_at.left() - x - space::S;
+        let room = button_at.left() - x - crate::theme::plugin_metrics::gap(space::S);
         if room > 40.0 {
             words(
                 ui,
@@ -463,8 +470,13 @@ pub(in crate::ui) fn motion(
     let id = Id::unique("controller-motion-preview");
     let width = ui.available_width();
     let height = tall(tv);
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(width, SCENE_H + space::S + height), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(
+            width,
+            SCENE_H + crate::theme::plugin_metrics::gap(space::S) + height,
+        ),
+        Sense::hover(),
+    );
     let on = s.controller_motion;
     let button = s.gyro_button;
     let mut aim = ui.data(|d| d.get_temp::<Aim>(id)).unwrap_or_default();
@@ -529,7 +541,7 @@ pub(in crate::ui) fn motion(
 
     let scenes = rect.with_max_y(rect.top() + SCENE_H);
     if ui.is_rect_visible(scenes) {
-        let gap = space::M;
+        let gap = crate::theme::plugin_metrics::gap(space::M);
         let pad_w = (scenes.width() * 0.36).min(220.0);
         let hand = scenes.with_max_x(scenes.left() + pad_w);
         let view = scenes.with_min_x(hand.right() + gap);
@@ -587,7 +599,7 @@ pub(in crate::ui) fn motion(
     }
     // Whether the gyro gets through now, beside the button.
     let state = if open { tr("On") } else { tr("Off") };
-    let from = at.right() + space::M;
+    let from = at.right() + crate::theme::plugin_metrics::gap(space::M);
     if rect.right() - from > 30.0 {
         ui.painter().circle(
             pos2(from + 5.0, at.center().y),
@@ -643,14 +655,14 @@ pub(in crate::ui) fn touchpad(ui: &mut Ui, shown: &Shown, s: &Settings, links: &
     let id = Id::unique("controller-touchpad-preview");
     let mouse = s.gamepad_touchpad_as_mouse;
     let width = ui.available_width();
-    let gap = space::L;
+    let gap = crate::theme::plugin_metrics::gap(space::L);
     let wide = width >= WIDE_FROM;
     let each = if wide { (width - gap) / 2.0 } else { width };
     let height = (each * 0.42).clamp(110.0, 150.0);
     let all = if wide {
         height
     } else {
-        2.0 * height + space::M
+        2.0 * height + crate::theme::plugin_metrics::gap(space::M)
     };
     let (rect, _) = ui.allocate_exact_size(vec2(width, all), Sense::hover());
     let pad = Rect::from_min_size(rect.min, vec2(each, height));
@@ -692,11 +704,16 @@ pub(in crate::ui) fn touchpad(ui: &mut Ui, shown: &Shown, s: &Settings, links: &
 
     if ui.is_rect_visible(rect) {
         let mut shapes = Vec::new();
-        glass::control(&mut shapes, ui.ctx(), pad, f32::from(radius::CONTROL));
+        glass::control(
+            &mut shapes,
+            ui.ctx(),
+            pad,
+            f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+        );
         ui.painter().extend(shapes);
         ui.painter().rect_stroke(
             pad,
-            CornerRadius::same(radius::CONTROL),
+            CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
             Stroke::new(1.2, *OUTLINE),
             StrokeKind::Inside,
         );
@@ -722,7 +739,9 @@ pub(in crate::ui) fn touchpad(ui: &mut Ui, shown: &Shown, s: &Settings, links: &
         if pressed {
             ui.painter().rect_stroke(
                 pad.shrink(3.0),
-                CornerRadius::same(radius::CONTROL - 3),
+                CornerRadius::same(
+                    crate::theme::plugin_metrics::control_u8(radius::CONTROL).saturating_sub(3),
+                ),
                 Stroke::new(2.0, *ACCENT_TEXT),
                 StrokeKind::Inside,
             );
@@ -733,7 +752,12 @@ pub(in crate::ui) fn touchpad(ui: &mut Ui, shown: &Shown, s: &Settings, links: &
             touch(ui, on(screen, finger));
         }
     }
-    focus_ring(ui, pad, &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        pad,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     links.push(("controller-touchpad-try", response));
 }
 

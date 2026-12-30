@@ -14,6 +14,7 @@ use crate::ui::design_tokens as t;
 
 pub mod obsidian_ruby;
 pub(crate) mod plugin;
+pub(crate) mod plugin_metrics;
 pub use plugin::sound_set;
 
 /// A colour role. The palette behind it is the one of the [`Look`] in use (night, day, OLED black
@@ -567,8 +568,11 @@ fn apply_style(ctx: &egui::Context, look: Look, still: bool) {
     ]
     .into();
     // Within a group; pages put `space::XXL` between groups.
-    style.spacing.item_spacing = egui::vec2(space::S, space::S);
-    style.spacing.button_padding = egui::vec2(space::L, 9.0);
+    style.spacing.item_spacing = egui::vec2(
+        crate::theme::plugin_metrics::gap(space::S),
+        crate::theme::plugin_metrics::gap(space::S),
+    );
+    style.spacing.button_padding = egui::vec2(crate::theme::plugin_metrics::gap(space::L), 9.0);
     style.spacing.interact_size.y = 36.0;
     style.spacing.combo_width = 220.0;
     // The scroll bar is a quiet neutral, and an area that wants soft edges draws them itself.
@@ -621,11 +625,12 @@ fn apply_style(ctx: &egui::Context, look: Look, still: bool) {
         *MOON_CONTAINER
     };
     v.selection.stroke = Stroke::new(1.0, *ON_SURFACE);
-    v.window_corner_radius = radius::SHEET.into();
-    v.menu_corner_radius = radius::PANEL.into();
+    v.window_corner_radius = crate::theme::plugin_metrics::surface_u8(radius::SHEET).into();
+    v.menu_corner_radius = crate::theme::plugin_metrics::surface_u8(radius::PANEL).into();
     v.window_shadow = egui::Shadow::NONE;
     v.popup_shadow = egui::Shadow::NONE;
-    let radius = egui::CornerRadius::same(radius::CONTROL);
+    let radius =
+        egui::CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let control = if high {
         *SURFACE_LOWEST
     } else {
@@ -677,8 +682,8 @@ pub use controls::{
 };
 pub use fonts::{
     FontLoaderFn, FontValidateFn, LOADED, LOADING, Loading, ScriptSet, SystemFonts, apply, bold,
-    definitions, fallback_ahead, fonts_before_pass, fonts_for, fonts_for_scripts, fonts_key, needs_fallback, regular,
-    scripts_for_text, semibold,
+    definitions, fallback_ahead, fonts_before_pass, fonts_for, fonts_for_scripts, fonts_key,
+    needs_fallback, regular, scripts_for_text, semibold,
 };
 
 #[cfg(test)]

@@ -265,7 +265,7 @@ impl Editor {
             ),
         };
         flush_group_run(ui.ctx());
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         ui.label(RichText::new(hint).color(*ON_SURFACE));
         if let Some(press) = controller_studio::picture(ui, layout, pad, key, source) {
             *self = match source {
@@ -279,7 +279,7 @@ impl Editor {
             Self::Idle => return None,
             Self::Choosing(point) | Self::Show(point, _) => point,
         };
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let response = match point {
             Point::Button(i) => {
                 let response = button_row(ui, remaps, i, layout);

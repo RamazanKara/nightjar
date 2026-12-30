@@ -226,7 +226,7 @@ fn action_row(
     let painter = ui.painter();
     painter.rect_filled(
         rect.expand2(vec2(HOVER_OUT, 0.0)),
-        CornerRadius::same(radius::CONTROL),
+        CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
         fill(ui, &response),
     );
     let middle = rect.center().y;
@@ -272,7 +272,12 @@ fn action_row(
         }
         Trail::None => {}
     }
-    ring(ui, rect, &response, radius::CONTROL);
+    ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -622,7 +627,7 @@ pub fn primary(ui: &mut Ui, label: &str, keys: Option<&str>) -> Response {
         let painter = ui.painter();
         painter.galley(at - words.size() / 2.0, words, ink);
         let mut shapes = Vec::new();
-        let r = f32::from(radius::SMALL);
+        let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
         if !enabled {
             glass::solid(&mut shapes, ui.ctx(), cap, r, shade::TINT_TRACK_FILL.get());
         } else if high_contrast() {
@@ -722,7 +727,12 @@ fn shortcut(ui: &mut Ui, label: &str, pieces: &[Piece], spoken: &str) {
         Pos2::new(rect.right() - PAD - glyphs_w, rect.center().y),
         pieces,
     );
-    ring(ui, rect, &response, radius::CONTROL);
+    ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {spoken}"))
     });

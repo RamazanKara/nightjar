@@ -270,7 +270,7 @@ impl Launcher {
             };
             self.focus_dialog = true;
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     }
 
     /// A game of the merged library as a line of the List layout; it opens and offers as its cover does.

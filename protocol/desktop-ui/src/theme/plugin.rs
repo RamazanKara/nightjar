@@ -90,6 +90,13 @@ fn video_roles(c: Colors) -> Palette {
 }
 
 impl Prepared {
+    /// The corner of a control. A round one is a pill up to twice this high; a taller field or card
+    /// keeps the corner, so its words stay clear of it. Only a button is round at any height.
+    pub(crate) fn control_corner(&self) -> f32 {
+        const ROUND: u16 = 32;
+        f32::from(self.shape.control.min(ROUND))
+    }
+
     pub(crate) fn new(look: &Recipe, night: Option<Colors>) -> Self {
         Self {
             palette: look.colors.and_then(|c| intern(roles(c))),
@@ -122,16 +129,40 @@ pub(crate) fn palette() -> Option<&'static Palette> {
 }
 
 /// One switch for every launcher surface, including temporary returns to Nightjar's own
-/// controls. The generated theme::plugin_metrics reads active() directly, including menu spacing.
+/// controls. theme::plugin_metrics follows it, including menu spacing.
 pub(crate) fn set(value: Option<Prepared>) {
     ACTIVE.set(value);
+    super::plugin_metrics::set(value.as_ref());
 }
 
-pub(crate) fn original<R>(draw: impl FnOnce() -> R) -> R {
-    let previous = ACTIVE.take();
+/// Dialogs, pairing and the first run: Nightjar's own look in the launcher's roles and sizes and in
+/// egui's style, which new windows take from `ctx`.
+pub(crate) fn original<R>(ctx: &egui::Context, draw: impl FnOnce() -> R) -> R {
+    let Some(previous) = active() else {
+        return draw();
+    };
+    set(None);
+    let style = ctx.global_style();
+    apply_style(ctx, look(), STILL.load(Ordering::Relaxed));
+    ctx.global_style_mut(|own| own.animation_time = style.animation_time);
     let result = draw();
-    set(previous);
+    ctx.set_global_style(style);
+    set(Some(previous));
     result
+}
+
+/// [`original`] for what draws straight into the page, whose `ui` already has the look's style.
+pub(crate) fn original_in<R>(ui: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if active().is_none() {
+        return draw(ui);
+    }
+    let (ctx, style) = (ui.ctx().clone(), ui.style().clone());
+    original(&ctx, || {
+        ui.set_style(ctx.global_style());
+        let result = draw(ui);
+        ui.set_style(style);
+        result
+    })
 }
 
 pub(super) fn shade(token: Shade) -> Option<Color32> {
@@ -231,7 +262,8 @@ fn font(face: Face, weight: usize) -> Option<&'static [u8]> {
 /// stats and video controls use their normal palette even with a custom launcher.
 pub(super) fn video(enabled: bool) {
     if enabled {
-        LAUNCHER.set(ACTIVE.take());
+        LAUNCHER.set(active());
+        set(None);
     } else {
         set(LAUNCHER.take());
     }
@@ -286,7 +318,7 @@ pub(crate) fn game_title(size: f32) -> egui::FontId {
 }
 
 pub(crate) fn control(original: f32, height: f32) -> f32 {
-    active().map_or(original, |p| f32::from(p.shape.control).min(height * 0.5))
+    active().map_or(original, |p| p.control_corner().min(height * 0.5))
 }
 
 pub(crate) fn corner(original: f32) -> f32 {

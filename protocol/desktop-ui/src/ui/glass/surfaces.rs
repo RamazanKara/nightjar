@@ -309,17 +309,21 @@ pub fn surface(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, material
             *crate::theme::SURFACE
         };
         solid(out, ctx, rect, r, fill);
-        if p.shape.line > 0 {
-            rim(out, ctx, rect, r, f32::from(p.shape.line), &|_| {
+        // A panel or menu floats over cards of its own colour, so it keeps a hairline in every look.
+        let line = p.shape.line.max(u8::from(!control));
+        if line > 0 {
+            rim(out, ctx, rect, r, f32::from(line), &|_| {
                 *crate::theme::OUTLINE_VARIANT
             });
         }
         return;
     }
     let r = r.min(match material {
-        Material::Chrome | Material::Chip => t::RADIUS_CONTROL,
-        Material::Panel => t::RADIUS_SHEET,
-        Material::Menu => t::RADIUS_GROUP,
+        Material::Chrome | Material::Chip => {
+            crate::theme::plugin_metrics::control(t::RADIUS_CONTROL)
+        }
+        Material::Panel => crate::theme::plugin_metrics::surface(t::RADIUS_SHEET),
+        Material::Menu => crate::theme::plugin_metrics::surface(t::RADIUS_GROUP),
     });
     if high_contrast() {
         solid(out, ctx, rect, r, t::HC_COLOR_NIGHT);
@@ -373,7 +377,9 @@ pub fn tinted(ctx: &Context) -> Vec<Rect> {
 pub fn group(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, fill: Color32) {
     #[cfg(test)]
     note_tint(ctx, rect);
-    let r = crate::theme::plugin::corner(r.min(t::RADIUS_GROUP)).min(rect.height() * 0.5);
+    let r =
+        crate::theme::plugin::corner(r.min(crate::theme::plugin_metrics::surface(t::RADIUS_GROUP)))
+            .min(rect.height() * 0.5);
     if high_contrast() {
         solid(out, ctx, rect, r, t::HC_COLOR_NIGHT);
         hc_rim(out, ctx, rect, r, 1.5);
@@ -404,7 +410,7 @@ pub fn play(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32) {
     let r = if crate::theme::plugin::active().is_some() {
         r
     } else {
-        r.min(t::RADIUS_CONTROL)
+        r.min(crate::theme::plugin_metrics::control(t::RADIUS_CONTROL))
     };
     solid(out, ctx, rect, r, *crate::theme::MOON);
     if high_contrast() {

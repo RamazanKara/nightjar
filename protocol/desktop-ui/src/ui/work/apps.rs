@@ -58,7 +58,7 @@ fn show_apps(
         let (labels, current) = presentation(work);
         let picked = rows::choices(ui, Id::unique(APPS_MODE_ID), &labels, current);
         present(state, work, picked, intents);
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
     }
     let hint = tr("Search approved applications");
     let field = rows::field(
@@ -69,7 +69,7 @@ fn show_apps(
         128,
     );
     crate::ui::widgets::name_for_readers(ui, &field, hint, "");
-    ui.add_space(space::M);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
 
     let query = state.app_search.trim().to_ascii_lowercase();
     let mut found: Vec<&WorkAppEntry> = work

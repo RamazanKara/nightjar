@@ -264,7 +264,11 @@ pub(super) fn show(
         return;
     }
     // Between the text, the ratings and the facts. A TV brings the first facts over its button hints.
-    let blocks = if tv { space::M } else { space::L };
+    let blocks = if tv {
+        crate::theme::plugin_metrics::gap(space::M)
+    } else {
+        crate::theme::plugin_metrics::gap(space::L)
+    };
     let mut between = 0.0;
     if let Some(summary) = filled(facts.summary.as_ref()) {
         let ink = *ON_SURFACE;
@@ -304,7 +308,10 @@ pub(super) fn show(
     if ratings_visible && ratings.iter().any(|(score, ..)| score.is_some()) {
         ui.add_space(between);
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(space::XXL, space::M);
+            ui.spacing_mut().item_spacing = vec2(
+                crate::theme::plugin_metrics::gap(space::XXL),
+                crate::theme::plugin_metrics::gap(space::M),
+            );
             for (score, who, count) in ratings {
                 if let Some(score) = score {
                     rating(ui, score, who, count);
@@ -323,7 +330,10 @@ pub(super) fn show(
     }
     ui.add_space(between);
     let columns = if room < 280.0 { 1 } else { 2 };
-    let gap = vec2(space::XL, space::M);
+    let gap = vec2(
+        crate::theme::plugin_metrics::gap(space::XL),
+        crate::theme::plugin_metrics::gap(space::M),
+    );
     let width = Some(((room + gap.x) / columns as f32 - gap.x).max(1.0));
     for line in facts.chunks(columns) {
         ui.horizontal_top(|ui| {
@@ -360,7 +370,7 @@ fn time_to_beat(ui: &mut Ui, times: &[(&'static str, String)], room: f32) {
             )
         })
         .collect();
-    let gaps = (set.len() - 1) as f32 * space::XL;
+    let gaps = (set.len() - 1) as f32 * crate::theme::plugin_metrics::gap(space::XL);
     let across: f32 = set
         .iter()
         .map(|(name, value)| name.size().x + VALUE_GAP + value.size().x)
@@ -368,7 +378,9 @@ fn time_to_beat(ui: &mut Ui, times: &[(&'static str, String)], room: f32) {
     let beside = across + gaps <= room;
     let names_w = set.iter().map(|(name, _)| name.size().x);
     let values_w = set.iter().map(|(_, value)| value.size().x);
-    let hours_end = names_w.fold(0.0, f32::max) + space::L + values_w.fold(0.0, f32::max);
+    let hours_end = names_w.fold(0.0, f32::max)
+        + crate::theme::plugin_metrics::gap(space::L)
+        + values_w.fold(0.0, f32::max);
     let lines = if beside { 1 } else { set.len() };
     let size = vec2(room, head.size().y + lines as f32 * t::TYPE_BODY_LINE);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
@@ -395,7 +407,7 @@ fn time_to_beat(ui: &mut Ui, times: &[(&'static str, String)], room: f32) {
         ui.painter().galley(at, name, quiet);
         ui.painter().galley(pos2(value_x, at.y), value, ink);
         if beside {
-            at.x = value_x + value_w + space::XL;
+            at.x = value_x + value_w + crate::theme::plugin_metrics::gap(space::XL);
         } else {
             at.y += t::TYPE_BODY_LINE;
         }

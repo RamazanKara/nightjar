@@ -455,8 +455,14 @@ fn curve_plot_rect(ui: &Ui, rect: Rect, zones: DeadZones, labels: &Labels<'_>) -
     // Leave clean breathing room for the compact axis ticks (`0% · 50% · 100%`) above the footer.
     let axis_h = 16.0;
     let plot = Rect::from_min_max(
-        pos2(inner.left(), inner.top() + head_h + space::S),
-        pos2(inner.right(), inner.bottom() - foot_h - axis_h - space::S),
+        pos2(
+            inner.left(),
+            inner.top() + head_h + crate::theme::plugin_metrics::gap(space::S),
+        ),
+        pos2(
+            inner.right(),
+            inner.bottom() - foot_h - axis_h - crate::theme::plugin_metrics::gap(space::S),
+        ),
     );
     CurveLayout {
         plot,
@@ -521,18 +527,18 @@ fn studio(
         .data(|d| d.get_temp::<f32>(picker_id))
         .unwrap_or(layouts.len() as f32 * 92.0);
     let side_by_side = avail >= 560.0;
-    let header_stacked = title_w + space::L + picker_w > inner_w;
+    let header_stacked = title_w + crate::theme::plugin_metrics::gap(space::L) + picker_w > inner_w;
     let header_h = if header_stacked {
-        title_h + space::S + BUTTON_H
+        title_h + crate::theme::plugin_metrics::gap(space::S) + BUTTON_H
     } else {
         title_h.max(BUTTON_H)
     };
     let body_h = if side_by_side {
         PANEL_H
     } else {
-        PANEL_H * 2.0 + space::XL
+        PANEL_H * 2.0 + crate::theme::plugin_metrics::gap(space::XL)
     };
-    let card_h = CARD_PAD * 2.0 + header_h + space::M + body_h;
+    let card_h = CARD_PAD * 2.0 + header_h + crate::theme::plugin_metrics::gap(space::M) + body_h;
     let (card_rect, _) = ui.allocate_exact_size(vec2(avail, card_h), Sense::hover());
 
     if ui.is_rect_visible(card_rect) {
@@ -541,7 +547,7 @@ fn studio(
             &mut bg,
             ui.ctx(),
             card_rect,
-            f32::from(radius::PANEL),
+            f32::from(crate::theme::plugin_metrics::surface_u8(radius::PANEL)),
             group_fill(),
         );
         ui.painter().extend(bg);
@@ -557,7 +563,10 @@ fn studio(
         .galley(pos2(inner.left(), words_top), title, *ON_SURFACE);
     let picker = if header_stacked {
         Rect::from_min_size(
-            pos2(inner.left(), words_top + title_h + space::S),
+            pos2(
+                inner.left(),
+                words_top + title_h + crate::theme::plugin_metrics::gap(space::S),
+            ),
             vec2(inner.width(), BUTTON_H),
         )
     } else {
@@ -587,9 +596,9 @@ fn studio(
         }
     }
 
-    let body_top = inner.top() + header_h + space::M;
+    let body_top = inner.top() + header_h + crate::theme::plugin_metrics::gap(space::M);
     let (pad_rect, curve_rect) = if side_by_side {
-        let gap = space::XL;
+        let gap = crate::theme::plugin_metrics::gap(space::XL);
         let pad_w = ((inner.width() - gap) * 0.58).round();
         let curve_w = (inner.width() - gap - pad_w).max(120.0);
         (
@@ -603,7 +612,10 @@ fn studio(
         (
             Rect::from_min_size(pos2(inner.left(), body_top), vec2(inner.width(), PANEL_H)),
             Rect::from_min_size(
-                pos2(inner.left(), body_top + PANEL_H + space::XL),
+                pos2(
+                    inner.left(),
+                    body_top + PANEL_H + crate::theme::plugin_metrics::gap(space::XL),
+                ),
                 vec2(inner.width(), PANEL_H),
             ),
         )
@@ -706,7 +718,7 @@ fn paint_value(painter: &Painter, rect: Rect, telemetry: &Telemetry) -> f32 {
     }
     let ink = telemetry.ink();
     let g = painter.layout_no_wrap(telemetry.value.clone(), semibold(text::LABEL), ink);
-    let width = g.size().x + space::M;
+    let width = g.size().x + crate::theme::plugin_metrics::gap(space::M);
     painter.galley(pos2(rect.right() - g.size().x, rect.top()), g, ink);
     width
 }
@@ -1550,7 +1562,7 @@ fn footer(
         .into_iter()
         .filter_map(|(word, on)| on.then_some(word))
         .collect();
-    let room = at.left() - rect.left() - space::M;
+    let room = at.left() - rect.left() - crate::theme::plugin_metrics::gap(space::M);
     if !on.is_empty() && room > 40.0 {
         let mut job = egui::text::LayoutJob::simple_singleline(
             on.join(" · "),

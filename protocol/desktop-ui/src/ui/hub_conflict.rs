@@ -26,7 +26,7 @@ pub(super) fn draw(
             .font(regular(text::BODY))
             .color(*ON_SURFACE_VARIANT),
         );
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let display_name = if conflict.remote.name.is_empty() {
             conflict.local.name.as_str()
         } else {

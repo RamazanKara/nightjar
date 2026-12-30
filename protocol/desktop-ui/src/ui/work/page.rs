@@ -52,7 +52,7 @@ impl Launcher {
                     lines: Vec::new(),
                 }
                 .show(ui, pc);
-                ui.add_space(space::L);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::L));
                 ui.set_max_width(width);
             });
         self.work_ui.overlay_open =
@@ -159,7 +159,11 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let tight = ui.ctx().content_rect().height() < 800.0;
-        let gap = if tight { space::L } else { space::XXXL };
+        let gap = if tight {
+            crate::theme::plugin_metrics::gap(space::L)
+        } else {
+            crate::theme::plugin_metrics::gap(space::XXXL)
+        };
         ui.add_space(gap);
         let width = rows::section_width(ui.available_width());
         ui.scope(|ui| {
@@ -176,7 +180,7 @@ impl Launcher {
             let Some(url) = url.filter(|_| opens) else {
                 return;
             };
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let open = Act::new(Id::unique(WEB), tr("Open in browser")).icon(Icon::Link);
             if rows::acts(ui, &[open], false).is_some() {
                 commands.push(Command::OpenWebUi(url));

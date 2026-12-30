@@ -73,7 +73,7 @@ fn show_quality(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkIntent>
         }
     }
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     let about = tr("Reduces background activity and keeps your chosen quality.");
     let used = rows::switch_row(
         ui,
@@ -119,7 +119,7 @@ fn show_resources(
     }
     if work.resource_profile == WorkResourceProfile::Custom {
         flush_group_run(ui.ctx());
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
         show_caps(ui, &mut state.custom_caps_draft, usable, intents);
     }
 }
@@ -160,7 +160,7 @@ fn show_caps(
         );
     }
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     let apply = Act::new(Id::unique(APPLY_CAPS_ID), tr("Apply custom caps")).enabled(usable);
     if rows::acts(ui, &[apply], false).is_some() {
         let mut caps = *caps;
@@ -264,7 +264,7 @@ fn show_connection(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInte
         rows::row(ui, tr("Safe recovery steps"), &steps, &[]);
     }
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     let run = Act::new(
         Id::unique(RUN_DIAGNOSTICS_ID),
         tr("Run connection diagnostics"),

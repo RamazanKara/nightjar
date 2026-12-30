@@ -546,14 +546,19 @@ pub(in crate::ui) fn quiet_icon_inset(
         &mut shapes,
         ui.ctx(),
         rect,
-        f32::from(radius::CONTROL),
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
         feel.lift,
     );
     let ink = if enabled { *ON_SURFACE } else { *OUTLINE };
     let at = Rect::from_center_size(rect.center(), Vec2::splat(21.0));
     shapes.extend(icons::shapes(glyph, at, ink));
     ui.painter().extend(shapes);
-    focus_ring(ui, rect.shrink(inset), &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        rect.shrink(inset),
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -581,7 +586,12 @@ pub(in crate::ui) fn link_button(ui: &mut Ui, text: &str) -> Response {
             Stroke::new(1.0, ink),
         );
     }
-    focus_ring(ui, rect, &response, radius::SMALL);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+    );
     response
 }
 
@@ -620,13 +630,18 @@ pub(crate) fn segments(
     let width = fill.unwrap_or(natural + gaps + 2.0 * PAD);
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT + 2.0 * PAD), Sense::hover());
     let mut shapes = Vec::new();
-    glass::control(&mut shapes, &ctx, rect, f32::from(radius::CONTROL));
+    glass::control(
+        &mut shapes,
+        &ctx,
+        rect,
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+    );
     // What is left over is shared, so every segment keeps the air around its own words.
     let extra = (width - 2.0 * PAD - gaps - natural) / count;
     let mut x = rect.left() + PAD;
     let mut picked = None;
     let mut responses = Vec::with_capacity(labels.len());
-    let r = f32::from(radius::SMALL);
+    let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
     for (n, galley) in galleys.into_iter().enumerate() {
         let on = current == Some(n);
         let size = vec2(galley.size().x + 2.0 * SIDE + extra, HEIGHT);

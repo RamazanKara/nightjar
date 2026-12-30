@@ -61,14 +61,14 @@ pub(super) fn side_switch(
     let track = bar.with_max_x(bar.right() - hint_w);
     let inner = track.shrink(TRACK_PAD);
     let w = (inner.width() - CELL_GAP) / 2.0;
-    let r = f32::from(radius::SMALL);
+    let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
     let mut shapes = Vec::new();
     if !high {
         glass::solid(
             &mut shapes,
             &ctx,
             track,
-            f32::from(radius::CONTROL),
+            f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
             crate::theme::plugin::ink(ob::DRAWER_RAIL_FILL, crate::theme::SURFACE_HIGHEST),
         );
     }
@@ -106,7 +106,7 @@ pub(super) fn side_switch(
             // The outline its half of the screen has.
             shapes.push(egui::Shape::Rect(egui::epaint::RectShape::stroke(
                 cell,
-                radius::SMALL,
+                crate::theme::plugin_metrics::inset_u8(radius::SMALL),
                 Stroke::new(
                     2.0,
                     crate::theme::plugin::ink(ob::RUBY_FILL, crate::theme::MOON),
@@ -140,7 +140,12 @@ pub(super) fn side_switch(
     }
     ui.painter().extend(shapes);
     for (cell, response) in &cells {
-        focus_ring(ui, *cell, response, radius::SMALL);
+        focus_ring(
+            ui,
+            *cell,
+            response,
+            crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+        );
     }
     chosen
 }

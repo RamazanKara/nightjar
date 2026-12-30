@@ -144,15 +144,15 @@ fn button(ui: &mut Ui, label: &str) -> Response {
         label.to_owned(),
         semibold(text::LABEL),
         ink,
-        (width - 2.0 * SIDE).max(space::L),
+        (width - 2.0 * SIDE).max(crate::theme::plugin_metrics::gap(space::L)),
     );
     let size = vec2(
         (galley.size().x + 2.0 * SIDE).min(width),
-        (galley.size().y + 2.0 * space::M).max(CONTROL_HEIGHT),
+        (galley.size().y + 2.0 * crate::theme::plugin_metrics::gap(space::M)).max(CONTROL_HEIGHT),
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     tone.paint(&mut shapes, ui.ctx(), rect, r);
     super::lift_shapes(
@@ -166,7 +166,12 @@ fn button(ui: &mut Ui, label: &str) -> Response {
     ui.painter().extend(shapes);
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, ink);
-    menu_style::ring(ui, rect, &response, radius::CONTROL);
+    menu_style::ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, enabled, label));
     response
 }
@@ -189,13 +194,13 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
     let d = view.diagnosis;
     let (ink, quiet) = cards::inks();
     let mut action = None;
-    ui.spacing_mut().item_spacing.y = space::XS;
+    ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::XS);
     words(ui, copy::title(d), semibold(text::BODY), ink);
     if let Some(key) = copy::key_line(&d.key) {
         words(ui, &key, semibold(text::LABEL), ink);
     }
     words(ui, copy::explanation(d), regular(text::LABEL), quiet);
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     let mut wanted: Vec<(String, Action)> = offered(view)
         .iter()
         .map(|remedy| (copy::remedy(remedy), Action::Apply(*remedy)))
@@ -249,7 +254,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
         }
     }
     ui.add_enabled_ui(!view.busy, |ui| {
-        ui.spacing_mut().item_spacing.y = space::S;
+        ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::S);
         for (label, asked) in wanted {
             if button(ui, &label).clicked() {
                 action = Some(asked);
@@ -260,7 +265,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
         words(ui, note, regular(text::LABEL), quiet);
     }
     for line in view.colour {
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         words(ui, &copy::colour(line), regular(text::LABEL), ink);
         if let Some(press) = colour_line(ui, line) {
             action = Some(Action::Colour(press));
@@ -269,7 +274,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
     for line in advice_lines(view) {
         words(ui, &format!("• {line}"), regular(text::LABEL), quiet);
     }
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     let mut drawer = egui::collapsing_header::CollapsingState::load_with_default_open(
         ui.ctx(),
         technical_id(),
@@ -289,7 +294,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
             words(ui, &host, regular(text::CAPTION), quiet);
         }
     });
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     if button(ui, tr("Copy report")).clicked() {
         action = Some(Action::Copy);
     }
