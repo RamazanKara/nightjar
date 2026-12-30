@@ -405,6 +405,7 @@ settings_fields!(
     bool floating_stream_button,
     bool pinch_to_zoom,
     bool show_onscreen_controls,
+    bool osc_below,
     bool osc_auto_hide,
     bool osc_only_l3_r3,
     bool osc_haptics,

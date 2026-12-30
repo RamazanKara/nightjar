@@ -573,6 +573,15 @@ fn controller_rows(
             ui,
             s,
             rows,
+            &["osc_below"],
+            "Controls below the picture",
+            "When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.",
+            |ui, s| toggle(ui, &mut s.osc_below),
+        );
+        setting_row(
+            ui,
+            s,
+            rows,
             &["osc_auto_hide"],
             "Auto-hide with physical controller",
             "Hide the virtual gamepad automatically while a Bluetooth or USB controller is connected.",

@@ -262,6 +262,10 @@ impl App {
             streaming.mobile.pad_layout_portrait,
         ) = self.store.osc_layouts();
         #[cfg(target_os = "ios")]
+        {
+            streaming.mobile.pad_layout_below = self.store.osc_below();
+        }
+        #[cfg(target_os = "ios")]
         if let Some(host) = self.hosts.get(streaming.plan.host_id) {
             let mobile = &mut streaming.mobile;
             mobile.game_pads = self.store.game_pads(
@@ -1194,18 +1198,47 @@ impl App {
                 }
                 None => (safe, None),
             };
+            let below = if cfg!(target_os = "ios")
+                && streaming.settings.osc_below
+                && !streaming.mobile.on_monitor
+                && self.split.is_none()
+                && (streaming.onscreen_pad_shown(&self.pads) || self.overlay.osc_editor.active)
+            {
+                let (mut w, mut h) = (0, 0);
+                // SAFETY: live SDL window on the main thread.
+                unsafe { SDL_GetWindowSize(window, &mut w, &mut h) };
+                let (vw, vh, _, _) = streaming.negotiated_video_mode();
+                // UIKit logical points per inch, independent of Nightjar's interface zoom.
+                let mm = if info.is_pad { 132. } else { 160. } / 25.4;
+                nightjar_policy::panel_follow::controls_below(
+                    (w as f32, h as f32),
+                    safe,
+                    half_open,
+                    (vw as f32, vh as f32),
+                    mm,
+                )
+                .map(|(picture, pad)| {
+                    (
+                        (picture, mm),
+                        nightjar_policy::panel_follow::Insets { top: pad.y, ..safe },
+                    )
+                })
+            } else {
+                None
+            };
+            let above = below.map(|(picture, _)| picture);
+            let controls = below.map(|(_, pane)| pane).or(controls);
             let controls = controls.map(|pane| stream::mobile_runtime::SafeInsets {
                 top: pane.top,
                 bottom: pane.bottom,
                 left: pane.left,
                 right: pane.right,
             });
-            if controls != streaming.mobile.controls_pane {
+            if controls != streaming.mobile.controls_pane || above != streaming.mobile.above_pad {
                 // A posture change need not resize the window or deliver finger-up events.
                 // Release the old controls and redraw even on a static desktop.
-                if controls.is_some() != streaming.mobile.controls_pane.is_some() {
-                    streaming.forget_fingers(&self.pads);
-                }
+                streaming.forget_fingers(&self.pads);
+                streaming.mobile.above_pad = above;
                 streaming.mobile.controls_pane = controls;
                 streaming.mobile.last_video_rect = None;
                 streaming.needs_redraw = true;
@@ -2045,6 +2078,7 @@ impl App {
                     Instant::now(),
                     !self.overlay.osc_editor.active,
                     pointer_dragging,
+                    streaming.mobile.above_pad.is_some(),
                 );
             }
             self.overlay.disk_io.flush_ready(

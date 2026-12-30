@@ -397,8 +397,8 @@ pub fn draw_editor(
                 }
                 if resp.dragged() {
                     let delta = resp.drag_delta();
-                    let next_cx = placement.cx + delta.x / bounds.w.max(1.0);
-                    let next_cy = placement.cy + delta.y / bounds.h.max(1.0);
+                    let next_cx = (rect.center().x - bounds.x + delta.x) / bounds.w.max(1.0);
+                    let next_cy = (rect.center().y - bounds.y + delta.y) / bounds.h.max(1.0);
                     layout.move_control(id, next_cx, next_cy, editor.snap_to_grid, editor.mirror);
                     action = EditorAction::Changed;
                 }
@@ -419,7 +419,11 @@ pub fn draw_editor(
             }
         });
 
-    let top_y = bounds.y + 8.0;
+    let top_y = if bounds.below_mm > 0. {
+        super::safe_area::safe_area(ctx).inset_rect(screen).top()
+    } else {
+        bounds.y
+    } + 8.0;
     egui::Area::new(Id::unique("nightjar-osc-editor-toolbar"))
         .order(Order::Tooltip)
         .interactable(true)
@@ -534,6 +538,7 @@ mod tests {
         let ctx = Context::default();
         crate::theme::apply(&ctx);
         let bounds = PadBounds {
+            below_mm: 0.,
             x: 40.0,
             y: 20.0,
             w: 760.0,
