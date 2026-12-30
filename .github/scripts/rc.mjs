@@ -8,7 +8,7 @@
 //                                   their version, so one commit gets the same RC version in both.
 //                                   Writes version, tag and exists (true when the repo has that tag).
 //   notes <tag> <sha> <out>         writes the release text: the commits since the previous release,
-//                                   RC or full (RC_PATHSPEC limits them to a part of the tree).
+//                                   RC, daily beta or full (RC_PATHSPEC limits them to a part of the tree).
 //   version-commit <sha> <version>  Nightjar: commits app/build.gradle with versionName <version> on
 //                                   top of <sha>, outside any branch, so the RC reports its own
 //                                   version. Writes commit.
@@ -26,6 +26,7 @@ const API = env.GITHUB_API_URL || "https://api.github.com";
 const SERVER = env.GITHUB_SERVER_URL || "https://github.com";
 const REPO = env.RC_REPO || env.GITHUB_REPOSITORY;
 const RC_TAG = /^v(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$/;
+const BETA_TAG = /^v(\d+)\.(\d+)\.(\d+)-beta\.(\d+)$/;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 const COMMITS_MAX = 150;
 
@@ -61,10 +62,12 @@ async function releases() {
   return all;
 }
 
-// Semver order for X.Y.Z and X.Y.Z-rc.N (an RC sorts below its release).
+// Semver order for X.Y.Z, X.Y.Z-rc.N and X.Y.Z-beta.N (both sort below their release, a beta below the RCs).
 function key(tag) {
   const rc = tag.match(RC_TAG);
   if (rc) return [+rc[1], +rc[2], +rc[3], 0, +rc[4]];
+  const beta = tag.match(BETA_TAG);
+  if (beta) return [+beta[1], +beta[2], +beta[3], -1, +beta[4]];
   const full = tag.replace(/^v/, "").match(VERSION);
   return full ? [+full[1], +full[2], +full[3], 1, 0] : null;
 }
@@ -75,6 +78,7 @@ function below(a, b) {
 }
 
 const isRc = (release) => RC_TAG.test(release.tag_name) && (release.prerelease || release.draft);
+const isBeta = (release) => BETA_TAG.test(release.tag_name) && release.prerelease;
 const isFull = (release) => !release.draft && !release.prerelease && key(release.tag_name)?.[3] === 1;
 const newest = (list) => [...list].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 
@@ -125,20 +129,22 @@ function commitsIn(from, to, pathspec) {
   });
 }
 
-// The changes since the previous release: the newest RC below this one, else the latest full
-// release. Every RC since the latest full release is kept, so together they cover all changes.
+// The changes since the previous release: the RC or daily beta that the fewest commits separate from this one,
+// else the latest full release. A beta deletes the RCs it contains (Rubylight's rust/release/beta.py), and lists
+// their changes itself, so together the releases still cover all changes.
 async function notes(tag, sha, out) {
   const all = await releases();
   const full = newest(all.filter(isFull)).find((release) => hasCommit(release.tag_name));
   const pathspec = (env.RC_PATHSPEC || "").split(/\s+/).filter(Boolean);
   const current = key(tag);
-  // Only published RCs: a failed RC's commits belong to the next one.
+  // Only published ones: a failed one's commits belong to the next.
   const earlier = all
-    .filter((release) => isRc(release) && !release.draft)
+    .filter((release) => (isRc(release) || isBeta(release)) && !release.draft)
     .map((release) => release.tag_name)
     .filter((name) => below(key(name), current) && (!full || below(key(full.tag_name), key(name))) && hasCommit(name))
-    .sort((a, b) => (below(key(a), key(b)) ? -1 : 1));
-  const previous = earlier.at(-1) || full?.tag_name || null;
+    .map((name) => ({ name, commits: Number(git("rev-list", "--count", `${name}..${sha}`)) }))
+    .sort((a, b) => a.commits - b.commits);
+  const previous = earlier[0]?.name || full?.tag_name || null;
   let lines = commitsIn(previous, sha, pathspec);
   if (lines.length > COMMITS_MAX) lines = [...lines.slice(0, COMMITS_MAX), `- … and ${lines.length - COMMITS_MAX} more`];
   const body = [
