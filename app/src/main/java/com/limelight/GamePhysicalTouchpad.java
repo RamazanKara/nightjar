@@ -27,6 +27,7 @@ final class GamePhysicalTouchpad {
     private int nativeTouchpadState;
     // The PC holds fingers or the click of the touchpad.
     private boolean nativeTouchpadHeld;
+    private int nativeMouseButtons;
     // Reused by every touchpad frame: a touchpad sends 125-250 of them a second, and the host copies each out
     // before sendTouchpadFrame returns, so one set of buffers serves every event.
     private int[] nativeTouchpadIds = new int[16];
@@ -66,7 +67,7 @@ final class GamePhysicalTouchpad {
         // Like the mouse case, ignore the touchpad while we aren't capturing it; returning
         // true keeps Android from turning the touches into d-pad events.
         if (!game.inputCaptureProvider.isCapturingActive()) {
-            if (nativeTouchpadHeld || activeFallbackTouchpad || pressedButton != 0) {
+            if (nativeTouchpadHeld || hasNativeMouseButtons() || activeFallbackTouchpad || pressedButton != 0) {
                 cancelTouchpad();
             }
             return true;
@@ -135,10 +136,30 @@ final class GamePhysicalTouchpad {
 
     /** Lifts the fingers and click the PC holds for the touchpad (capture or focus lost). */
     void cancelNativeTouchpad() {
+        if (hasNativeMouseButtons()) updateNativeMouseButtons(0);
         if (nativeTouchpadHeld) {
             nativeTouchpadHeld = false;
             game.conn.cancelTouchpad();
         }
+    }
+
+    boolean hasNativeMouseButtons() {
+        return nativeMouseButtons != 0;
+    }
+
+    // The native frame carries only the primary switch. Windows interprets taps
+    // from the contacts, so forward only explicit extra button transitions.
+    private void updateNativeMouseButtons(int state) {
+        int buttons = state & (MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY);
+        updateNativeButton(buttons, MotionEvent.BUTTON_SECONDARY, MouseButtonPacket.BUTTON_RIGHT);
+        updateNativeButton(buttons, MotionEvent.BUTTON_TERTIARY, MouseButtonPacket.BUTTON_MIDDLE);
+        nativeMouseButtons = buttons;
+    }
+
+    private void updateNativeButton(int buttons, int mask, byte mouseButton) {
+        if (((buttons ^ nativeMouseButtons) & mask) == 0) return;
+        if ((buttons & mask) != 0) game.conn.sendMouseButtonDown(mouseButton);
+        else game.conn.sendMouseButtonUp(mouseButton);
     }
 
     void cancelIfDisconnected() {
@@ -166,6 +187,13 @@ final class GamePhysicalTouchpad {
         if (action == MotionEvent.ACTION_CANCEL) {
             cancelNativeTouchpad();
             return;
+        }
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            // A late release after cancellation must not put a finger back on the PC.
+            if (action == MotionEvent.ACTION_BUTTON_RELEASE && !nativeTouchpadHeld && !hasNativeMouseButtons()) return;
+            contactDevice = event.getDeviceId();
+            int state = event.getButtonState();
+            updateNativeMouseButtons(action == MotionEvent.ACTION_BUTTON_PRESS ? state : state & nativeMouseButtons);
         }
         int lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
         int pointers = event.getPointerCount();
@@ -240,7 +268,8 @@ final class GamePhysicalTouchpad {
                 && (action == MotionEvent.ACTION_BUTTON_PRESS
                     || action == MotionEvent.ACTION_BUTTON_RELEASE)
                 && (button == MotionEvent.BUTTON_PRIMARY
-                    || button == MotionEvent.BUTTON_SECONDARY);
+                    || button == MotionEvent.BUTTON_SECONDARY
+                    || button == MotionEvent.BUTTON_TERTIARY);
     }
 
     boolean handleCapturedClick(MotionEvent event) {
@@ -268,7 +297,9 @@ final class GamePhysicalTouchpad {
         if (pressedButton != 0) return;
         clickedDuringGesture = true;
         int button = event.getButtonState();
-        if ((button & MotionEvent.BUTTON_SECONDARY) != 0
+        if ((button & MotionEvent.BUTTON_TERTIARY) != 0) {
+            pressedButton = MouseButtonPacket.BUTTON_MIDDLE;
+        } else if ((button & MotionEvent.BUTTON_SECONDARY) != 0
                 || event.getPointerCount() == 2 || inRightButtonArea(event)) {
             pressedButton = MouseButtonPacket.BUTTON_RIGHT;
         } else {
