@@ -1,3 +1,4 @@
+/** Exercises MediaCodec input failures and output stalls with a controllable decoder. */
 package com.limelight.binding.video;
 
 import android.app.Activity;
@@ -32,6 +33,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter;
 import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -224,6 +226,55 @@ public class MediaCodecFailedSubmitTest {
         repeatShortRecovery(3);
         feedStalledDecoder();
         assertEquals("still silent after 510 ms", MoonBridge.DR_NEED_IDR, nextPicture());
+    }
+
+    // A decoder shows the first picture, then holds N pictures before streaming normally.
+    // Interrupting that fill releases just one picture and starts the wait all over again.
+    private void playWithHeldPictures(int held, int intervalMs, boolean returnsIdr, int expectedRequests) {
+        assertEquals(MoonBridge.DR_OK, submit(MoonBridge.FRAME_TYPE_IDR));
+        output(renderer.decodeLoop.lastTimestampUs);
+        ArrayDeque<Long> pending = new ArrayDeque<>();
+        int requests = 0;
+        int continuous = 0;
+        for (int i = 0; i < 80; i++) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(intervalMs));
+            if (continuous == 0 && pending.size() * intervalMs >= 50) renderer.recovery.onOutputPollTimeout();
+            int result = submit(MoonBridge.FRAME_TYPE_PFRAME);
+            if (result == MoonBridge.DR_NEED_IDR) {
+                requests++;
+                continuous = 0;
+                ShadowSystemClock.advanceBy(Duration.ofMillis(intervalMs));
+                assertEquals(MoonBridge.DR_OK, submit(MoonBridge.FRAME_TYPE_IDR));
+                output(returnsIdr ? renderer.decodeLoop.lastTimestampUs : pending.getLast());
+                pending.clear();
+            } else {
+                assertEquals(MoonBridge.DR_OK, result);
+                pending.addLast(renderer.decodeLoop.lastTimestampUs);
+                if (pending.size() > held) {
+                    output(pending.removeFirst());
+                    continuous++;
+                }
+            }
+        }
+        assertEquals("requests during refill", expectedRequests, requests);
+        assertTrue("decoder reached steady output", continuous >= 12);
+        feedStalledDecoder();
+        assertEquals("a new stall still recovers promptly", MoonBridge.DR_NEED_IDR, nextPicture());
+    }
+
+    @Test
+    public void repeatedRepairsThatReleaseAnOlderPictureLetTheDecoderFill() {
+        playWithHeldPictures(16, 17, false, 2);
+    }
+
+    @Test
+    public void repeatedRepairsAllowEnoughPicturesEvenWhenTheStreamSlowsDown() {
+        playWithHeldPictures(16, 34, true, 2);
+    }
+
+    @Test
+    public void ordinaryDecoderBufferingDoesNotRequestARepair() {
+        playWithHeldPictures(6, 17, true, 0);
     }
 
     @Test
