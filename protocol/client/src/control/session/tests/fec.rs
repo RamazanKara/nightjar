@@ -514,3 +514,35 @@ fn no_fec_summary_goes_unless_the_handshake_turned_it_on() {
     }
     assert!(host_reads(&mut s).iter().all(|m| m.2 != 0x5510));
 }
+
+#[test]
+fn hevc_wait_only_marks_an_offered_fec_report_until_recovery() {
+    for mut session in [fec_reporting(), session(SessionOptions::default())] {
+        let offered = session
+            .capabilities()
+            .supports_control_message(ptype::FEC_REPORT);
+        let start = Instant::now();
+        session.start(start);
+        host_reads(&mut session);
+        session.fec_block(block(0, false), start);
+        for (i, skipped) in [None, Some(0), Some(513), None].into_iter().enumerate() {
+            session.hevc_wait(skipped);
+            session.poll(start + Duration::from_secs(i as u64 + 1));
+            let packets: Vec<_> = host_reads(&mut session)
+                .into_iter()
+                .filter(|m| m.2 == ptype::FEC_REPORT)
+                .collect();
+            assert_eq!(packets.len(), usize::from(offered));
+            if let Some((_, delivery, _, payload)) = packets.first() {
+                assert_eq!(*delivery, Delivery::Unreliable);
+                assert_eq!(FecReport::hevc_wait(payload), skipped);
+                let report = FecReport::decode(payload).unwrap();
+                assert_eq!(report.seq, i as u32);
+                assert_eq!(&payload[4..], &report.encode()[4..]);
+                if skipped.is_none() {
+                    assert_eq!(payload[..], report.encode());
+                }
+            }
+        }
+    }
+}
