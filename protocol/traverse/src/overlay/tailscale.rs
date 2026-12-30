@@ -7,7 +7,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, atomic::Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Register = extern "C" fn(u32, u32, u16) -> u16;
 type BoundPairing = unsafe extern "C" fn(usize, u32, u16, u16, Register) -> i32;
@@ -286,6 +286,23 @@ pub fn tailscale_connect(
     Ok((peer, socket.dial_peer(ip, port, timeout)?))
 }
 
+/// How long [`connected`] waits at most.
+const ARRIVES: Duration = Duration::from_millis(250);
+
+/// Takes a connection whose other end is connected already. macOS hands it to the listener up to a few
+/// milliseconds after it told the other end.
+fn connected<T>(mut accept: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let until = Instant::now() + ARRIVES;
+    loop {
+        match accept() {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            result => return result,
+        }
+    }
+}
+
 impl PacketSocket for Socket {
     fn resolve_peer(&self, name: &str) -> Option<Ipv4Addr> {
         let name = CString::new(name).ok()?;
@@ -305,7 +322,7 @@ impl PacketSocket for Socket {
             return Err(io::ErrorKind::ConnectionRefused.into());
         }
         listener.set_nonblocking(true)?;
-        let (stream, from) = listener.accept()?;
+        let (stream, from) = connected(|| listener.accept())?;
         if from != SocketAddr::from((Ipv4Addr::LOCALHOST, source)) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
@@ -369,5 +386,35 @@ impl PacketSocket for Socket {
             3 => "derp",
             _ => "unknown",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A dial whose connection comes a moment late connects, and one that never comes ends soon.
+    #[test]
+    fn a_connection_that_comes_a_moment_late_is_taken() {
+        let late = || -> io::Result<TcpStream> { Err(io::ErrorKind::WouldBlock.into()) };
+        let mut asked = 0;
+        let taken = connected(|| {
+            asked += 1;
+            if asked < 4 {
+                late().map(|_| 0)
+            } else {
+                Ok(asked)
+            }
+        });
+        assert_eq!(taken.unwrap(), 4);
+        let started = Instant::now();
+        assert_eq!(
+            connected(late).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert!(started.elapsed() >= ARRIVES);
+        // Anything else is an answer.
+        let refused = connected(|| -> io::Result<()> { Err(io::ErrorKind::Other.into()) });
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::Other);
     }
 }
