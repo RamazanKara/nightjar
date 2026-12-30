@@ -626,9 +626,10 @@ public class StreamMenuTest {
                 StreamMenu.Item.STREAM_MUTE, StreamMenu.Item.SWITCH_DISPLAY, StreamMenu.Item.SCREENSHOT,
                 StreamMenu.Item.KEEP_PLAYING, StreamMenu.Item.SPLIT_SELECTOR, StreamMenu.Item.SPLIT_LAYOUT,
                 StreamMenu.Item.SPLIT_OUTPUT, StreamMenu.Item.SPLIT_MICROPHONE));
-        // The first page's way to the picture on a PC whose bitrate cannot be set, on the menu itself.
+        // Rows the menu itself adds: the first page's way to the picture on a PC whose bitrate cannot be set, and the
+        // first row's editor.
         assertFalse(reachable.contains(StreamMenu.Item.PICTURE));
-        reachable.addAll(shownOnThePictureTileWithoutABitrate());
+        reachable.addAll(shownOnTheMenuItself());
         assertTrue(reachable.contains(StreamMenu.Item.PICTURE));
         // Older shortcuts to Automatic bitrate open the Bitrate editor.
         assertFalse(reachable.contains(AUTOMATIC_BITRATE));
@@ -636,8 +637,9 @@ public class StreamMenuTest {
         assertEquals(EnumSet.allOf(StreamMenu.Item.class), reachable);
     }
 
-    // Opens the first page over a PC that takes no other bitrate, presses its Picture tile and answers the item it stood for.
-    private static EnumSet<StreamMenu.Item> shownOnThePictureTileWithoutABitrate() {
+    // Opens the first page over a PC that takes no other bitrate, presses its Picture tile, then shows Quick's page. Answers
+    // the items it saw.
+    private static EnumSet<StreamMenu.Item> shownOnTheMenuItself() {
         EnumSet<StreamMenu.Item> found = EnumSet.noneOf(StreamMenu.Item.class);
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
@@ -659,6 +661,11 @@ public class StreamMenuTest {
             assertNull("its module's page", menu.sheet().line());
             assertEquals(ControlCenterModel.PICTURE, menu.module());
             found.add(StreamMenu.Item.PICTURE);
+            // Quick's page opens the editor of the first row; GameStreamMenuTest follows it there and back.
+            menu.select(ControlCenterModel.QUICK);
+            ControlCenterTest.layOut(activity, menu);
+            assertTrue(menu.row(StreamMenu.Item.FIRST_ROW).isShown());
+            found.add(StreamMenu.Item.FIRST_ROW);
             menu.sheet().dismiss();
         }
         return found;
