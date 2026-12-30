@@ -438,6 +438,65 @@ public class AndroidAudioOutputTest {
         renderer.cleanup();
     }
 
+    /**
+     * Rubylight#394: the display mode switch at stream start drops HDMI for a moment. Android moves the
+     * track to its stereo mixer and leaves it there when HDMI is back with a new ID, so the track has to
+     * ask for the new device, whether HDMI came back before the next check or the speaker showed first.
+     */
+    @Test @Config(sdk = 30)
+    public void explicitHdmiAsksForTheDeviceAndroidAlreadyMovedTheTrackTo() {
+        for (boolean overSpeaker : new boolean[] {false, true}) {
+            MultichannelProbeRenderer renderer = new MultichannelProbeRenderer(RuntimeEnvironment.getApplication(), "hdmi");
+            AudioDeviceInfo first = output(AudioDeviceInfo.TYPE_HDMI, 12);
+            AudioDeviceInfo second = output(AudioDeviceInfo.TYPE_HDMI, 15);
+            renderer.output = renderer.routeAtPlay = first;
+            renderer.acceptBeforePlay = true;
+            renderer.eligibility = 1;
+            renderer.noteVideoMode(20);
+            assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+            RecordingTrack track = renderer.createdTracks.get(0);
+            renderer.noteVideoMode(17);
+            if (overSpeaker) {
+                track.routed = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, 2);
+                renderer.attached = new int[][] {{2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}};
+                renderer.playSecond();
+                assertEquals(List.of(first), track.requests);
+                renderer.attached = null;
+            }
+            renderer.output = track.routed = second;
+            renderer.playSecond();
+            assertEquals("overSpeaker=" + overSpeaker, List.of(first, second), track.requests);
+            for (int i = 0; i < 12; i++) renderer.playSecond();
+            assertEquals("asked once for each device", List.of(first, second), track.requests);
+            assertEquals(0, renderer.recreations);
+            renderer.cleanup();
+        }
+        String report = com.limelight.LimeLog.getRedactedLog();
+        assertTrue(report, report.contains("replaced=true"));
+        assertTrue(report, report.contains("request=follow-accepted"));
+    }
+
+    @Test @Config(sdk = 30)
+    public void automaticReopensOnceOnTheHdmiDeviceAndroidAlreadyMovedTheTrackTo() {
+        for (int eligibility = -1; eligibility <= 1; eligibility++) {
+            MultichannelProbeRenderer renderer = automaticHdmi(eligibility);
+            assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+            RecordingTrack first = renderer.createdTracks.get(0);
+            renderer.playSecond();
+            renderer.routeAtPlay = first.routed = output(AudioDeviceInfo.TYPE_HDMI, 17);
+            renderer.attached = new int[][] {{17, AudioDeviceInfo.TYPE_HDMI}};
+            renderer.playSecond();
+            assertEquals("one look can still be the handoff", 0, renderer.recreations);
+            for (int i = 0; i < 12; i++) renderer.playSecond();
+            // Only where Android says this format can play directly is there anything to win.
+            assertEquals("eligibility=" + eligibility, eligibility == 1 ? 1 : 0, renderer.recreations);
+            assertTrue("the default route stays Android's", first.requests.isEmpty());
+            renderer.cleanup();
+        }
+        String report = com.limelight.LimeLog.getRedactedLog();
+        assertTrue(report, report.contains("Surround route: reopen=hdmi-replaced success=true"));
+    }
+
     @Test public void rejectedHdmiRequestGetsOneRetryAfterPlaybackAndChecksEnd() {
         MultichannelProbeRenderer renderer = new MultichannelProbeRenderer(RuntimeEnvironment.getApplication(), "hdmi");
         renderer.output = output(AudioDeviceInfo.TYPE_HDMI, 12);
@@ -695,21 +754,27 @@ public class AndroidAudioOutputTest {
         checkCompletedHdmiHandoff(true);
     }
 
+    // The new device needs two positive answers of its own, and gets one reopening for them.
     private static void checkCompletedHdmiHandoff(boolean afterFirstPositive) {
-        MultichannelProbeRenderer renderer = automaticHdmi(0);
-        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
-        RecordingTrack track = renderer.createdTracks.get(0);
-        renderer.noteVideoMode(11);
-        renderer.eligibility = 1;
-        if (afterFirstPositive) renderer.playSecond();
-        track.routed = output(AudioDeviceInfo.TYPE_HDMI, 17);
-        renderer.attached = new int[][] {{17, AudioDeviceInfo.TYPE_HDMI}};
-        if (afterFirstPositive) track.listener.onRoutingChanged(track);
-        for (int i = 0; i < 5; i++) renderer.playSecond();
-        assertEquals(0, renderer.recreations);
-        assertTrue(track.requests.isEmpty());
-        assertEquals(AudioTrack.PLAYSTATE_PLAYING, track.getPlayState());
-        renderer.cleanup();
+        for (int eligible = 0; eligible <= 1; eligible++) {
+            MultichannelProbeRenderer renderer = automaticHdmi(0);
+            assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+            RecordingTrack track = renderer.createdTracks.get(0);
+            renderer.noteVideoMode(11);
+            renderer.eligibility = 1;
+            if (afterFirstPositive) renderer.playSecond();
+            renderer.eligibility = eligible;
+            renderer.routeAtPlay = track.routed = output(AudioDeviceInfo.TYPE_HDMI, 17);
+            renderer.attached = new int[][] {{17, AudioDeviceInfo.TYPE_HDMI}};
+            if (afterFirstPositive) track.listener.onRoutingChanged(track);
+            renderer.playSecond();
+            assertEquals(0, renderer.recreations);
+            assertEquals(AudioTrack.PLAYSTATE_PLAYING, track.getPlayState());
+            for (int i = 0; i < 5; i++) renderer.playSecond();
+            assertEquals(eligible, renderer.recreations);
+            assertTrue(track.requests.isEmpty());
+            renderer.cleanup();
+        }
     }
 
     @Test @Config(sdk = 30)
@@ -745,12 +810,14 @@ public class AndroidAudioOutputTest {
     public void directRecoveryNeedsTwoPositivesOnTheDeviceObservedBeforeTheSwitch() {
         // Switch at second 2. Vary when direct playback becomes available and when Android
         // finishes a handoff to B (0 keeps A). Duplicate display callbacks do not change mode.
+        // A needs a negative answer from before the switch; B, which A's track was moved to, does not.
         for (int handoff = 0; handoff <= 3; handoff++) {
             for (int eligible = 1; eligible <= 3; eligible++) {
                 MultichannelProbeRenderer renderer = automaticHdmi(0);
                 assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
                 RecordingTrack first = renderer.createdTracks.get(0);
-                boolean recover = handoff < 2 && eligible >= 2;
+                boolean recover = handoff > 0 || eligible >= 2;
+                int firstPositive = Math.max(2, Math.max(handoff, eligible));
                 for (int second = 1; second <= 5; second++) {
                     if (second == handoff) {
                         renderer.routeAtPlay = first.routed = output(AudioDeviceInfo.TYPE_HDMI, 17);
@@ -760,7 +827,7 @@ public class AndroidAudioOutputTest {
                     if (second >= 2) renderer.noteVideoMode(11);
                     renderer.playSecond();
                     assertEquals("handoff=" + handoff + " eligible=" + eligible + " second=" + second,
-                            recover && second > eligible ? 1 : 0, renderer.recreations);
+                            recover && second > firstPositive ? 1 : 0, renderer.recreations);
                 }
                 assertTrue(first.requests.isEmpty());
                 renderer.cleanup();
@@ -776,11 +843,7 @@ public class AndroidAudioOutputTest {
             renderer.playSecond();
             renderer.noteVideoMode(11);
             renderer.playSecond();
-            // Listed capacity can include Dolby. An already completed reroute is not stale.
-            track.routed = output(AudioDeviceInfo.TYPE_HDMI, 17);
-            ReflectionHelpers.setField(ReflectionHelpers.getField(track.routed, "mPort"),
-                    "mChannelMasks", new int[]{AudioFormat.CHANNEL_OUT_7POINT1_SURROUND});
-            renderer.attached = new int[][] {{17, AudioDeviceInfo.TYPE_HDMI}};
+            // Listed capacity can include Dolby.
             renderer.eligibility = 1;
             renderer.playSecond();
             renderer.eligibility = initial;
