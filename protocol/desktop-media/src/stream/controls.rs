@@ -1424,8 +1424,8 @@ impl Streaming {
     }
 
     /// Sends this device's clipboard to the PC (`send == true`) or fetches the PC's clipboard
-    /// (`send == false`). Automatically handles images as well as text when the host supports
-    /// `image_clipboard`.
+    /// (`send == false`). Handles images as well as text when the host supports
+    /// `image_clipboard`: a copy that holds both goes as its text ([`crate::clipboard::goes_as_text`]).
     pub fn clipboard(&mut self, send: bool) {
         if (!self.facts.clipboard && !self.facts.image_clipboard) || self.clipboard_busy {
             return;
@@ -1436,8 +1436,30 @@ impl Streaming {
         let text_supported = self.facts.clipboard;
         let image_supported = self.facts.image_clipboard;
         if send {
+            // SAFETY: SDL clipboard queries run on the main thread; SDL_GetClipboardText returns
+            // either null or a newly allocated NUL-terminated buffer freed with SDL_free.
+            let read = unsafe {
+                if !SDL_HasClipboardText() {
+                    Ok(String::new())
+                } else {
+                    let text = SDL_GetClipboardText();
+                    if text.is_null() {
+                        Err(())
+                    } else {
+                        let value = std::ffi::CStr::from_ptr(text)
+                            .to_string_lossy()
+                            .into_owned();
+                        SDL_free(text.cast());
+                        Ok(value)
+                    }
+                }
+            };
+            let as_text = text_supported
+                && read
+                    .as_ref()
+                    .is_ok_and(|text| crate::clipboard::goes_as_text(text));
             let mut image_error_msg = None;
-            if image_supported {
+            if image_supported && !as_text {
                 match crate::clipboard::read() {
                     Ok(Some(local)) => {
                         let shared = self.shared.clone();
@@ -1471,24 +1493,6 @@ impl Streaming {
                     }
                 }
             }
-            // SAFETY: SDL clipboard queries run on the main thread; SDL_GetClipboardText returns
-            // either null or a newly allocated NUL-terminated buffer freed with SDL_free.
-            let read = unsafe {
-                if !SDL_HasClipboardText() {
-                    Ok(String::new())
-                } else {
-                    let text = SDL_GetClipboardText();
-                    if text.is_null() {
-                        Err(())
-                    } else {
-                        let value = std::ffi::CStr::from_ptr(text)
-                            .to_string_lossy()
-                            .into_owned();
-                        SDL_free(text.cast());
-                        Ok(value)
-                    }
-                }
-            };
             let text = match non_empty_clipboard_text(read) {
                 Ok(value) => value,
                 Err(message) => {
@@ -1522,42 +1526,27 @@ impl Streaming {
             let shared = self.shared.clone();
             self.clipboard_busy = true;
             std::thread::spawn(move || {
-                if image_supported {
-                    match client.clipboard_image() {
-                        Ok(Some(png)) => {
-                            let result = crate::clipboard::from_png(&png)
-                                .map(Some)
-                                .map_err(|e| trf(MSG_HOST_IMAGE_READ_FAILED, &[&e]));
-                            shared.notify(Notice::ClipboardImage(result));
-                            return;
-                        }
-                        Ok(None) if !text_supported => {
-                            shared.notify(Notice::ClipboardImage(Err(
-                                tr(MSG_HOST_CLIPBOARD_NO_IMAGE).to_owned(),
-                            )));
-                            return;
-                        }
-                        Ok(None) => {}
-                        Err(e) => {
-                            shared.notify(Notice::ClipboardImage(Err(image_error(e, false))));
-                            return;
-                        }
+                let text = text_supported.then(|| {
+                    let info = client.server_info_https().map_err(|e| e.to_string())?;
+                    if !info.capabilities.has(Feature::Clipboard)
+                        || info.permission.is_some_and(|p| {
+                            p & nightjar_core::http::PERMISSION_CLIPBOARD_READ == 0
+                        })
+                    {
+                        return Err("The PC denied clipboard access.".into());
                     }
-                }
-                let result = client
-                    .server_info_https()
-                    .map_err(|e| e.to_string())
-                    .and_then(|info| {
-                        if !info.capabilities.has(Feature::Clipboard)
-                            || info
-                                .permission
-                                .is_some_and(|p| p & nightjar_core::http::PERMISSION_CLIPBOARD_READ == 0)
-                        {
-                            return Err("The PC denied clipboard access.".into());
-                        }
-                        client.clipboard().map(Some).map_err(|e| e.to_string())
-                    });
-                shared.notify(Notice::Clipboard(result));
+                    client.clipboard().map_err(|e| e.to_string())
+                });
+                let image = image_supported
+                    .then_some(|| client.clipboard_image().map_err(|e| image_error(e, false)));
+                shared.notify(match pc_copy(text, image) {
+                    PcCopy::Text(result) => Notice::Clipboard(result.map(Some)),
+                    PcCopy::Image(result) => Notice::ClipboardImage(result.and_then(|png| {
+                        crate::clipboard::from_png(&png)
+                            .map(Some)
+                            .map_err(|e| trf(MSG_HOST_IMAGE_READ_FAILED, &[&e]))
+                    })),
+                });
             });
         }
     }
@@ -1981,6 +1970,30 @@ fn record_render_device_lost(
     exit.get_or_insert(Exit::RenderDeviceLost(reason));
 }
 
+/// What "Get clipboard" takes from the PC.
+#[derive(Debug, PartialEq, Eq)]
+enum PcCopy {
+    Text(Result<String, String>),
+    Image(Result<Vec<u8>, String>),
+}
+
+/// The PC's `text` where it is what was copied, else its picture; `image` is asked for only then. A PC
+/// that offers one of the two leaves the other out.
+fn pc_copy(
+    text: Option<Result<String, String>>,
+    image: Option<impl FnOnce() -> Result<Option<Vec<u8>>, String>>,
+) -> PcCopy {
+    let as_text = matches!(&text, Some(Ok(text)) if crate::clipboard::goes_as_text(text));
+    let picture = image.filter(|_| !as_text).map(|image| image());
+    match (picture, text) {
+        (Some(Ok(Some(png))), _) => PcCopy::Image(Ok(png)),
+        (Some(Err(_)), Some(Ok(text))) if !text.is_empty() => PcCopy::Text(Ok(text)),
+        (Some(Err(error)), _) => PcCopy::Image(Err(error)),
+        (_, Some(text)) => PcCopy::Text(text),
+        (_, None) => PcCopy::Image(Err(tr(MSG_HOST_CLIPBOARD_NO_IMAGE).to_owned())),
+    }
+}
+
 /// Validates a local clipboard read before sending it to the PC: empty text refuses the send so
 /// an empty clipboard never wipes the PC's clipboard.
 fn non_empty_clipboard_text(read: Result<String, ()>) -> Result<String, &'static str> {
@@ -2392,6 +2405,45 @@ mod direct_motion_raise_keys_tests {
             2,
             "each held key/button is released once"
         );
+    }
+
+    /// Spreadsheet cells are on the PC's clipboard as text and as a picture of themselves.
+    #[test]
+    fn a_copy_with_text_and_a_picture_is_fetched_as_its_text() {
+        let get = |text: Option<Result<&str, &str>>, image: Option<Result<Option<&[u8]>, &str>>| {
+            pc_copy(
+                text.map(|text| text.map(str::to_owned).map_err(str::to_owned)),
+                image.map(|image| {
+                    move || {
+                        image
+                            .map(|png| png.map(<[u8]>::to_vec))
+                            .map_err(str::to_owned)
+                    }
+                }),
+            )
+        };
+        let (png, cells) = (Some(&b"png"[..]), "Name\tScore\r\nAda\t3\r\n");
+        let text = |text: &str| PcCopy::Text(Ok(text.to_owned()));
+        let image = PcCopy::Image(Ok(b"png".to_vec()));
+        assert_eq!(get(Some(Ok(cells)), Some(Ok(png))), text(cells));
+        // A picture alone, one a browser copied with its link, and one from a PC that failed to read text.
+        assert_eq!(get(Some(Ok("")), Some(Ok(png))), image);
+        assert_eq!(
+            get(Some(Ok("https://a.example/b.png")), Some(Ok(png))),
+            image
+        );
+        assert_eq!(get(Some(Err("no text")), Some(Ok(png))), image);
+        assert_eq!(get(None, Some(Ok(png))), image);
+        // A link that was copied as such, with or without an answer about pictures.
+        let link = "https://a.example/";
+        assert_eq!(get(Some(Ok(link)), Some(Ok(None))), text(link));
+        assert_eq!(get(Some(Ok(link)), Some(Err("too large"))), text(link));
+        assert_eq!(get(Some(Ok(link)), None), text(link));
+        // The reason is the picture's where only a picture was there.
+        let refused = PcCopy::Image(Err("too large".to_owned()));
+        assert_eq!(get(Some(Ok("")), Some(Err("too large"))), refused);
+        let denied = PcCopy::Text(Err("denied".to_owned()));
+        assert_eq!(get(Some(Err("denied")), Some(Ok(None))), denied);
     }
 
     #[test]
