@@ -2,6 +2,7 @@ package com.limelight.nvstream;
 
 import android.app.Application;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.preference.PreferenceManager;
 
@@ -9,7 +10,13 @@ import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.FecChoice;
 import com.limelight.nvstream.http.NvApp;
+import com.limelight.nvstream.http.TestHosts;
+import com.limelight.nvstream.jni.Json;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.preferences.AppStreamSettings;
+import com.limelight.preferences.HostStreamProfile;
+import com.limelight.preferences.StreamSettingsDefaults;
+import com.limelight.utils.WiredLink;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.tips.TipBook;
 
@@ -58,6 +65,73 @@ public class NvConnectionFirstBitrateTest {
         NvConnectionRecoveryTest.FakeHost.linkMbps = 900;
         start(NEW + PROBE, 40000, true, null);
         assertEquals(40000, NvConnectionHapticsFlagTest.CapturingBridge.bitrate);
+    }
+
+    private static final String CHECK = "<AutoRateCheckVersion>1</AutoRateCheckVersion>";
+
+    @Test public void initialAndUpgradedDefaultsAskForTheSameAutoBudgetOnThePageAndAtLaunch() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        SharedPreferences store = PreferenceManager.getDefaultSharedPreferences(app);
+        ComputerDetails pc = TestHosts.details("rubylight-30-serverinfo.xml");
+        pc.caps = TestHosts.caps(TestHosts.serverInfo("rubylight-30-serverinfo.xml").replace("</root>", CHECK + "</root>"));
+        pc.uuid = "test-host";
+        pc.activeAddress = new ComputerDetails.AddressTuple("192.0.2.1", 47989);
+        NvApp game = new NvApp("Game", 73, false);
+        game.setAppUuid("game-a");
+        org.robolectric.Shadows.shadowOf(app.getSystemService(ConnectivityManager.class))
+                .setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED);
+        for (boolean upgrade : new boolean[]{false, true}) {
+            store.edit().clear().commit();
+            StreamSettingsDefaults.fill(app, store, true);
+            if (upgrade) {
+                // 8.2.1 inflated the XML and stored a computed rate, explicitly marked as automatic.
+                store.edit().putInt("prefs_version", 4).putBoolean("resolution_follows_screen", true)
+                        .putString("list_resolution", "1920x1080").putString("list_fps", "60")
+                        .putInt("seekbar_bitrate_kbps", PreferenceConfiguration.getDefaultBitrate("1920x1080", "60"))
+                        .putBoolean("bitrate_user_set", false).putBoolean("checkbox_vulkan_render", false).commit();
+            }
+            int wanted = AutoRateCheck.wanted(app, pc, game, new WiredLink.Hints(0, true));
+            PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(
+                    app, pc.uuid, pc.caps, game.getAppUuid(), game.getStableId(), game.getAppId(), null, null);
+            assertTrue(wanted > 0);
+            start(NEW + CHECK, new StreamConfiguration.Builder().setStartBitrate(prefs, false, true)
+                    .setHostIdentity(pc.uuid, pc.uuid));
+            Json.Obj plan = NvConnectionRecoveryTest.FakeHost.lastAutoRate;
+            assertNotNull(plan);
+            assertEquals(wanted, plan.getInt("wanted_kbps"));
+            assertEquals(wanted, NvConnectionHapticsFlagTest.CapturingBridge.bitrate);
+            assertEquals("", plan.getString("path"));
+            assertEquals(List.of("launch"), NvConnectionRecoveryTest.FakeHost.requests);
+        }
+        HostStreamProfile own = new HostStreamProfile();
+        own.bitrate = 17300;
+        AppStreamSettings.save(app, pc.uuid, game.getAppUuid(), game.getAppId(), own);
+        assertEquals(0, AutoRateCheck.wanted(app, pc, game, new WiredLink.Hints(0, true)));
+    }
+
+    @Test public void aNewCheckNeverOverridesThePortOrOptsInAnIneligibleStart() throws Exception {
+        ConnectivityManager cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class);
+        org.robolectric.Shadows.shadowOf(cm).setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED);
+        NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 10;
+        start(NEW + CHECK, auto(40_000));
+        Json.Obj start = NvConnectionRecoveryTest.FakeHost.lastAutoRate;
+        assertNotNull(start);
+        assertEquals(8_000, start.getInt("wanted_kbps"));
+        assertEquals(10, start.getInt("link_mbps"));
+        assertEquals(8_000, NvConnectionHapticsFlagTest.CapturingBridge.bitrate);
+        for (StreamConfiguration.Builder config : List.of(auto(40_000).setMeasuredStart(false),
+                auto(40_000).setAutomaticBitrate(false), auto(40_000).setBitrateLimit(60_000),
+                auto(40_000).setAutomaticReconnect(true))) {
+            start(NEW + CHECK, config);
+            assertNull(NvConnectionRecoveryTest.FakeHost.lastAutoRate);
+        }
+        start(NEW, auto(40_000));
+        assertNull(NvConnectionRecoveryTest.FakeHost.lastAutoRate);
+        start(RUNNING + CHECK, auto(40_000));
+        assertNull(NvConnectionRecoveryTest.FakeHost.lastAutoRate);
+        org.robolectric.Shadows.shadowOf(cm).setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED);
+        start(NEW + CHECK, auto(40_000));
+        assertNull(NvConnectionRecoveryTest.FakeHost.lastAutoRate);
     }
 
     private static StreamConfiguration.Builder auto(int kbps) {

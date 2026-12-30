@@ -23,12 +23,13 @@ private key used for pairing, a locally generated client identifier, app and
 per-PC settings, controller mappings, and cached app lists and artwork.
 
 If you list a home Wi-Fi for named profiles, Nightjar stores that Wi-Fi name
-on this device to tell your home Wi-Fi from other Wi-Fi when a stream starts.
+on this device to tell your home Wi-Fi from other Wi-Fi.
 Android shows the name of the Wi-Fi you are on only to apps with location
 access, so Nightjar asks for location access when you add the Wi-Fi you are
-on, after explaining why. Nightjar reads no location with it, reads the Wi-Fi
-name only on the Profiles screen and when a stream starts while a home Wi-Fi is
-listed, and never sends, logs or includes Wi-Fi names in reports. Without the
+on, after explaining why. Nightjar reads no location with it. It reads the
+Wi-Fi name on the Profiles screen and, if you use automatic profiles and have
+listed a home Wi-Fi, when choosing the profile for a connection check or a
+stream. It never sends, logs or includes Wi-Fi names in reports. Without the
 access, every Wi-Fi counts as other Wi-Fi. Turn it off in Android's app
 settings at any time, and remove listed names under **Settings → Profiles**.
 
@@ -75,6 +76,21 @@ for microphone access and, during a stream, sends your microphone, encrypted, to
 that PC only. It is not recorded or stored on your device, and it stops when you
 mute it in the Control Center or the stream ends. Pairing exchanges identity
 information with that PC. Host discovery also uses your local network.
+
+**Checking the starting rate.** While you choose a game, a paired PC can
+send about a quarter second of test packets at the rate Auto would request.
+They contain no game pictures, audio or input. This check runs only in the
+foreground on an unmetered local network, never on mobile data. At 40 Mbps
+the test packets use about 1.15 MB. If you interrupt a check, Nightjar can
+try again up to twice, at least five seconds apart. After a minute, browsing again on the
+same page can trigger one more check. Starting a game cancels the page check.
+A compatible PC can also offer a check when you start a new stream. On
+uncapped mobile data this can use up to 32 Mbps for that quarter second.
+The device uses a local connection identifier to
+match a result to the same PC and network. It does not send that identifier
+to the PC or save the result in your settings. The PC receives the result.
+Both Nightjar and the PC log the rate they tested. The PC also logs the
+measured rate if the connection could not carry the full amount.
 
 **Guests.** On a PC that offers guests, the device playing reads every few
 seconds during a stream which devices joined its game or want to; their device

@@ -58,6 +58,8 @@ public class ConnectionContext {
     public String gameRunningMessage;
     // The bitrate the stream starts at: the configured one, lower after a link test, or PyroWave's own
     public int startBitrateKbps;
+    // Only on a fresh /launch. The route key stays inside Nightjar.
+    public com.limelight.nvstream.jni.Json.Obj autoRate;
     // This device's route toward the host, looked up once at launch: PyroWave's default stays within
     // its link, and the pacing hints tell the host about it
     public WiredLink.Hints linkHints;

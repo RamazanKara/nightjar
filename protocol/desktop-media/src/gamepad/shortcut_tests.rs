@@ -144,6 +144,28 @@ fn press(pad: u32, button: i32, down: bool) -> SDL_Event {
     }
 }
 
+#[test]
+fn radial_wheel_sdl_buttons_need_a_new_press_after_closing() {
+    for button in [
+        SDL_GAMEPAD_BUTTON_EAST,
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+        SDL_GAMEPAD_BUTTON_TOUCHPAD,
+    ] {
+        let mut s = Stream::new(1);
+        s.down(button.0);
+        let _ = s.sent();
+        // Opening releases the pad. While the wheel owns it, button downs aren't forwarded.
+        s.pads.release(&mut s.queue);
+        s.stick(1, 15000);
+        assert_eq!(s.pads.pads[0].raw_buttons, 0);
+        s.up(button.0);
+        assert!(s.sent().iter().all(|b| *b == 0));
+        s.down(button.0);
+        assert_eq!(s.pads.pads[0].raw_buttons, 1 << button.0);
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn game_mode_can_keep_steam_buttons_without_losing_back_as_guide() {

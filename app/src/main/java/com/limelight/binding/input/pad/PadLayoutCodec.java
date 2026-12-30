@@ -65,6 +65,8 @@ final class PadLayoutCodec {
             if (hasHaptic || hasDragAim) out.append(',').append(spec.haptic == null ? "" : spec.haptic.format());
             if (hasDragAim) out.append(",1");
         }
+        // A separate token lets older readers keep every zone, including its gyro settings.
+        if (!layout.legacyMouseAim && layout.usesMouseAim()) out.append("|aim=relative");
         PadCustomButtonCodec.appendTokens(layout, out);
         return out.toString();
     }
@@ -84,8 +86,13 @@ final class PadLayoutCodec {
         if (parts.length == 0 || (!VERSION.equals(parts[0]) && !VERSION_V2.equals(parts[0]))) return layout;
         boolean validCustom = true;
         boolean padBelow = false;
+        boolean relativeAim = false;
         for (int i = 1; i < parts.length; i++) {
             String part = parts[i];
+            if (part.equals("aim=relative")) {
+                relativeAim = true;
+                continue;
+            }
             if (part.equals(POINTER_PAD_BELOW)) {
                 padBelow = true;
                 continue;
@@ -148,6 +155,7 @@ final class PadLayoutCodec {
             }
         }
         PadLayout.Spec pad = layout.spec(PadLayout.Control.POINTER_PAD);
+        layout.legacyMouseAim = !relativeAim && layout.usesMouseAim();
         layout.resolveGroups();
         if (!validCustom || PadGyroConfig.owner(layout) == null) PadGyroConfig.select(layout, null, null);
         if (!padBelow && !pad.hidden && !pad.placed()) {
@@ -186,6 +194,9 @@ final class PadLayoutCodec {
     static WireMatch compareWire(PadLayout a, PadLayout b) {
         if (a == b) return WireMatch.SAME;
         if (a == null || b == null) return WireMatch.DIFFERENT;
+        if (a.legacyMouseAim != b.legacyMouseAim && (a.usesMouseAim() || b.usesMouseAim())) {
+            return WireMatch.DIFFERENT;
+        }
         if (a.glyph() != b.glyph()
                 || a.pointerMode() != b.pointerMode()
                 || a.facesSwapped() != b.facesSwapped()) {

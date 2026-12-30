@@ -80,9 +80,11 @@ impl Hosts {
         // A saved library or an evicted texture can ask while the PC is away. Read only from disk.
         let record = (host.reach == Reach::Online).then(|| host.connect_record());
         let cache = store.art_path(&host.record.unique_id, app, &version);
+        let job = host.library_jobs.clone();
         let files = self.art_files.clone();
         let scale = self.art_scale;
         self.load_art(move || {
+            let _job = job;
             let (bytes, decoded) = match pc_cover(&identity, record.as_ref(), &cache, &files, app) {
                 PcCover::Here(bytes, image) => (bytes, image),
                 // It may have a cover of its own that is not here. Where it lists none, the one found earlier
@@ -165,8 +167,10 @@ impl Hosts {
             format!("hero-{version}")
         };
         let cache = store.art_path(&record.unique_id, app, &hero_ver);
+        let job = host.library_jobs.clone();
         let files = self.art_files.clone();
         self.load_art(move || {
+            let _job = job;
             if let Ok(bytes) = std::fs::read(&cache) {
                 if let Some(img) = decode_image(&bytes) {
                     return Some(hero_event(id, app, version, false, Some(img)));

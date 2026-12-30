@@ -484,6 +484,10 @@ Choose **Bitrate** in **Quick settings** or **Video**. The same choice controls 
 - **Manual** requests a specific rate and asks a compatible PC to keep it. A high fixed rate can cause stutter on a weak connection. A lower rate can soften fine detail.
 - **Custom** preserves a combination saved in an earlier version, such as a fixed starting rate with automatic adjustment. It stays in effect until you choose another mode.
 
+While you choose a game, Nightjar can check whether the connection can carry the rate Auto would choose. A compatible paired PC sends about a quarter second of test traffic. If that rate proves too high, the PC can start lower and raise it as the connection allows. This works even on your first stream. Pressing Start cancels any unfinished page check.
+
+The page check waits for the game list and covers to finish loading and for you to pause on a PC or game. It runs only on an unmetered local network. If scrolling or a late cover interrupts a check, Nightjar can try again up to twice, with at least five seconds between tries. If you browse again after a minute, it can check once more on the same page. Leaving the page open after a completed check does not start another one. It skips mobile data, unknown costs, Data Saver and LG TVs. If there is no fresh answer and you start over the internet or the last stream had to slow down right away, the PC can offer a check during startup. Nightjar allows up to 0.3 seconds for this while the PC prepares the stream. Manual or fixed rates, PyroWave, resumed games, guests, split screen and second streams keep their usual start.
+
 ### Bitrate, frame rate and error correction with a Rubylight PC
 
 Open **Quality** (Android) or **Picture** (other devices) in the stream menu, or choose **More → Picture → Bitrate**. The editor shows the choices available on this stream.

@@ -18,6 +18,34 @@ use serde_json::{Value, json};
 use crate::http::{CLIENTS, caps_from_arg, error_json, invalid_client, new_jstring, ok_json};
 use crate::native_api;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientCancelAutoRate(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) {
+    if let Some(client) = CLIENTS.get(handle) {
+        client.canceller().cancel_nowait();
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientCheckAutoRate(
+    mut env: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    caps_json: JString,
+    plan_json: JString,
+) -> jboolean {
+    let Some(client) = CLIENTS.get(handle) else {
+        return JNI_FALSE;
+    };
+    let caps = caps_from_arg(&mut env, &caps_json);
+    native_api::string(&mut env, &plan_json)
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .is_some_and(|plan| client.check_auto_rate(&caps, &plan)) as jboolean
+}
+
 fn decode_hex16(s: &str) -> Option<[u8; 16]> {
     let bytes = s.as_bytes();
     if bytes.len() != 32 {
@@ -130,6 +158,7 @@ fn parse_launch_request(v: &Value) -> Result<LaunchRequest, Error> {
         session_switch: v["session_switch"].as_bool().unwrap_or(false),
         clipboard_sync: v["clipboard_sync"].as_bool().unwrap_or(false),
         launch_curtain: v["launch_curtain"].as_bool().unwrap_or(false),
+        auto_rate: serde_json::from_value(v["auto_rate"].clone()).ok(),
         party_audio: v["party_audio"].as_bool().unwrap_or(false),
         motion_cover: v["motion_cover"].as_bool().unwrap_or(false),
         headphone_surround: v["headphone_surround"].as_bool(),

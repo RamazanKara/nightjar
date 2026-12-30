@@ -73,6 +73,7 @@ public final class HostCapabilities {
         HLG(0),
         CLIENT_FEC(0),
         BANDWIDTH_PROBE(0),
+        AUTO_RATE_CHECK(0),
         USB_FORWARDING(0),
         AUDIO_PASSTHROUGH(0),
         SURROUND_714(0),

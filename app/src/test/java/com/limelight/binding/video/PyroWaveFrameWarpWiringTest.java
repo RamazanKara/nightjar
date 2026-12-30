@@ -294,7 +294,9 @@ public class PyroWaveFrameWarpWiringTest {
         assertTrue(cpp.contains("if (redraws && generation) fill = genNext(nowNs());"));
         assertTrue(cpp.contains("if (generation && shown) {\n        genPicture("));
         // Woken at a vsync only with a locked model, and then only while the view turns
-        assertTrue(cpp.contains("return warp != nullptr && warpDrawn.active && (warpLookAfterPicture || warpDrawn.mayMove(warp));"));
+        // and never into a front buffer that is being scanned out
+        assertTrue(cpp.contains("return warp != nullptr && warpDrawn.active && warpDrawn.allowsRedraw(frontBuffer) &&\n" +
+                "            (warpLookAfterPicture || warpDrawn.mayMove(warp));"));
         assertTrue(cpp.contains("if (!warpDrawn.mayMove(warp)) return true;"));
         // Only Frame Warp holds a picture for redraws
         assertTrue(cpp.contains("if (!warpRedraws()) return;\n    std::lock_guard<std::mutex> lock(slotMutex);\n" +

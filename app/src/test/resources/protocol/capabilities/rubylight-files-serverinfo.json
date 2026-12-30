@@ -74,6 +74,7 @@
     "away_wake_relay": "supported",
     "stream_doctor_v2": "unsupported",
     "launch_curtain": "unsupported",
+    "auto_rate_check": "unsupported",
     "hub_sync": "unsupported",
     "party_audio": "unsupported",
     "gf16_fec": "unsupported",

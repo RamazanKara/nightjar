@@ -778,7 +778,8 @@ pub(super) const SOURCES: [(&str, &str); 203] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 84] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 85] = [
+    ("plugin_text.rs", include_str!("../../plugin_text.rs")),
     (
         "sdl.rs",
         include_str!("../../../../desktop-media/src/sdl.rs"),

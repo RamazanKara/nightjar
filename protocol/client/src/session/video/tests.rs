@@ -219,7 +219,10 @@ fn the_opening_queue_fits_a_full_idr_then_returns_to_the_playback_limit() {
     }
     queue.started();
     for _ in 0..20 {
-        assert!(matches!(next_item_wait(&queue, &mut Vec::new()), Waited::Frame(..)));
+        assert!(matches!(
+            next_item_wait(&queue, &mut Vec::new()),
+            Waited::Frame(..)
+        ));
     }
     queue.offer(Frame::default()).unwrap();
     assert!(queue.offer(Frame::default()).is_err());

@@ -64,6 +64,7 @@ public class CachedAppAssetLoaderTest {
             NvApp app = new NvApp("Old name", 10, false);
             loader.populateImageView(app, image, name);
             assertTrue(started.await(5, TimeUnit.SECONDS));
+            assertTrue(loader.coversPending());
             Drawable pending = image.getDrawable();
 
             app.setAppName("New name");
@@ -96,6 +97,7 @@ public class CachedAppAssetLoaderTest {
             loader.populateImageView(app, image, name);
             Drawable pending = image.getDrawable();
             assertEquals(1, executor.getQueue().size());
+            assertTrue(loader.coversPending());
 
             loader.cancelForegroundLoads();
             assertTrue(executor.getQueue().isEmpty());

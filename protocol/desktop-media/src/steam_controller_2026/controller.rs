@@ -54,9 +54,9 @@ pub(crate) struct Sc26Controller {
     pub(super) prev_local_axes: [i16; 4],
     pub(super) local_pad_contacts: [Option<LocalPadContact>; 2],
     pub(super) prev_local_pad_clicks: u32,
-    /// Locally initiated trackpad click bits latched when leaving local menu mode for live
-    /// gameplay; masked out of forwarded gameplay reports until physically released (`nightjar#418`).
-    pub(super) suppressed_pad_clicks: u32,
+    /// Trackpad clicks from a local menu and buttons held when leaving the wheel.
+    /// Full HID reports repeat them until physically released.
+    pub(super) suppressed_buttons: u32,
     pub(crate) chord: Sc26ChordState,
     /// How long the controller has sent no state report (synchronous mode; the worker counts for
     /// its own handles).
@@ -178,6 +178,7 @@ pub enum Sc26QueuedEvent {
         index: u8,
         slot: u8,
         decoded: InputReport,
+        radial_tap: u32,
         touches: [Option<sc26_hid::TrackpadEvent>; 2],
         send_accel: bool,
         send_gyro: bool,
@@ -334,6 +335,7 @@ impl Sc26MenuCursor {
 /// Result of draining SC26 HID handles outside the `InputQueue` mutex.
 #[derive(Default)]
 pub struct Sc26Drained {
+    pub(super) wheel: crate::gamepad::WheelCapture,
     pub removed_slots: Vec<u8>,
     pub cancelled_touches: Vec<(u8, sc26_hid::TrackpadEvent)>,
     pub events: Vec<Sc26QueuedEvent>,
@@ -354,6 +356,22 @@ impl Sc26Drained {
         !self.removed_slots.is_empty()
             || !self.cancelled_touches.is_empty()
             || (send_live && !self.events.is_empty())
+    }
+}
+
+fn wheel_stick(input: &InputReport) -> (f32, f32) {
+    let axis = |value: i16| (f32::from(value) / 32767.0).clamp(-1.0, 1.0);
+    let stick = |(x, y)| (axis(x), -axis(y));
+    let left = stick(input.left_stick);
+    let right = stick(input.right_stick);
+    let l = left.0.hypot(left.1);
+    let r = right.0.hypot(right.1);
+    if l.max(r) < nightjar_policy::radial_wheel::STICK_CANCEL_RADIUS {
+        (0., 0.)
+    } else if l >= r {
+        left
+    } else {
+        right
     }
 }
 
@@ -501,7 +519,7 @@ impl Sc26Controller {
     /// an accidental button activation (`nightjar#418`).
     pub(super) fn release_local_pointer(&mut self, local_pointer: &mut Vec<Sc26PointerEvent>) {
         self.local_pad_contacts = [None; 2];
-        self.suppressed_pad_clicks = 0;
+        self.suppressed_buttons = 0;
         if self.prev_local_pad_clicks != 0 {
             self.prev_local_pad_clicks = 0;
             if local_pointer.last() != Some(&Sc26PointerEvent::Cancel) {
@@ -511,7 +529,7 @@ impl Sc26Controller {
     }
 
     /// Leaves local menu pointer mode for live gameplay: latches any still-held locally initiated
-    /// trackpad click bits into `suppressed_pad_clicks` so they never leak into forwarded gameplay
+    /// trackpad click bits into `suppressed_buttons` so they never leak into forwarded gameplay
     /// reports until physically released, and clears local trackpad tracking (`nightjar#418`).
     pub(super) fn suspend_local_pointer_for_live(
         &mut self,
@@ -524,8 +542,8 @@ impl Sc26Controller {
         const LOCAL_PAD_CLICKS: [(u32, bool); 2] =
             [(RIGHT_PAD_CLICK_FLAG, true), (LEFT_PAD_CLICK_FLAG, false)];
         let held = self.prev_local_pad_clicks;
-        self.suppressed_pad_clicks |= held & (RIGHT_PAD_CLICK_FLAG | LEFT_PAD_CLICK_FLAG);
-        self.last_input.buttons &= !self.suppressed_pad_clicks;
+        self.suppressed_buttons |= held & (RIGHT_PAD_CLICK_FLAG | LEFT_PAD_CLICK_FLAG);
+        self.last_input.buttons &= !self.suppressed_buttons;
         self.prev_local_pad_clicks = 0;
         for (flag, primary) in LOCAL_PAD_CLICKS {
             if held & flag != 0 {
@@ -535,6 +553,14 @@ impl Sc26Controller {
                 });
             }
         }
+    }
+
+    pub(crate) fn finish_wheel(&mut self) {
+        self.suppressed_buttons |=
+            self.last_input.buttons | super::sdl_button_bit_to_moonlight(self.chord.radial_held);
+        self.chord.radial_held = 0;
+        self.last_input.buttons = 0;
+        self.chord.radial_stick = None;
     }
 
     pub(super) fn apply_input_report(
@@ -552,11 +578,65 @@ impl Sc26Controller {
         let which = sc26_joystick_id(self.index);
         let sdl_buttons = moonlight_buttons_to_sdl_mask(decoded.buttons);
         let changed = sdl_buttons ^ self.prev_local_buttons;
+        let wheel = &mut drained.wheel;
+        let held = self.chord.radial_held;
+        if changed != 0 {
+            self.chord.radial_held &= sdl_buttons;
+            if wheel.button != 0 && wheel.owner.is_none_or(|id| id == which.0) {
+                // Record taps in HID order, before a later report in the batch can press
+                // another button. They bypass local chords but still use the player's mapping.
+                if wheel.owner == Some(which.0)
+                    && held == wheel.button
+                    && self.chord.radial_held == 0
+                    && !wheel.local_only
+                {
+                    self.chord.radial_tap =
+                        Some((super::sdl_button_bit_to_moonlight(held), Instant::now()));
+                }
+                if changed & sdl_buttons & wheel.button != 0 {
+                    self.chord.radial_tap = None;
+                }
+                if changed & sdl_buttons != 0 {
+                    // A second button makes a chord in this report.
+                    self.chord.radial_held = if sdl_buttons == wheel.button {
+                        wheel.button
+                    } else {
+                        0
+                    };
+                    if self.chord.radial_held != 0 {
+                        self.chord.radial_stick = None;
+                    }
+                }
+                wheel.owner = (self.chord.radial_held != 0).then_some(which.0);
+            }
+        }
+        if held != 0 || self.chord.radial_held != 0 {
+            let pressing = held == 0;
+            let moved = decoded.left_stick != self.last_input.left_stick
+                || decoded.right_stick != self.last_input.right_stick;
+            if pressing || moved {
+                let stick = wheel_stick(&decoded);
+                // Releasing the stick together with the button commits the last sector.
+                // Resting stick noise must not undo a choice made with the trackpad.
+                if stick != (0., 0.)
+                    || (self.chord.radial_held != 0
+                        && !pressing
+                        && wheel_stick(&self.last_input) != (0., 0.))
+                {
+                    self.chord.radial_stick = Some(stick);
+                }
+            }
+        }
         if changed != 0 {
             if has_local_id {
                 for bit in 0..BUTTON_MAP.len() {
                     if changed & (1u32 << bit) != 0 {
                         let down = sdl_buttons & (1u32 << bit) != 0;
+                        // A press sent in a live chord must never arm the wheel later in this
+                        // batch. Decide here, before a later report changes the held buttons.
+                        if down && wheel.button == 1u32 << bit && self.chord.radial_held == 0 {
+                            continue;
+                        }
                         drained
                             .local_events
                             .push(synth_button_event(which, bit as u8, down));
@@ -588,9 +668,9 @@ impl Sc26Controller {
             }
         }
         const PAD_CLICK_MASK: u32 = RIGHT_PAD_CLICK_FLAG | LEFT_PAD_CLICK_FLAG;
+        self.suppressed_buttons &= decoded.buttons;
         if emit_local_pointer && has_local_id {
-            self.suppressed_pad_clicks &= decoded.buttons & PAD_CLICK_MASK;
-            let pad_clicks = (decoded.buttons & PAD_CLICK_MASK) & !self.suppressed_pad_clicks;
+            let pad_clicks = (decoded.buttons & PAD_CLICK_MASK) & !self.suppressed_buttons;
             let click_changed = pad_clicks ^ self.prev_local_pad_clicks;
             for (contact, (pad, flag)) in self.local_pad_contacts.iter_mut().zip([
                 (decoded.left_pad, LEFT_PAD_CLICK_FLAG),
@@ -631,10 +711,13 @@ impl Sc26Controller {
             }
         } else {
             self.suspend_local_pointer_for_live(&mut drained.local_pointer);
-            self.suppressed_pad_clicks &= decoded.buttons & PAD_CLICK_MASK;
+            self.suppressed_buttons &= decoded.buttons;
         }
         let mut live_decoded = decoded;
-        live_decoded.buttons &= !self.suppressed_pad_clicks;
+        live_decoded.buttons &= !self.suppressed_buttons;
+        if self.chord.radial_held != 0 {
+            live_decoded.buttons &= !super::sdl_button_bit_to_moonlight(self.chord.radial_held);
+        }
         self.last_input = live_decoded;
         if !self.refused && self.announced {
             let touches = self
@@ -647,6 +730,7 @@ impl Sc26Controller {
                 index: self.index,
                 slot: self.sent_as,
                 decoded: live_decoded,
+                radial_tap: self.chord.radial_tap.map_or(0, |(bit, _)| bit),
                 touches,
                 send_accel,
                 send_gyro,

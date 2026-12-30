@@ -72,6 +72,7 @@ public class HostCapabilitiesContractTest {
             case HLG: return "hlg";
             case CLIENT_FEC: return "client_fec";
             case BANDWIDTH_PROBE: return "bandwidth_probe";
+            case AUTO_RATE_CHECK: return "auto_rate_check";
             case USB_FORWARDING: return "usb_forwarding";
             case AUDIO_PASSTHROUGH: return "audio_passthrough";
             case SURROUND_714: return "surround_714";

@@ -10,11 +10,17 @@ A `CAMetalLayer` queues up to three drawables. At a stream rate equal to the ref
 
 Nightjar works out which refresh takes a picture (`OneWaiting`). The refresh times come from the display link of the stream's window. Until the display has taken the last picture, the next one could at best queue up behind it:
 
-- With **Low latency** at the display's rate, the next picture waits for its turn if the last one is shown within 5 ms. Otherwise it gives way to the picture after it, as on Windows and X11.
+- With **Low latency** at or above the display's rate, the next picture waits for its turn if the last one is shown within 5 ms. Otherwise it gives way to the picture after it, as on Windows and X11.
 - Any other present waits its turn.
 - **Balanced** lets two pictures wait instead of one. **Smoothest video** and the FPS limit keep Metal's queue.
 
+Nightjar checks the turn after upload, before drawing the picture and the overlay. It allows 1.5 ms for drawing. If the last draw took longer or the picture could still make it, Nightjar decides after the Metal flush. If the desktop stops changing, the last skipped picture is still available to draw, including a fresh MetalFX pass. A generated picture past its deadline can also skip the draw.
+
 It does not use two drawables instead of three: that queue is shorter but never drains.
+
+## Trying Real VRR again on a Mac
+
+A hitch can make the times Metal reports look like a fixed refresh rate. Missing times can have the same effect. On a screen that offers a variable rate, Nightjar uses the existing display check to try again after ten seconds. It forgets the earlier samples before judging the new ones. If the screen still behaves like a fixed one, automatic retries stop. Leaving full screen and returning gives it another try. A screen that offers only fixed rates keeps its original timing.
 
 ## How early a display needs a picture
 
@@ -49,6 +55,10 @@ After 30 even seconds it shrinks a step. If that was too early, it waits twice a
 
 With a Rubylight PC that times pictures to the screen, they are aimed at 5.0 ms before the refresh at 120 Hz and 7.2 ms at 60 Hz (`deadline_before_refresh`), also when the display has refreshes to spare, and earlier where the display needs it.
 
+## When the window is hidden
+
+Nightjar pauses the stream’s display link when the window stops drawing because it is hidden or minimized, and when iOS or tvOS puts the app in the background. The first draw on return can use SDL immediately, before the next display timestamp arrives. While the window is visible the link keeps its full rate, even on a still desktop. On a 120 Hz screen, waking it only after a new picture arrives could cost a refresh (8.3 ms).
+
 ## Passes on iOS and tvOS
 
 SDL runs the app once per refresh there. During a stream a decoded picture or an input of a game controller also queues a pass on the main queue, one at a time (`OnePass`). The display link's passes continue for menus and animations. Nothing is queued without a stream or in the background. A keyboard's keys still wait for the display link's next pass.
@@ -63,6 +73,8 @@ Compare this build with the one before it, with the same PC, game and settings: 
 | iPhone or iPad with ProMotion | 120 fps and 60 fps |
 | Apple TV or a 60 Hz iPhone | 60 fps |
 | Mac on macOS 13, if there is one | 60 on 60 Hz: it must behave as before |
+
+For a 120 fps stream on a 60 Hz screen, repeat with MetalFX on. Compare draws and presents in Metal System Trace. In the log, “longest draw and present” still measures only the flush and present calls. “Longest full draw” includes drawing the picture and the overlay through the flush. Fewer draws should reach the GPU while the same number of pictures reach the screen. Stop moving and check that the final desktop picture appears.
 
 **Start with the measurement log on**
 

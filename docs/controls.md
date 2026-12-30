@@ -211,7 +211,9 @@ Unplugging the controller releases every button and stops motion on the host; en
 
 ### Hold Start radial wheel
 
-Enable **Hold Start radial wheel** under **Settings → Controller → Controller shortcuts** (off by default), then hold **Start** for about 0.4 seconds during a stream. Select an action and release **Start** to run it. A short press still goes to the game.
+The wheel is off by default. Under **Settings → Controller → Controller shortcuts**, turn on **Hold Start radial wheel**, then choose **Start** (the default) or **Guide** under **Radial wheel button**. Choosing Guide replaces the Guide hold for the Control Center.
+
+During a stream, hold the chosen button for about 0.4 seconds to open the wheel. Select an action and release the button to run it. A short press still goes to the game.
 
 The wheel runs shortcuts from the same Control Center. Its eight default places open the menu, switch mouse mode, open the PC keyboard, change the performance overlay, take a screenshot, save a clip, mute or unmute the microphone, or leave the stream.
 
@@ -227,7 +229,7 @@ To choose your own, open **Settings → Controller → Controller shortcuts → 
 
 ### Controller mouse mode
 
-With **Controller mouse mode** enabled, hold **Start** to toggle it or choose **Mouse** if the wheel is on. By default the left stick moves the pointer, the right stick scrolls, **A** left-clicks and **B** right-clicks. **Stick for scrolling** can swap the sticks or make both move the pointer.
+With **Controller mouse mode** enabled, hold **Start** to toggle it when the wheel is off. When the wheel is on, choose **Mouse** on the wheel. By default the left stick moves the pointer, the right stick scrolls, **A** left-clicks and **B** right-clicks. **Stick for scrolling** can swap the sticks or make both move the pointer.
 
 On Windows, Linux and macOS with **Automatic** or **Desktop pointer**, the stick moves the pointer on this device at once, as the mouse does, and doesn't wait for the PC. In **Automatic** that begins about a fifth of a second into the first push, once the PC's cursor is seen to go along; before that, and while a game hides, locks or keeps putting back its cursor, the stick moves the PC's cursor and turns the game's view as an ordinary mouse would.
 
@@ -456,6 +458,8 @@ During a stream, **Edit controller layout** in the Control Center under **More �
 
 **Look zones on Android.** Drag on a **Look (Mouse)** or **Look (Stick)** touch zone to turn the game's camera. Its **Sensitivity** goes from 25 % to 800 % (100 % by default), and **Acceleration** makes slow movements finer and fast ones stronger. Look (Stick) pushes the right stick, and a game turns no faster than at a full push. After a faster swipe the camera therefore keeps turning for a moment, up to about a fifth of a second. The stick stays at full tilt longer within that time and centers more quickly at the end. That makes up for part of the swipe, so a fast swipe still turns less than a slow one of the same length. To stop the camera sooner, put a finger down again on the zone or on a button that aims. If fast swipes turn too little, raise the camera speed in the game as well.
 
+If the PC does not report its cursor position, **Local cursor** can stay still while you aim with **Look (Mouse)**, and the next trackpad touch may move the PC pointer back to the cursor you see.
+
 **Gyro aiming on Android.** In **Edit controller layout**, select a **Look (Mouse)** or **Look (Stick)** touch zone and choose **Gyro aiming**. It starts off. Choose **Always while playing** to aim without touching the screen, or **While a selected button is held or toggled on** to aim only with the buttons you pick: your custom buttons and the controller’s own single buttons on the screen, such as LT. A custom button set to **Toggle (tap on/off)** keeps the gyro on until you tap it again. On some devices, turning the screen also switches it off; tap once more. To pick one of A, B, X and Y or a D-pad direction, split its cluster first. The editor marks the picked buttons on the screen. Adjust **Gyro sensitivity**, and choose under **Gyro acceleration** how a fast turn aims: **Linear** (the default) treats every speed the same. With **Look (Mouse)**, **Gentle**, **Medium** and **Strong** take a fast turn up to 1.5, 2 and 3 times as far; with **Look (Stick)**, they push the stick to its edge at a slower turn, never past it. Slow, small corrections stay as precise with all four. The zone’s Y inversion also applies to gyro aim.
 
 One Look zone at a time can use gyro aiming in each orientation. Aiming pauses if controller motion is already sending this device’s gyro to the PC. You can [move saved layouts to another Android device](sharing.md#move-saved-touch-presets-between-android-devices). Older versions can drop the gyro settings when you save a layout again, and cannot import a layout whose gyro uses one of the controller’s own buttons or the Gentle or Strong curve.
@@ -624,7 +628,7 @@ On Android, the earlier Ctrl+Alt+Shift+C (cursor) still works while that hotkey 
 | Shortcut | Action |
 | --- | --- |
 | Android Back | Open the Control Center. Back moves up one level and closes the menu from the first page. A keyboard's Back key sends Esc (**Send system keys**) or Win (**Keyboard Back sends Windows key**) instead. |
-| Hold Start on a controller | Open the [radial wheel](#hold-start-radial-wheel) if enabled. Otherwise toggle controller mouse mode if enabled. |
+| Hold Start or Guide on a controller | The chosen button opens the [radial wheel](#hold-start-radial-wheel). With the wheel off, hold Start to toggle controller mouse mode if enabled. |
 | Hold X / press Y in controller mouse mode | Move in fixed steps / double the step, with **Step-based controller mouse** on. |
 | Start+Back+LB+RB on a controller, USB-driver pads included | Open the Control Center once all four are released. The stream keeps running. |
 | Start+LB when the controller has no Select/Back button | Send Select/Back. |
@@ -644,11 +648,11 @@ The desktop client takes a keyboard, a mouse, a touchpad and controllers. It has
 | --- | --- |
 | The [stream hotkeys](#stream-hotkeys) | Control Center, Leave, input, overlay, shortcuts, mouse mode, clipboard, fullscreen and minimize. **Help** under **More → Quick** lists them with your changes, and Esc or B from there goes back to the Control Center; the chord on the **Session and graphics** page shows the list over the Control Center. |
 | Start+Back on a controller | Open or close the Control Center; Start+Back+LB+RB opens it too, as on Android, unless you chose that combination to leave the stream. With **Back button** on **Control Center**, the controller's Back button opens it alone. |
-| Hold Guide for a second | Open the Control Center (**Hold Guide to open the Control Center** sets the time or turns it off); a short press still goes to the PC as Guide. |
+| Hold Guide for a second | Open the Control Center unless Guide opens the radial wheel. **Hold Guide to open the Control Center** sets the time or turns it off. A short press still goes to the PC as Guide. |
 | The controller menu combo | Open or close the Control Center, Start+Back by default (Start+Select+LB+RB on Android). **Buttons to show/hide the Control Center**, under **Controller shortcuts** in the Controller settings, chooses another in its place: Select+LB+RB+Y, Start+LB+RB+A, Start+LB+RB+B, LB+RB+X+Y, LB+RB+A+B, or the other platform's default (Start+Select+LB+RB on desktop, Start+Select on Android); on Android, Start+Select chosen there is no longer also Guide for a controller without a Guide button; **Unset** turns it off, and **Reset** sets the default back. Hold Guide and the Back button setting work either way. One combination can't do both: the one chosen to leave the stream isn't offered here, and the one chosen here isn't offered to leave. While another combination is chosen, a button of it pressed alone in the Control Center acts when let go rather than when pressed, and pressed together with another of its buttons does nothing there. |
 | The controller quit combo | Leave the stream without the Control Center. Off by default; **Stream exit shortcut** under **Controller shortcuts** offers Start+Select+LB+RB, as in Moonlight, and five others. Settings saved by a version before 8.1, where Start+Select+LB+RB left the stream, keep that choice. With **Back button** on **Control Center**, a combo with Select works as long as Select isn't the first of its buttons pressed. |
 | F12 | Save a screenshot of the window to the `screenshots` folder in the configuration folder. |
-| Hold Start on a controller | Open the [radial wheel](#hold-start-radial-wheel) if enabled. Otherwise hold for 750 ms to toggle controller mouse mode. The stick moves the pointer, A and B click and the D-pad scrolls. |
+| Hold Start or Guide on a controller | The chosen button opens the [radial wheel](#hold-start-radial-wheel). With the wheel off, hold Start for 750 ms to toggle controller mouse mode. The stick moves the pointer, A and B click and the D-pad scrolls. |
 
 Outside a stream, **F1** opens **Help** from any page, and so does **?** when no text field has focus; Help is also in the top bar next to Settings. It lists every shortcut above and those of the launcher (arrow keys or Tab to move, Enter to select, Esc to go back, F2 or Shift+F10 for a PC's or game's options, Ctrl+N on the PCs page to add a PC, Ctrl+Plus and Ctrl+Minus to change the UI size and Ctrl+0 to put it back on Auto, F11 for full screen), the controller's buttons in the layout of the controller you use, how to share the clipboard, files, folders and USB devices, and fixes for the most common problems. The Control Center shows each action's shortcut at its right edge.
 

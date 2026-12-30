@@ -1322,6 +1322,7 @@ def androidRustSources = fileTree(protocolRoot) {
 }
 def buildRustEngine = tasks.register('buildRustEngine', CargoAndroidBuild) {
     sources.from(androidRustSources)
+    sources.from(fileTree(rootProject.file('plugins')) { include '*/plugin.json' })
     sources.from(fileTree('src/main/jni/moonlight-core/opus') { include '*/libopus.a' })
     if (toolchainFile.exists()) {
         sources.from(toolchainFile)
@@ -1456,6 +1457,7 @@ abstract class CargoHostBuild extends DefaultTask {
 
 def buildHostNightjarCore = tasks.register('buildHostNightjarCore', CargoHostBuild) {
     sources.from(androidRustSources)
+    sources.from(fileTree(rootProject.file('plugins')) { include '*/plugin.json' })
     if (toolchainFile.exists()) {
         sources.from(toolchainFile)
     }

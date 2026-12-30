@@ -203,6 +203,10 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
                 Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888));
     }
 
+    public boolean coversPending() {
+        return loader != null && loader.coversPending();
+    }
+
     public void cancelQueuedOperations() {
         if (loader == null) return;
         loader.cancelForegroundLoads();
