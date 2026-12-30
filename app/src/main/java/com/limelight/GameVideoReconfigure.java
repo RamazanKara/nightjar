@@ -19,6 +19,7 @@ final class GameVideoReconfigure {
     private final Game game;
     private final GameVideoOutput output;
 
+    private boolean rotationPending;
     private boolean streamStartedLandscape = true;
     private int lastPaneWidth, lastPaneHeight;
 
@@ -45,8 +46,15 @@ final class GameVideoReconfigure {
         game.bitrateHandler.postDelayed(game.checkReconfigure, game.reconfigureRequester.onChange(SystemClock.uptimeMillis(), settleMs));
     }
 
-    // Rotate on a host that cannot turn this stream: say once that the picture is scaled instead.
+    // Arm only on a real configuration change. A resumed stream that still has the old shape
+    // must never reconnect again just because its decoder starts or a pane is laid out.
     void noteRotationWithoutReconfigure() {
+        rotationPending = game.connected && game.foreground && game.hostShapesStream
+                && game.streamOrientation == StreamOrientation.ROTATE && game.externalPresentation == null
+                && game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow()
+                && game.app != null && !game.app.isControlAction()
+                && (game.recoveryAppId != 0 || game.app.getAppId() != 0);
+        if (rotationPending) return;
         if (game.streamOrientation != StreamOrientation.ROTATE || output.orientationNoticeShown || !game.connected ||
                 game.externalPresentation != null || game.app == null || game.app.getRole() == com.limelight.nvstream.http.NvApp.Role.INPUT_ONLY ||
                 (game.hostShapesStream && MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE))) {
@@ -54,6 +62,16 @@ final class GameVideoReconfigure {
         }
         output.orientationNoticeShown = true;
         game.messages.alert(R.string.stream_orientation_scaled, Toast.LENGTH_LONG);
+    }
+
+    boolean takeRotationResume(boolean canResize, boolean landscape) {
+        if (!rotationPending) return false;
+        rotationPending = false;
+        int width = game.reconfigureRequester.width(), height = game.reconfigureRequester.height();
+        return !canResize && width > 0 && height > 0 && width != height && (width > height) != landscape
+                && game.foreground && game.connected && !game.inWindow() && game.externalPresentation == null
+                && !game.outputSwitchPending && !game.hostActionInProgress && !game.displayedFailureDialog
+                && !game.recoveryHandoffInProgress && !game.isFinishing() && !game.isDestroyed();
     }
 
     void startReconfigureTracking() {
@@ -166,8 +184,13 @@ final class GameVideoReconfigure {
             game.bitrateHandler.postDelayed(game.checkReconfigure, held);
             return;
         }
-        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && game.isInPictureInPictureMode()) ||
-                !MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE)) {
+        boolean resize = MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE);
+        if (rotationPending && !game.decoderRenderer.reconfigureLimitsPending()
+                && takeRotationResume(resize && game.decoderRenderer.getReconfigureLimits() != null, windowLandscape())) {
+            game.streamRecovery.reconnectStream(false, true);
+            return;
+        }
+        if (!resize || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && game.isInPictureInPictureMode())) {
             return;
         }
         if (game.adaptiveQuality != null && game.pendingQualityTarget != null) {
