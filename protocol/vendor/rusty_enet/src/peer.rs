@@ -346,13 +346,42 @@ impl<S: Socket> Peer<S> {
         Duration::from_millis(u64::from(unsafe { (*self.0).round_trip_time }))
     }
 
-    /// Whether reliable packets wait in the peer's queue because the reliable window (data in
-    /// transit, limited by the packet throttle) has no room for them. Nightjar addition.
+    /// Rubylight: leave room for interactive messages when sending on this channel.
+    /// Disabled by default and when the other end negotiated fewer channels.
+    pub fn set_bulk_channel(&mut self, channel: u8) {
+        unsafe {
+            (*self.0).bulk_channel = if usize::from(channel) < self.channel_count() {
+                channel
+            } else {
+                u8::MAX
+            };
+        }
+    }
+
+    /// Channel for bulk messages, falling back to the original channel zero.
+    #[must_use]
+    pub fn bulk_channel(&self) -> u8 {
+        match unsafe { (*self.0).bulk_channel } {
+            u8::MAX => 0,
+            channel => channel,
+        }
+    }
+
+    /// Whether interactive reliable packets wait in the peer's queue. Nightjar keeps
+    /// merging input only for these, never just for a pending bulk transfer.
     #[must_use]
     pub fn has_unsent_reliable(&self) -> bool {
         unsafe {
-            (*self.0).outgoing_send_reliable_commands.sentinel.next
-                != core::ptr::addr_of_mut!((*self.0).outgoing_send_reliable_commands.sentinel)
+            let head = core::ptr::addr_of_mut!((*self.0).outgoing_send_reliable_commands.sentinel);
+            let mut item = (*head).next;
+            while item != head {
+                let cmd = item.cast::<ENetOutgoingCommand>();
+                if (*cmd).command.header.channel_id != (*self.0).bulk_channel {
+                    return true;
+                }
+                item = (*item).next;
+            }
+            false
         }
     }
 

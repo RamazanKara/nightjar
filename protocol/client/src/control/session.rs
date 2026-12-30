@@ -401,6 +401,13 @@ impl ControlSession {
                 }
                 .encode_bytes(),
             );
+        } else if matches!(message, ClientMessage::PeriodicPing)
+            && self.caps.progress_ping
+            && self.caps.sunshine_extensions()
+        {
+            payload.extend_from_slice(&rubylight_protocol::control::progress_ping(
+                self.last_seen_frame,
+            ));
         } else {
             message.encode_payload_into(&mut payload);
         }

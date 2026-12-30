@@ -1,6 +1,9 @@
 # rusty_enet 0.4.0 (MIT, https://github.com/jabuwu/rusty_enet), changed in these ways only. Shared
 # by the Rubylight host (through `[patch.crates-io]` in the root Cargo.toml) and Nightjar (by path
 # from protocol/client/Cargo.toml).
+# - Rubylight 2026-12-30: Peer::set_bulk_channel (src/peer.rs, src/c/peer.rs) reserves up
+#   to 1 KiB of the reliable window for other channels (src/c/protocol.rs). The input queue
+#   ignores pending bulk commands. Off by default, no wire change.
 # - src/c/protocol.rs, the round trip smoothing in the acknowledgement handler (marked
 #   "Nightjar", gated by `HostSettings::round_up_srtt`, off by default): five divisions round up
 #   like moonlight-common-c's ENet fork, so the smoothed round trip time converges on the samples.

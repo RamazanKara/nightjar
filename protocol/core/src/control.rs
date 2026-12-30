@@ -6,6 +6,34 @@
 //! ignores it, so old hosts and stock clients are unaffected. Every message starts with a
 //! version byte; a newer client may append fields, which an older host ignores.
 
+/// A host that offers this DESCRIBE attribute understands receipt progress
+/// in a type-4 ping. Legacy pings have a zero payload and zero padding.
+pub const PROGRESS_OFFER: &str = "a=x-rl-video.progressPing:1";
+/// The four payload bytes are the little-endian wire frame. The padding
+/// identifies a progress sample so ordinary type-4 pings remain unambiguous.
+pub fn progress_ping(frame: u32) -> [u8; 8] {
+    if frame == 0 {
+        return [4, 0, 0, 0, 0, 0, 0, 0];
+    }
+    let [a, b, c, d] = frame.to_le_bytes();
+    [4, 0, a, b, c, d, b'R', 1]
+}
+
+/// The latest frame the video receiver saw, if the client supplied one.
+pub fn ping_frame(payload: &[u8]) -> Option<u32> {
+    match *payload {
+        [4, 0, a, b, c, d, b'R', 1] => {
+            let frame = u32::from_le_bytes([a, b, c, d]);
+            (frame != 0).then_some(frame)
+        }
+        _ => None,
+    }
+}
+
+/// Reliable clipboard transfers and cursor shapes share this otherwise unused ENet
+/// channel. With fewer channels negotiated they stay on channel zero.
+pub const BULK_CHANNEL: u8 = 6;
+
 /// What the PC keeps (`RustHostLastFailure`) for a device it gave up because it no longer heard it,
 /// in these words since Rubylight 6.0.0 at the latest. Nightjar takes it for a lost connection and
 /// reconnects, also with a PC of an older version: these words stay as they are.

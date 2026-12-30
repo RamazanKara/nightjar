@@ -15,6 +15,7 @@
 //! [`Roaming`] beside ENet on the same socket: it sets roaming datagrams aside before ENet
 //! sees them, and starts an attempt on [`ControlHandle::network_changed`] or after a second
 //! without a word from the host.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for clipboard delivery.
 
 pub(crate) mod direct_input;
 mod handle;
@@ -258,6 +259,7 @@ pub fn configure_peer<S: rusty_enet::Socket>(peer: &mut Peer<S>, timeout: Durati
     peer.set_resend_cap(2, 30);
     // After a second or more of silence, resend with the host's first datagram.
     peer.set_resend_after_silence(true);
+    peer.set_bulk_channel(rubylight_protocol::control::BULK_CHANNEL);
 }
 
 /// Connects the control stream and queues Start A and B. Blocks up to the connect timeout.

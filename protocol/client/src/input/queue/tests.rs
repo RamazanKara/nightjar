@@ -21,6 +21,7 @@ fn sunshine() -> HostCapabilities {
         control_messages: vec![],
         client_roaming: false,
         direct_input: false,
+        progress_ping: false,
         cursor_shape_large: false,
         cursor_state: false,
     }

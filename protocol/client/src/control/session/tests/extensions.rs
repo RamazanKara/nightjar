@@ -532,10 +532,16 @@ fn clipboard_frames_go_both_ways_only_once_announced() {
     s.send(copy).unwrap();
     let sent = host_reads(&mut s);
     assert_eq!(sent.len(), 2);
-    assert_eq!(
-        (sent[0].0, sent[0].1, sent[0].2),
-        (0, Delivery::Reliable, 0x5508)
-    );
+    for message in &sent {
+        assert_eq!(
+            (message.0, message.1, message.2),
+            (
+                rubylight_protocol::control::BULK_CHANNEL,
+                Delivery::Reliable,
+                0x5508
+            )
+        );
+    }
     assert!(Frame::decode(&sent[0].3).unwrap().is_hello());
     let frame = Frame::decode(&sent[1].3).unwrap();
     assert_eq!(
