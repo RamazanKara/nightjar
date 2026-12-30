@@ -776,14 +776,17 @@ fn a_tiny_wait_and_one_without_keys_to_lend_are_plain() {
         clicks: None,
         ..playing()
     };
-    let steps = lent_steps(1_400_000, menu, Duration::ZERO);
+    // Nothing here waits for `ns`, so it is long: a short one is over when Windows wakes a sleep of
+    // 400 us after a whole timer tick.
+    let ns = 60_000_000_000;
+    let steps = lent_steps(ns, menu, Duration::ZERO);
     assert!(
-        matches!(steps.as_slice(), [Step::Delay(left)] if *left > 0 && *left <= 1_400_000),
+        matches!(steps.as_slice(), [Step::Delay(left)] if *left > 0 && *left <= ns),
         "expected plain delay for remaining time without lending: {steps:?}"
     );
     let waited = std::cell::Cell::new(None);
     delay_lent(
-        1_400_000,
+        ns,
         || {
             std::thread::sleep(Duration::from_micros(400));
             menu
@@ -792,7 +795,7 @@ fn a_tiny_wait_and_one_without_keys_to_lend_are_plain() {
         |left| waited.set(Some(left)),
     );
     assert!(
-        matches!(waited.get(), Some(left) if left <= 1_000_000),
+        matches!(waited.get(), Some(left) if left <= ns - 400_000),
         "expected rule setup time deducted on no-keys fallback: {:?}",
         waited.get()
     );
