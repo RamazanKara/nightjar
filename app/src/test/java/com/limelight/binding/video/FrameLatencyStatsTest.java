@@ -153,6 +153,23 @@ public class FrameLatencyStatsTest {
         for (String row : rows) assertEquals("rendered", row.split(",", -1)[7]);
     }
 
+    @Test public void immediateTimestampEchoIsNotEvidenceOfScanout() throws Exception {
+        FrameLatencyStats stats = new FrameLatencyStats();
+        decodedAndReleased(stats, 1);
+        stats.onOutputHandedOff(0, 6_000_000, 6_000_000, true);
+        stats.onFrameRendered(1, 6_000_000, 7_500_000);
+        assertFalse(stats.displayTimesUsable());
+        assertNull(stats.takeScanoutLatency());
+        assertEquals(-1, stats.getFrameRates(10_000_000)[FrameLatencyStats.PRESENTED_STAGE], 0);
+        StringWriter csv = new StringWriter();
+        stats.writeCsv(csv);
+        String[] row = csv.toString().trim().split(",", -1);
+        assertEquals("render_time_unverified", row[7]);
+        assertEquals("6000000", row[5]);
+        assertEquals("7500000", row[30]);
+        assertEquals("", row[10]);
+    }
+
     @Test public void futureTimestampEchoInvalidatesOnlyDisplayEvidenceUntilDecoderReset() throws Exception {
         FrameLatencyStats stats = new FrameLatencyStats();
         stats.setPresentJitterEnabled(true);
