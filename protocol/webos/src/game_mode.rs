@@ -1414,7 +1414,10 @@ pub struct GameMode {
     backend: Arc<dyn LunaBackend>,
     core: Arc<TimedCore>,
     generation: Arc<AtomicU64>,
-    has_active_or_saved: Arc<AtomicBool>,
+    /// True only while this Nightjar session has active Game Mode changes that must be restored
+    /// on stream end / app exit. A stale file loaded when the switch is off never sets this, so
+    /// app exit never writes TV settings unless this session changed them.
+    auto_restore_on_exit: Arc<AtomicBool>,
     root_available: Arc<AtomicBool>,
 }
 
@@ -1425,12 +1428,11 @@ impl GameMode {
 
     fn with_backend(backend: Arc<dyn LunaBackend>, data_dir: &Path) -> Self {
         let core = Core::new(Arc::clone(&backend), data_dir);
-        let has_saved = !core.saved.is_empty();
         Self {
             backend,
             core: Arc::new(TimedCore::new(core)),
             generation: Arc::new(AtomicU64::new(0)),
-            has_active_or_saved: Arc::new(AtomicBool::new(has_saved)),
+            auto_restore_on_exit: Arc::new(AtomicBool::new(false)),
             root_available: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -1452,7 +1454,6 @@ impl GameMode {
     pub fn start_probe(&self, enabled: bool, events: &Sender<Event>) {
         let backend = Arc::clone(&self.backend);
         let core = Arc::clone(&self.core);
-        let has_work = Arc::clone(&self.has_active_or_saved);
         let root_available = Arc::clone(&self.root_available);
         let events = events.clone();
         let _ = std::thread::Builder::new()
@@ -1472,7 +1473,6 @@ impl GameMode {
                         if enabled && guard.saved.from_enabled_session {
                             logf!("game mode: restoring TV settings from previous enabled session");
                             let remaining = guard.restore_matching_active(None);
-                            has_work.store(remaining, Ordering::Release);
                             if remaining {
                                 logf!(
                                     "game mode: saved settings remain after startup recovery; offering explicit recovery"
@@ -1483,7 +1483,6 @@ impl GameMode {
                             logf!(
                                 "game mode: saved snapshot found while switch is off or provenance is uncertain; skipping automatic writes and offering explicit recovery"
                             );
-                            has_work.store(true, Ordering::Release);
                             offer_recovery = true;
                         }
                     }
@@ -1499,13 +1498,11 @@ impl GameMode {
             return;
         }
         let core = Arc::clone(&self.core);
-        let has_work = Arc::clone(&self.has_active_or_saved);
         let _ = std::thread::Builder::new()
             .name("game-mode-recover".into())
             .spawn(move || {
                 let mut guard = core.lock_blocking();
-                let remaining = guard.restore_matching_active(None);
-                has_work.store(remaining, Ordering::Release);
+                let _ = guard.restore_matching_active(None);
             });
     }
 
@@ -1513,13 +1510,13 @@ impl GameMode {
     /// current").
     pub fn discard_saved(&self) {
         let core = Arc::clone(&self.core);
-        let has_work = Arc::clone(&self.has_active_or_saved);
+        let auto_restore = Arc::clone(&self.auto_restore_on_exit);
         let _ = std::thread::Builder::new()
             .name("game-mode-discard".into())
             .spawn(move || {
                 let mut guard = core.lock_blocking();
                 guard.discard_saved();
-                has_work.store(!guard.saved.is_empty(), Ordering::Release);
+                auto_restore.store(false, Ordering::Release);
             });
     }
 
@@ -1529,7 +1526,7 @@ impl GameMode {
             return;
         }
         let epoch = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        self.has_active_or_saved.store(true, Ordering::Release);
+        self.auto_restore_on_exit.store(true, Ordering::Release);
         let core = Arc::clone(&self.core);
         let generation = Arc::clone(&self.generation);
         let _ = std::thread::Builder::new()
@@ -1556,7 +1553,7 @@ impl GameMode {
             return;
         }
         let epoch = self.generation.load(Ordering::Acquire);
-        self.has_active_or_saved.store(true, Ordering::Release);
+        self.auto_restore_on_exit.store(true, Ordering::Release);
         let core = Arc::clone(&self.core);
         let generation = Arc::clone(&self.generation);
         let _ = std::thread::Builder::new()
@@ -1574,7 +1571,7 @@ impl GameMode {
     }
 
     fn restore_before_unload_with_budget(&self, budget: Duration) {
-        if !self.has_active_or_saved.load(Ordering::Acquire) || !self.is_available() {
+        if !self.auto_restore_on_exit.load(Ordering::Acquire) || !self.is_available() {
             return;
         }
         self.generation.fetch_add(1, Ordering::AcqRel);
@@ -1586,20 +1583,20 @@ impl GameMode {
             return;
         };
         let remaining = guard.restore_matching_active(Some(deadline));
-        self.has_active_or_saved.store(remaining, Ordering::Release);
+        self.auto_restore_on_exit.store(remaining, Ordering::Release);
     }
 
     /// After NDL unloads (returning an HDR stream back to SDR), restores any remaining saved
     /// range (e.g. SDR picture mode saved before the stream upgraded to HDR) on a background
     /// thread.
     pub fn restore_remaining_after_unload(&self) {
-        if !self.has_active_or_saved.load(Ordering::Acquire) || !self.is_available() {
+        if !self.auto_restore_on_exit.load(Ordering::Acquire) || !self.is_available() {
             return;
         }
         let epoch = self.generation.load(Ordering::Acquire);
         let core = Arc::clone(&self.core);
         let generation = Arc::clone(&self.generation);
-        let has_work = Arc::clone(&self.has_active_or_saved);
+        let has_work = Arc::clone(&self.auto_restore_on_exit);
         let _ = std::thread::Builder::new()
             .name("game-mode-restore".into())
             .spawn(move || {
@@ -1622,7 +1619,7 @@ impl GameMode {
     }
 
     fn restore_remaining_sync_with_budget(&self, budget: Duration) {
-        if !self.has_active_or_saved.load(Ordering::Acquire) || !self.is_available() {
+        if !self.auto_restore_on_exit.load(Ordering::Acquire) || !self.is_available() {
             return;
         }
         let epoch = self.generation.load(Ordering::Acquire);
@@ -1631,7 +1628,7 @@ impl GameMode {
             &self.core,
             &self.generation,
             epoch,
-            &self.has_active_or_saved,
+            &self.auto_restore_on_exit,
             SYNC_RESTORE_WAIT_ATTEMPTS,
             RANGE_POLL_INTERVAL,
             Some(deadline),
@@ -2439,6 +2436,16 @@ mod tests {
             "stale file must never cause writes when switch is off"
         );
 
+        // Exiting the app without confirming recovery must also make ZERO writes and leave the
+        // snapshot intact.
+        gm.restore_before_unload();
+        gm.restore_remaining_sync();
+        assert!(
+            tv.lock().unwrap().set_calls.is_empty(),
+            "app shutdown must not auto-write a stale snapshot when switch is off"
+        );
+        assert!(dir.join(RESTORE_FILE_NAME).exists());
+
         // User chooses "Keep current": deletes snapshot with ZERO settings writes.
         gm.discard_saved();
         let wait_until = Instant::now() + Duration::from_secs(2);
@@ -2486,7 +2493,7 @@ mod tests {
         let backend: Arc<dyn LunaBackend> = Arc::new(MockBackend(Arc::clone(&tv)));
         let gm = GameMode::with_backend(Arc::clone(&backend), &dir);
         gm.root_available.store(true, Ordering::Release);
-        gm.has_active_or_saved.store(true, Ordering::Release);
+        gm.auto_restore_on_exit.store(true, Ordering::Release);
 
         // Hold the core lock on a background worker for 600 ms (simulating a hung Luna call).
         let (locked_tx, locked_rx) = mpsc::channel();
