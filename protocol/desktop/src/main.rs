@@ -197,6 +197,7 @@ struct App {
     /// A shut down, restart or sleep under way, and the system's answer to it.
     power_request: Option<(power::Offer, Receiver<Result<(), String>>)>,
     network_test: Option<network_test::Test>,
+    rate_page: app::auto_rate::Page,
     /// Host, app, resume, and Input-only through a small stream.
     network_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// Until when the start in `network_launch` waits for the window's HDR report.
@@ -410,6 +411,7 @@ mod ios_main {
                 let window = app.window;
                 #[cfg(target_os = "ios")]
                 app.phone_away(false);
+                app.rate_page.interrupt();
                 private_networks::background(app.streaming.is_some() || app.attempts.is_busy());
                 app.ui_feedback.suspend_for_stream();
                 if let Some((streaming, _)) = app.streaming.as_mut() {
@@ -1466,6 +1468,7 @@ fn init_app_inner(
         power_probe: Some(power::probe(waker.clone())),
         power_request: None,
         network_test: None,
+        rate_page: Default::default(),
         network_launch: None,
         hdr_wait: None,
         failed_launch: None,

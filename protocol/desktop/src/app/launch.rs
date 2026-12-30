@@ -462,6 +462,7 @@ impl App {
         kind: LaunchKind,
         from: LaunchFrom,
     ) {
+        self.rate_page.interrupt();
         let busy = self.launch_pending();
         // A new start asks for full chroma as its settings say, and waits for the HDR report anew.
         if !busy {

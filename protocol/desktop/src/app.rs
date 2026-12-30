@@ -6,6 +6,7 @@
 
 use super::*;
 
+pub(crate) mod auto_rate;
 pub(crate) mod backup;
 mod command;
 mod control;

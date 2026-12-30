@@ -23,9 +23,20 @@ pub struct Network {
     pub wifi: bool,
     pub cellular: bool,
     pub metered: bool,
+    /// The OS positively identifies an unrestricted connection and the adapter it uses.
+    /// No identity on unknown costs, generic sysfs fallback or cellular.
+    pub unmetered_path: Option<UnmeteredPath>,
+    pub data_saver: bool,
     pub ssid: Option<String>,
     pub link_mbps: u32,
     pub error: Option<String>,
+}
+
+/// Process-local only. A network change invalidates a check even on the same adapter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnmeteredPath {
+    pub adapter: String,
+    pub connection: String,
 }
 
 impl Network {

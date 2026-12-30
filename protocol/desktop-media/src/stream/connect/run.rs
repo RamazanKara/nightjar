@@ -22,7 +22,6 @@ use nightjar_core::connect::{
     preflight as core_preflight,
 };
 
-use nightjar_policy::bitrate::wired_start_kbps;
 use nightjar_policy::quick_suspend::PauseOffer;
 
 /// Only ask when this host explicitly offers a guarded start to this client. An old cached
@@ -391,17 +390,10 @@ pub(crate) fn connect(
         .parse()
         .is_ok_and(nightjar_core::internet::is_tunnel);
     if fresh_auto_start(plan, role, pyrowave) {
-        bitrate = wired_start_kbps(bitrate, wired_port_mbps(&route, punched));
-        if settings.stream_tips
-            && let Ok(dir) = crate::config::config_dir()
-        {
-            bitrate = crate::config::Store::tips_in(&dir).start(
-                &plan.record,
-                &network,
-                bitrate,
-                nightjar_desktop_config::tips::now(),
-            );
-        }
+        bitrate = super::auto_rate::with_limits(
+            &plan.record, &network, settings, bitrate, wired_port_mbps(&route, punched),
+        );
+        request.auto_rate = super::auto_rate::launch(plan, &route, bitrate, sent_link_mbps);
     }
     if interrupt.is_interrupted() {
         client.cancel_pending_requests();

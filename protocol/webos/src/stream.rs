@@ -1171,7 +1171,20 @@ fn connect(
         None
     };
     let video_capabilities = webos_video_capabilities(legacy_ndl);
+    // webOS exposes the medium and speed, but no reliable data cost or connection
+    // identity. Never probe a page there. A fresh launch can still use the paired offer.
+    let auto_rate = (request.auto_rate && info.capabilities.has(Feature::AutoRateCheck)
+        && !request.intent.resume_only && !request.intent.confirm_replace && !request.intent.continue_here
+        && !request.intent.control_tile && request.pause.is_none() && info.current_game == 0
+        && request.app.control == nightjar_core::http::AppControl::None)
+        .then(|| nightjar_policy::rate_check::AutoRate {
+            wanted_kbps: settings.bitrate_kbps,
+            remote: request.address.parse().ok().is_none_or(|ip| !nightjar_core::session::is_private(ip)),
+            link_mbps: network.wired_link_mbps(),
+            ..Default::default()
+        });
     let launch = LaunchRequest {
+        auto_rate,
         // Without RFI the control stream never acknowledges long-term references.
         acked_ltr: decoder_supports_rfi(offer.formats, video_capabilities),
         app_id: request.app.id,

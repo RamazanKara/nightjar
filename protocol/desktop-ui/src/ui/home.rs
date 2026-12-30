@@ -37,6 +37,32 @@ pub(super) struct HomeData {
     pub hero: Option<Hero>,
 }
 
+impl Launcher {
+    /// Only a visible, unambiguous target may start an idle check.
+    pub fn rate_check_target(&self) -> Option<(u64, Option<i32>)> {
+        match self.screen {
+            Screen::Apps(host) if self.work_host != Some(host) => Some((host, self.focused_app())),
+            Screen::HostDetails(host) => Some((host, None)),
+            Screen::Game { host, app } => Some((host, Some(app.try_into().ok()?))),
+            Screen::Home => {
+                if let Some(key) = self.focused_key.as_deref() {
+                    let mut parts = key.split(':');
+                    if matches!(parts.next(), Some("continue" | "recent" | "favourite")) {
+                        return Some((parts.next()?.parse().ok()?, Some(parts.next()?.parse().ok()?)));
+                    }
+                    // A shelf of merged copies may not have a single known PC yet.
+                    if key.contains(":game:") {
+                        return None;
+                    }
+                }
+                let game = self.hero.as_ref()?;
+                Some((game.host, Some(game.app.try_into().ok()?)))
+            }
+            _ => None,
+        }
+    }
+}
+
 impl HomeData {
     pub(super) fn gather(launcher: &Launcher, sources: &[Source<'_>]) -> Self {
         let library = launcher.library.get(sources, &launcher.hidden_games);

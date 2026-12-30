@@ -290,7 +290,7 @@ pub use connect::env_flag;
 use connect::*;
 pub use connect::{
     Attempts, CONNECT_TIMEOUT, ConnectFailed, Connecting, LEAVE_WAIT, connect_timeout_text,
-    end_all_before, host_ended_stream, jumbo_untested_text, offers_714, termination_text,
+    end_all_before, host_ended_stream, idle_auto_rate, jumbo_untested_text, offers_714, termination_text,
 };
 pub use frame_warp::frame_warp_notice;
 use negotiate::*;
