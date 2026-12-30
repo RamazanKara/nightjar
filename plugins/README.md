@@ -54,7 +54,7 @@ python3 client/scripts/plugin.py shots my-look
 python3 client/scripts/plugin.py check my-look
 ```
 
-`shots` automatically uses Nightjar’s [invented games](../app/src/debug/java/com/limelight/demo/DemoConsole.java) and [demo covers](../scripts/demo/) to keep real game titles and logos out of pull requests. The check renders Home and the game page in four layouts, by day and night, in English, German at 130% and Japanese. It compares your 16 English WebP previews of up to 40 KiB each with fresh pictures. Keep `plugin.sha256` with them in `shots`.
+`shots` automatically uses Nightjar’s [invented games](../app/src/debug/java/com/limelight/demo/DemoConsole.java) and [demo covers](../scripts/demo/) to keep real game titles and logos out of pull requests. The check renders Home and the game page in four layouts, by day and night, in English, German at 130% and Japanese. The generator fits each of the 16 English WebP previews within 640 pixels and 15 KiB. The submission check compares them with fresh pictures and rejects any file above 40 KiB. Keep `plugin.sha256` with them in `shots`.
 
 Maintainers can use `shots own` for Nightjar’s built-in look or `shots --all` then `check --all` for a batch. To reuse a local build from this same revision, set `NIGHTJAR_PLUGIN_RENDERER` to the absolute path of the desktop UI test binary and `NIGHTJAR_PLUGIN_CHECKER` to the absolute path of the policy’s `plugin_check` example. CI always builds from source.
 

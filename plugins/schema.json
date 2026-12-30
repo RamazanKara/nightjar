@@ -91,7 +91,7 @@
         "kind": {"description": "Plain has no decoration, glow adds a gradient and floor adds a grid.", "enum": ["plain", "glow", "floor"]},
         "to": {"description": "End of the daytime gradient in #RRGGBB. Omit to use the page background.", "$ref": "#/$defs/color"},
         "toNight": {"description": "End of the night gradient in #RRGGBB. Omit to use the night page background.", "$ref": "#/$defs/color"},
-        "ink": {"description": "Grid line color in #RRGGBB. Nightjar draws it with a fixed opacity of 34 out of 255.", "$ref": "#/$defs/color"}
+        "ink": {"description": "Grid line color in #RRGGBB. Nightjar sets opacity to 43 out of 255 on Home and 34 behind game text.", "$ref": "#/$defs/color"}
       },
       "additionalProperties": false
     },
@@ -253,7 +253,7 @@
         "kind": {"description": "Plain has no decoration, glow adds a gradient and floor adds a grid.", "enum": ["plain", "glow", "floor"]},
         "to": {"description": "End of the daytime gradient in #RRGGBB. Omit to use the page background.", "$ref": "#/$defs/color"},
         "toNight": {"description": "End of the night gradient in #RRGGBB. Omit to use the night page background.", "$ref": "#/$defs/color"},
-        "ink": {"description": "Grid line color in #RRGGBB. Nightjar draws it with a fixed opacity of 34 out of 255.", "$ref": "#/$defs/color"},
+        "ink": {"description": "Grid line color in #RRGGBB. Nightjar sets opacity to 43 out of 255 on Home and 34 behind game text.", "$ref": "#/$defs/color"},
         "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/background"},
         "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/background"},
         "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/background"},
