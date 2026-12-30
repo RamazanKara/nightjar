@@ -309,8 +309,10 @@ pub fn surface(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, material
             *crate::theme::SURFACE
         };
         solid(out, ctx, rect, r, fill);
-        if p.shape.line > 0 {
-            rim(out, ctx, rect, r, f32::from(p.shape.line), &|_| {
+        // A panel or menu floats over cards of its own colour, so it keeps a hairline in every look.
+        let line = p.shape.line.max(u8::from(!control));
+        if line > 0 {
+            rim(out, ctx, rect, r, f32::from(line), &|_| {
                 *crate::theme::OUTLINE_VARIANT
             });
         }

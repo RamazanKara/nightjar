@@ -175,7 +175,8 @@ fn pager(ui: &mut Ui, id: Id, covers: Rect, forward: bool) -> bool {
         &mut shapes,
         ctx,
         rect,
-        crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+        // The arrow stands on the page as a menu does.
+        crate::theme::plugin::corner(t::RADIUS_CONTROL),
         feel.lift,
     );
     let icon = if forward { Icon::Right } else { Icon::Back };

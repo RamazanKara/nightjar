@@ -111,7 +111,12 @@ pub(crate) fn surface(ui: &Ui, rect: Rect, on: bool, response: &Response) {
         ui.is_enabled() && response.is_pointer_button_down_on(),
     );
     ui.painter().extend(shapes);
-    super::focus_ring(ui, rect, response, RADIUS);
+    super::focus_ring(
+        ui,
+        rect,
+        response,
+        crate::theme::plugin_metrics::surface_u8(RADIUS),
+    );
 }
 
 /// What a tile shows.

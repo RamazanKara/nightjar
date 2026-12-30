@@ -219,6 +219,13 @@ impl Launcher {
             Pos2::new(glyph.right() + 12.0, rect.top()),
             Pos2::new(rect.right() - 8.0 - clear_w, rect.bottom()),
         );
+        // The field keeps 4 pt at each side of its words.
+        let hint_font = fitting(
+            ui,
+            tr("Search settings"),
+            egui::TextStyle::Body.resolve(ui.style()),
+            field.width() - 9.0,
+        );
         let edit = ui
             .scope_builder(
                 UiBuilder::new()
@@ -232,7 +239,9 @@ impl Launcher {
                             .font(regular(text::CONTROL))
                             .text_color(*ON_SURFACE)
                             .hint_text(
-                                RichText::new(tr("Search settings")).color(ON_SURFACE_VARIANT),
+                                RichText::new(tr("Search settings"))
+                                    .font(hint_font)
+                                    .color(ON_SURFACE_VARIANT),
                             )
                             .desired_width(field.width())
                             // The words and the hint on the magnifier's line, not at the field's top.
@@ -340,15 +349,14 @@ impl Launcher {
             Pos2::new(rect.right() - PAD - size.x / 2.0, rect.center().y),
             size,
         );
+        let left = rect.left() + PAD;
+        let room = (at.left() - crate::theme::plugin_metrics::gap(space::S) - left).max(1.0);
         let mut job = egui::text::LayoutJob::simple_singleline(
             tr(label).to_owned(),
-            semibold(text::CONTROL),
+            fitting(ui, tr(label), semibold(text::CONTROL), room),
             *ON_SURFACE_VARIANT,
         );
-        let left = rect.left() + PAD;
-        job.wrap = egui::text::TextWrapping::truncate_at_width(
-            (at.left() - crate::theme::plugin_metrics::gap(space::S) - left).max(1.0),
-        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let words = ui.painter().layout_job(job);
         ui.painter().galley(
             Pos2::new(left, rect.center().y - words.size().y / 2.0),
@@ -1087,8 +1095,10 @@ fn list_item(
     } else {
         semibold(if page { text::BODY } else { text::CONTROL })
     };
+    let room = (right - left).max(1.0);
+    let font = fitting(ui, words, font, room);
     let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), font, ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(1.0));
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
     let name = ui.painter().layout_job(job);
     let at = Pos2::new(left, y - name.size().y / 2.0);
     shapes.push(egui::Shape::galley(at, name, ink));

@@ -283,16 +283,18 @@ pub(super) fn own(
     let words = words(ui, frame, vitals, room - 2.0 * PAD, true, two);
     let size = vec2((words.width + 2.0 * PAD).ceil(), height(place));
     let rect = Rect::from_min_size(at - vec2(0.0, size.y), size);
-    surface(ui, rect, CORNER);
+    surface(ui, rect, corner());
     let response = pressable(ui, rect, frame, vitals);
     let inside = rect.shrink2(vec2(PAD, 0.0));
     words.paint(ui, inside, frame, vitals, two);
-    focus_ring(ui, rect, &response, CORNER as u8);
+    focus_ring(ui, rect, &response, corner() as u8);
     (rect, response.clicked().then_some(Press::Health))
 }
 
 /// The corners of the small surfaces beside the row.
-const CORNER: f32 = tokens::RADIUS_TILE;
+fn corner() -> f32 {
+    crate::theme::plugin_metrics::surface(tokens::RADIUS_TILE)
+}
 
 /// How wide the pill is with its word alone.
 pub(super) fn least_width(ui: &Ui, vitals: &Vitals) -> f32 {
@@ -322,11 +324,11 @@ pub(super) fn relief_least(ui: &Ui) -> f32 {
 pub(super) fn relief(ui: &Ui, rect: Rect, own: bool) -> Option<Press> {
     let label = tr("Use Auto bitrate");
     if own {
-        surface(ui, rect, CORNER);
+        surface(ui, rect, corner());
     } else {
         let mut shapes = Vec::new();
         if high_contrast() {
-            glass::rim(&mut shapes, ui.ctx(), rect, CORNER, 1.0, &|_| {
+            glass::rim(&mut shapes, ui.ctx(), rect, corner(), 1.0, &|_| {
                 ob::GLASS_SOLID_RIM
             });
         } else {
@@ -334,7 +336,7 @@ pub(super) fn relief(ui: &Ui, rect: Rect, own: bool) -> Option<Press> {
                 &mut shapes,
                 ui.ctx(),
                 rect,
-                CORNER,
+                corner(),
                 crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
             );
         }
@@ -370,7 +372,7 @@ pub(super) fn notice(
         0.0
     };
     let rect = Rect::from_min_size(over.left_bottom() + vec2(aside, -size.y), size);
-    surface(ui, rect, CORNER);
+    surface(ui, rect, corner());
     let id = Id::unique("control-center-notice");
     let fonts = [(text::LABEL, ROWS)];
     words_button(ui, rect, id, notice, &fonts).then_some(Press::Notice)
@@ -384,7 +386,7 @@ fn words_button(ui: &Ui, rect: Rect, id: Id, label: &str, fonts: &[(f32, usize)]
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let (hovered, held) = (response.hovered(), response.is_pointer_button_down_on());
     let mut shapes = Vec::new();
-    lift_shapes(&mut shapes, ui.ctx(), rect, CORNER, hovered, held);
+    lift_shapes(&mut shapes, ui.ctx(), rect, corner(), hovered, held);
     ui.painter().extend(shapes);
     let (ink, _) = inks();
     let room = rect.width() - 2.0 * space::S;
@@ -399,6 +401,6 @@ fn words_button(ui: &Ui, rect: Rect, id: Id, label: &str, fonts: &[(f32, usize)]
     ui.painter().galley(at, words, ink);
     let enabled = ui.is_enabled();
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    focus_ring(ui, rect, &response, CORNER as u8);
+    focus_ring(ui, rect, &response, corner() as u8);
     response.clicked()
 }

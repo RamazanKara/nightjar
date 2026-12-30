@@ -249,7 +249,12 @@ pub(super) fn tile(ui: &Ui, rect: Rect, id: Id, item: &Item<'_>, look: Look) -> 
     if let Some(cap) = item.cap {
         corner_cap(ui, rect, cap, false);
     }
-    focus_ring(ui, rect, &response, RADIUS);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::surface_u8(RADIUS),
+    );
     let (said, switch) = (item.said(), item.on);
     response.widget_info(|| match switch {
         Some(on) => egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, &said),
@@ -581,7 +586,12 @@ pub(super) fn button(
         words,
         color,
     );
-    focus_ring(ui, rect, &response, RADIUS);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::surface_u8(RADIUS),
+    );
     response.widget_info(|| match under {
         Under::Fill => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
         Under::Choice(on) => {

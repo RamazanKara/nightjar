@@ -14,7 +14,7 @@ pub(crate) use buttons::{
 };
 pub(super) use buttons::{cover_page, link_button, quiet_icon, quiet_icon_inset, text_button};
 pub(crate) use rows::{Sharing, WordLine, name_width, row, words_and_control};
-pub(super) use words::{cut_after_a_word, longest_word};
+pub(super) use words::{cut_after_a_word, fitting, longest_word};
 
 /// A switch, ruby when on; returns whether it changed.
 pub(crate) fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
@@ -107,11 +107,7 @@ pub(crate) fn focus_ring_around(ui: &Ui, rect: Rect, radius: u8) {
 
 pub(crate) fn paint_focus_ring(painter: &egui::Painter, rect: Rect, radius: u8) {
     let mut shapes = Vec::new();
-    let r = if radius == radius::CONTROL {
-        crate::theme::plugin::control(f32::from(radius), rect.height())
-    } else {
-        f32::from(radius)
-    };
+    let r = f32::from(radius);
     glass::focus(&mut shapes, painter.ctx(), rect, r, false);
     painter.extend(shapes);
 }
@@ -126,7 +122,7 @@ pub(crate) fn focus_ring_inside(painter: &egui::Painter, rect: Rect, radius: u8)
         painter.ctx(),
         rect.shrink(inset),
         if crate::theme::plugin::active().is_some() {
-            (crate::theme::plugin::control(f32::from(radius), rect.height()) - inset).max(0.)
+            (f32::from(radius).min(rect.height() * 0.5) - inset).max(0.0)
         } else {
             (f32::from(radius) - inset).max(4.0)
         },

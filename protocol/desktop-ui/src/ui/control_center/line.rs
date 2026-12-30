@@ -534,7 +534,10 @@ fn step(ui: &Ui, rect: Rect, scale: &Scale<'_>, sign: &str) -> bool {
     } else {
         quiet.gamma_multiply(0.6)
     };
-    let (r, mut shapes) = (f32::from(tile::RADIUS), Vec::new());
+    let (r, mut shapes) = (
+        crate::theme::plugin_metrics::surface(f32::from(tile::RADIUS)),
+        Vec::new(),
+    );
     if crate::theme::high_contrast() {
         super::super::glass::rim(&mut shapes, ui.ctx(), rect, r, 1.0, &|_| {
             ob::GLASS_SOLID_RIM

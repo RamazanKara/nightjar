@@ -739,7 +739,9 @@ pub(in crate::ui) fn touchpad(ui: &mut Ui, shown: &Shown, s: &Settings, links: &
         if pressed {
             ui.painter().rect_stroke(
                 pad.shrink(3.0),
-                CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL) - 3),
+                CornerRadius::same(
+                    crate::theme::plugin_metrics::control_u8(radius::CONTROL).saturating_sub(3),
+                ),
                 Stroke::new(2.0, *ACCENT_TEXT),
                 StrokeKind::Inside,
             );
