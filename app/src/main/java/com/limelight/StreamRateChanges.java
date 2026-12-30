@@ -125,7 +125,7 @@ final class StreamRateChanges {
     // The order of the newest request sent when the bitrate was last set another way (bitrateSet).
     private long setAfterOrder;
     // Owned by this stream. A lost answer needs a query before repeating a write.
-    private static final int CUT_KBPS = 2000, MAX_RESTORES = 3;
+    private static final int CUT_KBPS = 2000, FAST_RESTORES = 3;
     private int restoreKbps, restoreSerial, restoreAttempts;
     private boolean checkingRestore;
     private long restoreDue;
@@ -191,8 +191,14 @@ final class StreamRateChanges {
         } else {
             // A rejected local send never reached the PC. Back off before retrying.
             restoreSerial = 0;
-            restoreDue = query && restoreAttempts >= MAX_RESTORES ? 0 : nowMs + 750;
+            restoreDue = nowMs + (slowRestore() ? ANSWER_MS : 750);
         }
+    }
+
+    // A final unanswered query is not evidence that the cut stuck. Keep trying
+    // one write per answer interval until the stream confirms or supersedes it.
+    private boolean slowRestore() {
+        return restoreAttempts > FAST_RESTORES || (restoreAttempts == FAST_RESTORES && checkingRestore);
     }
 
     private Outcome restoreResult(RateChangeResult result, long nowMs) {
@@ -203,7 +209,11 @@ final class StreamRateChanges {
             return new Outcome(Answer.RESTORED, true);
         }
         // Never feed the temporary low rate back into the player's chosen bitrate.
-        if (restoreAttempts >= MAX_RESTORES) {
+        if (slowRestore()) {
+            restoreDue = nowMs + ANSWER_MS;
+            return new Outcome(Answer.RESTORE_PENDING, false);
+        }
+        if (restoreAttempts == FAST_RESTORES) {
             restoreDue = 0;
             return new Outcome(result.bitrateKbps == CUT_KBPS ? Answer.RESTORE_LOW : Answer.RESTORE_PENDING, false);
         }
@@ -352,6 +362,10 @@ final class StreamRateChanges {
     // is UNKNOWN. Automatic bitrate stops, as for a refusal, when its current request is one.
     // MANUAL_NO_ANSWER and AUTOMATIC_NO_ANSWER say what to tell the user.
     EnumSet<Answer> expire(long nowMs) {
+        return expire(nowMs, true);
+    }
+
+    EnumSet<Answer> expire(long nowMs, boolean visible) {
         EnumSet<Answer> expired = EnumSet.noneOf(Answer.class);
         for (Iterator<Map.Entry<Integer, Request>> it = outstanding.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Integer, Request> entry = it.next();
@@ -379,8 +393,9 @@ final class StreamRateChanges {
             boolean lostWrite = restoreSerial != 0 && !checkingRestore;
             restoreSerial = 0;
             restoreDue = 0;
-            if (restoreAttempts < MAX_RESTORES || !checkingRestore) {
-                sendRestore(nowMs, lostWrite || restoreAttempts >= MAX_RESTORES);
+            if (visible) {
+                boolean finalCheck = restoreAttempts == FAST_RESTORES && !checkingRestore;
+                sendRestore(nowMs, lostWrite || finalCheck);
             }
         }
         return expired;

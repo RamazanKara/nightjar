@@ -121,9 +121,17 @@ final class GameBackground {
         pending.run();
     }
 
+    private void resumeBitrate() {
+        if (game.connected && game.rateChanges != null) {
+            game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
+            game.adaptation.scheduleRateChangeExpiry();
+        }
+    }
+
     void resume() {
         if (!game.foreground) return;
         if (!held()) {
+            resumeBitrate();
             resumePacket();
             return;
         }
@@ -131,10 +139,7 @@ final class GameBackground {
                 || !game.isScreenInteractive() || game.isKeyguardLocked()) {
             expire();
         } else if (!detached) {
-            if (game.rateChanges != null) {
-                game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
-                game.adaptation.scheduleRateChangeExpiry();
-            }
+            resumeBitrate();
             clear();
             game.lifecycle.restoreAfterAppSwitch();
             resumePacket();

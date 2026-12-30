@@ -86,11 +86,47 @@ public class StreamRateChangesTest {
         assertEquals(0, changes.nextExpiryMs());
     }
 
-    @Test public void unansweredRestoresAndQueriesStopWithoutClaimingTheRateIsLow() {
+    @Test public void unansweredRestoresAndQueriesRecoverWithoutClaimingTheRateIsLow() {
         cut();
         changes.restoreAfterAway(10);
         for (int n = 0; n < 6; n++) assertTrue(changes.expire(changes.nextExpiryMs()).isEmpty());
-        assertEquals(7, sent.size());
+        assertEquals(8, sent.size());
+        assertEquals(20000, sent.get(7)[1]);
+        assertEquals(StreamRateChanges.Answer.RESTORED, reply(20000, STATUS_APPLIED, 31000).answer);
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
+    @Test public void rejectedLastQueryHealsAtACalmPaceWithoutAnotherAppSwitch() {
+        cut();
+        sendWorks = false;
+        changes.restoreAfterAway(10);
+        for (long at : new long[]{760, 1510, 2260}) changes.expire(at);
+        assertEquals(7260, changes.nextExpiryMs());
+        changes.expire(7260);
+        assertEquals(12260, changes.nextExpiryMs());
+        sendWorks = true;
+        changes.expire(12260);
+        assertEquals(20000, sent.get(1)[1]);
+        assertEquals(StreamRateChanges.Answer.RESTORED, reply(20000, STATUS_APPLIED, 12300).answer);
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
+    @Test public void lostFinalQueryRetriesWhileVisibleAndParksWhenHidden() {
+        cut();
+        sendWorks = false;
+        changes.restoreAfterAway(10);
+        changes.expire(760);
+        changes.expire(1510);
+        sendWorks = true;
+        changes.expire(2260);
+        assertEquals(0, sent.get(1)[1]);
+        changes.expire(7260);
+        assertEquals(20000, sent.get(2)[1]);
+        changes.expire(12260, false);
+        assertEquals(0, changes.nextExpiryMs());
+        assertEquals(3, sent.size());
+        changes.restoreAfterAway(13000);
+        assertEquals(StreamRateChanges.Answer.RESTORED, reply(20000, STATUS_APPLIED, 13050).answer);
         assertEquals(0, changes.nextExpiryMs());
     }
 
