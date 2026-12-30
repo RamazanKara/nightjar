@@ -69,7 +69,7 @@ pub(super) fn side_switch(
             &ctx,
             track,
             f32::from(radius::CONTROL),
-            ob::DRAWER_RAIL_FILL,
+            crate::theme::plugin::ink(ob::DRAWER_RAIL_FILL, crate::theme::SURFACE_HIGHEST),
         );
     }
     let sense = if enabled {
@@ -107,7 +107,10 @@ pub(super) fn side_switch(
             shapes.push(egui::Shape::Rect(egui::epaint::RectShape::stroke(
                 cell,
                 radius::SMALL,
-                Stroke::new(2.0, ob::RUBY_FILL),
+                Stroke::new(
+                    2.0,
+                    crate::theme::plugin::ink(ob::RUBY_FILL, crate::theme::MOON),
+                ),
                 StrokeKind::Inside,
             )));
         }

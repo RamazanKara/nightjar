@@ -153,8 +153,10 @@ pub fn unseen(ctx: &egui::Context) -> bool {
 /// top bar outside the cone is not reached at all (Help's chips). Called after the page, with the
 /// focus `before` it: a page or widget that moved focus itself, or uses the arrows itself (a text
 /// field, a slider: they drag), keeps its own way.
-pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
-    let Some(current) = before else { return };
+/// Returns the page item at which Down ran out of rows. A TV trial can then
+/// move to its fixed confirmation bar without competing with any page control.
+pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) -> Option<egui::Id> {
+    let current = before?;
     // What had focus before `current`: going back the way focus came returns to it, as a TV's
     // focus engine remembers (Up from a wide card under Play and Favourite goes back to Play).
     let trail_id = egui::Id::unique("tv-focus-trail");
@@ -164,7 +166,7 @@ pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
     let came_from = if was == current { came_from } else { Some(was) };
     ctx.data_mut(|d| d.insert_temp(trail_id, (current, came_from)));
     if ctx.memory(|m| m.focused()) != Some(current) || ctx.text_edit_focused() {
-        return;
+        return None;
     }
     let direction = ctx.input(|i| {
         i.events.iter().find_map(|event| match event {
@@ -183,7 +185,7 @@ pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
             _ => None,
         })
     });
-    let Some(direction) = direction else { return };
+    let direction = direction?;
     let widgets: Vec<egui::WidgetRect> = ctx.viewport(|v| {
         v.prev_pass
             .widgets
@@ -191,11 +193,9 @@ pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
             .flat_map(|(_, layer)| layer.iter().copied())
             .collect()
     });
-    let Some(from) = widgets.iter().find(|w| w.id == current).copied() else {
-        return;
-    };
+    let from = widgets.iter().find(|w| w.id == current).copied()?;
     if from.sense.senses_drag() {
-        return;
+        return None;
     }
     // In a menu or dialog (Foreground and above) focus stays in it; elsewhere the page and the
     // chrome over it.
@@ -237,6 +237,7 @@ pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
         // one stays.
         m.move_focus(egui::FocusDirection::None);
     });
+    (!own_layer && direction == egui::Vec2::DOWN && target.is_none()).then_some(current)
 }
 
 /// The item `direction` of `from` a TV moves to (see [`tv_focus`]).

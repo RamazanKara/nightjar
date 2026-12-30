@@ -579,6 +579,9 @@ impl App {
         // A shortcut held behind a launch dialog must not change the return page after play.
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         self.links.discard_if(crate::apple_page_link::is_page_link);
+        // Keep a saved look guarded until the stream's controls are prepared.
+        self.gui.set_over_video(true);
+        self.launcher.finish_plugins();
         self.streaming = Some((streaming, TimerResolution::begin()));
         self.start_second_screen(&settings);
         self.split_began();

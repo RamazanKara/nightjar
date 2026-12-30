@@ -413,6 +413,7 @@ mod ios_main {
                 app.phone_away(false);
                 app.rate_page.interrupt();
                 private_networks::background(app.streaming.is_some() || app.attempts.is_busy());
+                app.launcher.plugin_background(true);
                 app.ui_feedback.suspend_for_stream();
                 if let Some((streaming, _)) = app.streaming.as_mut() {
                     streaming.suspend_for_background(window, &mut app.pads);
@@ -529,7 +530,10 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_DID_ENTER_BACKGROUND => {
-                state.backgrounded.store(true, Ordering::SeqCst);
+                if !state.backgrounded.swap(true, Ordering::SeqCst) {
+                    state.need_suspend.store(true, Ordering::SeqCst);
+                    state.suspend_if_pending();
+                }
                 #[cfg(target_os = "tvos")]
                 sdl::forget_tv_hdr();
                 SDL_APP_CONTINUE
@@ -598,6 +602,7 @@ mod ios_main {
         };
         let resuming = state.need_resume.swap(false, Ordering::SeqCst);
         if resuming {
+            app.launcher.plugin_background(false);
             private_networks::foreground();
             app.window_changed = true;
             let window = app.window;
@@ -808,6 +813,10 @@ fn main() {
         }
     };
     let (args, second_screen_join) = second_screen::split_join(args);
+    let args = cli::appearance_args(args).unwrap_or_else(|e| {
+        eprintln!("nightjar: {e}");
+        std::process::exit(64);
+    });
     let usage_box = cli::shows_usage_box(cli::HAS_CONSOLE, &args);
     let (mut launch, link) = match cli::parse(args) {
         Ok(cli::Parsed::Gui) => (None, None),
@@ -1372,8 +1381,10 @@ fn init_app_inner(
     pads.configure(&settings);
     pads.set_sc26_waker(Some(waker.clone()));
     let shows_launcher = !cfg!(feature = "demo-library")
-        && cli.is_none()
-        && std::env::var_os("NIGHTJAR_AUTOSTREAM").is_none();
+        && open_play::shows_launcher(
+            cli.is_some(),
+            std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),
+        );
     let updates = update_check::Updates::start(
         settings.check_updates && shows_launcher,
         shows_launcher,
@@ -1384,6 +1395,7 @@ fn init_app_inner(
         &store,
         &mut launcher,
         &hosts,
+        shows_launcher,
         open_play::opened_by_player(
             by_command_line,
             std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),

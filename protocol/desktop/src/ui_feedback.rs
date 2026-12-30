@@ -1,6 +1,6 @@
 //! Facet interface sounds and subtle SDL3 gamepad micro-rumble.
 //!
-//! Plays the seven committed Facet WAV files (`nightjar_policy::ui_feedback_contract`) through one
+//! Plays the seven cues of the chosen sound set (`nightjar_policy::ui_feedback_contract`) through one
 //! lazily-opened SDL3 playback device with six bound streams, which SDL3 mixes together. Focus
 //! varies in turn through each stream's speed and gain. A taken voice fades its oldest sound over
 //! about 10 ms instead of cutting it, and the interface thread never waits for audio. Gamepad motor
@@ -60,7 +60,46 @@ pub(crate) fn work_audio_suppresses_interface_sounds(
     isolate_work_audio && work_playback_active
 }
 
-/// The WAV file for a contract sound. These are the committed Facet files, embedded verbatim.
+/// Select the pre-rendered cue on the launcher thread. The callback keeps this exact
+/// slice until its voice fades out, even when the player changes sets in the meantime.
+fn clip(set: nightjar_policy::plugin::Sounds, sound: Sound) -> &'static [u8] {
+    use nightjar_policy::plugin::Sounds;
+    macro_rules! bank {
+        ($name:literal) => {
+            match sound {
+                Sound::Tick => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_focus.wav"))
+                        as &[u8]
+                }
+                Sound::Select => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_confirm.wav"))
+                }
+                Sound::Back => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_back.wav"))
+                }
+                Sound::Toggle => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_toggle.wav"))
+                }
+                Sound::Snap => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_snap.wav"))
+                }
+                Sound::Reject => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_reject.wav"))
+                }
+                Sound::Launch => {
+                    include_bytes!(concat!("../../../design/sounds/", $name, "_launch.wav"))
+                }
+            }
+        };
+    }
+    match set {
+        Sounds::Glass => bank!("glass"),
+        Sounds::Arcade => bank!("arcade"),
+        Sounds::Wood => bank!("wood"),
+        Sounds::Facet => wav(sound),
+    }
+}
+
 fn wav(sound: Sound) -> &'static [u8] {
     match sound {
         Sound::Tick => include_bytes!("../../../design/sounds/focus.wav"),
@@ -74,24 +113,30 @@ fn wav(sound: Sound) -> &'static [u8] {
 }
 
 /// The PCM payload of a sound, after the standard RIFF header written by `design.py`.
+#[cfg(test)]
 fn pcm(sound: Sound) -> &'static [u8] {
     wav(sound).get(WAV_HEADER_LEN..).unwrap_or(&[])
 }
 
+#[cfg(test)]
 fn sample(sound: Sound, frame: usize) -> Option<i16> {
-    let pcm = pcm(sound);
+    sample_at(pcm(sound), frame)
+}
+
+fn sample_at(pcm: &[u8], frame: usize) -> Option<i16> {
     let at = frame * 2;
     let bytes = pcm.get(at..at + 2)?;
     Some(i16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
+#[cfg(test)]
 fn frames(sound: Sound) -> usize {
     pcm(sound).len() / 2
 }
 
 /// One sound being fed to a voice's SDL stream.
 struct Playback {
-    sound: Sound,
+    samples: &'static [u8],
     next_frame: usize,
     started: u64,
     gain: f32,
@@ -99,7 +144,7 @@ struct Playback {
 
 /// An older sound being faded out under a newer one on the same voice.
 struct Fade {
-    sound: Sound,
+    samples: &'static [u8],
     next_frame: usize,
     remaining: usize,
     total: usize,
@@ -118,11 +163,11 @@ impl VoiceState {
     /// becomes a fade-out starting at its current position instead of being cut.
     fn start(&mut self, sound: Sound, gain: f32, speed: f32, started: u64) {
         if let Some(old) = self.current.take() {
-            let remaining = frames(old.sound).saturating_sub(old.next_frame);
+            let remaining = (old.samples.len() / 2).saturating_sub(old.next_frame);
             if remaining > 0 {
                 let total = ((FADE_FRAMES as f32 * speed).round() as usize).clamp(1, remaining);
                 self.fades.push(Fade {
-                    sound: old.sound,
+                    samples: old.samples,
                     next_frame: old.next_frame,
                     remaining: total,
                     total,
@@ -131,7 +176,9 @@ impl VoiceState {
             }
         }
         self.current = Some(Playback {
-            sound,
+            samples: clip(crate::theme::sound_set(), sound)
+                .get(WAV_HEADER_LEN..)
+                .unwrap_or(&[]),
             next_frame: 0,
             started,
             gain,
@@ -146,7 +193,7 @@ impl VoiceState {
             let mut sum = 0.0f32;
             let mut active = false;
             if let Some(play) = self.current.as_mut()
-                && let Some(sample) = sample(play.sound, play.next_frame)
+                && let Some(sample) = sample_at(play.samples, play.next_frame)
             {
                 sum += f32::from(sample);
                 play.next_frame += 1;
@@ -155,7 +202,7 @@ impl VoiceState {
             if self
                 .current
                 .as_ref()
-                .is_some_and(|play| play.next_frame >= frames(play.sound))
+                .is_some_and(|play| play.next_frame >= play.samples.len() / 2)
             {
                 self.current = None;
             }
@@ -163,7 +210,7 @@ impl VoiceState {
                 if fade.remaining == 0 {
                     continue;
                 }
-                if let Some(sample) = sample(fade.sound, fade.next_frame) {
+                if let Some(sample) = sample_at(fade.samples, fade.next_frame) {
                     let elapsed = (fade.total - fade.remaining) as f32;
                     let envelope =
                         0.5 + 0.5 * (std::f32::consts::PI * elapsed / fade.total as f32).cos();
@@ -542,6 +589,23 @@ mod tests {
         Sound::Reject,
         Sound::Launch,
     ];
+
+    #[test]
+    fn plugin_sound_sets_are_distinct_mono_pcm_for_every_action() {
+        use nightjar_policy::plugin::Sounds;
+        for sound in ALL_SOUNDS {
+            let original = wav(sound);
+            assert_eq!(clip(Sounds::Facet, sound), original);
+            let mut seen = vec![original];
+            for bank in [Sounds::Glass, Sounds::Wood, Sounds::Arcade] {
+                let data = clip(bank, sound);
+                assert!(data.len() > WAV_HEADER_LEN + 1000);
+                assert_eq!(&data[8..40], &original[8..40]);
+                assert!(!seen.contains(&data));
+                seen.push(data);
+            }
+        }
+    }
 
     /// Serializes a test on SDL's dummy audio driver behind `TEST_LOCK`; the guard quits the
     /// subsystem and resets the driver hint after the test.

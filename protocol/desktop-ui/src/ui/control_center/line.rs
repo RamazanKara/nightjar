@@ -540,7 +540,13 @@ fn step(ui: &Ui, rect: Rect, scale: &Scale<'_>, sign: &str) -> bool {
             ob::GLASS_SOLID_RIM
         });
     } else {
-        super::super::glass::solid(&mut shapes, ui.ctx(), rect, r, ob::DRAWER_CARD_FILL);
+        super::super::glass::solid(
+            &mut shapes,
+            ui.ctx(),
+            rect,
+            r,
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+        );
     }
     let held = scale.enabled && response.is_pointer_button_down_on();
     let hovered = scale.enabled && response.hovered();

@@ -551,6 +551,12 @@ impl App {
                         },
                     };
                     if let Some(key) = key {
+                        if key == egui::Key::Enter
+                            && self.streaming.is_none()
+                            && self.gui.settings_select(true)
+                        {
+                            return true;
+                        }
                         self.push_nav(key);
                         if matches!(
                             key,
@@ -588,6 +594,17 @@ impl App {
                     false
                 }
                 SDL_EVENT_GAMEPAD_BUTTON_UP => {
+                    if self.streaming.is_none()
+                        && shortcuts::Button::from_sdl(SDL_GamepadButton(i32::from(
+                            event.gbutton.button,
+                        )))
+                        .and_then(|b| {
+                            shortcuts::pad_action(b, self.launcher.settings.swap_face_buttons)
+                        }) == Some(Action::Select)
+                        && self.gui.settings_select(false)
+                    {
+                        return true;
+                    }
                     self.nav_repeat.release(
                         event.gbutton.which.0,
                         nav_repeat::Input::Button(event.gbutton.button),
@@ -702,7 +719,10 @@ impl App {
         self.gui.set_launcher_focus(true);
         if self.launcher.apple_tv
             && self.pads.connected_count() == 0
-            && matches!(self.launcher.input_source, input_source::InputSource::Pad(_))
+            && matches!(
+                self.launcher.input_source,
+                input_source::InputSource::Pad(_)
+            )
         {
             self.launcher.input_source = input_source::InputSource::Remote;
         }
@@ -821,13 +841,22 @@ impl App {
         // SAFETY: the event type is the first member of every SDL event.
         let kind = SDL_EventType(unsafe { event.r#type });
         if needs_launcher_focus(kind, false)
-            || matches!(kind, SDL_EVENT_MOUSE_MOTION | SDL_EVENT_MOUSE_WHEEL
-                | SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP)
+            || matches!(
+                kind,
+                SDL_EVENT_MOUSE_MOTION
+                    | SDL_EVENT_MOUSE_WHEEL
+                    | SDL_EVENT_GAMEPAD_BUTTON_DOWN
+                    | SDL_EVENT_GAMEPAD_BUTTON_UP
+            )
         {
             self.rate_page.input(Instant::now());
-        } else if matches!(kind, SDL_EVENT_WINDOW_FOCUS_LOST | SDL_EVENT_WINDOW_HIDDEN
-                | SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_OCCLUDED)
-        {
+        } else if matches!(
+            kind,
+            SDL_EVENT_WINDOW_FOCUS_LOST
+                | SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_WINDOW_MINIMIZED
+                | SDL_EVENT_WINDOW_OCCLUDED
+        ) {
             self.rate_page.interrupt();
         }
         if cfg!(target_os = "tvos") && nightjar_desktop_media::siri_remote::pointer_select(event) {
@@ -919,6 +948,20 @@ impl App {
             } else {
                 self.launcher.input_source = source;
             }
+        }
+        if matches!(
+            kind,
+            SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_WINDOW_MINIMIZED
+                | SDL_EVENT_WILL_ENTER_BACKGROUND
+                | SDL_EVENT_DID_ENTER_BACKGROUND
+        ) {
+            self.launcher.plugin_background(true);
+        } else if matches!(
+            kind,
+            SDL_EVENT_WINDOW_SHOWN | SDL_EVENT_WINDOW_RESTORED | SDL_EVENT_DID_ENTER_FOREGROUND
+        ) {
+            self.launcher.plugin_background(false);
         }
         // A pointer that only moves takes no ring from the keys.
         self.launcher.clicked |= kind == SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -1038,7 +1081,10 @@ impl App {
                     // Siri Remote immediately rather than staying stuck on controller glyphs.
                     if self.launcher.apple_tv
                         && self.pads.connected_count() == 0
-                        && matches!(self.launcher.input_source, input_source::InputSource::Pad(_))
+                        && matches!(
+                            self.launcher.input_source,
+                            input_source::InputSource::Pad(_)
+                        )
                     {
                         self.launcher.input_source = input_source::InputSource::Remote;
                     }
@@ -1714,10 +1760,13 @@ impl App {
         } else {
             animations_seen(flags) && controllers_focused(flags)
         };
-        let idle = visible && self.launcher_idle_for_question()
+        let idle = visible
+            && self.launcher_idle_for_question()
             && matches!(self.launcher.dialog, Dialog::None)
-            && self.network_test.is_none() && self.link_page.is_none()
-            && !self.stick_nav.any_held() && !sc26_event
+            && self.network_test.is_none()
+            && self.link_page.is_none()
+            && !self.stick_nav.any_held()
+            && !sc26_event
             && !self.gui.ctx.input(|i| i.pointer.any_down());
         self.check_rate_when_idle(idle);
         if had_pending_end && self.pending_end.is_none() {
@@ -2114,9 +2163,8 @@ impl App {
         let once_per_refresh = cfg!(any(target_os = "ios", target_os = "tvos"));
         // Use the same UIKit snapshot for pacing and layout during a screen change.
         let window = self.window;
-        let ios_info = std::cell::LazyCell::new(|| {
-            ios_bridge::display_info(ios_bridge::uikit_window(window))
-        });
+        let ios_info =
+            std::cell::LazyCell::new(|| ios_bridge::display_info(ios_bridge::uikit_window(window)));
         let repaint_due = animations_seen_now && {
             let display = startup::display_of_with_info(self.window, *ios_info);
             let frame = Duration::from_secs_f32(1.0 / display.refresh_hz.max(30.0));
@@ -2278,6 +2326,16 @@ impl App {
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
         let launcher = &mut self.launcher;
+        if self.open_play.run.is_none()
+            && connecting.is_none()
+            && waking.is_none()
+            && crate::open_play::shows_launcher(
+                self.cli.as_ref().is_some_and(|cli| cli.waits()),
+                self.autostream.is_some(),
+            )
+        {
+            launcher.returned_to_launcher();
+        }
         let hosts_view = self.hosts.ui_view();
         let pads_view = self.pads.view();
         let rumble_map = self.pads.rumble_support_map();

@@ -95,6 +95,8 @@ impl Launcher {
             Screen::StreamHotkeys => tr("Stream hotkeys"),
             Screen::WheelPlaces => tr("Places on the wheel"),
             Screen::About => tr("About"),
+            Screen::Plugins => tr(plugins::TITLE),
+            Screen::Plugin(_) => "",
             Screen::LatencyBenchmark => tr("Latency benchmark"),
             Screen::SplitScreen => tr("Split screen"),
             Screen::HdrCalibration => tr("HDR display calibration"),

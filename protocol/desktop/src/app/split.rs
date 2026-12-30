@@ -1276,6 +1276,8 @@ impl App {
             s.set_split_pads_play(false);
             s.keep_window(self.window, captured);
         }
+        self.gui.set_over_video(true);
+        self.launcher.finish_plugins();
     }
 
     /// While a side starts beside the one playing: the start's network read, its decoder checks

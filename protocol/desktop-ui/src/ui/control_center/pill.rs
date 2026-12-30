@@ -325,7 +325,13 @@ pub(super) fn relief(ui: &Ui, rect: Rect, own: bool) -> Option<Press> {
                 ob::GLASS_SOLID_RIM
             });
         } else {
-            glass::solid(&mut shapes, ui.ctx(), rect, CORNER, ob::DRAWER_CARD_FILL);
+            glass::solid(
+                &mut shapes,
+                ui.ctx(),
+                rect,
+                CORNER,
+                crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+            );
         }
         ui.painter().extend(shapes);
     }

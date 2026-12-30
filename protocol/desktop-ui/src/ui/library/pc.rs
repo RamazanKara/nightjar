@@ -53,7 +53,7 @@ impl Launcher {
             apps,
             &library,
             self.show_hidden_apps,
-            console::Sort::of(&self.settings),
+            self.home_sort(),
             &self.hidden_games,
         )
     }
@@ -111,7 +111,9 @@ impl Launcher {
         if self.tv {
             let above = ui.cursor().top() - ui.max_rect().top();
             let caption = Caption { lines: 2 };
-            let room = frame::page_rect(ui.ctx()).height() - above - caption.height() - space::S;
+            // The temporary trial bar shortens the scroll area, never the grid.
+            let height = (ui.ctx().content_rect().height() - frame::foot(ui.ctx())).max(1.);
+            let room = height - above - caption.height() - space::S;
             if cover_height(grid.width) > room {
                 let width = (ui.available_width() - POSTER_GAP * grid.columns as f32)
                     / (grid.columns + 1) as f32;

@@ -696,16 +696,14 @@ impl Sort {
     }
 
     pub fn shown(settings: &Settings, entries: &[Entry]) -> Self {
-        let offered = offered_sorts(entries);
-        let by = if offered.contains(&settings.home_sort) {
-            settings.home_sort
-        } else {
-            HomeSort::Title
-        };
-        Self {
-            by,
-            order: settings.home_order,
+        Self::of(settings).available(entries)
+    }
+
+    pub(crate) fn available(mut self, entries: &[Entry]) -> Self {
+        if !offered_sorts(entries).contains(&self.by) {
+            self.by = HomeSort::Title;
         }
+        self
     }
 
     fn as_policy(self) -> policy::Sort {

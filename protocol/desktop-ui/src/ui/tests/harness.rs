@@ -120,6 +120,14 @@ impl Frames {
     }
 
     pub(super) fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Command> {
+        self.frame_with(events, |_| {})
+    }
+
+    pub(super) fn frame_with(
+        &mut self,
+        events: Vec<egui::Event>,
+        mut overlay: impl FnMut(&egui::Context),
+    ) -> Vec<Command> {
         self.time += 0.05;
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
@@ -145,6 +153,7 @@ impl Frames {
                     waking: self.waking.clone(),
                 },
             );
+            overlay(ui.ctx());
         });
         self.access = output.platform_output.accesskit_update.clone();
         // Only screenshots read the textures; everyone else lets them go. A run that writes them
