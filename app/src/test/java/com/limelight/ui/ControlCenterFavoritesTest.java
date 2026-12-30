@@ -6,6 +6,8 @@ import android.app.Application;
 import android.preference.PreferenceManager;
 
 import com.limelight.R;
+import com.limelight.backup.ClientBackupManager;
+import org.robolectric.RuntimeEnvironment;
 import com.limelight.nvstream.http.NvApp;
 
 import org.junit.Test;
@@ -30,6 +32,26 @@ public class ControlCenterFavoritesTest {
         assertFalse(row.automatic);
         assertEquals(List.of("overlay"), new ControlCenterFavorites("row:overlay,keyboard", 1, "", null).pins);
         assertTrue(new ControlCenterFavorites("", null, null, null).automatic);
+    }
+
+    @Test public void futurePinsSurviveEditingLayoutAndEncryptedBackup() throws Exception {
+        var edited = new ControlCenterFavorites("row:keyboard,future,overlay", 0, "screenshot", null);
+        var compact = new ControlCenterFavorites(edited.saved, null, null, true);
+        assertEquals(List.of("screenshot", "overlay"), compact.pins);
+        assertEquals("compact:screenshot,future,overlay", compact.saved);
+        var app = RuntimeEnvironment.getApplication();
+        var prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        var backup = new ClientBackupManager(app);
+        char[] password = "test passphrase".toCharArray();
+        prefs.edit().putString(ControlCenterFavorites.KEY, compact.saved).commit();
+        try {
+            String file = backup.exportEncrypted(password, false);
+            prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+            backup.restoreEncrypted(file, password, false);
+            assertEquals(compact.saved, ControlCenterFavorites.read(app).saved);
+        } finally {
+            prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+        }
     }
 
     @Test public void visibleActionsRunAndMissingOnesReturnWithoutAReset() {

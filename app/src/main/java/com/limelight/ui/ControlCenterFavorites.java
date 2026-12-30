@@ -21,7 +21,7 @@ public final class ControlCenterFavorites {
     public static final String KEY = "control_center_favorites";
     final boolean compact, automatic;
     final List<String> pins;
-    private final String saved;
+    final String saved;
     private final String[] choices;
     private final int max;
 

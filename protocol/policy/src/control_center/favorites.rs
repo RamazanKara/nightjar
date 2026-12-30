@@ -30,6 +30,9 @@ pub struct Favorites {
     pub compact: bool,
     pub automatic: bool,
     pub pins: Vec<&'static str>,
+    // Each future action follows this many visible pins. Never expose it to the UI.
+    #[serde(skip)]
+    unknown: Vec<(usize, String)>,
 }
 
 impl Favorites {
@@ -40,14 +43,22 @@ impl Favorites {
             _ => (false, "auto"),
         };
         let mut pins = Vec::new();
+        let mut unknown = Vec::new();
         for token in body.split(',').take(64) {
-            if let Some(id) = choices().find(|id| *id == token)
-                && !pins.contains(&id)
-            {
-                pins.push(id);
-                if pins.len() == MAX {
-                    break;
+            if let Some(id) = choices().find(|id| *id == token) {
+                if pins.len() < MAX && !pins.contains(&id) {
+                    pins.push(id);
                 }
+            } else if unknown.len() < 16
+                && (1..=64).contains(&token.len())
+                && token
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                && !matches!(token, "auto" | "more" | "close" | "add")
+                && crate::stream_menu::tile(token).is_none()
+                && !unknown.iter().any(|(_, id)| id == token)
+            {
+                unknown.push((pins.len(), token.to_owned()));
             }
         }
         let automatic = pins.is_empty() && !body.is_empty();
@@ -58,15 +69,26 @@ impl Favorites {
             compact,
             automatic,
             pins,
+            unknown,
         }
     }
 
     pub fn encode(&self) -> String {
-        if self.automatic && !self.compact {
+        if self.automatic && self.unknown.is_empty() && !self.compact {
             return String::new();
         }
         let layout = if self.compact { "compact" } else { "row" };
-        let body = if self.automatic {
+        let body = if !self.unknown.is_empty() {
+            let mut ids = if self.automatic {
+                Vec::new()
+            } else {
+                self.pins.clone()
+            };
+            for (at, id) in self.unknown.iter().rev() {
+                ids.insert(*at, id.as_str());
+            }
+            ids.join(",")
+        } else if self.automatic {
             "auto".to_owned()
         } else {
             self.pins.join(",")
@@ -81,6 +103,11 @@ impl Favorites {
         }
         if id.is_empty() && slot < self.pins.len() {
             self.pins.remove(slot);
+            for (at, _) in &mut self.unknown {
+                if *at > slot {
+                    *at -= 1;
+                }
+            }
         } else if let Some(at) = self.pins.iter().position(|pin| *pin == id) {
             if slot == self.pins.len() {
                 return;
@@ -109,12 +136,34 @@ mod tests {
         );
         assert_eq!(
             row.encode(),
-            "compact:overlay,onscreen_controls,privacy_curtain"
+            "compact:new,overlay,onscreen_controls,privacy_curtain"
         );
-        assert_eq!(Favorites::parse("row:future").encode(), "");
+        assert_eq!(Favorites::parse("row:future").encode(), "row:future");
+        assert!(Favorites::parse("row:future").automatic);
         assert_eq!(Favorites::parse("row:").encode(), "row:");
         assert_eq!(Favorites::parse("compact:auto").encode(), "compact:auto");
     }
+    #[test]
+    fn future_pins_survive_edits_without_using_slots() {
+        let mut row = Favorites::parse("row:new,keyboard,later,overlay,last");
+        row.set(0, "overlay");
+        row.compact = true;
+        assert_eq!(row.encode(), "compact:new,overlay,later,keyboard,last");
+        row.set(0, "");
+        assert_eq!(row.encode(), "compact:new,later,keyboard,last");
+        let saved = format!(
+            "row:{},{}{}",
+            "x".repeat(65),
+            (0..20).map(|i| format!("v{i},")).collect::<String>(),
+            DEFAULT.join(",")
+        );
+        let row = Favorites::parse(&saved);
+        assert_eq!(row.pins, DEFAULT);
+        assert_eq!(row.unknown.len(), 16);
+        assert_eq!(row.unknown[0].1, "v0");
+        assert_eq!(Favorites::parse(&row.encode()), row);
+    }
+
     #[test]
     fn edit_swaps_replaces_removes_and_appends_up_to_the_limit() {
         let mut row = Favorites::parse("");
