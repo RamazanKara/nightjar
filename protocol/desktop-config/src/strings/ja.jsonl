@@ -3712,3 +3712,4 @@
 ["Show help", "ヘルプを表示"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "入力監視はオンです。NightjarはSteam Controllerを読み取れます。"]
 ["Don’t show this again", "今後表示しない"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "リフレッシュレートを通知するLGテレビでは、対応PCがフレームのタイミングを調整し、遅延やカクつきを抑えます。再生が不安定になる場合はオフのままにしてください。"]

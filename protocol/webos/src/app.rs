@@ -610,7 +610,7 @@ impl<'a> App<'a> {
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
-        let mut settings: Settings = store.settings();
+        let mut settings: Settings = store.webos_settings();
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -893,28 +893,27 @@ impl<'a> App<'a> {
         }
     }
 
-    pub fn shutdown(&mut self) {
+    pub fn shutdown(&mut self) -> bool {
         self.save_open_page();
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
-            running.session.stop();
-            running.media.unload();
+            stream::stop(running, None);
         }
         self.close_stream_keyboard();
         self.sync_stream_input_mode();
         if let Some(connecting) = self.connecting.take() {
             connecting.interrupt.interrupt();
         }
-        if !stream::wait_for_stops(Duration::from_secs(3)) {
-            logf!("shutdown: timed out waiting for stream teardown");
-        }
+        let until = Instant::now() + Duration::from_secs(3);
+        let stopped = stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         while let Ok(event) = self.rx.try_recv() {
             if let Event::StreamStarted { running, .. } = event {
-                running.session.stop();
-                running.media.unload();
+                stream::stop(*running, None);
             }
         }
+        let stopped =
+            stopped && stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         self.pads.stop_rumble(self.sdl);
         self.pads.close_all(self.sdl);
         if let Err(e) = self.store.save_settings(&self.launcher.settings) {
@@ -922,6 +921,7 @@ impl<'a> App<'a> {
         }
         self.hosts.shutdown();
         network_background(true);
+        stopped
     }
 }
 

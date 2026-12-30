@@ -1072,7 +1072,9 @@ pub(super) fn draw_video_sections(
         "Shows frames evenly on fixed displays running at two, three or four times the stream rate, such as 60 fps on a 120 Hz screen. This adds a little delay. Other refresh rates and VRR are unaffected.",
         |ui, s| toggle(ui, &mut s.fractional_vsync),
     );
-    if s.vsync {
+    if rows.tv && !rows.apple_tv {
+        rows.always();
+    } else if s.vsync {
         rows.unused(!vrr_active, with_vrr);
     } else {
         rows.applies(false, without_vsync);
@@ -1083,7 +1085,15 @@ pub(super) fn draw_video_sections(
         rows,
         &["phase_lock"],
         "Display phase lock",
-        "Reports display refresh timing to a compatible PC so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable.",
+        if rows.tv && !rows.apple_tv {
+            en(
+                "On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.",
+            )
+        } else {
+            en(
+                "Reports display refresh timing to a compatible PC so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable.",
+            )
+        },
         |ui, s| toggle(ui, &mut s.phase_lock),
     );
     rows.always();

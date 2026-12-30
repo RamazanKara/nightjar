@@ -493,6 +493,9 @@ impl Listener for EventListener {
             .control_messages
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = messages.to_vec();
+        if messages.contains(&rubylight_protocol::phase_lock::REPORT_MESSAGE_TYPE) {
+            self.media.enable_host_phase_lock();
+        }
     }
 
     fn stage_failed(&self, stage: Stage, error: i32) {
@@ -852,8 +855,7 @@ pub fn start(
             match result {
                 Ok(running) => {
                     if interrupt.is_interrupted() {
-                        running.session.stop();
-                        running.media.unload();
+                        running.stop_media();
                     } else {
                         match events.send(Event::StreamStarted {
                             session_id,
@@ -864,8 +866,7 @@ pub fn start(
                                 running,
                                 ..
                             })) => {
-                                running.session.stop();
-                                running.media.unload();
+                                running.stop_media();
                             }
                             Err(_) => {}
                         }
@@ -1380,6 +1381,12 @@ fn connect(
         server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
     };
     let shared = MediaShared::new(audio, hdr);
+    if !legacy_ndl && settings.phase_lock && role == AppRole::Stream {
+        shared.configure_phase_lock(crate::phase::PhaseConfig {
+            stream_fps: fps,
+            screen_rate_x100: settings.screen_rate_x100,
+        });
+    }
     let listener = Arc::new(EventListener {
         session_id,
         http_port: info.external_port,
@@ -1574,6 +1581,19 @@ fn stop_on_gate(
 }
 
 impl Running {
+    /// All exit paths release any accepted correction before stopping control.
+    fn stop_media(self) {
+        if self.media.stop_phase_lock() {
+            let _ = self
+                .session
+                .send(nightjar_core::control::ClientMessage::PhaseLockReport(
+                    rubylight_protocol::phase_lock::Report::RELEASE,
+                ));
+        }
+        self.session.stop();
+        self.media.unload();
+    }
+
     pub fn can_quit_game(&self, latest: Option<&ServerInfo>) -> bool {
         self.game_target.is_some()
             || !(self.targeted_quit || latest.is_some_and(|info| info.capabilities.targeted_quit()))
@@ -1597,10 +1617,7 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
     let target = running.quit_target();
     stop_on_gate(
         stop_gate(),
-        move || {
-            running.session.stop();
-            running.media.unload();
-        },
+        move || running.stop_media(),
         move || {
             if let Some((client, events, uuid)) = quit {
                 let result = target

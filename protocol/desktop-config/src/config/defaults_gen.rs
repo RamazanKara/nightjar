@@ -374,7 +374,7 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
 /// Generated default values for [`Settings`].
 pub(super) fn default_settings() -> Settings {
     Settings {
-        settings_version: 7,
+        settings_version: 8,
         width: 0,
         height: 0,
         native_scale: 100,

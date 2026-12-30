@@ -3712,3 +3712,4 @@
 ["Show help", "Yardımı göster"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "Giriş İzleme açık, bu nedenle Nightjar Steam Controller’ınızı okuyabilir."]
 ["Don’t show this again", "Bunu bir daha gösterme"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "Yenileme hızını bildiren LG TV’lerde uyumlu bir bilgisayar, gecikmeyi ve takılmayı azaltmak için kareleri eşzamanlayabilir. Oynatma kötüleşirse bu seçeneği kapalı tutun."]

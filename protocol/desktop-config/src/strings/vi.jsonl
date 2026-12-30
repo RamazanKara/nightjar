@@ -3712,3 +3712,4 @@
 ["Show help", "Hiện trợ giúp"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "Giám sát đầu vào đang bật nên Nightjar có thể đọc Steam Controller của bạn."]
 ["Don’t show this again", "Không hiển thị lại"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "Trên TV LG có báo tần số quét, máy tính tương thích có thể đồng bộ khung hình để giảm độ trễ và giật hình. Hãy tắt tùy chọn này nếu video phát kém hơn."]
