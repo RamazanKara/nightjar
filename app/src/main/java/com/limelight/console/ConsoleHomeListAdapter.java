@@ -187,7 +187,8 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
             if (withStage) rows.add(new Row(STAGE, "stage", null, 0, shown, null));
         }
         com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(context);
-        part("favourites", context.getString(R.string.console_section_favourites), model.favourites, COVER_GAME);
+        part("favourites", context.getString(R.string.console_section_favourites), model.favourites,
+                plugin == null ? COVER_GAME : libraryType());
         if (plugin == null || !PluginLibrary.has(plugin.home.optJSONArray("rows"), "library")) {
             part("continue", context.getString(R.string.console_section_continue), model.continuePlaying, COVER_GAME);
         }

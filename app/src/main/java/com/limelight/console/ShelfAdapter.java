@@ -369,7 +369,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             }
             String where = whereOf(context, card);
             title.setText(card.title);
-            title.setVisibility((env.names || nameOver) ? View.VISIBLE : View.GONE);
+            // A TV's posters carry their own titles. A square or wide crop of the banner does not.
+            title.setVisibility((env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
             boolean away = OfflineLook.allAway(card.hostUuids, env.hosts);
             // The cached running flag cannot be verified while offline.
             CharSequence state = away ? null : stateOf(context, card);

@@ -23,12 +23,13 @@ final class PluginBackdrop extends Drawable {
     private final boolean floor;
     private Bitmap still;
 
-    private PluginBackdrop(PluginContext plugin, int canvas) {
+    private PluginBackdrop(PluginContext plugin, int canvas, boolean game) {
         this.canvas = canvas;
         JSONObject effect = plugin.background;
         floor = "floor".equals(effect.optString("kind"));
         to = 0xff000000 | effect.optInt(!plugin.day && !effect.isNull("toNight") ? "toNight" : "to", canvas);
-        ink = 0x22000000 | effect.optInt("ink");
+        // The policy bounds the ink as an opaque surface. Dim the lines behind the game description.
+        ink = (game ? 0x22000000 : 0x2b000000) | effect.optInt("ink", canvas & 0xffffff);
     }
 
     static void apply(ShellFrame frame, View bar, boolean game, int canvas) {
@@ -36,7 +37,7 @@ final class PluginBackdrop extends Drawable {
         if (plugin == null) return;
         if (!AppTheme.isHighContrast(plugin) && !AppTheme.isOledBlack(plugin)
                 && !"plain".equals(plugin.background.optString("kind"))) {
-            frame.setBackground(new PluginBackdrop(plugin, canvas));
+            frame.setBackground(new PluginBackdrop(plugin, canvas, game));
         }
         JSONObject page = game ? plugin.game : plugin.home;
         if (GlassForm.of(plugin) != GlassForm.TELEVISION || !"hidden".equals(page.optString("bar"))) return;
@@ -61,7 +62,7 @@ final class PluginBackdrop extends Drawable {
         brush.setShader(null);
         if (!floor) return;
         brush.setColor(ink);
-        brush.setStrokeWidth(1);
+        brush.setStrokeWidth(Math.max(1f, w / 540f));
         for (int i = -16; i <= 16; i++) out.drawLine(w * (.5f + i / 32f), h * .7f, w * (.5f + i / 10f), h, brush);
         for (int i = 0; i < 10; i++) {
             float y = h * (.7f + .003f * i * i);

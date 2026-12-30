@@ -35,6 +35,8 @@ final class PluginStage {
     private final WrapRow chips;
     private CharSequence current;
     private final GradientDrawable plate;
+    private final GradientDrawable pictureEdge;
+    private final float spacing;
     private int pictureLeft, pictureTop;
     private int wordsX, wordsY, actionsX, actionsY;
 
@@ -50,6 +52,7 @@ final class PluginStage {
         this.page = page;
         this.detail = detail;
         m = PageMetrics.of(plugin);
+        spacing = plugin.spacing;
         phone = m.phone();
         tv = m.form == GlassForm.TELEVISION;
         center = "center".equals(page.optString("stage"));
@@ -58,6 +61,8 @@ final class PluginStage {
         poster = "cover".equals(page.optString("picture")) || line;
         wide = !center && !poster;
         end = "end".equals(page.optString("at"));
+        pictureEdge = end && wide && "floor".equals(plugin.background.optString("kind")) ? new GradientDrawable() : null;
+        if (pictureEdge != null) pictureEdge.setColor(plugin.getColor(R.color.nj_color_moon));
         words = stage.findViewById(R.id.stage_words);
         actions = stage.findViewById(R.id.stage_actions);
         chips = "chips".equals(page.optString("facts")) && !detail ? new WrapRow(plugin) : null;
@@ -156,14 +161,15 @@ final class PluginStage {
             bottom = Math.max(bottom + m.px(phone || m.large ? 16 : 4), goal);
             stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(bottom + m.px(68), EXACTLY));
         } else {
-            int gap = m.px(line ? 14 : phone ? 18 : tv ? 30 : 40);
+            int gap = m.px(spacing * (line ? 20 : phone ? 16 : tv ? 28 : 36));
             boolean above = phone && (!poster || inner < m.px(line ? 164 : 280)
                     || !line && stage.getResources().getConfiguration().fontScale > 1.5f);
             boolean inline = line && !phone && inner >= m.px(680);
             int y = top + pad;
-            int edge = m.px(tv ? 200 : m.large ? 300 : 168);
+            // The TV shelf shares the remaining height with the game names and remote hints.
+            int edge = m.px(tv ? 176 : m.large ? 300 : 168);
             int pictureWidth = line ? m.px(48) : above ? inner : poster ? Math.min(m.px(140), inner * 2 / 5)
-                    : end ? Math.min(m.px(m.large ? 620 : 400), inner * 46 / 100) : Math.min(edge, inner / 3);
+                    : end ? Math.min(m.px(m.large ? 620 : tv ? 350 : 400), inner * 46 / 100) : Math.min(edge, inner / 3);
             if (poster && !phone && !line) pictureWidth = edge * 2 / 3;
             int pictureHeight = line ? m.px(64) : poster ? pictureWidth * 3 / 2
                     : end ? pictureWidth * 9 / 16 : above ? Math.round(pictureWidth * .62f) : pictureWidth;
@@ -178,7 +184,7 @@ final class PluginStage {
             if (inline) w -= actions.getMeasuredWidth() + gap;
             measure(words, w);
             int wh = words.getMeasuredHeight();
-            int after = m.px(line ? 10 : phone ? 18 : tv ? 14 : 20);
+            int after = m.px(spacing * (line ? 14 : phone ? 16 : tv ? 14 : 18));
             if (above) {
                 wordsY = y + pictureHeight + m.px(panel ? 14 : 24);
                 actionsX = x;
@@ -207,6 +213,7 @@ final class PluginStage {
 
     void draw(Canvas canvas) {
         if (plate != null) plate.draw(canvas);
+        if (pictureEdge != null && stage.cover().getVisibility() == View.VISIBLE) pictureEdge.draw(canvas);
     }
 
     void layout(int width) {
@@ -217,6 +224,12 @@ final class PluginStage {
             stage.put(label, wordsX, actionsY + actions.getMeasuredHeight() + m.px(12), width);
         } else {
             stage.put(stage.cover(), pictureLeft, pictureTop, width);
+            if (pictureEdge != null) {
+                View art = stage.cover();
+                int offset = m.px(phone ? 4 : 6);
+                pictureEdge.setBounds(art.getLeft() + offset, art.getTop() + offset,
+                        art.getRight() + offset, art.getBottom() + offset);
+            }
         }
     }
 }
