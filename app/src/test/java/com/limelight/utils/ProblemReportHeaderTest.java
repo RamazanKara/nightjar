@@ -2,6 +2,10 @@ package com.limelight.utils;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Intent;
+import android.hardware.usb.UsbManager;
+import android.os.Looper;
+import com.limelight.binding.input.driver.UsbPads;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +27,20 @@ import static org.junit.Assert.assertTrue;
 @Config(sdk = 34, application = Application.class)
 public class ProblemReportHeaderTest {
     private static final long TIME = 1_793_962_338_750L; // 2026-11-06T...: only the format matters
+
+    @Test public void usbModeChangesAreReportedInOrderEvenWithoutADriver() {
+        Application app = org.robolectric.RuntimeEnvironment.getApplication();
+        ProblemReport.watchUsb(app);
+        var pad = UsbPads.switchPro("private-device-path");
+        for (String action : new String[]{UsbManager.ACTION_USB_DEVICE_ATTACHED,
+                UsbManager.ACTION_USB_DEVICE_DETACHED, UsbManager.ACTION_USB_DEVICE_ATTACHED}) {
+            app.sendBroadcast(new Intent(action).putExtra(UsbManager.EXTRA_DEVICE, pad));
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+        String report = ProblemReport.usbDriverSection();
+        assertTrue(report, report.matches("(?s).*\\d+ ms attach 057e:2009\\n\\d+ ms detach 057e:2009\\n\\d+ ms attach 057e:2009.*"));
+        assertFalse(report.contains("private-device-path"));
+    }
 
     @Test public void reportIncludesOnlyTheEightMostRecentUsbDriverSelections() throws Exception {
         try (var controller = Robolectric.buildActivity(Activity.class).create()) {

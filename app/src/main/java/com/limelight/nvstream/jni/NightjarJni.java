@@ -874,11 +874,6 @@ public final class NightjarJni {
         return nativeStreamMenuCall(request);
     }
 
-    public static String measurementCall(String request) {
-        ensureLoaded();
-        return nativeMeasurementCall(request);
-    }
-
     public static String simpleProfileCall(String request) {
         ensureLoaded();
         return nativeSimpleProfileCall(request);
@@ -1005,7 +1000,6 @@ public final class NightjarJni {
 
     private static native String nativeStreamMenuCall(String request);
 
-    private static native String nativeMeasurementCall(String request);
     private static native String nativeSimpleProfileCall(String request);
 
     private static native String nativeCollectionGroupsCall(String request);

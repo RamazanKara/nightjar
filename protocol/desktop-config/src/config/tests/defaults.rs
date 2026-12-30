@@ -348,6 +348,30 @@ fn zoom_steps_stay_inside_the_range_and_odd_values_snap() {
 }
 
 #[test]
+fn webos_requires_an_explicit_phase_lock_choice_after_upgrade() {
+    let dir = std::env::temp_dir().join(format!("nightjar-tv-phase-{}", std::process::id()));
+    let store = Store::at(dir.clone()).unwrap();
+    assert!(!store.webos_settings().phase_lock);
+    assert!(store.settings().phase_lock);
+    for source in [
+        r#"{"settings_version":7,"phase_lock":true}"#,
+        r#"{"settings_version":7,"phase_lock":false}"#,
+        r#"{"settings_version":8}"#,
+    ] {
+        std::fs::write(dir.join("settings.json"), source).unwrap();
+        let mut settings = store.webos_settings();
+        assert!(!settings.phase_lock);
+        for enabled in [false, true, false] {
+            settings.phase_lock = enabled;
+            store.save_settings(&settings).unwrap();
+            store.finish_saves().unwrap();
+            assert_eq!(store.webos_settings().phase_lock, enabled);
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn the_old_default_zoom_moves_to_auto_once() {
     let dir = std::env::temp_dir().join(format!("nightjar-zoom-migrate-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -355,7 +379,7 @@ fn the_old_default_zoom_moves_to_auto_once() {
     std::fs::write(dir.join("settings.json"), r#"{"ui_zoom":100}"#).unwrap();
     let mut old = store.settings();
     assert_eq!(old.ui_zoom, 0, "the old default 100 % becomes Auto");
-    assert_eq!(old.settings_version, 7);
+    assert_eq!(old.settings_version, 8);
     old.ui_zoom = 100;
     store.save_settings(&old).unwrap();
     assert_eq!(
@@ -381,7 +405,7 @@ fn the_old_default_zoom_moves_to_auto_once() {
     assert_eq!(Settings::default().ui_zoom, 0, "new installs start on Auto");
     assert_eq!(
         Settings::default().settings_version,
-        7,
+        8,
         "and do not migrate their choice later"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -406,7 +430,7 @@ fn the_old_default_captured_mouse_mode_moves_to_automatic_once() {
         MouseMode::Automatic,
         "the old default Captured becomes Automatic"
     );
-    assert_eq!(old.settings_version, 7);
+    assert_eq!(old.settings_version, 8);
     old.mouse_mode = MouseMode::Capture;
     store.save_settings(&old).unwrap();
     assert_eq!(
@@ -452,7 +476,7 @@ fn the_old_default_hide_connection_warnings_moves_to_on_once() {
         old.hide_connection_warnings,
         "the old default false becomes true once on upgrade"
     );
-    assert_eq!(old.settings_version, 7);
+    assert_eq!(old.settings_version, 8);
     old.hide_connection_warnings = false;
     store.save_settings(&old).unwrap();
     assert!(
@@ -464,7 +488,7 @@ fn the_old_default_hide_connection_warnings_moves_to_on_once() {
         Settings::default().hide_connection_warnings,
         "new installs hide automatic stream warnings by default"
     );
-    assert_eq!(Settings::default().settings_version, 7);
+    assert_eq!(Settings::default().settings_version, 8);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -491,7 +515,7 @@ fn a_saved_lowest_latency_stays_and_is_asked_about_once_unless_it_was_chosen() {
     let load = |json: &str| {
         std::fs::write(dir.join("settings.json"), json).unwrap();
         let settings = store.settings();
-        assert_eq!(settings.settings_version, 7, "{json}");
+        assert_eq!(settings.settings_version, 8, "{json}");
         (settings.frame_pacing, settings.balanced_pacing_notice)
     };
     let latency = FramePacing::Latency;
@@ -1041,7 +1065,7 @@ fn files_round_trip() {
     // A settings file from an older version keeps the new fields' defaults.
     std::fs::write(dir.join("settings.json"), r#"{"fps": 90}"#).unwrap();
     assert_eq!(store.settings().fps, 90);
-    assert_eq!(store.settings().settings_version, 7);
+    assert_eq!(store.settings().settings_version, 8);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -1753,6 +1777,6 @@ fn an_apple_tv_shows_recent_games_unless_it_is_turned_off() {
         let mut file = serde_json::json!({ "settings_version": version, "games_outside": false });
         super::super::migrate::tidy_settings(&mut file);
         assert_eq!(file["games_outside"], shown, "version {version}");
-        assert_eq!(file["settings_version"], 7);
+        assert_eq!(file["settings_version"], 8);
     }
 }

@@ -281,18 +281,9 @@ fn the_app_gets_from_a_stream_to_a_tip_and_back() {
     let auto =
         ask(json!({"do":"show", "book":book, "now":now, "here":here, "auto":{"bitrate":true}}));
     assert_eq!(auto["tip"]["automatic"], true);
-    let owned = ask(
-        json!({"do":"show","book":book,"now":now,"here":here,"auto":{"bitrate":true},"measured":["kbps"]}),
-    );
-    assert!(owned["tip"]["automatic"].is_null());
     let taken =
         ask(json!({"do":"automatic", "book":auto["book"], "now":now, "id":auto["tip"]["id"]}));
     assert_eq!(taken["done"], true);
-    let trial = serde_json::from_str(taken["book"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        super::trial_row(&trial),
-        Some(crate::measurement::Row::Kbps)
-    );
     let undone = ask(json!({"do":"undo", "book":taken["book"], "now":now}));
     assert_eq!(undone["change"]["to"], 20_000);
     let codec =
@@ -324,11 +315,6 @@ fn the_app_gets_from_a_stream_to_a_tip_and_back() {
     let mut taken =
         ask(json!({"do": "answer", "book": book, "now": now, "id": id, "answer": "accept"}));
     assert_eq!(taken["done"], true);
-    let trial = serde_json::from_str(taken["book"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        super::trial_row(&trial),
-        Some(crate::measurement::Row::Kbps)
-    );
     let mut undone = ask(json!({"do": "undo", "book": taken["book"].take(), "now": now}));
     assert_eq!(
         undone["change"],

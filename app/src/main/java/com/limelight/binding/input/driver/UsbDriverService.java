@@ -235,6 +235,22 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         }
     }
 
+    // A keyboard can appear before the kernel registers the gamepad. End the grace period
+    // early only once Android sees the pad, or when the user explicitly chose the USB driver.
+    static boolean waitForGamepad(UsbDevice device, PreferenceConfiguration prefs) {
+        return !(prefs.usbDriver && prefs.bindAllUsb) && !isRecognizedInputDevice(device);
+    }
+
+    private void checkReceiver(UsbDevice device, long deadline) {
+        if (!started) return;
+        long left = deadline - android.os.SystemClock.uptimeMillis();
+        if (left > 0 && waitForGamepad(device, prefConfig)) {
+            handler.postDelayed(() -> checkReceiver(device, deadline), Math.min(left, 100));
+        } else {
+            handleUsbDeviceState(device);
+        }
+    }
+
     public class UsbEventReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -248,20 +264,11 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
                 rememberSteamDevice(device);
 
-                // shouldClaimDevice() looks at the kernel's enumerated input
-                // devices to make its decision about whether to prompt to take
-                // control of the device. The kernel bringing up the input stack
-                // may race with this callback and cause us to prompt when the
-                // kernel is capable of running the device. Let's post a delayed
-                // message to process this state change to allow the kernel
-                // some time to bring up the stack.
-                handler.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        // Continue the state machine
-                        handleUsbDeviceState(device);
-                    }
-                }, 1000);
+                if (prefConfig.usbDriver && AbstractXboxController.hasSeparateHid(device)) {
+                    checkReceiver(device, android.os.SystemClock.uptimeMillis() + 1000);
+                } else {
+                    handler.postDelayed(() -> handleUsbDeviceState(device), 1000);
+                }
             }
             else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 steamDevices.remove(device);
@@ -821,7 +828,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
     static boolean matchesController(UsbDevice device, InputDevice input) {
         if (input == null || input.getVendorId() != device.getVendorId() ||
                 input.getProductId() != device.getProductId()) return false;
-        if (!Xbox360Controller.hasSeparate8BitDoHid(device)) return true;
+        if (!AbstractXboxController.hasSeparateHid(device)) return true;
         if (input.supportsSource(InputDevice.SOURCE_GAMEPAD) || input.supportsSource(InputDevice.SOURCE_JOYSTICK)) {
             return true;
         }

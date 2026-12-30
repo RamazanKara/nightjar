@@ -144,11 +144,11 @@ pub(in crate::ui) fn apply_preset(s: &mut Settings, preset: Preset, screen_hz: O
 
 /// Every setting the page shows back at its default, but the language: Android's Reset all
 /// settings keeps it too. Settings with no row (beam racing, early decode) stay as they are.
-pub(in crate::ui) fn reset_to_defaults(settings: &Settings) -> Settings {
+pub(in crate::ui) fn reset_to_defaults(settings: &Settings, webos: bool) -> Settings {
     let mut defaults = Overrides::default();
     for keys in SECTION_KEYS.iter().flat_map(|keys| keys.iter()) {
         if keys[0] != "language" {
-            defaults.capture(&Settings::default(), keys);
+            defaults.capture(super::default_settings(webos), keys);
         }
     }
     defaults.apply(settings)

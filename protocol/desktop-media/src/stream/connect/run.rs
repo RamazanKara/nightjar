@@ -619,7 +619,11 @@ pub(crate) fn connect(
         &plan.base_decodable,
         plan.hardware == Hardware::None,
         super::env_flag("NIGHTJAR_DESKTOP_RFI").unwrap_or(true),
-        super::env_flag("NIGHTJAR_DESKTOP_SLICES").unwrap_or(false),
+        super::early::software_slices(
+            offer.formats,
+            cores,
+            super::env_flag("NIGHTJAR_DESKTOP_SLICES"),
+        ),
         cores,
     );
     let stream = StreamConfig {

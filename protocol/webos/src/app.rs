@@ -126,7 +126,10 @@ pub struct AddedPc {
 pub enum Event {
     HostsChanged,
     /// What the TV says of its panel, which "native" streams follow.
-    Panel(Display),
+    Panel {
+        display: Display,
+        hdr: bool,
+    },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
     /// The answer to a PC added by hand, with the address as it was typed.
@@ -564,7 +567,8 @@ impl<'a> App<'a> {
         // The panel's size and rate arrive from a thread (`Event::Panel`); 4K60 until then,
         // or 1080p60 on a TV older than webOS 5, which its NDL tells where the version can't be
         // read.
-        let webos_major = match crate::ndl::media_path() {
+        let path = crate::ndl::media_path();
+        let webos_major = match path {
             crate::ndl::MediaPath::Legacy => Some(4),
             _ => crate::settings::webos_major(),
         };
@@ -587,7 +591,17 @@ impl<'a> App<'a> {
                 display.height,
                 display.refresh_hz
             );
-            send_event(&panel_tx, Event::Panel(display));
+            // Deliver the native size and rate without waiting for another Luna answer.
+            let report = |support| {
+                let hdr = crate::settings::recommended_hdr(path, display, support);
+                send_event(&panel_tx, Event::Panel { display, hdr });
+            };
+            report(None);
+            if path == crate::ndl::MediaPath::DirectMedia
+                && let Some(supported) = crate::settings::hdr10_support()
+            {
+                report(Some(supported));
+            }
         });
         crate::locale::ask(&tx);
         let display = crate::settings::tv_display(None, None, webos_major);
@@ -596,7 +610,7 @@ impl<'a> App<'a> {
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
-        let mut settings: Settings = store.settings();
+        let mut settings: Settings = store.webos_settings();
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -623,10 +637,7 @@ impl<'a> App<'a> {
         launcher.favourites = store.favourites();
         launcher.hidden_games = store.hidden_games();
         launcher.hidden_devices = store.hidden_devices();
-        // Every webOS TV that runs Nightjar shows HDR10: HDR's Auto turns it on, as on an HDR
-        // monitor.
-        launcher.hdr_display = true;
-        launcher.hdr_display_probe = Some(|| true);
+        launcher.hdr_display = crate::settings::recommended_hdr(path, display, None);
         launcher.input_source = InputSource::Remote;
         egui.options_mut(|o| o.zoom_with_keyboard = false);
         let waker: nightjar_desktop_config::hosts_types::Waker = Arc::new(|| {});
@@ -882,28 +893,27 @@ impl<'a> App<'a> {
         }
     }
 
-    pub fn shutdown(&mut self) {
+    pub fn shutdown(&mut self) -> bool {
         self.save_open_page();
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
-            running.session.stop();
-            running.media.unload();
+            stream::stop(running, None);
         }
         self.close_stream_keyboard();
         self.sync_stream_input_mode();
         if let Some(connecting) = self.connecting.take() {
             connecting.interrupt.interrupt();
         }
-        if !stream::wait_for_stops(Duration::from_secs(3)) {
-            logf!("shutdown: timed out waiting for stream teardown");
-        }
+        let until = Instant::now() + Duration::from_secs(3);
+        let stopped = stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         while let Ok(event) = self.rx.try_recv() {
             if let Event::StreamStarted { running, .. } = event {
-                running.session.stop();
-                running.media.unload();
+                stream::stop(*running, None);
             }
         }
+        let stopped =
+            stopped && stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         self.pads.stop_rumble(self.sdl);
         self.pads.close_all(self.sdl);
         if let Err(e) = self.store.save_settings(&self.launcher.settings) {
@@ -911,6 +921,7 @@ impl<'a> App<'a> {
         }
         self.hosts.shutdown();
         network_background(true);
+        stopped
     }
 }
 

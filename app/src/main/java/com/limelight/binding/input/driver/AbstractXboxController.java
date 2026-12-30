@@ -125,9 +125,19 @@ public abstract class AbstractXboxController extends AbstractController {
         };
     }
 
+    /** An XInput pad can have a separate Android keyboard, including both Pro 3 receiver modes. */
+    static boolean hasSeparateHid(UsbDevice device) {
+        if (device.getInterfaceCount() < 2 ||
+                !(Xbox360Controller.canClaimDevice(device) || XboxOneController.canClaimDevice(device))) return false;
+        for (int i = 1; i < device.getInterfaceCount(); i++) {
+            if (device.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_HID) return true;
+        }
+        return false;
+    }
+
     /** Leave the receiver's independent keyboard and HID interfaces with Android, including during recovery. */
     static int interfacesToClaim(UsbDevice device) {
-        return Xbox360Controller.hasSeparate8BitDoHid(device) ? 1 : device.getInterfaceCount();
+        return hasSeparateHid(device) ? 1 : device.getInterfaceCount();
     }
 
     // Runs on the device's USB worker: the init transfers can each take 3 s on a failing pad.

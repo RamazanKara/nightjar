@@ -610,12 +610,30 @@ impl Store {
     }
 
     pub fn settings(&self) -> Settings {
+        self.read_settings(false)
+    }
+
+    /// Older TV builds wrote the desktop default even though the TV had no switch.
+    /// Only a preference saved since the switch appeared can opt into extra sampling.
+    pub fn webos_settings(&self) -> Settings {
+        self.read_settings(true)
+    }
+
+    fn read_settings(&self, webos: bool) -> Settings {
+        let mut tv_opt_in = false;
         let path = self.dir.join("settings.json");
         let text = read_text(&path);
         let mut settings = match text.as_deref() {
             Ok(text) => match serde_json::from_str::<serde_json::Value>(text) {
                 Ok(mut value) => {
                     if let Some(map) = value.as_object_mut() {
+                        tv_opt_in = webos
+                            && map
+                                .get("settings_version")
+                                .and_then(serde_json::Value::as_u64)
+                                .is_some_and(|version| version >= 8)
+                            && map.get("phase_lock").and_then(serde_json::Value::as_bool)
+                                == Some(true);
                         super::migrate::migrate_raw_settings(map);
                     }
                     match serde_json::from_value::<Settings>(value.clone()) {
@@ -648,6 +666,9 @@ impl Store {
             }
         };
         settings.migrate();
+        if webos {
+            settings.phase_lock = tv_opt_in;
+        }
         self.files.has_read(&SETTINGS, &settings, text.ok());
         notify_internet_enabled(settings.internet_play);
         settings

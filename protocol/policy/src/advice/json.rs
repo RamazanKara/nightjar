@@ -36,8 +36,6 @@ enum What {
         here: Here,
         #[serde(default)]
         auto: super::Auto,
-        #[serde(default)]
-        measured: Vec<crate::measurement::Row>,
     },
     Automatic {
         id: String,
@@ -130,12 +128,7 @@ pub fn call(request: &str) -> String {
             book.add(*record, now);
             serde_json::json!({})
         }
-        What::Show {
-            here,
-            auto,
-            measured,
-        } => {
-            let auto = auto.without_measured(&measured);
+        What::Show { here, auto } => {
             serde_json::json!({"tip": book.show(&here, now).map(|finding| Tip::new(finding, auto))})
         }
         What::Automatic { id } => serde_json::json!({"done": book.accept_automatic(&id, now)}),

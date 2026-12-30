@@ -372,6 +372,15 @@ impl HostCapabilities {
         self.is_legacy_rubylight_evidence()
     }
 
+    /// The PC has explicitly offered a working virtual display as this device's default.
+    pub fn virtual_display_default(&self) -> bool {
+        self.has(Feature::VirtualDisplay)
+            && self
+                .evidence
+                .as_ref()
+                .is_some_and(|e| e.virtual_display_default == Some(true))
+    }
+
     /// Whether the host reads the `clientWireless` RTSP route hint.
     pub fn supports_client_wireless_hint(&self) -> bool {
         self.is_legacy_rubylight_evidence()

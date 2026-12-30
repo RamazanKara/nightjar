@@ -312,6 +312,18 @@ impl CompositorWatch {
         overlay_visible: bool,
         manual_keepalive_on: bool,
     ) -> CompositorAction {
+        self.poll_for_refresh(now_ns, overlay_visible, manual_keepalive_on, false)
+    }
+
+    /// Above the reported refresh the display can legitimately skip pictures. Only
+    /// missing callbacks tell us anything there, never the spacing of the ones we get.
+    pub fn poll_for_refresh(
+        &mut self,
+        now_ns: u64,
+        overlay_visible: bool,
+        manual_keepalive_on: bool,
+        above_refresh: bool,
+    ) -> CompositorAction {
         self.started = true;
         let warmup_start = *self.warmup_start_ns.get_or_insert(now_ns);
         let bucket_start = *self.bucket_start_ns.get_or_insert(now_ns);
@@ -334,7 +346,14 @@ impl CompositorWatch {
         if expired {
             self.push_event("CompositorWatch: remembered callback recovery timed out".into());
         }
-        if overlay_visible || manual_keepalive_on || expired {
+        let cancel_cadence_probe = above_refresh
+            && matches!(
+                self.state,
+                State::Stage1Settling { .. }
+                    | State::Stage1Watching { .. }
+                    | State::ProbingTrigger2 { .. }
+            );
+        if overlay_visible || manual_keepalive_on || expired || cancel_cadence_probe {
             self.bucket.clear();
             self.bucket_start_ns = Some(now_ns);
             self.post_lock_judder_streak = 0;
@@ -352,7 +371,7 @@ impl CompositorWatch {
             return CompositorAction::None;
         }
         self.bucket_start_ns = Some(now_ns);
-        let act = self.evaluate_bucket(now_ns);
+        let act = self.evaluate_bucket(now_ns, above_refresh);
         self.finish_action(act)
     }
 
@@ -397,16 +416,24 @@ impl CompositorWatch {
         self.events.push_back(msg);
     }
 
-    fn evaluate_bucket(&mut self, now_ns: u64) -> CompositorAction {
+    fn evaluate_bucket(&mut self, now_ns: u64, above_refresh: bool) -> CompositorAction {
         let released = self.bucket.released;
         let expected_cb = self.bucket.expected_cb;
         let rendered = self.bucket.rendered;
         let callbacks_dead = !self.trigger1_gave_up
             && expected_cb >= TRIGGER1_MIN_RELEASES
-            && u64::from(rendered) * 100 < u64::from(expected_cb) * 15;
+            && if above_refresh {
+                rendered == 0
+            } else {
+                u64::from(rendered) * 100 < u64::from(expected_cb) * 15
+            };
         let callbacks_recovered = expected_cb >= TRIGGER1_MIN_RELEASES
             && u64::from(rendered) * 100 >= u64::from(expected_cb) * 50;
-        let stats = compute_cadence_stats(&self.bucket);
+        let stats = if above_refresh {
+            None
+        } else {
+            compute_cadence_stats(&self.bucket)
+        };
         self.bucket.clear();
 
         match self.state {

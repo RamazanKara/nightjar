@@ -9,7 +9,7 @@ use rubylight_native_api::advice::{Heat, MIN_SECONDS, Record, Setup, ShownAt};
 use crate::stats::{Stats, known};
 
 mod automatic;
-pub use automatic::{Auto, trial_row};
+pub use automatic::Auto;
 mod json;
 pub use json::call;
 mod start;

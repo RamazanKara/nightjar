@@ -28,7 +28,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native-api/tests/fixtures");
-const NAMES: [&str; 44] = [
+const NAMES: [&str; 43] = [
     "capabilities",
     "library",
     "library_update",
@@ -57,7 +57,6 @@ const NAMES: [&str; 44] = [
     "dvr_record",
     "dvr_clips",
     "stream_doctor",
-    "measurement",
     "hub_snapshot",
     "party_audio",
     "privacy_curtain",
@@ -759,32 +758,3 @@ mod dvr;
 mod session_controls;
 #[path = "native_api/workstation_workspaces.rs"]
 mod workstation_workspaces;
-
-#[test]
-fn measurement_requires_the_paired_pcs_advertisement() {
-    let old = serve(|_, path, _| {
-        assert_eq!(path, "/api/native/v1/capabilities");
-        (200, fixture("capabilities"))
-    });
-    let client = paired_client(&old);
-    assert!(client.short_link_check(None).is_none());
-    assert!(client.short_link_check(Some(true)).is_none());
-    assert!(old.seen.lock().unwrap().is_empty());
-    assert!(client.pc_facts().is_none());
-    assert!(client.short_link_check(Some(false)).is_none());
-    assert_eq!(old.seen.lock().unwrap().len(), 2);
-
-    let host = serve(|method, path, _| match (method, path) {
-        ("GET", "/api/native/v1/capabilities") => (
-            200,
-            json!({"api_version":1,"features":["stream.measurement"]}).to_string(),
-        ),
-        ("GET", "/api/native/v1/stream/measurement") => (200, fixture("measurement")),
-        _ => (404, String::new()),
-    });
-    let client = paired_client(&host);
-    assert_eq!(client.pc_facts().unwrap().pc[0].encode_p95_us, 2100);
-    client.cancel_pending_requests();
-    assert!(client.short_link_check(Some(false)).is_none());
-    assert_eq!(host.seen.lock().unwrap().len(), 2);
-}

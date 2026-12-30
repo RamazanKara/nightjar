@@ -4701,7 +4701,7 @@ advice = "Open to create, rename, duplicate or delete named profiles (sets of st
 [[desktop_setting]]
 key = "settings_version"
 rust_type = "u32"
-default_expr = "7"
+default_expr = "8"
 scope = "migration"
 override_allowed = false
 
