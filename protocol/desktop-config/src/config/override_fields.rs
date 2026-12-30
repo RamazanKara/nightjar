@@ -399,6 +399,7 @@ settings_fields!(
     bool duo_rail_right,
     bool show_debug_settings,
     bool check_updates,
+    bool beta_releases,
     bool wake_relay,
     bool steamos_dock_vrr_recovery,
     bool amd_stable_clocks,

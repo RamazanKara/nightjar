@@ -205,7 +205,7 @@ public class UpdateFlowSafetyTest {
         java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1);
         UpdateFlow.Source real = UpdateFlow.source;
-        UpdateFlow.source = () -> {
+        UpdateFlow.source = beta -> {
             asking.countDown();
             answer.await();
             throw new java.io.IOException("offline");

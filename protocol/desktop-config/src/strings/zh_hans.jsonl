@@ -3774,3 +3774,5 @@
 ["Short", "短"]
 ["Normal", "正常"]
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "“短”可让声音提前约 5 毫秒。如果声音有爆音，请选择“正常”。“自动”会选择适合此系统的方式。从下一次串流开始生效。"]
+["Beta releases", "测试版"]
+["Get new versions sooner, about every day. They can have bugs.", "更早获得新版本，大约每天一个。可能存在错误。"]

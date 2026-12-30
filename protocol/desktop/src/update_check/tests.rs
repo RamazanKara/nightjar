@@ -111,12 +111,163 @@ fn an_apple_device_waits_for_its_package_that_follows_the_release() {
     }
 }
 
+/// A list entry for this copy: a tag with `-` is a pre-release, `own` adds the copy's package.
+fn listed(copy: &CopyKind, version: &str, own: bool) -> String {
+    let tag = format!("v{version}");
+    let asset = copy.asset_name(version).filter(|_| own).map(|name| {
+        format!(
+            r#"{{"name":"{name}","size":1000,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/{tag}/{name}","digest":"{DIGEST}"}}"#
+        )
+    });
+    answer(
+        &tag,
+        false,
+        version.contains('-'),
+        &asset.unwrap_or_default(),
+    )
+}
+
+#[test]
+fn beta_releases_offer_the_newest_version_with_this_copys_package() {
+    let copies = [
+        CopyKind::Installed,
+        CopyKind::MacApp(PathBuf::from("/Applications/Nightjar.app")),
+        CopyKind::Sideloaded("ios"),
+    ];
+    for copy in &copies {
+        let pick = |entries: &[String], current: &str| {
+            offer_beta(&format!("[{}]", entries.join(",")), current, copy)
+                .unwrap()
+                .map(|release| (release.version, release.asset.is_ok()))
+        };
+        let rc = |n: u32, own| listed(copy, &format!("4.1.0-rc.{n}"), own);
+        let last = listed(copy, "4.0.0", true);
+        let found = |version: &str, ready| Some((version.to_owned(), ready));
+        let list = [rc(11, false), rc(9, true), rc(10, true), last.clone()];
+        assert_eq!(pick(&list, "4.0.0"), found("4.1.0-rc.10", true), "{copy:?}");
+        assert_eq!(pick(&list, "4.1.0-rc.10"), None, "{copy:?}");
+        // A final version without the package: an Apple copy waits, the others say so as before.
+        let list = [listed(copy, "4.1.0", false), rc(10, true), last.clone()];
+        let expected = if copy.waits_for_package() {
+            found("4.1.0-rc.10", true)
+        } else {
+            found("4.1.0", false)
+        };
+        assert_eq!(pick(&list, "4.0.0"), expected, "{copy:?}");
+        let list = [rc(10, true), listed(copy, "4.1.0", true), "7".into()];
+        assert_eq!(pick(&list, "4.1.0-rc.10"), found("4.1.0", true), "{copy:?}");
+        let elsewhere = rc(12, true).replace("https://github.com/", "https://evil.example/");
+        let draft = rc(13, true).replace(r#""draft":false"#, r#""draft":true"#);
+        assert_eq!(pick(&[draft, elsewhere, last], "4.0.0"), None, "{copy:?}");
+    }
+    // A copy that only links to the page needs no package.
+    let list = format!("[{}]", listed(&CopyKind::Portable, "4.1.0-rc.1", false));
+    let found = offer_beta(&list, "4.0.0", &CopyKind::Portable).unwrap();
+    assert_eq!(found.unwrap().version, "4.1.0-rc.1");
+    assert!(offer_beta("{}", "4.0.0", &CopyKind::Portable).is_err());
+}
+
+/// Off, the request and the answer are the old ones; turning the switch on makes a check due that
+/// ran without betas, and off again takes back a beta the launcher still offers.
+#[test]
+fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
+    struct GitHub(Mutex<Vec<String>>);
+    impl Transport for GitHub {
+        fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+            self.0.lock().unwrap().push(url.path.clone());
+            let last = listed(&CopyKind::Installed, "4.0.0", true);
+            let body = if url.path.ends_with("/latest") {
+                last
+            } else {
+                let rc = listed(&CopyKind::Installed, "4.1.0-rc.1", true);
+                format!("[{rc},{last}]")
+            };
+            Ok(Response {
+                status: 200,
+                location: None,
+                length: None,
+                body: Box::new(std::io::Cursor::new(body.into_bytes())),
+            })
+        }
+    }
+    let dir = folder("beta-switch");
+    let file = dir.join("update-last-check.txt");
+    let net = Arc::new(GitHub(Mutex::default()));
+    let launch = |beta| {
+        Updates::begin_inner(
+            true,
+            beta,
+            true,
+            CopyKind::Installed,
+            net.clone(),
+            None,
+            "4.0.0",
+            || true,
+            Arc::new(|| {}),
+            Some(file.clone()),
+        )
+    };
+    let asked = || net.0.lock().unwrap().clone();
+    let latest = "/repos/RamazanKara/nightjar/releases/latest";
+    let list = "/repos/RamazanKara/nightjar/releases?per_page=10";
+
+    let mut updates = launch(false);
+    wait_until("no check", || read_last_check(&file, false) > 0);
+    assert_eq!(asked(), [latest]);
+    assert_eq!(read_last_check(&file, true), 0, "due for betas");
+    assert!(!updates.set_beta(false) && updates.set_beta(true) && !updates.set_beta(true));
+
+    let mut updates = launch(true);
+    wait_until("no beta", || {
+        updates.step();
+        updates.found.is_some()
+    });
+    assert_eq!(asked(), [latest, list]);
+    assert_eq!(updates.found.as_ref().unwrap().version, "4.1.0-rc.1");
+    assert!(read_last_check(&file, true) > 0 && read_last_check(&file, false) > 0);
+    assert!(!updates.set_beta(false));
+    assert!(updates.found.is_none(), "off: the beta is not offered");
+
+    // Check for updates now follows the switch.
+    for (beta, answer, address) in [
+        (false, Answer::UpToDate, latest),
+        (true, Answer::Found, list),
+    ] {
+        updates.set_beta(beta);
+        assert!(updates.check_now());
+        wait_until("no answer", || {
+            updates.step();
+            !updates.checking()
+        });
+        assert_eq!(updates.answer(), Some(answer));
+        assert_eq!(asked().last().unwrap(), address);
+    }
+}
+
+#[test]
+fn a_beta_that_did_not_install_says_so() {
+    let dir = folder("beta-attempt");
+    let marker = dir.join("attempt.json");
+    let attempt = Attempt {
+        version: "4.1.0-rc.2".into(),
+        url: "https://github.com/RamazanKara/nightjar/releases/tag/v4.1.0-rc.2".into(),
+    };
+    for (running, reported) in [("4.0.0", true), ("4.1.0-rc.1", true), ("4.1.0-rc.2", false)] {
+        self_update::write_attempt(&marker, &attempt).unwrap();
+        assert_eq!(
+            failed_attempt(&marker, running).is_some(),
+            reported,
+            "{running}"
+        );
+    }
+}
+
 /// The real request: `cargo test -p nightjar-desktop asks_github -- --ignored`.
 #[test]
 #[ignore = "asks GitHub over the network"]
 fn asks_github() {
     let net = Native::new("Nightjar/test".into());
-    let json = check(&net, &CopyKind::Installed, "0.0.1", || true, None)
+    let json = check(&net, &CopyKind::Installed, false, "0.0.1", || true, None)
         .unwrap()
         .unwrap();
     assert!(
@@ -131,7 +282,7 @@ fn asks_github() {
         "{json:?}"
     );
     assert_eq!(
-        check(&net, &CopyKind::Installed, "999.0.0", || true, None).unwrap(),
+        check(&net, &CopyKind::Installed, false, "999.0.0", || true, None).unwrap(),
         None
     );
 }
@@ -142,7 +293,7 @@ fn asks_github() {
 #[ignore = "downloads from GitHub over the network"]
 fn downloads_the_real_setup() {
     let net = Native::new("Nightjar/test".into());
-    let asset = check(&net, &CopyKind::Installed, "0.0.1", || true, None)
+    let asset = check(&net, &CopyKind::Installed, false, "0.0.1", || true, None)
         .unwrap()
         .unwrap()
         .asset
@@ -163,6 +314,7 @@ fn downloads_the_real_setup() {
 fn off_is_off_and_no_request_is_made() {
     let dir = folder("start");
     let updates = Updates::start(
+        false,
         false,
         false,
         Arc::new(|| {}),
@@ -1139,6 +1291,7 @@ fn a_failed_setup_is_reported_with_the_check_off_but_only_where_the_launcher_sho
         let net: Arc<dyn Transport> = count.clone();
         Updates::begin_inner(
             false,
+            false,
             launcher,
             CopyKind::Installed,
             net.clone(),
@@ -1169,7 +1322,7 @@ fn update_now_after_a_failed_setup_asks_again_instead_of_repeating_the_failure()
     };
     self_update::write_attempt(&installer.marker(), &attempt).unwrap();
     let file = installer.dir.join("update-last-check.txt");
-    write_last_check(&file, now_ms());
+    write_last_check(&file, now_ms(), false);
     let count = Arc::new(Counting::default());
     let digest = format!(r#","digest":"{DIGEST}""#);
     *count.answer.lock().unwrap() =
@@ -1177,6 +1330,7 @@ fn update_now_after_a_failed_setup_asks_again_instead_of_repeating_the_failure()
     let net: Arc<dyn Transport> = count.clone();
     let mut updates = Updates::begin_inner(
         true,
+        false,
         true,
         CopyKind::Installed,
         net.clone(),
@@ -1460,6 +1614,7 @@ fn an_automatic_check_inside_twelve_hours_asks_nothing_and_a_due_one_records_its
     let net: Arc<dyn Transport> = count.clone();
     let mut updates = Updates::begin_inner(
         true,
+        false,
         true,
         CopyKind::Portable,
         net.clone(),
@@ -1476,13 +1631,18 @@ fn an_automatic_check_inside_twelve_hours_asks_nothing_and_a_due_one_records_its
         0,
         "checked just now: nothing asked"
     );
-    assert_eq!(read_last_check(&file), now, "the recorded time stands");
+    assert_eq!(
+        read_last_check(&file, false),
+        now,
+        "the recorded time stands"
+    );
 
     // Older than the interval: the check runs and records its own time.
     let old = now - nightjar_policy::update::CHECK_INTERVAL_MS - 1;
     std::fs::write(&file, old.to_string()).unwrap();
     let mut due = Updates::begin_inner(
         true,
+        false,
         true,
         CopyKind::Portable,
         net,
@@ -1498,7 +1658,7 @@ fn an_automatic_check_inside_twelve_hours_asks_nothing_and_a_due_one_records_its
     });
     assert_eq!(count.gets.load(Ordering::Relaxed), 1);
     assert!(
-        read_last_check(&file) > old,
+        read_last_check(&file, false) > old,
         "the due check recorded its time"
     );
 }
@@ -1526,19 +1686,19 @@ fn a_check_that_never_reached_github_does_not_count_for_the_next_launch() {
     let run = |status, online: fn() -> bool| {
         let net = Status(status);
         let copy = CopyKind::Portable;
-        check(&net, &copy, "4.0.0", online, Some(&file)).is_ok()
+        check(&net, &copy, false, "4.0.0", online, Some(&file)).is_ok()
     };
     // Offline, GitHub out of reach, and GitHub itself down.
     assert!(!run(200, || false));
     assert!(!run(0, || true));
     assert!(!run(503, || true));
-    assert_eq!(read_last_check(&file), 0, "nothing was checked");
+    assert_eq!(read_last_check(&file, false), 0, "nothing was checked");
     // Asking too often: another launch soon after would only repeat it.
     assert!(!run(403, || true));
-    assert!(read_last_check(&file) > 0);
+    assert!(read_last_check(&file, false) > 0);
     std::fs::remove_file(&file).unwrap();
     assert!(run(200, || true));
-    assert!(read_last_check(&file) > 0);
+    assert!(read_last_check(&file, false) > 0);
 }
 
 #[test]

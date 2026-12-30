@@ -14,12 +14,15 @@ public final class UpdatePolicy {
         return NightjarPolicyJni.updatePolicyIsCheckDue(autoCheck, lastCheckMs, nowMs);
     }
 
-    /** Whether an automatic check should show the release: a final release newer than this build, not skipped. */
-    public static boolean shouldOffer(ReleaseInfo release, String currentVersion, String skippedVersion) {
+    /**
+     * Whether an automatic check should show the release: newer than this build, not skipped, and a final one unless
+     * Beta releases is on.
+     */
+    public static boolean shouldOffer(ReleaseInfo release, String currentVersion, String skippedVersion, boolean beta) {
         if (release == null || currentVersion == null) {
             return false;
         }
-        return NightjarPolicyJni.updatePolicyShouldOffer(release.toJson(), currentVersion, skippedVersion);
+        return NightjarPolicyJni.updatePolicyShouldOffer(release.toJson(), currentVersion, skippedVersion, beta);
     }
 
     /** Whether this build updates itself: not installed from a store and not built for one. */

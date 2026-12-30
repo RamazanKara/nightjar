@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 240;
+pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 209;
+pub const DESKTOP_SETTING_COUNT: usize = 210;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -932,6 +932,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         scope: "global",
     },
     SharedSetting {
+        android_key: "checkbox_beta_releases",
+        desktop_key: "beta_releases",
+        tier: "more",
+        scope: "global",
+    },
+    SharedSetting {
         android_key: "checkbox_small_icon_mode",
         desktop_key: "home_card_size",
         tier: "more",
@@ -1180,6 +1186,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("list_open_on_start", &["autostart", "skip home", "open game directly", "console mode"]),
     ("pin_lock", &["password", "parental control", "kids", "child lock"]),
     ("backup_and_sync", &["export settings", "new phone", "import"]),
+    ("checkbox_beta_releases", &["prerelease", "preview", "nightly", "release candidate"]),
     ("list_ui_scale", &["small text", "font size", "text size", "bigger"]),
     ("list_reduce_motion", &["animations", "motion sickness"]),
     ("gpu_driver", &["turnip", "adreno", "mesa"]),
@@ -1306,6 +1313,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("ui_zoom", &["small text", "font size", "text size", "bigger"]),
     ("theme", &["dark mode", "light mode", "oled black", "colors"]),
     ("reduce_motion", &["animations", "motion sickness"]),
+    ("beta_releases", &["prerelease", "preview", "nightly", "release candidate"]),
     ("wake_relay", &["relay", "wake from away"]),
     ("minimize_to_tray", &["background", "close to tray"]),
     ("pointer_region_lock", &["mouse leaves window", "second monitor", "confine cursor"]),

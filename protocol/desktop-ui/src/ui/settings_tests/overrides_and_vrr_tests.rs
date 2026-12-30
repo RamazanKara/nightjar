@@ -73,7 +73,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         ..Settings::default()
     };
     let only_here = |key: &str, vrr: bool| match key {
-        "check_updates" => (crate::platform_hooks::hooks().self_update_checks)(),
+        "check_updates" | "beta_releases" => (crate::platform_hooks::hooks().self_update_checks)(),
         // With PyroWave as the codec only, which hides the other decoder's row, or where the
         // fixture's value is not the default (a Mac with an Intel processor).
         "pyrowave_decoder" => {

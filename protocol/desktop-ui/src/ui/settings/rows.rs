@@ -615,6 +615,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("report_problem", "report_problem"),
     ("check_updates_now", "check_updates_now"),
     ("check_updates", "checkbox_check_updates"),
+    ("beta_releases", "checkbox_beta_releases"),
     ("home_card_size", "checkbox_small_icon_mode"),
     ("home_artwork", "checkbox_home_artwork"),
     ("games_outside", "checkbox_games_outside"),

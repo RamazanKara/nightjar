@@ -175,7 +175,9 @@ mod tests {
         assert!(hides("native_decoding"));
         assert!(!hides("hdr"));
         // A sideloaded copy asks for new versions itself.
-        assert!(!hides("check_updates") && !hides("check_updates_now"));
+        for shown in ["check_updates", "beta_releases", "check_updates_now"] {
+            assert!(!hides(shown), "{shown}");
+        }
         assert!(!hides("touch_mode"));
         assert!(is_ios_only("touch_mode"));
         assert!(is_ios_only("games_outside"));

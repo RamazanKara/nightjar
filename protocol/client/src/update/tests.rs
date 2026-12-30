@@ -18,7 +18,7 @@ use super::net::{
 };
 use super::{
     UpdateError, UpdateTarget, download_android_apk_with, fetch_latest, fetch_latest_with,
-    sha256_hex,
+    fetch_newest_android, sha256_hex,
 };
 use crate::http::transport::Host;
 
@@ -658,6 +658,66 @@ fn mock_transport_handles_non_200_and_rate_limit() {
     );
 }
 
+/// Off, and for Rubylight, the request is the one it always was; on, it is the list.
+#[test]
+fn beta_releases_ask_the_list_and_take_the_newest_with_an_apk() {
+    struct GitHub(Mutex<Vec<String>>);
+    impl Transport for GitHub {
+        fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{}{}", url.host, url.path));
+            let entry = |tag: &str, files: &[&str]| {
+                let files: Vec<String> = files
+                    .iter()
+                    .map(|name| format!(r#"{{"name":"{name}","browser_download_url":"x"}}"#))
+                    .collect();
+                format!(
+                    r#"{{"tag_name":"{tag}","prerelease":{},"assets":[{}]}}"#,
+                    tag.contains('-'),
+                    files.join(",")
+                )
+            };
+            let body = if url.path.ends_with("/latest") {
+                entry("v8.3.0", &[])
+            } else {
+                let sums = "SHA256SUMS.txt";
+                format!(
+                    "[{},{},{},7]",
+                    entry("v8.3.1-rc.11", &["nightjar-8.3.1-rc.11.apk"]),
+                    entry("v8.3.1-rc.9", &["nightjar-8.3.1-rc.9.apk", sums]),
+                    entry("v8.3.1-rc.10", &["nightjar-8.3.1-rc.10.apk", sums]),
+                )
+            };
+            Ok(Response {
+                status: 200,
+                location: None,
+                length: None,
+                body: Box::new(std::io::Cursor::new(body.into_bytes())),
+            })
+        }
+    }
+    let net = GitHub(Default::default());
+    for target in [UpdateTarget::Nightjar, UpdateTarget::Rubylight] {
+        assert_eq!(fetch_latest(&net, target).unwrap().tag, "v8.3.0");
+    }
+    assert_eq!(
+        fetch_newest_android(&net, false).unwrap().tag,
+        "v8.3.1-rc.10"
+    );
+    assert!(fetch_newest_android(&net, true).is_err(), "no root APK");
+    let api = "api.github.com/repos/RamazanKara";
+    assert_eq!(
+        net.0.lock().unwrap()[..3],
+        [
+            format!("{api}/nightjar/releases/latest"),
+            format!("{api}/Rubylight/releases/latest"),
+            format!("{api}/nightjar/releases?per_page=10"),
+        ]
+    );
+}
+
 #[test]
 fn download_android_apk_rejects_unsafe_asset_name_before_network_or_cleanup() {
     struct FailIfCalled(Arc<AtomicUsize>);
@@ -717,7 +777,8 @@ fn exchange_and_download_to_path_enforce_tls_headers_and_retry_after() {
         _ => TlsReply::Raw(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec()),
     });
 
-    let trusted = WebPkiTransport::with_roots_for_test("Nightjar/test".into(), fixture.roots.clone());
+    let trusted =
+        WebPkiTransport::with_roots_for_test("Nightjar/test".into(), fixture.roots.clone());
     let post_url = Url::parse(&fixture.url("/post")).unwrap();
     let res = trusted
         .exchange(
@@ -739,7 +800,10 @@ fn exchange_and_download_to_path_enforce_tls_headers_and_retry_after() {
     let dir = temp_dir("download");
     let target = dir.join("missing/art.bin");
     let bin_url = Url::parse(&fixture.url("/bin")).unwrap();
-    assert_eq!(trusted.download_to_path(&bin_url, &target, false).unwrap(), 200);
+    assert_eq!(
+        trusted.download_to_path(&bin_url, &target, false).unwrap(),
+        200
+    );
     assert_eq!(std::fs::read(&target).unwrap(), vec![0, 1, 2, 3, 4]);
 }
 
@@ -753,8 +817,10 @@ fn exchange_strips_auth_headers_on_cross_origin_redirect() {
     let dest_for_first = dest_url.clone();
     let first = TlsFixture::start(move |path, _| match path {
         "/start" => TlsReply::Raw(
-            format!("HTTP/1.1 302 Found\r\nLocation: {dest_for_first}\r\nContent-Length: 0\r\n\r\n")
-                .into_bytes(),
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: {dest_for_first}\r\nContent-Length: 0\r\n\r\n"
+            )
+            .into_bytes(),
         ),
         _ => TlsReply::Raw(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec()),
     });
@@ -782,8 +848,14 @@ fn exchange_strips_auth_headers_on_cross_origin_redirect() {
     assert!(first_req.contains("Authorization: Bearer secret-key\r\n"));
     assert!(first_req.contains("Client-ID: secret-client\r\n"));
     let second_req = &second.seen_requests.lock().unwrap()[0];
-    assert!(!second_req.contains("secret-key"), "Authorization leaked across origins: {second_req}");
-    assert!(!second_req.contains("secret-client"), "Client-ID leaked across origins: {second_req}");
+    assert!(
+        !second_req.contains("secret-key"),
+        "Authorization leaked across origins: {second_req}"
+    );
+    assert!(
+        !second_req.contains("secret-client"),
+        "Client-ID leaked across origins: {second_req}"
+    );
     assert!(second_req.contains("Accept: application/json\r\n"));
 }
 
@@ -798,6 +870,15 @@ fn download_android_apk_rejects_unpinned_release_urls() {
     let rel_json = r#"{"tag_name":"v2.0.0","assets":[{"name":"nightjar-2.0.0.apk","size":10,"browser_download_url":"https://github.com/evil/nightjar/releases/download/v2.0.0/nightjar-2.0.0.apk"},{"name":"SHA256SUMS-2.0.0.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v2.0.0/SHA256SUMS-2.0.0.txt"}]}"#;
     let rel = Release::parse(rel_json).unwrap();
     let dir = temp_dir("unpinned");
-    let res = download_android_apk_with(&Fail, download_host, &rel, false, &dir, None, true, &mut |_, _| {});
+    let res = download_android_apk_with(
+        &Fail,
+        download_host,
+        &rel,
+        false,
+        &dir,
+        None,
+        true,
+        &mut |_, _| {},
+    );
     assert!(matches!(res, Err(UpdateError::Address(_))), "{res:?}");
 }

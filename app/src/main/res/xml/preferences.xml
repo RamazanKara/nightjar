@@ -1242,6 +1242,11 @@
             android:title="@string/title_check_updates"
             android:dialogMessage="@string/summary_check_updates"
             android:defaultValue="true" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_beta_releases"
+            android:title="@string/title_beta_releases"
+            android:dialogMessage="@string/summary_beta_releases"
+            android:defaultValue="false" />
         <com.limelight.preferences.SmallIconCheckboxPreference
             android:key="checkbox_small_icon_mode"
             android:title="@string/title_checkbox_small_icon_mode"

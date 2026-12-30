@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Ana bilgisayarı %1$s sürümüne güncelle</string>
     <string name="host_update_stream_detail">Yayını sonlandırır ve bilgisayardaki yayın uygulamasını yeniden başlatır</string>
     <string name="host_update_stream_confirm">Bu işlem yayınınızı sonlandırır ve %1$s sürümünü yüklemek için bilgisayardaki yayın uygulamasını yeniden başlatır.</string>
+    <string name="title_beta_releases">Beta sürümler</string>
+    <string name="summary_beta_releases">Yeni sürümleri daha erken, neredeyse her gün alın. Hatalar içerebilirler.</string>
 </resources>

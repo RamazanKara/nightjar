@@ -472,6 +472,9 @@ pub struct Settings {
     pub language: Language,
     /// Windows and AppImage: look for a newer stable release once per launch (update_check.rs).
     pub check_updates: bool,
+    /// "Beta releases" (Android's `checkbox_beta_releases`): the update check offers pre-releases
+    /// too. Off by default.
+    pub beta_releases: bool,
     /// Desktop-only: act as a wake relay on this local network so paired devices away from home
     /// can wake PCs on this LAN. Off by default; paused while streaming.
     pub wake_relay: bool,

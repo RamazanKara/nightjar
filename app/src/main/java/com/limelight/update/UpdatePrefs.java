@@ -9,10 +9,13 @@ public final class UpdatePrefs {
     /** The Settings switch; new key, on by default. */
     public static final String AUTO_CHECK_PREF_STRING = "checkbox_check_updates";
     public static final boolean DEFAULT_AUTO_CHECK = true;
+    /** The Beta releases switch: pre-releases are offered too. Only Nightjar's own updates follow it. */
+    public static final String BETA_PREF_STRING = "checkbox_beta_releases";
 
     // Kept apart from the Settings file so Reset all settings leaves the skipped version alone.
     private static final String STATE_FILE = "update_state";
     private static final String LAST_CHECK = "last_check";
+    private static final String LAST_CHECK_BETA = "last_check_beta";
     private static final String SKIPPED_VERSION = "skipped_version";
     private static final String LATEST_VERSION = "latest_version";
     private static final String AWAITING_PERMISSION = "awaiting_install_permission";
@@ -31,21 +34,30 @@ public final class UpdatePrefs {
         return settings.getBoolean(AUTO_CHECK_PREF_STRING, DEFAULT_AUTO_CHECK);
     }
 
+    public boolean isBeta() {
+        return settings.getBoolean(BETA_PREF_STRING, false);
+    }
+
+    /** When the last check ran; 0 when it did not ask for betas and they are wanted now, so the next one is due. */
     public long lastCheck() {
-        return state.getLong(LAST_CHECK, 0);
+        return isBeta() && !state.getBoolean(LAST_CHECK_BETA, false) ? 0 : state.getLong(LAST_CHECK, 0);
     }
 
-    public void markChecked(long nowMs) {
-        state.edit().putLong(LAST_CHECK, nowMs).apply();
+    /** {@code beta}: whether this check asked for betas. */
+    public void markChecked(long nowMs, boolean beta) {
+        state.edit().putLong(LAST_CHECK, nowMs).putBoolean(LAST_CHECK_BETA, beta).apply();
     }
 
-    public void recordRelease(ReleaseInfo release, long nowMs) {
-        state.edit().putLong(LAST_CHECK, nowMs)
-                .putString(LATEST_VERSION, release.isUpdateFor("0.0.0") ? release.version() : "").apply();
+    public void recordRelease(ReleaseInfo release, long nowMs, boolean beta) {
+        markChecked(nowMs, beta);
+        state.edit().putString(LATEST_VERSION, release.isUpdateFor("0.0.0", beta) ? release.version() : "").apply();
     }
 
     public String availableVersion(String currentVersion) {
         String latest = state.getString(LATEST_VERSION, "");
+        SemVer version = SemVer.parse(latest);
+        // Found as a beta, and Beta releases is off again.
+        if (version != null && version.isPrerelease() && !isBeta()) return null;
         return SemVer.isNewer(latest, currentVersion) && !latest.equals(skippedVersion()) ? latest : null;
     }
 

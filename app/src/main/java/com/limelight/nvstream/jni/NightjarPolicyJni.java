@@ -179,13 +179,13 @@ public final class NightjarPolicyJni {
     public static native boolean semVerIsNewer(String candidate, String current);
     public static native String semVerNormalize(String text);
     public static native String releaseInfoParse(String json);
-    public static native boolean releaseInfoIsUpdateFor(String releaseJson, String currentVersion);
+    public static native boolean releaseInfoIsUpdateFor(String releaseJson, String currentVersion, boolean beta);
     public static native String checksumFileFind(String sums, String fileName);
     public static native String checksumFileHex(byte[] bytes);
     public static native String releaseNotesPlain(String markdown, int maxChars);
     public static native boolean updatePolicyIsCheckDue(boolean autoCheck, long lastCheckMs, long nowMs);
     public static native boolean updatePolicyShouldOffer(String releaseJson, String currentVersion,
-                                                         String skippedVersion);
+                                                         String skippedVersion, boolean beta);
     public static native boolean updatePolicyIsSelfUpdateAvailable(String installerPackage,
                                                                    boolean githubDistribution);
 

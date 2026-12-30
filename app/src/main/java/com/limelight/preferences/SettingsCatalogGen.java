@@ -481,6 +481,7 @@ public class SettingsCatalogGen {
             {"list_open_on_start", "autostart", "skip home", "open game directly", "console mode"},
             {"pin_lock", "password", "parental control", "kids", "child lock"},
             {"backup_and_sync", "export settings", "new phone", "import"},
+            {"checkbox_beta_releases", "prerelease", "preview", "nightly", "release candidate"},
             {"list_ui_scale", "small text", "font size", "text size", "bigger"},
             {"list_reduce_motion", "animations", "motion sickness"},
             {"gpu_driver", "turnip", "adreno", "mesa"},

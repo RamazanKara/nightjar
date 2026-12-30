@@ -13,9 +13,12 @@ public final class UpdateChecker {
     private UpdateChecker() {
     }
 
-    /** Blocks on the network; call from a background thread. */
-    public static ReleaseInfo fetchLatest() throws IOException {
-        return fetchTarget(TARGET_NIGHTJAR);
+    /**
+     * The latest final release, or with {@code beta} the newest one that has this device's APK, pre-releases included.
+     * Blocks on the network; call from a background thread.
+     */
+    public static ReleaseInfo fetchLatest(boolean beta) throws IOException {
+        return beta ? read(NightjarHttpJni.updateFetchBeta()) : fetchTarget(TARGET_NIGHTJAR);
     }
 
     static ReleaseInfo fetchLatestHost() throws IOException {
@@ -23,7 +26,10 @@ public final class UpdateChecker {
     }
 
     private static ReleaseInfo fetchTarget(int target) throws IOException {
-        String raw = NightjarHttpJni.updateFetchLatest(target);
+        return read(NightjarHttpJni.updateFetchLatest(target));
+    }
+
+    private static ReleaseInfo read(String raw) throws IOException {
         if (raw == null) {
             throw new IOException("Release check failed");
         }

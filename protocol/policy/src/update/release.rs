@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::semver::SemVer;
+use super::semver::{SemVer, is_strict_release_tag, newer_release_tag};
 
 const DESKTOP_REPO: &str = "RamazanKara/nightjar";
 /// Desktop releases are around 12 MB.
@@ -62,6 +62,39 @@ impl Release {
     pub fn parse(json: &str) -> Result<Self, String> {
         let value: serde_json::Value =
             serde_json::from_str(json).map_err(|e| format!("unreadable release: {e}"))?;
+        Self::from_value(&value)
+    }
+
+    /// Parses GitHub's `/releases` JSON response, a list. An entry that can't be read is left out.
+    pub fn parse_list(json: &str) -> Result<Vec<Self>, String> {
+        let list: Vec<serde_json::Value> =
+            serde_json::from_str(json).map_err(|e| format!("unreadable releases: {e}"))?;
+        Ok(list
+            .iter()
+            .filter_map(|entry| Self::from_value(entry).ok())
+            .collect())
+    }
+
+    /// Beta releases: which of `releases` a copy gets, the newest by SemVer, a pre-release or a
+    /// final one, never a draft. `has_file` says whether a release has this copy's file. A
+    /// pre-release without it makes room for the next one; so does a final release for a copy that
+    /// `waits_for_package`, while any other copy still gets it and says what is missing.
+    ///
+    /// Whether the answer is newer than the running version is [`Self::is_offered_to`]'s part.
+    pub fn newest(
+        mut releases: Vec<Self>,
+        waits_for_package: bool,
+        has_file: impl Fn(&Self) -> bool,
+    ) -> Option<Self> {
+        releases.retain(|release| !release.draft && is_strict_release_tag(&release.tag));
+        // Every tag left here parses, so None never decides the order.
+        releases.sort_by_cached_key(|release| std::cmp::Reverse(SemVer::parse(&release.tag)));
+        releases
+            .into_iter()
+            .find(|release| (release.is_final() && !waits_for_package) || has_file(release))
+    }
+
+    fn from_value(value: &serde_json::Value) -> Result<Self, String> {
         let tag = value
             .get("tag_name")
             .and_then(|v| v.as_str())
@@ -124,12 +157,20 @@ impl Release {
         SemVer::normalize(&self.tag)
     }
 
+    /// Neither GitHub's flag nor the tag calls it a pre-release.
+    fn is_final(&self) -> bool {
+        !self.prerelease && SemVer::parse(&self.tag).is_some_and(|r| !r.is_prerelease())
+    }
+
     /// Whether this release is a final one newer than `current_version`.
     pub fn is_update_for(&self, current_version: &str) -> bool {
-        !self.draft
-            && !self.prerelease
-            && SemVer::parse(&self.tag).is_some_and(|r| !r.is_prerelease())
-            && SemVer::is_newer(&self.tag, current_version)
+        !self.draft && self.is_final() && SemVer::is_newer(&self.tag, current_version)
+    }
+
+    /// [`Self::is_update_for`], with `beta` (the Beta releases switch) also for a pre-release.
+    pub fn is_offered_to(&self, current_version: &str, beta: bool) -> bool {
+        self.is_update_for(current_version)
+            || (beta && !self.draft && newer_release_tag(&self.tag, current_version))
     }
 
     /// The APK for this build: `nightjar-X.Y.Z.apk`, or `nightjar-X.Y.Z-root.apk` for root.
@@ -319,6 +360,92 @@ mod tests {
         assert!(bundle.checksum_asset().is_none());
         let no_root = only("nightjar-0.8.0.apk");
         assert!(no_root.apk_asset(false).is_some() && no_root.apk_asset(true).is_none());
+    }
+
+    /// GitHub's list with these tags; a tag with `-` carries GitHub's pre-release flag.
+    fn list(entries: &[&str]) -> Vec<Release> {
+        Release::parse_list(&format!("[{}]", entries.join(","))).unwrap()
+    }
+
+    fn entry(tag: &str, assets: &str) -> String {
+        let pre = tag.contains('-');
+        format!(r#"{{"tag_name":"{tag}","draft":false,"prerelease":{pre},"assets":[{assets}]}}"#)
+    }
+
+    fn newest_tag(tags: &[&str]) -> Option<String> {
+        let entries: Vec<String> = tags.iter().map(|tag| entry(tag, "")).collect();
+        let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+        Release::newest(list(&entries), false, |_| true).map(|release| release.tag)
+    }
+
+    #[test]
+    fn beta_takes_the_newest_version_and_a_final_beats_its_own_betas() {
+        let tag = |tags: &[&str]| newest_tag(tags).unwrap();
+        assert_eq!(tag(&["v8.3.0", "v8.3.1-rc.4"]), "v8.3.1-rc.4");
+        assert_eq!(tag(&["v8.3.1-rc.9", "v8.3.1-rc.10"]), "v8.3.1-rc.10");
+        assert_eq!(tag(&["v8.3.1-rc.9", "v8.3.1", "v8.3.1-rc.2"]), "v8.3.1");
+        assert_eq!(tag(&["v8.3.1", "v8.4.0-rc.1"]), "v8.4.0-rc.1");
+        assert_eq!(newest_tag(&[]), None);
+        // A tag becomes part of a file name and an address.
+        for odd in [
+            "nightly",
+            "v9.9.9+a",
+            " v9.9.9",
+            "v9.9.9-a..b",
+            "v9.9.9-rc.1/x",
+        ] {
+            assert_eq!(newest_tag(&[odd]), None, "{odd}");
+            assert_eq!(tag(&[odd, "v8.3.0"]), "v8.3.0", "{odd}");
+        }
+    }
+
+    #[test]
+    fn beta_never_takes_a_draft_and_skips_what_it_cannot_read() {
+        let draft = r#"{"tag_name":"v9.0.0-rc.1","draft":true,"prerelease":true}"#;
+        let good = entry("v8.3.1-rc.1", "");
+        let releases = list(&[draft, "7", "null", r#"{"name":"no tag"}"#, &good]);
+        assert_eq!(releases.len(), 2);
+        let found = Release::newest(releases, false, |_| true).unwrap();
+        assert_eq!(found.tag, "v8.3.1-rc.1");
+        for broken in ["", "{}", r#"{"message":"rate limit"}"#, "[1"] {
+            assert!(Release::parse_list(broken).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
+    fn a_beta_without_this_copys_file_makes_room_for_the_next() {
+        let apk = |release: &Release| release.apk_asset(false).is_some();
+        let with = |tag: &str| entry(tag, &android_asset("nightjar-x.apk", 1));
+        let bare = |tag: &str| entry(tag, "");
+        let tag = |entries: &[String], waits: bool| {
+            let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+            Release::newest(list(&entries), waits, apk).map(|release| release.tag)
+        };
+        let betas = [bare("v8.3.1-rc.3"), with("v8.3.1-rc.2"), with("v8.3.0")];
+        assert_eq!(tag(&betas, false).as_deref(), Some("v8.3.1-rc.2"));
+        assert_eq!(tag(&betas, true).as_deref(), Some("v8.3.1-rc.2"));
+        // A final release keeps its "no download for this device", except where the package follows.
+        let finals = [bare("v8.3.1"), with("v8.3.1-rc.2"), with("v8.3.0")];
+        assert_eq!(tag(&finals, false).as_deref(), Some("v8.3.1"));
+        assert_eq!(tag(&finals, true).as_deref(), Some("v8.3.1-rc.2"));
+        assert_eq!(tag(&[bare("v8.3.1-rc.3")], false), None);
+    }
+
+    #[test]
+    fn a_beta_is_offered_only_with_the_switch_and_nothing_is_downgraded() {
+        let release = |tag: &str| Release::parse(&entry(tag, "")).unwrap();
+        let rc = release("v8.3.1-rc.4");
+        assert!(rc.is_offered_to("8.3.0", true) && !rc.is_offered_to("8.3.0", false));
+        assert!(rc.is_offered_to("8.3.1-rc.3", true));
+        for running in ["8.3.1-rc.4", "8.3.1-rc.10", "8.3.1", "a local build"] {
+            assert!(!rc.is_offered_to(running, true), "{running}");
+        }
+        // Off again on a beta: an older final release is no update, the next one is.
+        assert!(!release("v8.3.0").is_offered_to("8.3.1-rc.4", false));
+        assert!(release("v8.3.1").is_offered_to("8.3.1-rc.4", false));
+        let mut draft = rc;
+        draft.draft = true;
+        assert!(!draft.is_offered_to("8.3.0", true));
     }
 
     #[test]

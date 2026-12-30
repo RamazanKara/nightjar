@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Оновити хост до %1$s</string>
     <string name="host_update_stream_detail">Завершує трансляцію та перезапускає застосунок для трансляції на ПК</string>
     <string name="host_update_stream_confirm">Щоб установити версію %1$s, трансляція завершиться, а застосунок для трансляції на ПК перезапуститься.</string>
+    <string name="title_beta_releases">Бета-версії</string>
+    <string name="summary_beta_releases">Нові версії надходять раніше, приблизно щодня. У них можуть бути помилки.</string>
 </resources>

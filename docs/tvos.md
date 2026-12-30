@@ -29,7 +29,7 @@ Nightjar adds no controller to the PC for this. Controller mouse mode pauses the
 
 Settings lists each section separately. Apple TV leaves out Work, touch controls, microphone and clipboard sharing, USB forwarding, file pickers, battery options and mobile data options. When a link needs a browser, Nightjar shows the address so you can open it on another device.
 
-Nightjar looks for a new stable release when it starts, at most every 12 hours, and says so. Download and sign it on your computer as before. Turn this off under Settings › App › **Check for updates automatically**.
+Nightjar looks for a new stable release when it starts, at most every 12 hours, and says so. Download and sign it on your computer as before. Turn this off under Settings › App › **Check for updates automatically**. **Beta releases** below it also offers a beta that has the package for Apple TV.
 
 ## HDR
 

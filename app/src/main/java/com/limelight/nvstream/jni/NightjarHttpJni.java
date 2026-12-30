@@ -109,6 +109,7 @@ public final class NightjarHttpJni {
 
     // Update
     public static native String updateFetchLatest(int target);
+    public static native String updateFetchBeta();
     public static native String updateDownloadApk(String releaseJson, boolean root, String dirPath,
                                                   FolderProgress progress, long cancelHandle);
 

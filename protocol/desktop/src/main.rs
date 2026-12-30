@@ -151,7 +151,8 @@ struct App {
     pending_replace: Option<Box<LaunchPlan>>,
     /// The client command run of a start restarted automatically after a full-chroma refusal: its
     /// start command already ran and its end command stays with the retried stream.
-    pending_client_commands: Option<Arc<nightjar_desktop_media::client_commands::ClientCommandSide>>,
+    pending_client_commands:
+        Option<Arc<nightjar_desktop_media::client_commands::ClientCommandSide>>,
     /// The PC and game being quit because the player chose quit on leave for it.
     quitting_on_leave: Option<(u64, String)>,
     /// How many PCs had answered when the start's stream tip was last looked for (`tip_step`).
@@ -583,8 +584,7 @@ mod ios_main {
                 // No passes drain the queue while suspended. Avoid accumulating
                 // stale trackpad swipes and controller samples until wake.
                 #[cfg(target_os = "tvos")]
-                if state.backgrounded.load(Ordering::SeqCst)
-                    && queued_event::discard_tv_sample(&ev)
+                if state.backgrounded.load(Ordering::SeqCst) && queued_event::discard_tv_sample(&ev)
                 {
                     return SDL_APP_CONTINUE;
                 }
@@ -1407,6 +1407,7 @@ fn init_app_inner(
         );
     let updates = update_check::Updates::start(
         settings.check_updates && shows_launcher,
+        settings.beta_releases,
         shows_launcher,
         waker.clone(),
         store.dir().join("update-skipped.txt"),
@@ -1631,6 +1632,7 @@ impl App {
         }
         self.updates
             .hold(self.streaming.is_some() || self.launch_pending());
+        self.sync_beta_releases();
         if self.streaming.is_some() {
             // The stream watches the network itself (`RoamWatch`), and the launcher's pages are
             // not on screen to show it.

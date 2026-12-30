@@ -74,7 +74,7 @@ Send the log (**Settings → App → Report a problem**). Its lines "the picture
 Nightjar for iOS and iPadOS is distributed as an ad-hoc-signed `.ipa` (`nightjar-ios-<version>-arm64.ipa` on GitHub Releases, built locally as `Nightjar-<version>-ios-arm64.ipa`). Sideloading tools re-sign it with your Apple ID or developer certificate on install:
 
 - **AltStore Classic and compatible tools** can check for updates from Nightjar’s stable releases. In **Sources**, add `https://github.com/RamazanKara/nightjar/releases/latest/download/nightjar-source.json`, then select Nightjar. The source lists the current stable IPA and its privacy permissions. It is available on releases that include `nightjar-source.json`.
-- **Nightjar itself** looks for a new stable release when it starts, at most every 12 hours, and links to its page. It installs nothing. Turn this off under Settings › App › **Check for updates automatically**.
+- **Nightjar itself** looks for a new stable release when it starts, at most every 12 hours, and links to its page. It installs nothing. Turn this off under Settings › App › **Check for updates automatically**. **Beta releases** below it also offers a beta that has the package for this device.
 - **Manual install** remains available. Download `nightjar-ios-<version>-arm64.ipa` on your iPhone or iPad, open it in AltStore or SideStore, and refresh its signature as required by your account.
 - **Sideloadly:** connect your iPhone or iPad to your computer, drop `nightjar-ios-<version>-arm64.ipa` into Sideloadly, and install.
 - **Xcode:** connect your device, open **Window → Devices and Simulators**, and install an Xcode-signed `.app` / `.ipa` built from source.

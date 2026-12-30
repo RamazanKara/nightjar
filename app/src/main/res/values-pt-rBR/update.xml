@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Atualizar host para %1$s</string>
     <string name="host_update_stream_detail">Encerra a transmissão e reinicia o app de transmissão do PC</string>
     <string name="host_update_stream_confirm">Isso encerra sua transmissão e reinicia o app de transmissão do PC para instalar a versão %1$s.</string>
+    <string name="title_beta_releases">Versões beta</string>
+    <string name="summary_beta_releases">Receba novas versões mais cedo, quase todos os dias. Elas podem ter bugs.</string>
 </resources>

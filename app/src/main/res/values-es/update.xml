@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Actualizar Rubylight a %1$s</string>
     <string name="host_update_stream_detail">Finaliza la transmisión y reinicia la aplicación de transmisión del PC</string>
     <string name="host_update_stream_confirm">Esto finaliza tu transmisión y reinicia la aplicación de transmisión del PC para instalar la versión %1$s.</string>
+    <string name="title_beta_releases">Versiones beta</string>
+    <string name="summary_beta_releases">Recibe antes las versiones nuevas, casi a diario. Pueden tener errores.</string>
 </resources>

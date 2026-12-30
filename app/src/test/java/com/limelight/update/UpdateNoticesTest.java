@@ -3,6 +3,7 @@ package com.limelight.update;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.preference.PreferenceManager;
 
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
@@ -40,22 +41,52 @@ public class UpdateNoticesTest {
     @After
     public void tearDown() {
         Context app = RuntimeEnvironment.getApplication();
+        PreferenceManager.getDefaultSharedPreferences(app).edit().clear().commit();
         app.getSharedPreferences("update_state", Context.MODE_PRIVATE).edit().clear().commit();
         app.getSharedPreferences("host_update_state", Context.MODE_PRIVATE).edit().clear().commit();
     }
 
     @Test public void cachedAppUpdatesRespectInstalledAndSkippedVersions() {
         UpdatePrefs prefs = new UpdatePrefs(RuntimeEnvironment.getApplication());
-        prefs.recordRelease(release("v0.8.0", false), 42);
+        prefs.recordRelease(release("v0.8.0", false), 42, false);
         assertEquals(42, prefs.lastCheck());
         assertEquals("0.8.0", new UpdatePrefs(RuntimeEnvironment.getApplication()).availableVersion("0.7.17"));
         assertNull(prefs.availableVersion("0.8.0"));
         prefs.skip("v0.8.0");
         assertNull(prefs.availableVersion("0.7.17"));
-        prefs.recordRelease(release("v0.9.0", false), 43);
+        prefs.recordRelease(release("v0.9.0", false), 43, false);
         assertEquals("0.9.0", prefs.availableVersion("0.7.17"));
-        prefs.recordRelease(release("v1.0.0-rc.1", true), 44);
+        prefs.recordRelease(release("v1.0.0-rc.1", true), 44, false);
         assertNull(prefs.availableVersion("0.7.17"));
+    }
+
+    private static void beta(boolean on) {
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication()).edit()
+                .putBoolean(UpdatePrefs.BETA_PREF_STRING, on).commit();
+    }
+
+    @Test public void aBetaIsNamedOnlyWhileBetaReleasesIsOn() {
+        UpdatePrefs prefs = new UpdatePrefs(RuntimeEnvironment.getApplication());
+        assertFalse("off until chosen", prefs.isBeta());
+        beta(true);
+        prefs.recordRelease(release("v1.0.0-rc.4", true), 42, true);
+        assertEquals("1.0.0-rc.4", prefs.availableVersion("0.9.0"));
+        assertNull(prefs.availableVersion("1.0.0-rc.4"));
+        beta(false);
+        assertNull(prefs.availableVersion("0.9.0"));
+    }
+
+    /** Turned on, the next look at the PC list asks at once instead of waiting up to 12 hours. */
+    @Test public void turningBetaReleasesOnMakesTheNextCheckDue() {
+        UpdatePrefs prefs = new UpdatePrefs(RuntimeEnvironment.getApplication());
+        prefs.markChecked(42, false);
+        assertEquals(42, prefs.lastCheck());
+        beta(true);
+        assertEquals(0, prefs.lastCheck());
+        prefs.markChecked(43, true);
+        assertEquals(43, prefs.lastCheck());
+        beta(false);
+        assertEquals(43, prefs.lastCheck());
     }
 
     @Test public void hostNoticeUsesEachPcsInstalledVersionAndOnlyIdentifiedRubylightHosts() {
@@ -72,7 +103,7 @@ public class UpdateNoticesTest {
     @Test public void directLaunchShowsBothCachedUpdatesWithoutAnotherNetworkCheck() throws Exception {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             long now = System.currentTimeMillis();
-            new UpdatePrefs(activity.get()).recordRelease(release("99.0.0", false), now);
+            new UpdatePrefs(activity.get()).recordRelease(release("99.0.0", false), now, false);
             activity.get().getSharedPreferences("host_update_state", Context.MODE_PRIVATE).edit()
                     .putString("latest_version", "2.5.11").putLong("last_check", now).apply();
             ComputerDetails details = new ComputerDetails();

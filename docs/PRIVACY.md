@@ -111,7 +111,8 @@ See [sharing](sharing.md).
 
 **Check for updates automatically** (not in the Google Play build) asks
 GitHub's public API for Nightjar's latest release when the app opens, at most
-twice a day, and when a Rubylight PC does not report its own updates, the same
+twice a day (with **Beta releases** on, for its newest releases, and once more
+after you turn that on), and when a Rubylight PC does not report its own updates, the same
 setting asks that API for the latest Rubylight release to tell you that your
 PC's host has an update. GitHub receives your public IP address. Nothing is
 installed without your choice. The Google Play build never asks GitHub; it shows
@@ -320,7 +321,9 @@ on for this access; it usually passes those to its provider too. Apart from your
 - `api.github.com` on Windows, a Mac, an iPhone, an iPad, an Apple TV and in the AppImage,
   when Nightjar starts and at most every twelve hours, to check
   for a newer Nightjar release when **Check for updates automatically** is on,
-  and once each time you choose **Check now** under **Check for updates now**.
+  once when you turn on **Beta releases** beside it, which asks for the newest
+  releases instead of the latest one, and once each time you choose **Check now**
+  under **Check for updates now**.
   Nothing is downloaded until you choose **Update now**, which fetches the release from
   `github.com` and GitHub's asset storage (`release-assets.githubusercontent.com`,
   `objects.githubusercontent.com`).

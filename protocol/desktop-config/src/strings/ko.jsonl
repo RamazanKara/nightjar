@@ -3774,3 +3774,5 @@
 ["Short", "짧게"]
 ["Normal", "보통"]
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "짧게는 소리를 약 5ms 더 빨리 들려줍니다. 소리가 지직거리면 보통이 도움이 됩니다. 자동은 이 시스템에 맞는 값을 고릅니다. 다음 스트림부터 적용됩니다."]
+["Beta releases", "베타 버전"]
+["Get new versions sooner, about every day. They can have bugs.", "새 버전을 거의 매일, 더 빨리 받습니다. 버그가 있을 수 있습니다."]

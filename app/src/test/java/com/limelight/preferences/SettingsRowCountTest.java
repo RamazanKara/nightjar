@@ -46,7 +46,7 @@ public class SettingsRowCountTest {
     }
 
     /** Count a shared quick control once. The default HUD editor leaves with the rest of the overlay appearance controls. */
-    static final int ROWS_AT_DEFAULTS = 136;
+    static final int ROWS_AT_DEFAULTS = 137;
 
     @Test
     @Config(qualifiers = "en-television")
@@ -55,6 +55,23 @@ public class SettingsRowCountTest {
             PreferenceScreen screen = open(controller.get(), "streaming").getPreferenceScreen();
             org.junit.Assert.assertEquals(com.limelight.BuildConfig.WAKE_RELAY_HOST,
                     screen.findPreference(SettingsCatalogGen.WAKE_RELAY_PREF_STRING) != null);
+        }
+    }
+
+    /** Google Play updates its own copy: neither update switch shows there. */
+    @Test
+    public void betaReleasesShowsOnlyWhereNightjarUpdatesItself() {
+        for (String installer : new String[]{null, "com.android.vending"}) {
+            context().getPackageManager().setInstallerPackageName(context().getPackageName(), installer);
+            boolean shown = com.limelight.update.UpdateFlow.isAvailable(context());
+            org.junit.Assert.assertEquals(installer == null && com.limelight.BuildConfig.GITHUB_UPDATES, shown);
+            try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+                PreferenceScreen screen = open(controller.get(), "app").getPreferenceScreen();
+                for (String key : new String[]{com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING,
+                        com.limelight.update.UpdatePrefs.BETA_PREF_STRING}) {
+                    org.junit.Assert.assertEquals(key + " from " + installer, shown, screen.findPreference(key) != null);
+                }
+            }
         }
     }
 

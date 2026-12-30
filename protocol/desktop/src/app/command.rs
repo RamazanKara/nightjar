@@ -947,10 +947,7 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
             }
             // Android's UpdateFlow.checkNow: a toast says it asks; the answer is a toast or the notice.
             Command::CheckUpdatesNow => {
-                if self.updates.check_now() {
-                    self.launcher.update_status = self.updates.ui_status();
-                    self.launcher.toast(tr("Checking for updates…"));
-                }
+                self.check_updates_now();
             }
             Command::RemoteCheck(id) => {
                 if let Some(host) = self.hosts.get(id) {

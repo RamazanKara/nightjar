@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">將主機更新至 %1$s</string>
     <string name="host_update_stream_detail">將結束串流並重新啟動電腦上的串流應用程式</string>
     <string name="host_update_stream_confirm">這將結束目前串流並重新啟動電腦上的串流應用程式以安裝版本 %1$s。</string>
+    <string name="title_beta_releases">測試版</string>
+    <string name="summary_beta_releases">更早取得新版本，大約每天一個。可能會有錯誤。</string>
 </resources>

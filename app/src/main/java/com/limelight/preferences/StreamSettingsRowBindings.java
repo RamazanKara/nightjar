@@ -627,6 +627,7 @@ final class StreamSettingsRowBindings {
             });
         } else {
             fragment.removeSetting(UpdatePrefs.AUTO_CHECK_PREF_STRING);
+            fragment.removeSetting(UpdatePrefs.BETA_PREF_STRING);
             fragment.removeSetting("check_updates_now");
         }
         fragment.findPreference(StreamSettings.HOST_DISPLAY_KEY).setOnPreferenceClickListener(preference -> {

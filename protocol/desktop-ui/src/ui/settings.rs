@@ -269,6 +269,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["quick_resume"],
         &["ui_sounds"],
         &["check_updates"],
+        &["beta_releases"],
         &["windowed_launcher"],
         &["minimize_to_tray"],
         &["home_card_size"],

@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">将主机更新到 %1$s</string>
     <string name="host_update_stream_detail">将结束串流并重启电脑上的串流应用</string>
     <string name="host_update_stream_confirm">这将结束当前串流并重启电脑上的串流应用以安装版本 %1$s。</string>
+    <string name="title_beta_releases">测试版</string>
+    <string name="summary_beta_releases">更早获得新版本，大约每天一个。可能存在错误。</string>
 </resources>

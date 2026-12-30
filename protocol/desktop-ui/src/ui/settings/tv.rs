@@ -113,6 +113,7 @@ const HIDDEN: &[&str] = &[
     "report_problem",
     "check_updates_now",
     "check_updates",
+    "beta_releases",
     "sign_in",
     "windowed_launcher",
     "minimize_to_tray",
@@ -317,7 +318,7 @@ mod tests {
             assert!(hides_for(apple_tv, "color_lut"));
             assert_eq!(hides_for(apple_tv, "pin_lock"), !apple_tv);
         }
-        for shown in ["check_updates", "check_updates_now"] {
+        for shown in ["check_updates", "beta_releases", "check_updates_now"] {
             assert!(!APPLE_TV_HIDDEN.contains(&shown), "{shown}");
         }
         assert!(hides("color_lut"));

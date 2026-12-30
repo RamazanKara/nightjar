@@ -105,6 +105,11 @@ public final class ReleaseInfo {
 
     /** Whether this release is a final one newer than the running version. */
     public boolean isUpdateFor(String currentVersion) {
-        return currentVersion != null && NightjarPolicyJni.releaseInfoIsUpdateFor(toJson(), currentVersion);
+        return isUpdateFor(currentVersion, false);
+    }
+
+    /** Whether this release is newer than the running version; with Beta releases on, a pre-release counts too. */
+    public boolean isUpdateFor(String currentVersion, boolean beta) {
+        return currentVersion != null && NightjarPolicyJni.releaseInfoIsUpdateFor(toJson(), currentVersion, beta);
     }
 }

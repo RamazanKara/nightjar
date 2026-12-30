@@ -13,7 +13,7 @@ name: Release candidate
 # rapid dispatches wait out a configurable cooldown (RC_MIN_INTERVAL_MINUTES, default 120 minutes
 # since the last published RC; bypass with client_payload.force=true or workflow_dispatch), and a
 # newer build cancels older in-flight RC builds. RCs stay until the next full release, which
-# removes them. In-app updates never offer a prerelease. Full releases stay manual: the commit that bumps
+# removes them. In-app updates offer an RC only with Beta releases on. Full releases stay manual: the commit that bumps
 # the version gets no RC but release.yml's dry run on main, whose files its tag publishes unchanged.
 
 on:
@@ -199,9 +199,9 @@ jobs:
           TAG: v${{ steps.newest.outputs.version || steps.plan.outputs.version }}
           RC_PATHSPEC: . :!*.md :!docs :!fastlane :!store-assets :!.github :!LICENSE.txt
           RC_INTRO: >-
-            Release candidate: a build of main for testing, not a full release. In-app updates
-            don't offer it; install it by hand. The APK carries the release signature, so it
-            installs over Nightjar.
+            Release candidate: a build of main for testing, not a full release. Nightjar offers
+            it to players who turned on **Beta releases** in Settings → App; you can also install
+            it by hand. The APK carries the release signature, so it installs over Nightjar.
         run: node .github/scripts/rc.mjs notes "$TAG" "$SHA" "$RUNNER_TEMP/notes.md"
       - id: commit
         if: steps.newest.outputs.skip != 'true' && steps.plan.outputs.exists != 'true' && steps.notes.outputs.commits != '0'

@@ -1469,6 +1469,15 @@ pub(super) fn draw_controls_sections(
                 "Check for updates automatically at startup without installing anything on its own.",
                 |ui, s| toggle(ui, &mut s.check_updates),
             );
+            setting_row(
+                ui,
+                s,
+                rows,
+                &["beta_releases"],
+                "Beta releases",
+                "Get new versions sooner, about every day. They can have bugs.",
+                |ui, s| toggle(ui, &mut s.beta_releases),
+            );
         }
         if let Some(on) = ctx.sign_in {
             rows.action("sign_in");

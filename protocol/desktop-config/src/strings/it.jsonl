@@ -3774,3 +3774,5 @@
 ["Short", "Breve"]
 ["Normal", "Normale"]
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Breve anticipa l'audio di circa 5 ms. Normale aiuta se gracchia. Automatico sceglie ciò che è adatto a questo sistema. Si applica al prossimo stream."]
+["Beta releases", "Versioni beta"]
+["Get new versions sooner, about every day. They can have bugs.", "Ricevi prima le nuove versioni, quasi ogni giorno. Possono contenere errori."]

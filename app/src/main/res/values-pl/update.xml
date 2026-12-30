@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Zaktualizuj hosta do %1$s</string>
     <string name="host_update_stream_detail">Kończy strumień i uruchamia ponownie aplikację do strumieniowania na komputerze</string>
     <string name="host_update_stream_confirm">Zakończy to strumień i ponownie uruchomi aplikację do strumieniowania na komputerze, aby zainstalować wersję %1$s.</string>
+    <string name="title_beta_releases">Wersje beta</string>
+    <string name="summary_beta_releases">Otrzymuj nowe wersje wcześniej, mniej więcej codziennie. Mogą zawierać błędy.</string>
 </resources>

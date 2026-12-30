@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Mettre à jour l’hôte vers %1$s</string>
     <string name="host_update_stream_detail">Termine le flux et redémarre l’application de streaming du PC</string>
     <string name="host_update_stream_confirm">Cela met fin à votre stream et redémarre l’application de streaming du PC pour installer la version %1$s.</string>
+    <string name="title_beta_releases">Versions bêta</string>
+    <string name="summary_beta_releases">Recevez les nouvelles versions plus tôt, presque chaque jour. Elles peuvent contenir des bugs.</string>
 </resources>

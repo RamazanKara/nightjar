@@ -39,7 +39,7 @@ public final class UpdateFlow {
     static Source source = UpdateChecker::fetchLatest;
 
     interface Source {
-        ReleaseInfo latest() throws Exception;
+        ReleaseInfo latest(boolean beta) throws Exception;
     }
 
     private UpdateFlow() {
@@ -85,13 +85,14 @@ public final class UpdateFlow {
         new Thread(() -> {
             ReleaseInfo offer = null;
             int manualMessage = 0;
+            boolean beta = prefs.isBeta();
             try {
                 // Old downloads go once the app is running again, whether or not that install finished.
                 UpdateDownloader.cleanUp(app);
-                ReleaseInfo release = UpdateChecker.fetchLatest();
-                prefs.recordRelease(release, now);
-                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME)
-                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion())) {
+                ReleaseInfo release = UpdateChecker.fetchLatest(beta);
+                prefs.recordRelease(release, now, beta);
+                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, beta)
+                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
                     activity.runOnUiThread(() -> {
                         if (canShow.getAsBoolean() && !activity.isFinishing() && !activity.isDestroyed()) {
                             prefs.clearAwaitedPermission();
@@ -99,7 +100,7 @@ public final class UpdateFlow {
                         }
                     });
                 }
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME)) {
+                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
                     offer = release;
                 } else {
                     prefs.clearAwaitedPermission();
@@ -108,7 +109,7 @@ public final class UpdateFlow {
             } catch (UpdateException.RateLimited e) {
                 // Asking again soon would only repeat it.
                 LimeLog.info("Update check failed: " + e);
-                prefs.markChecked(now);
+                prefs.markChecked(now, beta);
                 prefs.clearAwaitedPermission();
                 manualMessage = R.string.update_check_failed;
             } catch (Exception e) {
@@ -166,10 +167,11 @@ public final class UpdateFlow {
             int message = 0;
             ReleaseInfo found = null;
             Activity latest = null;
+            boolean beta = prefs.isBeta();
             try {
-                ReleaseInfo release = source.latest();
-                prefs.recordRelease(release, System.currentTimeMillis());
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME)) {
+                ReleaseInfo release = source.latest(beta);
+                prefs.recordRelease(release, System.currentTimeMillis(), beta);
+                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
                     found = release;
                 } else {
                     message = R.string.update_up_to_date;
@@ -214,10 +216,11 @@ public final class UpdateFlow {
             long now = System.currentTimeMillis();
             if (isAvailable(app) && !updating.get() && UpdatePolicy.isCheckDue(true, prefs.lastCheck(), now) &&
                     checking.compareAndSet(false, true)) {
+                boolean beta = prefs.isBeta();
                 try {
-                    prefs.recordRelease(UpdateChecker.fetchLatest(), now);
+                    prefs.recordRelease(UpdateChecker.fetchLatest(beta), now, beta);
                 } catch (UpdateException.RateLimited e) {
-                    prefs.markChecked(now);
+                    prefs.markChecked(now, beta);
                 } catch (Exception e) {
                     LimeLog.info("Update check failed: " + e);
                 } finally {

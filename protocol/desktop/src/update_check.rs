@@ -3,9 +3,12 @@
 //! RamazanKara/nightjar: at most once every 12 hours (`nightjar-policy`'s `is_check_due`, the
 //! last check kept beside the skipped version), when the setting is on and the PC is online, it asks
 //! GitHub for the latest release and, when that is a stable version newer than this one, the
-//! launcher says so. A copy the setup installed, an AppImage and a Mac's app bundle that its user
-//! can replace also get Update now, which starts the download only when clicked (self_update.rs
-//! does the work); a portable Windows copy, any other Mac copy, an iPhone and an iPad keep the link
+//! launcher says so. With Beta releases on (Settings → App, off by default) it asks for the list of
+//! releases instead and takes the newest version, pre-releases included.
+//!
+//! A copy the setup installed, an AppImage and a Mac's app bundle that its user can replace also
+//! get Update now, which starts the download only when clicked (self_update.rs does the work);
+//! a portable Windows copy, any other Mac copy, an iPhone and an iPad keep the link
 //! to the release page, and an Apple TV, which has no browser, only says so. A deb, rpm, Flatpak or
 //! archive gets updates from elsewhere, so it doesn't check.
 //!
@@ -31,6 +34,8 @@ use crate::strings::{tr, trf};
 use crate::update_net::{Native, Transport};
 
 const LATEST: &str = "https://api.github.com/repos/RamazanKara/nightjar/releases/latest";
+/// Beta releases: the newest ten, pre-releases among them.
+const RELEASES: &str = "https://api.github.com/repos/RamazanKara/nightjar/releases?per_page=10";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -54,22 +59,56 @@ pub fn offer(json: &str, current: &str, copy: &CopyKind) -> Result<Option<Releas
     if parsed.draft || parsed.prerelease || !newer_stable(&parsed.tag, current) {
         return Ok(None);
     }
-    if !parsed.html_url.starts_with("https://github.com/") {
+    if !has_page(&parsed) {
         return Err("the release has no page".into());
     }
-    let version = parsed.tag.trim_start_matches('v').to_owned();
-    let names = copy.asset_names(&version);
-    let asset = parsed
-        .select_desktop_asset(&names)
-        .map_err(self_update::map_asset_error);
+    let asset = asset_for(&parsed, copy);
     if copy.waits_for_package() && asset == Err(Failure::NoInstaller) {
         return Ok(None);
     }
     Ok(Some(Release {
-        version,
+        version: version(&parsed),
         url: parsed.html_url,
         asset,
     }))
+}
+
+/// Beta releases: the newest version in GitHub's list, a pre-release or a final one, if it is an
+/// update for `current`. A pre-release without this copy's package makes room for the next release
+/// (`nightjar_policy::update::Release::newest`).
+pub fn offer_beta(json: &str, current: &str, copy: &CopyKind) -> Result<Option<Release>, String> {
+    let mut releases = nightjar_policy::update::Release::parse_list(json)?;
+    releases.retain(has_page);
+    let newest =
+        nightjar_policy::update::Release::newest(releases, copy.waits_for_package(), |release| {
+            // A copy that only links to the release page needs no package.
+            copy.asset_names(&version(release)).is_empty()
+                || asset_for(release, copy) != Err(Failure::NoInstaller)
+        });
+    Ok(newest
+        .filter(|release| release.is_offered_to(current, true))
+        .map(|release| Release {
+            version: version(&release),
+            asset: asset_for(&release, copy),
+            url: release.html_url,
+        }))
+}
+
+fn has_page(release: &nightjar_policy::update::Release) -> bool {
+    release.html_url.starts_with("https://github.com/")
+}
+
+fn version(release: &nightjar_policy::update::Release) -> String {
+    release.tag.trim_start_matches('v').to_owned()
+}
+
+fn asset_for(
+    release: &nightjar_policy::update::Release,
+    copy: &CopyKind,
+) -> Result<Asset, Failure> {
+    release
+        .select_desktop_asset(&copy.asset_names(&version(release)))
+        .map_err(self_update::map_asset_error)
 }
 
 /// A download on its way.
@@ -117,6 +156,8 @@ pub struct Updates {
     pending: Option<Receiver<Release>>,
     /// None for a copy that doesn't check (a package manager updates it).
     asker: Option<Asker>,
+    /// The Beta releases switch, for the next check.
+    beta: bool,
     /// Check for updates now, waiting for GitHub.
     asked: Option<Receiver<Result<Option<Release>, String>>>,
     answer: Option<Answer>,
@@ -145,6 +186,7 @@ impl Updates {
     /// `skip_file` keeps the version the user skipped.
     pub fn start(
         enabled: bool,
+        beta: bool,
         launcher: bool,
         wake: crate::hosts::Waker,
         skip_file: PathBuf,
@@ -160,6 +202,7 @@ impl Updates {
         let last_check_file = skip_file.with_file_name("update-last-check.txt");
         Self::begin_inner(
             enabled,
+            beta,
             launcher,
             copy.clone(),
             net,
@@ -213,14 +256,17 @@ impl Updates {
         online: fn() -> bool,
         wake: crate::hosts::Waker,
     ) -> Self {
-        Self::begin_inner(enabled, true, copy, net, steps, current, online, wake, None)
+        Self::begin_inner(
+            enabled, false, true, copy, net, steps, current, online, wake, None,
+        )
     }
 
-    // Nine arguments mirror the Asker fields plus enabled/launcher/steps/wake; bundling them would
-    // churn the test call sites for no gain at this single production caller.
+    // Ten arguments mirror the Asker fields plus enabled/beta/launcher/steps/wake; bundling them
+    // would churn the test call sites for no gain at this single production caller.
     #[allow(clippy::too_many_arguments)]
     fn begin_inner(
         enabled: bool,
+        beta: bool,
         launcher: bool,
         copy: CopyKind,
         net: Arc<dyn Transport>,
@@ -275,14 +321,14 @@ impl Updates {
             // interval asks nothing (Check for updates now still does, and records its check).
             if let Some(file) = &last_check_file {
                 let now = now_ms();
-                if !nightjar_policy::update::UpdatePolicy::is_check_due(true, read_last_check(file), now) {
+                if !nightjar_policy::update::UpdatePolicy::is_check_due(true, read_last_check(file, beta), now) {
                     eprintln!("nightjar: update check: checked recently, the next due launch checks again");
                     return;
                 }
             }
             // One attempt: offline fails fast in `check`, and the next launch tries again
             // (no waiting here for a network that is not up yet).
-            match check(&*net, &copy, current, online, last_check_file.as_deref()) {
+            match check(&*net, &copy, beta, current, online, last_check_file.as_deref()) {
                 Ok(Some(release)) => {
                     eprintln!("nightjar: update check: Nightjar {} is available", release.version);
                     if let Err(refused) = &release.asset { eprintln!("nightjar: update check: no Update now: {refused:?}"); }
@@ -300,6 +346,7 @@ impl Updates {
         if !enabled {
             return Self {
                 asker: Some(asker),
+                beta,
                 found,
                 steps,
                 wake: Some(wake),
@@ -310,12 +357,32 @@ impl Updates {
         Self {
             pending: Some(receive),
             asker: Some(asker),
+            beta,
             found,
             steps,
             wake: Some(wake),
             failure,
             ..Self::default()
         }
+    }
+
+    /// Follows the Beta releases switch, on every pass of the main loop. True when it was just
+    /// turned on: the last check did not ask for betas, so the next one is due.
+    pub fn set_beta(&mut self, beta: bool) -> bool {
+        if beta == self.beta {
+            return false;
+        }
+        self.beta = beta;
+        // Off: a beta found a moment ago is not offered any more. One already on its way finishes.
+        if !beta
+            && self.job.is_none()
+            && (self.found.as_ref()).is_some_and(|found| !is_final(&found.version))
+        {
+            self.found = None;
+            self.failure = None;
+            self.last_check_status = crate::ui::UpdateCheckStatus::Idle;
+        }
+        beta
     }
 
     /// Check for updates now: one check, asked for by the user. False when this copy doesn't check
@@ -334,6 +401,7 @@ impl Updates {
             asker.online,
         );
         let last_check_file = asker.last_check_file.clone();
+        let beta = self.beta;
         let wake = self.wake.clone();
         let (send, receive) = channel();
         let spawned = std::thread::Builder::new()
@@ -342,6 +410,7 @@ impl Updates {
                 let _ = send.send(check(
                     &*net,
                     &copy,
+                    beta,
                     current,
                     online,
                     last_check_file.as_deref(),
@@ -500,7 +569,9 @@ impl Updates {
     pub fn step(&mut self) -> Option<PathBuf> {
         if let Some(release) = self.pending.as_ref().and_then(|r| r.try_recv().ok()) {
             self.pending = None;
-            if self.skipped.as_deref() == Some(release.version.as_str()) {
+            if !self.beta && !is_final(&release.version) {
+                eprintln!("nightjar: update check: Beta releases was turned off");
+            } else if self.skipped.as_deref() == Some(release.version.as_str()) {
                 eprintln!(
                     "nightjar: update check: Nightjar {} was skipped",
                     release.version
@@ -685,17 +756,24 @@ fn failure_text(failure: &Failure, version: &str) -> String {
     }
 }
 
-/// What the last run's update left, when this run isn't that version or newer.
-fn failed_attempt(marker: &Path, current: &str) -> Option<Attempt> {
-    self_update::take_attempt(marker).filter(|attempt| newer_stable(&attempt.version, current))
+fn is_final(version: &str) -> bool {
+    nightjar_policy::update::is_strict_stable_tag(version)
 }
 
-/// Asks GitHub once. Its answer counts as a check in `last_check_file`, also a refusal for asking
-/// too often. Offline, or with GitHub out of reach, nothing was checked: the next launch asks
+/// What the last run's update left, when this run isn't that version or newer. It may have been a
+/// beta, whatever the switch says now.
+fn failed_attempt(marker: &Path, current: &str) -> Option<Attempt> {
+    self_update::take_attempt(marker)
+        .filter(|attempt| nightjar_policy::update::newer_release_tag(&attempt.version, current))
+}
+
+/// Asks GitHub once, with `beta` for its list of releases instead of the latest one. Its answer
+/// counts as a check in `last_check_file`, also a refusal for asking too often. Offline, or with GitHub out of reach, nothing was checked: the next launch asks
 /// again, as on Android.
 fn check(
     net: &dyn Transport,
     copy: &CopyKind,
+    beta: bool,
     current: &str,
     online: fn() -> bool,
     last_check_file: Option<&Path>,
@@ -703,7 +781,8 @@ fn check(
     if !online() {
         return Err("skipped, offline".into());
     }
-    let response = self_update::open(net, LATEST, self_update::api_host, true)
+    let address = if beta { RELEASES } else { LATEST };
+    let response = self_update::open(net, address, self_update::api_host, true)
         .map_err(|e| format!("{e:?}"))?;
     let status = response.status;
     let mut body = Vec::new();
@@ -713,14 +792,17 @@ fn check(
         .read_to_end(&mut body)
         .map_err(|e| format!("read: {e}"))?;
     if let (Some(file), 200 | 403 | 429) = (last_check_file, status) {
-        write_last_check(file, now_ms());
+        write_last_check(file, now_ms(), beta);
     }
     match status {
-        200 => offer(
-            std::str::from_utf8(&body).map_err(|_| "the answer is not UTF-8")?,
-            current,
-            copy,
-        ),
+        200 => {
+            let json = std::str::from_utf8(&body).map_err(|_| "the answer is not UTF-8")?;
+            if beta {
+                offer_beta(json, current, copy)
+            } else {
+                offer(json, current, copy)
+            }
+        }
         403 | 429 => Err(format!("GitHub rate limit (HTTP {status})")),
         _ => Err(format!("GitHub answered HTTP {status}")),
     }
@@ -807,18 +889,24 @@ fn now_ms() -> i64 {
 }
 
 /// The last automatic or manual check's time, or 0 (never checked) when the file is missing
-/// or unreadable.
-fn read_last_check(file: &Path) -> i64 {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(0)
+/// or unreadable, or when `beta` is wanted and that check did not ask for betas.
+fn read_last_check(file: &Path, beta: bool) -> i64 {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let (time, asked_beta) = match text.trim().split_once(' ') {
+        Some((time, _)) => (time, true),
+        None => (text.trim(), false),
+    };
+    if beta && !asked_beta {
+        return 0;
+    }
+    time.parse().unwrap_or(0)
 }
 
-/// Keeps `ms` as the last check's time, beside the skipped version. Best effort: a failed
-/// write only means the next launch checks again.
-fn write_last_check(file: &Path, ms: i64) {
-    if let Err(e) = std::fs::write(file, ms.to_string()) {
+/// Keeps `ms` as the last check's time, and whether it asked for betas, beside the skipped version.
+/// Best effort: a failed write only means the next launch checks again.
+fn write_last_check(file: &Path, ms: i64, beta: bool) {
+    let text = format!("{ms}{}", if beta { " beta" } else { "" });
+    if let Err(e) = std::fs::write(file, text) {
         eprintln!("nightjar: update check: {}: {e}", file.display());
     }
 }

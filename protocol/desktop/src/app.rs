@@ -89,6 +89,24 @@ impl App {
         dirty || synced != Some(key) || busy
     }
 
+    /// The update check follows the Beta releases switch. Turned on, it looks at once, unless the
+    /// player keeps automatic checks off.
+    pub(crate) fn sync_beta_releases(&mut self) {
+        if self.streaming.is_none()
+            && self.updates.set_beta(self.launcher.settings.beta_releases)
+            && self.launcher.settings.check_updates
+        {
+            self.check_updates_now();
+        }
+    }
+
+    pub(crate) fn check_updates_now(&mut self) {
+        if self.updates.check_now() {
+            self.launcher.update_status = self.updates.ui_status();
+            self.launcher.toast(tr("Checking for updates…"));
+        }
+    }
+
     pub(crate) fn sync_wake_relay(&mut self) {
         // A language whose letters no system font draws queued its notice at startup
         // (`font_loader::note_missing_font`); show it once, beside its log line, like the

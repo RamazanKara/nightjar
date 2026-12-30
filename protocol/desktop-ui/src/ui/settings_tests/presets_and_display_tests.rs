@@ -485,7 +485,13 @@ fn the_app_and_diagnostics_rows_from_android_do_what_they_say() {
         shows(&f, "Check for updates now"),
         (crate::platform_hooks::hooks().self_update_checks)()
     );
+    assert_eq!(
+        shows(&f, "Beta releases"),
+        shows(&f, "Check for updates automatically")
+    );
+    assert!(!f.l.settings.beta_releases, "off until chosen");
     if (crate::platform_hooks::hooks().self_update_checks)() {
+        assert!(shows(&f, "Beta releases"));
         let commands = click_text(&mut f, "Check now");
         assert!(
             matches!(commands[..], [Command::CheckUpdatesNow]),

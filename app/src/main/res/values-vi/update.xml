@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Cập nhật máy chủ lên %1$s</string>
     <string name="host_update_stream_detail">Kết thúc stream và khởi động lại ứng dụng stream trên PC</string>
     <string name="host_update_stream_confirm">Thao tác này sẽ kết thúc stream và khởi động lại ứng dụng stream trên PC để cài đặt phiên bản %1$s.</string>
+    <string name="title_beta_releases">Bản beta</string>
+    <string name="summary_beta_releases">Nhận phiên bản mới sớm hơn, gần như mỗi ngày. Chúng có thể có lỗi.</string>
 </resources>

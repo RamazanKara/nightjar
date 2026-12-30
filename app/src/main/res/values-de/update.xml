@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">Host auf %1$s aktualisieren</string>
     <string name="host_update_stream_detail">Beendet den Stream und startet die Streaming-App des PCs neu</string>
     <string name="host_update_stream_confirm">Dadurch wird dein Stream beendet und die Streaming-App des PCs neu gestartet, um Version %1$s zu installieren.</string>
+    <string name="title_beta_releases">Beta-Versionen</string>
+    <string name="summary_beta_releases">Du bekommst neue Versionen früher, etwa jeden Tag. Sie können Fehler haben.</string>
 </resources>

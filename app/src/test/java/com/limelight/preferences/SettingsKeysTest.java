@@ -111,6 +111,7 @@ public class SettingsKeysTest {
             com.limelight.ui.AppTheme.UI_MODE,
             com.limelight.ui.Motion.REDUCE_MOTION,
             com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING,
+            com.limelight.update.UpdatePrefs.BETA_PREF_STRING,
             SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
             SettingRules.SHOW_DEBUG,
             HostDisplayChoice.MAIN_PREF,

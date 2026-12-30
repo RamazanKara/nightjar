@@ -215,6 +215,22 @@ pub fn newer_stable_tag(tag: &str, current: &str) -> bool {
     latest > running || (latest == running && pre.is_some())
 }
 
+/// Whether `tag` is a strict release tag, stable or not (`[v]digits.digits[.digits][-pre]`): like
+/// [`is_strict_stable_tag`] it becomes a filename/URL, so no whitespace, `+build` or `..`.
+pub fn is_strict_release_tag(tag: &str) -> bool {
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let core = version.split('-').next().unwrap_or_default();
+    is_strict_stable_tag(core)
+        && !version.contains(|c: char| c == '+' || c.is_whitespace())
+        && !version.contains("..")
+        && SemVer::parse(version).is_some()
+}
+
+/// Whether `tag` is a strict release tag, stable or not, newer than `current`.
+pub fn newer_release_tag(tag: &str, current: &str) -> bool {
+    is_strict_release_tag(tag) && SemVer::is_newer(tag, current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,5 +286,37 @@ mod tests {
         assert!(!newer_stable_tag("v6.4.0", "6.4.0+2026-11-25"));
         assert!(!newer_stable_tag("v6.4.0", "6.4.0+git-abc123"));
         assert!(newer_stable_tag("v6.4.1", "6.4.0+2026-11-25"));
+    }
+
+    #[test]
+    fn strict_release_tags_also_name_prereleases() {
+        for (tag, current) in [
+            ("v8.3.1-rc.4", "8.3.0"),
+            ("v8.3.1-rc.10", "8.3.1-rc.9"),
+            ("v8.3.1", "8.3.1-rc.10"),
+            ("8.4", "8.3.1"),
+        ] {
+            assert!(newer_release_tag(tag, current), "{tag} after {current}");
+            assert!(!newer_release_tag(current, tag), "{current} after {tag}");
+        }
+        for odd in [
+            "",
+            "v",
+            "nightly",
+            "vv9.9.9",
+            "V9.9.9",
+            "v9",
+            "v9.9.9-",
+            "v9.9.9+build",
+            "v9.9.9-rc.1+b",
+            "v9.9.9-rc..1",
+            "v9.9.9-rc.1/..",
+            " v9.9.9",
+            "v9.9.9-rc.1 ",
+            "v9.9.9-rc.1\n",
+        ] {
+            assert!(!newer_release_tag(odd, "8.3.0"), "{odd:?}");
+        }
+        assert!(!newer_release_tag("v9.9.9", "a local build"));
     }
 }

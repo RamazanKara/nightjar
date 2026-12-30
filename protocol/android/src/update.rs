@@ -12,7 +12,9 @@ use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JObject, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use nightjar_core::update::net::{Url, WebPkiTransport};
-use nightjar_core::update::{UpdateError, UpdateTarget, download_android_apk, fetch_latest};
+use nightjar_core::update::{
+    UpdateError, UpdateTarget, download_android_apk, fetch_latest, fetch_newest_android,
+};
 use nightjar_policy::http::TransferCancel;
 use nightjar_policy::update::{ChecksumFile, Release, ReleaseNotes, SemVer, UpdatePolicy};
 use serde_json::json;
@@ -157,6 +159,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_release
     _: JClass,
     release_json: JString,
     current_version: JString,
+    beta: jboolean,
 ) -> jboolean {
     let (Some(raw), Some(cur)) = (
         jstr(&mut env, &release_json),
@@ -167,7 +170,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_release
     let Some(release) = parse_release_payload(&raw) else {
         return JNI_FALSE;
     };
-    jbool(release.is_update_for(&cur))
+    jbool(release.is_offered_to(&cur, beta != JNI_FALSE))
 }
 
 #[unsafe(no_mangle)]
@@ -234,6 +237,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_updateP
     release_json: JString,
     current_version: JString,
     skipped_version: JString,
+    beta: jboolean,
 ) -> jboolean {
     let Some(cur) = jstr(&mut env, &current_version) else {
         return JNI_FALSE;
@@ -244,6 +248,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_updateP
         release.as_ref(),
         &cur,
         skipped.as_deref(),
+        beta != JNI_FALSE,
     ))
 }
 
@@ -276,6 +281,20 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateFet
     };
     let net = WebPkiTransport::new(USER_AGENT.to_owned());
     let json_out = match fetch_latest(&net, target) {
+        Ok(release) => ok_json(release),
+        Err(err) => update_error_json(&err),
+    };
+    new_jstring(&env, &json_out)
+}
+
+/// Beta releases: Nightjar's newest release with this device's APK, pre-releases included.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateFetchBeta(
+    env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    let net = WebPkiTransport::new(USER_AGENT.to_owned());
+    let json_out = match fetch_newest_android(&net, false) {
         Ok(release) => ok_json(release),
         Err(err) => update_error_json(&err),
     };

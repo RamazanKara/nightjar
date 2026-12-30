@@ -39,26 +39,39 @@ public class UpdatePolicyTest {
 
     @Test
     public void offers_a_newer_final_release() {
-        assertTrue(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", ""));
-        assertTrue(UpdatePolicy.shouldOffer(release("v0.10.0", false, false), "0.9.9", null));
+        assertTrue(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", "", false));
+        assertTrue(UpdatePolicy.shouldOffer(release("v0.10.0", false, false), "0.9.9", null, false));
     }
 
     @Test
     public void does_not_offer_the_same_older_draft_or_prerelease() {
-        assertFalse(UpdatePolicy.shouldOffer(null, "0.7.0", ""));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.7.0", false, false), "0.7.0", ""));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.6.0", false, false), "0.7.0", ""));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", true, false), "0.7.0", ""));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, true), "0.7.0", ""));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0-rc.1", false, false), "0.7.0", ""));
+        assertFalse(UpdatePolicy.shouldOffer(null, "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.7.0", false, false), "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.6.0", false, false), "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", true, false), "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, true), "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0-rc.1", false, false), "0.7.0", "", false));
     }
 
     @Test
     public void a_skipped_version_stays_quiet_until_a_newer_one_comes() {
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", "0.8.0"));
-        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", "v0.8.0"));
-        assertTrue(UpdatePolicy.shouldOffer(release("v0.8.1", false, false), "0.7.0", "0.8.0"));
-        assertTrue(UpdatePolicy.shouldOffer(release("v0.10.0", false, false), "0.7.0", "0.9.0"));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", "0.8.0", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.7.0", "v0.8.0", false));
+        assertTrue(UpdatePolicy.shouldOffer(release("v0.8.1", false, false), "0.7.0", "0.8.0", false));
+        assertTrue(UpdatePolicy.shouldOffer(release("v0.10.0", false, false), "0.7.0", "0.9.0", false));
+    }
+
+    @Test
+    public void beta_releases_offers_a_prerelease_and_skips_per_version() {
+        ReleaseInfo rc = release("v0.8.0-rc.10", false, true);
+        assertTrue(UpdatePolicy.shouldOffer(rc, "0.7.0", "", true));
+        assertTrue(UpdatePolicy.shouldOffer(rc, "0.8.0-rc.9", "0.8.0-rc.9", true));
+        assertFalse(UpdatePolicy.shouldOffer(rc, "0.7.0", "0.8.0-rc.10", true));
+        assertFalse(UpdatePolicy.shouldOffer(rc, "0.8.0", "", true));
+        assertFalse(UpdatePolicy.shouldOffer(rc, "0.7.0", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(release("v0.8.0-rc.10", true, true), "0.7.0", "", true));
+        assertTrue(UpdatePolicy.shouldOffer(release("v0.8.0", false, false), "0.8.0-rc.10", "", false));
+        assertFalse(UpdatePolicy.shouldOffer(null, "0.7.0", "", true));
     }
 
     @Test

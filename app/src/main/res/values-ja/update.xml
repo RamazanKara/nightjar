@@ -35,4 +35,6 @@
     <string name="host_update_stream_action">ホストを %1$s に更新</string>
     <string name="host_update_stream_detail">ストリームを終了してPCのストリーミングアプリを再起動します</string>
     <string name="host_update_stream_confirm">ストリームを終了し、PCのストリーミングアプリを再起動してバージョン %1$s をインストールします。</string>
+    <string name="title_beta_releases">ベータ版</string>
+    <string name="summary_beta_releases">新しいバージョンをいち早く、ほぼ毎日受け取れます。不具合が含まれることがあります。</string>
 </resources>

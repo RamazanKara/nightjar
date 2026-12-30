@@ -7,7 +7,9 @@ pub mod semver;
 pub use release::{
     ChecksumFile, DesktopAsset, DesktopAssetError, Release, ReleaseAsset, is_safe_asset_name,
 };
-pub use semver::{SemVer, is_strict_stable_tag, newer_stable_tag};
+pub use semver::{
+    SemVer, is_strict_release_tag, is_strict_stable_tag, newer_release_tag, newer_stable_tag,
+};
 
 pub const CHECK_INTERVAL_MS: i64 = 12 * 60 * 60 * 1000;
 /// Store package that manages updates itself; the self-updater stays out of its way.
@@ -27,16 +29,18 @@ impl UpdatePolicy {
         last_check_ms <= 0 || now_ms < last_check_ms || now_ms - last_check_ms >= CHECK_INTERVAL_MS
     }
 
-    /// Whether an automatic check should offer `release` given `current_version` and `skipped_version`.
+    /// Whether an automatic check should offer `release` given `current_version` and
+    /// `skipped_version`; with `beta` (the Beta releases switch) also a pre-release.
     pub fn should_offer(
         release: Option<&Release>,
         current_version: &str,
         skipped_version: Option<&str>,
+        beta: bool,
     ) -> bool {
         let Some(release) = release else {
             return false;
         };
-        if !release.is_update_for(current_version) {
+        if !release.is_offered_to(current_version, beta) {
             return false;
         }
         match skipped_version {
@@ -224,13 +228,19 @@ mod tests {
         assert!(UpdatePolicy::should_offer(
             Some(&release),
             "0.7.0",
-            Some("")
+            Some(""),
+            false
         ));
         assert!(!UpdatePolicy::should_offer(
             Some(&release),
             "0.7.0",
-            Some("v0.8.0")
+            Some("v0.8.0"),
+            false
         ));
+        let beta = Release::parse(r#"{"tag_name":"v0.9.0-rc.2","prerelease":true}"#).unwrap();
+        let offers = |skipped, on| UpdatePolicy::should_offer(Some(&beta), "0.8.0", skipped, on);
+        assert!(offers(None, true) && offers(Some("0.9.0-rc.1"), true));
+        assert!(!offers(Some("0.9.0-rc.2"), true) && !offers(None, false));
         assert!(UpdatePolicy::is_managed_by_store(Some(PLAY_STORE)));
         for obtainium in OBTAINIUM {
             assert!(!UpdatePolicy::is_self_update_available(

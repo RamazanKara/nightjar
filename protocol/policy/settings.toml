@@ -4432,6 +4432,17 @@ desktop_key = "check_updates"
 advice = "Leave on to look for a newer release on GitHub when the PC list opens, at most every 12 hours; you choose whether to install it. Hidden when the app was installed from Google Play, which updates it."
 
 [[android_setting]]
+key = "checkbox_beta_releases"
+search = ["prerelease", "preview", "nightly", "release candidate"]
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "beta_releases"
+advice = "Turn on to be offered new versions sooner, about every day. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
+
+[[android_setting]]
 key = "checkbox_small_icon_mode"
 category = "category_ui_settings"
 tier = "more"
@@ -6058,6 +6069,15 @@ default_expr = "true"
 scope = "global"
 override_allowed = false
 android_key = "checkbox_check_updates"
+
+[[desktop_setting]]
+key = "beta_releases"
+search = ["prerelease", "preview", "nightly", "release candidate"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_beta_releases"
 
 [[desktop_setting]]
 key = "wake_relay"
