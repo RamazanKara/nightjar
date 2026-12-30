@@ -76,6 +76,15 @@ that PC only. It is not recorded or stored on your device, and it stops when you
 mute it in the Control Center or the stream ends. Pairing exchanges identity
 information with that PC. Host discovery also uses your local network.
 
+**Checking the starting rate.** While you choose a game, a paired PC can
+send about a quarter second of test packets at the rate Auto would request.
+They contain no game pictures, audio or input. This check runs only in the
+foreground on a known unmetered connection, never on mobile data. Starting
+a game cancels the page check. A compatible PC can also offer a check when
+you start a new stream. The device uses a local connection identifier to
+match a result to the same PC and network. It does not send that identifier
+to the PC or save the result in your settings.
+
 **Guests.** On a PC that offers guests, the device playing reads every few
 seconds during a stream which devices joined its game or want to; their device
 names come from the PC and stay in memory for the stream. A device that joins
