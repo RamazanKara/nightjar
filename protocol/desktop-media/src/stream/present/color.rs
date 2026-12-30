@@ -181,6 +181,20 @@ pub(in crate::stream) fn hlg_through_planes(info: &FrameInfo, gpu_renderer: bool
         )
 }
 
+/// Whether a picture read into memory (NVDEC's or VAAPI's when neither can be copied into the
+/// renderer's Vulkan images) goes to the plane shader although it is not HLG: SDL's `"gpu"`
+/// renderer decodes every P010 texture as PQ whatever its colorspace says, which shows 10-bit SDR
+/// far too bright. `pq` is `hdr_pq_frame`.
+// Linux and macOS (unix) upload hardware pictures from memory; tested everywhere.
+#[cfg(any(unix, test))]
+pub(in crate::stream) fn sdr_p010_through_planes(
+    info: &FrameInfo,
+    pq: bool,
+    gpu_renderer: bool,
+) -> bool {
+    gpu_renderer && !pq && info.kind == media::FRAME_P010
+}
+
 /// YCbCr BT.2020 SDR colorspaces (`SDL_TRANSFER_CHARACTERISTICS_BT2020_10BIT` instead of `PQ`,
 /// matching SDL3's `SDL_DEFINE_COLORSPACE` layout: `type=YCBCR(2)`, `range=LIMITED(1)/FULL(2)`,
 /// `chroma=LEFT(1)`, `primaries=BT2020(9)`, `transfer=BT2020_10BIT(14)`, `matrix=BT2020_NCL(9)`).

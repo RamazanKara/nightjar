@@ -1100,6 +1100,38 @@ fn a_vulkan_picture_is_drawn_as_the_planar_picture_of_its_depth_and_chroma() {
     );
 }
 
+/// SDL's `"gpu"` renderer reads every P010 texture as PQ. A 10-bit SDR picture read into memory
+/// therefore takes the plane shader; PQ keeps SDL's upload, and so does every 8-bit picture.
+#[test]
+fn a_ten_bit_sdr_picture_from_memory_never_reaches_sdls_pq_shader() {
+    let info = |kind| FrameInfo {
+        kind,
+        width: 64,
+        height: 32,
+        ten_bit: i32::from(kind == media::FRAME_P010),
+        color_trc: 1,
+        ..frame(1, 1, 1)
+    };
+    assert!(sdr_p010_through_planes(
+        &info(media::FRAME_P010),
+        false,
+        true
+    ));
+    assert!(
+        !sdr_p010_through_planes(&info(media::FRAME_P010), true, true),
+        "PQ"
+    );
+    assert!(
+        !sdr_p010_through_planes(&info(media::FRAME_P010), false, false),
+        "another renderer has no plane shader"
+    );
+    assert!(!sdr_p010_through_planes(
+        &info(media::FRAME_NV12),
+        false,
+        true
+    ));
+}
+
 /// Hardware decoders (VAAPI, NVDEC, V4L2, VideoToolbox) hand SDL NV12, P010, DMA-BUF, or
 /// VideoToolbox pictures, and SDL reads an HLG P010 picture as PQ. When the SDL `"gpu"` renderer
 /// is active, an HLG picture routes to the plane shader with the HLG flag; on non-GPU renderers

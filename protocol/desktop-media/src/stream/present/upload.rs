@@ -2328,6 +2328,15 @@ impl VideoTexture {
         space: SDL_Colorspace,
         white_level: f32,
     ) -> bool {
+        #[cfg(unix)]
+        if sdr_p010_through_planes(
+            info,
+            self.hdr_frame,
+            crate::sdl::renderer_is(renderer, "gpu"),
+        ) && let Some(layout) = media::PlanarLayout::of_semi_planar(info)
+        {
+            return self.upload_planar(renderer, info, layout, white_level);
+        }
         // A texture made for imports reads its chroma as red-green, uploads are luminance-alpha.
         #[cfg(target_os = "linux")]
         if self.imported {
@@ -2393,7 +2402,8 @@ impl VideoTexture {
             return false;
         };
         source.frame().mapped_readback(media::Readback::Presenter, &mapped, "DMA-BUF texture import unavailable");
-        self.upload_nv(renderer, &mapped.info(), space, white_level)
+        let mapped_info = merge_mapped_color_info(mapped.info(), info);
+        self.upload_nv(renderer, &mapped_info, space, white_level)
     }
 
     /// Draws an HLG NV12, P010, VAAPI, or VideoToolbox picture with the plane shader
