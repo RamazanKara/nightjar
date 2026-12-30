@@ -67,6 +67,7 @@ pub const WINDOWEVENT_HIDDEN: u8 = 2;
 pub const WINDOWEVENT_SIZE_CHANGED: u8 = 6;
 pub const WINDOWEVENT_MINIMIZED: u8 = 7;
 pub const WINDOWEVENT_RESTORED: u8 = 9;
+pub const WINDOWEVENT_ENTER: u8 = 10;
 pub const WINDOWEVENT_FOCUS_GAINED: u8 = 12;
 pub const WINDOWEVENT_CLOSE: u8 = 14;
 
