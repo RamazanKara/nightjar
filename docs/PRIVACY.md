@@ -89,7 +89,8 @@ uncapped mobile data this can use up to 32 Mbps for that quarter second.
 The device uses a local connection identifier to
 match a result to the same PC and network. It does not send that identifier
 to the PC or save the result in your settings. The PC receives the result.
-Both Nightjar and the PC log the rate they tested.
+Both Nightjar and the PC log the rate they tested. The PC also logs the
+measured rate if the connection could not carry the full amount.
 
 **Guests.** On a PC that offers guests, the device playing reads every few
 seconds during a stream which devices joined its game or want to; their device

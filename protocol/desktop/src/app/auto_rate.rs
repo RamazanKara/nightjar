@@ -10,7 +10,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-const COOLDOWN: Duration = Duration::from_secs(5);
+// The PC counts five seconds from arrival. Leave room for different transit times.
+const COOLDOWN: Duration = Duration::from_millis(5_250);
 const QUIET: Duration = Duration::from_millis(600);
 
 #[derive(Default)]
@@ -228,12 +229,7 @@ mod tests {
             page.input(open);
             let game = Screen::Game { host: 1, app: 7 };
             assert!(!page.due(open, game, target, false));
-            assert!(!page.due(
-                started + COOLDOWN - Duration::from_millis(1),
-                game,
-                target,
-                false
-            ));
+            assert!(!page.due(started + Duration::from_millis(5_249), game, target, false));
             assert!(page.due(started + COOLDOWN, game, target, false));
             assert_eq!(page.retries, 0);
         }

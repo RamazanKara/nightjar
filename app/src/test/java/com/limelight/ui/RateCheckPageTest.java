@@ -141,13 +141,13 @@ public class RateCheckPageTest {
         }
     }
 
-    @Test public void aGameOpenedOneSecondIntoTheHomeCheckWaitsOutTheRemainingFour() {
+    @Test public void aGameOpenedOneSecondIntoTheHomeCheckWaitsOutTheOriginalDeadline() {
         try (var home = Robolectric.buildActivity(Library.class).setup().visible()) {
             waitMs(600);
             assertEquals(1, home.get().calls);
             // The fake worker reaches the HTTP request now, on the same clock as the page.
             org.robolectric.util.ReflectionHelpers.setStaticField(AutoRateCheck.class,
-                    "nextPageCheckAt", SystemClock.uptimeMillis() + 5000);
+                    "nextPageCheckAt", SystemClock.uptimeMillis() + AutoRateCheck.COOLDOWN_MS);
             waitMs(1000);
             home.pause();
             try (var game = Robolectric.buildActivity(Library.class).setup().visible()) {
@@ -171,7 +171,7 @@ public class RateCheckPageTest {
                 page.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0, 0, 0));
                 page.workerInterrupted(old); // Worker reports cancellation, without an answer.
                 page.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
-                waitMs(4999);
+                waitMs(5249);
                 assertEquals(attempt, page.calls);
                 waitMs(1);
                 page.workerInterrupted(old); // A late callback cannot cancel the replacement.
