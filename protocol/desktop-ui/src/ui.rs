@@ -533,7 +533,12 @@ impl Launcher {
             controller_held: Default::default(),
             controller_find: None,
             controller_editor: Default::default(),
-            input_source: crate::input_source::InputSource::None,
+            // The remote is in the hand before its first press, whose hints would resize Home.
+            input_source: if cfg!(target_os = "tvos") {
+                crate::input_source::InputSource::Remote
+            } else {
+                crate::input_source::InputSource::None
+            },
             pad_pressed: false,
             shortcuts,
             pad_shortcuts: None,

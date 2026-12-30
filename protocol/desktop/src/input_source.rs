@@ -23,6 +23,15 @@ pub fn of(
     event: &SDL_Event,
     real_pad: impl Fn(SDL_JoystickID) -> Option<SDL_GamepadType>,
 ) -> Option<InputSource> {
+    of_on(cfg!(target_os = "tvos"), event, real_pad)
+}
+
+/// [`of`], told whether this is an Apple TV.
+fn of_on(
+    apple_tv: bool,
+    event: &SDL_Event,
+    real_pad: impl Fn(SDL_JoystickID) -> Option<SDL_GamepadType>,
+) -> Option<InputSource> {
     let pad =
         |id| real_pad(id).map(|kind| InputSource::Pad(Style::of_brands([brand_of_sdl_type(kind)])));
     // SAFETY: union members read by event type.
@@ -30,12 +39,13 @@ pub fn of(
         match SDL_EventType(event.r#type) {
             // An Apple TV's Siri Remote presses come as keys of SDL's global keyboard (id 0); a
             // keyboard paired with it has an id of its own.
-            SDL_EVENT_KEY_DOWN
-                if cfg!(target_os = "tvos") && event.key.which == SDL_KeyboardID(0) =>
-            {
+            SDL_EVENT_KEY_DOWN if apple_tv && event.key.which == SDL_KeyboardID(0) => {
                 Some(InputSource::Remote)
             }
             SDL_EVENT_KEY_DOWN => Some(InputSource::Keyboard),
+            // An Apple TV has no touch screen: a finger is on the remote's clickpad, before every swipe
+            // and press. Taken for a touch, it hid the button hints and resized Home until the key.
+            SDL_EVENT_FINGER_DOWN if apple_tv => None,
             SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_WHEEL | SDL_EVENT_FINGER_DOWN => {
                 Some(InputSource::None)
             }
@@ -207,6 +217,20 @@ mod tests {
             of(&event(SDL_EVENT_WINDOW_RESIZED), sony),
             None,
             "a window event says nothing"
+        );
+    }
+
+    #[test]
+    fn a_finger_on_an_apple_tvs_remote_changes_no_device() {
+        let (finger, key) = (event(SDL_EVENT_FINGER_DOWN), event(SDL_EVENT_KEY_DOWN));
+        assert_eq!(of_on(true, &finger, sony), None);
+        assert_eq!(of_on(true, &key, sony), Some(InputSource::Remote));
+        let click = event(SDL_EVENT_MOUSE_BUTTON_DOWN);
+        assert_eq!(of_on(true, &click, sony), Some(InputSource::None));
+        assert_eq!(
+            of_on(false, &finger, sony),
+            Some(InputSource::None),
+            "a touch screen"
         );
     }
 
