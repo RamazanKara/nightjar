@@ -27,6 +27,7 @@
     <string name="guest_leave_first">Você está jogando como convidado neste PC. Saia da partida primeiro.</string>
     <string name="guest_waiting">Aguardando a pessoa que está jogando deixar você entrar…</string>
     <string name="session_error_permission">Este dispositivo não tem permissão para isso. As permissões dele ficam na interface web do PC, na página Dispositivos.</string>
+    <string name="session_error_guest_action">Esta ação não está disponível enquanto você joga como convidado.</string>
     <string name="session_error_no_session">Não há mais nenhum jogo em execução no PC.</string>
     <string name="session_error_not_owner">Só o dispositivo que está jogando, ou um com Controle do host, pode fazer isso.</string>
     <string name="session_error_guests_watching">Há convidados assistindo à transmissão no outro dispositivo. Encerre-a lá primeiro ou espere que eles saiam.</string>
