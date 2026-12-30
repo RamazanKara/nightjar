@@ -177,6 +177,32 @@ fn a_key_the_game_saw_released_is_fresh_after_the_stream() {
     assert_eq!(enter(&mut gui), Some(false));
 }
 
+#[test]
+fn restoring_during_a_stream_unpauses_plugins_without_a_pin() {
+    let mut launcher = crate::ui::Launcher::new(
+        Default::default(),
+        Default::default(),
+        Default::default(),
+        crate::stream_types::Display {
+            width: 1280,
+            height: 720,
+            refresh_hz: 60.,
+            refresh_reported: true,
+        },
+    );
+    assert!(launcher.pin.is_none());
+    for (hidden, visible) in [
+        (SDL_EVENT_WINDOW_HIDDEN, SDL_EVENT_WINDOW_SHOWN),
+        (SDL_EVENT_WINDOW_MINIMIZED, SDL_EVENT_WINDOW_RESTORED),
+    ] {
+        launcher.plugin_background(true);
+        super::track_visibility(&mut launcher, visible);
+        assert!(!launcher.plugins_backgrounded());
+        super::track_visibility(&mut launcher, hidden);
+        assert!(launcher.plugins_backgrounded());
+    }
+}
+
 /// A reconnect waits until no button came for a second: X and Start too, which do nothing there.
 #[test]
 fn the_launcher_hears_of_every_controller_button() {

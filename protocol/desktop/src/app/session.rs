@@ -20,7 +20,31 @@ fn keyboard_macro_numbers_skip_classic_chords_and_reserve_zero_for_cancel() {
     assert!(numbered_macro(&saved, 2).is_none());
 }
 
+// Update the presenter last: it has the final say over the shared swapchain's pacing.
+fn display_targets<T>(presenter: Option<T>, other: Option<T>) -> impl Iterator<Item = T> {
+    other.into_iter().chain(presenter)
+}
+
+#[test]
+fn a_display_change_reaches_both_sides_before_a_swap() {
+    let (mut first, mut second) = (60, 60);
+    for rate in display_targets(Some(&mut first), Some(&mut second)) {
+        *rate = 120;
+    }
+    assert_eq!((second, first), (120, 120));
+    assert_eq!(display_targets(Some(1), None).collect::<Vec<_>>(), [1]);
+}
+
 impl App {
+    fn stream_display_changed(&mut self) {
+        for stream in display_targets(
+            self.streaming.as_mut().map(|(stream, _)| stream),
+            self.split.as_mut().and_then(SplitScreen::other_mut),
+        ) {
+            stream.display_changed(self.renderer);
+        }
+    }
+
     fn connected_pad_style(&self) -> crate::glyphs::Style {
         crate::glyphs::Style::of_brands(self.pads.pads.iter().map(gamepad::Pad::brand))
     }
@@ -1064,6 +1088,8 @@ impl App {
         // Gameplay can consume focus changes without sending them to egui.
         // SAFETY: the launcher owns the same live SDL window on the main thread.
         let (flags, has_keyboard) = unsafe { (SDL_GetWindowFlags(self.window), SDL_HasKeyboard()) };
+        #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+        self.launcher.plugin_background(!window_shown(flags));
         self.gui
             .launcher_after_stream(launcher::launcher_focus_after_stream(flags, has_keyboard));
         self.launcher.refocus();
@@ -1645,7 +1671,9 @@ impl App {
         }
         streaming.pump();
         if let Some(host) = self.hosts.get(streaming.host_id) {
-            self.overlay.session_snapshot.update(host);
+            if streaming.menu_visible || self.overlay.session_page_requested {
+                self.overlay.session_snapshot.update(host);
+            }
             self.overlay.curtain_art = streaming
                 .curtain_down()
                 .then(|| host.art.get(&streaming.app().id).cloned())
@@ -2396,9 +2424,9 @@ impl App {
     }
 
     fn dispatch_stream_event_inner(&mut self, event: &SDL_Event) {
-        self.track_visibility(event);
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
+        track_visibility(&mut self.launcher, kind);
         if kind == SDL_EVENT_QUIT {
             self.quit_requested = true;
         }
@@ -2528,9 +2556,8 @@ impl App {
                 | SDL_EVENT_DISPLAY_ORIENTATION
         ) || mac_hotplug)
             && !headroom_only
-            && let Some((streaming, _)) = self.streaming.as_mut()
         {
-            streaming.display_changed(self.renderer);
+            self.stream_display_changed();
         }
         // iPhone Duo: opening or closing the phone moves the app between its outer and inner
         // screens, which UIKit reports as a resize of the window, not a display change. The
@@ -2548,8 +2575,8 @@ impl App {
         {
             // Settings shows the screen's size once the stream ends.
             self.launcher.display = stream_display_of(self.window);
+            self.stream_display_changed();
             if let Some((streaming, _)) = self.streaming.as_mut() {
-                streaming.display_changed(self.renderer);
                 // The fingers were on the other screen, and the orb lay in another place: both start over.
                 streaming.forget_fingers(&self.pads);
             }
@@ -2680,26 +2707,31 @@ impl App {
         // mouse duplicates) BEFORE the floating orb, privacy/launch curtain, or stream forwarding
         // so banner interactions (Approve session, Deny, Pause, Take over, Reset, Actions) NEVER
         // leak to the remote PC or prematurely bump `human_input_epoch`.
-        let direct_touch = matches!(
-            kind,
-            SDL_EVENT_FINGER_DOWN
-                | SDL_EVENT_FINGER_MOTION
-                | SDL_EVENT_FINGER_UP
-                | SDL_EVENT_FINGER_CANCELED
-        ) && unsafe {
-            // SAFETY: union member matches the touch finger event checked above.
-            SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT
+        let banner_consumed = if self.overlay.agent_banner_rect.is_some()
+            || self.overlay.agent_banner_any_pointer_active()
+        {
+            let direct_touch = matches!(
+                kind,
+                SDL_EVENT_FINGER_DOWN
+                    | SDL_EVENT_FINGER_MOTION
+                    | SDL_EVENT_FINGER_UP
+                    | SDL_EVENT_FINGER_CANCELED
+            ) && unsafe {
+                // SAFETY: union member matches the touch finger event checked above.
+                SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT
+            };
+            route_stream_event_to_agent_banner(
+                &mut self.overlay,
+                &mut self.gui,
+                event,
+                Scale::of(self.window),
+                streaming.is_captured_relative(),
+                direct_touch,
+                &mut streaming.needs_redraw,
+            )
+        } else {
+            false
         };
-        let scale = Scale::of(self.window);
-        let banner_consumed = route_stream_event_to_agent_banner(
-            &mut self.overlay,
-            &mut self.gui,
-            event,
-            scale,
-            streaming.is_captured_relative(),
-            direct_touch,
-            &mut streaming.needs_redraw,
-        );
         streaming.set_agent_banner_pointer_active(self.overlay.agent_banner_any_pointer_active());
         if banner_consumed {
             return;
@@ -2861,11 +2893,12 @@ impl App {
                 ui::stream_hud::OrbPointerRouting::PassToStream => {}
             }
         }
-        if self
-            .overlay
-            .magnifier
-            .takes(event, kind, scale, streaming.is_captured_relative())
-        {
+        if self.overlay.magnifier.takes(
+            event,
+            kind,
+            || Scale::of(self.window),
+            streaming.is_captured_relative(),
+        ) {
             return;
         }
         // Microphone only's window has its own buttons; its chords still reach the stream. The

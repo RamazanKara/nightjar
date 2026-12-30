@@ -1200,6 +1200,18 @@ impl WorkCoordinator {
         id
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn recover_renderers(&mut self) {
+        if self.runtime.is_none() {
+            return;
+        }
+        // Release the toolbar on the old renderer before replacing any window's renderer.
+        self.release_toolbar_gui_renderer();
+        if let Some(rt) = self.runtime.as_mut() {
+            rt.windows_mut().backend_mut().rebuild_renderers();
+        }
+    }
+
     /// H1: Releases renderer-owned GUI textures while the SDL renderer is STILL alive.
     /// Must be called BEFORE destroying or replacing `self.runtime` or `self.toolbar_window`.
     fn release_toolbar_gui_renderer(&mut self) {

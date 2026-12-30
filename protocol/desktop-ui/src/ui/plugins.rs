@@ -8,9 +8,11 @@ use nightjar_policy::plugin::{self as p, Event, Form, Reason};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod author;
 mod background;
 mod catalog;
 mod trial;
+use author::Author;
 pub use trial::hold_settings_key;
 
 #[derive(Default)]
@@ -109,41 +111,6 @@ fn notice(n: &p::Notice) -> String {
         Reason::Crashes => words::CRASHES,
     };
     trf(key, &[&n.name])
-}
-
-/// Poll only in author mode, and compare the bounded contents, including on filesystems
-/// with coarse modification times. An atomic editor rename is picked up on the next pass.
-struct Author {
-    path: PathBuf,
-    bytes: Option<Result<Vec<u8>, Reason>>,
-    next: Instant,
-}
-
-impl Author {
-    fn refresh(&mut self, ctx: &egui::Context) -> bool {
-        use std::io::Read;
-        let now = Instant::now();
-        if self.next > now {
-            ctx.request_repaint_after(self.next - now);
-            return false;
-        }
-        let bytes = std::fs::File::open(&self.path)
-            .map_err(|_| Reason::Missing)
-            .and_then(|file| {
-                let mut bytes = vec![];
-                file.take(p::MAX_BYTES as u64 + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| Reason::Invalid)?;
-                Ok(bytes)
-            });
-        self.next = now + Duration::from_millis(400);
-        ctx.request_repaint_after(self.next - now);
-        if self.bytes.as_ref() == Some(&bytes) {
-            return false;
-        }
-        self.bytes = Some(bytes);
-        true
-    }
 }
 
 impl Plugins {
@@ -254,7 +221,10 @@ impl Plugins {
     }
 
     fn resolve(&self, options: &p::Options) -> Result<Option<p::Look>, Reason> {
-        if let Some(bytes) = self.author.as_ref().and_then(|a| a.bytes.as_ref()) {
+        if let Some(author) = &self.author {
+            let Some(bytes) = &author.bytes else {
+                return Ok(None);
+            };
             return p::read(bytes.as_deref().map_err(|e| *e)?)?
                 .resolve("", options)
                 .map(Some);
@@ -302,11 +272,7 @@ impl Launcher {
         if own {
             plugins.change(Event::Own);
         } else if let Some(folder) = folder {
-            plugins.author = Some(Author {
-                path: folder.join("plugin.json"),
-                bytes: None,
-                next: Instant::now(),
-            });
+            plugins.author = Some(Author::new(folder.join("plugin.json")));
         } else if !plugins.state.saved.id.is_empty() && !plugins.secondary && !plugins.deferred {
             plugins.start = Some(Instant::now());
             plugins.change(Event::Start);
@@ -337,6 +303,11 @@ impl Launcher {
                 p.change(Event::Exit);
             }
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn plugins_backgrounded(&self) -> bool {
+        self.plugins.backgrounded
     }
 
     pub fn plugin_background(&mut self, background: bool) {
@@ -578,10 +549,6 @@ impl Plugins {
     }
 
     pub(super) fn preview(&mut self, path: PathBuf) {
-        self.author = Some(Author {
-            path,
-            bytes: None,
-            next: Instant::now(),
-        });
+        self.author = Some(Author::new(path));
     }
 }

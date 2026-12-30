@@ -18,6 +18,57 @@ pub(crate) fn cli_stream_settled(
     !streaming && !connecting && !pending_reconnect && !pending_end
 }
 
+#[cfg(target_os = "linux")]
+fn refresh_linux_output(
+    plan: &mut LaunchPlan,
+    gpu: bool,
+    dmabuf: bool,
+    planes: impl Fn(&config::Settings) -> bool,
+) {
+    let lost_gpu = plan.gpu_renderer && !gpu;
+    plan.gpu_renderer = gpu;
+    plan.dmabuf = dmabuf;
+    if lost_gpu {
+        // Both PyroWave decoders and the packed formats need shader passes.
+        plan.packed_modes = 0;
+        plan.gpu_decoder = None;
+        if plan.settings.codec.is_pyrowave() {
+            plan.settings.codec = config::CodecPreference::Auto;
+        }
+        kms::without_gpu(&mut plan.settings, &planes);
+    }
+    plan.kms_planes = planes(&plan.settings);
+    if lost_gpu && !plan.kms_planes {
+        plan.settings.hdr = false;
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_reconnect_forgets_the_old_renderers_formats() {
+    let mut plan = super::tests::launch_plan(config::Settings {
+        codec: config::CodecPreference::PyroWave444,
+        prefer_yuv444: true,
+        hdr: true,
+        ..Default::default()
+    });
+    plan.packed_modes = 3;
+    refresh_linux_output(&mut plan, true, false, |_| false);
+    assert!(plan.settings.hdr && plan.settings.codec.is_pyrowave());
+    assert_eq!(plan.packed_modes, 3);
+
+    plan.dmabuf = true;
+    plan.kms_planes = true;
+    refresh_linux_output(&mut plan, false, false, |_| false);
+    assert!(!plan.gpu_renderer && !plan.dmabuf && !plan.kms_planes);
+    assert_eq!(plan.packed_modes, 0);
+    assert!(!plan.settings.prefer_yuv444 && !plan.settings.codec.is_pyrowave());
+    assert!(!plan.settings.hdr);
+    // EGL import and direct display planes can be available on OpenGL.
+    refresh_linux_output(&mut plan, false, true, |_| true);
+    assert!(plan.dmabuf && plan.kms_planes);
+}
+
 impl App {
     /// From the initial check of who plays through the stream worker. While the launch
     /// scene owns the controls, another start or a launcher shortcut must not take over.
@@ -168,6 +219,19 @@ impl App {
         crate::startup::refresh_linux_vrr_support(self.window, &mut self.launcher);
         #[cfg(target_os = "macos")]
         crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
+        #[cfg(target_os = "linux")]
+        {
+            let pyrowave = plan.settings.codec.is_pyrowave();
+            refresh_linux_output(
+                plan,
+                sdl::renderer_is(self.renderer, "gpu"),
+                self.dmabuf_import(),
+                |settings| kms_planned(settings, self.renderer),
+            );
+            if pyrowave && !plan.settings.codec.is_pyrowave() {
+                self.pyrowave_note = Some(tr("PyroWave output unavailable").to_owned());
+            }
+        }
         Self::apply_plan_vrr_pacing(plan, self.launcher.tearing_supported);
         let fullscreen_like = plan.settings.window_mode != config::WindowMode::Windowed
             || handheld::gamescope()
@@ -190,7 +254,10 @@ impl App {
         plan.hardware = self.hardware(&plan.settings);
         plan.gpu_decoder = plan.gpu_decoder.and(self.gpu_device());
         plan.metal_renderer = sdl::renderer_is(self.renderer, "metal");
-        plan.gpu_renderer = sdl::renderer_is(self.renderer, "gpu");
+        #[cfg(not(target_os = "linux"))]
+        {
+            plan.gpu_renderer = sdl::renderer_is(self.renderer, "gpu");
+        }
         plan.device = media::DeviceRef::of_device(self.renderer_device());
         plan.display_luminance = self
             .current_hdr_calibration()
