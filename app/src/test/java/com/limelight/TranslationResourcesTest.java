@@ -48,6 +48,7 @@ public class TranslationResourcesTest {
      * tools/i18n.py reads this list for its Android check.
      */
     static final Set<String> SAME_IN_ENGLISH = Set.of(
+            "Version", "Tablet", "Handheld", "TV", "Idea", "Computer",
             "Xbox", "PlayStation", "Nintendo", "HDR", "CPU", "GPU", "Guide", "Start",
             "Radeon Anti-Lag", "Radeon Chill", "Radeon Boost", "Radeon Image Sharpening",
             "Enhanced Sync", "Frame Rate Target Control", "AMD Fluid Motion Frames",

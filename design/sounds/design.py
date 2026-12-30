@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 RamazanKara
-"""Rebuild the seven committed Facet interface sound files, byte for byte.
+"""Rebuild the four sets of seven committed interface sounds, byte for byte.
 
-Facet is synthesized from the recipe below: decaying sine partials ("note") and short
+Each set is synthesized from the recipe below: decaying sine partials ("note") and short
 band-passed noise ("touch"), with no samples and no library beyond numpy. The noise is
 xorshift32 with fixed seeds. Run from anywhere:
 
@@ -141,10 +141,37 @@ def save(path, signal):
         f.writeframes((np.clip(signal, -1, 1) * 32767).round().astype("<i2").tobytes())
 
 
+# The same action keeps its contour in each set. Inharmonic overtones for glass,
+# a hollow knock for wood and a band-limited pulse for arcade.
+TIMBRES = {
+    "glass": (1.25, 1.0, [(1, 1, 1), (2.34, .18, .38), (3.17, .08, .22), (1.007, .30, .85)]),
+    "wood": (.63, .42, [(1, 1, 1), (1.47, .30, .44), (2.72, .18, .27), (4.11, .13, .13)]),
+    "arcade": (1, .30, [(1, 1, 1), (3, .26, .8), (5, .15, .55), (7, .07, .35)]),
+}
+
+
+def voiced(event, voice):
+    if not voice:
+        return RECIPE[event]
+    pitch, length, partials = TIMBRES[voice]
+    parts = []
+    for kind, at, *args in RECIPE[event]:
+        if kind != "note":
+            continue
+        freq, gain, attack, decay, _ = args
+        at = round(at * (.65 if voice == "arcade" else 1))
+        parts.append(note(at, freq * pitch, gain, max(1, attack * length), decay * length, partials))
+        if voice == "wood":
+            parts.append(touch(at, 1600, 620, gain * .35, 1, 4, 101 + at))
+    return parts
+
+
 def main():
-    for event in EVENTS:
-        signal = render(RECIPE[event])
-        save(OUT / f"{event}.wav", signal * 10 ** ((LEVEL[event] - loudness(signal)) / 20))
+    for voice in ["", *TIMBRES]:
+        for event in EVENTS:
+            signal = render(voiced(event, voice))
+            prefix = voice + "_" if voice else ""
+            save(OUT / f"{prefix}{event}.wav", signal * 10 ** ((LEVEL[event] - loudness(signal)) / 20))
 
 
 if __name__ == "__main__":

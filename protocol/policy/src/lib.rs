@@ -63,6 +63,7 @@ pub mod permissions;
 pub mod picture_diagnostics;
 pub mod pin;
 pub mod play_link;
+pub mod plugin;
 pub mod power;
 pub mod presets;
 pub mod privacy_curtain;
