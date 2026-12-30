@@ -62,6 +62,8 @@ final class GameVideoOutput {
     }
 
     int launchWidth, launchHeight;
+    // The start size is the space above the on-screen controls: a turn or fold scales the picture.
+    boolean padLaunchSize;
     // The screen's own resolution when the stream was asked for; null until then.
     String launchPanel;
 
@@ -697,6 +699,13 @@ final class GameVideoOutput {
                     size[0] + "x" + size[1]);
             game.prefConfig.width = size[0];
             game.prefConfig.height = size[1];
+        }
+        int[] abovePad = mediaStream ? game.onscreenControls.launchSize() : null;
+        padLaunchSize = abovePad != null;
+        if (padLaunchSize) {
+            game.prefConfig.width = abovePad[0];
+            game.prefConfig.height = abovePad[1];
+            LimeLog.info("Controls below the picture: stream request " + abovePad[0] + "x" + abovePad[1]);
         }
         launchWidth = game.prefConfig.width;
         launchHeight = game.prefConfig.height;

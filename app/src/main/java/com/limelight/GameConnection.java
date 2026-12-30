@@ -797,6 +797,7 @@ final class GameConnection {
             if (!game.conn.canSendInput()) {
                 if (game.gameTouchControls != null) game.gameTouchControls.hideForPip(true);
                 if (game.modernController != null) game.modernController.hide();
+                game.onscreenControls.updatePlacement();
                 if (game.micButton != null) game.micButton.setSuppressed(true);
                 game.controllerHandler.stop();
                 game.touchInput.setInputGrabState(false);

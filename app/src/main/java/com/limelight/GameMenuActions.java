@@ -551,6 +551,7 @@ final class GameMenuActions {
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         options.systemKeys = !isTv && game.keyboardInput.hasHardwareKeyboard() ? game.sendsSystemKeys() : null;
         if (!isTv && options.onscreenControls && game.onscreenControlsShown()
+                && game.onscreenControls.lowerPad() == null
                 && com.limelight.binding.input.pad.PadNamedPresets.hasAny(game)) {
             options.activePadPresetName = game.modernController != null
                     ? game.modernController.activePresetName() : null;

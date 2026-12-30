@@ -1,6 +1,7 @@
 package com.limelight;
 
 import android.content.SharedPreferences;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import com.limelight.binding.input.HeldInputState;
@@ -17,6 +18,7 @@ final class GameOnscreenControls {
     private final Game game;
     private final int[] pointerMoveDelta = new int[2];
     private FrameLayout lower;
+    private View backdrop;
     private float perMm;
     private final float[] boxes = new float[8];
     private NvApp profileApp;
@@ -81,8 +83,12 @@ final class GameOnscreenControls {
     /** A physical controller came or went: the on-screen controls follow the Hide while a controller is connected setting. */
     void setPhysicalControllerConnected(boolean connected) {
         game.physicalControllerConnected = connected;
-        if (game.prefConfig == null || !game.prefConfig.oscAutoHideOnController || !game.prefConfig.onscreenController) return;
-        if (game.isFinishing()) return;
+        if (game.prefConfig == null || !game.prefConfig.onscreenController || game.isFinishing()) return;
+        if (!game.prefConfig.oscAutoHideOnController) {
+            // Nothing hides, but a controller with a layout of its own brings the controls back over the picture.
+            updatePlacement();
+            return;
+        }
         // An open editor is the player's work; it stays until Done or Cancel, even with a controller in hand.
         if (connected && game.modernController != null && game.modernController.isEditing()) return;
         // The settings decide, not a pad's arrival: Only L3/R3, the on-screen controls as their own player, and
@@ -109,19 +115,68 @@ final class GameOnscreenControls {
         // when the moving began, and hiding them now would close their open editor and drop its draft.
     }
 
+    /** Whether this stream shows controls that belong below the picture, before asking for the room. */
+    boolean wantsLowerPad() {
+        return game.prefConfig.oscBelow && !game.prefConfig.onlyL3R3
+                && game.externalPresentation == null && !SplitScreen.isSide(game.getIntent())
+                && game.app != null && game.app.getRole() != NvApp.Role.REMOTE_MONITOR
+                && (!game.connected || (game.conn != null && game.conn.canSendInput()))
+                && onscreenControlsShown() && !controllerBringsLayout();
+    }
+
+    private float pixelsPerMm() {
+        android.util.DisplayMetrics metrics = game.getResources().getDisplayMetrics();
+        // Even the smallest 8 mm button gets a 48 dp touch target.
+        return Math.max(metrics.xdpi / 25.4f, metrics.density * 6);
+    }
+
+    /**
+     * The size to start with where the resolution follows the screen: the space above the controls. The saved
+     * resolution stays, and a later turn or fold only scales the picture.
+     */
+    int[] launchSize() {
+        if (!game.nativeResolutionStream || game.adaptiveLayout == null || !wantsLowerPad() || controllerHidesThem()) return null;
+        android.graphics.Point real = new android.graphics.Point();
+        game.getWindowManager().getDefaultDisplay().getRealSize(real);
+        // The panel can have more pixels than Android draws the app with.
+        float pixels = (float) Math.max(game.prefConfig.width, game.prefConfig.height) / Math.max(1, Math.max(real.x, real.y));
+        int[] size = new int[2];
+        return game.adaptiveLayout.controlsBelowSize(pixelsPerMm(), pixels, size) ? size : null;
+    }
+
+    /** Before the stream has listed its controllers: one that is already connected will hide the controls. */
+    private boolean controllerHidesThem() {
+        return game.prefConfig.oscAutoHideOnController && !touchControlsWithPad()
+                && com.limelight.binding.input.ControllerHandler.hasAttachedController(game);
+    }
+
+    /** The frame the controls are in while they are below the picture, else null. */
+    View lowerPad() {
+        return lower;
+    }
+
+    private static void raise(View view) {
+        if (view != null) view.bringToFront();
+    }
+
     /** Reuse the controller and editor in a frame confined to the pad, leaving the stream root
      * and all of its other overlays at window size. A turn inside the same mode only moves views. */
     void updatePlacement() {
         if (game.adaptiveLayout == null || game.prefConfig == null || game.streamView == null) return;
         if (!game.prefConfig.oscBelow && lower == null) return;
-        android.util.DisplayMetrics metrics = game.getResources().getDisplayMetrics();
-        // Even the smallest 8 mm button gets a 48 dp touch target.
-        float mm = Math.max(metrics.xdpi / 25.4f, metrics.density * 6);
-        boolean below = game.prefConfig.oscBelow && game.externalPresentation == null
-                && !SplitScreen.isSide(game.getIntent()) && onscreenControlsShown()
-                && game.adaptiveLayout.controlsBelow(game.prefConfig.width, game.prefConfig.height, mm, boxes);
+        float mm = pixelsPerMm();
+        boolean below = wantsLowerPad() && game.adaptiveLayout.controlsBelow(game.prefConfig.width, game.prefConfig.height, mm, boxes);
         boolean switchFrame = below != (lower != null) || (below && mm != perMm);
-        if (switchFrame && game.modernController != null && game.modernController.isEditing()) return;
+        if (game.modernController != null && game.modernController.isEditing() && switchFrame) {
+            // Keep the draft with the editor that opened it. A smaller window must still fit Done.
+            if (lower == null) return;
+            switchFrame = false;
+            if (!below) {
+                backdrop.setVisibility(View.GONE);
+                lower.setLayoutParams(new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+        }
         FrameLayout root = (FrameLayout) game.streamView.getParent();
         boolean restore = false;
         if (switchFrame) {
@@ -130,21 +185,27 @@ final class GameOnscreenControls {
                 game.modernController.destroy();
                 game.modernController = null;
             }
-            if (lower != null) root.removeView(lower);
-            lower = null;
+            if (lower != null) {
+                root.removeView(lower);
+                root.removeView(backdrop);
+                lower = null;
+                backdrop = null;
+            }
             if (below) {
                 perMm = mm;
+                // Black directly above video. Game buttons stay visible and the gaps between
+                // the pad's controls still deliver touches to the underlying touch surface.
+                backdrop = new View(game);
+                backdrop.setBackgroundColor(android.graphics.Color.BLACK);
+                root.addView(backdrop, root.indexOfChild(game.streamView) + 1);
                 lower = new FrameLayout(game);
-                lower.setBackgroundColor(android.graphics.Color.BLACK);
-                lower.setOnTouchListener((v, event) ->
-                        event.getToolType(0) != android.view.MotionEvent.TOOL_TYPE_FINGER ||
-                        !com.limelight.binding.input.touch.TouchMode.isRelative(game.touchInput.touchMode()));
                 root.addView(lower);
             }
         }
         game.streamView.setAbovePad(below ? boxes : null);
         game.messages.setTopNotices(below ? root : null);
         if (below) {
+            backdrop.setVisibility(View.VISIBLE);
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lower.getLayoutParams();
             int left = Math.round(boxes[4]) - root.getPaddingLeft();
             int top = Math.round(boxes[5]) - root.getPaddingTop();
@@ -156,11 +217,19 @@ final class GameOnscreenControls {
                 lp.leftMargin = left;
                 lp.topMargin = top;
                 lower.setLayoutParams(lp);
+                backdrop.setLayoutParams(new FrameLayout.LayoutParams(lp));
             }
         }
         if (restore && onscreenControlsShown()) {
             ensureModernController();
             game.modernController.show();
+        }
+        if (switchFrame) {
+            raise(game.micButton);
+            raise(game.menuButton);
+            raise(game.keyboardOverlay);
+            raise(game.pcKeyboard);
+            game.magnifier.raise();
         }
     }
 

@@ -209,11 +209,16 @@ final class ControllerDeviceClassifier {
         return attachedMasks(context)[1];
     }
 
+    /** Whether a real controller is attached; {@link #getAttachedControllerMask} counts the on-screen one too. */
+    static boolean hasAttachedController(Context context) {
+        return attachedMasks(context)[2] != 0;
+    }
+
     private static boolean isPlayStation(int vendorId, int productId) {
         return vendorId == 0x054c || MoonBridge.guessControllerType(vendorId, productId) == MoonBridge.LI_CTYPE_PS;
     }
 
-    /** {every counted controller's slot, the PlayStation ones among them}. */
+    /** {every counted controller's slot, the PlayStation ones among them, how many are real}. */
     private static short[] attachedMasks(Context context) {
         int count = 0;
         short mask = 0;
@@ -311,7 +316,7 @@ final class ControllerDeviceClassifier {
         }
 
         LimeLog.info("Enumerated " + count + " gamepads");
-        return new short[] {mask, playStation};
+        return new short[] {mask, playStation, (short) count};
     }
 
     static boolean isAssociatedJoystick(InputDevice originalDevice, InputDevice possibleAssociatedJoystick) {

@@ -49,7 +49,7 @@ final class GameVideoReconfigure {
     // Arm only on a real configuration change. A resumed stream that still has the old shape
     // must never reconnect again just because its decoder starts or a pane is laid out.
     void noteRotationWithoutReconfigure() {
-        rotationPending = game.connected && game.foreground && game.hostShapesStream
+        rotationPending = !output.padLaunchSize && game.connected && game.foreground && game.hostShapesStream
                 && game.streamOrientation == StreamOrientation.ROTATE && game.externalPresentation == null
                 && game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow()
                 && game.app != null && !game.app.isControlAction()
@@ -307,7 +307,7 @@ final class GameVideoReconfigure {
         if (limits == null) {
             return null;
         }
-        int[] size = game.nativeResolutionStream ? nativeStreamSize(limits, windowLandscape, nativeResolution) :
+        int[] size = output.padLaunchSize ? null : game.nativeResolutionStream ? nativeStreamSize(limits, windowLandscape, nativeResolution) :
                 StreamOrientation.followsRotation(game.streamOrientation, game.hostShapesStream) && !game.isInMultiWindowMode() ?
                 StreamOrientation.turnedSize(output.launchWidth, output.launchHeight, windowLandscape, limits[0], limits[1],
                         limits[2], limits[3]) : null;
