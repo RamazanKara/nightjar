@@ -41,7 +41,10 @@ public final class PluginContext extends ContextThemeWrapper {
         day = look.getBoolean("day");
         still = "none".equals(parts.getString("motion"));
         quick = "quick".equals(parts.getString("motion"));
-        applyOverrideConfiguration(new Configuration(base.getResources().getConfiguration()));
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | (day ? Configuration.UI_MODE_NIGHT_NO : Configuration.UI_MODE_NIGHT_YES);
+        applyOverrideConfiguration(config);
         Loader.install(this, look, false);
         // Theme.setTo between two different AssetManagers can drop AppCompat attributes.
         // Reapply the base style on these resources, then add the player's accessibility overlays.

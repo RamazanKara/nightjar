@@ -53,7 +53,16 @@ public abstract class NightjarActivity extends AppCompatActivity {
         android.view.ContextThemeWrapper wrapper = new android.view.ContextThemeWrapper(this, AppTheme.televisionTheme(this));
         wrapper.applyOverrideConfiguration(fullSize);
         AppTheme.applyOverlays(this, wrapper.getTheme());
-        return wrapper;
+        return PluginSession.wrap(wrapper);
+    }
+
+    /** Use this context for launcher content, including adapters and fragment rows. */
+    public final android.content.Context launcherContext() {
+        return pageContext == null ? this : pageContext;
+    }
+
+    public static android.content.Context launcherContext(android.app.Activity activity) {
+        return activity instanceof NightjarActivity ? ((NightjarActivity) activity).launcherContext() : activity;
     }
 
     /** What the screen was themed with; see {@link AppTheme#appearance}. */
@@ -198,6 +207,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        PluginSession.start(this);
         PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(appearanceListener);
     }
 

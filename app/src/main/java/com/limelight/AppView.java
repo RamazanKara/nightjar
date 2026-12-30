@@ -188,7 +188,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
 
                     final AppGridAdapter adapter;
                     try {
-                        adapter = new AppGridAdapter(AppView.this,
+                        adapter = new AppGridAdapter(launcherContext(),
                                 pc, localBinder.getUniqueId(),
                                 showHiddenApps);
                     } catch (Exception e) {
@@ -266,7 +266,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
         // If not, it will pick it up when it initializes.
         if (appGridAdapter != null) {
             // Update the app grid adapter to create grid items with the correct layout
-            appGridAdapter.updateLayout(this);
+            appGridAdapter.updateLayout(launcherContext());
 
             UiHelper.notifyNewRootView(this);
         }

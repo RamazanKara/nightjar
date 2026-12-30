@@ -268,6 +268,8 @@ public final class AppTheme {
      * on a TV, where the day palette is not safe to draw, as System does there.
      */
     public static boolean isDark(Context context) {
+        PluginContext look = PluginContext.of(context);
+        if (look != null) return !look.day;
         if (isOledBlack(context)) return true;
         String theme = theme(PreferenceManager.getDefaultSharedPreferences(context));
         if (THEME_LIGHT.equals(theme)) return isTelevision(context);

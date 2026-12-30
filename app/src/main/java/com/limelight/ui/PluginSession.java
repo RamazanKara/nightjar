@@ -207,7 +207,7 @@ public final class PluginSession {
         Toast.makeText(c, R.string.plugin_invalid, Toast.LENGTH_LONG).show();
     }
 
-    static Context wrap(NightjarActivity c) {
+    static Context wrap(Context c) {
         if (Build.VERSION.SDK_INT < 30 || id().isEmpty()) return c;
         try {
             JSONObject options = options(c);
