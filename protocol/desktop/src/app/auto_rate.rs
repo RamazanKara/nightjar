@@ -1,7 +1,9 @@
-//! One short check per visible page visit, independent of the client that starts the game.
+//! An idle check and, after expiry and real input, one more. Launch never waits for either.
 
 use super::*;
-use nightjar_core::http::{AppControl, Feature, HostClientCanceller};
+use nightjar_core::http::{
+    AppControl, Feature, HostClientCanceller, native_api::auto_rate_check::FRESH,
+};
 use nightjar_policy::http::PERMISSION_LAUNCH;
 use std::sync::{
     Arc, OnceLock,
@@ -30,7 +32,8 @@ pub(crate) struct Page {
     screen: Option<Screen>,
     target: Option<(u64, Option<i32>)>,
     ready: Option<Instant>,
-    spent: bool,
+    spent: Option<Instant>,
+    repeated: bool,
     worker: Option<Arc<Cancel>>,
 }
 
@@ -50,8 +53,16 @@ impl Page {
         }
     }
 
+    pub(crate) fn input(&mut self, now: Instant) {
+        self.interrupt();
+        if !self.repeated && self.spent.is_some_and(|at| now.duration_since(at) >= FRESH) {
+            self.spent = None;
+            self.repeated = true;
+        }
+    }
+
     pub(crate) fn limit_wait(&self, now: Instant, timeout_ms: i32) -> i32 {
-        if !self.spent
+        if self.spent.is_none()
             && let Some(due) = self.ready
             && due > now
         {
@@ -61,16 +72,24 @@ impl Page {
         }
     }
 
-    fn due(&mut self, now: Instant, screen: Screen, target: Option<(u64, Option<i32>)>) -> bool {
+    fn due(
+        &mut self,
+        now: Instant,
+        screen: Screen,
+        target: Option<(u64, Option<i32>)>,
+        loading: bool,
+    ) -> bool {
+        let target = target.filter(|_| !loading);
         if self.screen != Some(screen) || self.target != target {
             self.interrupt();
             if self.screen != Some(screen) {
-                self.spent = false;
+                self.spent = None;
+                self.repeated = false;
             }
             self.screen = Some(screen);
             self.target = target;
         }
-        target.is_some() && !self.spent && now >= *self.ready.get_or_insert(now + QUIET)
+        target.is_some() && self.spent.is_none() && now >= *self.ready.get_or_insert(now + QUIET)
     }
 }
 
@@ -85,9 +104,12 @@ impl App {
             && net.unmetered_path.is_some())
         .then(|| self.launcher.rate_check_target())
         .flatten();
+        let loading =
+            target.is_some_and(|(id, _)| self.hosts.get(id).is_some_and(hosts::Host::library_busy));
+        let now = Instant::now();
         if !self
             .rate_page
-            .due(Instant::now(), self.launcher.screen, target)
+            .due(now, self.launcher.screen, target, loading)
         {
             return;
         }
@@ -131,7 +153,7 @@ impl App {
         {
             settings = own.apply(&settings);
         }
-        self.rate_page.spent = true;
+        self.rate_page.spent = Some(now);
         if settings.bitrate_kbps != 0
             || settings.codec.is_pyrowave()
             || settings.lower_bitrate.keeps()
@@ -172,21 +194,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn library_traffic_delays_the_whole_quiet_window_and_preempts_a_worker() {
+        let mut page = Page::default();
+        let now = Instant::now();
+        let pc = Screen::Apps(1);
+        let game = Some((1, Some(7)));
+        assert!(!page.due(now, pc, game, false));
+        assert!(!page.due(now + QUIET, pc, game, true));
+        let done = now + QUIET * 4;
+        assert!(!page.due(done, pc, game, false));
+        assert!(!page.due(done + QUIET - Duration::from_millis(1), pc, game, false));
+        assert!(page.due(done + QUIET, pc, game, false));
+        let worker = Arc::new(Cancel::default());
+        page.worker = Some(worker.clone());
+        page.spent = Some(done + QUIET);
+        assert!(!page.due(done + QUIET, pc, game, true));
+        assert!(worker.stopped.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn only_real_input_after_expiry_allows_one_more_check() {
+        let now = Instant::now();
+        let pc = Screen::HostDetails(1);
+        let target = Some((1, None));
+        let mut page = Page::default();
+        assert!(!page.due(now, pc, target, false));
+        let first = now + QUIET;
+        assert!(page.due(first, pc, target, false));
+        page.spent = Some(first);
+        page.input(first + FRESH - Duration::from_millis(1));
+        page.interrupt(); // A refresh, redraw or focus change cannot re-arm it.
+        let later = first + FRESH * 2;
+        assert!(!page.due(later, pc, target, false));
+        page.input(later);
+        assert!(!page.due(later, pc, target, false));
+        assert!(page.due(later + QUIET, pc, target, false));
+        page.spent = Some(later + QUIET);
+        page.input(later + FRESH * 2);
+        assert!(!page.due(later + FRESH * 3, pc, target, false));
+    }
+
+    #[test]
     fn launch_cancels_the_worker_and_returning_to_the_same_pc_can_check_again() {
         let start = Instant::now();
         let mut page = Page::default();
         let pc = Screen::Apps(1);
         let target = Some((1, Some(7)));
-        assert!(!page.due(start, pc, target));
-        assert!(page.due(start + QUIET, pc, target));
+        assert!(!page.due(start, pc, target, false));
+        assert!(page.due(start + QUIET, pc, target, false));
         let running = Arc::new(Cancel::default());
         page.worker = Some(running.clone());
-        page.spent = true;
+        page.spent = Some(start + QUIET);
         page = Page::default();
         assert!(running.stopped.load(Ordering::Acquire));
         let back = start + Duration::from_secs(90);
-        assert!(!page.due(back, pc, target));
-        assert!(page.due(back + QUIET, pc, target));
+        assert!(!page.due(back, pc, target, false));
+        assert!(page.due(back + QUIET, pc, target, false));
     }
 
     #[test]
@@ -195,26 +258,26 @@ mod tests {
         let mut page = Page::default();
         let pc = Screen::Apps(1);
         let target = Some((1, None));
-        assert!(!page.due(start, pc, target));
+        assert!(!page.due(start, pc, target, false));
         assert_eq!(
             page.limit_wait(start + Duration::from_millis(500), 250),
             101
         );
-        assert!(!page.due(start + QUIET / 2, pc, target));
+        assert!(!page.due(start + QUIET / 2, pc, target, false));
         page.interrupt();
-        assert!(!page.due(start + QUIET, pc, target));
-        assert!(page.due(start + QUIET * 2, pc, target));
+        assert!(!page.due(start + QUIET, pc, target, false));
+        assert!(page.due(start + QUIET * 2, pc, target, false));
         let worker = Arc::new(Cancel::default());
         page.worker = Some(worker.clone());
-        page.spent = true;
+        page.spent = Some(start + QUIET);
         page.interrupt();
         assert!(worker.stopped.load(Ordering::Acquire));
-        assert!(!page.due(start + QUIET * 3, pc, None));
-        assert!(!page.due(start + Duration::from_secs(60), pc, target));
-        assert!(!page.due(start + Duration::from_secs(120), pc, target));
+        assert!(!page.due(start + QUIET * 3, pc, None, false));
+        assert!(!page.due(start + Duration::from_secs(60), pc, target, false));
+        assert!(!page.due(start + Duration::from_secs(120), pc, target, false));
         let next = Screen::HostDetails(2);
         let other = Some((2, None));
-        assert!(!page.due(start + Duration::from_secs(121), next, other));
-        assert!(page.due(start + Duration::from_secs(122), next, other));
+        assert!(!page.due(start + Duration::from_secs(121), next, other, false));
+        assert!(page.due(start + Duration::from_secs(122), next, other, false));
     }
 }

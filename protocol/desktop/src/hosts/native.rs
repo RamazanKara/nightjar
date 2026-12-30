@@ -145,7 +145,9 @@ impl Hosts {
         host.native_seq += 1;
         let (epoch, seq) = (host.native_epoch, host.native_seq);
         let record = host.connect_record();
+        let library_job = full.then(|| host.library_jobs.clone());
         if !self.run_on(id, Lane::Asked, move || {
+            let _job = library_job;
             let result = client_for(&identity, &record, &record.address).and_then(|client| {
                 let (capabilities, library) = if full {
                     let caps = client
@@ -917,7 +919,9 @@ impl Hosts {
         };
         let control = app.control;
         let record = host.connect_record();
+        let job = host.library_jobs.clone();
         self.spawn("host-action", move || {
+            let _job = job;
             let result = client_for(&identity, &record, &record.address).and_then(|client| {
                 let info = client.server_info_https().map_err(|e| describe(&e))?;
                 record.check_server_id(&info.unique_id)?;

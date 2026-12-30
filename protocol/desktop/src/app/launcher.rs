@@ -822,8 +822,10 @@ impl App {
         let kind = SDL_EventType(unsafe { event.r#type });
         if needs_launcher_focus(kind, false)
             || matches!(kind, SDL_EVENT_MOUSE_MOTION | SDL_EVENT_MOUSE_WHEEL
-                | SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
-                | SDL_EVENT_WINDOW_FOCUS_LOST | SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP)
+        {
+            self.rate_page.input(Instant::now());
+        } else if matches!(kind, SDL_EVENT_WINDOW_FOCUS_LOST | SDL_EVENT_WINDOW_HIDDEN
                 | SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_OCCLUDED)
         {
             self.rate_page.interrupt();
@@ -920,8 +922,8 @@ impl App {
         }
         // A pointer that only moves takes no ring from the keys.
         self.launcher.clicked |= kind == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        if self.note_gamepad_activity(event) {
-            self.rate_page.interrupt();
+        if self.note_gamepad_activity(event) && kind == SDL_EVENT_GAMEPAD_AXIS_MOTION {
+            self.rate_page.input(Instant::now());
         }
         self.note_render_device(kind);
         self.note_display_colors(kind);
@@ -1322,6 +1324,9 @@ impl App {
             let sc26_pointer = self.pads.take_sc26_pointer_events();
             sc26_event = self.launcher_gamepad_allowed()
                 && (!sc26_events.is_empty() || !sc26_pointer.is_empty());
+            if sc26_event {
+                self.rate_page.input(Instant::now());
+            }
             self.handle_sc26_launcher_events(&sc26_events);
             self.handle_sc26_launcher_pointer(&sc26_pointer);
         } else {

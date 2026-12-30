@@ -267,7 +267,22 @@ fn route_dev_from_ip_command(ip: IpAddr) -> Result<String, String> {
 #[cfg(target_os = "linux")]
 fn interface_toward(addr: SocketAddr) -> Option<Interface> {
     let ip = addr.ip();
-    let name = interface_name_toward(addr).or_else(|_| route_dev_from_ip_command(ip)).ok()?;
+    let name = match interface_name_toward(addr) {
+        Ok(name) => {
+            eprintln!("nightjar: route found from the socket's local address");
+            name
+        }
+        Err(_) => match route_dev_from_ip_command(ip) {
+            Ok(name) => {
+                eprintln!("nightjar: route found from `ip route get`");
+                name
+            }
+            Err(_) => {
+                eprintln!("nightjar: route unknown after socket and `ip route get` lookups");
+                return None;
+            }
+        },
+    };
     Some(interface_of_sysfs(&name))
 }
 
