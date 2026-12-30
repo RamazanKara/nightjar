@@ -80,8 +80,9 @@ information with that PC. Host discovery also uses your local network.
 **Checking the starting rate.** While you choose a game, a paired PC can
 send about a quarter second of test packets at the rate Auto would request.
 They contain no game pictures, audio or input. This check runs only in the
-foreground on a known unmetered connection, never on mobile data. At 40 Mbps
-the test packets use about 1.15 MB. Starting a game cancels the page check.
+foreground on an unmetered local network, never on mobile data. At 40 Mbps
+the test packets use about 1.15 MB. After a minute, browsing again on the
+same page can trigger one more check. Starting a game cancels the page check.
 A compatible PC can also offer a check when you start a new stream. On
 uncapped mobile data this can use up to 32 Mbps for that quarter second.
 The device uses a local connection identifier to
