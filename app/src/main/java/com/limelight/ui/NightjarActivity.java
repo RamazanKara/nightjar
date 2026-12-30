@@ -122,6 +122,8 @@ public abstract class NightjarActivity extends AppCompatActivity {
         if (trial != null) PluginSession.event(this, "input", null);
     }
 
+    public final boolean trialFocused() { return trial != null && trial.focused(); }
+
     void refreshPlugin() {
         if (pluginRevision != PluginSession.revision() && !recreatingForTheme && !recreatingForForm
                 && !isDestroyed() && !isFinishing() && !(this instanceof OwnLookActivity)) {

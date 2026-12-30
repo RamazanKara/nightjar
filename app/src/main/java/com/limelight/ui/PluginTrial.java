@@ -59,6 +59,7 @@ final class PluginTrial {
         title.setText(host.getString(R.string.plugin_trial, PluginSession.name()));
         title.setTypeface(AppTheme.boldFace(host));
         title.setTextSize(17);
+        title.setTextColor(MaterialColors.getColor(bar, com.google.android.material.R.attr.colorOnSurface));
         words.addView(title);
         TextView hint = new TextView(host);
         hint.setText(R.string.plugin_look_around);
@@ -74,6 +75,8 @@ final class PluginTrial {
         else lp.setMarginStart(space);
         bar.addView(actions, lp);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        int insetStart = Math.max(space, metrics.px((host.getResources().getConfiguration().screenWidthDp - 640) / 2));
+        params.setMargins(insetStart, 0, insetStart, space);
         root.addView(bar, params);
         ViewCompat.setAccessibilityPaneTitle(bar, title.getText());
         ViewCompat.setOnApplyWindowInsetsListener(bar, (v, insets) -> {
@@ -93,7 +96,11 @@ final class PluginTrial {
                 PluginSession.event(host, "back", null);
             }
         });
-        if (metrics.form == GlassForm.TELEVISION) bar.post(this::enter);
+        bar.post(() -> {
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+            if (insets != null) ViewCompat.dispatchApplyWindowInsets(bar, insets);
+            if (metrics.form == GlassForm.TELEVISION) enter();
+        });
     }
 
     private LinearLayout line() {
@@ -115,6 +122,8 @@ final class PluginTrial {
         actions.addView(button, lp);
         return button;
     }
+
+    boolean focused() { return bar.hasFocus(); }
 
     private boolean enter() {
         return keep.requestFocusFromTouch();

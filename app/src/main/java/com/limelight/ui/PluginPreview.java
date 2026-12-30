@@ -27,7 +27,7 @@ final class PluginPreview extends androidx.appcompat.widget.AppCompatImageView {
         base = "plugins/" + (id.isEmpty() ? "own" : id) + "/shots/" + form + "-";
         day = AppTheme.look(c) == AppTheme.Look.DAY;
         ratio = "phone".equals(form) ? (card ? 1.5f : 1.78f) : 9f / 16;
-        setScaleType(ScaleType.CENTER_CROP);
+        setScaleType(ScaleType.MATRIX);
         GradientDrawable placeholder = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xff000000 | accent, 0xff111116});
         placeholder.setCornerRadius(12 * getResources().getDisplayMetrics().density);
@@ -41,6 +41,21 @@ final class PluginPreview extends androidx.appcompat.widget.AppCompatImageView {
         setMeasuredDimension(w, Math.round(w * ratio));
     }
 
+    private void fromTop() {
+        if (getDrawable() == null || getWidth() == 0) return;
+        float w = getDrawable().getIntrinsicWidth(), h = getDrawable().getIntrinsicHeight();
+        float scale = Math.max(getWidth() / w, getHeight() / h);
+        android.graphics.Matrix matrix = new android.graphics.Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate((getWidth() - w * scale) / 2f, 0);
+        setImageMatrix(matrix);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        fromTop();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (asked || worker.isShutdown()) return;
@@ -48,7 +63,7 @@ final class PluginPreview extends androidx.appcompat.widget.AppCompatImageView {
         worker.execute(() -> {
             Bitmap light = day ? read("day") : null;
             Bitmap image = light != null ? light : read("night");
-            if (image != null) post(() -> setImageBitmap(image));
+            if (image != null) post(() -> { setImageBitmap(image); fromTop(); });
         });
     }
 

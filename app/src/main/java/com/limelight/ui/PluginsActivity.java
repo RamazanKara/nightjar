@@ -192,7 +192,7 @@ public class PluginsActivity extends NightjarActivity {
         String summary = available ? card.getString("summary") : getString(R.string.plugin_needs);
         text(box, title, 16, 9, true);
         text(box, summary, 14, 1, false);
-        box.setContentDescription(title + ". " + summary + (active ? " " + getString(R.string.plugin_active) : ""));
+        box.setContentDescription(title + ". " + summary + " " + getString(active ? R.string.plugin_active : R.string.plugin_inactive));
         box.setFocusable(true);
         box.setForeground(getDrawable(R.drawable.focus_ring_control));
         box.setEnabled(available);
@@ -229,8 +229,15 @@ public class PluginsActivity extends NightjarActivity {
                 thumb.setForeground(getDrawable(R.drawable.focus_ring_control));
                 thumb.setFocusable(true);
                 boolean first = "home".equals(part);
+                thumb.setSelected(first);
+                thumb.setAlpha(first ? 1f : .65f);
                 thumb.setContentDescription(getString(first ? R.string.console_title : R.string.title_details));
                 thumb.setOnClickListener(v -> {
+                    for (int i = 0; i < strip.getChildCount(); i++) {
+                        View other = strip.getChildAt(i);
+                        other.setSelected(v == other);
+                        other.setAlpha(v == other ? 1f : .65f);
+                    }
                     home.setVisibility(first ? View.VISIBLE : View.GONE);
                     game.setVisibility(first ? View.GONE : View.VISIBLE);
                 });
@@ -266,6 +273,7 @@ public class PluginsActivity extends NightjarActivity {
         else if (!swatches.getJSONObject(0).getBoolean("day")) text(right, getString(R.string.plugin_dark, name), 14, 10, false);
         rows.heading(getString(R.string.plugin_colors));
         WrapRow chips = rows.buttons();
+        ((LinearLayout.LayoutParams) chips.getLayoutParams()).topMargin = 0;
         for (int i = 0; i < swatches.length(); i++) {
             JSONObject item = swatches.getJSONObject(i);
             String selection = item.getString("id");
@@ -320,7 +328,7 @@ public class PluginsActivity extends NightjarActivity {
     }
 
     private void info(LinearLayout parent, int label, String value) {
-        LinearLayout line = row(parent, 12);
+        LinearLayout line = row(parent, label == R.string.plugin_author ? 26 : 12);
         text(line, getString(label), 14, 0, false);
         text(line, value, 14, 8, true);
     }

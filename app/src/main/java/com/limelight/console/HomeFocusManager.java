@@ -286,6 +286,11 @@ final class HomeFocusManager {
     }
 
     /** Focuses Play on the stage; false while no stage shows it. */
+    private boolean trialFocused() {
+        return host.activity() instanceof com.limelight.ui.NightjarActivity
+                && ((com.limelight.ui.NightjarActivity) host.activity()).trialFocused();
+    }
+
     boolean focusPlay() {
         View play = stagePlay();
         return play != null && play.requestFocus();
@@ -318,7 +323,7 @@ final class HomeFocusManager {
         }
         // Before the first key nothing has focus, but a TV's stage is not left blank: it shows the card the keys would start on.
         if (front == null && ambience != null && list.getFocusedChild() == null) ambience.refresh(start);
-        if (list.isInTouchMode()) return;
+        if (list.isInTouchMode() || trialFocused()) return;
         host.setFocusPending(false);
         if (front != null || start.game != null && start.game.badge != HomeModel.Badge.NONE) {
             // The first post can beat the TV's stage frame or the layout of a handheld's stage row.
@@ -329,7 +334,7 @@ final class HomeFocusManager {
 
                 @Override public void run() {
                     if (version != modelVersion || initial && !host.isAtStart()
-                            || !list.isShown() || list.isInTouchMode()) return;
+                            || !list.isShown() || list.isInTouchMode() || trialFocused()) return;
                     if (focusPlay()) return;
                     if (initial && ++attempts < FOCUS_TRIES) list.postOnAnimation(this);
                     else host.setFocusPending(true);
