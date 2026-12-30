@@ -51,35 +51,7 @@ pub(super) fn screen_rate_x100(settings: &Settings, display: Display, kms_planes
     }
 }
 
-/// The bitrate a stream starts at: the chosen one, or the default for its size and frame rate. A
-/// PyroWave stream (intra-only, it breaks up at the conventional default) starts at PyroWave's own
-/// default instead, within `link_mbps` (the wired link toward the PC or the slower path behind it,
-/// 0 when unknown as in the settings), or at the chosen one raised to PyroWave's floor (`nightjar_policy::pyrowave`).
-pub(super) fn start_bitrate(
-    settings: &Settings,
-    w: u32,
-    h: u32,
-    fps: u32,
-    pyrowave: bool,
-    link_mbps: u32,
-) -> u32 {
-    if pyrowave {
-        nightjar_policy::pyrowave::start_kbps(
-            settings.bitrate_kbps,
-            settings.bitrate_kbps == 0,
-            w,
-            h,
-            fps,
-            link_mbps,
-        )
-    } else if settings.bitrate_kbps == 0 {
-        config::default_bitrate_kbps(w, h, fps)
-    } else {
-        settings
-            .bitrate_kbps
-            .min(nightjar_policy::bitrate::MAX_BITRATE_KBPS)
-    }
-}
+pub(super) use nightjar_desktop_config::stream_types::start_bitrate;
 
 /// Whether a launch that offers `offered` streams PyroWave: the handshake picks it first when the
 /// PC (`scm`, the trusted codec support) encodes a PyroWave format offered
