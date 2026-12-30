@@ -19,6 +19,9 @@ import java.util.List;
 public final class CoverArea {
     private WindowAreaControllerCallbackAdapter api;
     private WindowAreaInfo available;
+    private CoverRearm.Status status = CoverRearm.Status.UNKNOWN;
+
+    CoverRearm.Status status() { return status; }
     private Consumer<List<WindowAreaInfo>> listener;
 
     public void watch(Activity activity, Runnable changed) {
@@ -28,13 +31,20 @@ public final class CoverArea {
             listener = areas -> {
                 if (api == null || activity.isDestroyed()) return;
                 available = null;
+                status = CoverRearm.Status.UNKNOWN;
                 for (WindowAreaInfo area : areas) {
-                    if (area.getType() == WindowAreaInfo.Type.TYPE_REAR_FACING &&
-                            area.getCapability(WindowAreaCapability.Operation.OPERATION_PRESENT_ON_AREA)
-                                    .getStatus() == WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE) {
+                    if (area.getType() != WindowAreaInfo.Type.TYPE_REAR_FACING) continue;
+                    WindowAreaCapability.Status current = area.getCapability(
+                            WindowAreaCapability.Operation.OPERATION_PRESENT_ON_AREA).getStatus();
+                    if (current == WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE) {
+                        status = CoverRearm.Status.AVAILABLE;
                         if (Build.VERSION.SDK_INT < 37 || hasSecondaryTouchscreen()) available = area;
-                        break;
+                    } else if (current == WindowAreaCapability.Status.WINDOW_AREA_STATUS_UNAVAILABLE) {
+                        status = CoverRearm.Status.UNAVAILABLE;
+                    } else if (current == WindowAreaCapability.Status.WINDOW_AREA_STATUS_ACTIVE) {
+                        status = CoverRearm.Status.ACTIVE;
                     }
+                    break;
                 }
                 changed.run();
             };
