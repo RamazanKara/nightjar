@@ -96,6 +96,7 @@
     "dvr_download": "unsupported",
     "workstation_agent": "unsupported",
     "game_updates": "unsupported",
+    "guest_launch": "unsupported",
     "screen_change": "unsupported",
     "headphone_surround": "unsupported"
   }
