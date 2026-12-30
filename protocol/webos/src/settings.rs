@@ -392,7 +392,8 @@ fn hdr10_answer(answer: &[u8]) -> Option<bool> {
     reply["configs"]["tv.model.supportHDR"].as_bool()
 }
 
-/// Only Recommended uses this. Keep the 4K default without an answer, never on NDL v1.
+/// Only Recommended and the calibration page use this. Without an answer a 4K TV counts as HDR10 and
+/// a smaller one does not; never on NDL v1.
 pub fn recommended_hdr(
     path: crate::ndl::MediaPath,
     display: Display,

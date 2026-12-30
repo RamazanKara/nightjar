@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nightjar_desktop_config::strings::notice_shown;
 use nightjar_desktop_ui::hosts_model::Art;
-use nightjar_desktop_ui::ui::{Dialog, Screen, View, WakingView};
+use nightjar_desktop_ui::ui::{Dialog, HdrCalibrationNotice, Screen, View, WakingView};
 use nightjar_policy::http::AppRole;
 
 use super::{App, MAX_COVER_TEXTURES, MAX_WIDE_TEXTURES};
@@ -99,8 +99,12 @@ impl<'a> App<'a> {
             return;
         }
         if self.launcher.screen == Screen::HdrCalibration && !self.hdr_cal.active() {
-            let pattern = self.launcher.hdr_calibration.pattern();
-            crate::hdr_calibration::paint_sdr_fallback(ui.ctx(), &pattern);
+            if self.launcher.hdr_calibration_notice == HdrCalibrationNotice::None {
+                crate::hdr_calibration::paint_waiting(ui.ctx());
+            } else {
+                let pattern = self.launcher.hdr_calibration.pattern();
+                crate::hdr_calibration::paint_sdr_fallback(ui.ctx(), &pattern);
+            }
         }
         let view = View {
             hosts: &self.model,

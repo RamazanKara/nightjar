@@ -1161,6 +1161,10 @@ impl<'a> App<'a> {
             recovery: recovery.map(|r| r.backoff),
         };
         self.hdr_cal.close();
+        if self.launcher.screen == Screen::HdrCalibration {
+            // It draws over the connecting screen.
+            self.launcher.leave_subpage();
+        }
         stream::start(
             self.hosts.selected_client(&uuid),
             request,

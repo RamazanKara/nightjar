@@ -528,7 +528,7 @@ impl CabacEncoder {
         }
     }
 
-    /// Flushes remaining CABAC bits + `rbsp_slice_segment_trailing_bits` (`1` + zero pad).
+    /// Flushes the remaining CABAC bits, then `rbsp_slice_segment_trailing_bits` (`1` + zero pad).
     fn finish(mut self) -> Vec<u8> {
         if (self.low >> (32 - self.bits_left)) != 0 {
             if self.num_buffered_bytes > 0 {
@@ -551,10 +551,9 @@ impl CabacEncoder {
         for shift in (0..rem_bits).rev() {
             bit_buf.bit(((self.low >> (shift + 8)) & 1) != 0);
         }
-        // `encode_terminate(1)` already emitted the stop bit; pad with zeros to byte boundary.
-        while bit_buf.bits != 0 {
-            bit_buf.bit(false);
-        }
+        // The decoder has read this stop bit already when it ends the slice (H.265 §9.3.4.3.5), so
+        // without it the last CTU can read past the end, and the NAL unit may end in 0x00.
+        bit_buf.rbsp_trailing_bits();
         self.out.extend_from_slice(&bit_buf.bytes);
         self.out
     }
@@ -703,6 +702,8 @@ mod live {
         left: usize,
         next_at: Option<Instant>,
         ready_by: Option<Instant>,
+        /// The player answered the load before a picture was sent.
+        ready: bool,
     }
 
     impl Feed {
@@ -724,6 +725,11 @@ mod live {
 
         /// The TV took a picture; `ready`: its player had answered the load before.
         pub(super) fn taken(&mut self, ready: bool, now: Instant) {
+            if ready && !self.ready {
+                // What went out before may be lost: all of them again, this one included.
+                self.ready = true;
+                self.left = UPDATE_BURST;
+            }
             self.left = self.left.saturating_sub(1);
             let mut spacing = BURST_SPACING;
             if self.left == 0 && !ready && self.ready_by.is_some_and(|by| now < by) {
@@ -811,9 +817,9 @@ mod live {
             self.load_gen.and(self.feed.next_at())
         }
 
-        /// Whether nothing is loaded yet and nothing has failed: the page still waits for the decoder.
-        pub fn waits(&self) -> bool {
-            self.load_gen.is_none() && !self.failed
+        /// Whether the HDR picture could not start or stopped, until the page is opened again.
+        pub fn failed(&self) -> bool {
+            self.failed
         }
 
         /// Reconciles NDL calibration plane ownership with whether `Screen::HdrCalibration` is
@@ -823,82 +829,101 @@ mod live {
                 self.close();
                 return false;
             }
+            match ndl::ndl() {
+                Ok(ndl) => self.sync_on(ndl, pattern, Instant::now()),
+                Err(_) => {
+                    self.failed = true;
+                    false
+                }
+            }
+        }
+
+        pub(super) fn sync_on(
+            &mut self,
+            ndl: &ndl::Ndl,
+            pattern: &PatternLevels,
+            now: Instant,
+        ) -> bool {
             if self.failed {
                 return false;
             }
-            if self.load_gen.is_none()
-                && let Err(err) = self.open()
-            {
-                logf!("hdr calibration: NDL HDR10 plane unavailable: {err}");
+            let ready = if self.load_gen.is_none() {
+                self.open(ndl, now)
+            } else if let Some(error) = ndl.take_player_error() {
+                Err(format!("the TV's player reported error {error}"))
+            } else {
+                Ok(())
+            };
+            if let Err(why) = ready.and_then(|()| self.show(ndl, pattern, now)) {
+                logf!("hdr calibration: no HDR10 picture: {why}");
+                self.close_on(ndl);
                 self.failed = true;
-                return false;
             }
+            self.active()
+        }
+
+        /// Sends the page's picture if it is due, without blocking the UI thread.
+        fn show(
+            &mut self,
+            ndl: &ndl::Ndl,
+            pattern: &PatternLevels,
+            now: Instant,
+        ) -> Result<(), String> {
             let key = PatternKey::of(pattern);
             if self.last_key != Some(key) {
                 self.cached_frame = encode_key_frame(key);
                 self.last_key = Some(key);
-                self.feed.show(Instant::now());
+                self.feed.show(now);
             }
-            self.flush_due(Instant::now());
-            self.load_gen.is_some()
-        }
-
-        /// Sends any due burst frame without blocking the UI thread.
-        pub fn flush_due(&mut self, now: Instant) {
             if self.next_flush_at().is_none_or(|at| now < at) {
-                return;
+                return Ok(());
             }
-            if let Ok(ndl) = ndl::ndl() {
-                let ready = ndl.load_confirmed();
-                match ndl.play_video_checked(&self.cached_frame, || true) {
-                    Ok(_) => self.feed.taken(ready, now),
-                    Err(_) if self.feed.refused(now) => {}
-                    Err(err) => {
-                        logf!("hdr calibration: NDL video play failed: {err}");
-                        self.close();
-                        self.failed = true;
-                    }
-                }
-            } else {
-                self.close();
-                self.failed = true;
+            let ready = ndl.load_confirmed();
+            match ndl.play_video_checked(&self.cached_frame, || true) {
+                Ok(_) => self.feed.taken(ready, now),
+                Err(_) if self.feed.refused(now) => {}
+                Err(why) => return Err(why),
             }
+            Ok(())
         }
 
-        fn open(&mut self) -> Result<(), String> {
-            if !supported() {
-                return Err("NDL DirectMedia v2 HDR10 is not supported on this TV".to_owned());
-            }
-            let ndl = ndl::ndl()?;
+        /// On `Err` the caller gives back what is loaded already.
+        fn open(&mut self, ndl: &ndl::Ndl, now: Instant) -> Result<(), String> {
             let generation = ndl.load(
                 PATTERN_WIDTH as i32,
                 PATTERN_HEIGHT as i32,
                 ndl::VIDEO_H265,
                 2,
             )?;
-            ndl.set_hdr_generation(generation, Some(calibration_hdr_info()));
+            self.load_gen = Some(generation);
+            self.last_key = None;
+            self.feed = Feed::loaded(now);
+            ndl.start_hdr(generation, calibration_hdr_info())?;
             logf!(
                 "hdr calibration: opened NDL HDR10 video plane ({PATTERN_WIDTH}x{PATTERN_HEIGHT} HEVC Main10, gen={generation})"
             );
-            self.load_gen = Some(generation);
-            self.last_key = None;
-            self.feed = Feed::loaded(Instant::now());
             Ok(())
         }
 
         /// Tears down the NDL HDR10 calibration plane and clears retry suppression for the next
         /// entry into `Screen::HdrCalibration`.
         pub fn close(&mut self) {
-            if let Some(generation) = self.load_gen.take()
+            if self.load_gen.is_some()
                 && let Ok(ndl) = ndl::ndl()
             {
+                self.close_on(ndl);
+            }
+            self.failed = false;
+        }
+
+        fn close_on(&mut self, ndl: &ndl::Ndl) {
+            if let Some(generation) = self.load_gen.take() {
                 ndl.unload_generation(generation);
                 logf!("hdr calibration: closed NDL HDR10 video plane (gen={generation})");
             }
             self.last_key = None;
             self.cached_frame.clear();
             self.feed = Feed::default();
-            self.failed = false;
         }
     }
 
@@ -906,6 +931,15 @@ mod live {
         fn drop(&mut self) {
             self.close();
         }
+    }
+
+    /// Black, as the TV's video before its first picture, until the decoder is free.
+    pub fn paint_waiting(ctx: &egui::Context) {
+        ctx.layer_painter(egui::LayerId::background()).rect_filled(
+            ctx.content_rect(),
+            0.0,
+            egui::Color32::BLACK,
+        );
     }
 
     /// Paints an 8-bit SDR preview behind the calibration HUD when NDL HDR10 output is
@@ -947,7 +981,7 @@ mod live {
 }
 
 #[cfg(target_os = "linux")]
-pub use live::{Presenter, display_name, paint_sdr_fallback, supported};
+pub use live::{Presenter, display_name, paint_sdr_fallback, paint_waiting, supported};
 
 #[cfg(test)]
 mod tests {
@@ -994,120 +1028,300 @@ mod tests {
         assert_eq!(full_inner, inner);
     }
 
+    /// The arithmetic decoder of ITU-T H.265 §9.3.4.3. It panics where a strict one reads past the end.
+    struct CabacDecoder<'a> {
+        bytes: &'a [u8],
+        bitpos: usize,
+        range: u32,
+        offset: u32,
+    }
+
+    impl<'a> CabacDecoder<'a> {
+        fn new(bytes: &'a [u8]) -> Self {
+            let mut decoder = Self {
+                bytes,
+                bitpos: 0,
+                range: 510,
+                offset: 0,
+            };
+            for _ in 0..9 {
+                decoder.shift();
+            }
+            decoder
+        }
+
+        fn bit_at(&self, at: usize) -> u32 {
+            u32::from((self.bytes[at >> 3] >> (7 - (at & 7))) & 1)
+        }
+
+        fn shift(&mut self) {
+            assert!(self.bitpos < self.bytes.len() * 8, "read past the end");
+            self.offset = (self.offset << 1) | self.bit_at(self.bitpos);
+            self.bitpos += 1;
+        }
+
+        fn renormalize(&mut self) {
+            while self.range < 256 {
+                self.range <<= 1;
+                self.shift();
+            }
+        }
+
+        fn bin(&mut self, ctx: &mut CtxModel) -> u8 {
+            let r_lps =
+                u32::from(RANGE_TAB_LPS[usize::from(ctx.state)][((self.range >> 6) & 3) as usize]);
+            self.range -= r_lps;
+            let mut bin = ctx.mps;
+            if self.offset >= self.range {
+                self.offset -= self.range;
+                self.range = r_lps;
+                bin ^= 1;
+                if ctx.state == 0 {
+                    ctx.mps ^= 1;
+                }
+                ctx.state = TRANS_IDX_LPS[usize::from(ctx.state)];
+            } else if ctx.state < 62 {
+                ctx.state += 1;
+            }
+            self.renormalize();
+            bin
+        }
+
+        fn bypass(&mut self) -> u8 {
+            self.shift();
+            let bin = self.offset >= self.range;
+            if bin {
+                self.offset -= self.range;
+            }
+            u8::from(bin)
+        }
+
+        fn terminate(&mut self) -> u8 {
+            self.range -= 2;
+            if self.offset >= self.range {
+                return 1;
+            }
+            self.renormalize();
+            0
+        }
+
+        /// After the last `terminate`: the last bit read is the stop bit, only its padding follows.
+        fn assert_ends_here(&self) {
+            assert_eq!(self.bit_at(self.bitpos - 1), 1, "no stop bit");
+            assert!(self.bytes.len() * 8 - self.bitpos < 8, "bytes left over");
+            assert!((self.bitpos..self.bytes.len() * 8).all(|at| self.bit_at(at) == 0));
+        }
+    }
+
     #[test]
     fn cabac_encoder_round_trips_against_h265_decoder() {
-        let mut enc = CabacEncoder::new(Vec::new());
-        let mut enc_ctx = CtxModel::init(141, SLICE_QP_Y);
-        let ops: &[(u8, u8)] = &[
+        // Kinds: 0 with context, 1 bypass, 2 terminate.
+        let fixed = [
             (0, 0),
             (0, 1),
             (0, 1),
-            (0, 0),
-            (1, 1),
-            (1, 0),
-            (0, 1),
-            (0, 0),
-            (1, 1),
             (1, 1),
             (1, 0),
             (0, 0),
-            (0, 0),
-            (0, 1),
-            (0, 1),
-            (1, 0),
-            (0, 1),
-            (0, 0),
-            (0, 1),
             (1, 1),
-            (1, 1),
-            (1, 1),
-            (1, 0),
-            (0, 0),
+            (0, 1),
             (2, 0),
             (0, 1),
             (1, 0),
             (0, 0),
-            (2, 1),
         ];
-        for &(kind, bin) in ops {
-            match kind {
-                0 => enc.encode_bin(&mut enc_ctx, bin),
-                1 => enc.encode_bypass(bin),
-                _ => enc.encode_terminate(bin),
+        // Every end the low bits can have: a few hundred short runs of all lengths and values.
+        for run in 0..512u32 {
+            let tail = (0..run % 23).map(|i| {
+                let bits = run.wrapping_mul(0x9E37_79B9) >> (i % 29);
+                ((bits & 1) as u8, ((bits >> 1) & 1) as u8)
+            });
+            let ops: Vec<(u8, u8)> = fixed.into_iter().chain(tail).chain([(2, 1)]).collect();
+            let mut encoder = CabacEncoder::new(Vec::new());
+            let mut ctx = CtxModel::init(141, SLICE_QP_Y);
+            for &(kind, bin) in &ops {
+                match kind {
+                    0 => encoder.encode_bin(&mut ctx, bin),
+                    1 => encoder.encode_bypass(bin),
+                    _ => encoder.encode_terminate(bin),
+                }
+            }
+            let bytes = encoder.finish();
+            let mut decoder = CabacDecoder::new(&bytes);
+            let mut ctx = CtxModel::init(141, SLICE_QP_Y);
+            for (index, &(kind, want)) in ops.iter().enumerate() {
+                let got = match kind {
+                    0 => decoder.bin(&mut ctx),
+                    1 => decoder.bypass(),
+                    _ => decoder.terminate(),
+                };
+                assert_eq!(got, want, "run {run}, step {index}");
+            }
+            decoder.assert_ends_here();
+        }
+    }
+
+    /// Reads a whole slice as the standard says, down to its last bit.
+    fn assert_slice_is_strict(key: PatternKey) {
+        let slice = build_idr_slice(key);
+        assert_ne!(slice.last(), Some(&0), "{key:?} ends in a zero byte");
+        // The header with its alignment is one byte: flags, PPS 0, I slice, QP 0.
+        assert_eq!(slice[0], 0b1010_1111);
+        let mut cabac = CabacDecoder::new(&slice[1..]);
+        let ctx = |value| CtxModel::init(value, SLICE_QP_Y);
+        let (mut split, mut mpm, mut chroma_mode) = (ctx(139), ctx(184), ctx(63));
+        let (mut cbf_chroma, mut cbf_luma) = (ctx(94), ctx(141));
+        let (mut last_x, mut last_y) = (ctx(111), ctx(111));
+        let (mut gt1, mut gt2) = (ctx(92), ctx(138));
+        let mut above = [CHROMA10_NEUTRAL; CTU_COLS];
+        for row in 0..CTU_ROWS {
+            let mut left = CHROMA10_NEUTRAL;
+            for (col, above) in above.iter_mut().enumerate() {
+                assert_eq!(cabac.bin(&mut split), 0);
+                assert_eq!(cabac.bin(&mut mpm), 1);
+                assert_eq!([cabac.bypass(), cabac.bypass()], [1, 0]);
+                assert_eq!(cabac.bin(&mut chroma_mode), 0);
+                assert_eq!(cabac.bin(&mut cbf_chroma), 0);
+                assert_eq!(cabac.bin(&mut cbf_chroma), 0);
+                let mut delta = 0;
+                if cabac.bin(&mut cbf_luma) == 1 {
+                    assert_eq!(cabac.bin(&mut last_x), 0);
+                    assert_eq!(cabac.bin(&mut last_y), 0);
+                    let mut size = 1 + i32::from(cabac.bin(&mut gt1));
+                    if size == 2 {
+                        size += i32::from(cabac.bin(&mut gt2));
+                    }
+                    let negative = cabac.bypass() == 1;
+                    if size == 3 {
+                        // coeff_abs_level_remaining: up to four ones, then Exp-Golomb of order 1.
+                        let mut ones = 0;
+                        while cabac.bypass() == 1 {
+                            ones += 1;
+                        }
+                        size += if ones < 4 {
+                            ones
+                        } else {
+                            let low = (0..ones - 3)
+                                .fold(0, |low, _| (low << 1) | i32::from(cabac.bypass()));
+                            4 + (1 << (ones - 3)) - 2 + low
+                        };
+                    }
+                    delta = if negative { -size } else { size };
+                }
+                let predicted = match (col > 0, row > 0) {
+                    (false, false) => CHROMA10_NEUTRAL,
+                    (true, false) => left,
+                    (false, true) => *above,
+                    (true, true) => (left + *above + 1) >> 1,
+                };
+                left = u16::try_from(i32::from(predicted) + delta).expect("a luma code");
+                *above = left;
+                assert_eq!(left, ctu_luma(key, col, row), "{key:?} at {col},{row}");
+                let last = row + 1 == CTU_ROWS && col + 1 == CTU_COLS;
+                assert_eq!(cabac.terminate() == 1, last, "{key:?} at {col},{row}");
             }
         }
-        let bytes = enc.finish();
+        cabac.assert_ends_here();
+    }
 
-        // Exact ITU-T H.265 §9.3.4.3.2 arithmetic decoder.
-        let mut bitpos = 0usize;
-        let mut read_bit = || -> u32 {
-            let b = if (bitpos >> 3) < bytes.len() {
-                u32::from((bytes[bitpos >> 3] >> (7 - (bitpos & 7))) & 1)
-            } else {
-                0
-            };
-            bitpos += 1;
-            b
+    /// Every value of the three steps, as the page can show them.
+    fn every_value() -> impl Iterator<Item = (CalibrationStep, HdrCalibrationVolume)> {
+        let volume = |min_millinits, peak_nits, max_fall_nits| HdrCalibrationVolume {
+            min_millinits,
+            peak_nits,
+            max_fall_nits,
         };
-        let mut range = 510u32;
-        let mut offset = 0u32;
-        for _ in 0..9 {
-            offset = (offset << 1) | read_bit();
-        }
-        let mut dec_ctx = CtxModel::init(141, SLICE_QP_Y);
-        for (idx, &(kind, want)) in ops.iter().enumerate() {
-            let got = match kind {
-                0 => {
-                    let r_lps = u32::from(
-                        RANGE_TAB_LPS[usize::from(dec_ctx.state)][((range >> 6) & 3) as usize],
-                    );
-                    range -= r_lps;
-                    let bin = if offset >= range {
-                        offset -= range;
-                        range = r_lps;
-                        let b = dec_ctx.mps ^ 1;
-                        if dec_ctx.state == 0 {
-                            dec_ctx.mps ^= 1;
-                        }
-                        dec_ctx.state = TRANS_IDX_LPS[usize::from(dec_ctx.state)];
-                        b
-                    } else {
-                        let b = dec_ctx.mps;
-                        if dec_ctx.state < 62 {
-                            dec_ctx.state += 1;
-                        }
-                        b
-                    };
-                    while range < 256 {
-                        range <<= 1;
-                        offset = (offset << 1) | read_bit();
-                    }
-                    bin
-                }
-                1 => {
-                    offset = (offset << 1) | read_bit();
-                    if offset >= range {
-                        offset -= range;
-                        1
-                    } else {
-                        0
-                    }
-                }
-                _ => {
-                    range -= 2;
-                    if offset >= range {
-                        1
-                    } else {
-                        while range < 256 {
-                            range <<= 1;
-                            offset = (offset << 1) | read_bit();
-                        }
-                        0
-                    }
-                }
-            };
-            assert_eq!(got, want, "CABAC mismatch at op {idx}");
-        }
+        (0..=500)
+            .map(move |min| (CalibrationStep::MinLuminance, volume(min, 1000, 400)))
+            .chain(
+                (200..=4000)
+                    .map(move |peak| (CalibrationStep::PeakLuminance, volume(0, peak, 200))),
+            )
+            .chain(
+                (100..=2000)
+                    .map(move |fall| (CalibrationStep::MaxFullFrame, volume(0, 4000, fall))),
+            )
+    }
+
+    fn assert_strict((step, volume): (CalibrationStep, HdrCalibrationVolume)) {
+        assert_eq!(volume.normalized(), volume);
+        assert_slice_is_strict(PatternKey::of(&pattern_for(step, volume)));
+    }
+
+    #[test]
+    fn a_strict_decoder_reads_the_slices_to_their_stop_bit() {
+        every_value().step_by(97).for_each(assert_strict);
+        // Without the stop bit these read past the end or never ended.
+        every_value()
+            .filter(|(step, volume)| {
+                *step == CalibrationStep::MaxFullFrame
+                    && matches!(volume.max_fall_nits, 102 | 104 | 105 | 114 | 222)
+            })
+            .for_each(assert_strict);
+    }
+
+    #[test]
+    #[ignore = "all 6203 values, slow in a debug build"]
+    fn a_strict_decoder_reads_every_slice_to_its_stop_bit() {
+        assert_eq!(every_value().count(), 6203);
+        every_value().for_each(assert_strict);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_refusal_or_a_player_error_gives_the_decoder_back() {
+        use crate::ndl::test_support::{
+            LOAD_CALLS, REJECT_HDR, REJECT_LOAD, TEST_LOCK, UNLOAD_CALLS, VIDEO_PLAY_CALLS,
+            fake_ndl, player_says,
+        };
+        use std::sync::atomic::Ordering::SeqCst;
+        use std::time::Instant;
+
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let pattern = pattern_for(
+            CalibrationStep::PeakLuminance,
+            HdrCalibrationVolume::DEFAULT,
+        );
+        let now = Instant::now();
+        let gave_up = |page: &mut live::Presenter, ndl: &crate::ndl::Ndl, loads| {
+            assert!(page.failed() && !page.active() && page.next_flush_at().is_none());
+            // It stays with the preview instead of loading again and again.
+            assert!(!page.sync_on(ndl, &pattern, now));
+            assert_eq!(LOAD_CALLS.load(SeqCst), loads);
+        };
+
+        // The TV takes the load but not HDR: no picture goes out.
+        let ndl = fake_ndl();
+        REJECT_HDR.store(true, SeqCst);
+        let mut page = live::Presenter::default();
+        assert!(!page.sync_on(&ndl, &pattern, now));
+        assert_eq!(UNLOAD_CALLS.load(SeqCst), 1);
+        assert_eq!(VIDEO_PLAY_CALLS.load(SeqCst), 0);
+        gave_up(&mut page, &ndl, 1);
+
+        // No load, nothing to give back.
+        let ndl = fake_ndl();
+        REJECT_LOAD.store(true, SeqCst);
+        let mut page = live::Presenter::default();
+        assert!(!page.sync_on(&ndl, &pattern, now));
+        assert_eq!(UNLOAD_CALLS.load(SeqCst), 0);
+        let loads = LOAD_CALLS.load(SeqCst);
+        gave_up(&mut page, &ndl, loads);
+
+        // The player fails while the picture stands.
+        let ndl = fake_ndl();
+        let mut page = live::Presenter::default();
+        assert!(page.sync_on(&ndl, &pattern, now));
+        assert!(page.sync_on(&ndl, &pattern, now) && !page.failed());
+        assert_eq!(VIDEO_PLAY_CALLS.load(SeqCst), 1);
+        player_says(0x12, 600);
+        assert!(!page.sync_on(&ndl, &pattern, now));
+        assert_eq!(UNLOAD_CALLS.load(SeqCst), 1);
+        gave_up(&mut page, &ndl, 1);
+
+        // The page opened again tries again.
+        page.close();
+        assert!(!page.failed());
     }
 
     #[test]
@@ -1170,15 +1384,22 @@ mod tests {
         }
         assert_eq!(feed.next_at(), None);
 
-        // Ready only after 600 ms: the picture fed after the answer is the last.
-        let mut feed = live::Feed::loaded(start);
-        feed.show(start);
-        let mut last = start;
-        while let Some(at) = feed.next_at() {
-            last = at;
-            feed.taken(at >= ms(600), at);
+        // Ready later, in the middle of the first three or long after: three more from then on.
+        for ready_at in [10, 600] {
+            let mut feed = live::Feed::loaded(start);
+            feed.show(start);
+            let mut after = Vec::new();
+            while let Some(at) = feed.next_at() {
+                let ready = at >= ms(ready_at);
+                if ready {
+                    after.push(at);
+                }
+                feed.taken(ready, at);
+            }
+            assert_eq!(after.len(), 3);
+            assert!(after[0] < ms(ready_at + 150));
+            assert_eq!(after[2] - after[0], Duration::from_millis(32));
         }
-        assert!(last >= ms(600) && last < ms(750));
 
         // A TV that never answers is not fed for ever.
         let mut feed = live::Feed::loaded(start);

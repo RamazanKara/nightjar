@@ -12,7 +12,7 @@ use nightjar_desktop_config::strings::{notice_shown, tr, trf};
 use nightjar_desktop_ui::console::{Source, opens_on_home};
 use nightjar_desktop_ui::hosts_model::{Apps, Art, merge_native};
 use nightjar_desktop_ui::ui::doctor_card::copy;
-use nightjar_desktop_ui::ui::{Command, Dialog, Failure, Screen};
+use nightjar_desktop_ui::ui::{Command, Dialog, Failure, HdrCalibrationNotice, Screen};
 use nightjar_policy::health::TrialRefused;
 use nightjar_policy::http::AppRole;
 
@@ -26,6 +26,18 @@ use super::session::stream_controls_hint;
 use super::{
     ART_RETRY_INTERVAL, AddedPc, App, Event, LAUNCHER_AWAKE, LaunchSpec, Launcher, UiHosts,
 };
+
+/// Why the calibration page shows its preview. `None` while the TV shows the pictures and while the
+/// page waits for the decoder, when it stays black.
+pub(super) fn tv_calibration_notice(hdr_display: bool, failed: bool) -> HdrCalibrationNotice {
+    if !hdr_display {
+        HdrCalibrationNotice::TvWithoutHdr
+    } else if failed {
+        HdrCalibrationNotice::TvHdrFailed
+    } else {
+        HdrCalibrationNotice::None
+    }
+}
 
 impl<'a> App<'a> {
     pub fn pump(&mut self) {
@@ -128,8 +140,9 @@ impl<'a> App<'a> {
         self.sync_search(Instant::now());
     }
 
-    /// Whether the calibration page shows and its test pictures can: a TV without HDR10 gets the
-    /// page's preview.
+    /// Whether the calibration page shows and its test pictures can. A TV without HDR10 gets the
+    /// page's preview, and so does a smaller one than 4K that does not say whether it has it
+    /// (`recommended_hdr`): a preview does no harm, a wrong HDR picture leads to wrong values.
     fn wants_hdr_calibration(&self) -> bool {
         !self.background
             && self.running.is_none()
@@ -140,10 +153,15 @@ impl<'a> App<'a> {
 
     /// When the calibration page needs the next step without any input.
     pub(super) fn hdr_calibration_due(&self) -> Option<Instant> {
-        self.hdr_cal.next_flush_at().or_else(|| {
-            (self.wants_hdr_calibration() && self.hdr_cal.waits())
-                .then(|| Instant::now() + Duration::from_millis(50))
-        })
+        let within = |ms| Some(Instant::now() + Duration::from_millis(ms));
+        if self.hdr_cal.active() {
+            // The TV's player tells of an error at any time and wakes nobody.
+            self.hdr_cal.next_flush_at().or_else(|| within(500))
+        } else if self.wants_hdr_calibration() && !self.hdr_cal.failed() {
+            within(50)
+        } else {
+            None
+        }
     }
 
     /// Reconciles NDL HDR10 calibration plane ownership with `Screen::HdrCalibration` and flushes
@@ -154,8 +172,12 @@ impl<'a> App<'a> {
         let was_active = self.hdr_cal.active();
         let pattern = self.launcher.hdr_calibration.pattern();
         let output_hdr = self.hdr_cal.sync(want_active, &pattern);
-        if self.launcher.hdr_calibration_output_hdr != output_hdr {
+        let notice = tv_calibration_notice(self.launcher.hdr_display, self.hdr_cal.failed());
+        if self.launcher.hdr_calibration_output_hdr != output_hdr
+            || self.launcher.hdr_calibration_notice != notice
+        {
             self.launcher.hdr_calibration_output_hdr = output_hdr;
+            self.launcher.hdr_calibration_notice = notice;
             self.dirty = true;
         }
         if was_active != self.hdr_cal.active() {
