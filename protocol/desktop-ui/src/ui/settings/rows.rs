@@ -419,6 +419,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
             "touch_mode",
             "checkbox_absolute_mouse_mode",
             "checkbox_show_onscreen_controls",
+            "checkbox_osc_below",
         ],
     ),
     (
