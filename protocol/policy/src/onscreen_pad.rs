@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::gamepad_constants::button as btn;
 use crate::stick;
 
+pub mod below;
+
 /// How an on-screen analog stick anchors when touched (`list_osc_stick_mode` in `settings.toml`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
