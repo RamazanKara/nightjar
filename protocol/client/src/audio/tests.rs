@@ -1538,6 +1538,76 @@ fn sound_returns_after_an_outage_past_half_the_sequence_range() {
 }
 
 #[test]
+fn one_sequence_number_far_ahead_does_not_stop_the_sound() {
+    // In every place of a block, with the audio thread's timed releases in between, and with a
+    // packet lost afterwards.
+    for ahead in [400, 5_000, 30_000, 32_767] {
+        for place in 0..4 {
+            let mut rx = AudioReceiver::new(config());
+            rx.packets_to_drop = 0;
+            let mut played = Vec::new();
+            for seq in 0..1_000u16 {
+                let now = u64::from(seq) * 5_000;
+                if rx.deadline_us().is_some_and(|due| due <= now) {
+                    rx.expire(now, &mut |out| {
+                        assert!(matches!(out, AudioOutput::Lost), "{ahead} {place}");
+                        played.push(None);
+                    });
+                }
+                if seq == 200 + place {
+                    played.extend(play_from(&mut rx, seq + ahead..seq + ahead + 1, now, 0));
+                }
+                played.extend(play_from(&mut rx, seq..seq + 1, now, 0));
+            }
+            let expected: Vec<_> = (4..1_000).map(Some).collect();
+            assert!(
+                played == expected,
+                "{ahead} {place}: {} of 996",
+                played.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn parity_far_ahead_does_not_stop_the_sound() {
+    let packets = stream(400, 60);
+    let mut stray = packets.iter().find(|p| p[1] == 127).unwrap().clone();
+    stray[14..16].copy_from_slice(&8_000u16.to_be_bytes());
+    let mut rx = AudioReceiver::new(AudioConfig {
+        encryption: None,
+        ..config()
+    });
+    rx.packets_to_drop = 0;
+    let mut played = 0;
+    for (n, packet) in packets.iter().enumerate() {
+        let now = n as u64 * 3_300;
+        if rx.deadline_us().is_some_and(|due| due <= now) {
+            rx.expire(now, &mut |_| panic!("gave a packet up"));
+        }
+        rx.receive(packet, now, &mut |out| {
+            assert!(matches!(out, AudioOutput::Packet(_)), "{n}");
+            played += 1;
+        });
+        if n == 200 {
+            rx.receive(&stray, now, &mut |_| panic!("played too early"));
+        }
+    }
+    assert_eq!(played, 396);
+}
+
+#[test]
+fn sound_goes_on_after_an_outage_the_clock_did_not_see() {
+    let mut rx = AudioReceiver::new(config());
+    rx.packets_to_drop = 0;
+    play_from(&mut rx, 0..400, 0, 5_000);
+    let played = play_from(&mut rx, 6_400..6_500, 2_000_000, 5_000);
+    let first = played.iter().flatten().next();
+    assert!(first.is_some_and(|&seq| seq <= 6_404), "{played:?}");
+    assert_eq!(played.last(), Some(&Some(6_499)));
+}
+
+#[test]
 fn late_packets_do_not_restart_the_queue() {
     let mut rx = AudioReceiver::new(config());
     rx.packets_to_drop = 0;
