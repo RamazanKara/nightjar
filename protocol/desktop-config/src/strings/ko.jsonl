@@ -3712,6 +3712,7 @@
 ["Show help", "도움말 표시"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "입력 모니터링이 켜져 있어 Nightjar가 Steam Controller를 읽을 수 있습니다."]
 ["Don’t show this again", "다시 표시 안 함"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "주사율을 알려 주는 LG TV에서는 호환 PC가 프레임 타이밍을 조정해 지연과 끊김을 줄일 수 있습니다. 재생 상태가 나빠지면 이 옵션을 꺼 두세요."]
 ["Plugins", "플러그인"]
 ["Looks", "테마"]
 ["Give Nightjar another look", "Nightjar의 모습 바꾸기"]

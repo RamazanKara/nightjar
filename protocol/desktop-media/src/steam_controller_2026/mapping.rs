@@ -128,6 +128,11 @@ pub(crate) fn synth_removed_event(which: SDL_JoystickID) -> SDL_Event {
 pub(crate) struct Sc26ChordState {
     /// Last report after local shortcuts and host capability filtering, for Single player.
     pub(crate) sent: crate::gamepad_types::Report,
+    /// Physical SDL bit kept local until release, and the short tap replayed in Moonlight flags.
+    pub(crate) radial_held: u32,
+    pub(crate) radial_tap: Option<(u32, std::time::Instant)>,
+    /// Last change while holding the wheel button, through its release report.
+    pub(crate) radial_stick: Option<(f32, f32)>,
     pub(crate) raw_buttons: u32,
     pub(crate) prev_live_buttons: u32,
     pub(crate) back_waiting: bool,

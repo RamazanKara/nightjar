@@ -228,8 +228,22 @@ impl Gamepads {
                 }
                 _ => {}
             }
-            if sc.chord.tick_shortcuts(gate_ms(now)) && !suppress_host {
+            let tap_ended = sc.chord.radial_tap.is_some_and(|(_, at)| {
+                suppress_host || now.saturating_duration_since(at) >= super::RADIAL_START_TAP_HOLD
+            });
+            if tap_ended {
+                sc.chord.radial_tap = None;
+            }
+            if (sc.chord.tick_shortcuts(gate_ms(now)) || tap_ended) && !suppress_host {
                 let mut buttons = sc.last_input.buttons;
+                #[cfg(target_os = "linux")]
+                if self.local_steam_buttons {
+                    use nightjar_core::input::packets::button;
+                    buttons &= !(button::SPECIAL | button::MISC);
+                }
+                if self.back_opens_menu {
+                    buttons &= !nightjar_core::input::packets::button::BACK;
+                }
                 if matches!(sc.chord.guide, Guide::Held(_) | Guide::Opened) {
                     buttons &= !crate::steam_controller_2026::sdl_button_bit_to_moonlight(
                         sc.chord.guide_bit,
@@ -256,11 +270,9 @@ impl Gamepads {
         self.pads
             .iter()
             .any(|pad| waits(pad.guide, pad.shortcut_gate))
-            || self
-                .sc26
-                .controllers()
-                .iter()
-                .any(|sc| waits(sc.chord.guide, sc.chord.shortcut_gate))
+            || self.sc26.controllers().iter().any(|sc| {
+                sc.chord.radial_tap.is_some() || waits(sc.chord.guide, sc.chord.shortcut_gate)
+            })
     }
 
     pub fn update_mouse(
@@ -450,6 +462,43 @@ impl Gamepads {
         }
     }
 
+    /// Reserve just this button in the next live Steam Controller poll. HID state still goes
+    /// straight to the PC, while the physical transitions drive the same wheel as SDL.
+    pub fn set_sc26_radial_button(
+        &mut self,
+        button: Option<SDL_GamepadButton>,
+        owner: Option<u32>,
+    ) {
+        #[cfg(target_os = "linux")]
+        let local_only = self.local_steam_buttons && button == Some(SDL_GAMEPAD_BUTTON_GUIDE);
+        #[cfg(not(target_os = "linux"))]
+        let local_only = false;
+        self.sc26_radial = super::WheelCapture {
+            local_only,
+            button: button.map_or(0, |b| 1 << b.0),
+            owner,
+        };
+    }
+
+    pub fn is_sc26(&self, id: SDL_JoystickID) -> bool {
+        self.sc26.has_synthetic_id(id)
+    }
+
+    /// One change per batch. A later report after release belongs to the game.
+    pub fn take_sc26_wheel_stick(&mut self, id: SDL_JoystickID) -> Option<(f32, f32)> {
+        self.sc26
+            .find_by_synthetic_id_mut(id)?
+            .chord
+            .radial_stick
+            .take()
+    }
+
+    pub fn finish_sc26_wheel(&mut self) {
+        for c in self.sc26.controllers_mut() {
+            c.finish_wheel();
+        }
+    }
+
     /// Whether any button other than `exclude` is currently held on the controller identified by
     /// `id` (checks both tracked `raw_buttons` and live SDL button state when available), so
     /// chords pressed before Start (such as Select+Start or Select+LB+RB+Start) pass through
@@ -460,6 +509,7 @@ impl Gamepads {
         } else {
             0
         };
+        // A direct HID press reaches the wheel only if its own report armed it.
         if let Some(pad) = self.pads.iter().find(|p| p.id == id) {
             if pad.raw_buttons & !exclude_bit != 0 {
                 return true;
@@ -475,10 +525,6 @@ impl Gamepads {
                     }
                 }
             }
-            return false;
-        }
-        if let Some(sc) = self.sc26.find_by_synthetic_id(id) {
-            return sc.chord.raw_buttons & !exclude_bit != 0;
         }
         false
     }

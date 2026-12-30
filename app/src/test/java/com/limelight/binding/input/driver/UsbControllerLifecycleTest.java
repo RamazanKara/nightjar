@@ -102,6 +102,25 @@ public class UsbControllerLifecycleTest {
         shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(input);
     }
 
+    @Test public void aCompositeReceiverWaitsForAndroidsPadButNotWhenTheUsbDriverIsForced() {
+        UsbDevice receiver = xboxReceiver();
+        PreferenceConfiguration config = PreferenceConfiguration.readPreferences(app);
+        for (int id : new int[] {0x3109, 0x310b, 0x310a}) {
+            UsbDevice pad = UsbPads.device("receiver", 0x2dc8, id,
+                    receiver.getInterface(0), receiver.getInterface(1), receiver.getInterface(2));
+            assertEquals(1, AbstractXboxController.interfacesToClaim(pad));
+            listInput(pad, id, InputDevice.SOURCE_KEYBOARD);
+            assertTrue(UsbDriverService.shouldClaimDevice(pad, config));
+            assertTrue(UsbDriverService.waitForGamepad(pad, config));
+            config.bindAllUsb = true;
+            assertFalse(UsbDriverService.waitForGamepad(pad, config));
+            config.bindAllUsb = false;
+            listInput(pad, id + 100, InputDevice.SOURCE_JOYSTICK);
+            assertFalse(UsbDriverService.waitForGamepad(pad, config));
+            assertFalse(UsbDriverService.shouldClaimDevice(pad, config));
+        }
+    }
+
     @Test public void aReceiversKeyboardAloneDoesNotCountAsAnAndroidController() {
         UsbDevice receiver = xboxReceiver();
         listInput(receiver, 21, InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_MOUSE);

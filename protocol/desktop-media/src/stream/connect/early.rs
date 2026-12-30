@@ -86,6 +86,13 @@ fn is_videotoolbox(backend: Hardware) -> bool {
     }
 }
 
+/// Four slices shortened software H.264 decode at both CPU budgets. HEVC's tail
+/// sometimes grew, so a mixed offer keeps the one-slice default too. The actual
+/// decoder opens after ANNOUNCE. An empty HEVC/AV1 probe says nothing about H.264.
+pub(super) fn software_slices(formats: u32, cores: usize, requested: Option<bool>) -> bool {
+    requested.unwrap_or(cores > 1 && formats == VIDEO_FORMAT_H264)
+}
+
 /// The decoder's `CAPABILITY_*` for the launch.
 pub(in crate::stream) fn video_capabilities(
     base: &color_probe::Base,

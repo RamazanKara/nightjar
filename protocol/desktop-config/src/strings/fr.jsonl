@@ -3712,6 +3712,7 @@
 ["Show help", "Afficher l’aide"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "La surveillance de l’entrée est activée : Nightjar peut lire votre Steam Controller."]
 ["Don’t show this again", "Ne plus afficher"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "Sur les téléviseurs LG qui indiquent leur fréquence de rafraîchissement, un PC compatible peut synchroniser les images pour réduire le délai et les saccades. Laissez cette option désactivée si la lecture se dégrade."]
 ["Plugins", "Extensions"]
 ["Looks", "Styles"]
 ["Give Nightjar another look", "Changez le style de Nightjar"]

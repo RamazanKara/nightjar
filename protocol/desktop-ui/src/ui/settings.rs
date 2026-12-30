@@ -65,7 +65,14 @@ pub(super) fn rail_folded(section: &str) -> bool {
 
 /// Shared default [`Settings`] instance so per-frame settings rendering and diff checks never
 /// rebuild the 140-field struct.
-pub(super) fn default_settings() -> &'static Settings {
+pub(super) fn default_settings(webos: bool) -> &'static Settings {
+    if webos {
+        static TV: std::sync::OnceLock<Settings> = std::sync::OnceLock::new();
+        return TV.get_or_init(|| Settings {
+            phase_lock: false,
+            ..Settings::default()
+        });
+    }
     static DEFAULTS: std::sync::OnceLock<Settings> = std::sync::OnceLock::new();
     DEFAULTS.get_or_init(Settings::default)
 }
@@ -73,7 +80,7 @@ pub(super) fn default_settings() -> &'static Settings {
 /// Whether a Debug setting is not at its default: the section then shows without "Show debug
 /// settings", so a changed diagnostic is never out of sight.
 pub(super) fn debug_changed(s: &Settings) -> bool {
-    let defaults = default_settings();
+    let defaults = default_settings(false);
     SECTION_KEYS[section_index(en("Debug"))]
         .iter()
         .flat_map(|keys| keys.iter())
@@ -1406,7 +1413,7 @@ impl Launcher {
             toggled: None,
             focus_first,
             reset_drawn: Vec::new(),
-            defaults: default_settings(),
+            defaults: default_settings(self.tv && !self.apple_tv),
             display,
             style,
             drawn: Vec::new(),
@@ -1648,7 +1655,7 @@ impl Launcher {
             None => {}
         }
         if reset_all {
-            *s = reset_to_defaults(s);
+            *s = reset_to_defaults(s, self.tv && !self.apple_tv);
             (*custom_size_on, *custom_fps_on) = (None, None);
             // The cap for mobile data is a row of the page too, though the profiles keep it.
             if mobile_shown && !self.ios {

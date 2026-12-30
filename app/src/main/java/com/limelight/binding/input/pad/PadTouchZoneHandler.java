@@ -24,6 +24,7 @@ public final class PadTouchZoneHandler {
 
     /** Receives relative pointer deltas and tap mouse clicks for {@code LOOK_MOUSE} / {@code TapAction}. */
     public interface PointerOut {
+        default float gain(boolean horizontal) { return 1; }
         void move(int dx, int dy);
         void tap(int mouseButton);
     }
@@ -155,8 +156,8 @@ public final class PadTouchZoneHandler {
                 turnToken = tokens[slot];
                 pendingStick = true;
             } else {
-                pendingOutX += accumX.scale(dx, scale);
-                pendingOutY += accumY.scale(dy, scale);
+                pendingOutX += accumX.scale(dx, pointerOut == null ? scale : scale * pointerOut.gain(true));
+                pendingOutY += accumY.scale(dy, pointerOut == null ? scale : scale * pointerOut.gain(false));
             }
         }
 

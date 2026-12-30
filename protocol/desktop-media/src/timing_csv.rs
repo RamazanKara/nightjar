@@ -138,8 +138,6 @@ pub struct Row {
     pub scan: ScanReport,
     /// The swap chain's counters and vblank time just after the present call (0 when unknown).
     pub flip: Flip,
-    /// The compositor’s answer for this picture, joined by the writer (Wayland).
-    pub glass: Glass,
 }
 
 /// A delayed `wp_presentation` answer, matched by frame number in the host report window.
@@ -299,6 +297,8 @@ impl Drop for TimingCsv {
 // Format once the report is due, directly into the writer's reusable line.
 struct QueuedRow {
     row: Row,
+    // Only the writer knows the answer. Don't send an empty copy with every picture.
+    glass: Glass,
     lost: u64,
     previous_output: u64,
     fps: Option<f64>,
@@ -315,7 +315,7 @@ impl QueuedRow {
         out.push(',');
         write_scheduler_fields(out, row);
         out.push(',');
-        write_extra_fields(out, row);
+        write_extra_fields(out, row, &self.glass);
     }
 }
 
@@ -330,6 +330,7 @@ fn run(mut file: BufWriter<File>, inbox: std::sync::mpsc::Receiver<Message>, los
             Ok(Message::Row(row)) => {
                 pending.push_back(QueuedRow {
                     row,
+                    glass: Glass::default(),
                     lost: lost.load(Ordering::Relaxed),
                     previous_output,
                     fps: shown.push(row.render_us),
@@ -342,7 +343,7 @@ fn run(mut file: BufWriter<File>, inbox: std::sync::mpsc::Receiver<Message>, los
             Ok(Message::Glass(answer)) => {
                 // A missing or expired row must never donate its timestamp to the next picture.
                 if let Some(row) = pending.iter_mut().rev().find(|r| Some(r.row.number) == answer.frame) {
-                    row.row.glass = answer;
+                    row.glass = answer;
                 }
                 false
             }
@@ -482,11 +483,11 @@ fn write_scheduler_fields(out: &mut String, row: &Row) {
 /// The desktop columns of one row, comma separated.
 pub fn extra_fields(row: &Row) -> String {
     let mut out = String::with_capacity(128);
-    write_extra_fields(&mut out, row);
+    write_extra_fields(&mut out, row, &Glass::default());
     out
 }
 
-fn write_extra_fields(out: &mut String, row: &Row) {
+fn write_extra_fields(out: &mut String, row: &Row, glass: &Glass) {
     let count = |n: u32| (n != 0).then_some(n);
     let flip = &row.flip;
     write!(out, "{}", row.early).unwrap();
@@ -510,13 +511,13 @@ fn write_extra_fields(out: &mut String, row: &Row) {
             .filter(|&c| !matches!(c, ',' | '"' | '\r' | '\n')),
     );
     field(out, timestamp(flip.issued_us));
-    field(out, row.glass.frame);
-    milliseconds(out, row.glass.to_glass_us.map(|us| us * 1000));
+    field(out, glass.frame);
+    milliseconds(out, glass.to_glass_us.map(|us| us * 1000));
     out.push(',');
-    if let Some(flags) = row.glass.flags {
+    if let Some(flags) = glass.flags {
         crate::stream::wl_presentation::write_flag_names(out, flags);
     }
-    field(out, row.glass.at_us.and_then(timestamp));
+    field(out, glass.at_us.and_then(timestamp));
 }
 
 #[cfg(test)]

@@ -141,7 +141,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                 }
                 searchSummariesStale = true;
                 refreshState();
-                if (PreferenceConfiguration.USB_FORWARDING_PREF_STRING.equals(key)) {
+                if (PreferenceConfiguration.USB_FORWARDING_PREF_STRING.equals(key) ||
+                        PreferenceConfiguration.USB_DRIVER_PREF_SRING.equals(key) ||
+                        PreferenceConfiguration.USB_SWITCH_PRO_PREF_STRING.equals(key)) {
                     com.limelight.binding.usb.UsbForwarding.syncPersistentPermission(getActivity());
                 }
             };

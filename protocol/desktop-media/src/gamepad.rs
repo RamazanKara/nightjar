@@ -102,6 +102,17 @@ pub enum Action {
     Shortcut(Combo),
 }
 
+/// Time a short wheel tap stays down for games polling at 30–60 Hz.
+pub const RADIAL_START_TAP_HOLD: std::time::Duration = std::time::Duration::from_millis(55);
+
+/// A HID batch can include several controllers before the main loop sees the first press.
+#[derive(Default)]
+pub(crate) struct WheelCapture {
+    pub(crate) local_only: bool,
+    pub(crate) button: u32,
+    pub(crate) owner: Option<u32>,
+}
+
 #[derive(Default)]
 pub struct Gamepads {
     pub pads: Vec<Pad>,
@@ -181,6 +192,8 @@ pub struct Gamepads {
     /// Synthetic SDL gamepad events emitted from physical SC26 button/stick/trigger transitions
     /// (and unplugs) for Launcher, Control Center, and Launch Curtain routing.
     sc26_events: Vec<SDL_Event>,
+    /// Quick wheel capture for the next live HID poll.
+    sc26_radial: WheelCapture,
     /// Local menu pointer deltas and pad clicks produced by physical SC26 trackpads outside live
     /// stream input (`nightjar#418`).
     sc26_pointer_events: Vec<crate::steam_controller_2026::Sc26PointerEvent>,

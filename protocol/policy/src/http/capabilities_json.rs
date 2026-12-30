@@ -309,6 +309,9 @@ impl Evidence {
         if let Some(v) = self.virtual_display_capable {
             map.insert("virtualDisplayCapable".into(), Value::from(v));
         }
+        if let Some(v) = self.virtual_display_default {
+            map.insert("virtualDisplayDefault".into(), Value::from(v));
+        }
         if let Some(v) = self.virtual_display_driver_ready {
             map.insert("virtualDisplayDriverReady".into(), Value::from(v));
         }
@@ -382,6 +385,7 @@ impl Evidence {
             permission,
             server_commands,
             virtual_display_capable: opt_tri("virtualDisplayCapable")?,
+            virtual_display_default: opt_tri("virtualDisplayDefault")?,
             virtual_display_driver_ready: opt_tri("virtualDisplayDriverReady")?,
             virtual_display_hdr_capable: opt_tri("virtualDisplayHdrCapable")?,
             frame_limiter: opt_tri("frameLimiter")?,

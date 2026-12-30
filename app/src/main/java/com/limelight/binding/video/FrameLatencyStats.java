@@ -741,12 +741,14 @@ class FrameLatencyStats {
         Frame frame = pending.get(ptsUs);
         if (frame == null) return false;
         frame.renderNs = renderNs;
-        // A delayed callback can still report a valid earlier timestamp. An exact echo
-        // received before the requested time cannot have measured that presentation.
+        // A delayed callback can report a real earlier presentation. It cannot have measured
+        // a future request, or the exact nanosecond we sampled before calling the codec.
+        // Before Bluetooth offset support becomes active, record the shifted codec request
+        // separately here. Queue planning still needs the original release timestamp.
         frame.callbackReceivedNs = callbackReceivedNs;
         boolean valid = frame.inputNs > 0 && frame.outputNs >= frame.inputNs && renderNs >= frame.outputNs;
-        if (valid && !echoesDisplayTime && callbackReceivedNs > 0 && callbackReceivedNs < renderNs
-                && frame.releaseTimestampNs == renderNs) {
+        if (valid && source == DisplayedIntervals.Source.CODEC && !echoesDisplayTime && callbackReceivedNs > 0
+                && frame.releaseTimestampNs == renderNs && (callbackReceivedNs < renderNs || renderNs == frame.releaseNs)) {
             echoesDisplayTime = true;
             metrics.discardPresentationTimes();
             screenTimes.repeatsThePlan();

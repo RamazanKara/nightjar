@@ -99,6 +99,10 @@ public final class ModernController {
     public interface PointerSink {
         /** Relative pointer movement in pixels. */
         void move(int dx, int dy);
+        /** Camera counts always go to the PC as relative movement. */
+        void aim(int dx, int dy);
+        /** The old layout's per-axis gain before rounding, fixed on first use. */
+        default float legacyAimGain(boolean horizontal) { return 1; }
         /** A mouse button from {@link com.limelight.nvstream.input.MouseButtonPacket}. */
         void button(int button, boolean down);
         /** Scroll in high-resolution units, 120 to a notch; either may be zero. */
@@ -782,7 +786,7 @@ public final class ModernController {
         return store;
     }
 
-    boolean isLandscape() {
+    public boolean isLandscape() {
         return landscape;
     }
 

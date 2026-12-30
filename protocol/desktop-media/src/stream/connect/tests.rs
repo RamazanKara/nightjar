@@ -174,6 +174,28 @@ fn videotoolbox_takes_rfi_only_when_switched_on() {
 }
 
 #[test]
+fn software_slices_default_only_for_a_multicore_h264_offer() {
+    use early::software_slices as slices;
+    assert!(slices(VIDEO_FORMAT_H264, 4, None));
+    assert!(slices(VIDEO_FORMAT_H264, 2, None));
+    assert!(!slices(VIDEO_FORMAT_H264, 1, None));
+    assert!(!slices(VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265, 4, None));
+    assert!(!slices(VIDEO_FORMAT_H264, 4, Some(false)));
+    assert!(slices(VIDEO_FORMAT_H265, 4, Some(true)));
+    // No HEVC/AV1 probe result is normal for an H.264-only hardware launch.
+    assert_eq!(
+        video_capabilities(
+            &decoded_by(&[]),
+            false,
+            true,
+            slices(VIDEO_FORMAT_H264, 4, None),
+            4
+        ),
+        0
+    );
+}
+
+#[test]
 fn software_decoding_asks_for_a_slice_per_decoding_thread_up_to_4() {
     let software = color_probe::Base::software();
     let rfi =

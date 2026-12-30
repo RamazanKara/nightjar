@@ -174,6 +174,7 @@ pub(crate) fn snapshot(caps: &HostCapabilities) -> Value {
         "offers_rtx_video": caps.offers_enhancement(RTX_VIDEO),
         "one_byte_server_commands": caps.one_byte_server_commands(),
         "supports_client_wireless_hint": caps.supports_client_wireless_hint(),
+        "virtual_display_default": caps.virtual_display_default(),
         "may_probe_foundation_abr": caps.may_probe_foundation_abr(),
         "enhancements": caps.enhancement_parameters(None, None),
         "features": Value::Object(features),
