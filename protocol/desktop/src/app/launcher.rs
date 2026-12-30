@@ -916,12 +916,15 @@ impl App {
             crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
         }
         // A phone that folds (iPhone Duo) changes screens as a resize of its window: the size
-        // Settings shows follows it.
+        // Settings shows follows it. An iPad's does too: it may have been read before the window was
+        // laid out.
         #[cfg(target_os = "ios")]
         if matches!(
             kind,
             SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
-        ) && startup::ios_phone_panel(self.window).is_some()
+        ) && (startup::ios_phone_panel(self.window).is_some()
+            || ios_bridge::display_info(ios_bridge::uikit_window(self.window))
+                .is_some_and(|info| info.is_pad))
         {
             self.launcher.display = stream_display_of(self.window);
         }

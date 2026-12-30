@@ -54,6 +54,7 @@ typedef struct {
     float safe_right;
     bool is_pad;
     bool reduce_motion;
+    bool fills_screen;
     bool valid;
 } NJIosDisplayInfo;
 
@@ -183,6 +184,17 @@ bool nj_ios_display_info(void *ui_window, NJIosDisplayInfo *out) {
         }
         out->is_pad = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad);
         out->reduce_motion = UIAccessibilityIsReduceMotionEnabled() ? true : false;
+#if !TARGET_OS_TV
+        // Both sizes are in points and follow the interface's orientation, so equal axes compare.
+        if (win.windowScene && screen == UIScreen.mainScreen) {
+            CGSize window = win.bounds.size;
+            CGSize full = screen.bounds.size;
+            out->fills_screen = window.width > 0 && window.height > 0 &&
+                full.width > 0 && full.height > 0 &&
+                fabs(window.width - full.width) <= 0.5 &&
+                fabs(window.height - full.height) <= 0.5;
+        }
+#endif
         out->valid = true;
         return true;
     }
