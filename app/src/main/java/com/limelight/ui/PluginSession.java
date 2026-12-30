@@ -14,7 +14,7 @@ import android.view.accessibility.AccessibilityManager;
 import android.widget.Toast;
 
 import com.limelight.R;
-import com.limelight.console.HomeView;
+import com.limelight.console.PluginViews;
 import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.preferences.PreferenceConfiguration;
 
@@ -56,15 +56,11 @@ public final class PluginSession {
         if ("pt".equals(language)) language = "pt-BR";
         if ("zh".equals(language)) language = "Hant".equals(locale.getScript())
                 || "TW".equals(locale.getCountry()) || "HK".equals(locale.getCountry()) ? "zh-Hant" : "zh-Hans";
-        String layout = PluginStore.library(c);
-        if (layout == null && prefs.contains(HomeView.KEY_LAYOUT)) {
-            layout = HomeView.read(prefs, AppTheme.isTelevision(c)).layout.name().toLowerCase(Locale.ROOT);
-        }
         return new JSONObject().put("form", form(c)).put("language", language)
                 .put("day", AppTheme.look(c) == AppTheme.Look.DAY).put("oled", AppTheme.isOledBlack(c))
                 .put("high_contrast", AppTheme.isHighContrast(c)).put("reduced_motion", Motion.reduced(c))
                 .put("muted", !prefs.getBoolean(PreferenceConfiguration.UI_SOUNDS_PREF_STRING, true))
-                .put("library", layout);
+                .put("library", PluginViews.layout(c));
     }
 
     private static JSONObject call(JSONObject request) throws JSONException {
@@ -88,7 +84,7 @@ public final class PluginSession {
     public static String palette() { return active.optString("palette"); }
     static int revision() { return revision; }
 
-    static boolean trial() {
+    public static boolean trial() {
         return state != null && state.optJSONObject("trial") != null;
     }
 
@@ -120,6 +116,7 @@ public final class PluginSession {
     public static void endRestore(Context c) {
         restoring = false;
         if (!supported()) return;
+        PluginViews.finish(c, "");
         state = null;
         active = new JSONObject();
         start(c);
@@ -159,6 +156,7 @@ public final class PluginSession {
                     || !state.optString("guard").equals(next.optString("guard")))) {
                 if (!PluginStore.write(c, next)) {
                     // A guard we could not save cannot protect the player. Keep this process on the own look.
+                    PluginViews.finish(c, "");
                     state = new JSONObject().put("saved", new JSONObject()).put("guard", new JSONObject());
                     active = new JSONObject();
                     changed();
@@ -169,6 +167,9 @@ public final class PluginSession {
             }
             state = next;
             active = response.getJSONObject("active");
+            if (trying && (!trial() || !previous.equals(id()))) {
+                PluginViews.finish(c, "keep".equals(action) && previous.equals(id()) ? id() : "");
+            }
             if (choiceChanged && c instanceof Activity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 PluginTrial.shortcut(c, !id().isEmpty());
             }
@@ -196,6 +197,7 @@ public final class PluginSession {
     }
 
     static void fail(Context c) {
+        PluginViews.finish(c, "");
         state = PluginStore.read(c);
         try {
             state.put("guard", new JSONObject()).put("saved", new JSONObject());

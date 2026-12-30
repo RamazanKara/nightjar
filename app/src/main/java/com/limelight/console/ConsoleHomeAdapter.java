@@ -280,7 +280,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             }
         }
         com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(env.context);
-        if (plugin != null && !android.preference.PreferenceManager.getDefaultSharedPreferences(env.context).contains(HomeView.KEY_GROUP)) {
+        if (plugin != null && !PluginViews.grouped(env.context)) {
             org.json.JSONArray order = plugin.home.optJSONArray("rows");
             for (int i = 0; order != null && i < order.length(); i++) {
                 switch (order.optString(i)) {

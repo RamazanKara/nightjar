@@ -295,7 +295,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 task -> new Thread(task, "Devices waiting to pair").start(), handler::post, this::showWaitingToPair);
         ConsoleHomeAdapter.Listener listener = cardListener();
         view = PluginLibrary.view(list.getContext(),
-                HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision()));
+                PluginViews.read(this, isTelevision()));
         if (view.layout == HomeView.Layout.ROWS) {
             focus.setUpShelves(listener);
         } else {

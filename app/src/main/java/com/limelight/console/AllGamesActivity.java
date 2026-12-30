@@ -2,7 +2,6 @@ package com.limelight.console;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -105,7 +104,7 @@ public class AllGamesActivity extends LibraryActivity {
         if (state != null) focusedKey = state.getString(STATE_FOCUSED);
         setLauncherContent(R.layout.activity_all_games);
         UiHelper.notifyNewRootView(this);
-        view = HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision());
+        view = PluginLibrary.view(launcherContext(), PluginViews.read(this, isTelevision()));
 
         TopAppBar.configure(this, R.id.all_games_toolbar, getString(R.string.console_all_games_title), 0);
         // All games belongs to Home: Games in the bar is the page it came from, so it closes this one.
@@ -309,7 +308,7 @@ public class AllGamesActivity extends LibraryActivity {
                 unaddedSortOverride = next;
             } else {
                 view = next;
-                view.save(PreferenceManager.getDefaultSharedPreferences(this));
+                PluginViews.save(this, current, view);
                 model = unsortedModel.sorted(view);
             }
             updateDropdownLabels();

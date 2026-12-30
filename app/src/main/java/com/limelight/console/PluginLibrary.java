@@ -2,10 +2,8 @@
 package com.limelight.console;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.preference.PreferenceManager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,10 +29,9 @@ final class PluginLibrary {
     static HomeView view(Context context, HomeView original) {
         PluginContext plugin = PluginContext.of(context);
         if (plugin == null) return original;
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         HomeView.Layout layout = HomeView.Layout.valueOf(plugin.home.optString("library", "rows").toUpperCase(Locale.ROOT));
         HomeView result = original.with(layout);
-        if (prefs.contains(HomeView.KEY_GROUP)) return result;
+        if (PluginViews.grouped(context)) return result;
         JSONArray rows = plugin.home.optJSONArray("rows");
         return result.with(has(rows, "stores") ? HomeView.Group.STORE : HomeView.Group.NONE);
     }
