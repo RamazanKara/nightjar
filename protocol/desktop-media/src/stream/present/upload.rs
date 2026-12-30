@@ -2328,6 +2328,7 @@ impl VideoTexture {
         space: SDL_Colorspace,
         white_level: f32,
     ) -> bool {
+        // Linux and macOS (unix) upload hardware pictures from memory here.
         #[cfg(unix)]
         if sdr_p010_through_planes(
             info,
