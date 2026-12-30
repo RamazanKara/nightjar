@@ -74,6 +74,30 @@ public class GameBackgroundTest {
         game.onResume();
     }
 
+    @Test public void aClientHeldBitrateDropsWhileHiddenAndReturnsBeforeTheAnswer() {
+        java.util.List<Integer> sent = new java.util.ArrayList<>();
+        game.rateChanges = new StreamRateChanges((serial, kbps, fps) -> sent.add(kbps));
+        game.bitrateKept = game.adaptation.clientTookBitrate = true;
+        game.currentBitrate = 19000;
+        away();
+        ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+        assertEquals(java.util.Collections.singletonList(2000), sent);
+        back();
+        assertEquals(java.util.Arrays.asList(2000, 19000), sent);
+        assertEquals(19000, game.currentBitrate);
+    }
+
+    @Test public void switchingAppsDoesNotTakeControlFromThePc() {
+        game.rateChanges = new StreamRateChanges((serial, kbps, fps) -> {
+            fail("a bitrate write would turn off host congestion control");
+            return false;
+        });
+        game.currentBitrate = 19000;
+        away();
+        ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+        back();
+    }
+
     @Test public void aShortSwitchSilencesEverythingAndReturnsToTheSameStreamEvenWithRecoveryOff() {
         game.prefConfig.autoReconnect = false;
         game.prefConfig.muteOnFocusLoss = false;

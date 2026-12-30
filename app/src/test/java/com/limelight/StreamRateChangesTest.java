@@ -23,6 +23,16 @@ public class StreamRateChangesTest {
         return true;
     });
 
+    @Test public void aTemporaryCutNeverReplacesThePlayersBitrate() {
+        assertFalse(changes.lowerWhileAway(1500, 0));
+        assertTrue(changes.lowerWhileAway(12000, 1));
+        assertFalse(changes.lowerWhileAway(12000, 2));
+        assertTrue(changes.sendTakeover(12000, 3));
+        assertTrue(changes.onResult(bitrate(sent.get(1)[0], 12000, STATUS_APPLIED, REASON_NONE), 4).takesBitrate);
+        assertFalse(changes.onResult(bitrate(sent.get(0)[0], 2000, STATUS_APPLIED, REASON_NONE), 5).takesBitrate);
+        assertEquals(0, changes.nextExpiryMs());
+    }
+
     /** An automatic reconnect starts loss-based bitrate again from the cut, below the stream's own ceiling. */
     @Test public void aResumedHintControllerReturnsToTheCutAndMayClimbBack() {
         ClientHintBitrateController c = new ClientHintBitrateController(20_000, 0, 0);

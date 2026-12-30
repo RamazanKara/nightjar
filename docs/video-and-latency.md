@@ -370,7 +370,7 @@ Android's own spatial sound costs time, because Android places surround only fro
 
 **Mute in background** (**Settings → Audio**, off by default) silences a visible stream when its window loses focus on desktop or another app takes the lead in Android split screen, a freeform window or picture-in-picture. Sound returns in step with the picture. On desktop, `--mute-on-focus-loss` sets it for one run.
 
-<a id="switching-apps-on-android"></a>**Switching apps on Android.** When another app covers a running game, Nightjar keeps the stream connected for up to two minutes. Video still uses data. Sound, microphone, clipboard sync and controls pause until you return. Tap the stream notification to return or choose **Leave** to close the stream and keep the game running on the PC. You can also return through Recents.
+<a id="switching-apps-on-android"></a>**Switching apps on Android.** When another app covers a running game, Nightjar keeps the stream connected for up to two minutes. Video still uses data. When Nightjar already holds a fixed bitrate on a PC with live rate control, it asks for at most 2 Mbps after a second away and restores the previous rate on return. Automatic bitrate stays with its current controller. Sound, microphone, clipboard sync and controls pause until you return. Tap the stream notification to return or choose **Leave** to close the stream and keep the game running on the PC. You can also return through Recents.
 
 Locking the device ends the wait. Nightjar uses its normal reconnect behavior if Android or the video decoder cannot keep the stream open. This also applies with an app PIN lock, two streams, an external display or USB forwarding. Picture-in-picture keeps its own behavior.
 
