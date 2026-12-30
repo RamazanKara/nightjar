@@ -933,7 +933,9 @@ impl App {
             return;
         }
         log_window_hdr(event);
-        track_visibility(&mut self.launcher, kind);
+        // SAFETY: a live window, read on the main thread.
+        let window = unsafe { SDL_GetWindowID(self.window) };
+        track_visibility(&mut self.launcher, event, window);
         // SAFETY: reading the event type.
         self.window_changed |= window_needs_a_frame(SDL_EventType(unsafe { event.r#type }));
         self.follow_steam_overlay();

@@ -589,14 +589,7 @@ impl App {
         ) else {
             return;
         };
-        // SAFETY: window calls on the main thread with a live window.
-        unsafe {
-            SDL_ShowWindow(self.window);
-            if SDL_GetWindowFlags(self.window) & SDL_WINDOW_MINIMIZED != 0 {
-                SDL_RestoreWindow(self.window);
-            }
-            SDL_RaiseWindow(self.window);
-        }
+        self.show_from_tray();
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if let Some(destination) = crate::apple_page_link::Destination::parse(&link) {
             self.open_apple_page(destination);

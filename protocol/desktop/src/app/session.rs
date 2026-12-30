@@ -2441,7 +2441,9 @@ impl App {
     fn dispatch_stream_event_inner(&mut self, event: &SDL_Event) {
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
-        track_visibility(&mut self.launcher, kind);
+        // SAFETY: a live window, read on the main thread.
+        let window = unsafe { SDL_GetWindowID(self.window) };
+        track_visibility(&mut self.launcher, event, window);
         if kind == SDL_EVENT_QUIT {
             self.quit_requested = true;
         }

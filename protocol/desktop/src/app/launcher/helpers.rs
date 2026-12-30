@@ -574,8 +574,22 @@ pub(crate) fn pointer_input(event: &SDL_Event) -> handheld::Input {
     }
 }
 
-/// Both the launcher and a running stream receive window visibility events.
-pub(crate) fn track_visibility(launcher: &mut Launcher, kind: SDL_EventType) {
+/// Both the launcher and a running stream receive window visibility events, also those of Work's
+/// windows, which say nothing of Nightjar's own (`window`).
+pub(crate) fn track_visibility(launcher: &mut Launcher, event: &SDL_Event, window: SDL_WindowID) {
+    // SAFETY: reading the event type.
+    let kind = SDL_EventType(unsafe { event.r#type });
+    let of_window = matches!(
+        kind,
+        SDL_EVENT_WINDOW_MINIMIZED
+            | SDL_EVENT_WINDOW_HIDDEN
+            | SDL_EVENT_WINDOW_RESTORED
+            | SDL_EVENT_WINDOW_SHOWN
+    );
+    // SAFETY: the window member of these events.
+    if of_window && unsafe { event.window.windowID } != window {
+        return;
+    }
     match kind {
         SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_HIDDEN => {
             launcher.plugin_background(true);

@@ -196,10 +196,24 @@ fn restoring_during_a_stream_unpauses_plugins_without_a_pin() {
         (SDL_EVENT_WINDOW_MINIMIZED, SDL_EVENT_WINDOW_RESTORED),
     ] {
         launcher.plugin_background(true);
-        super::track_visibility(&mut launcher, visible);
-        assert!(!launcher.plugins_backgrounded());
-        super::track_visibility(&mut launcher, hidden);
-        assert!(launcher.plugins_backgrounded());
+        let mut track = |kind: SDL_EventType, window| {
+            // SAFETY: a zeroed event with the window member of `kind` filled in.
+            let mut event: SDL_Event = unsafe { std::mem::zeroed() };
+            event.window.r#type = kind;
+            event.window.windowID = SDL_WindowID(window);
+            super::track_visibility(&mut launcher, &event, SDL_WindowID(1));
+            launcher.plugins_backgrounded()
+        };
+        assert!(!track(visible, 1));
+        assert!(
+            !track(hidden, 2),
+            "a Work window went, the launcher is still there"
+        );
+        assert!(track(hidden, 1));
+        assert!(
+            track(visible, 2),
+            "a Work window came, the launcher is still hidden"
+        );
     }
 }
 
