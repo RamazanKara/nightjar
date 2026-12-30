@@ -64,7 +64,6 @@ pub(super) struct Shown {
     pub(super) returned_us: u64,
     pub(super) scan: Option<race_probe::ScanReport>,
     pub(super) flip: crate::timing_csv::Flip,
-    pub(super) glass: crate::timing_csv::Glass,
     pub(super) to_glass: bool,
     pub(super) kms_displayed: bool,
 }
@@ -1221,7 +1220,7 @@ impl Streaming {
                 due_us: p.present_us,
                 begin_us: at.begin_us,
                 flip: at.flip,
-                glass: at.glass,
+                glass: Default::default(),
             });
         }
         let host_us = self.rtp_clock.host_us(p.decoded.rtp);
@@ -1319,7 +1318,9 @@ impl Streaming {
                 self.capture_latency
                     .record_display(u64::from(shown.frame), glass_us, 0);
             }
-            self.glass_row = answer;
+            if let Some(csv) = &self.timing_csv {
+                csv.glass(answer);
+            }
         }
         let generated = self.glass.take_generated();
         if let Some(own) = self.frame_gen.as_mut() {
@@ -1634,18 +1635,12 @@ impl Streaming {
         // Again before the present and its hold, which count the turn from the last picture's answer:
         // it comes at that picture's refresh, which may only just have been.
         #[cfg(target_os = "linux")]
-        let (glass_row, to_glass) = {
+        let to_glass = {
             self.take_glass_answers();
-            // The timing file has no row for a present without a picture: the next one's takes it.
-            let row = if picture.is_some() {
-                std::mem::take(&mut self.glass_row)
-            } else {
-                crate::timing_csv::Glass::default()
-            };
-            (row, self.glass.timing(session::now_us()))
+            self.glass.timing(session::now_us())
         };
         #[cfg(not(target_os = "linux"))]
-        let (glass_row, to_glass) = (crate::timing_csv::Glass::default(), false);
+        let to_glass = false;
         // The first prepare may have committed a different display mode. Apply its
         // VRR verdict before the first hold and flip. Later frames already did so above.
         #[cfg(target_os = "linux")]
@@ -1916,7 +1911,6 @@ impl Streaming {
                     returned_us: presented,
                     scan,
                     flip,
-                    glass: glass_row,
                     to_glass,
                     kms_displayed: flipped.kms_displayed,
                 },

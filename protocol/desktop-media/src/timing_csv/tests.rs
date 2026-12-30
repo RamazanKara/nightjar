@@ -244,12 +244,11 @@ fn the_scan_columns_say_where_the_beam_was_and_the_display_check_verdict() {
 const GLASS: usize = 4;
 
 #[test]
-fn the_glass_columns_carry_the_newest_presentation_answer() {
+fn the_glass_columns_carry_a_presentation_answer() {
     use crate::stream::wl_presentation::{Outcome, Shown, VSYNC, ZERO_COPY};
 
     let tail = |row: &Row| extra_fields(row).split(',').skip(EXTRA_COLUMNS.len() - GLASS).collect::<Vec<_>>().join(",");
-    // The request precedes the fractional V-Sync wait. The row with the answer
-    // belongs to a later present, so neither issue time can date this picture.
+    // The request precedes the fractional V-Sync wait, so its timestamp differs from the issue time.
     let answer = |to_glass_ns| Shown {
         frame: 5,
         rtp: 0,
@@ -355,4 +354,28 @@ fn timing_report_accepts_a_file_the_desktop_wrote() {
     println!("{text}");
     assert!(text.contains("clock_sync"), "joined with the clock offset: {text}");
     assert!(text.contains("end_to_end") && text.contains("decode"), "{text}");
+}
+
+#[test]
+fn batched_out_of_order_answers_stay_with_their_frames_without_another_present() {
+    let path = std::env::temp_dir().join(format!("nightjar-glass-{}", std::process::id()));
+    let csv = TimingCsv::create(&path).unwrap();
+    for number in 7..=10 {
+        csv.row(Row { number, ..row() });
+    }
+    for frame in [10, 6, 7, 9] {
+        csv.glass(Glass {
+            frame: Some(frame),
+            at_us: Some(1000 + u64::from(frame)),
+            ..Glass::default()
+        });
+    }
+    drop(csv);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let tails: Vec<_> = text.lines().skip(1).map(|line| {
+        let fields: Vec<_> = line.split(',').collect();
+        (fields[0], fields[fields.len() - GLASS], fields[fields.len() - 1])
+    }).collect();
+    assert_eq!(tails, [("7", "7", "1007000"), ("8", "", ""), ("9", "9", "1009000"), ("10", "10", "1010000")]);
 }

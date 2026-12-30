@@ -595,7 +595,6 @@ impl Streaming {
                     returned_us,
                     scan: None,
                     flip: Default::default(),
-                    glass: Default::default(),
                     to_glass: false,
                     kms_displayed: false,
                 },
