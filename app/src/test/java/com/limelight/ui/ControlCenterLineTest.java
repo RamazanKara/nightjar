@@ -1690,7 +1690,7 @@ public class ControlCenterLineTest {
             for (String[] device : new String[][] {{"phone", PHONE}, {"landscape", PHONE_SIDE}, {"tv", TELEVISION}}) {
                 RuntimeEnvironment.setQualifiers("en-" + device[1]);
                 for (String layout : List.of("default", "row", "compact")) {
-                    prefs.edit().putString(ControlCenterFavorites.KEY, layout.equals("default") ? "" : layout + ":" + pins).commit();
+                    prefs.edit().putString(ControlCenterFavorites.FAVORITES_KEY, layout.equals("default") ? "" : layout + ":" + pins).commit();
                     try (Stream stream = new Stream()) {
                         stream.activity.getWindow().getDecorView().setBackgroundColor(0xFFBFE3FF);
                         if (device[0].equals("tv")) byKeys(stream.dock().panel());
@@ -1710,7 +1710,7 @@ public class ControlCenterLineTest {
                 }
             }
         } finally {
-            prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+            prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
         }
     }
 

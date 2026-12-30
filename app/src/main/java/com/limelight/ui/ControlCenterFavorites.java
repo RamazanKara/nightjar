@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class ControlCenterFavorites {
-    public static final String KEY = "control_center_favorites";
+    public static final String FAVORITES_KEY = "control_center_favorites";
     final boolean compact, automatic;
     final List<String> pins;
     final String saved;
@@ -42,7 +42,7 @@ public final class ControlCenterFavorites {
     }
 
     static ControlCenterFavorites read(Context context) {
-        String value = PreferenceManager.getDefaultSharedPreferences(context).getString(KEY, "");
+        String value = PreferenceManager.getDefaultSharedPreferences(context).getString(FAVORITES_KEY, "");
         if (value.isEmpty()) return null;
         try {
             return new ControlCenterFavorites(value, null, null, null);
@@ -56,7 +56,7 @@ public final class ControlCenterFavorites {
         sheet.subtitle().setSingleLine(false);
         sheet.subtitle().setMaxLines(3);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
-        update(activity, sheet, prefs.getString(KEY, ""), null, null, null);
+        update(activity, sheet, prefs.getString(FAVORITES_KEY, ""), null, null, null);
         sheet.show();
     }
 
@@ -70,8 +70,8 @@ public final class ControlCenterFavorites {
             Map<String, String> labels = StreamMenuModel.labels();
             if (layout != null || slot != null) {
                 SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(activity).edit();
-                if (next.saved.isEmpty()) editor.remove(KEY);
-                else editor.putString(KEY, next.saved);
+                if (next.saved.isEmpty()) editor.remove(FAVORITES_KEY);
+                else editor.putString(FAVORITES_KEY, next.saved);
                 editor.apply();
                 com.limelight.backup.ClientBackupManager.scheduleAutoSyncIfEnabled(activity);
             }

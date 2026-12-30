@@ -44,14 +44,14 @@ public class ControlCenterFavoritesTest {
         var prefs = PreferenceManager.getDefaultSharedPreferences(app);
         var backup = new ClientBackupManager(app);
         char[] password = "test passphrase".toCharArray();
-        prefs.edit().putString(ControlCenterFavorites.KEY, compact.saved).commit();
+        prefs.edit().putString(ControlCenterFavorites.FAVORITES_KEY, compact.saved).commit();
         try {
             String file = backup.exportEncrypted(password, false);
-            prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+            prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
             backup.restoreEncrypted(file, password, false);
             assertEquals(compact.saved, ControlCenterFavorites.read(app).saved);
         } finally {
-            prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+            prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
         }
     }
 
@@ -84,7 +84,7 @@ public class ControlCenterFavoritesTest {
                 pm.setSystemFeature(hinge, sensor);
                 state.coverAvailable = !sensor;
                 assertEquals(!sensor, StreamMenuTestSupport.items(StreamMenu.mainPage(state)).contains(COVER_CONTROLS));
-                prefs.edit().putString(ControlCenterFavorites.KEY, "row:keyboard").commit();
+                prefs.edit().putString(ControlCenterFavorites.FAVORITES_KEY, "row:keyboard").commit();
                 ControlCenterFavorites.show(activity);
                 var sheet = (ActionSheet) org.robolectric.shadows.ShadowDialog.getLatestDialog();
                 try {
@@ -99,7 +99,7 @@ public class ControlCenterFavoritesTest {
                     assertEquals(List.of("cover_controls"), ControlCenterFavorites.read(activity).pins);
                 } finally {
                     sheet.dismiss();
-                    prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+                    prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
                 }
             }
         }
@@ -119,7 +119,7 @@ public class ControlCenterFavoritesTest {
             activity.setTheme(R.style.StreamTheme);
             var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
             String saved = "compact:microphone,onscreen_controls,privacy_curtain";
-            prefs.edit().putString(ControlCenterFavorites.KEY, saved).commit();
+            prefs.edit().putString(ControlCenterFavorites.FAVORITES_KEY, saved).commit();
             try {
                 var state = StreamMenuTestSupport.options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
                 state.canSendInput = true;
@@ -156,10 +156,10 @@ public class ControlCenterFavoritesTest {
                         activity.getString(R.string.stream_privacy_curtain_count, 2, 2)));
                 state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, true);
                 assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_count, 2, 2));
-                assertEquals(saved, prefs.getString(ControlCenterFavorites.KEY, ""));
+                assertEquals(saved, prefs.getString(ControlCenterFavorites.FAVORITES_KEY, ""));
                 menu.sheet().dismiss();
             } finally {
-                prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+                prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
             }
         }
     }

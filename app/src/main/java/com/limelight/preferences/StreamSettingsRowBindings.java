@@ -813,7 +813,7 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
-        fragment.findPreference(com.limelight.ui.ControlCenterFavorites.KEY).setOnPreferenceClickListener(preference -> {
+        fragment.findPreference(com.limelight.ui.ControlCenterFavorites.FAVORITES_KEY).setOnPreferenceClickListener(preference -> {
             com.limelight.ui.ControlCenterFavorites.show(fragment.getActivity());
             return true;
         });
