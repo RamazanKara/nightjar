@@ -33,6 +33,8 @@ final class PadCameraStick {
     private static final float GAP_MS = 60;
     /** The most a turn can owe. Movement counts for less the closer it gets, so a longer flick still turns further. */
     private static final float MOST_OWED_MS = 250;
+    /** Count the first tenth of a second in full before compressing the rest towards the limit. */
+    private static final float LINEAR_MS = 100;
     /** Owed movement also fades by e in this time: a long, fast drag must not coast as if it had been one flick. */
     private static final float FADE_MS = 150;
     /** The push eases off over the last of what is owed instead of snapping to the center. */
@@ -122,7 +124,8 @@ final class PadCameraStick {
         // The finger's speed makes up for what is owed within its hold; only the rest needs a further push.
         float overdue = owed - speed * holdMs;
         if (overdue > 0) {
-            float push = overdue / EASE_MS / owed;
+            // After lift spend more of the same brief turn at the rim and less easing to center.
+            float push = overdue / (started ? EASE_MS : EASE_MS / 2) / owed;
             pushX += owedX * push;
             pushY += owedY * push;
         }
@@ -250,7 +253,9 @@ final class PadCameraStick {
             owedY += my * off;
         }
         float room = MOST_OWED_MS - length(owedX, owedY);
-        float counted = room * (1 - (float) Math.exp(-length / MOST_OWED_MS)) / length;
+        float shoulder = MOST_OWED_MS - LINEAR_MS;
+        float direct = Math.min(length, Math.max(0, room - shoulder));
+        float counted = (direct + (room - direct) * (1 - (float) Math.exp((direct - length) / shoulder))) / length;
         owedX += mx * counted;
         owedY += my * counted;
     }
