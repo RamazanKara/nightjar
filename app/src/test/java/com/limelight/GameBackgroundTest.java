@@ -84,7 +84,7 @@ public class GameBackgroundTest {
                 Thread.currentThread().interrupt();
                 return;
             }
-            game.runOnUiThread(() -> game.background.packetFinished(9, 1, () -> 9));
+            game.runOnUiThread(() -> game.background.packetFinished(9, 1, g -> g == 9));
         });
         worker.start();
         try {
@@ -102,15 +102,29 @@ public class GameBackgroundTest {
         assertNull(shadowOf(game).getNextStartedActivity());
     }
 
+    @Test public void rollbackReissuedAfterHomeAndRoamStartsOneResumeOnlyStream() throws Exception {
+        game.getIntent().setClass(game, Game.class);
+        long[] generation = {9};
+        away();
+        game.background.packetFinished(9, 1, g -> g == generation[0]);
+        generation[0]++;
+        back();
+        assertTrue(game.connected);
+        assertFalse(game.recoveryHandoffInProgress);
+        game.background.packetFinished(10, 1, g -> g == generation[0]);
+        assertResumesOnly(awaitStartedActivity(game));
+        assertNull(shadowOf(game).getNextStartedActivity());
+    }
+
     @Test public void pendingPacketChangeCannotReconnectAReplacementOrStoppedSession() {
         long[] generation = {9};
         away();
-        game.background.packetFinished(9, 1, () -> generation[0]);
+        game.background.packetFinished(9, 1, g -> g == generation[0]);
         generation[0]++;
         back();
         assertTrue(game.connected);
         away();
-        game.background.packetFinished(10, 1, () -> generation[0]);
+        game.background.packetFinished(10, 1, g -> g == generation[0]);
         game.background.stopping();
         back();
         assertTrue(game.connected);

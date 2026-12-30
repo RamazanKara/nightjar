@@ -312,6 +312,15 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetG
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_acceptPacketResult(
+    _: JNIEnv,
+    _: JClass,
+    generation: jlong,
+) -> jboolean {
+    crate::engine::with_session(false, |s| s.accept_packet_result(generation as u64)) as jboolean
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetOperation(
     _: JNIEnv,
     _: JClass,
@@ -326,7 +335,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetO
         } else if change != 0 {
             s.packet_change()
         } else {
-            s.sample_packets(kbps.max(0) as u32)
+            s.sample_packets(generation as u64, kbps.max(0) as u32)
         }
     });
     match action {

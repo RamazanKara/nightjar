@@ -100,13 +100,14 @@ final class GameBackground {
     }
 
     // A worker can finish after Home, even before onStop starts the hold.
-    void packetFinished(long generation, int result, java.util.function.LongSupplier current) {
+    void packetFinished(long generation, int result, java.util.function.LongPredicate accept) {
         if (!game.connected || game.streamConnection.streamEnding() || game.isFinishing()
-                || game.isDestroyed() || current.getAsLong() != generation) return;
+                || game.isDestroyed()) return;
         if (!game.foreground || held()) {
-            pendingPacket = () -> packetFinished(generation, result, current);
+            pendingPacket = () -> packetFinished(generation, result, accept);
             return;
         }
+        if (!accept.test(generation)) return;
         if ((result & 2) != 0) {
             game.messages.alert(R.string.doctor_packets_save_failed, android.widget.Toast.LENGTH_LONG);
         }

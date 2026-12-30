@@ -591,6 +591,7 @@ public final class NightjarPolicyJni {
      */
     public static native void packetPath(String dir, String pc, String network, int linkMbps, boolean enabled);
     public static native long packetGeneration();
+    public static native boolean acceptPacketResult(long generation);
     /** Worker only. Bit 0 requests reconnect, bit 1 reports a failed save. */
     public static native int packetOperation(long generation, int kbps, boolean change);
     public static native String doctorDiagnose(String request);

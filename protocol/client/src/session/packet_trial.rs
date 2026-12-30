@@ -75,6 +75,7 @@ pub(super) struct Trial {
     before: Option<Evidence>,
     status: Option<Status>,
     offered: bool,
+    rollback: bool,
     moved: Arc<AtomicBool>,
 }
 
@@ -113,6 +114,7 @@ impl Trial {
             before,
             status,
             offered: false,
+            rollback: false,
             moved: Arc::new(AtomicBool::new(false)),
         })
     }
@@ -158,6 +160,7 @@ impl Trial {
             // A successful roam may leave the stream running. Restore Auto exactly once,
             // without attaching a result to the next network.
             if self.status == Some(Status::Watching) {
+                self.rollback = true;
                 self.status = Some(Status::Inconclusive);
                 return PacketAction::Reconnect;
             }
@@ -205,6 +208,7 @@ impl Trial {
     }
 
     fn restore(&mut self, status: Status) {
+        self.rollback = true;
         self.status = Some(status);
         self.handoff(None, status);
     }
@@ -215,6 +219,11 @@ impl super::shared::Shared {
         if let Some(t) = self.packet_trial.lock().unwrap().as_mut() {
             if t.moved.swap(true, Ordering::AcqRel) {
                 return;
+            }
+            // The previous callback is now stale. Reissue an undelivered rollback
+            // on the next sample, without reviving the old path's evidence.
+            if t.rollback {
+                t.status = Some(Status::Watching);
             }
             t.generation = generation();
             t.window = Window::default();
@@ -236,10 +245,11 @@ impl Session {
             .unwrap()
             .as_ref()
             .is_some_and(|t| {
-                matches!(
-                    t.status,
-                    Some(Status::Watching | Status::Helped | Status::Saved)
-                )
+                t.rollback
+                    || matches!(
+                        t.status,
+                        Some(Status::Watching | Status::Helped | Status::Saved)
+                    )
             })
     }
 
@@ -253,23 +263,45 @@ impl Session {
             .map_or(0, |t| t.generation)
     }
 
+    /// Android accepts the result only when the foreground activity can act on it.
+    pub fn accept_packet_result(&self, generation: u64) -> bool {
+        let mut trial = self.parts.shared.packet_trial.lock().unwrap();
+        let Some(t) = trial.as_mut().filter(|t| t.generation == generation) else {
+            return false;
+        };
+        t.rollback = false;
+        true
+    }
+
     /// The Android sampler has no separate copy of the video counters.
-    pub fn sample_packets(&self, kbps: u32) -> PacketAction {
+    pub fn sample_packets(&self, generation: u64, kbps: u32) -> PacketAction {
         self.parts
             .video_shared
             .as_ref()
             .map_or(PacketAction::Idle, |video| {
-                self.packet_sample(video.stats(), kbps, super::now_us() / 1000)
+                self.packet_sample(
+                    Some(generation),
+                    video.stats(),
+                    kbps,
+                    super::now_us() / 1000,
+                )
             })
     }
 
-    fn packet_sample(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> PacketAction {
+    fn packet_sample(
+        &self,
+        generation: Option<u64>,
+        stats: VideoStats,
+        kbps: u32,
+        now_ms: u64,
+    ) -> PacketAction {
         self.parts
             .shared
             .packet_trial
             .lock()
             .unwrap()
             .as_mut()
+            .filter(|t| generation.is_none_or(|g| g == t.generation))
             .map_or(PacketAction::Idle, |t| t.tick(stats, kbps, now_ms))
     }
 
@@ -302,7 +334,12 @@ impl Session {
     }
 
     pub fn packet_tick(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> bool {
-        self.finish_packets(self.packet_sample(stats, kbps, now_ms))
+        let reconnect = self.finish_packets(self.packet_sample(None, stats, kbps, now_ms));
+        if reconnect {
+            // Desktop and TV consume the request synchronously.
+            self.accept_packet_result(self.packet_generation());
+        }
+        reconnect
     }
 
     pub fn packet_diagnosis(&self, d: &mut Diagnosis, report: &Report, wireless: bool) {
@@ -455,6 +492,49 @@ mod tests {
         assert!(session.packet_tick(Default::default(), 20000, 0));
         assert!(!session.packet_tick(Default::default(), 20000, 1000));
         assert!(!dir.join("video_packets.json").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rollback_waiting_for_foreground_survives_a_poll_move() {
+        struct Quiet;
+        impl super::super::Listener for Quiet {}
+        let dir = std::env::temp_dir().join(format!("packet-return-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let parts = super::super::shared::Parts::new(Arc::new(Quiet), false, false);
+        let mut t = Trial::start(path(&dir, "return", "a"), &mut 1392).unwrap();
+        assert!(!play(&mut t, true, 20000));
+        t.before = t.window.evidence();
+        t.status = Some(Status::Watching);
+        *parts.shared.packet_trial.lock().unwrap() = Some(t);
+        let session = Session { parts };
+        let old = session.packet_generation();
+        let tick = |ms| {
+            session.packet_sample(
+                Some(session.packet_generation()),
+                Default::default(),
+                20000,
+                ms,
+            )
+        };
+        assert!(matches!(tick(36000), PacketAction::Reconnect));
+        assert!(session.uses_small_packets());
+        // Home holds the result, then the poll changes paths before delivery.
+        super::super::roam::pending_poll_move(&session.parts.shared, || {});
+        assert!(!session.accept_packet_result(old));
+        assert!(matches!(
+            session.packet_sample(Some(old), Default::default(), 20000, 36500),
+            PacketAction::Idle
+        ));
+        assert!(matches!(tick(37000), PacketAction::Reconnect));
+        assert!(session.accept_packet_result(session.packet_generation()));
+        assert!(matches!(tick(38000), PacketAction::Idle));
+        assert!(!dir.join("video_packets.json").exists());
+        assert!(
+            !Trial::start(path(&dir, "return", "b"), &mut 1392)
+                .unwrap()
+                .rollback
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

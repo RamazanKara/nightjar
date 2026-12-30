@@ -141,7 +141,7 @@ final class GameAdaptation {
                 int result = NightjarPolicyJni.packetOperation(generation, kbps, change);
                 if (result == 0) return;
                 game.runOnUiThread(() -> game.background.packetFinished(
-                        generation, result, NightjarPolicyJni::packetGeneration));
+                        generation, result, NightjarPolicyJni::acceptPacketResult));
             });
         } catch (java.util.concurrent.RejectedExecutionException stopped) {
             // The session ended while its health worker was shutting down.
