@@ -3044,7 +3044,6 @@
 ["Send system shortcuts like Command+W and the Command key to the PC instead of this device. In full screen only captures them when full screen. iOS keeps some system shortcuts (such as Command+Tab) on this device; those cannot be captured.", "Command+W や Command キーなどのシステムショートカットをこのデバイスではなくPCへ送信します。「フルスクリーンのみ」の場合はフルスクリーン時のみ取得します。iOS は Command+Tab などの一部のシステムショートカットをこのデバイスに保持します。これらは取得できません。"]
 ["Shows live stream stats, such as frame rate, ping and lost frames, over the game.", "フレームレート、ping、失われたフレームなど、ストリームの状態をゲームの上にリアルタイムで表示します。"]
 ["Captured passes on how far the mouse or remote moves, as games expect. Desktop pointer puts the PC’s pointer where you point, for the desktop and menus.", "「キャプチャ」はマウスやリモコンの移動量を送ります。ゲーム向きです。「デスクトップポインター」は指した位置に PC のポインターを置きます。デスクトップやメニュー向きです。"]
-["Choose what opens at launch: Home with your games, or the list of your PCs.", "起動時に開く画面を選びます。ゲームが並ぶホーム、または PC の一覧です。"]
 ["Save the last stream’s timings as a CSV file.", "直前のストリームの時間計測を CSV ファイルに保存します。"]
 ["Hides notices during a stream, such as a poor connection or a setting this stream could not use. Turn off to see them when something looks or sounds wrong.", "接続の悪化や、このストリームで使えなかった設定など、ストリーム中の通知を表示しません。映像や音声がおかしいときはオフにすると確認できます。"]
 ["Show games outside Nightjar", "Nightjar の外でもゲームを表示"]

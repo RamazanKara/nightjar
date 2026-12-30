@@ -220,14 +220,12 @@ impl Launcher {
                         if self.has_play_on_row(ctx, host, game) {
                             actions.insert(1, GameAction::PlayOn);
                         }
-                        if super::super::settings::starts_games(self.tv) {
-                            actions.extend(open_on_start_action(
-                                host,
-                                game,
-                                &self.favourites,
-                                self.open_game.as_ref(),
-                            ));
-                        }
+                        actions.extend(open_on_start_action(
+                            host,
+                            game,
+                            &self.favourites,
+                            self.open_game.as_ref(),
+                        ));
                         let sources = self.library_sources(view.hosts);
                         // From a PC's own list it is for that PC's app alone.
                         let only_here = matches!(self.screen, Screen::Apps(_));

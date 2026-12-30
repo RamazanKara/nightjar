@@ -46,6 +46,7 @@ impl<'a> App<'a> {
     /// The curtain's Cancel: the start ends, the game keeps what the PC made of it.
     pub(super) fn curtain_cancel(&mut self) {
         self.overlay.curtain = None;
+        self.cancel_start();
         self.end_stream(false, None);
     }
 
@@ -340,7 +341,10 @@ impl<'a> App<'a> {
     pub(super) fn menu_disconnect(&mut self, answer: Option<bool>) {
         let quits = self.disconnect_quits();
         match disconnect_step(quits, self.overlay.open, answer) {
-            DisconnectStep::Leave => self.end_stream(quits, None),
+            DisconnectStep::Leave => {
+                self.cancel_start();
+                self.end_stream(quits, None);
+            }
             DisconnectStep::Show { page, open_menu } => {
                 if open_menu {
                     self.open_menu();

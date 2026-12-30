@@ -3044,7 +3044,6 @@
 ["Send system shortcuts like Command+W and the Command key to the PC instead of this device. In full screen only captures them when full screen. iOS keeps some system shortcuts (such as Command+Tab) on this device; those cannot be captured.", "將 Command+W 和 Command 鍵等系統快速鍵傳送到電腦，而不是留在本機。僅全螢幕時只會在全螢幕模式下擷取它們。iOS 會將某些系統快速鍵（如 Command+Tab）保留在此裝置，無法擷取。"]
 ["Shows live stream stats, such as frame rate, ping and lost frames, over the game.", "在遊戲畫面上即時顯示串流資料，例如影格率、延遲和遺失的影格。"]
 ["Captured passes on how far the mouse or remote moves, as games expect. Desktop pointer puts the PC’s pointer where you point, for the desktop and menus.", "「已擷取」傳送滑鼠或遙控器的移動距離，適合遊戲。「桌面指標」會把電腦的指標放到你指向的位置，適合桌面和選單。"]
-["Choose what opens at launch: Home with your games, or the list of your PCs.", "選擇啟動時開啟的畫面：顯示遊戲的首頁，或電腦清單。"]
 ["Save the last stream’s timings as a CSV file.", "將上一次串流的計時資料儲存為 CSV 檔案。"]
 ["Hides notices during a stream, such as a poor connection or a setting this stream could not use. Turn off to see them when something looks or sounds wrong.", "隱藏串流期間的通知，例如連線不佳或本次串流無法使用的設定。畫面或聲音異常時，可關閉此項以查看通知。"]
 ["Show games outside Nightjar", "在 Nightjar 之外顯示遊戲"]

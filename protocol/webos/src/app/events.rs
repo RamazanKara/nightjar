@@ -86,6 +86,7 @@ impl<'a> App<'a> {
         self.follow_curtain();
         self.hold_ok_tick(Instant::now());
         self.wake_step(Instant::now());
+        self.open_play_step();
         // A held Guide opens the Control Center once held long enough; a short press goes to the PC.
         if self.streaming_input()
             && let Some(running) = &self.running
@@ -534,6 +535,9 @@ impl<'a> App<'a> {
                 });
                 self.held_keys.clear();
                 self.pads.held_mouse_buttons.clear();
+                if !connecting.launch.intent.control_tile && !connecting.recovering {
+                    self.remember_game(&running);
+                }
                 self.running_launch = Some(connecting.launch);
                 super::render::trim_stream_art(
                     &mut self.model,
@@ -650,6 +654,9 @@ impl<'a> App<'a> {
                     && let Some(connecting) = self.connecting.take()
                 {
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     let (running, played_on) = match played {
                         Some(played) => (played.app.title, Some(played.device)),
                         None => (
@@ -720,6 +727,9 @@ impl<'a> App<'a> {
                 {
                     logf!("the game to resume plays on another device");
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     let LaunchSpec { host, app, .. } = connecting.launch;
                     self.launcher
                         .ask_after(Dialog::NowPlaying { host, app, device });
@@ -731,6 +741,9 @@ impl<'a> App<'a> {
                     && let Some(connecting) = self.connecting.take()
                 {
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     self.played_elsewhere(connecting.launch, &read);
                     self.dirty = true;
                 }
