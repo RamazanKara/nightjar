@@ -471,6 +471,11 @@ pub(super) fn start(
                         {
                             roamer.roamed();
                         }
+                        if let ControlEvent::LinkNotice(notice) = event
+                            && let Some(trial) = events.packet_trial.lock().unwrap().as_mut()
+                        {
+                            trial.note_rate(notice);
+                        }
                         events.listener.control_event(event);
                     }
                 })

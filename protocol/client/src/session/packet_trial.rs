@@ -8,6 +8,7 @@ use nightjar_policy::doctor_v2::{
     packets::{self, Evidence, SMALL, Status, Tick, Window},
 };
 use nightjar_policy::health::Report;
+use rubylight_protocol::control::LinkNotice;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -69,6 +70,7 @@ pub(super) struct Trial {
     file: GuardedJsonFile,
     key: Key,
     link: u32,
+    limit: Option<LinkNotice>,
     start: Option<u64>,
     last: Option<(u64, VideoStats)>,
     window: Window,
@@ -108,6 +110,7 @@ impl Trial {
             file,
             key,
             link: path.link_mbps,
+            limit: None,
             start: None,
             last: None,
             window: Window::default(),
@@ -117,6 +120,10 @@ impl Trial {
             rollback: false,
             moved: Arc::new(AtomicBool::new(false)),
         })
+    }
+
+    pub(super) fn note_rate(&mut self, notice: LinkNotice) {
+        self.limit = notice.limited().then_some(notice);
     }
 
     fn write(&self, keep: bool) -> PacketWrite {
@@ -183,6 +190,13 @@ impl Trial {
             .saturating_sub(completed);
         let lost = delta(stats.frame_drops, old.frame_drops).max(missing.saturating_sub(1));
         let ms = now.saturating_sub(then).min(u64::from(u32::MAX)) as u32;
+        // Notices use encoder rates (after headroom). Scale the shell's requested
+        // rate by the same fraction, preserving zero for an unusable sample.
+        let kbps = self.limit.map_or(kbps, |limit| {
+            let ceiling = limit.ceiling_kbps.max(1);
+            (u64::from(kbps) * u64::from(limit.current_kbps.min(ceiling)) / u64::from(ceiling))
+                as u32
+        });
         let above_line = self.link > 0 && kbps >= self.link.saturating_mul(1000);
         self.window.push(Tick {
             ms,
@@ -397,6 +411,40 @@ mod tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn host_rate_cut_cannot_make_small_packets_look_better() {
+        use rubylight_protocol::control::{LinkReason, LinkState};
+
+        let dir = std::env::temp_dir().join(format!("packet-rate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let open = |size: &mut i32| Trial::start(path(&dir, "rate", "a"), size).unwrap();
+        let limited = LinkNotice {
+            state: LinkState::Limited,
+            reason: LinkReason::Network,
+            ceiling_kbps: 48_000,
+            current_kbps: 24_000,
+        };
+        let mut first = open(&mut 1392);
+        first.note_rate(limited);
+        first.note_rate(LinkNotice {
+            state: LinkState::Full,
+            reason: LinkReason::None,
+            current_kbps: 48_000,
+            ..limited
+        });
+        assert!(!play(&mut first, true, 60_000));
+        first.handoff(first.window.evidence(), Status::Watching);
+        let mut size = 1392;
+        let mut test = open(&mut size);
+        assert_eq!(size, SMALL);
+        test.note_rate(limited);
+        assert!(play(&mut test, false, 60_000));
+        size = 1392;
+        assert_eq!(open(&mut size).status, Some(Status::Inconclusive));
+        assert_eq!(size, 1392);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
