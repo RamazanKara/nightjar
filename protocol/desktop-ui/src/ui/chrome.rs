@@ -347,13 +347,22 @@ impl Launcher {
             // or while any item in the bar holds focus.
             let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
+            let game_action = matches!(self.screen, Screen::Game { .. })
+                && ctx.memory(|m| {
+                    ["game-play", "game-star", "game-options"]
+                        .iter()
+                        .any(|key| m.has_focus(Id::unique(*key)))
+                });
             if hidden
                 && !blocked
-                && title
+                && (title || game_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(Place::Games.focus_key());
+                // focus_chrome normally records it on the following pass, when a
+                // hidden bar would already have disappeared.
+                self.focused_key = Some(Place::Games.focus_key());
             }
             if hidden
                 && !title

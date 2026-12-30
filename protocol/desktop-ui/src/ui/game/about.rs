@@ -27,7 +27,7 @@ pub(super) fn says_something(facts: &Facts) -> bool {
 }
 
 /// The facts as names and values. A TV leaves out the genres: its stage says them, and its screen is low.
-fn grid(facts: &Facts, tv: bool) -> Vec<(&'static str, String)> {
+pub(super) fn grid(facts: &Facts, tv: bool) -> Vec<(&'static str, String)> {
     let list = |values: &[String]| {
         let named: Vec<&str> = values
             .iter()
@@ -54,7 +54,7 @@ fn grid(facts: &Facts, tv: bool) -> Vec<(&'static str, String)> {
 }
 
 /// How long the game takes: the story alone, with what is beside it, and all there is.
-fn times(facts: &Facts) -> impl Iterator<Item = (&'static str, String)> {
+pub(super) fn times(facts: &Facts) -> impl Iterator<Item = (&'static str, String)> {
     use nightjar_policy::game_info::library::hours;
     [
         (en("Story"), facts.hastily),
@@ -224,9 +224,21 @@ pub(super) fn show(
     extra: Option<&Facts>,
     mut personal: Vec<(&'static str, String)>,
     tv: bool,
+    blocks_shown: Option<[bool; 2]>,
+    style: nightjar_policy::plugin::Facts,
+    minutes: Option<u64>,
 ) {
+    use nightjar_policy::plugin::Facts as Format;
+    let [ratings_visible, time_visible] = blocks_shown.unwrap_or([true, true]);
     let heading = column_heading(ui, tr("About"));
-    if let Some(facts) = extra {
+    #[cfg(test)]
+    let show_source = !ui.ctx().data(|d| {
+        d.get_temp::<bool>(Id::unique("catalogue-demo"))
+            .unwrap_or_default()
+    });
+    #[cfg(not(test))]
+    let show_source = true;
+    if let Some(facts) = extra.filter(|_| show_source) {
         let provider = if facts.steam_id.is_some() {
             "Steam"
         } else {
@@ -246,6 +258,11 @@ pub(super) fn show(
     let empty = Facts::default();
     let facts = extra.unwrap_or(&empty);
     let room = ui.available_width();
+    if style == Format::Table {
+        personal.extend(super::blocks::values(facts, minutes));
+        super::blocks::table(ui, personal);
+        return;
+    }
     // Between the text, the ratings and the facts. A TV brings the first facts over its button hints.
     let blocks = if tv { space::M } else { space::L };
     let mut between = 0.0;
@@ -284,7 +301,7 @@ pub(super) fn show(
                 .map(|n| trf("{} reviews", &[&short_count(n)])),
         ),
     ];
-    if ratings.iter().any(|(score, ..)| score.is_some()) {
+    if ratings_visible && ratings.iter().any(|(score, ..)| score.is_some()) {
         ui.add_space(between);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::XXL, space::M);
@@ -296,8 +313,10 @@ pub(super) fn show(
         });
         between = blocks;
     }
-    let times: Vec<_> = times(facts).collect();
-    personal.extend(grid(facts, tv));
+    let times: Vec<_> = times(facts).filter(|_| time_visible).collect();
+    if !matches!(style, Format::Tiles | Format::None) {
+        personal.extend(grid(facts, tv));
+    }
     let facts = personal;
     if facts.is_empty() && times.is_empty() {
         return;
@@ -384,7 +403,7 @@ fn time_to_beat(ui: &mut Ui, times: &[(&'static str, String)], room: f32) {
 }
 
 /// A fact's name over its value.
-fn fact(ui: &mut Ui, name: &str, value: &str, width: Option<f32>) {
+pub(super) fn fact(ui: &mut Ui, name: &str, value: &str, width: Option<f32>) {
     let room = width.unwrap_or(f32::INFINITY);
     let quiet = *ON_SURFACE_VARIANT;
     let name_font = regular(t::TYPE_SUB_SIZE);

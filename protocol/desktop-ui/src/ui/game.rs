@@ -11,6 +11,7 @@ use super::*;
 use egui::Shape;
 
 mod about;
+mod blocks;
 pub(super) mod monitor;
 mod rows;
 
@@ -230,7 +231,26 @@ impl Launcher {
             .hosts
             .facts(&facts_key)
             .filter(|f| about::says_something(f));
+        use nightjar_policy::plugin::{Block, Facts as Style};
+        let minutes = minutes.or(game.playtime_minutes);
         let personal = about::personal(source, game, steam);
+        let recipe = self.plugins.look.as_ref().map(|l| &l.parts.game);
+        let blocks = recipe
+            .map(|p| p.blocks.as_slice())
+            .filter(|b| !b.is_empty());
+        let alike = blocks.is_some_and(|b| b.contains(&Block::Alike));
+        let style = recipe.map_or(Style::Line, |p| p.facts);
+        let blocks = blocks.map(|b| [b.contains(&Block::Ratings), b.contains(&Block::Time)]);
+        let floor =
+            self.plugins.look.as_ref().is_some_and(|l| {
+                l.parts.background.kind == nightjar_policy::plugin::Background::Floor
+            });
+        if style == Style::Tiles
+            && let Some(l) = &self.plugins.look
+            && l.parts.game.stage != nightjar_policy::plugin::Stage::Center
+        {
+            blocks::tiles(ui, facts, minutes, l.parts.shape.surface);
+        }
         let store = if facts.is_none_or(|f| f.steam_id.is_none())
             && host.paired()
             && library::has_list_access(host)
@@ -278,17 +298,27 @@ impl Launcher {
         if about {
             ui.scope_builder(room(left), |ui| {
                 ui.set_max_width(left.width().min(ROWS_MOST));
+                let panel = floor.then(|| ui.painter().add(Shape::Noop));
                 if clips {
                     column_heading(ui, tr("Clips"));
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
                     ui.add_space(space::XL);
                 }
                 if info {
-                    about::show(ui, facts, personal, self.tv);
+                    about::show(ui, facts, personal, self.tv, blocks, style, minutes);
+                }
+                if alike {
+                    self.alike(ui, view, &sources, &facts_key, commands);
                 }
                 if let Some(store) = store {
                     self.paint_rows(ui, &[store], host, commands);
                     flush_group_run(ui.ctx());
+                }
+                if let Some(slot) = panel {
+                    ui.painter().set(
+                        slot,
+                        Shape::rect_filled(ui.min_rect().expand(10.), 0., *SURFACE),
+                    );
                 }
                 bottom = ui.cursor().top();
             });

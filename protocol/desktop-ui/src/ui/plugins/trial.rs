@@ -98,16 +98,10 @@ impl Launcher {
             focus: matches!(event, Event::Try { .. }),
             ..Default::default()
         };
-        let enabled = match &event {
-            Event::Use { choice } => Some(choice.name.clone()),
-            Event::Keep => Some(self.plugins.state.active().name.clone()),
-            _ => None,
-        };
+        let enabled = matches!(event, Event::Use { .. } | Event::Keep);
         self.plugins.change(event);
-        if let Some(name) = enabled
-            && self.plugins.pending.is_none()
-        {
-            self.toast(trf(words::ENABLED, &[&name]));
+        if enabled && self.plugins.pending.is_none() {
+            self.toast(trf(words::ENABLED, &[&self.plugins.state.saved.name]));
         }
         ctx.request_repaint();
     }

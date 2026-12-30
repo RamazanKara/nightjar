@@ -417,4 +417,12 @@ impl Plugins {
             *start -= Duration::from_secs(seconds);
         }
     }
+
+    pub(super) fn preview(&mut self, path: PathBuf) {
+        self.author = Some(Author {
+            path,
+            bytes: None,
+            next: Instant::now(),
+        });
+    }
 }

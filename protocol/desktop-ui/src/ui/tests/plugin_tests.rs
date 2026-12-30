@@ -27,23 +27,6 @@ fn scene(form: &str, size: [f32; 2], day: bool) -> Frames {
     f
 }
 
-#[test]
-#[ignore = "compare the original launcher pictures with the unmodified demo fixture"]
-fn compare_original_look() {
-    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap()).join("after");
-    std::fs::create_dir_all(&dir).unwrap();
-    for (form, size) in FORMS {
-        for theme in ["night", "day"] {
-            let mut f = scene(form, size, theme == "day");
-            for (name, page) in [("home", demo::Page::Home), ("game", demo::Page::Game)] {
-                demo_page(&mut f, page);
-                f.settle();
-                f.shoot(&dir, &format!("{form}-{theme}-en-{name}"));
-            }
-        }
-    }
-}
-
 fn choice(id: &str) -> nightjar_policy::plugin::Choice {
     nightjar_policy::plugin::Choice {
         id: id.into(),
@@ -161,6 +144,365 @@ fn plugin_catalogue_opens_and_returns_with_keys() {
     assert_eq!(f.l.screen, Screen::Plugins);
 }
 
+fn picture_scene(
+    form: &str,
+    size: [f32; 2],
+    day: bool,
+    language: &str,
+    src: &std::ffi::OsStr,
+) -> Frames {
+    use crate::config::Language;
+    let mut f = scene(form, size, day);
+    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+    if src != "own" {
+        f.l.plugins.preview(std::path::PathBuf::from(src));
+    }
+    match language {
+        "de" => {
+            f.l.settings.language = Language::German;
+            f.l.auto_zoom = Some(130);
+            f.size /= 1.3;
+        }
+        "ja" => {
+            use crate::{
+                strings::Lang,
+                theme::{LOADED, SystemFonts},
+            };
+            f.l.settings.language = Language::Japanese;
+            let file = std::env::var_os("NIGHTJAR_SHOTS_JA_FONT").map(std::path::PathBuf::from);
+            if let Some(bytes) = file
+                .into_iter()
+                .chain(
+                    [
+                        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                        "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc",
+                        "C:\\Windows\\Fonts\\YuGothM.ttc",
+                        "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+                    ]
+                    .map(std::path::PathBuf::from),
+                )
+                .find_map(|p| std::fs::read(p).ok())
+            {
+                let face = egui::FontData::from_owned(bytes);
+                let mut loaded = LOADED.lock().unwrap();
+                loaded.retain(|(lang, _)| *lang != Lang::Ja);
+                loaded.push((
+                    Lang::Ja,
+                    SystemFonts {
+                        regular: Some(face.clone()),
+                        semibold: Some(face),
+                        ..Default::default()
+                    },
+                ));
+            }
+        }
+        _ => f.l.settings.language = Language::English,
+    }
+    f
+}
+
+fn actions(game: bool) -> [&'static str; 3] {
+    if game {
+        ["game-play", "game-star", "game-options"]
+    } else {
+        ["hero-play", "hero-cover", "hero-options"]
+    }
+}
+
+fn geometry(f: &Frames, name: &str, game: bool) {
+    let mut seen: Vec<(&str, Rect)> = Vec::new();
+    for key in actions(game) {
+        let r = f
+            .ctx
+            .read_response(Id::unique(key))
+            .unwrap_or_else(|| panic!("{name} lost {key}"))
+            .rect;
+        assert!(
+            r.left() >= -1. && r.right() <= f.size.x + 1.,
+            "{name} {key} {r:?} outside {:?}",
+            f.size
+        );
+        let min = if key == "hero-cover" && f.l.plugins.look.is_none() {
+            0.
+        } else {
+            48.
+        };
+        assert!(
+            r.width() >= min - 0.1 && r.height() >= min - 0.1,
+            "{name} {key} too small: {r:?}"
+        );
+        for (old, other) in &seen {
+            assert!(
+                !r.shrink(0.5).intersects(*other),
+                "{name} {key} {r:?} covers {old} {other:?}"
+            );
+        }
+        seen.push((key, r));
+    }
+    // Shelves intentionally run off either edge of their horizontal scroll area.
+    // Stage text and game facts must stay inside their horizontal bounds.
+    let top_of_shelves = seen.iter().map(|(_, r)| r.bottom()).fold(0., f32::max) + 8.;
+    for (text, rect, clip) in &f.placed {
+        if text.is_empty() || !rect.intersects(*clip) || (!game && rect.top() > top_of_shelves) {
+            continue;
+        }
+        assert!(
+            rect.left() >= clip.left() - 1.
+                && rect.right() <= clip.right() + 1.
+                && rect.right() <= f.size.x + 1.,
+            "{name}: {text:?} {rect:?}, clip {clip:?}, window {:?}",
+            f.size
+        );
+    }
+}
+
+#[test]
+#[ignore = "software render and geometry check for plugin.py shots and check"]
+fn plugin_pictures() {
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap());
+    let Some(src) = std::env::var_os("NIGHTJAR_PLUGIN") else {
+        return preview_tiles(&dir);
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    for (form, size) in FORMS {
+        for theme in ["night", "day"] {
+            for language in ["en", "de", "ja"] {
+                let mut f = picture_scene(form, size, theme == "day", language, &src);
+                for name in ["home", "game"] {
+                    if name == "home" {
+                        demo_page(&mut f, demo::Page::Home);
+                    } else {
+                        f.l.go(Screen::Game {
+                            host: f.hosts.list[0].id,
+                            app: demo::FIRST_APP + 3,
+                        });
+                        f.settle();
+                        f.settle();
+                    }
+                    f.settle();
+                    assert!(
+                        f.drawn.iter().any(|text| text.contains("Space Sim")),
+                        "expected only the fixed demo game"
+                    );
+                    assert!(
+                        !f.drawn.iter().any(|text| text.contains("IGDB.com")
+                            || text.contains("Steam")
+                            || text.contains("Living Room PC")),
+                        "catalogue preview must not show a real brand"
+                    );
+                    let key = format!("{form}-{theme}-{language}-{name}");
+                    assert_eq!(src != "own", f.l.plugins.look.is_some(), "{key} resolution");
+                    f.shoot(&dir, &key);
+                    geometry(&f, &key, name == "game");
+                }
+            }
+        }
+    }
+}
+
+fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
+    use nightjar_policy::plugin::Event;
+    let mut f = scene(form, size, false);
+    f.shots = false;
+    f.ctx.enable_accesskit();
+    if !id.is_empty() {
+        f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
+    }
+    demo_page(
+        &mut f,
+        if game {
+            demo::Page::Game
+        } else {
+            demo::Page::Home
+        },
+    );
+    let key = format!("{form} {id} game={game}");
+    geometry(&f, &key, game);
+    let [play, other, options] = actions(game).map(Id::unique);
+    let tree = f.access.as_ref().unwrap();
+    let names = [play, other, options]
+        .into_iter()
+        .map(|item| {
+            tree.nodes
+                .iter()
+                .find(|(node, _)| *node == item.accesskit_id())
+                .and_then(|(_, node)| node.label())
+                .unwrap_or_else(|| panic!("{key} missing name for {item:?}"))
+                .to_owned()
+        })
+        .collect();
+    let focused = |f: &Frames, item| {
+        assert_eq!(
+            f.ctx.memory(|m| m.focused()),
+            Some(item),
+            "{key}, focused {:?}",
+            f.l.focused_key
+        )
+    };
+    focused(&f, play);
+    let center = f.ctx.read_response(other).unwrap().rect.center().x
+        < f.ctx.read_response(play).unwrap().rect.center().x;
+    if game {
+        pad_press(
+            &mut f,
+            if center {
+                Key::ArrowLeft
+            } else {
+                Key::ArrowRight
+            },
+        );
+        focused(&f, other);
+        if center {
+            pad_press(&mut f, Key::ArrowRight);
+        }
+        pad_press(&mut f, Key::ArrowRight);
+    } else {
+        pad_press(&mut f, Key::ArrowUp);
+        focused(&f, other);
+        pad_press(&mut f, Key::ArrowDown);
+        if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
+            pad_press(&mut f, Key::ArrowLeft);
+        }
+        focused(&f, play);
+        pad_press(&mut f, Key::ArrowRight);
+    }
+    focused(&f, options);
+    pad_press(&mut f, Key::Enter);
+    assert!(
+        matches!(f.l.dialog, Dialog::GameMenu { .. }),
+        "{key} options"
+    );
+    pad_press(&mut f, Key::Escape);
+    assert!(matches!(f.l.dialog, Dialog::None), "{key} Back");
+    names
+}
+
+#[test]
+fn plugin_stage_actions_have_the_same_names_and_controller_routes() {
+    for (form, size) in FORMS {
+        for game in [false, true] {
+            let original = stage_walk(form, size, "", game);
+            for (id, _) in nightjar_policy::plugin::BUNDLED {
+                assert_eq!(stage_walk(form, size, id, game), original, "{form} {id}");
+            }
+        }
+    }
+}
+
+fn preview_tiles(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    for (form, size, id) in [
+        ("tv", [960., 540.], "own"),
+        ("tv", [960., 540.], "showcase"),
+        ("phone", [412., 915.], "pebble"),
+    ] {
+        let path = if id == "own" {
+            std::path::PathBuf::from("own")
+        } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../plugins")
+                .join(id)
+                .join("plugin.json")
+        };
+        let mut f = picture_scene(form, size, id == "pebble", "en", path.as_os_str());
+        demo_page(&mut f, demo::Page::Home);
+        f.settle();
+        f.shoot(dir, &format!("{form}-{id}"));
+    }
+}
+
+#[test]
+#[ignore = "compare the original launcher pictures with the unmodified demo fixture"]
+fn compare_original_look() {
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap()).join("after");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (form, size) in FORMS {
+        for theme in ["night", "day"] {
+            let mut f = scene(form, size, theme == "day");
+            for (name, page) in [("home", demo::Page::Home), ("game", demo::Page::Game)] {
+                demo_page(&mut f, page);
+                f.settle();
+                f.shoot(&dir, &format!("{form}-{theme}-en-{name}"));
+            }
+        }
+    }
+}
+
+/// Prebuilt test binary only, under the lab measurement lock. A scrolling workload
+/// measures the launcher and tessellation together, before any software or GPU raster.
+#[test]
+#[ignore = "launcher scroll comparison on an idle CPU"]
+fn measure_plugin_scroll() {
+    if std::env::var_os("NIGHTJAR_PLUGIN_SPEED").is_none() {
+        return;
+    }
+    use nightjar_policy::plugin::{self as p, Event};
+    use std::time::Instant;
+    for id in std::iter::once("").chain(p::BUNDLED.iter().map(|(id, _)| *id)) {
+        let mut f = scene("tv", [960., 540.], false);
+        f.shots = false;
+        if !id.is_empty() {
+            f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
+        }
+        let start = Instant::now();
+        f.frame(Vec::new());
+        let first = start.elapsed();
+        f.settle();
+        let mut times = Vec::new();
+        for n in 0..264 {
+            let at = Instant::now();
+            let delta = if n / 24 % 2 == 0 { -26. } else { 26. };
+            f.frame(vec![
+                egui::Event::PointerMoved(pos2(560., 300.)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0., delta),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            std::hint::black_box(
+                f.ctx
+                    .tessellate(std::mem::take(&mut f.shapes), f.ctx.pixels_per_point()),
+            );
+            if n >= 24 {
+                times.push(at.elapsed().as_micros());
+            }
+        }
+        times.sort_unstable();
+        println!(
+            "{} first_us={} scroll_median_us={} p95_us={}",
+            if id.is_empty() { "own" } else { id },
+            first.as_micros(),
+            times[120],
+            times[228]
+        );
+    }
+}
+
+#[test]
+fn plugin_trial_timeout_respects_a_screen_reader_and_video_isolated() {
+    use nightjar_policy::plugin::Event;
+    for reader in [false, true] {
+        let mut f = scene("desktop", [1280., 800.], false);
+        if reader {
+            f.ctx.enable_accesskit();
+        }
+        f.l.select_plugin(
+            &f.ctx,
+            Event::Try {
+                choice: choice("ledger"),
+            },
+        );
+        f.settle();
+        f.l.plugins.elapse(31);
+        f.settle();
+        assert_eq!(f.l.trial_active(), reader);
+    }
+}
+
 #[test]
 fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
     use crate::config::Store;
@@ -220,4 +562,83 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
     restored.settle();
     assert!(restored.l.plugins.look.is_none());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
+    let mut f = scene("tv", [960., 540.], false);
+    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+    f.l.select_plugin(
+        &f.ctx,
+        nightjar_policy::plugin::Event::Use {
+            choice: choice("showcase"),
+        },
+    );
+    f.l.toast = None;
+    demo_page(&mut f, demo::Page::Home);
+    let at = |f: &Frames, id| f.ctx.memory(|m| m.has_focus(id));
+    assert!(at(&f, Id::unique("hero-play")));
+    pad_press(&mut f, Key::ArrowUp);
+    assert!(at(&f, Id::unique("hero-cover")), "{:?}", f.l.focused_key);
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        f.shoot(std::path::Path::new(&dir), "tv-showcase-up");
+    }
+    pad_press(&mut f, Key::ArrowUp);
+    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
+    let mut settings = false;
+    for _ in 0..8 {
+        pad_press(&mut f, Key::ArrowRight);
+        settings |= at(&f, chrome::Place::Settings.id());
+        if at(&f, Id::unique("top-pc")) {
+            break;
+        }
+    }
+    assert!(
+        settings && at(&f, Id::unique("top-pc")),
+        "{:?}",
+        f.l.focused_key
+    );
+
+    // Enter each shelf from Resume, then take only Up to the bar. No
+    // pointer, Tab key or programmatic focus changes along the route.
+    for shelf in ["continue:", "favourite:", ":game:"] {
+        let mut f = scene("tv", [960., 540.], false);
+        demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+        f.l.select_plugin(
+            &f.ctx,
+            nightjar_policy::plugin::Event::Use {
+                choice: choice("showcase"),
+            },
+        );
+        demo_page(&mut f, demo::Page::Home);
+        let on_row = |f: &Frames| {
+            f.l.focused_key
+                .as_deref()
+                .is_some_and(|k| k.contains(shelf))
+        };
+        for _ in 0..10 {
+            pad_press(&mut f, Key::ArrowDown);
+            if on_row(&f) {
+                break;
+            }
+        }
+        assert!(on_row(&f), "missed {shelf}, at {:?}", f.l.focused_key);
+        for _ in 0..14 {
+            pad_press(&mut f, Key::ArrowUp);
+            if f.l
+                .focused_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("top-"))
+            {
+                break;
+            }
+        }
+        assert!(
+            f.l.focused_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("top-")),
+            "from {shelf}, at {:?}",
+            f.l.focused_key
+        );
+    }
 }
