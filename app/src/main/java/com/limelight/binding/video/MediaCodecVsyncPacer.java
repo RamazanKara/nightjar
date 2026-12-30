@@ -749,8 +749,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                         long displayAtNs = planRefreshSlot(releaseNs, vsyncRefreshSlot, false);
                         long handoffAtNs = vsyncRefreshSlot.vsyncNs != 0 ?
                                 releaseNs + vsyncRefreshSlot.holdNs : displayAtNs;
-                        r.framePresenter.countRenderRelease(nextOutputBuffer, releaseNs, handoffAtNs, displayAtNs);
-                        r.framePresenter.releaseOutputFrame(nextOutputBuffer, displayAtNs);
+                        r.framePresenter.releaseOutputFrame(nextOutputBuffer, releaseNs, handoffAtNs, displayAtNs);
                         r.noteFrameRendered();
                     }
                     nextFrameTimeNanos = FramePacingPolicy.nextFrameTimeNsMilliHz(
@@ -985,6 +984,14 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         synchronized (r.vsyncMonitor) {
             resetLatencySamples();
             forgetDecoderSlot();
+        }
+    }
+
+    void forgetBypassedTurn() {
+        synchronized (r.vsyncMonitor) {
+            forgetDecoderSlot();
+            invalidateHeldTimingLocked();
+            r.sourceBeat.reset();
         }
     }
 
@@ -1478,6 +1485,14 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                                       int inFlightCount) {
             long nowNs = System.nanoTime();
             long outputNs = r.frameLatencyStats.getOutputNs(r.heldIndex);
+            long stampNs = r.framePresenter.prepareStamp(nowNs, releaseNs);
+            if (stampNs == MediaCodecFramePresenter.BYPASS) {
+                r.inFlight.onRendered(heldPtsUs);
+                r.presentScheduler.reset();
+                planned = false;
+                holdNs = 0;
+                releaseNs = nowNs;
+            }
             if (r.upscaler == null) {
                 r.frameLatencyStats.onScheduledHandedOff(r.heldIndex, planned ? dueNs : 0, holdNs, late, inFlightCount,
                         nowNs, releaseNs, r.framePresenter.reportsRenderTimes());
@@ -1485,7 +1500,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                 r.frameLatencyStats.onScheduled(r.heldIndex, planned ? dueNs : 0, holdNs, late, inFlightCount);
                 r.framePresenter.countRenderRelease(r.heldIndex, nowNs, releaseNs);
             }
-            r.framePresenter.releaseOutputFrame(r.heldIndex, releaseNs);
+            r.framePresenter.releasePrepared(r.heldIndex, nowNs, stampNs);
             // Sample the final output after any scheduler replacement and before codec handoff.
             // Never report 60 Hz phase slack when the stream runs above the reported display rate.
             if (!streamExceedsDisplayRefresh()) reportPhaseSlack(nowNs, outputNs > 0 ? nowNs - outputNs : 0);

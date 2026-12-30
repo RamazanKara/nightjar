@@ -7552,6 +7552,7 @@ fn poll_runtime_suspends_before_opening_work_playback_sink() {
     let server = bind_loopback(&identity);
     let live_port = server.port();
     let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    let (accepted_tx, accepted_rx) = std::sync::mpsc::channel::<()>();
     let server_thread = std::thread::spawn(move || {
         let mut transport = server
             .accept_transport(
@@ -7560,6 +7561,7 @@ fn poll_runtime_suspends_before_opening_work_playback_sink() {
                 std::time::Duration::from_secs(5),
             )
             .expect("loopback TLS 1.3 accept");
+        let _ = accepted_tx.send(());
         let _ = done_rx.recv();
         transport.close();
     });
@@ -7607,6 +7609,10 @@ fn poll_runtime_suspends_before_opening_work_playback_sink() {
     coord.set_stream_audio_suppressed(true);
     assert!(!coord.playback_audio_active());
 
+    // macOS refuses to set up a socket whose other end has already gone.
+    accepted_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the PC took the connection");
     coord.shutdown();
     let _ = done_tx.send(());
     server_thread.join().unwrap();
