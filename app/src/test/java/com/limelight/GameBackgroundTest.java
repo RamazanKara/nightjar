@@ -75,6 +75,7 @@ public class GameBackgroundTest {
     }
 
     @Test public void packetWriteCompletingAfterHomeWaitsForOneResumeOnlyHandoff() throws Exception {
+        game.getIntent().setClass(game, Game.class);
         java.util.concurrent.CountDownLatch write = new java.util.concurrent.CountDownLatch(1);
         Thread worker = new Thread(() -> {
             try {
