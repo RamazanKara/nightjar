@@ -449,6 +449,9 @@ impl<'a> App<'a> {
             }
             Command::Remove(host) => {
                 if let Some(uuid) = self.uuid_of(host) {
+                    if !uuid.is_empty() {
+                        self.forget_start(host, &uuid);
+                    }
                     self.hosts.remove(&uuid);
                     self.ids.remove(&uuid);
                     // Added again it must be in sight, not only behind Show hidden.

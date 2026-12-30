@@ -67,6 +67,21 @@ impl App<'_> {
         }
     }
 
+    pub(super) fn forget_start(&mut self, host: u64, uuid: &str) {
+        if self
+            .open_play
+            .as_ref()
+            .is_some_and(|s| s.run.target.host == host)
+        {
+            self.cancel_start();
+        }
+        let launcher = &mut self.launcher;
+        (launcher.recents, launcher.favourites) =
+            self.store
+                .forget_host(uuid, &launcher.recents, &launcher.favourites);
+        launcher.open_game = self.store.open_play().game;
+    }
+
     pub(super) fn remember_game(&mut self, running: &Running) {
         let (id, uuid) = &running.controller_game;
         let Ok(app_id) = u32::try_from(*id) else {
@@ -148,7 +163,8 @@ impl App<'_> {
                 self.launcher.dialog,
                 Dialog::Message { .. } | Dialog::ConnectFailed { .. } | Dialog::WakeFailed { .. }
             ),
-            network: true,
+            network: !start.run.holding()
+                || host.is_none_or(|pc| nightjar_core::route::has_route(&pc.record.address)),
             identity: self.model.has_identity,
             host: host.map(|pc| HostSeen {
                 reach: pc.reach,
