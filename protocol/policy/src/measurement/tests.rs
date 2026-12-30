@@ -231,3 +231,167 @@ fn october_codec_replay() {
     }
     assert_eq!(hits, [5, 5, 6]);
 }
+
+fn caps() -> Caps {
+    Caps {
+        codecs: vec![CodecCap {
+            codec: Codec::Hevc,
+            max_width: 1920,
+            max_height: 1080,
+            max_fps: 60,
+        }],
+        outputs: vec![Output::Direct, Output::Vulkan],
+        pacings: vec![Pacing::Balanced],
+        refresh_millihz: 60000,
+    }
+}
+
+fn local() -> (Request, Store) {
+    let mut q = request();
+    q.record.pc = None;
+    q.record.link = None;
+    q.record.device.samples[0].missed_per_mille = 0;
+    q.record.device.samples[0].decode_us = 5000;
+    let mut s = Store::default();
+    for x in &q.record.device.samples {
+        s.add_sample(q.now, &q.key, x.clone(), Source::Stream);
+    }
+    (q, s)
+}
+
+#[test]
+fn faster_needs_both_margins_and_no_loss_of_evenness() {
+    let (mut q, _) = local();
+    assert_eq!(decide(&q).reason, Some(Reason::Faster));
+    q.record.device.samples[0].decode_us -= 1;
+    assert!(decide(&q).stream.is_none());
+    q.record.device.samples[0].decode_us = 10000;
+    q.record.device.samples[1].decode_us = 8000;
+    assert!(decide(&q).stream.is_none());
+    q.record.device.samples[1].decode_us = 3000;
+    q.record.device.samples[1].spread_us += 1;
+    assert!(decide(&q).stream.is_none());
+    q.record.device.samples[1].spread_us -= 1;
+    q.record.device.samples[1].missed_per_mille = 1;
+    assert!(decide(&q).stream.is_none());
+}
+
+#[test]
+fn codec_needs_both_encoder_times_and_cannot_drop_to_avc() {
+    let (mut q, _) = local();
+    let mut path = q.baseline.path;
+    path.mode.codec = Codec::Av1;
+    q.record.device.samples[1].path = path;
+    q.candidates[0].path = path;
+    assert!(decide(&q).stream.is_none());
+    let enc = Encoder {
+        mode: path.mode,
+        max_kbps: 30000,
+        encode_p95_us: 2000,
+    };
+    q.record.pc = Some(vec![enc.clone()]);
+    assert!(decide(&q).stream.is_none());
+    q.record.pc.as_mut().unwrap().push(Encoder {
+        mode: q.baseline.path.mode,
+        ..enc
+    });
+    assert_eq!(decide(&q).rows, [Row::Codec]);
+    q.record.pc.as_mut().unwrap()[0].mode.codec = Codec::H264;
+    q.record.device.samples[1].path.mode.codec = Codec::H264;
+    q.candidates[0].path.mode.codec = Codec::H264;
+    assert!(decide(&q).stream.is_none());
+}
+
+#[test]
+fn probe_priority_quarantine_and_expiry() {
+    let q = request();
+    let mut s = Store::default();
+    let k = &q.key;
+    let probe =
+        |s: &Store, key: &Key, spent| s.next_probe(q.now, key, q.baseline, &[], &caps(), spent);
+    assert_eq!(probe(&s, k, 0).unwrap().path, q.baseline.path);
+    assert!(probe(&s, k, 3001).is_none());
+    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Stream);
+    let p = probe(&s, k, 1000).unwrap();
+    assert_eq!(p.path.output, Output::Vulkan);
+    s.add_failure(q.now, k, p.path);
+    s.measure_again(k);
+    let mut other = k.clone();
+    other.network.push('2');
+    s.add_sample(q.now, k, q.record.device.samples[0].clone(), Source::Stream);
+    assert_ne!(probe(&s, &other, 0).unwrap().path, p.path);
+    other.system.push('2');
+    assert_eq!(probe(&s, &other, 0).unwrap().path, q.baseline.path);
+    assert_eq!(
+        s.next_probe(q.now + 31 * 86400, k, q.baseline, &[], &caps(), 0)
+            .unwrap()
+            .path,
+        q.baseline.path
+    );
+}
+
+#[test]
+fn stream_wins_over_probe_undo_and_rollback_survive_reload() {
+    let (q, mut s) = local();
+    let k = &q.key;
+    let start = |s: &mut Store, now| s.start(now, k, q.baseline, &[], &caps());
+    s.add_sample(
+        q.now,
+        k,
+        Sample {
+            decode_us: 1000,
+            ..q.record.device.samples[0].clone()
+        },
+        Source::Probe,
+    );
+    assert!(start(&mut s, q.now).is_some());
+    s.ended(q.now, k, Outcome::Regression);
+    assert!(start(&mut s, q.now + 1).is_none());
+    assert!(start(&mut s, q.now + 7 * 86400).is_some());
+    s.undo(q.now, k);
+    let mut reloaded = Store::from_blob(&s.blob());
+    assert!(start(&mut reloaded, q.now + 8 * 86400).is_none());
+    assert!(reloaded.line(q.now, k).is_none());
+    assert!(Store::from_blob("bad").blob() == Store::default().blob());
+    assert_eq!(
+        Store::from_blob(&s.blob().replace("\"version\":1", "\"version\":9")).blob(),
+        Store::default().blob()
+    );
+}
+
+#[test]
+fn launch_rechecks_caps_pins_clock_switch_and_line_lifetime() {
+    let (q, mut s) = local();
+    let k = &q.key;
+    let mut c = caps();
+    c.outputs.pop();
+    assert!(s.start(q.now, k, q.baseline, &[], &c).is_none());
+    assert!(
+        s.start(q.now, k, q.baseline, &[Row::Output], &caps())
+            .is_none()
+    );
+    assert!(s.start(q.now - 1, k, q.baseline, &[], &caps()).is_none());
+    for _ in 0..3 {
+        assert!(s.start(q.now, k, q.baseline, &[], &caps()).is_some());
+        assert!(s.line(q.now, k).is_some());
+        s.ended(q.now, k, Outcome::Tie);
+    }
+    assert!(s.line(q.now, k).is_none());
+    s.set_enabled(false);
+    assert!(s.start(q.now, k, q.baseline, &[], &caps()).is_none());
+}
+
+#[test]
+fn operations_round_trip_the_opaque_blob() {
+    let (q, s) = local();
+    let ask = |v: serde_json::Value| {
+        serde_json::from_str::<serde_json::Value>(&call(&v.to_string())).unwrap()
+    };
+    let a = ask(
+        serde_json::json!({"op":"start","now":q.now,"key":q.key,"baseline":q.baseline,"caps":caps(),"fixed":[],"blob":s.blob()}),
+    );
+    assert_eq!(a["result"]["reason"], "faster");
+    let l = ask(serde_json::json!({"op":"line","now":q.now,"key":q.key,"blob":a["blob"]}));
+    assert_eq!(l["result"]["can_undo"], true);
+    assert_eq!(l["result"]["rows"][0], "output");
+}

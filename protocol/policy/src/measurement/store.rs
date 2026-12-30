@@ -53,7 +53,7 @@ impl std::ops::Deref for Line {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Entry {
     samples: Vec<(u64, Sample, Source)>,
-    failed: Vec<Path>,
+    last: u64,
     link: Option<(u64, Link)>,
     pc: Option<(u64, Vec<Encoder>)>,
     applied: Option<Applied>,
@@ -67,6 +67,7 @@ pub struct Store {
     version: u32,
     enabled: bool,
     entries: Vec<(Key, Entry)>,
+    failed: Vec<(String, String, String, Path)>,
 }
 impl Default for Store {
     fn default() -> Self {
@@ -74,14 +75,25 @@ impl Default for Store {
             version: VERSION,
             enabled: true,
             entries: vec![],
+            failed: vec![],
         }
     }
 }
 impl Store {
     pub fn from_blob(blob: &str) -> Self {
+        if blob.len() > 1024 * 1024 {
+            return Self::default();
+        }
         serde_json::from_str::<Self>(blob)
             .ok()
-            .filter(|s| s.version == VERSION)
+            .filter(|s| {
+                s.version == VERSION
+                    && s.entries.len() <= 16
+                    && s.failed.len() <= 64
+                    && s.entries.iter().all(|(_, e)| {
+                        e.samples.len() <= 48 && e.pc.as_ref().is_none_or(|(_, v)| v.len() <= 64)
+                    })
+            })
             .unwrap_or_default()
     }
     pub fn blob(&self) -> String {
@@ -109,47 +121,95 @@ impl Store {
         self.entries.push((k.clone(), e));
         &mut self.entries.last_mut().unwrap().1
     }
+
+    fn failed(&self, k: &Key, p: Path) -> bool {
+        self.failed.iter().any(|(d, os, app, path)| {
+            d == &k.device && os == &k.system && app == &k.app && *path == p
+        })
+    }
+    fn samples(&self, now: u64, k: &Key) -> Vec<Sample> {
+        let mut selected: Vec<&(u64, Sample, Source)> = vec![];
+        for (key, e) in &self.entries {
+            if !same_screen(key, k) {
+                continue;
+            }
+            for item in &e.samples {
+                let (at, s, source) = item;
+                if !fresh(now, *at, 30 * 86400) || self.failed(k, s.path) || !s.valid() {
+                    continue;
+                }
+                let score = (*source == Source::Stream, *at);
+                if let Some(old) = selected.iter_mut().find(|x| x.1.path == s.path) {
+                    if score > (old.2 == Source::Stream, old.0) {
+                        *old = item;
+                    }
+                } else {
+                    selected.push(item);
+                }
+            }
+        }
+        selected.into_iter().map(|x| x.1.clone()).collect()
+    }
     pub fn next_probe(
         &self,
-        _now: u64,
+        now: u64,
         k: &Key,
         b: Stream,
-        _fixed: &[Row],
-        _caps: &Caps,
+        fixed: &[Row],
+        caps: &Caps,
         spent_ms: u32,
     ) -> Option<Probe> {
         if !self.enabled
             || spent_ms >= 4000
-            || self.get(k).is_some_and(|e| {
-                e.undone
-                    || e.failed.contains(&b.path)
-                    || e.samples.iter().any(|(_, s, _)| s.path == b.path)
-            })
+            || self.failed.len() >= 64
+            || self.failed(k, b.path)
+            || self
+                .get(k)
+                .is_some_and(|e| e.undone || now < e.trial.blocked_until)
         {
             return None;
         }
-        Some(Probe {
-            path: b.path,
+        let samples = self.samples(now, k);
+        let path = caps
+            .paths(b, fixed)
+            .into_iter()
+            .find(|p| !self.failed(k, *p) && !samples.iter().any(|s| s.path == *p))?;
+        let max_ms = 4000 - spent_ms;
+        (max_ms >= 60000u32.div_ceil(path.mode.fps)).then_some(Probe {
+            path,
             frames: 60,
-            max_ms: 4000 - spent_ms,
+            max_ms,
         })
     }
     pub fn add_sample(&mut self, now: u64, k: &Key, s: Sample, source: Source) {
+        if !self.enabled || !s.valid() || self.failed(k, s.path) {
+            return;
+        }
         let e = self.entry(k);
+        if source == Source::Probe
+            && e.samples.iter().any(|(at, x, src)| {
+                x.path == s.path && *src == Source::Stream && fresh(now, *at, 30 * 86400)
+            })
+        {
+            return;
+        }
         e.samples.retain(|(_, x, _)| x.path != s.path);
+        if e.samples.len() >= 48 {
+            e.samples.remove(0);
+        }
         e.samples.push((now, s, source));
     }
     pub fn add_failure(&mut self, _now: u64, k: &Key, path: Path) {
-        let e = self.entry(k);
-        if !e.failed.contains(&path) {
-            e.failed.push(path);
+        if self.failed.len() < 64 && !self.failed(k, path) {
+            self.failed
+                .push((k.device.clone(), k.system.clone(), k.app.clone(), path));
         }
     }
     pub fn add_link(&mut self, now: u64, k: &Key, link: Link) {
         self.entry(k).link = Some((now, link));
     }
     pub fn add_pc(&mut self, now: u64, k: &Key, pc: Vec<Encoder>) {
-        self.entry(k).pc = Some((now, pc));
+        self.entry(k).pc = (pc.len() <= 64).then_some((now, pc));
     }
     pub fn start(
         &mut self,
@@ -162,23 +222,26 @@ impl Store {
         if !self.enabled {
             return None;
         }
+        let samples: Vec<_> = self
+            .samples(now, k)
+            .into_iter()
+            .filter(|s| caps.legal(s.path))
+            .collect();
         let e = self.entry(k);
         e.active = false;
-        if e.undone {
+        let prior = e.applied.take();
+        if e.undone || now < e.last || !caps.legal(b.path) {
             return None;
         }
-        let samples: Vec<_> = e
-            .samples
-            .iter()
-            .filter(|(at, s, _)| {
-                now.checked_sub(*at).is_some_and(|a| a <= 30 * 86400) && !e.failed.contains(&s.path)
-            })
-            .map(|(_, s, _)| s.clone())
-            .collect();
-        let candidates = samples
-            .iter()
-            .map(|s| Stream { path: s.path, ..b })
-            .collect();
+        e.last = now;
+        let candidates = paths::candidates(
+            b,
+            &samples,
+            e.link
+                .as_ref()
+                .filter(|x| fresh(now, x.0, 600))
+                .map(|x| &x.1),
+        );
         let record = Record {
             version: VERSION,
             key: k.clone(),
@@ -215,7 +278,10 @@ impl Store {
             after: d.after,
             limit: d.limit,
         };
-        if e.applied.as_ref().is_none_or(|old| old.stream != a.stream) {
+        if prior
+            .as_ref()
+            .is_none_or(|old| old.stream != a.stream || old.baseline != b)
+        {
             e.shown = 0;
             e.trial = Trial::default();
         }
@@ -233,9 +299,9 @@ impl Store {
             }
         }
     }
-    pub fn line(&self, _now: u64, k: &Key) -> Option<Line> {
+    pub fn line(&self, now: u64, k: &Key) -> Option<Line> {
         let e = self.get(k)?;
-        if !self.enabled || e.shown >= 3 {
+        if !self.enabled || !fresh(now, e.last, 30 * 86400) || e.shown >= 3 {
             return None;
         }
         Some(Line {
@@ -254,8 +320,23 @@ impl Store {
     }
     pub fn measure_again(&mut self, k: &Key) {
         self.entries.retain(|(key, _)| key != k);
+        for (key, e) in &mut self.entries {
+            if same_screen(key, k) {
+                e.samples.clear();
+                e.applied = None;
+            }
+        }
     }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
+        if !enabled {
+            for (_, e) in &mut self.entries {
+                e.active = false;
+                e.applied = None;
+            }
+        }
     }
+}
+fn same_screen(a: &Key, b: &Key) -> bool {
+    a.device == b.device && a.screen == b.screen && a.system == b.system && a.app == b.app
 }
