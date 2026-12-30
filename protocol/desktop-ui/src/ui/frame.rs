@@ -282,13 +282,19 @@ pub(super) fn trial_room(ctx: &Context, room: f32) {
     }
 }
 
-/// The part of the window a page scrolls in: all of it but what is fixed at the foot.
-pub(super) fn page_rect(ctx: &Context) -> Rect {
-    let full = ctx.content_rect();
+/// Bottom inset for scrolling pages and notices. A trial has its own measured
+/// height, separate from the permanent navigation used to size a grid.
+pub(crate) fn page_foot(ctx: &Context) -> f32 {
     let room = ctx
         .data(|d| d.get_temp::<f32>(Id::unique("look-footer")))
         .unwrap_or_default();
-    full.with_max_y((full.bottom() - foot(ctx).max(room)).max(full.top() + 1.0))
+    foot(ctx).max(room)
+}
+
+/// The part of the window a page scrolls in: all of it but what is fixed at the foot.
+pub(super) fn page_rect(ctx: &Context) -> Rect {
+    let full = ctx.content_rect();
+    full.with_max_y((full.bottom() - page_foot(ctx)).max(full.top() + 1.0))
 }
 
 #[cfg(test)]

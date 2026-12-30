@@ -95,7 +95,7 @@ use covers::*;
 #[cfg(any(target_os = "ios", test))]
 pub use dialogs::MenuOutcome;
 use dialogs::*;
-pub(crate) use frame::foot as page_foot;
+pub(crate) use frame::page_foot;
 pub use from_moonlight::FromMoonlight;
 pub use hdr_calibration::{HdrCalibrationNotice, calibration_notice};
 pub use home::tip::{TipAction, TipSays, TipView};

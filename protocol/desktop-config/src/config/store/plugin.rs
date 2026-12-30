@@ -88,3 +88,31 @@ impl Store {
         self.write(&path, &views)
     }
 }
+
+#[test]
+fn plugin_stream_handoff_never_syncs_its_guard() {
+    use super::FILE_SYNCS;
+    let dir = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(format!("nightjar-stream-guard-{}", std::process::id()));
+    let store = Store::at(dir.clone()).unwrap();
+    for failures in [0, 1] {
+        let mut guard = Guard {
+            id: "ledger".into(),
+            failures,
+            started_ms: Some(0),
+        };
+        let before = FILE_SYNCS.get();
+        store.save_plugin_guard(&guard).unwrap();
+        let armed = FILE_SYNCS.get();
+        assert!(armed > before);
+        guard.started_ms = None;
+        store.save_plugin_guard(&guard).unwrap();
+        let saved = store.plugin_state().guard;
+        assert_eq!(saved.failures, failures);
+        assert!(saved.started_ms.is_none());
+        assert_eq!(FILE_SYNCS.get(), armed);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

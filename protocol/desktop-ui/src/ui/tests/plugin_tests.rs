@@ -3,6 +3,8 @@
 use super::*;
 use crate::config::Theme;
 
+mod trial_pages;
+
 const FORMS: [(&str, [f32; 2]); 4] = [
     ("phone", [412., 915.]),
     ("tablet", [1024., 768.]),
@@ -696,6 +698,20 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
     assert!(store.plugin_state().saved.id.is_empty());
     restored.settle();
     assert!(restored.l.plugins.look.is_none());
+
+    // A real write failure with a valid saved choice. Only this run falls back.
+    store.save_plugin_choice(&choice("ledger")).unwrap();
+    std::fs::create_dir(dir.join("plugin-guard.json")).unwrap();
+    let mut broken = first();
+    broken.l.settings.language = crate::config::Language::German;
+    let prefix = crate::strings::with_lang(crate::strings::Lang::De, || {
+        broken.settle();
+        trf("The settings were not saved: {}", &[&""])
+    });
+    let (message, _) = broken.l.toast.as_ref().expect("save failure notice");
+    assert!(message.starts_with(prefix.trim()), "{prefix:?} {message:?}");
+    assert!(broken.l.plugins.look.is_none());
+    assert_eq!(store.plugin_state().saved.id, "ledger");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

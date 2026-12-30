@@ -1,7 +1,7 @@
 //! A single texture per resolved backdrop, independent of scrolling and window size.
 
 use super::{p, paint};
-use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
+use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
 const HOME_INK: f32 = 43. / 255.;
 const GAME_INK: f32 = 34. / 255.;
@@ -52,7 +52,7 @@ pub(super) fn make(ctx: &Context, look: &p::Look) -> Option<TextureHandle> {
 
 #[test]
 fn plugin_floor_has_contrast_on_its_brightest_line() {
-    fn luminance(c: Color32) -> f32 {
+    fn luminance(c: egui::Color32) -> f32 {
         let linear = |x: u8| {
             let x = f32::from(x) / 255.;
             if x <= 0.04045 {
