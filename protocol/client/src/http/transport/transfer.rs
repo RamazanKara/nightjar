@@ -1,7 +1,7 @@
 //! Streaming HTTP uploads (`Expect: 100-continue`), downloads, and throttled progress.
 
 use super::super::Error;
-use super::super::wire::{Reader, read_body, read_final_head, read_head, read_response};
+use super::super::wire::{Head, Reader, read_body, read_final_head, read_head, read_response};
 use super::{
     Cancel, Deadline, Request, Response, Stream, connection, head_with, io_tls_error, request_head,
     write_timeout,
@@ -275,7 +275,33 @@ pub(crate) fn download(
     progress: &mut Progress<'_>,
     transfer: &Cancel,
 ) -> Result<Response, Error> {
-    let head = request_head(request, None);
+    let response = download_checked(
+        request,
+        cancel,
+        &[],
+        transfer,
+        progress,
+        |_, _| Ok(()),
+        |chunk| Ok(sink.write_all(chunk)?),
+    )?;
+    if (200..=299).contains(&response.status) {
+        sink.flush()?;
+    }
+    Ok(response)
+}
+
+/// The same idle timeout and cancellation as a file download. Check length,
+/// type and range before the first byte reaches a clipboard or staging file.
+pub(crate) fn download_checked(
+    request: &Request<'_>,
+    cancel: &Cancel,
+    headers: &[(&str, &str)],
+    transfer: &Cancel,
+    progress: &mut Progress<'_>,
+    check: impl FnOnce(&Head, u64) -> Result<(), Error>,
+    chunk: impl FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Response, Error> {
+    let head = super::head_with_headers("GET", request, headers, None)?;
     connection(
         request,
         &[cancel, transfer],
@@ -283,7 +309,7 @@ pub(crate) fn download(
         Some(write_timeout(request)),
         &head,
         None,
-        |stream, _| receive(stream, request.body_limit, sink, progress, transfer),
+        |stream, _| receive(stream, request.body_limit, progress, transfer, check, chunk),
     )
 }
 
@@ -390,9 +416,10 @@ pub(crate) fn download_optional(
 fn receive(
     stream: &mut dyn Stream,
     body_limit: usize,
-    sink: &mut dyn Write,
     progress: &mut Progress<'_>,
     transfer: &Cancel,
+    check: impl FnOnce(&Head, u64) -> Result<(), Error>,
+    mut chunk: impl FnMut(&[u8]) -> Result<(), Error>,
 ) -> Result<Response, Error> {
     let mut reader = Reader {
         stream,
@@ -410,6 +437,7 @@ fn receive(
     let length = head
         .content_length()?
         .ok_or_else(|| Error::Malformed("a download without a Content-Length".into()))?;
+    check(&head, length)?;
     let mut done = 0;
     let mut throttle = Throttle::start(progress, length);
     while done < length {
@@ -423,7 +451,7 @@ fn receive(
         }
         let n = usize::try_from(length - done)
             .map_or(reader.buffer.len(), |left| left.min(reader.buffer.len()));
-        sink.write_all(&reader.buffer[..n])?;
+        chunk(&reader.buffer[..n])?;
         reader.buffer.drain(..n);
         done += n as u64;
         throttle.update(progress, done);
@@ -434,6 +462,5 @@ fn receive(
             "the download is longer than its {length} bytes"
         )));
     }
-    sink.flush()?;
     Ok(head.into_response(Vec::new()))
 }
