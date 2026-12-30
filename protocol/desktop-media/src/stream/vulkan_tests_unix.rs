@@ -471,8 +471,8 @@ fn as_read_back(frame: &media::Frame) {
         let mut planar = av_frame_alloc();
         assert!(!planar.is_null());
         av_frame_move_ref(planar, raw);
-        assert_eq!((*planar).format, AV_PIX_FMT_YUV420P10LE as i32);
-        (*raw).format = AV_PIX_FMT_P010LE as i32;
+        assert_eq!((*planar).format, AV_PIX_FMT_YUV420P10LE);
+        (*raw).format = AV_PIX_FMT_P010LE;
         ((*raw).width, (*raw).height) = ((*planar).width, (*planar).height);
         assert!(av_frame_get_buffer(raw, 0) >= 0);
         assert!(av_frame_copy_props(raw, planar) >= 0);
