@@ -52,8 +52,7 @@ public final class DemoLauncherActivity extends Activity {
         // Exercise the same policy with the demo's own preferences. Leave the normal startup path alone.
         String plugin = getIntent().getStringExtra("plugin");
         if (plugin != null && com.limelight.ui.PluginSession.supported()) {
-            DemoContext demo = new DemoContext(this);
-            com.limelight.ui.PluginSession.choose(demo, getIntent().getBooleanExtra("trial", false) ? "try" : "use",
+            com.limelight.ui.PluginSession.choose(this, getIntent().getBooleanExtra("trial", false) ? "try" : "use",
                     plugin.equals("own") ? "" : plugin, getIntent().getStringExtra("palette"));
         }
         String view = getIntent().getStringExtra("view");

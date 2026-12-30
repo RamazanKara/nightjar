@@ -25,7 +25,7 @@ import static android.view.View.MeasureSpec.makeMeasureSpec;
 final class PluginStage {
     private final GameStage stage;
     private final PageMetrics m;
-    private final boolean detail, phone, tv, line, panel, poster, end;
+    private final boolean detail, phone, tv, line, panel, poster, end, shortHome;
     final boolean center, wide;
     final JSONObject page;
     private final LinearLayout words;
@@ -55,6 +55,7 @@ final class PluginStage {
         spacing = plugin.spacing;
         phone = m.phone();
         tv = m.form == GlassForm.TELEVISION;
+        shortHome = !detail && !phone && !tv && plugin.getResources().getConfiguration().screenHeightDp < 480;
         center = "center".equals(page.optString("stage"));
         line = "line".equals(page.optString("stage"));
         panel = page.optBoolean("panel") || line;
@@ -81,7 +82,7 @@ final class PluginStage {
         if (AppTheme.figtreeCovers(plugin.getResources().getConfiguration().getLocales().get(0))) {
             title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(plugin, R.font.nj_face_title));
         }
-        title.setTextSize(line ? (phone ? 18 : 22) : phone ? (center ? 34 : 30) : m.large ? 48 : tv ? 42 : 32);
+        title.setTextSize(line ? (phone ? 18 : 22) : phone ? (center ? 34 : 30) : m.large ? 48 : tv ? 42 : shortHome ? 26 : 32);
         title.setLineSpacing(0, 1);
         title.setMaxLines(Integer.MAX_VALUE);
         TextView status = stage.findViewById(R.id.stage_status);
@@ -147,14 +148,14 @@ final class PluginStage {
         int bottom;
         if (center) {
             measure(words, inner);
-            actions.center(m.px(m.large ? 104 : tv ? 84 : phone ? 96 : 72), m.px(52), m.px(phone ? 12 : 22));
+            actions.center(m.px(m.large ? 104 : tv ? 84 : phone ? 96 : shortHome ? 56 : 72), m.px(52), m.px(phone ? 12 : 22));
             measure(actions, inner);
             if (!stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
             measure(label, inner);
             actionsX = wordsX = x;
             wordsY = top + m.px(phone ? (detail ? 104 : 172) : m.large ? 24 : 0);
-            actionsY = wordsY + words.getMeasuredHeight() + m.px(phone ? 24 : 16);
-            bottom = actionsY + actions.getMeasuredHeight() + m.px(12) + label.getMeasuredHeight();
+            actionsY = wordsY + words.getMeasuredHeight() + m.px(phone ? 24 : shortHome ? 6 : 16);
+            bottom = actionsY + actions.getMeasuredHeight() + m.px(shortHome ? 4 : 12) + label.getMeasuredHeight();
             int height = stage.getResources().getConfiguration().screenHeightDp;
             int goal = m.px(phone ? (detail ? 430 : 586)
                     : detail ? 340 : Math.min(m.large ? 450 : tv ? 300 : 244, height - (m.large ? 300 : 220)));
@@ -208,7 +209,7 @@ final class PluginStage {
             bottom += pad;
             if (plate != null) plate.setBounds(start, top, start + room, bottom);
         }
-        return bottom + m.px(Math.max(tv ? 12 : 16, follow));
+        return bottom + m.px(shortHome && center ? 4 : Math.max(tv ? 12 : 16, follow));
     }
 
     void draw(Canvas canvas) {
@@ -221,7 +222,7 @@ final class PluginStage {
         stage.put(actions, actionsX, actionsY, width);
         if (center) {
             stage.put(stage.art(), 0, 0, width);
-            stage.put(label, wordsX, actionsY + actions.getMeasuredHeight() + m.px(12), width);
+            stage.put(label, wordsX, actionsY + actions.getMeasuredHeight() + m.px(shortHome ? 4 : 12), width);
         } else {
             stage.put(stage.cover(), pictureLeft, pictureTop, width);
             if (pictureEdge != null) {

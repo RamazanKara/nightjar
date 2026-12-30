@@ -48,7 +48,7 @@ final class PluginLibrary {
         PluginContext plugin = PluginContext.of(context);
         if (plugin == null) return 1f;
         switch (plugin.home.optString("covers")) {
-            case "wide": return 1.9f;
+            case "wide": return plugin.getResources().getConfiguration().screenHeightDp < 480 ? 1.35f : 1.9f;
             case "square": return com.limelight.ui.GlassForm.of(plugin) == com.limelight.ui.GlassForm.TELEVISION ? 1f : 1.12f;
             default: return 1f;
         }
