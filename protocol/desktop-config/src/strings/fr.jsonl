@@ -3686,3 +3686,4 @@
 ["The monitor you picked is not available, so this stream shows the PC’s own choice.", "L’écran choisi n’est pas disponible, ce stream affiche donc celui que choisit le PC."]
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "Le PC ne laisse pas cet appareil choisir un écran, ce stream affiche donc celui que choisit le PC. Pour changer cela, autorisez « Clavier » pour cet appareil dans Rubylight sur le PC."]
 ["Monitors covered {}/{}", "Écrans masqués {0}/{1}"]
+["Coverage unconfirmed", "Masquage non confirmé"]

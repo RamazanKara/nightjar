@@ -39,7 +39,14 @@ pub(crate) fn privacy_curtain_mode_label(
 pub(crate) fn curtain_count(
     status: &nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus,
 ) -> Option<String> {
-    let total = status.monitors_total.filter(|&n| n > 0)?;
+    use nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode;
+    if status.mode == PrivacyCurtainMode::Off {
+        return None;
+    }
+    let total = status.monitors_total?;
+    if total == 0 {
+        return Some(tr(strings::en("Coverage unconfirmed")).to_owned());
+    }
     Some(trf(
         strings::en("Monitors covered {}/{}"),
         &[&status.monitors_covered, &total],
@@ -193,7 +200,10 @@ impl PrivacyCurtainControl {
                             self.error = (!confirmed).then(|| {
                                 trf(
                                     strings::en("Could not set privacy curtain to {}: {}"),
-                                    &[&label, &count.as_deref().unwrap_or_else(|| tr("Failed"))],
+                                    &[
+                                        &label,
+                                        &count.as_deref().unwrap_or_else(|| tr("Unavailable")),
+                                    ],
                                 )
                             });
                             toast = self.error.clone().or(count).or_else(|| {
@@ -3270,6 +3280,42 @@ mod overlay_font_tests {
                 .text,
             "99.0 fps · 87% · 12:35"
         );
+    }
+
+    #[test]
+    fn privacy_curtain_distinguishes_legacy_unknown_and_partial_counts() {
+        use nightjar_core::http::native_api::privacy_curtain::{
+            PrivacyCurtainMode, PrivacyCurtainStatus,
+        };
+        let mut status = PrivacyCurtainStatus {
+            mode: PrivacyCurtainMode::Blank,
+            active: false,
+            emergency_dismissed: false,
+            can_toggle: true,
+            monitors_covered: 0,
+            monitors_total: None,
+            coverage_complete: None,
+        };
+        assert_eq!(curtain_count(&status), None);
+        status.monitors_total = Some(0);
+        status.coverage_complete = Some(false);
+        assert!(curtain_count(&status).is_some());
+        status.monitors_covered = 1;
+        status.monitors_total = Some(2);
+        assert!(curtain_count(&status).unwrap().contains("1/2"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut ctl = PrivacyCurtainControl {
+            rx: Some(rx),
+            ..Default::default()
+        };
+        tx.send(PrivacyCurtainReply::Set(
+            ctl.generation,
+            status.mode,
+            Ok(status),
+        ))
+        .unwrap();
+        assert_eq!(ctl.poll(), ctl.error);
+        assert!(ctl.error.is_some());
     }
 
     #[test]
