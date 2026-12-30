@@ -23,6 +23,7 @@ fn refresh_linux_output(
     plan: &mut LaunchPlan,
     gpu: bool,
     dmabuf: bool,
+    hdr: bool,
     planes: impl Fn(&config::Settings) -> bool,
 ) {
     let lost_gpu = plan.gpu_renderer && !gpu;
@@ -38,7 +39,8 @@ fn refresh_linux_output(
         kms::without_gpu(&mut plan.settings, &planes);
     }
     plan.kms_planes = planes(&plan.settings);
-    if lost_gpu && !plan.kms_planes {
+    // `hdr`: the swapchain takes it. A graphics renderer made again can still get an SDR one.
+    if !hdr && !plan.kms_planes {
         plan.settings.hdr = false;
     }
 }
@@ -53,20 +55,25 @@ fn linux_reconnect_forgets_the_old_renderers_formats() {
         ..Default::default()
     });
     plan.packed_modes = 3;
-    refresh_linux_output(&mut plan, true, false, |_| false);
+    refresh_linux_output(&mut plan, true, false, true, |_| false);
     assert!(plan.settings.hdr && plan.settings.codec.is_pyrowave());
     assert_eq!(plan.packed_modes, 3);
+    refresh_linux_output(&mut plan, true, false, false, |_| false);
+    assert!(!plan.settings.hdr, "no HDR picture on an SDR swapchain");
+    assert!(plan.settings.codec.is_pyrowave());
 
+    plan.settings.hdr = true;
     plan.dmabuf = true;
     plan.kms_planes = true;
-    refresh_linux_output(&mut plan, false, false, |_| false);
+    refresh_linux_output(&mut plan, false, false, false, |_| false);
     assert!(!plan.gpu_renderer && !plan.dmabuf && !plan.kms_planes);
     assert_eq!(plan.packed_modes, 0);
     assert!(!plan.settings.prefer_yuv444 && !plan.settings.codec.is_pyrowave());
     assert!(!plan.settings.hdr);
     // EGL import and direct display planes can be available on OpenGL.
-    refresh_linux_output(&mut plan, false, true, |_| true);
-    assert!(plan.dmabuf && plan.kms_planes);
+    plan.settings.hdr = true;
+    refresh_linux_output(&mut plan, false, true, false, |_| true);
+    assert!(plan.dmabuf && plan.kms_planes && plan.settings.hdr);
 }
 
 impl App {
@@ -221,15 +228,22 @@ impl App {
         crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
         #[cfg(target_os = "linux")]
         {
-            let pyrowave = plan.settings.codec.is_pyrowave();
+            let (pyrowave, hdr) = (plan.settings.codec.is_pyrowave(), plan.settings.hdr);
             refresh_linux_output(
                 plan,
                 sdl::renderer_is(self.renderer, "gpu"),
                 self.dmabuf_import(),
+                sdl::swapchain_takes_hdr(self.renderer),
                 |settings| kms_planned(settings, self.renderer),
             );
             if pyrowave && !plan.settings.codec.is_pyrowave() {
                 self.pyrowave_note = Some(tr("PyroWave output unavailable").to_owned());
+            }
+            if hdr && !plan.settings.hdr {
+                self.hdr_note = Some(trf(
+                    "HDR is off for this stream. {}",
+                    &[&tr("HDR output unavailable")],
+                ));
             }
         }
         Self::apply_plan_vrr_pacing(plan, self.launcher.tearing_supported);

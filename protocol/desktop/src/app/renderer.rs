@@ -1482,7 +1482,13 @@ impl App {
         let want_gpu = from == "gpu";
         let want_vk_video = want_gpu && self.renderer_state.vulkan_video;
         // Make the stream's output directly, before refreshing the plan's luminance.
-        let hdr = recovery_hdr(want_gpu, self.recovery.pending_reconnect.as_ref());
+        let hdr = recovery_hdr(
+            want_gpu,
+            self.recovery
+                .pending_reconnect
+                .iter()
+                .chain(self.split.as_ref().and_then(SplitScreen::waiting)),
+        );
         let display_hdr = hdr
             && handheld::hdr_display(handheld::gamescope(), sdl::display_hdr_for(self.window));
         if let Err(error) =
@@ -1500,13 +1506,16 @@ impl App {
                             "nightjar: Vulkan GPU renderer recovery failed ({why}); falling back to OpenGL"
                         );
                         self.renderer_state.gpu_failed = Some(why.clone());
-                        if let Err(gl_err) = self.rebuild_renderer(
-                            false,
-                            false,
-                            false,
-                            false,
-                            "OpenGL fallback after render device loss",
-                        ) {
+                        // It may have made OpenGL's in its place already.
+                        if !sdl::renderer_is(self.renderer, "opengl")
+                            && let Err(gl_err) = self.rebuild_renderer(
+                                false,
+                                false,
+                                false,
+                                false,
+                                "OpenGL fallback after render device loss",
+                            )
+                        {
                             no_renderer(&format!(
                                 "neither GPU nor OpenGL renderer could be rebuilt after device loss ({why}; {})",
                                 gl_err.text()
@@ -1965,9 +1974,13 @@ pub(crate) fn release_pending_replace(
     ))
 }
 
+/// Whether a stream that comes back wants HDR from the renderer. On video planes the display takes
+/// it from them.
 #[cfg(target_os = "linux")]
-fn recovery_hdr(gpu: bool, reconnect: Option<&LaunchPlan>) -> bool {
-    gpu && reconnect.is_some_and(|plan| plan.settings.hdr)
+fn recovery_hdr<'a>(gpu: bool, reconnects: impl IntoIterator<Item = &'a LaunchPlan>) -> bool {
+    gpu && reconnects
+        .into_iter()
+        .any(|plan| plan.settings.hdr && !plan.kms_planes)
 }
 
 #[cfg(target_os = "linux")]
@@ -1980,8 +1993,13 @@ fn linux_rebuild_requests_hdr_for_the_waiting_stream_only() {
     assert!(recovery_hdr(true, Some(&plan)));
     assert!(!recovery_hdr(false, Some(&plan)));
     assert!(!recovery_hdr(true, None));
-    plan.settings.hdr = false;
-    assert!(!recovery_hdr(true, Some(&plan)));
+    plan.kms_planes = true;
+    assert!(!recovery_hdr(true, Some(&plan)), "the planes show it");
+    let mut sdr = super::tests::launch_plan(Default::default());
+    sdr.settings.hdr = false;
+    plan.kms_planes = false;
+    assert!(recovery_hdr(true, [&sdr, &plan]), "either side of Split Screen");
+    assert!(!recovery_hdr(true, Some(&sdr)));
 }
 
 #[cfg(test)]
