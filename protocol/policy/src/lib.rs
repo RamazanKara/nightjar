@@ -65,6 +65,7 @@ pub mod pin;
 pub mod play_link;
 pub mod power;
 pub mod presets;
+pub mod privacy_curtain;
 pub mod pyrowave;
 pub mod quality;
 pub mod quick_suspend;

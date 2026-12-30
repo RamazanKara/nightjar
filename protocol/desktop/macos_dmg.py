@@ -33,6 +33,7 @@ def create_dmg(
     dmg_path: Path,
     *,
     volume_name: str = "Nightjar",
+    readme: Path | None = None,
     run_cmd=_default_run,
     symlink_fn=os.symlink,
     setfile_bin: Path | None = Path("/usr/bin/SetFile"),
@@ -48,6 +49,9 @@ def create_dmg(
         # Preserve resource forks, symlinks, and code signatures.
         run_cmd(["ditto", str(app), str(stage / app.name)])
         symlink_fn("/Applications", stage / "Applications")
+
+        if readme is not None:
+            shutil.copyfile(readme, stage / readme.name)
 
         icns = app / "Contents/Resources/Nightjar.icns"
         if icns.is_file():

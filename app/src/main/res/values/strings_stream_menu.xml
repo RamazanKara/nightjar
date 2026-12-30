@@ -194,4 +194,5 @@
     <string name="frame_generation_menu_title">Frame generation</string>
     <string name="frame_generation_source_device">This device</string>
     <string name="frame_generation_source_pc">The PC</string>
+    <string name="stream_privacy_curtain_count">Monitors covered %1$d/%2$d</string>
 </resources>

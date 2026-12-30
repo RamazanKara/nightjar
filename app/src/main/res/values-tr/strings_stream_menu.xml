@@ -173,4 +173,5 @@
     <string name="frame_generation_menu_title">Kare oluşturma</string>
     <string name="frame_generation_source_device">Bu cihaz</string>
     <string name="frame_generation_source_pc">Bilgisayar</string>
+    <string name="stream_privacy_curtain_count">Örtülen monitörler %1$d/%2$d</string>
 </resources>

@@ -640,10 +640,7 @@ impl Host<'_> {
             }
             Module::Pc if self.has_curtain() => curtain_notes(
                 ui,
-                self.privacy_curtain
-                    .status
-                    .as_ref()
-                    .is_some_and(|status| status.emergency_dismissed),
+                self.privacy_curtain.status.as_ref(),
                 self.privacy_curtain.error.as_deref(),
             ),
             // Which controller is which player. A guest's number is the PC's to give.
@@ -1560,11 +1557,8 @@ fn curtain_tile(
         label: tr(strings::en("Privacy curtain")),
         state: Some(state),
         on: status.map(|status| {
-            status.active
-                || matches!(
-                    status.mode,
-                    PrivacyCurtainMode::Blank | PrivacyCurtainMode::Poster
-                )
+            status.mode != PrivacyCurtainMode::Off
+                && nightjar_policy::privacy_curtain::confirmed(status, status.mode)
         }),
         enabled: !toggling
             && if retry {
@@ -1576,8 +1570,21 @@ fn curtain_tile(
 }
 
 /// What the curtain's tile has no room for.
-fn curtain_notes(ui: &mut egui::Ui, dismissed: bool, error: Option<&str>) {
-    if dismissed {
+fn curtain_notes(
+    ui: &mut egui::Ui,
+    status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
+    error: Option<&str>,
+) {
+    if let Some(s) = status
+        && let Some(count) = overlay::curtain_count(s)
+    {
+        if nightjar_policy::privacy_curtain::confirmed(s, s.mode) {
+            menu_style::note(ui, &count);
+        } else {
+            menu_style::problem(ui, &count);
+        }
+    }
+    if status.is_some_and(|s| s.emergency_dismissed) {
         menu_style::note(ui, tr(strings::en("Dismissed on the PC.")));
     }
     if let Some(error) = error {
@@ -1753,6 +1760,8 @@ mod control_center_80_shots {
             emergency_dismissed: false,
             can_toggle: true,
             monitors_covered: 2,
+            monitors_total: Some(2),
+            coverage_complete: Some(true),
         };
         let shortcuts = shortcuts::Shortcuts::default();
 
