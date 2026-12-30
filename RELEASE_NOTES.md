@@ -8,6 +8,66 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.2.1
+
+**Nightjar 8.2.1 is a smaller release after 8.2.0's big one: sound that starts right on networks with short pauses, surround that comes back after the TV changes its mode, PCs you can hide, Wi-Fi-aware streaming on LG TVs, and many fixes for Android, Apple TV, iPhone, Mac and Linux.**
+
+### Thank you!
+
+Hide PCs you never stream from. Thanks to **donny110** (@donny110, https://github.com/RamazanKara/Rubylight/pull/451).
+
+On LG TVs, compatible PCs pace video for Wi-Fi or the wired connection, and large key frames can use stronger loss recovery on webOS 5 and later. Thanks to **Kamil Postrożny** (@KamilPostrozny, https://github.com/RamazanKara/Rubylight/pull/457).
+
+A DualSense on USB plays the controller speaker's sound from Vibepollo hosts on Android. Thanks to **mightymietz** (@mightymietz, https://github.com/RamazanKara/Rubylight/pull/423).
+
+Chinese text shows on iPhone, iPad and Apple TV. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/449).
+On Apple TV, the remote's focus stays in place in Settings. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/452).
+On an open iPhone Duo, Settings follow a controller's or keyboard's focus. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/456).
+
+Thanks to [@c7r4x](https://github.com/RamazanKara/Rubylight/issues/394) for one surround recording after another until the cause showed, [@yangzz05](https://github.com/RamazanKara/nightjar/issues/513) for measuring how long the sound buffer needs on each device and for [reporting the missing Chinese font](https://github.com/RamazanKara/nightjar/issues/514), and [@Nussbutter](https://github.com/RamazanKara/nightjar/issues/499) and [@nickcst](https://github.com/RamazanKara/nightjar/issues/491) for reporting the second pointer on LG TVs.
+
+### What’s new
+
+- **Sound that starts right.** On networks with regular short pauses, the sound could crackle for the first minutes of every stream while the automatic sound buffer grew. Nightjar now remembers the size that worked for each PC, sound output and kind of network and starts the next stream with it.
+- **Hide PCs you never stream from,** paired or just discovered. **Show hidden** brings them back without pairing again. Thanks to **donny110** (@donny110, https://github.com/RamazanKara/Rubylight/pull/451).
+- **LG TVs: video paced for your connection.** Compatible PCs can pace video for Wi-Fi or the wired connection, including USB Ethernet adapters. Large key frames can use stronger loss recovery on webOS 5 and later. To choose adaptive error correction, enable **Show debug settings** and open **Debug → Error correction**. Thanks to **Kamil Postrożny** (@KamilPostrozny, https://github.com/RamazanKara/Rubylight/pull/457).
+- **Controller speaker from more PCs.** On Android, a DualSense on USB plays the controller speaker's sound from Vibepollo hosts. Thanks to **mightymietz** (@mightymietz, https://github.com/RamazanKara/Rubylight/pull/423).
+- **HDR that looks dim on Android 14 and later.** Try **HDR window color mode** in **Advanced → Compatibility**. Problem reports now include HDR and calibration details.
+
+### Fixes
+
+- **Copied spreadsheet cells arrive as a picture.** They arrive as text again with **Send clipboard** and **Get clipboard**.
+- **A frame rate changed during a stream looks uneven later.** When the video decoder had to restart, each picture could be held too long or too short until the stream ended.
+- **The Diagnostics entry on the Hold Start wheel does nothing.** It opens its page.
+
+#### Android
+
+- **A surround receiver shows stereo,** or switches from surround to stereo seconds after a stream started. Android left the sound on its stereo output when HDMI came back from a change of the TV's display mode. Nightjar now asks for the surround output again.
+- **Wrong or uneven HDR brightness.** Nightjar checks the HDR colors in Vulkan and switches to standard playback if the wrong color space persists; features such as **Smooth over lost frames** pause for that stream. Fixed inconsistent brightness when the PC leaves out an HDR light level, brightness raised too early during HDR calibration and a missing warning about its SDR preview.
+- **Undo doesn't bring back Keep my bitrate.** It does after you switch **Auto** on and back off, even when the bitrate stays the same.
+- **A custom frame-rate flag is gone after changing the stream's FPS.** It stays when the decoder restarts.
+- **“virtual_display_mode” in the list of what your PC has set for a game.** It says **Virtual display** again.
+
+#### iPhone, iPad, Apple TV and Mac
+
+- **Chinese text shows as empty boxes** on iPhone, iPad and Apple TV. A collection's name also shows its letters in every interface language. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/449).
+- **Apple TV: the focus jumps in Settings.** Left goes from any row to the list of sections, and the focus stays where you left it. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/452).
+- **Open iPhone Duo: the focus leaves the screen in Settings.** The page follows a controller's or keyboard's focus. Thanks to **Cliwen21** (@cliwen21, https://github.com/RamazanKara/Rubylight/pull/456).
+- **Apple TV: the TV stays in the stream's HDR or frame-rate mode** when a stream or the HDR calibration ends after you switched to another app.
+- **Apple TV: the TV goes dark at every step** through the frame rates in the Control Center. The TV follows once the new rate is applied.
+- **Mac: a PC on Nightjar's built-in Tailscale looks offline** or fails to connect now and then although it is reachable.
+
+#### Linux and LG TVs
+
+- **Linux: a thin line of wrong color at the bottom of some videos** with the native Vulkan decoder. Vulkan playback also uses less GPU memory in longer streams.
+- **webOS 24 and later: the LG pointer stays in the middle of the picture** beside the PC's pointer. Nightjar asks the TV to hide it after switching mouse modes and when the pointer returns to the stream.
+
+<details><summary>Under the hood</summary>
+
+The rule for what a copy goes as is shared by the desktop and Android apps. Android's inactive Vulkan probes and a second count of the same latency are gone. The route timeline in Android's problem reports names an HDMI device that was replaced.
+
+</details>
+
 ## New in 8.2.0
 
 **Nightjar 8.2.0 is a landmark release across every screen — introducing the redesigned Control Center across all platforms, live interactive Controller and Stream settings, 16-step timed macros, launch-time monitor picking, automatic HDMI display profiles, Siri & Shortcuts on iPhone and iPad, direct Tailscale pairing, major Apple and LG webOS performance upgrades, and much smaller Android downloads.** Update both Nightjar and Rubylight together to keep direct internet punching and Remote wake relay working over OpenDHT; local network, IPv6, forwarded ports, Tailscale and ZeroTier keep working across versions.

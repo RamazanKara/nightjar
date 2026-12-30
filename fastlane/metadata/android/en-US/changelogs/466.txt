@@ -1,0 +1,5 @@
+• Undo brings back Keep my bitrate, and a changed FPS keeps your custom frame-rate flag
+• Hide PCs you never stream from; Show hidden brings them back
+• HDR: steadier brightness and colors, and an HDR window color mode if HDR looks dim (Android 14+)
+• A DualSense on USB plays the controller speaker’s sound from more PCs
+• Sound starts with the delay that suited your last streams
