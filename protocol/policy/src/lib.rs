@@ -57,6 +57,7 @@ pub mod monitor_output;
 pub mod onscreen_pad;
 pub mod open_play;
 pub mod overlay;
+pub mod own_rate;
 pub mod panel_follow;
 pub mod party_audio;
 pub mod permissions;

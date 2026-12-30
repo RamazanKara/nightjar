@@ -136,6 +136,8 @@ pub struct PlatformHooks {
     /// The letters of a language's own texts, when `font_loader` takes long to bring all of them.
     /// Runs on the UI thread, so it must answer within a few frames.
     pub first_letters: fn(Lang) -> Option<SystemFonts>,
+    /// Whether this device can render HDR calibration patterns (`false` on legacy webOS 4 NDL v1).
+    pub hdr_calibration_supported: fn() -> bool,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -192,6 +194,7 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     pin_store: None,
     font_loader: None,
     first_letters: |_| None,
+    hdr_calibration_supported: || true,
 };
 
 impl Default for PlatformHooks {

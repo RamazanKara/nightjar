@@ -277,6 +277,7 @@ fn rate_changes_are_asked_and_answered_only_where_announced() {
         fps_millihz: 60_000,
         bitrate: Outcome::clamped(Reason::HostLimit),
         fps: Outcome::UNCHANGED,
+        own_kbps: 0,
     };
     let mut seq = 0;
     let mut feed = |s: &mut ControlSession, payload: &[u8]| {

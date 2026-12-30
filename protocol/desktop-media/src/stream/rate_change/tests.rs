@@ -24,6 +24,7 @@ fn result(
         fps_millihz,
         bitrate,
         fps,
+        own_kbps: 0,
     }
 }
 
@@ -1124,6 +1125,132 @@ fn a_bitrate_is_kept_for_the_next_start_only_where_the_pc_counts_it_as_one() {
     assert!(counts(19_990), "rounding");
     assert!(!counts(14_988), "Rubylight 6.0.1 names its encoder's");
     assert!(!counts(0), "none named");
+}
+
+/// A 28 Mbps stream on a connection that measured slow: the PC started it at 14, without a notice,
+/// and climbs back.
+fn careful_start(lower: LowerBitrate) -> (RateChange, Answer) {
+    let mut rates = RateChange::for_session(28_000, 60_000, lower, 0, false, None);
+    let query = rates.query_request(0);
+    let said = RateChangeResult {
+        own_kbps: 28_000,
+        ..answered(&query, 14_000)
+    };
+    let answer = rates.result(&said, 200);
+    (rates, answer)
+}
+
+#[test]
+fn after_a_careful_start_keep_my_bitrate_and_the_offer_have_the_streams_own() {
+    let (mut rates, answer) = careful_start(LowerBitrate::Off);
+    assert_eq!(answer, Answer::default(), "the stream stays at its own");
+    assert_eq!(rates.menu_kbps, 28_000);
+    assert!(rates.counts_as_start(), "a rate set by hand may be kept");
+    assert_eq!(
+        rates.keep_now(5000).map(|r| r.bitrate_kbps),
+        Some(28_000),
+        "not the 14 it was at"
+    );
+}
+
+/// The PC's own limit is what the stream comes back to, so it is the most here too.
+#[test]
+fn under_a_careful_start_a_limit_of_the_pc_stays_the_most() {
+    let mut rates = RateChange::new(28_000, 60_000, false, 0, 0);
+    let query = rates.query_request(0);
+    let said = RateChangeResult {
+        own_kbps: 20_000,
+        ..answered(&query, 14_000)
+    };
+    assert_eq!(rates.result(&said, 200).bitrate_kbps, Some(20_000));
+    assert!(!rates.counts_as_start());
+    assert_eq!(rates.keep_now(5000).map(|r| r.bitrate_kbps), Some(20_000));
+}
+
+/// An answer the PC cannot mean is read as an older PC's.
+#[test]
+fn an_own_bitrate_below_what_runs_changes_nothing() {
+    let mut rates = RateChange::new(28_000, 60_000, true, 0, 0);
+    let query = rates.query_request(0);
+    let said = RateChangeResult {
+        own_kbps: 14_000,
+        ..answered(&query, 28_000)
+    };
+    assert_eq!(rates.result(&said, 200), Answer::default());
+    let cut = rates.tick(&stats(4, 10.0)).unwrap();
+    assert_eq!(cut.bitrate_kbps, 19_600);
+}
+
+#[test]
+fn heat_and_loss_cut_from_what_the_pc_runs_at_then_and_come_back_to_the_streams_own() {
+    for (thermal_level, loss, runs_at, cut) in [
+        (2, 0.0, 14_000, 12_600),
+        (2, 0.0, 28_000, 25_200),
+        (0, 10.0, 20_000, 14_000),
+    ] {
+        let tick = |s| Stats {
+            thermal_level,
+            ..stats(s, loss)
+        };
+        let (mut rates, _) = careful_start(LowerBitrate::WhenFramesLost);
+        let (at, ask) = (1..20)
+            .find_map(|s| rates.tick(&tick(s)).map(|r| (s, r)))
+            .expect("the question");
+        assert!(ask.is_query(), "changes nothing: {ask:?}");
+        assert_eq!(rates.tick(&tick(at + 1)), None, "one at a time");
+        let answer = rates.result(&answered(&ask, runs_at), at * 1000 + 50);
+        let request = answer.request.expect("the change");
+        assert_eq!(request.bitrate_kbps, cut);
+        assert_eq!((answer.bitrate_kbps, answer.toast), (None, None));
+        let now = at * 1000 + 100;
+        assert_eq!(
+            rates.result(&applied(&request, cut), now).bitrate_kbps,
+            Some(cut)
+        );
+        let mut kbps = cut;
+        for s in at + 2..2000 {
+            if let Some(up) = rates.tick(&stats(s, 0.0)) {
+                assert!(!up.is_query() && up.bitrate_kbps > kbps);
+                kbps = up.bitrate_kbps;
+                rates.result(&applied(&up, kbps), s * 1000);
+            }
+        }
+        assert_eq!(kbps, 28_000);
+    }
+}
+
+#[test]
+fn the_controllers_question_gives_way_to_the_player_and_to_silence() {
+    // No answer: nothing is cut or said, and the next sample asks again.
+    let (mut rates, _) = careful_start(LowerBitrate::WhenFramesLost);
+    let ask = rates.tick(&stats(4, 10.0)).unwrap();
+    assert_eq!(rates.expire(4000 + ANSWER_MS), None);
+    assert!(rates.hint_active());
+    assert!(rates.tick(&stats(10, 10.0)).unwrap().is_query());
+    assert_eq!(
+        rates.result(&answered(&ask, 28_000), 10_050),
+        Answer::default()
+    );
+
+    // A bitrate from the menu is on its way: no cut follows it.
+    let (mut rates, _) = careful_start(LowerBitrate::WhenFramesLost);
+    let ask = rates.tick(&stats(4, 10.0)).unwrap();
+    rates.menu_kbps = 24_000;
+    let menu = rates.menu_request(4010).unwrap();
+    assert_eq!(
+        rates.result(&answered(&ask, 14_000), 4050),
+        Answer::default()
+    );
+    rates.result(&applied(&menu, 24_000), 4060);
+
+    // Keep my bitrate ends the controller, and its question with it.
+    let (mut rates, _) = careful_start(LowerBitrate::WhenFramesLost);
+    let ask = rates.tick(&stats(4, 10.0)).unwrap();
+    assert_eq!(rates.keep_now(4010).map(|r| r.bitrate_kbps), Some(28_000));
+    assert_eq!(
+        rates.result(&answered(&ask, 14_000), 4050),
+        Answer::default()
+    );
 }
 
 #[test]

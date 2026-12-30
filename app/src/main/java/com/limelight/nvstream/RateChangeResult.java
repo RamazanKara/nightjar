@@ -32,9 +32,19 @@ public final class RateChangeResult {
     public final int bitrateReason;
     public final int fpsStatus;
     public final int fpsReason;
+    /**
+     * In the answer to the query, the stream's own bitrate, which the PC goes back to once the network allows; 0 in
+     * every other answer and from a PC before 8.3.
+     */
+    public final int ownKbps;
 
     public RateChangeResult(int serial, int bitrateKbps, int fpsMillihz, int bitrateStatus,
                             int bitrateReason, int fpsStatus, int fpsReason) {
+        this(serial, bitrateKbps, fpsMillihz, bitrateStatus, bitrateReason, fpsStatus, fpsReason, 0);
+    }
+
+    public RateChangeResult(int serial, int bitrateKbps, int fpsMillihz, int bitrateStatus,
+                            int bitrateReason, int fpsStatus, int fpsReason, int ownKbps) {
         this.serial = serial;
         this.bitrateKbps = bitrateKbps;
         this.fpsMillihz = fpsMillihz;
@@ -42,6 +52,7 @@ public final class RateChangeResult {
         this.bitrateReason = bitrateReason;
         this.fpsStatus = fpsStatus;
         this.fpsReason = fpsReason;
+        this.ownKbps = ownKbps;
     }
 
     /** The stream now runs at the asked bitrate or a clamped one. */
@@ -64,6 +75,6 @@ public final class RateChangeResult {
     public String toString() {
         return "serial " + Integer.toUnsignedString(serial) + ": bitrate " + bitrateKbps + " kbps (" +
                 bitrateStatus + "/" + bitrateReason + "), rate " + fpsMillihz + " mHz (" + fpsStatus + "/" +
-                fpsReason + ")";
+                fpsReason + ")" + (ownKbps > 0 ? ", the stream's own " + ownKbps + " kbps" : "");
     }
 }

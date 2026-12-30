@@ -7,10 +7,13 @@
 use std::time::{Duration, Instant};
 
 use nightjar_core::http::HostClient;
-use nightjar_core::http::native_api::audio::{Audio, AudioWrite, HEADPHONE_SURROUND, NIGHT_MODE, reason};
+use nightjar_core::http::native_api::audio::{
+    Audio, AudioWrite, HEADPHONE_SURROUND, NIGHT_MODE, reason,
+};
 use nightjar_core::http::native_api::radeon::{Change, ControlState, Value};
 use nightjar_desktop_config::clips;
 use nightjar_desktop_config::strings::{tr, trf};
+use nightjar_policy::own_rate::own_rate;
 use nightjar_policy::quick_suspend as policy;
 use rubylight_protocol::quick_suspend::{
     ClientRequest, HostState as SuspendReport, Op as SuspendOp, State as Suspend,
@@ -76,9 +79,7 @@ impl QuickSuspend {
                 trf(words.en, &[&anti_cheat])
             });
         }
-        let was_paused = self
-            .state
-            .is_some_and(|s| policy::paused(suspend_name(s)));
+        let was_paused = self.state.is_some_and(|s| policy::paused(suspend_name(s)));
         self.state = Some(report.state);
         if policy::paused(suspend_name(report.state)) && !was_paused {
             return Some(tr(policy::PAUSED.en).to_owned());
@@ -179,7 +180,8 @@ impl Rates {
     ) -> Option<Result<u32, String>> {
         if self.query == Some(result.serial) {
             self.query = None;
-            self.counts_as_start = result.counts_as_start(started_kbps);
+            self.counts_as_start =
+                own_rate(result.bitrate_kbps, result.own_kbps, started_kbps, false).counts_as_start;
             return None;
         }
         self.change.filter(|(serial, _)| *serial == result.serial)?;
@@ -245,7 +247,11 @@ pub struct Switch {
 }
 
 pub fn audio_label(id: &str) -> &'static str {
-    if id == NIGHT_MODE { tr("Night mode") } else { tr("Headphone surround") }
+    if id == NIGHT_MODE {
+        tr("Night mode")
+    } else {
+        tr("Headphone surround")
+    }
 }
 
 /// The switches the PC offers, read once per stream, and their state now.
@@ -287,7 +293,11 @@ pub fn write_host_audio(client: &HostClient, id: &str, on: bool) -> AudioAnswer 
             value: Value::Bool(on),
         }],
     };
-    AudioAnswer::Changed(client.write_audio(&write).map_err(|e| crate::power::native_error(&e)))
+    AudioAnswer::Changed(
+        client
+            .write_audio(&write)
+            .map_err(|e| crate::power::native_error(&e)),
+    )
 }
 
 impl HostAudio {
@@ -326,7 +336,8 @@ impl HostAudio {
 
     /// The line the menu shows when the PC offers switches but their state couldn't be read.
     pub fn problem(&self) -> Option<&'static str> {
-        self.unread.then(|| tr("The PC’s audio settings could not be read"))
+        self.unread
+            .then(|| tr("The PC’s audio settings could not be read"))
     }
 
     pub fn shown(&self) -> bool {
@@ -393,6 +404,23 @@ mod tests {
             fps_millihz: 60_000,
             bitrate,
             fps: Outcome::UNCHANGED,
+            own_kbps: 0,
+        }
+    }
+
+    /// The PC started a 28 Mbps stream at 14 on a slow connection; with a limit of 20 set in the
+    /// console, 20 is all it comes back to.
+    #[test]
+    fn a_careful_start_still_counts_as_the_start_but_a_limit_does_not() {
+        for (running, own, kept) in [(14_000, 28_000, true), (14_000, 20_000, false)] {
+            let mut rates = Rates::default();
+            let query = rates.query();
+            let said = RateChangeResult {
+                own_kbps: own,
+                ..answer(&query, running, Outcome::UNCHANGED)
+            };
+            assert_eq!(rates.answered(&said, 28_000), None);
+            assert_eq!(rates.counts_as_start(), kept, "{running} of {own}");
         }
     }
 

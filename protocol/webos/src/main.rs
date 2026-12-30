@@ -16,6 +16,9 @@ mod extras;
 mod gfx;
 #[cfg(target_os = "linux")]
 mod guests;
+// Pure HEVC Main10 PQ encoder runs its tests on every system.
+#[cfg(any(target_os = "linux", test))]
+mod hdr_calibration;
 #[cfg(target_os = "linux")]
 mod hosts;
 #[cfg(target_os = "linux")]
@@ -131,6 +134,7 @@ fn platform_hooks() -> nightjar_desktop_ui::platform_hooks::PlatformHooks {
         // Homebrew Channel updates the app, from the repository added on the TV.
         self_update_checks: || false,
         conn_test_start: net_test::start,
+        hdr_calibration_supported: hdr_calibration::supported,
         ..nightjar_desktop_ui::platform_hooks::PlatformHooks::default()
     }
 }

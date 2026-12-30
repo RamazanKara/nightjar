@@ -863,6 +863,8 @@ pub(crate) fn register_hooks() {
         first_letters: font_loader::first_letters,
         #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
         first_letters: |_| None,
+        // Without HDR the page shows its preview and says so.
+        hdr_calibration_supported: || true,
     });
 }
 

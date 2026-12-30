@@ -492,6 +492,11 @@ impl Ndl {
         self.api.has_register_callback
     }
 
+    /// Whether the TV's NDL library exports `NDL_DirectVideoSetHDRInfo` for HDR10 signaling.
+    pub fn supports_hdr_info(&self) -> bool {
+        self.api.set_hdr_info.is_some()
+    }
+
     /// Whether the TV can negotiate 5.1 surround sound (webOS 5+ NDL v2).
     ///
     /// Matches `ss4s/ndl-webos5`: do NOT gate 5.1 on `NDL_DirectAudioSupportMultiChannel == 3`
@@ -912,6 +917,19 @@ impl Ndl {
         let _ = self.set_hdr_generation_then(generation, hdr, || {});
     }
 
+    /// As [`Self::set_hdr_generation`] for a picture that is nothing without HDR10: `Err` when the TV
+    /// did not take the metadata for this load.
+    pub fn start_hdr(&self, generation: u64, hdr: HdrInfo) -> Result<(), String> {
+        self.set_hdr_generation(generation, Some(hdr));
+        let state = self.read();
+        let taken = *state.hdr.lock().unwrap_or_else(|p| p.into_inner());
+        if self.supports_hdr_info() && state.load_gen == generation && taken == Some(hdr) {
+            Ok(())
+        } else {
+            Err("the TV did not take the HDR10 metadata".to_owned())
+        }
+    }
+
     /// Applies HDR10 metadata (`Some`) under the shared read lock so `play_video`/`play_audio`
     /// never stall behind metadata updates. Leaving HDR (`None`) reloads NDL under the write lock
     /// and invokes `on_reloaded` before unlocking so `need_idr` is published atomically. `Err` when
@@ -1318,6 +1336,7 @@ pub(crate) mod test_support {
     pub static UNLOAD_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static QUIT_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static HDR_CALLS: AtomicUsize = AtomicUsize::new(0);
+    pub static REJECT_HDR: AtomicBool = AtomicBool::new(false);
     pub static FRAME_DROP_THRESHOLD_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static LAST_FRAME_DROP_THRESHOLD: AtomicI32 = AtomicI32::new(0);
     pub static LOADS_WITH_THRESHOLD: AtomicUsize = AtomicUsize::new(0);
@@ -1413,7 +1432,11 @@ pub(crate) mod test_support {
     }
     unsafe extern "C" fn fake_set_hdr(_hdr: HdrInfo) -> c_int {
         HDR_CALLS.fetch_add(1, Ordering::SeqCst);
-        0
+        if REJECT_HDR.load(Ordering::SeqCst) {
+            -1
+        } else {
+            0
+        }
     }
     unsafe extern "C" fn fake_set_frame_drop_threshold(threshold: c_int) -> c_int {
         FRAME_DROP_THRESHOLD_CALLS.fetch_add(1, Ordering::SeqCst);
@@ -1508,6 +1531,7 @@ pub(crate) mod test_support {
         UNLOAD_CALLS.store(0, Ordering::SeqCst);
         QUIT_CALLS.store(0, Ordering::SeqCst);
         HDR_CALLS.store(0, Ordering::SeqCst);
+        REJECT_HDR.store(false, Ordering::SeqCst);
         FRAME_DROP_THRESHOLD_CALLS.store(0, Ordering::SeqCst);
         LAST_FRAME_DROP_THRESHOLD.store(0, Ordering::SeqCst);
         LOADS_WITH_THRESHOLD.store(0, Ordering::SeqCst);

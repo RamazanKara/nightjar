@@ -141,7 +141,7 @@ pub fn init(env: &mut JNIEnv, class: &JClass) -> jni::errors::Result<()> {
         controller_audio: id("bridgeClControllerAudio", "(I[B)V")?,
         host_timing: id("bridgeClHostTiming", "([B)V")?,
         link_notice: id("bridgeClLinkNotice", "(III)V")?,
-        rate_change: id("bridgeClRateChange", "(IIIIIII)V")?,
+        rate_change: id("bridgeClRateChange", "(IIIIIIII)V")?,
         screen_change: id("bridgeClScreenChange", "(III)V")?,
         cursor_shape: id("bridgeClCursorShape", "([B)V")?,
         cursor_position: id("bridgeClCursorPosition", "(ZIII)V")?,

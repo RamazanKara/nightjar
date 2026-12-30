@@ -3766,6 +3766,8 @@
 ["Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.", "Offre al PC i suoi trackpad, i pulsanti posteriori e il giroscopio. Automatico lo lascia a Steam Input quando Nightjar gira sotto Steam. Con Steam Input attivo, le pressioni possono arrivare due volte."]
 ["AMD stable clocks", "Frequenze AMD stabili"]
 ["Can shorten decode time of HEVC streams at 1440p or 4K and 60 fps, but uses more power. Applies from the next stream.", "Può ridurre il tempo di decodifica degli stream HEVC a 1440p o 4K e 60 fps, ma consuma più energia. Si applica dal prossimo stream."]
+["Nightjar found no HDR10 on this TV, so you only see a preview.", "Nightjar non ha trovato l’HDR10 su questo televisore, quindi vedi solo un’anteprima."]
+["HDR couldn’t be started right now, so you only see a preview. Go back and open this page again.", "Al momento non è stato possibile avviare l’HDR, quindi vedi solo un’anteprima. Torna indietro e riapri questa pagina."]
 ["Sound output delay", "Ritardo di uscita dell'audio"]
 ["Short", "Breve"]
 ["Normal", "Normale"]

@@ -68,6 +68,10 @@ public final class NightjarPolicyJni {
     public static native void clientHintResumeFrom(long handle, int kbps);
     public static native void clientHintSetThermalLevel(long handle, int thermalLevel);
     public static native void clientHintSyncHostLink(long handle, int hostCurrentKbps, int hostCeilingKbps);
+    public static native void clientHintAskFirst(long handle);
+    public static native int clientHintHostRunsAt(long handle, int kbps);
+    /** {kbps, countsAsStart, askFirst}; see {@code nightjar_policy::own_rate}. */
+    public static native int[] ownRate(int runningKbps, int ownKbps, int launchedKbps, boolean mayHoldCut);
     public static native int clientHintSample(long handle, long nowMs, boolean recentVideo,
                                               float lossPercent, float queueMs);
     public static native void clientHintApplied(long handle, int kbps, long nowMs);
