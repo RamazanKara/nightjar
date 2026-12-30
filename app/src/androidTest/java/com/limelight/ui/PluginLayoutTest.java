@@ -75,7 +75,21 @@ public final class PluginLayoutTest extends Instrumentation {
             check(!PluginSession.trial() && "pebble".equals(PluginSession.id()), "old trial after restore");
             PluginSession.event(isolated, "exit", null);
             check("pebble".equals(PluginStore.read(isolated).getJSONObject("saved").getString("id")), "stale exit");
-            Log.i("PluginLayout", "Restore during trial passed");
+            for (int i = 0; i < 10; i++) {
+                PluginSession.event(isolated, "start", null);
+                check(!PluginStore.read(isolated).getJSONObject("guard").isNull("started_ms"), "guard not persisted");
+                PluginSession.event(isolated, "exit", null);
+                check("pebble".equals(PluginSession.id()), "disabled after clean exits");
+            }
+            PluginSession.event(isolated, "start", null);
+            PluginSession.event(isolated, "start", null); // First process died before Exit.
+            check("pebble".equals(PluginSession.id()), "first crash disabled");
+            PluginSession.event(isolated, "exit", null);
+            PluginSession.event(isolated, "start", null);
+            PluginSession.event(isolated, "start", null); // Another early death after a clean departure.
+            check(PluginSession.id().isEmpty(), "second crash did not disable");
+            com.limelight.console.PluginViewsProbe.verify(isolated);
+            Log.i("PluginLayout", "Restore during trial, ten clean exits, two early deaths and scoped View passed");
         } catch (Throwable problem) {
             failures++;
             Log.e("PluginLayout", "restore", problem);
@@ -115,6 +129,9 @@ public final class PluginLayoutTest extends Instrumentation {
                         c = new PluginContext(original, look);
                         int accent = c.getColor(R.color.nj_color_moon) & 0xffffff;
                         check(accent == look.getJSONObject("colors").getInt("accent"), "palette missing");
+                        if (!game && "en".equals(lang) && (width == 360 || tv)) {
+                            contrast(c, original, look, request);
+                        }
                         check(c.getResources().getConfiguration().screenWidthDp == width, "wrong window");
                         check(c.getResources().getConfiguration().getLocales().equals(config.getLocales()), "wrong locale");
                     }
@@ -127,6 +144,34 @@ public final class PluginLayoutTest extends Instrumentation {
                 }
             }
         }
+    }
+
+    private void contrast(Context page, Context original, JSONObject look, JSONObject request) throws Exception {
+        boolean night = (page.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        check(night != look.getBoolean("day"), "system icon mode");
+        TextView heading = (TextView) LayoutInflater.from(page).inflate(R.layout.settings_category, null);
+        int label = heading.getCurrentTextColor();
+        int quiet = com.google.android.material.color.MaterialColors.getColor(heading,
+                com.google.android.material.R.attr.colorOnSurfaceVariant);
+        double minimum = 100;
+        for (int surface : new int[]{R.color.nj_color_canvas, R.color.nj_color_surface, R.color.nj_tint_control_fill}) {
+            int fill = page.getColor(surface);
+            minimum = Math.min(minimum, androidx.core.graphics.ColorUtils.calculateContrast(label, fill));
+            minimum = Math.min(minimum, androidx.core.graphics.ColorUtils.calculateContrast(quiet, fill));
+        }
+        check(minimum >= 4.5, "page contrast " + minimum);
+        request.getJSONObject("options").put("day", false);
+        JSONObject dark = new JSONObject(NightjarPolicyJni.plugin(request.toString())).getJSONObject("look");
+        Context base = new ContextThemeWrapper(original, R.style.ControlCenterWindow);
+        Context dock = PluginContext.controls(base, dark);
+        int warning = dock.getColor(R.color.nj_color_warn);
+        int panel = dock.getColor(R.color.nj_surface_control_center_fill);
+        check(warning == base.getColor(R.color.nj_color_warn) && panel == base.getColor(R.color.nj_surface_control_center_fill),
+                "stream colours changed");
+        double ratio = androidx.core.graphics.ColorUtils.calculateContrast(warning, panel | 0xff000000);
+        check(ratio >= 4.5, "stream warning contrast " + ratio);
+        Log.i("PluginLayout", current + " page minimum=" + minimum + " warning=" + ratio);
     }
 
     private static GameStage stage(Context context, boolean game, int width) {
