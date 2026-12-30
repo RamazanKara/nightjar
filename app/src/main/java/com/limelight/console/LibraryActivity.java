@@ -32,13 +32,20 @@ abstract class LibraryActivity extends RateCheckPage implements HostFeed.Listene
     private boolean pausedOnce;
     private boolean loadStarted, firstLoadDue;
 
-    final boolean checkCard(AutoRateCheck candidate, HomeModel model, ShelfAdapter.Item item) {
+    private boolean libraryQuiet(String uuid, boolean refreshing) {
+        return libraryQuiet(refreshing || (covers != null && covers.coversPending(uuid))
+                || com.limelight.nativeapi.HubSyncController.syncPending(uuid));
+    }
+
+    final boolean checkCard(AutoRateCheck candidate, HomeModel model, ShelfAdapter.Item item, boolean refreshing) {
         if (item != null && item.game != null) {
             HomeModel.GameCard card = item.game;
-            return !card.addable && card.hostCount <= 1 && candidate.start(this, feed.host(card.hostUuid),
+            return !card.addable && card.hostCount <= 1 && libraryQuiet(card.hostUuid, refreshing)
+                    && candidate.start(this, feed.host(card.hostUuid),
                     feed::uniqueId, CoverLoaders.appOf(card.title, card.appId, card.source));
         }
         return model.hosts.size() == 1 && !model.allGames.isEmpty()
+                && libraryQuiet(model.hosts.get(0).uuid, refreshing)
                 && candidate.start(this, feed.host(model.hosts.get(0).uuid), feed::uniqueId, null);
     }
 

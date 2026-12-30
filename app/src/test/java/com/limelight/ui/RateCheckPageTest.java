@@ -22,7 +22,8 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk = 34, application = Application.class)
 public class RateCheckPageTest {
     public static class Library extends RateCheckPage {
-        int calls;
+        int calls, visits;
+        boolean loading;
         boolean focused = true;
         @Override protected void onCreate(android.os.Bundle state) {
             setTheme(com.limelight.R.style.AppTheme);
@@ -31,6 +32,8 @@ public class RateCheckPageTest {
         }
         @Override public boolean hasWindowFocus() { return focused; }
         @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+            visits++;
+            if (!libraryQuiet(loading)) return false;
             calls++;
             return true;
         }
@@ -71,6 +74,60 @@ public class RateCheckPageTest {
             screen.pause();
             waitMs(700);
             assertEquals(1, page.calls);
+        }
+    }
+
+    @Test public void queuedAndRunningTransfersHoldOffTheWholeQuietWindow() {
+        try (var screen = Robolectric.buildActivity(Library.class).setup().visible()) {
+            Library page = screen.get();
+            page.loading = true;
+            waitMs(2400);
+            assertEquals(0, page.calls);
+            page.loading = false;
+            page.rateTargetReady();
+            waitMs(600);
+            assertEquals(0, page.calls);
+            waitMs(599);
+            assertEquals(0, page.calls);
+            waitMs(1);
+            assertEquals(1, page.calls);
+        }
+    }
+
+    @Test public void aStuckDownloadDoesNotKeepWakingThePage() {
+        try (var screen = Robolectric.buildActivity(Library.class).setup().visible()) {
+            Library page = screen.get();
+            page.loading = true;
+            waitMs(15_000);
+            int visits = page.visits;
+            waitMs(120_000);
+            assertEquals(visits, page.visits);
+            assertEquals(0, page.calls);
+        }
+    }
+
+    @Test public void onlyInputAfterExpiryCanBuyOneMoreQuietCheck() {
+        try (var screen = Robolectric.buildActivity(Library.class).setup().visible()) {
+            Library page = screen.get();
+            waitMs(600);
+            assertEquals(1, page.calls);
+            waitMs(59_999);
+            page.rateInput();
+            waitMs(60_000);
+            page.onWindowFocusChanged(true);
+            page.rateTargetReady();
+            page.setBlockingOverlay(false);
+            waitMs(1000);
+            assertEquals(1, page.calls);
+            page.rateInput();
+            waitMs(599);
+            assertEquals(1, page.calls);
+            waitMs(1);
+            assertEquals(2, page.calls);
+            waitMs(120_000);
+            page.rateInput();
+            waitMs(1000);
+            assertEquals(2, page.calls);
         }
     }
 }

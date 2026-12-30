@@ -121,6 +121,14 @@ final class HeroArtLoader {
         return MEMORY.find(keyOf(host, app, source));
     }
 
+    boolean pending(String uuid) {
+        String prefix = uuid + ":";
+        synchronized (inFlight) {
+            for (String key : inFlight.keySet()) if (key.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
     /** Whether {@link #load} has anywhere to look for this game's wide art. Then it may still come, or turn out to be missing. */
     boolean mayHave(ComputerDetails host, NvApp app, ConsoleSnapshot.Source source) {
         if (released || app == null) return false;
@@ -182,6 +190,7 @@ final class HeroArtLoader {
                     }
                     if (loaded == null && !released) {
                         try {
+                            com.limelight.nvstream.AutoRateCheck.libraryRequest(host.uuid);
                             loaded = fetchHostHero(host, app, disk);
                         } catch (FileNotFoundException notFound) {
                             // A host 404 says nothing about a hero fetched later on the game page.

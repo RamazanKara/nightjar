@@ -75,7 +75,7 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
     ShortcutHelper shortcutHelper;
 
     volatile ComputerDetails computer;
-    ComputerManagerService.ApplistPoller poller;
+    volatile ComputerManagerService.ApplistPoller poller;
     private final Object pollerLock = new Object();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final long REFRESH_TIMEOUT_MS = 15_000L;
@@ -923,6 +923,9 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
         if (managerBinder == null || appGridAdapter == null || appGridAdapter.getCount() == 0) return false;
         AbsListView grid = findViewById(R.id.fragmentView);
         if (grid == null || !grid.isShown()) return false;
+        ComputerManagerService.ApplistPoller current = poller;
+        if (computer == null || !libraryQuiet((current != null && current.busy()) || appGridAdapter.coversPending()
+                || com.limelight.nativeapi.HubSyncController.syncPending(computer.uuid))) return false;
         Object selected = grid.getSelectedItem();
         return candidate.start(this, computer, managerBinder::getUniqueId,
                 selected instanceof AppObject ? ((AppObject) selected).app : null);

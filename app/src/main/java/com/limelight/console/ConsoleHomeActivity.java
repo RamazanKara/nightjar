@@ -474,7 +474,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             if (focused != null) item = adapter.itemAt(list.getChildAdapterPosition(focused));
             if (item == null && !list.canScrollVertically(-1)) item = adapter.heroItem();
         }
-        return checkCard(candidate, model, item);
+        return checkCard(candidate, model, item, loading.getVisibility() == View.VISIBLE);
     }
 
     private void destinationChanged() {

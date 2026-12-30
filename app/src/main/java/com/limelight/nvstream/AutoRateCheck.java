@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities;
 import android.os.PowerManager;
 import android.view.Display;
 
+import com.limelight.LimeLog;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.InternetPlay;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -29,6 +30,7 @@ import java.util.function.Supplier;
 
 public final class AutoRateCheck {
     private static final AtomicReference<AutoRateCheck> ACTIVE = new AtomicReference<>();
+    private String hostUuid;
     private volatile boolean cancelled;
     private volatile NvHTTP checking;
 
@@ -43,6 +45,12 @@ public final class AutoRateCheck {
         streams++;
         AutoRateCheck check = ACTIVE.get();
         if (check != null) check.cancel();
+    }
+
+    /** A new transfer always wins, including a late disk miss after the quiet timer fired. */
+    public static void libraryRequest(String uuid) {
+        AutoRateCheck check = ACTIVE.get();
+        if (check != null && uuid != null && uuid.equals(check.hostUuid)) check.cancel();
     }
 
     public void cancel() {
@@ -98,6 +106,7 @@ public final class AutoRateCheck {
         Display display = page.getWindow().getDecorView().getDisplay();
         if (display == null) return false;
         Context app = page.getApplicationContext();
+        hostUuid = pc.uuid;
         if (!ACTIVE.compareAndSet(null, this)) return false;
         try {
             new Thread(() -> run(app, copy, identity, game, display), "Auto bitrate").start();
@@ -164,7 +173,10 @@ public final class AutoRateCheck {
                 if (current == null || current.getNetworkHandle() != link.networkHandle || cm.isActiveNetworkMetered()
                         || !app.getSystemService(PowerManager.class).isInteractive()
                         || cancelled) return;
-                client.checkAutoRate(pc.caps, plan);
+                long started = android.os.SystemClock.elapsedRealtime();
+                boolean ready = client.checkAutoRate(pc.caps, plan);
+                LimeLog.info("Auto page check " + (ready ? "ready" : cancelled ? "cancelled" : "inconclusive")
+                        + " after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms at " + kbps + " kbps");
             }
         } catch (IOException | RuntimeException | UnsatisfiedLinkError unavailable) {
             // A disappearing network or pairing leaves the ordinary start alone.

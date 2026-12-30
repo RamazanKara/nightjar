@@ -209,7 +209,7 @@ public class AllGamesActivity extends LibraryActivity {
         if (feed == null || list == null || !list.isShown() || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
                 || isSearching() || adapter == null || adapter.getItemCount() == 0) return false;
         ShelfAdapter.Item item = list.hasFocus() ? adapter.item(adapter.positionOfKey(focusedKey)) : null;
-        return checkCard(candidate, model, item);
+        return checkCard(candidate, model, item, loading.getVisibility() == View.VISIBLE);
     }
 
     @Override

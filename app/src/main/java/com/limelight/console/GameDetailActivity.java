@@ -308,8 +308,12 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         views.applyFacts(facts);
     }
 
+    private boolean refreshingLibrary;
+
     @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
         return !openedByLink && shown && !leftForStream && auto == Auto.OFF && model != null && feed != null
+                && libraryQuiet(refreshingLibrary || (covers != null && covers.coversPending(hostUuid))
+                        || com.limelight.nativeapi.HubSyncController.syncPending(hostUuid))
                 && candidate.start(this, currentHost(), feed::uniqueId, shortcutApp(model));
     }
 
@@ -561,6 +565,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         if (refresh && online && auto == Auto.GOING && startTarget == null) {
             startTarget = new GameAction(computer, feed.binder());
         }
+        refreshingLibrary = refresh;
         if (refresh) {
             views.setLoading(true);
         }
@@ -660,6 +665,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             }
             if (hideVersion == hiddenVersion) hiddenCache = next.source != null && next.source.hidden;
             render(next, computer);
+            refreshingLibrary = !done;
             rateTargetReady();
             actOnHomeWake();
             if (done) {
