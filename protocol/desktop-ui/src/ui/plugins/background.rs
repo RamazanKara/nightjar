@@ -24,24 +24,27 @@ pub(super) fn make(ctx: &Context, look: &p::Look) -> Option<TextureHandle> {
     let h = if floor { H / 2 } else { H };
     for (row, line) in image.pixels.as_chunks_mut::<W>().0.iter_mut().enumerate() {
         let y = (row % h) as f32 / h as f32;
+        if !floor {
+            let dy = (y - 0.12).powi(2);
+            for (col, pixel) in line.iter_mut().enumerate() {
+                let x = col as f32 / W as f32;
+                *pixel = start.lerp_to_gamma(end, (1. - ((x - 0.8).powi(2) + dy).sqrt()).max(0.));
+            }
+            continue;
+        }
+        let base = start.lerp_to_gamma(end, 1. - (y - 0.47).abs() * 1.7);
+        let depth = ((y - 0.61) / 0.39).max(0.);
+        if depth == 0. {
+            line.fill(base);
+            continue;
+        }
         let floor_ink = if row < h { HOME_INK } else { GAME_INK };
+        let axis = |v: f32| (v - v.round()).abs();
+        let horizontal = axis(14. * (1. - depth.sqrt()));
         for (col, pixel) in line.iter_mut().enumerate() {
             let x = col as f32 / W as f32;
-            *pixel = match back.kind {
-                p::Background::Glow => start.lerp_to_gamma(
-                    end,
-                    (1. - ((x - 0.8).powi(2) + (y - 0.12).powi(2)).sqrt()).max(0.),
-                ),
-                p::Background::Floor => {
-                    let depth = ((y - 0.61) / 0.39).max(0.);
-                    let base = start.lerp_to_gamma(end, 1. - (y - 0.47).abs() * 1.7);
-                    let axis = |v: f32| (v - v.round()).abs();
-                    let line =
-                        axis((x - 0.5) * 12. / (0.2 + depth)).min(axis(14. * (1. - depth.sqrt())));
-                    base.lerp_to_gamma(ink, (1. - line * 12.).max(0.) * floor_ink * depth.sqrt())
-                }
-                p::Background::Plain => Color32::TRANSPARENT,
-            };
+            let grid = axis((x - 0.5) * 12. / (0.2 + depth)).min(horizontal);
+            *pixel = base.lerp_to_gamma(ink, (1. - grid * 12.).max(0.) * floor_ink * depth.sqrt());
         }
     }
     Some(ctx.load_texture("look-background", image, TextureOptions::LINEAR))
