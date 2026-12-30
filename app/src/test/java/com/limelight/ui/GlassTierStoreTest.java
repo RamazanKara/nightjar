@@ -15,7 +15,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowBuild;
 
-/** Android still reads the tier and crash guard saved by its former live-surface probe. */
+/** Android still reads the tier and crash guard saved by GlassProbe. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, application = Application.class)
 public class GlassTierStoreTest {
@@ -44,9 +44,10 @@ public class GlassTierStoreTest {
     public void anUnfinishedProbeOnThisBuildReplacesOldVerdictsAndClearsTheGuard() {
         ShadowBuild.setFingerprint("vendor/device:13/one");
         String version = GlassTier.versionKey();
+        // Pin the persisted keys independently of the current reader.
         prefs.edit().putString("v1-older", "LIVE").putString(version, "LIVE")
-                .putBoolean(GlassTier.GUARD_IN_FLIGHT, true)
-                .putString(GlassTier.GUARD_FINGERPRINT, version).apply();
+                .putBoolean("probe_in_flight", true)
+                .putString("probe_fingerprint", version).apply();
         assertEquals(GlassTier.BAKED, GlassTier.land(context));
         assertFalse(prefs.contains(GlassTier.GUARD_IN_FLIGHT));
         assertFalse(prefs.contains(GlassTier.GUARD_FINGERPRINT));
