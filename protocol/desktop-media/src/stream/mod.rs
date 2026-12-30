@@ -151,8 +151,10 @@ pub mod frame_gen;
 pub mod frame_gen_d3d11;
 pub mod frame_warp;
 pub mod frame_warp_v2;
-#[cfg_attr(not(windows), allow(dead_code))]
-pub mod win_directflip;
+#[cfg(any(target_os = "windows", test))]
+mod win_modal;
+#[cfg(any(target_os = "windows", test))]
+mod win_queue;
 // The latency benchmark reads the launcher's vblanks with `phase::timing` too.
 mod clipboard_sync;
 #[cfg(any(target_os = "linux", test))]
@@ -419,11 +421,6 @@ pub struct Streaming {
     /// (e.g. full-range PQ HDR), shown in `upscaling_line()`.
     #[cfg(windows)]
     ai_enhance_reason: Option<&'static str>,
-    /// Optional DXGI waitable-latency swapchain handle (`win_directflip`, probed once per swapchain).
-    #[cfg(windows)]
-    waitable_swapchain: Option<win_directflip::native::WaitableSwapChain>,
-    #[cfg(windows)]
-    waitable_probed: bool,
     upscale_failed: bool,
     /// The swapchain as of the last pictures, logged once on a change.
     #[cfg(target_os = "linux")]
@@ -490,6 +487,8 @@ pub struct Streaming {
     /// The picture skipped last, drawn after all if no newer one comes, and how long a refused
     /// present tries again (from `NIGHTJAR_PRESENT_HOLD_US` for measurement runs).
     skipped: present::SkippedPicture,
+    #[cfg(target_os = "windows")]
+    queued_flip: win_queue::QueuedFlip,
     /// That picture, counted as shown if it is drawn after all and as replaced if a newer one comes.
     skipped_picture: Option<present::Pending>,
     /// `VideoTexture::destroy_epoch` when `skipped_picture` was uploaded (or drawn into it).
@@ -1433,7 +1432,10 @@ impl Streaming {
         phase::reset_display_timing();
         self.skipped.restart();
         #[cfg(windows)]
-        self.screen_times.new_display();
+        {
+            self.screen_times.new_display();
+            self.queued_flip = Default::default();
+        }
         #[cfg(target_os = "linux")]
         {
             self.kms_last_flip_us = None;
@@ -1509,11 +1511,7 @@ impl Streaming {
             self.race_probe = None;
         }
         #[cfg(windows)]
-        {
-            self.waitable_swapchain = None;
-            self.waitable_probed = false;
-            self.texture.release_back_buffers();
-        }
+        self.texture.release_back_buffers();
         #[cfg(any(windows, target_os = "linux"))]
         {
             self.last_output_size = (0, 0);
@@ -1736,5 +1734,3 @@ mod hevc_test_support;
 mod macos_vt_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod win_perf_tests;
