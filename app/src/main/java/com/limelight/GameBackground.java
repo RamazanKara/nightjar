@@ -100,13 +100,14 @@ final class GameBackground {
     }
 
     // A worker can finish after Home, even before onStop starts the hold.
-    void packetFinished(long generation, int result, java.util.function.LongSupplier current) {
+    void packetFinished(long generation, int result, java.util.function.LongPredicate accept) {
         if (!game.connected || game.streamConnection.streamEnding() || game.isFinishing()
-                || game.isDestroyed() || current.getAsLong() != generation) return;
+                || game.isDestroyed()) return;
         if (!game.foreground || held()) {
-            pendingPacket = () -> packetFinished(generation, result, current);
+            pendingPacket = () -> packetFinished(generation, result, accept);
             return;
         }
+        if (!accept.test(generation)) return;
         if ((result & 2) != 0) {
             game.messages.alert(R.string.doctor_packets_save_failed, android.widget.Toast.LENGTH_LONG);
         }
@@ -120,9 +121,17 @@ final class GameBackground {
         pending.run();
     }
 
+    private void resumeBitrate() {
+        if (game.connected && game.rateChanges != null) {
+            game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
+            game.adaptation.scheduleRateChangeExpiry();
+        }
+    }
+
     void resume() {
         if (!game.foreground) return;
         if (!held()) {
+            resumeBitrate();
             resumePacket();
             return;
         }
@@ -130,10 +139,7 @@ final class GameBackground {
                 || !game.isScreenInteractive() || game.isKeyguardLocked()) {
             expire();
         } else if (!detached) {
-            if (game.rateChanges != null) {
-                game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
-                game.adaptation.scheduleRateChangeExpiry();
-            }
+            resumeBitrate();
             clear();
             game.lifecycle.restoreAfterAppSwitch();
             resumePacket();

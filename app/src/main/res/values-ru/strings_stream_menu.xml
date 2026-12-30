@@ -177,4 +177,5 @@
     <string name="title_control_center_favorites">Изменить центр управления</string>
     <string name="summary_control_center_favorites">Выберите до семи действий и компактный вид. Недоступные действия сохранятся для следующей трансляции.</string>
     <string name="stream_privacy_curtain_dismissed">Шторка убрана на ПК.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Скрытие не подтверждено</string>
 </resources>

@@ -4,8 +4,6 @@ package com.limelight.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.preference.PreferenceManager;
 
 import com.google.android.material.button.MaterialButton;
@@ -103,7 +101,7 @@ public final class ControlCenterFavorites {
                     int res = title(id, labels);
                     int position = pins.indexOf(id);
                     if (res == 0 || (add && position >= 0)) continue;
-                    if (position < 0 && "cover_controls".equals(id) && !foldable(activity)) continue;
+                    // Keep dormant pins editable. Rear presentation availability is a live stream capability.
                     String prefix = position < 0 ? "" : (position + 1) + ". ";
                     sheet.addAction(position < 0 ? R.drawable.ic_add : R.drawable.ic_check, prefix + activity.getString(res))
                             .setOnClickListener(ignored -> update(activity, sheet, saved, at, id, null));
@@ -114,12 +112,6 @@ public final class ControlCenterFavorites {
         sheet.addAction(R.drawable.ic_refresh, activity.getString(R.string.stream_hotkey_reset))
                 .setOnClickListener(v -> update(activity, sheet, "", null, null, false));
         sheet.addAction(R.drawable.ic_check, activity.getString(R.string.pad_edit_done)).setOnClickListener(v -> sheet.dismiss());
-    }
-
-    // Only a foldable has the outer screen. The live menu still decides when it can be used.
-    private static boolean foldable(Context context) {
-        return Build.VERSION.SDK_INT >= 30
-                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE);
     }
 
     // Module rows use the same local resource as the live menu. Shared tiles already have short names.

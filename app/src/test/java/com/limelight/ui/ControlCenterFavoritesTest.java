@@ -70,6 +70,41 @@ public class ControlCenterFavoritesTest {
         assertEquals("both belong to Quality", List.of("rate_change", "automatic_bitrate"), unnamed);
     }
 
+    @Test @Config(sdk = 34)
+    public void coverPinDoesNotDependOnTheHingeSensor() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+            var pm = org.robolectric.Shadows.shadowOf(activity.getPackageManager());
+            String hinge = android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE;
+            var state = StreamMenuTestSupport.options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+            state.canSendInput = true;
+            for (boolean sensor : new boolean[]{false, true}) {
+                pm.setSystemFeature(hinge, sensor);
+                state.coverAvailable = !sensor;
+                assertEquals(!sensor, StreamMenuTestSupport.items(StreamMenu.mainPage(state)).contains(COVER_CONTROLS));
+                prefs.edit().putString(ControlCenterFavorites.KEY, "row:keyboard").commit();
+                ControlCenterFavorites.show(activity);
+                var sheet = (ActionSheet) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                try {
+                    var root = sheet.getWindow().getDecorView();
+                    var rows = new ArrayList<android.view.View>();
+                    root.findViewsWithText(rows, "1. ", android.view.View.FIND_VIEWS_WITH_TEXT);
+                    assertTrue(rows.get(0).performClick());
+                    rows.clear();
+                    root.findViewsWithText(rows, activity.getString(R.string.cover_controls),
+                            android.view.View.FIND_VIEWS_WITH_TEXT);
+                    assertTrue(rows.get(0).performClick());
+                    assertEquals(List.of("cover_controls"), ControlCenterFavorites.read(activity).pins);
+                } finally {
+                    sheet.dismiss();
+                    prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+                }
+            }
+        }
+    }
+
     private static void assertCurtain(StreamMenu menu, boolean active, String words) {
         menu.refresh();
         var pin = (TileGrid.Tile) menu.row(PRIVACY_CURTAIN);
@@ -115,6 +150,10 @@ public class ControlCenterFavoritesTest {
                 assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_dismissed));
                 state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 1);
                 assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_blank));
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, false);
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_unconfirmed));
+                assertFalse(menu.row(PRIVACY_CURTAIN).getContentDescription().toString().contains(
+                        activity.getString(R.string.stream_privacy_curtain_count, 2, 2)));
                 state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, true);
                 assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_count, 2, 2));
                 assertEquals(saved, prefs.getString(ControlCenterFavorites.KEY, ""));

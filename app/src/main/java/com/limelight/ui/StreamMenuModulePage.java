@@ -589,6 +589,10 @@ final class StreamMenuModulePage {
             return activity.getString(R.string.stream_privacy_curtain_dismissed);
         }
         if (o.privacyCurtainStatus.monitorsTotal > 0) {
+            if (o.privacyCurtainStatus.monitorsCovered >= o.privacyCurtainStatus.monitorsTotal
+                    && !privacyCurtainActive(o)) {
+                return activity.getString(R.string.stream_privacy_curtain_unconfirmed);
+            }
             return activity.getString(R.string.stream_privacy_curtain_count,
                     o.privacyCurtainStatus.monitorsCovered, o.privacyCurtainStatus.monitorsTotal);
         }
