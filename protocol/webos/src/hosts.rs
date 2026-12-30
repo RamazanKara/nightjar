@@ -160,14 +160,18 @@ struct Search {
     daemon: Option<mdns_sd::ServiceDaemon>,
     /// When the network was last asked; None while no search runs.
     asked: Option<Instant>,
+    /// When it last could not be asked: Wi-Fi comes back a moment after the TV wakes.
+    failed: Option<Instant>,
     /// A PC was known since the player last searched: one the player then removes doesn't come
     /// back by itself.
     answered: bool,
+    /// Where the PCs the player removed were. A search that begins anew hears of every PC again.
+    removed: Arc<Mutex<HashSet<EndpointSlot>>>,
 }
 
 impl Search {
     fn stop(&mut self) {
-        self.asked = None;
+        (self.asked, self.failed) = (None, None);
         if let Some(daemon) = self.daemon.take() {
             let _ = daemon.shutdown();
         }
@@ -176,15 +180,14 @@ impl Search {
     /// Whether to ask the network again at `now`, with the list of PCs `empty` or not.
     fn due(&mut self, empty: bool, now: Instant) -> bool {
         self.answered |= !empty;
-        !self.answered
-            && self
-                .asked
-                .is_some_and(|at| now.saturating_duration_since(at) >= SEARCH_AGAIN_AFTER)
+        let waited = |at: Instant| now.saturating_duration_since(at) >= SEARCH_AGAIN_AFTER;
+        self.failed.is_some_and(waited) || !self.answered && self.asked.is_some_and(waited)
     }
 
     /// The network was asked at `now`, or could not be (`started` false): no search runs then.
     fn asked(&mut self, started: bool, now: Instant) {
         self.asked = started.then_some(now);
+        self.failed = (!started).then_some(now);
     }
 }
 
@@ -350,6 +353,7 @@ impl Hosts {
     /// none could start (the network was not up yet). True when it runs now.
     pub fn search_again(&mut self) -> bool {
         self.search.answered = false;
+        self.removed().clear();
         self.ask_network()
     }
 
@@ -358,6 +362,11 @@ impl Hosts {
         if self.search.due(empty, now) {
             self.ask_network();
         }
+    }
+
+    fn removed(&self) -> std::sync::MutexGuard<'_, HashSet<EndpointSlot>> {
+        let removed = self.search.removed.lock();
+        removed.unwrap_or_else(|p| p.into_inner())
     }
 
     fn ask_network(&mut self) -> bool {
@@ -387,6 +396,7 @@ impl Hosts {
         self.search.daemon = Some(daemon);
         let manager = self.manager.clone();
         let adding = self.adding.clone();
+        let removed = self.search.removed.clone();
         let events = self.events.clone();
         std::thread::Builder::new()
             .name("mdns".into())
@@ -408,6 +418,17 @@ impl Hosts {
                     let Some(address) = addresses.first().map(ToString::to_string) else {
                         continue;
                     };
+                    let found = EndpointSlot {
+                        address: address.clone(),
+                        port: service.port,
+                    };
+                    if removed
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .contains(&found)
+                    {
+                        continue;
+                    }
                     add_in_background(
                         &manager,
                         &adding,
@@ -439,6 +460,12 @@ impl Hosts {
     }
 
     pub fn remove(&self, uuid: &str) {
+        if let Some(pc) = self.manager.get_snapshot(uuid) {
+            let mut removed = self.removed();
+            removed.insert(pc.request_endpoint());
+            removed.extend(pc.entry.local_endpoint);
+            removed.extend(pc.entry.ipv6_endpoint);
+        }
         if let Err(e) = self.manager.remove_computer(uuid) {
             save_failed(&self.events, "the removed PC", e);
         }
@@ -1339,10 +1366,47 @@ mod tests {
         // One that cannot start is not running: the pages offer Search again.
         search.asked(false, due);
         assert!(search.asked.is_none());
+        // It is tried again by itself, also with a PC in the list: Wi-Fi comes back late after
+        // the TV woke, and nothing else would ever ask.
+        let again = due + SEARCH_AGAIN_AFTER;
+        assert!(!search.due(true, again - Duration::from_millis(1)));
+        assert!(search.due(true, again) && search.due(false, again));
+        search.asked(true, again);
+        assert!(!search.due(false, again + SEARCH_AGAIN_AFTER));
+        search.stop();
+        search.answered = false;
         // A PC came, and the player removed it: it stays removed.
         search.asked(true, start);
         assert!(!search.due(false, early));
         assert!(!search.due(true, due));
+    }
+
+    #[test]
+    fn a_removed_pc_stays_away_after_the_tv_slept() {
+        let dir = std::env::temp_dir().join(format!("nightjar-webos-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create dir");
+        let mut hosts = Hosts {
+            manager: HostManager::open(&dir, None).expect("open"),
+            events: std::sync::mpsc::channel().0,
+            libraries: Default::default(),
+            search: Search::default(),
+            adding: Arc::default(),
+            refreshing: Arc::default(),
+            pairing: Attempts::default(),
+            covers: std::sync::mpsc::channel().0,
+        };
+        let at = EndpointSlot::new("192.0.2.5", 47989);
+        let mut entry = HostEntry::default();
+        entry.shared.unique_id = "pc".into();
+        entry.local_endpoint = at.clone();
+        entry.sync_shared_from_slots();
+        hosts.manager.upsert_tuple(entry);
+        hosts.remove("pc");
+        // The TV sleeps, and the next search starts from nothing.
+        hosts.search.stop();
+        assert!(at.is_some_and(|at| hosts.removed().contains(&at)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
