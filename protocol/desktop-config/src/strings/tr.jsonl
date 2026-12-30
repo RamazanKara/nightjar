@@ -3764,3 +3764,7 @@
 ["Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.", "Dokunmatik yüzeylerini, arka düğmelerini ve jiroskopunu bilgisayara iletir. Otomatik, Nightjar Steam altında çalışırken onu Steam Input'a bırakır. Steam Input etkinken basışlar iki kez ulaşabilir."]
 ["AMD stable clocks", "AMD sabit saat hızları"]
 ["Can shorten decode time of HEVC streams at 1440p or 4K and 60 fps, but uses more power. Applies from the next stream.", "1440p veya 4K ve 60 fps HEVC yayınlarının kod çözme süresini kısaltabilir, ancak daha fazla güç tüketir. Bir sonraki yayından itibaren uygulanır."]
+["Sound output delay", "Ses çıkışı gecikmesi"]
+["Short", "Kısa"]
+["Normal", "Normal"]
+["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kısa, sesi yaklaşık 5 ms daha erken getirir. Normal, ses çıtırdıyorsa yardımcı olur. Otomatik, bu sisteme uygun olanı seçer. Bir sonraki yayında uygulanır."]

@@ -3764,3 +3764,7 @@
 ["Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.", "讓電腦使用它的觸控板、背鍵和陀螺儀。Nightjar 在 Steam 下執行時，自動模式會將其交給 Steam Input。Steam Input 啟用時，按鍵可能會觸發兩次。"]
 ["AMD stable clocks", "AMD 穩定時脈"]
 ["Can shorten decode time of HEVC streams at 1440p or 4K and 60 fps, but uses more power. Applies from the next stream.", "可縮短 1440p 或 4K、60 fps 的 HEVC 串流的解碼時間，但會增加耗電。從下一次串流開始套用。"]
+["Sound output delay", "聲音輸出延遲"]
+["Short", "短"]
+["Normal", "一般"]
+["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短」可讓聲音提早約 5 毫秒。如果聲音有爆音，請選擇「一般」。「自動」會選擇適合此系統的方式。從下一次串流開始套用。"]

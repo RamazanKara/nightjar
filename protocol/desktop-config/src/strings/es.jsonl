@@ -3764,3 +3764,7 @@
 ["Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.", "Da al PC sus paneles táctiles, botones traseros y giroscopio. Automático lo deja a Steam Input cuando Nightjar se ejecuta en Steam. Con Steam Input activo, las pulsaciones pueden llegar dos veces."]
 ["AMD stable clocks", "Frecuencias estables de AMD"]
 ["Can shorten decode time of HEVC streams at 1440p or 4K and 60 fps, but uses more power. Applies from the next stream.", "Puede acortar la decodificación de transmisiones HEVC a 1440p o 4K y 60 fps, pero consume más energía. Se aplica desde la próxima transmisión."]
+["Sound output delay", "Retardo de salida del sonido"]
+["Short", "Corto"]
+["Normal", "Normal"]
+["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Corto adelanta el sonido unos 5 ms. Normal ayuda si crepita. Automático elige lo adecuado para este sistema. Se aplica a la próxima transmisión."]

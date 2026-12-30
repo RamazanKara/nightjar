@@ -52,6 +52,7 @@ mod vk_direct;
 pub(super) use audio::effective_stream_gain;
 pub use audio::{
     Audio, audio_renderer, passthrough_codecs, playback_device_names, resolve_playback_device,
+    sound_period_offered,
 };
 pub(super) use audio::{AudioDecoder, NO_OUTPUT};
 pub use audio_list::{GuardedList, Lockable};

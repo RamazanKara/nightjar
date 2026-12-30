@@ -805,6 +805,26 @@ pub(super) fn draw_controls_sections(
             )
         },
     );
+    if (crate::platform_hooks::hooks().sound_period)() {
+        rows.applies(!s.mute_audio, || not_used_with(tr("Mute audio")));
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["sound_period"],
+            "Sound output delay",
+            "Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.",
+            |ui, s| {
+                widgets::choice(
+                    ui,
+                    "sound-period",
+                    &mut s.sound_period,
+                    crate::config::SoundPeriod::ALL,
+                    |v| tr(v.label()),
+                )
+            },
+        );
+    }
 
     rows.section(ui, en("Streaming"));
     let modes = super::tv::overlay_modes(tv);

@@ -45,6 +45,7 @@ use windows::core::{GUID, Interface, PCWSTR, implement};
 use super::output_watch::Signal;
 use super::pipeline::lock;
 use super::pull_queue::{Queue, fill};
+use crate::config::SoundPeriod;
 pub use spatial::probe;
 
 /// 7.1.4's channels, in the stream's order FL FR FC LFE BL BR SL SR TFL TFR TBL TBR. Windows
@@ -57,13 +58,10 @@ const SUBTYPE_IEEE_FLOAT: GUID = GUID::from_u128(0x00000003_0000_0010_8000_00aa0
 const OFFER_FOR: Duration = Duration::from_secs(2);
 pub(super) const LOW_PERIOD_ENV: &str = "NIGHTJAR_WASAPI_LOW_PERIOD";
 
-fn low_period_enabled_from(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
-}
-
-/// `NIGHTJAR_WASAPI_LOW_PERIOD=0` keeps Windows' default period, for a driver that crackles.
-fn low_period_enabled() -> bool {
-    low_period_enabled_from(std::env::var(LOW_PERIOD_ENV).ok().as_deref())
+/// Whether this output asks for its shortest period: yes unless the setting is Normal, for a driver
+/// that crackles. `NIGHTJAR_WASAPI_LOW_PERIOD` (`1` or `0`) wins over it.
+fn low_period_enabled(setting: SoundPeriod) -> bool {
+    setting.is_short(std::env::var(LOW_PERIOD_ENV).ok().as_deref(), true)
 }
 
 fn select_low_period(min_period: u32, default_period: u32) -> Option<u32> {
@@ -553,7 +551,7 @@ struct Device {
 }
 
 impl Device {
-    fn open(wanted: &str, channels: usize) -> windows::core::Result<Self> {
+    fn open(wanted: &str, channels: usize, period: SoundPeriod) -> windows::core::Result<Self> {
         // Declared before `client` so any `?` after `SetEventHandle` drops `client` first.
         let event = Event::new(false)?;
         let (mut client, mut target_id) = client_for(wanted)?;
@@ -563,7 +561,7 @@ impl Device {
         // allocations are freed once.
         unsafe {
             let mut low_period = None;
-            if low_period_enabled() {
+            if low_period_enabled(period) {
                 let matches = client.GetMixFormat().ok().is_some_and(|mix| {
                     let ok = mix_matches(mix, channels);
                     CoTaskMemFree(Some(mix.cast_const().cast()));
@@ -712,7 +710,12 @@ enum Opened {
 
 impl Opened {
     /// Windows' spatial sound where `place` asks for it and it is on, else the plain output.
-    fn open(wanted: &str, channels: usize, place: bool) -> windows::core::Result<Self> {
+    fn open(
+        wanted: &str,
+        channels: usize,
+        place: bool,
+        period: SoundPeriod,
+    ) -> windows::core::Result<Self> {
         if place {
             match spatial::Bed::open(wanted, channels) {
                 Ok(Some(bed)) => return Ok(Self::Placed(bed)),
@@ -724,7 +727,7 @@ impl Opened {
                 ),
             }
         }
-        Device::open(wanted, channels).map(Self::Plain)
+        Device::open(wanted, channels, period).map(Self::Plain)
     }
 
     fn period(&self) -> u32 {
@@ -786,7 +789,7 @@ impl Output {
     /// Test-only: production opens through [`Output::open_named`].
     #[cfg(test)]
     pub fn open() -> Result<Self, String> {
-        Self::open_named("", CHANNELS, None)
+        Self::open_named("", CHANNELS, None, SoundPeriod::Automatic)
     }
 
     /// Opens the output named `device` (the picker's name; empty is the default output) for 7.1
@@ -796,6 +799,7 @@ impl Output {
         device: &str,
         channels: usize,
         placed: Option<Arc<AtomicBool>>,
+        period: SoundPeriod,
     ) -> Result<Self, String> {
         let queue = Arc::new(Mutex::new(Queue::new(channels)));
         let stop = Arc::new(AtomicBool::new(false));
@@ -813,6 +817,7 @@ impl Output {
                 device: device.trim().to_owned(),
                 channels,
                 placed,
+                period,
             };
             std::thread::Builder::new()
                 .name("nightjar-wasapi".into())
@@ -872,6 +877,7 @@ struct Wanted {
     device: String,
     channels: usize,
     placed: Option<Arc<AtomicBool>>,
+    period: SoundPeriod,
 }
 
 /// The render thread: opens the default output, and opens it again immediately when the default
@@ -915,7 +921,7 @@ fn run(
     while !stop.load(Ordering::Acquire) {
         let mut switch_now = false;
         reopen.store(false, Ordering::Release);
-        match Opened::open(&wanted.device, wanted.channels, place) {
+        match Opened::open(&wanted.device, wanted.channels, place, wanted.period) {
             Ok(device) => {
                 let period = device.period();
                 let placed = matches!(device, Opened::Placed(_));
@@ -1167,11 +1173,9 @@ mod tests {
         assert_eq!(select_low_period(96, 480), Some(96));
         assert_eq!(select_low_period(128, 480), Some(128));
 
-        assert!(low_period_enabled_from(None));
-        assert!(low_period_enabled_from(Some("1")));
-        assert!(low_period_enabled_from(Some("")));
-        assert!(!low_period_enabled_from(Some("0")));
-        assert!(!low_period_enabled_from(Some(" 0 ")));
+        assert!(low_period_enabled(SoundPeriod::Automatic));
+        assert!(low_period_enabled(SoundPeriod::Short));
+        assert!(!low_period_enabled(SoundPeriod::Normal));
     }
 
     #[test]

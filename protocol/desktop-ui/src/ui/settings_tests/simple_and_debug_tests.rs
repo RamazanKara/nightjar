@@ -1106,11 +1106,13 @@ fn row_counts_at_defaults() {
 /// renderer, display output, AMD low-latency decode and the Steam buttons, Windows the updates, and macOS rows for
 /// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
-/// command is set. "Edit Control Center" and "Plugins" show on all of them.
-const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
+/// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center" and "Plugins" show on all of them.
+const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
     137
+} else if cfg!(windows) {
+    138
 } else {
-    140
+    141
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

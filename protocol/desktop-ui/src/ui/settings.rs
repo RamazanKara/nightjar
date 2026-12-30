@@ -235,6 +235,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mute_on_focus_loss"],
         &["audio_passthrough"],
         &["sound_buffer"],
+        &["sound_period"],
     ],
     &[
         &["overlay", "overlay_mode"],

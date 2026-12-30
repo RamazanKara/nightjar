@@ -714,6 +714,7 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 | Mute in background<br>`mute_on_focus_loss` | More | Off | On, Off | Silences the stream while another app or window is in front; the sound comes back when you return. Turn on if you keep a stream running while you do something else. |
 | Audio passthrough<br>`audio_passthrough` | More | Off | On, Off | Asks a Rubylight PC for uncompressed PCM instead of Opus: about 1.5 Mbps for stereo, up to 6 Mbps for 7.1. Other PCs keep Opus. The desktop client does not pass through Dolby. |
 | Sound buffer<br>`sound_buffer` | More | Automatic | Automatic, 20, 40, 60, 80, 120 ms | Leave on Automatic. If sound still crackles, try 40 ms, then more. A larger buffer delays the sound. Applies to all PCs from the next stream. |
+| Sound output delay<br>`sound_period` | More | Automatic | Automatic, Short, Normal | Windows, and Linux with PipeWire; main settings only, for the whole app, applies from the next stream. Short brings the sound about 5 ms sooner; Normal helps if it crackles. Automatic is Normal for standard Windows playback, and Short with PipeWire and for native 7.1.4 on Windows. `NIGHTJAR_WASAPI_LOW_PERIOD=1` / `0` (Windows) and `NIGHTJAR_AUDIO_LOW_PERIOD=1` / `0` (Linux) override it. [Video and latency](video-and-latency.md#sound) |
 
 ### Streaming
 
