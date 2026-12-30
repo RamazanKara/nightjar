@@ -144,6 +144,35 @@ pub(crate) enum ProbeStep {
     Failed,
 }
 
+/// An automatic check is allowed once per display. After a driver reset
+/// only a deliberate Play can try the decoder again in this process.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LibraryProbe {
+    Ready,
+    Started,
+    Disabled,
+}
+
+impl LibraryProbe {
+    pub(crate) fn renderer_lost(&mut self) {
+        *self = Self::Disabled;
+    }
+
+    pub(crate) fn forget_display(&mut self) {
+        if *self == Self::Started {
+            *self = Self::Ready;
+        }
+    }
+
+    pub(crate) fn begin(&mut self) -> bool {
+        if *self != Self::Ready {
+            return false;
+        }
+        *self = Self::Started;
+        true
+    }
+}
+
 /// A start's decoder checks running on a worker thread.
 pub(crate) struct LaunchProbe {
     /// Empty for a background library check until a launch needs the device.
@@ -370,6 +399,39 @@ mod tests {
             "the wait is bounded"
         );
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn losing_the_renderer_during_a_library_check_leaves_only_play_enabled() {
+        let mut library = LibraryProbe::Ready;
+        let mut starts = 0;
+        let mut check = |launch| {
+            starts += 1;
+            LaunchProbe::start(
+                ProbeWork::ColorAndBase {
+                    color: None,
+                    base: None,
+                    device: std::ptr::null_mut(),
+                },
+                media::DeviceRef::default(),
+                launch,
+                String::new(),
+                Hardware::None,
+                Arc::new(|| {}),
+            )
+        };
+        let lost = library.begin().then(|| check(None)).unwrap();
+        assert!(lost.launch().is_none());
+        library.renderer_lost();
+        assert!(lost.finish_until(Instant::now() + Duration::from_secs(5)));
+        for _ in 0..7 {
+            library.forget_display();
+            assert!(library.begin().then(|| check(None)).is_none());
+        }
+        let play = check(Some((1, 7, false, LaunchKind::Stream)));
+        assert_eq!(play.launch().unwrap().1, 7);
+        assert!(play.finish_until(Instant::now() + Duration::from_secs(5)));
+        assert_eq!(starts, 2);
     }
 
     #[test]

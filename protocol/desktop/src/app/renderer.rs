@@ -1384,6 +1384,7 @@ impl App {
     /// visibly to OpenGL if Vulkan cannot be recreated), and resumes any deferred reconnect.
     #[cfg(target_os = "linux")]
     pub(crate) fn recover_renderer(&mut self) {
+        self.library_probe.renderer_lost();
         self.recovery.lost = false;
         let from = sdl::renderer_name(self.renderer);
         eprintln!("nightjar: the Linux {from:?} render device was lost; rebuilding the renderer");
@@ -1542,6 +1543,7 @@ impl App {
     /// new one (`RemakeGuard`), Nightjar ends, loudly.
     #[cfg(windows)]
     pub(crate) fn recover_renderer(&mut self) {
+        self.library_probe.renderer_lost();
         self.recovery.lost = false;
         self.recovery.clear_watched_losses();
         // Direct3D's reason, from a launch's or ended stream's hold on the old device; with none,

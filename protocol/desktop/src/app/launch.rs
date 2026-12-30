@@ -719,7 +719,7 @@ impl App {
         self.base_probed = None;
         self.base_probe_retried = None;
         self.packed_probed = None;
-        self.library_probe_started = false;
+        self.library_probe.forget_display();
         if let Some(probe) = &mut self.probe {
             probe.stale = !probe.is_dock_vrr();
         }
@@ -733,7 +733,7 @@ impl App {
             return;
         };
         if !cfg!(any(windows, target_os = "linux", target_os = "macos"))
-            || self.library_probe_started
+            || self.library_probe != LibraryProbe::Ready
             || self.probe.is_some()
             || self.stream_holds_renderer()
             || self.stream_comes()
@@ -747,7 +747,9 @@ impl App {
         let Some(host) = self.hosts.get(id).filter(|pc| pc.paired()) else {
             return;
         };
-        self.library_probe_started = true;
+        if !self.library_probe.begin() {
+            return;
+        }
         let settings = host.record.settings(&self.launcher.settings);
         if settings.decoder == DecoderPreference::Software || settings.codec.is_pyrowave() {
             return;

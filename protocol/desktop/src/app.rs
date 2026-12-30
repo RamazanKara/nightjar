@@ -1316,6 +1316,12 @@ impl App {
     fn note_polled(&mut self, event: &SDL_Event) {
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
+        if matches!(
+            kind,
+            SDL_EVENT_RENDER_DEVICE_LOST | SDL_EVENT_RENDER_DEVICE_RESET
+        ) {
+            self.library_probe.renderer_lost();
+        }
         if launcher::invalidates_decoder_checks(kind) {
             self.forget_decoder_checks();
         }

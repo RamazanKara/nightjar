@@ -119,7 +119,7 @@ struct App {
     /// At most one decoder worker. A click can claim an unfinished library check.
     probe: Option<LaunchProbe>,
     /// At most one unsolicited decoder check per renderer and display.
-    library_probe_started: bool,
+    library_probe: LibraryProbe,
     /// The packed full-chroma check's answer per decoder and renderer device, as `color_probed`
     /// keeps its own; None until the first launch that needs it.
     packed_probed: Option<(Hardware, Result<u8, String>)>,
@@ -1427,7 +1427,7 @@ fn init_app_inner(
         pad_activity: Default::default(),
         attempts: stream::Attempts::default(),
         probe: None,
-        library_probe_started: false,
+        library_probe: LibraryProbe::Ready,
         packed_probed: None,
         ending_probes: Vec::new(),
         waking: wol::Wakes::default(),
