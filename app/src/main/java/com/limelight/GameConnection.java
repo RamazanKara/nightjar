@@ -869,7 +869,7 @@ final class GameConnection {
     void launchActionCompleted(String message) {
         game.runOnUiThread(() -> {
             if (!game.isFinishing()) {
-                game.messages.alert(message, Toast.LENGTH_LONG);
+                game.messages.alertForce(message, Toast.LENGTH_LONG);
                 game.finish();
             }
         });

@@ -65,13 +65,16 @@ public final class StreamMessages {
         // A follow(): it must be seen in full, so a message that replaces it before its time is up
         // hands it on.
         final boolean follows;
+        // Drawn in the stream's own window, which takes it along when it closes; a toast stays.
+        final boolean inWindow;
 
-        Message(Runnable cancel, CharSequence text, long from, long until, boolean follows) {
+        Message(Runnable cancel, CharSequence text, long from, long until, boolean follows, boolean inWindow) {
             this.cancel = cancel;
             this.text = text;
             this.from = from;
             this.until = until;
             this.follows = follows;
+            this.inWindow = inWindow;
         }
     }
 
@@ -131,7 +134,7 @@ public final class StreamMessages {
 
     private void alert(CharSequence text, int duration, boolean force) {
         if (text == null || text.length() == 0) return;
-        if (showing() && text.toString().contentEquals(newest().text)) return;
+        if (showing() && text.toString().contentEquals(newest().text) && !(force && newest().inWindow)) return;
         long now = SystemClock.uptimeMillis();
         if (!force) {
             Long coolingUntil = alertCoolingUntil.get(text.toString());
@@ -140,7 +143,7 @@ public final class StreamMessages {
                 alertCoolingUntil.remove(text.toString());
             }
         }
-        show(text, duration);
+        show(text, duration, false, force);
         alertCoolingUntil.put(text.toString(),
                 now + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS) + ALERT_COOLDOWN_MS);
     }
@@ -223,6 +226,11 @@ public final class StreamMessages {
         for (int i = shown.size() - 1; i >= 0; i--) {
             if (shown.get(i).from > now) shown.remove(i).cancel.run();
         }
+        if (showing() && newest().inWindow) {
+            Message last = shown.remove(shown.size() - 1);
+            last.cancel.run();
+            hand(last.text, Toast.LENGTH_LONG, now, false, true);
+        }
     }
 
     /** A fact for the overlay's status line alone. */
@@ -264,6 +272,10 @@ public final class StreamMessages {
      * would otherwise cut it off before it could be read.
      */
     private void show(CharSequence text, int duration, boolean follows) {
+        show(text, duration, follows, false);
+    }
+
+    private void show(CharSequence text, int duration, boolean follows, boolean forceToast) {
         long now = SystemClock.uptimeMillis();
         List<CharSequence> waiting = new ArrayList<>();
         for (Message message : shown) {
@@ -271,7 +283,7 @@ public final class StreamMessages {
             message.cancel.run();
         }
         shown.clear();
-        hand(text, duration, now, follows);
+        hand(text, duration, now, follows, forceToast);
         for (CharSequence follow : waiting) {
             if (!follow.toString().contentEquals(newest().text)) hand(follow, Toast.LENGTH_LONG, newest().until, true);
         }
@@ -285,16 +297,28 @@ public final class StreamMessages {
     }
 
     private void hand(CharSequence text, int duration, long from, boolean follows) {
+        hand(text, duration, from, follows, false);
+    }
+
+    private void hand(CharSequence text, int duration, long from, boolean follows, boolean forceToast) {
         long until = from + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS);
         Runnable cancel;
-        if (topNotices == null) {
+        // The stream's last word must outlive the screen that showed it.
+        boolean inWindow = !forceToast && topNotices != null && !leaving();
+        if (!inWindow) {
             Toast toast = Toast.makeText(context, text, duration);
             toast.show();
             cancel = toast::cancel;
         } else {
             cancel = showAtTop(topNotices, text, from, until);
         }
-        shown.add(new Message(cancel, text, from, until, follows));
+        shown.add(new Message(cancel, text, from, until, follows, inWindow));
+    }
+
+    /** The stream's screen is closing, or something else is in front of it. */
+    private boolean leaving() {
+        return context instanceof android.app.Activity activity && activity.isFinishing()
+                || topNotices.isAttachedToWindow() && topNotices.getWindowVisibility() != android.view.View.VISIBLE;
     }
 
     private Runnable showAtTop(FrameLayout root, CharSequence text, long from, long until) {
