@@ -89,12 +89,13 @@ impl<'a> App<'a> {
             self.poll_frame_generation();
         }
         if self.streaming_input()
-            && self.pads.mouse_active()
             && let Some(running) = &self.running
         {
-            let pads = &mut self.pads;
             let now = Instant::now();
-            running.session.input(|q| pads.mouse_tick(q, now));
+            if self.pads.mouse_next_tick_in(now) == Some(Duration::ZERO) {
+                let pads = &mut self.pads;
+                running.session.input(|q| pads.mouse_tick(q, now));
+            }
         }
         if self
             .overlay

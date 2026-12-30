@@ -12,7 +12,7 @@ use nightjar_policy::http::AppRole;
 use super::{App, MAX_COVER_TEXTURES, MAX_WIDE_TEXTURES};
 
 impl<'a> App<'a> {
-    fn wait_schedule(&self) -> WaitSchedule {
+    fn wait_schedule(&self, now: Instant) -> WaitSchedule {
         WaitSchedule {
             background: self.background,
             dirty: self.dirty,
@@ -30,9 +30,9 @@ impl<'a> App<'a> {
             in_controller_test: self.in_controller_test(),
             curtain_down: self.curtain_down(),
             streaming_input: self.streaming_input(),
-            mouse_active: self.pads.mouse_active(),
+            mouse_tick_in: self.pads.mouse_next_tick_in(now),
             guide_check_until: self.guide_check_until,
-            nav_repeat_in: self.nav_repeat.next(Instant::now()),
+            nav_repeat_in: self.nav_repeat.next(now),
             hold_ok_until: self.held_ok.until(),
             overlay_sampling: self.stream_shows.overlay || self.overlay.open,
             overlay_sample_at: self.overlay.sample.map(|(at, ..)| at),
@@ -42,7 +42,8 @@ impl<'a> App<'a> {
     /// How long the main loop may wait for an SDL event: computed from the nearest active
     /// deadline so idle launcher/streaming sleeps cleanly instead of polling at 250 Hz.
     pub fn wait_ms(&self) -> i32 {
-        self.wait_schedule().wait_ms(Instant::now())
+        let now = Instant::now();
+        self.wait_schedule(now).wait_ms(now)
     }
 
     /// Whether to draw this round: driven by dirty state, queued input, egui's scheduled
@@ -212,7 +213,8 @@ pub(super) struct WaitSchedule {
     pub(super) in_controller_test: bool,
     pub(super) curtain_down: bool,
     pub(super) streaming_input: bool,
-    pub(super) mouse_active: bool,
+    /// Until the next 250 Hz controller-mouse tick, or `None` when inactive.
+    pub(super) mouse_tick_in: Option<Duration>,
     pub(super) guide_check_until: Option<Instant>,
     /// Until a held direction steps again.
     pub(super) nav_repeat_in: Option<Duration>,
@@ -263,8 +265,8 @@ impl WaitSchedule {
                 cap(Duration::from_millis(50));
             }
             if self.streaming_input {
-                if self.mouse_active {
-                    cap(Duration::from_millis(25));
+                if let Some(next) = self.mouse_tick_in {
+                    cap(next);
                 }
                 if self.guide_check_until.is_some_and(|until| now < until) {
                     cap(Duration::from_millis(20));
