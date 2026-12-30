@@ -364,9 +364,6 @@ pub struct Timing {
     pub refresh_us: u64,
     /// The present waits for the refresh (V-Sync): a repeat must leave the next picture's refresh to it.
     pub vsync: bool,
-    /// The display check confirmed that the panel refreshes on present: a repeat starts a scan of
-    /// its own, which must end before the next picture.
-    pub vrr: bool,
     /// When the next picture is expected: a waiting one's due time, else the held one's arrival plus a frame.
     pub next_picture_us: Option<u64>,
 }
@@ -479,31 +476,21 @@ impl Repeat {
             && cross_within
             && diagonal_within
         {
-            self.next_check_us = now_us + refresh;
+            self.next_check_us = now_us.saturating_add(refresh);
             return RepeatDecision::Unchanged;
         }
         if let Some(next) = timing.next_picture_us {
-            let guard = match (timing.vsync, timing.vrr) {
-                (true, _) => refresh,
-                // The repeat's own scan, and room for a picture that comes a little early.
-                (false, true) => refresh + (refresh / 4).max(VRR_EARLY_US),
-                (false, false) => refresh / 2,
-            };
-            // An overdue picture can come at any moment, into a VRR repeat's scan.
-            let late = !timing.vrr && now_us > next + refresh / 2;
-            if !late && next < now_us + guard {
+            let guard = if timing.vsync { refresh } else { refresh / 2 };
+            let late = now_us > next.saturating_add(refresh / 2);
+            if !late && next < now_us.saturating_add(guard) {
                 // The next picture takes this refresh; look again once it is late.
-                self.next_check_us = next + refresh / 2 + 1;
+                self.next_check_us = next.saturating_add(refresh / 2 + 1);
                 return RepeatDecision::WaitNextPicture;
             }
         }
         RepeatDecision::Redraw
     }
 }
-
-/// How much earlier than expected a picture may come without meeting a repeat's scan on a VRR
-/// panel, where a quarter of its shortest refresh is less.
-const VRR_EARLY_US: u64 = 1_000;
 
 /// The picture on the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -713,12 +700,12 @@ impl Presenter {
         self.last_unchanged_peek = None;
     }
 
-    /// Whether a turn may go out between two pictures. An extra async flip on a fixed refresh
-    /// splits the turn across two parts of one scan, and a queued sync flip instead would make the
-    /// next picture wait behind it (`pointer_refresh::pointer_goes_first`). On a VRR panel the
-    /// repeat scans on its own: `Repeat` sends it only when that scan ends before the next picture.
-    pub fn allows_repeat(&self, vsync: bool, vrr: bool) -> bool {
-        vsync || vrr || !self.warp.warps()
+    /// An extra async flip can split a turn across two parts of one scan. A queued
+    /// sync flip instead would force the following real picture to wait behind it
+    /// (see pointer_refresh::pointer_goes_first). VRR may start a new scan with
+    /// the repeat, delaying the next picture too. Keep those modes on real pictures.
+    pub fn allows_repeat(&self, vsync: bool) -> bool {
+        vsync || !self.warp.warps()
     }
 
     /// When the held picture may go out again, for the loop's wait: None while nothing is held,
@@ -767,8 +754,7 @@ impl Presenter {
     /// picture is one already waiting, if any; the held picture's arrival plus `frame_us` (one
     /// frame of the stream) is expected too.
     pub fn repeat_now(&mut self, now_us: u64, timing: Timing, frame_us: u64) -> bool {
-        self.allows_repeat(timing.vsync, timing.vrr)
-            && self.repeat_at(now_us, Instant::now(), timing, frame_us)
+        self.allows_repeat(timing.vsync) && self.repeat_at(now_us, Instant::now(), timing, frame_us)
     }
 
     fn repeat_at(&mut self, now_us: u64, now: Instant, timing: Timing, frame_us: u64) -> bool {
@@ -780,14 +766,7 @@ impl Presenter {
             return false;
         }
         self.cover_over = now_us > held.ready_us.saturating_add(self.warp.longest_cover_us());
-        let mut expected = held.ready_us.saturating_add(frame_us);
-        // Motion cover alone fills a gap at once, as without VRR.
-        let vrr = timing.vrr && self.warp.warps();
-        if vrr && frame_us > 0 {
-            // Half a frame late it counts as lost, and leaves room only until the one after it.
-            let late_us = now_us.saturating_sub(expected.saturating_add(frame_us / 2));
-            expected = expected.saturating_add(late_us.div_ceil(frame_us) * frame_us);
-        }
+        let expected = held.ready_us.saturating_add(frame_us);
         // A queued picture owns its refresh even when the expected one was lost.
         let next_picture_us = timing.next_picture_us.or(Some(expected));
         // Sample `input_seq` BEFORE peeking so concurrent input arriving during or after the peek
@@ -811,7 +790,6 @@ impl Presenter {
                 .is_some_and(|shown| self.warp.residual_at(now + self.scanout.lead) != shown),
             Timing {
                 next_picture_us,
-                vrr,
                 ..timing
             },
         );
