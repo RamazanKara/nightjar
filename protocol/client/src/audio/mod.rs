@@ -8,6 +8,7 @@
 //! Modified 2026-12-27 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to check for a drained socket after a block of live audio.
 //! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) to probe for drained Dolby bursts.
 
 pub mod passthrough;
 mod queue;
@@ -278,11 +279,8 @@ impl AudioReceiver {
         });
     }
 
-    /// A chunk is only part of a frame, so its count cannot measure elapsed audio.
+    /// Remaining startup drop budget. Only data packets count, never parity.
     pub(crate) fn startup_packets(&self) -> u32 {
-        if matches!(self.frames, Some(Frames::Chunks(_))) {
-            return 0;
-        }
         self.packets_to_drop
     }
 
@@ -295,6 +293,12 @@ impl AudioReceiver {
         let left = self.packets_to_drop;
         if left == 0 || left >= before {
             return left != 0 && probing;
+        }
+        // Dolby chunks come in bursts. A chunk count cannot tell us the cadence,
+        // but the first accepted chunk is enough to probe for an empty socket.
+        // Keep dropping subsequent reads (including trailing parity) until then.
+        if matches!(self.frames, Some(Frames::Chunks(_))) {
+            return true;
         }
         let (start, first) = *self.paced_since.get_or_insert((read_us, left));
         let elapsed = read_us.saturating_sub(start);

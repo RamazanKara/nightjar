@@ -178,6 +178,55 @@ fn startup_measures_the_negotiated_duration_and_restarts_after_a_stall() {
 }
 
 #[test]
+fn chunked_dolby_startup_probes_until_the_first_empty_read() {
+    // All chunks in one frame share a timestamp. Deliver them in separate
+    // reads, including a burst of old frames left on the socket at reconnect.
+    let mut skipped = Vec::new();
+    for chunks in 1..=3 {
+        for backlog in [0, 4] {
+            let mut rx = AudioReceiver::new(AudioConfig {
+                packet_duration_ms: 32,
+                ..config()
+            });
+            rx.assemble_frames();
+            let mut probing = false;
+            let mut packets = stream(16 * chunks, 60).into_iter().filter(|p| p[1] == 97);
+            for frame in 0..16 {
+                for _ in 0..chunks {
+                    let mut packet = packets.next().unwrap();
+                    packet[4..8].copy_from_slice(&(frame * 32u32).to_be_bytes());
+                    let before = rx.startup_packets();
+                    let now = u64::from(frame.saturating_sub(backlog)) * 32_000;
+                    rx.receive(&packet, now, &mut |_| panic!("played stale audio"));
+                    if before != 0 {
+                        probing = rx.finish_startup_read(before, now, probing);
+                    }
+                }
+                // Parity in its own read must not cancel the zero-timeout probe.
+                if probing {
+                    let before = rx.startup_packets();
+                    rx.receive(
+                        &[0x80, 127, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                        0,
+                        &mut |_| unreachable!(),
+                    );
+                    probing = rx.finish_startup_read(before, 0, probing);
+                    assert!(probing);
+                }
+                if probing && frame >= backlog {
+                    rx.receive_timeout();
+                }
+                if rx.packets_to_drop == 0 {
+                    skipped.push(frame + 1);
+                    break;
+                }
+            }
+        }
+    }
+    assert_eq!(skipped, [1, 5, 1, 5, 1, 5]);
+}
+
+#[test]
 fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
     use rubylight_protocol::audio_ext::{
         CHUNK_BYTES, CHUNK_PAYLOAD_BYTES, ChunkHeader, chunks_for,
@@ -214,7 +263,7 @@ fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
         ..config()
     });
     rx.assemble_frames();
-    assert_eq!(rx.startup_packets(), 0);
+    assert_eq!(rx.startup_packets(), 15);
     rx.packets_to_drop = 0;
     let played = run(&mut rx, &packets);
     assert_eq!(rx.stats().packet_count_fec_recovered, 2);
