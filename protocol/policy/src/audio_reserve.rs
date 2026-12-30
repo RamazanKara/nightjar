@@ -19,6 +19,8 @@
 
 use std::collections::VecDeque;
 
+use crate::audio_memory::{Settled, Watch};
+
 /// Seconds of packets remembered. Jitter that stops costs no delay after this long.
 const MEMORY: usize = 20;
 /// The same for an output that plays silence when it runs dry: a stall every few minutes is worth
@@ -38,13 +40,16 @@ const COVER_SILENT_US: i64 = 55_000;
 /// The most lateness sound is held for when long pauses keep coming back. A Mac's peer-to-peer
 /// Wi-Fi (`awdl0`) leaves the channel for 20 to 60 ms at a time; 80 ms covers those, and past it
 /// the extra delay would be more than the pause it hides.
-const LONG_COVER_US: i64 = 80_000;
+pub(crate) const LONG_COVER_US: i64 = 80_000;
 /// Long pauses above the usual limit that came back within this long count as repeating. One
 /// stall, and pauses minutes apart, stay at the usual limit.
 const LONG_WINDOW_US: u64 = 20_000_000;
 /// How many long pauses in [`LONG_WINDOW_US`] make them repeat: one is concealed, several in a
 /// row are the network.
 const LONG_GAPS: usize = 3;
+/// How long a stream holds the level the last ones settled on ([`Reserve::start_at`]). Until then
+/// one long pause is enough: that they repeat here is known.
+const KNOWN_US: u64 = 2 * LONG_WINDOW_US;
 /// How long after a gap, at most, packets that come at once are measured against the level at once.
 const BURST_US: u64 = 150_000;
 /// Packets further apart than this no longer come at once.
@@ -137,6 +142,13 @@ pub struct Reserve {
     cover_us: i64,
     /// "Sound buffer": the least sound is held for, in microseconds; 0 leaves it to the network.
     floor_us: i64,
+    /// The level the last streams settled on, held until then (None before the first packet); 0
+    /// when there is none, or none any more.
+    known_us: i64,
+    known_until: Option<u64>,
+    /// What this stream settles on, and the last of it the caller has not taken.
+    watch: Watch,
+    settled: Option<Settled>,
     /// Long pauses above `cover_us` that came back, oldest first: when and how late.
     long_gaps: VecDeque<(u64, i64)>,
     /// They came back often enough once, and none has been missing for long since.
@@ -198,6 +210,10 @@ impl Reserve {
             least_us: 0,
             cover_us: COVER_US,
             floor_us: 0,
+            known_us: 0,
+            known_until: None,
+            watch: Watch::new(COVER_US as u32),
+            settled: None,
             long_gaps: VecDeque::with_capacity(LONG_GAPS),
             long_repeats: false,
             long_ebbs: false,
@@ -232,9 +248,39 @@ impl Reserve {
         self.floor_us = i64::from(floor_us);
     }
 
+    /// The next packet begins a stream, or plays on another output, where sound settled on
+    /// `level_us` before (`audio_memory`); 0 when nothing is known. It is held for the first
+    /// [`KNOWN_US`]; by then this stream's own pauses keep the reserve up, or it goes a packet at
+    /// a time. "Sound buffer" says how much to hold by itself, and an output that cannot conceal
+    /// has its own rule.
+    pub fn start_at(&mut self, level_us: u32) {
+        let level = i64::from(level_us).min(LONG_COVER_US);
+        let usable = self.conceals && self.floor_us == 0 && level > self.cover_us;
+        self.known_us = if usable { level } else { 0 };
+        self.known_until = None;
+        self.long_ebbs |= usable;
+        self.watch.restart();
+        self.settled = None;
+    }
+
+    /// Whether playback starts at [`Self::level_us`] instead of the output's own least.
+    pub fn starts_at_level(&self) -> bool {
+        self.held_us() > 0
+    }
+
+    /// What this stream settled on since the last call, for `audio_memory::Memory`.
+    pub fn take_settled(&mut self) -> Option<Settled> {
+        self.settled.take()
+    }
+
+    /// The least sound is held for, whatever the network needs.
+    fn held_us(&self) -> i64 {
+        self.floor_us.max(self.known_us)
+    }
+
     /// The lateness sound is held for now.
     pub fn lateness_us(&self) -> u32 {
-        self.lateness_us.max(self.floor_us) as u32
+        self.lateness_us.max(self.held_us()) as u32
     }
 
     /// How much sound should wait, this packet included, when an output that ran dry starts
@@ -261,7 +307,7 @@ impl Reserve {
         } else {
             self.cover(now_us)
         };
-        cover.max(self.floor_us)
+        cover.max(self.held_us())
     }
 
     /// The most lateness the network may teach, before the floor is applied.
@@ -280,7 +326,7 @@ impl Reserve {
         } else {
             0
         };
-        self.lateness_us.max(self.floor_us).max(held) + SAFE_US
+        self.lateness_us.max(self.held_us()).max(held) + SAFE_US
     }
 
     /// A packet arrived with `waiting_us` of sound queued before it. `since_take_us` is how long
@@ -425,10 +471,14 @@ impl Reserve {
         self.hold_until = 0;
         self.long_gaps.clear();
         self.long_repeats = false;
-        self.long_ebbs = false;
+        self.long_ebbs = self.known_us > 0;
+        self.watch.restart();
     }
 
     fn end_second(&mut self, now_us: u64) {
+        if self.known_us > 0 && now_us > *self.known_until.get_or_insert(now_us + KNOWN_US) {
+            self.known_us = 0;
+        }
         if self.margins.len() < MIN_PACKETS {
             self.margins.clear();
             return;
@@ -480,16 +530,19 @@ impl Reserve {
         // Expire before adding this second: an outage can skip every intervening tick.
         self.long_repeats = self.long_repeated(now_us);
         let late = top - long;
-        if late > self.cover_us + self.packet_us && late <= LONG_COVER_US + self.packet_us {
+        let long_pause =
+            late > self.cover_us + self.packet_us && late <= LONG_COVER_US + self.packet_us;
+        if long_pause {
             if self.long_gaps.len() == LONG_GAPS {
                 self.long_gaps.pop_front();
             }
             self.long_gaps.push_back((now_us, late));
-            self.long_repeats |= self.long_gaps.len() == LONG_GAPS
-                && self
-                    .long_gaps
-                    .front()
-                    .is_some_and(|&(at, _)| now_us.saturating_sub(at) <= LONG_WINDOW_US);
+            self.long_repeats |= self.known_us > 0
+                || (self.long_gaps.len() == LONG_GAPS
+                    && self
+                        .long_gaps
+                        .front()
+                        .is_some_and(|&(at, _)| now_us.saturating_sub(at) <= LONG_WINDOW_US));
         }
         self.margins.clear();
         let memory = if self.conceals { MEMORY } else { MEMORY_SILENT };
@@ -500,7 +553,7 @@ impl Reserve {
         self.since_trim += 1;
 
         let long_repeated = self.long_repeats;
-        if long_repeated {
+        if long_repeated || self.known_us > 0 {
             self.long_ebbs = true;
         } else {
             // Back at the usual limit or at "Sound buffer", or it never got above them.
@@ -524,6 +577,10 @@ impl Reserve {
                 .min()
                 .unwrap_or(0);
             self.lateness_us = self.lateness_us.max(shared.min(cover));
+        }
+        if self.conceals && self.floor_us == 0 {
+            let settled = self.watch.second(self.lateness_us as u32, long_pause);
+            self.settled = settled.or(self.settled);
         }
         let spare = usual + self.moved - self.needed_us(now_us);
         if spare < self.packet_us {

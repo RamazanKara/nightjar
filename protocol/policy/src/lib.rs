@@ -7,6 +7,7 @@
 
 pub mod advice;
 pub mod audio_haptics;
+pub mod audio_memory;
 pub mod audio_reserve;
 pub mod away;
 pub mod bitrate;
