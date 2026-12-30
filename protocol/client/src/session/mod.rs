@@ -792,14 +792,17 @@ impl Session {
     /// roaming on both sides it does while the route toward the host leaves from the address
     /// the session started on, or there is no route yet.
     pub fn network_changed(&self, hint: NetworkHint) -> NetworkChange {
-        self.parts.packet_trial.lock().unwrap().take();
-        if let Some(roamer) = &self.parts.roamer {
-            return roamer.network_changed(hint);
+        let change = if let Some(roamer) = &self.parts.roamer {
+            roamer.network_changed(hint)
+        } else if let Some(remote) = self.parts.remote {
+            self.network_changed_on(net::local_address_toward(remote))
+        } else {
+            NetworkChange::CarriesOn
+        };
+        if change != NetworkChange::CarriesOn {
+            self.packet_route_changed();
         }
-        match self.parts.remote {
-            Some(remote) => self.network_changed_on(net::local_address_toward(remote)),
-            None => NetworkChange::CarriesOn,
-        }
+        change
     }
 
     /// [`Session::network_changed`] without roaming, with the route toward the host given:

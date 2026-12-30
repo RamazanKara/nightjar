@@ -49,6 +49,7 @@ pub(super) struct Trial {
     before: Option<Evidence>,
     status: Option<Status>,
     offered: bool,
+    moved: bool,
 }
 
 impl Trial {
@@ -85,6 +86,7 @@ impl Trial {
             before,
             status,
             offered: false,
+            moved: false,
         })
     }
 
@@ -107,6 +109,15 @@ impl Trial {
     }
 
     fn tick(&mut self, stats: VideoStats, kbps: u32, now: u64) -> bool {
+        if self.moved {
+            // A successful roam may leave the stream running. Restore Auto exactly once,
+            // without attaching a result to the next network.
+            if self.status == Some(Status::Watching) {
+                self.status = Some(Status::Inconclusive);
+                return true;
+            }
+            return false;
+        }
         if !matches!(self.status, None | Some(Status::Watching)) {
             return false;
         }
@@ -157,6 +168,16 @@ impl Trial {
 }
 
 impl Session {
+    pub(super) fn packet_route_changed(&self) {
+        if let Some(t) = self.parts.packet_trial.lock().unwrap().as_mut() {
+            t.window = Window::default();
+            t.last = None;
+            t.before = None;
+            t.offered = false;
+            t.moved = true;
+        }
+    }
+
     /// The size before encryption overhead, for the desktop's statistics and reconnect.
     pub fn uses_small_packets(&self) -> bool {
         self.parts
