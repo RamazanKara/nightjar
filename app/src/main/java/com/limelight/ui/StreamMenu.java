@@ -48,12 +48,12 @@ public final class StreamMenu {
         OVERLAY_OFF, OVERLAY_MICRO, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
         OVERLAY_TOP_LEFT, OVERLAY_TOP_RIGHT, OVERLAY_BOTTOM_LEFT, OVERLAY_BOTTOM_RIGHT,
         OVERLAY_COPY, STREAM_DIAGNOSTICS, STREAM_HEALTH, LATENCY_TEST, PROBLEM_REPORT, SPLIT_SCREEN,
-        SPLIT_SELECTOR, SPLIT_LAYOUT, SPLIT_OUTPUT, SPLIT_MICROPHONE, MORE, PICTURE;
+        SPLIT_SELECTOR, SPLIT_LAYOUT, SPLIT_OUTPUT, SPLIT_MICROPHONE, MORE, PICTURE, FIRST_ROW;
 
         /** These controls can change the page's contents directly or open a picker that returns to it. */
         public boolean editsSetting() {
             return switch (this) {
-                case VIDEO_SCALING, DEVICE_FRAME_GENERATION, FRAME_GENERATION, GAME_FRAME_RATE,
+                case FIRST_ROW, VIDEO_SCALING, DEVICE_FRAME_GENERATION, FRAME_GENERATION, GAME_FRAME_RATE,
                         PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, VIDEO_OUTPUT, SWITCH_DISPLAY,
                         BITRATE, RATE_CHANGE, AUTOMATIC_QUALITY,
                         TOUCH_MODE, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, CONTROLS_BELOW, COVER_CONTROLS, MIC_BUTTON, MENU_BUTTON, USB_DEVICES,
@@ -791,8 +791,8 @@ public final class StreamMenu {
         else renderList(nativePage(o));
         if (target == Page.NATIVE) addNativeFacts(o);
         if (target == Page.MAIN && at == At.MODULE && ControlCenterModel.QUICK.equals(module)) {
-            view.addAction(activity.getString(R.string.title_control_center_favorites))
-                    .setOnClickListener(v -> ControlCenterFavorites.show(activity));
+            put(StreamMenuCatalog.action(Section.QUICK, Item.FIRST_ROW, R.string.title_control_center_favorites, R.drawable.ic_edit),
+                    view.addAction(activity.getString(R.string.title_control_center_favorites)));
         }
         if (target == Page.MAIN && at == At.SLIDER) {
             // Undo and Done stand where the ways out do; Back returns to the row that has those.

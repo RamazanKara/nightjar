@@ -233,6 +233,12 @@ pub struct Settings {
     pub rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// Keep sending controller input while the window is in the background.
     pub background_controllers: bool,
+    /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
+    /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
+    pub local_steam_buttons: bool,
+    /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
+    /// whole app. `NIGHTJAR_SC26_HID` wins over it.
+    pub steam_controller_direct: SteamControllerDirect,
     pub decoder: DecoderPreference,
     /// PyroWave: reconstruct on the GPU with the PyroWave library (the default, where it measured
     /// better on every leg, docs/pyrowave-decode.md) or on the CPU.
@@ -246,6 +252,9 @@ pub struct Settings {
     /// Whether Nightjar asks AMD's Linux Mesa drivers for low-latency VCN decoding
     /// (`lowlatencydec`); for the whole app, read at start before Mesa loads.
     pub amd_low_latency_decode: AmdLowLatencyDecode,
+    /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
+    /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
+    pub amd_stable_clocks: bool,
     /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
     /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
     pub steamos_dock_vrr_recovery: bool,

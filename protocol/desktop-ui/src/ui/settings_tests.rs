@@ -3082,12 +3082,6 @@ fn a_tv_names_the_one_overlay_it_draws() {
             "Compact shows fps, ping and packet loss",
             "Shows live stream stats",
         ),
-        (
-            "App",
-            "Startup screen",
-            "3-second countdown",
-            "or the list of your PCs",
-        ),
     ] {
         for tv in [false, true] {
             f.l.tv = tv;

@@ -52,12 +52,18 @@ public final class ControlCenterFavorites {
     }
 
     public static void show(Activity activity) {
-        ActionSheet sheet = new ActionSheet(activity, activity.getString(R.string.title_control_center_favorites));
+        create(activity, activity).show();
+    }
+
+    public static ActionSheet create(Context context, Activity activity) {
+        ActionSheet sheet = new ActionSheet(context, activity.getString(R.string.title_control_center_favorites));
+        // Over a stream the context is only a theme: focus, the fold, a TV's edges and hidden bars ask the owner.
+        sheet.setOwnerActivity(activity);
         sheet.subtitle().setSingleLine(false);
         sheet.subtitle().setMaxLines(3);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         update(activity, sheet, prefs.getString(FAVORITES_KEY, ""), null, null, null);
-        sheet.show();
+        return sheet;
     }
 
     private static void update(Activity activity, ActionSheet sheet, String value, Integer slot, String id, Boolean layout) {

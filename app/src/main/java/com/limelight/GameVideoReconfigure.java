@@ -51,7 +51,7 @@ final class GameVideoReconfigure {
     void noteRotationWithoutReconfigure() {
         rotationPending = !output.padLaunchSize && game.connected && game.foreground && game.hostShapesStream
                 && game.streamOrientation == StreamOrientation.ROTATE && game.externalPresentation == null
-                && game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow()
+                && !game.prefConfig.dualScreen && !game.inWindow()
                 && game.app != null && !game.app.isControlAction()
                 && (game.recoveryAppId != 0 || game.app.getAppId() != 0);
         if (rotationPending) return;
@@ -65,10 +65,11 @@ final class GameVideoReconfigure {
     }
 
     boolean takeRotationResume(boolean canResize, boolean landscape) {
-        if (!rotationPending) return false;
-        rotationPending = false;
         int width = game.reconfigureRequester.width(), height = game.reconfigureRequester.height();
-        return !canResize && width > 0 && height > 0 && width != height && (width > height) != landscape
+        // Without a size the stream is not tracked yet; the check that follows its start takes the turn.
+        if (!rotationPending || width <= 0 || height <= 0) return false;
+        rotationPending = false;
+        return !canResize && width != height && (width > height) != landscape
                 && game.foreground && game.connected && !game.inWindow() && game.externalPresentation == null
                 && !game.outputSwitchPending && !game.hostActionInProgress && !game.displayedFailureDialog
                 && !game.recoveryHandoffInProgress && !game.isFinishing() && !game.isDestroyed();
@@ -167,7 +168,8 @@ final class GameVideoReconfigure {
     }
 
     void checkStreamReconfigure() {
-        if (!game.connected || game.isFinishing() || game.decoderRenderer == null || (!game.nativeResolutionStream && !game.fpsFollowsDisplay &&
+        if (!game.connected || game.isFinishing() || game.streamConnection.streamEnding()
+                || game.decoderRenderer == null || game.decoderRenderer.hasEnded() || (!game.nativeResolutionStream && !game.fpsFollowsDisplay &&
                 !StreamOrientation.followsRotation(game.streamOrientation, game.hostShapesStream))) {
             return;
         }
@@ -185,8 +187,13 @@ final class GameVideoReconfigure {
             return;
         }
         boolean resize = MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE);
+        int[] offered = resize ? offeredStream(game.adaptiveQuality == null ? game.reconfigureRequester.width() : game.qualityMaxWidth,
+                game.adaptiveQuality == null ? game.reconfigureRequester.height() : game.qualityMaxHeight,
+                game.adaptiveQuality == null ? game.reconfigureRequester.fpsMillihz() : game.adaptation.qualityCeilingFrameRateMilliHz()) : null;
+        // The full offered size decides, also while automatic quality runs below it: it climbs back there.
         if (rotationPending && !game.decoderRenderer.reconfigureLimitsPending()
-                && takeRotationResume(resize && game.decoderRenderer.getReconfigureLimits() != null, windowLandscape())) {
+                && takeRotationResume(offered != null && game.decoderRenderer.canRotateInPlace(offered[0], offered[1]),
+                        windowLandscape())) {
             game.streamRecovery.reconnectStream(false, true);
             return;
         }
@@ -197,9 +204,6 @@ final class GameVideoReconfigure {
             game.bitrateHandler.postDelayed(game.checkReconfigure, 1000);
             return;
         }
-        int[] offered = offeredStream(game.adaptiveQuality == null ? game.reconfigureRequester.width() : game.qualityMaxWidth,
-                game.adaptiveQuality == null ? game.reconfigureRequester.height() : game.qualityMaxHeight,
-                game.adaptiveQuality == null ? game.reconfigureRequester.fpsMillihz() : game.adaptation.qualityCeilingFrameRateMilliHz());
         if (game.adaptiveQuality != null && offered != null) {
             // The same window can report its layout again after a capped resize. Keep the coded
             // ceiling until the offered display size actually changes.

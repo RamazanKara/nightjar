@@ -332,6 +332,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void watchShownFrames(ShownFrameListener listener) { reconfigure.watchShownFrames(listener); }
     public int[] getStreamSize() { return reconfigure.getStreamSize(); }
     public int[] getReconfigureLimits() { return reconfigure.getReconfigureLimits(); }
+    public boolean hasEnded() { return reconfigure.hasEnded(); }
+    public boolean canRotateInPlace(int width, int height) { return reconfigure.canRotateInPlace(width, height); }
     public boolean reconfigureLimitsPending() { return reconfigure.reconfigureLimitsPending(); }
     public boolean runUnlessRebuilding(Runnable action) { return reconfigure.runUnlessRebuilding(action); }
     void startRebuild() { reconfigure.startRebuild(); }
@@ -935,6 +937,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private static boolean hostAnnouncesClockSync() { return MediaCodecSession.hostAnnouncesClockSync(); }
     private float maxDisplayRefreshRate() { return session.maxDisplayRefreshRate(); }
+    public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
     public void prepareForStop() { session.prepareForStop(); }
@@ -950,7 +953,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     @Override public void setHdrMode(boolean enabled, byte[] hdrMetadata) { MediaCodecHdrControl.setHdrMode(this, enabled, hdrMetadata); }
     static HdrChange hdrChange(boolean previousMode, boolean enabled, byte[] previousMetadata, byte[] metadata, int sdkInt) { return HdrChange.values()[NightjarPolicyJni.videoHdrChange(previousMode, enabled, previousMetadata, metadata, sdkInt)]; }
     static boolean restartRecreates(String decoderName, List<String> tuningKeys) { return MediaCodecHdrControl.restartRecreates(decoderName, tuningKeys); }
-    static boolean decoderCarriesHdrMetadata(boolean vulkanPresents) { return !vulkanPresents; }
+    static boolean decoderCarriesHdrMetadata(boolean rendererPresents) { return !rendererPresents; }
     private void checkRunningHdrStaticInfo() { MediaCodecHdrControl.checkRunningHdrStaticInfo(this); }
     static boolean carriesHdrStaticInfo(ByteBuffer carried, byte[] expected) { return MediaCodecHdrControl.carriesHdrStaticInfo(carried, expected); }
     private void requestRestart(String reason) { session.requestRestart(reason); }

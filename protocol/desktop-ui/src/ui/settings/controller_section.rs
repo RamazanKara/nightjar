@@ -831,6 +831,36 @@ fn controller_rows(
         "Keep sending controller input to the stream even when Nightjar is not the focused window.",
         |ui, s| toggle(ui, &mut s.background_controllers),
     );
+    if cfg!(target_os = "linux") {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["local_steam_buttons"],
+            "Keep Steam buttons on this device",
+            "The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.",
+            |ui, s| toggle(ui, &mut s.local_steam_buttons),
+        );
+    }
+    if cfg!(any(target_os = "linux", windows, target_os = "macos")) && !layered {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["steam_controller_direct"],
+            "Read Steam Controller (2026) directly",
+            "Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.",
+            |ui, s| {
+                widgets::choice(
+                    ui,
+                    "steam_controller_direct",
+                    &mut s.steam_controller_direct,
+                    crate::config::SteamControllerDirect::ALL,
+                    |v| tr(v.label()),
+                )
+            },
+        );
+    }
     rows.always();
     if !layered {
         setting_row(

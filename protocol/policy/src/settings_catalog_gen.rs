@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 240;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 205;
+pub const DESKTOP_SETTING_COUNT: usize = 208;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -1252,10 +1252,13 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("deadzone", &["stick drift", "deadzone", "joystick"]),
     ("rumble_feel", &["rumble", "haptics", "force feedback"]),
     ("background_controllers", &["alt tab", "unfocused window"]),
+    ("local_steam_buttons", &["steam button", "quick access", "steam menu", "guide button"]),
+    ("steam_controller_direct", &["steam input", "back grips", "trackpads", "double input"]),
     ("decoder", &["hardware decoding", "software decoding", "gpu decoding"]),
     ("renderer", &["vulkan", "directx", "d3d11", "metal"]),
     ("graphics_card", &["gpu", "integrated graphics", "dedicated gpu", "laptop graphics"]),
     ("amd_low_latency_decode", &["amd", "battery", "power", "lowlatencydec", "vcn"]),
+    ("amd_stable_clocks", &["amd", "gpu clocks", "power profile", "decode time"]),
     ("microphone", &["voice chat", "headset", "discord", "talk"]),
     ("mic_echo_cancel", &["hear myself", "feedback"]),
     ("mic_noise_suppression", &["background noise", "fan noise", "keyboard noise"]),
