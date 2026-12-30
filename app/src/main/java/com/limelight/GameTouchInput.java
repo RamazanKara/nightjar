@@ -738,7 +738,8 @@ final class GameTouchInput {
 
     private boolean routeTouch(View view, MotionEvent event) {
         if (game.streamView != null && game.streamView.abovePad() && !TouchMode.isRelative(touchMode())
-                && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && !(event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && fingerTouch.sendsNativeTouch())) {
             float x = event.getX() + GameNativeTouchSender.getStreamViewOffsetX(game, view);
             float y = event.getY() + GameNativeTouchSender.getStreamViewOffsetY(game, view);
             if (x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight()) return false;

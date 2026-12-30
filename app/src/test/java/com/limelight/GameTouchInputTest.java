@@ -148,6 +148,82 @@ public class GameTouchInputTest {
     }
 
     @Test
+    public void aFingerBesideThePictureNeitherClicksNorBlocksASecondFinger() {
+        for (boolean outsideFirst : new boolean[] {false, true}) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            View background = layout(game, 0, 0);
+            game.nativeTouchEnabled = true;
+            game.streamView.setAbovePad(new float[] {100, 0, 800, 400});
+            game.streamView.layout(100, 51, 900, 451);
+            float[] outside = {50, 200}, inside = {500, 200};
+            float[] a = outsideFirst ? outside : inside, b = outsideFirst ? inside : outside;
+            for (MotionEvent event : new MotionEvent[] {
+                    motion(MotionEvent.ACTION_DOWN, 0, new int[] {0}, 1000, 0, a),
+                    motion(MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, 1010, 0, a, b),
+                    motion(MotionEvent.ACTION_MOVE, 0, new int[] {0, 1}, 1020, 0, a, b),
+                    motion(MotionEvent.ACTION_POINTER_UP, 1, new int[] {0, 1}, 1030, 0, a, b),
+                    motion(MotionEvent.ACTION_UP, 0, new int[] {0}, 1040, 0, a)}) {
+                assertTrue(game.onTouch(background, event));
+                event.recycle();
+            }
+            assertEquals(3, connection.touches.size());
+            for (float[] point : connection.touches) assertArrayEquals(new float[] {.5f, .5f}, point, .0001f);
+        }
+    }
+
+    /** The controls below the picture: a tap keeps its fingers to itself until the last one lifts. */
+    @Test
+    public void threeFingersStillTapInMultiTouchAboveTheControls() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        View background = layout(game, 0, 0);
+        PreferenceConfiguration config = touchConfig(game, TouchMode.MULTI_TOUCH);
+        game.nativeTouchEnabled = true;
+        config.multiTouchFingerTaps = true;
+        config.threeFingerTap = "middle_click";
+        config.fourFingerTap = "none";
+        ReflectionHelpers.callInstanceMethod(game.touchInput, "initializeTouchContexts");
+        game.streamView.setAbovePad(new float[] {100, 0, 800, 400});
+        game.streamView.layout(100, 51, 900, 451);
+        float[] a = {300, 200}, b = {400, 200}, c = {500, 200};
+        for (MotionEvent event : new MotionEvent[] {
+                motion(MotionEvent.ACTION_DOWN, 0, new int[] {0}, 1000, 0, a),
+                motion(MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, 1010, 0, a, b),
+                motion(MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, 1020, 0, a, b, c),
+                motion(MotionEvent.ACTION_POINTER_UP, 0, new int[] {0, 1, 2}, 1040, 0, a, b, c),
+                motion(MotionEvent.ACTION_POINTER_UP, 0, new int[] {1, 2}, 1050, 0, b, c),
+                motion(MotionEvent.ACTION_UP, 0, new int[] {2}, 1060, 0, c)}) {
+            assertTrue(game.onTouch(background, event));
+            event.recycle();
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS);
+        assertEquals(java.util.Arrays.asList("down 2", "up 2"), connection.buttons);
+        assertTrue(connection.heldTouches.isEmpty());
+    }
+
+    @Test
+    public void aPenBesideThePictureDoesNotReachItsEdge() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        View background = layout(game, 0, 0);
+        touchConfig(game, TouchMode.MULTI_TOUCH);
+        game.nativeTouchEnabled = true;
+        game.streamView.setAbovePad(new float[] {100, 0, 800, 400});
+        game.streamView.layout(100, 51, 900, 451);
+        MotionEvent.PointerProperties pen = new MotionEvent.PointerProperties();
+        pen.toolType = MotionEvent.TOOL_TYPE_STYLUS;
+        MotionEvent.PointerCoords beside = new MotionEvent.PointerCoords();
+        beside.x = 50;
+        beside.y = 200;
+        assertFalse(game.onTouch(background, MotionEvent.obtain(1000, 1000, MotionEvent.ACTION_DOWN, 1,
+                new MotionEvent.PointerProperties[] {pen}, new MotionEvent.PointerCoords[] {beside}, 0, 0, 1, 1, 0, 0,
+                InputDevice.SOURCE_STYLUS, 0)));
+        assertTrue(connection.touches.isEmpty());
+        assertTrue(connection.positions.isEmpty());
+    }
+
+    @Test
     public void nativeTouchUsesTheSamePaddedPaneMapping() {
         RecordingConnection connection = new RecordingConnection();
         Game game = game(connection);

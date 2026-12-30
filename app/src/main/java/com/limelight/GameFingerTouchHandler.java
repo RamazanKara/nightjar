@@ -168,6 +168,11 @@ final class GameFingerTouchHandler {
         return trackpadArea.contains(x, y, parent.getWidth(), parent.getHeight());
     }
 
+    /** Fingers reach the PC as its own touches, each sorted by where it began. */
+    boolean sendsNativeTouch() {
+        return game.nativeTouchEnabled && !nativeTouchUnsupported;
+    }
+
     void resetNativeTouchUnsupported() {
         nativeTouchUnsupported = false;
     }
@@ -355,8 +360,19 @@ final class GameFingerTouchHandler {
 
         if (game.nativeTouchEnabled && !nativeTouchUnsupported) {
             int action = event.getActionMasked();
+            int index = event.getActionIndex();
+            int id = event.getPointerId(index);
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-                nativeTouchPointers.add(event.getPointerId(event.getActionIndex()));
+                if (game.streamView.abovePad()) {
+                    float x = event.getX(index) * coordScale + nativeOffsetX;
+                    float y = event.getY(index) * coordScale + nativeOffsetY;
+                    // Accept the gesture, but only forward contacts that began on the picture.
+                    if (x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight()) return true;
+                }
+                nativeTouchPointers.add(id);
+            } else if (game.streamView.abovePad() && !fingerTap.isStarted() && (action == MotionEvent.ACTION_POINTER_UP
+                    || action == MotionEvent.ACTION_UP) && !nativeTouchPointers.contains(id)) {
+                return true;
             }
             if (nativeTouchPointers.isEmpty() && !fingerTap.isStarted()) {
                 return true;
@@ -377,7 +393,8 @@ final class GameFingerTouchHandler {
                     return true;
                 }
             }
-            if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY)) {
+            if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY,
+                    game.streamView.abovePad() ? nativeTouchPointers : null)) {
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
                     nativeTouchPointers.remove(event.getPointerId(event.getActionIndex()));
                 } else if (action == MotionEvent.ACTION_CANCEL) {
