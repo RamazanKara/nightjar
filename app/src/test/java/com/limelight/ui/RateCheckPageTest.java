@@ -3,6 +3,7 @@ package com.limelight.ui;
 
 import android.app.Application;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 
 import com.limelight.nvstream.AutoRateCheck;
@@ -23,6 +24,7 @@ import static org.robolectric.Shadows.shadowOf;
 public class RateCheckPageTest {
     public static class Library extends RateCheckPage {
         int calls, visits;
+        long visitedAt;
         boolean loading;
         AutoRateCheck current;
         boolean focused = true;
@@ -33,6 +35,7 @@ public class RateCheckPageTest {
         }
         @Override public boolean hasWindowFocus() { return focused; }
         @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+            visitedAt = SystemClock.uptimeMillis();
             visits++;
             if (!libraryQuiet(loading)) return false;
             current = candidate;
@@ -43,6 +46,11 @@ public class RateCheckPageTest {
 
     private static void waitMs(long ms) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));
+    }
+
+    // Creating a window can advance Robolectric's clock. Check the actual timer boundary.
+    private static void waitUntil(long uptime) {
+        waitMs(uptime - SystemClock.uptimeMillis());
     }
 
     @Test public void scrollingHoldingAndLeavingNeverStartBackgroundWork() {
@@ -89,7 +97,7 @@ public class RateCheckPageTest {
             page.rateTargetReady();
             waitMs(600);
             assertEquals(0, page.calls);
-            waitMs(599);
+            waitUntil(page.visitedAt + 599);
             assertEquals(0, page.calls);
             waitMs(1);
             assertEquals(1, page.calls);
@@ -113,7 +121,7 @@ public class RateCheckPageTest {
             Library page = screen.get();
             waitMs(600);
             assertEquals(1, page.calls);
-            waitMs(59_999);
+            waitUntil(page.visitedAt + 59_999);
             page.rateInput();
             waitMs(60_000);
             page.onWindowFocusChanged(true);
@@ -139,11 +147,11 @@ public class RateCheckPageTest {
             assertEquals(1, home.get().calls);
             // The fake worker reaches the HTTP request now, on the same clock as the page.
             org.robolectric.util.ReflectionHelpers.setStaticField(AutoRateCheck.class,
-                    "nextPageCheckAt", android.os.SystemClock.uptimeMillis() + 5000);
+                    "nextPageCheckAt", SystemClock.uptimeMillis() + 5000);
             waitMs(1000);
             home.pause();
             try (var game = Robolectric.buildActivity(Library.class).setup().visible()) {
-                waitMs(3999);
+                waitUntil(AutoRateCheck.nextPageCheckAt() - 1);
                 assertEquals(0, game.get().calls);
                 waitMs(1);
                 assertEquals(1, game.get().calls);
