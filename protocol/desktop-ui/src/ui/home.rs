@@ -120,12 +120,13 @@ fn cached_home_rows(
     sources: &[Source<'_>],
     settings: &Settings,
     recents: &[crate::config::Recent],
+    group: HomeGroup,
 ) -> std::sync::Arc<HomeRowsCache> {
     let cache_id = Id::unique("home-rows-cache");
     let lib_gen = library.generation();
     if let Some(hit) = ctx.data(|d| d.get_temp::<std::sync::Arc<HomeRowsCache>>(cache_id))
         && hit.library_gen == lib_gen
-        && hit.home_group == settings.home_group
+        && hit.home_group == group
         && hit.home_sort == settings.home_sort
         && hit.home_order == settings.home_order
         && hit.recents.as_slice() == recents
@@ -133,7 +134,7 @@ fn cached_home_rows(
         return hit;
     }
     let entries = library.shown();
-    let shown_group = console::shown_group(settings.home_group, entries);
+    let shown_group = console::shown_group(group, entries);
     let played = console::Played { sources, recents };
     let built = console::home_rows(
         entries,
@@ -160,7 +161,7 @@ fn cached_home_rows(
         .collect();
     let fresh = std::sync::Arc::new(HomeRowsCache {
         library_gen: lib_gen,
-        home_group: settings.home_group,
+        home_group: group,
         home_sort: settings.home_sort,
         home_order: settings.home_order,
         recents: recents.to_vec(),
@@ -294,12 +295,27 @@ impl Launcher {
         } = data;
         let ctx = ui.ctx().clone();
         let entries = library.shown();
-        let home_rows = cached_home_rows(&ctx, library, sources, &self.settings, &self.recents);
+        use nightjar_policy::plugin::Row;
+        let recipe = self
+            .plugins
+            .look
+            .as_ref()
+            .map(|l| l.parts.home.rows.as_slice())
+            .unwrap_or_default();
+        let grouped = recipe.is_empty() || recipe.contains(&Row::Stores);
+        let group = if grouped {
+            self.settings.home_group
+        } else {
+            HomeGroup::None
+        };
+        let home_rows =
+            cached_home_rows(&ctx, library, sources, &self.settings, &self.recents, group);
+        let combine = recipe.contains(&Row::Yours);
         let rows = &home_rows.rows;
         let loading = library_loading(self, view);
         // Keep the original PC for each recent, even if another PC has the same game.
         let entry_for = |host: u64, app: u32| library.shown_entry_for(host, app);
-        let recent: Vec<CoverItem<'_>> = slices
+        let mut recent: Vec<CoverItem<'_>> = slices
             .playing
             .iter()
             .map(|p| ("continue", p.host, p.app_id, &p.title, Some(p.playing)))
@@ -331,7 +347,7 @@ impl Launcher {
                 }
             })
             .collect();
-        let starred: Vec<CoverItem<'_>> = slices
+        let mut starred: Vec<CoverItem<'_>> = slices
             .starred
             .iter()
             .map(|item| {
@@ -350,24 +366,70 @@ impl Launcher {
                 }
             })
             .collect();
-        let next = recent
-            .first()
-            .or(starred.first())
-            .map(|item| item.key.clone())
-            .or_else(|| {
-                let row = rows.first()?;
-                let entry = &entries[*row.game_indices.first()?];
-                Some(format!("{}:game:{}", row.key, entry.key))
-            });
+        if combine && !recipe.contains(&Row::Favourites) {
+            for item in starred.drain(..) {
+                if !recent.iter().any(|r| r.game == item.game) {
+                    recent.push(item);
+                }
+            }
+        }
+        let first_library = || {
+            let row = rows.first()?;
+            let entry = &entries[*row.game_indices.first()?];
+            Some(format!("{}:game:{}", row.key, entry.key))
+        };
+        // A shelf has one focus key. Keep its first occurrence, in the file's order.
+        let original = [Row::Recent, Row::Favourites, Row::Stores];
+        let mut order = [Row::Stores; 6];
+        let mut len = 0;
+        for &kind in recipe {
+            if !order[..len].contains(&kind) {
+                order[len] = kind;
+                len += 1;
+            }
+        }
+        let order = if len == 0 {
+            &original[..]
+        } else {
+            &order[..len]
+        };
+        let next = order.iter().find_map(|kind| match kind {
+            Row::Recent | Row::Yours => recent.first().map(|item| item.key.clone()),
+            Row::Favourites => starred.first().map(|item| item.key.clone()),
+            _ => first_library(),
+        });
         self.below_stage(ui, next);
-
         let mut gap = shelves::shelf_gap(&ctx, hero.is_some() || !loading);
         let below = shelves::shelf_gap(&ctx, false);
-        let everything = |count: usize| trf("All games, {}", &[&count]);
-        for (key, name, items) in [
-            ("recent", tr("Recently played"), &recent),
-            ("favourites", tr("Favourites"), &starred),
-        ] {
+        let mut view_placed = false;
+        for kind in order {
+            let (key, name, items) = match kind {
+                Row::Recent => ("recent", tr("Recently played"), &recent),
+                Row::Yours => (
+                    "recent",
+                    tr(nightjar_desktop_config::plugin_text::YOURS),
+                    &recent,
+                ),
+                Row::Favourites => ("favourites", tr("Favourites"), &starred),
+                Row::Stores | Row::All | Row::Library => {
+                    for row in rows {
+                        self.library_row(
+                            ui,
+                            view,
+                            sources,
+                            entries,
+                            row,
+                            !view_placed,
+                            gap,
+                            first,
+                            commands,
+                        );
+                        view_placed = true;
+                        gap = below;
+                    }
+                    continue;
+                }
+            };
             if items.is_empty() {
                 continue;
             }
@@ -376,9 +438,10 @@ impl Launcher {
                 name,
                 count: items.len(),
                 filter: console::LibraryFilter::All,
-                said: format!("{name}, {}", everything(entries.len())),
-                view: false,
+                said: format!("{name}, {}", trf("All games, {}", &[&entries.len()])),
+                view: self.plugins.look.is_some() && !view_placed,
             };
+            view_placed |= heading.view;
             self.shelf(ui, view, heading, items, gap, first, commands);
             gap = below;
         }
@@ -387,21 +450,6 @@ impl Launcher {
                 ui.add_space(gap + 12.0);
                 loading_covers(ui, tr("Loading the games…"), 1, self.shelf_cover(&ctx));
             }
-            return;
-        }
-        for (n, row) in rows.iter().enumerate() {
-            self.library_row(
-                ui,
-                view,
-                sources,
-                entries,
-                row,
-                n == 0,
-                gap,
-                first,
-                commands,
-            );
-            gap = below;
         }
     }
 
@@ -409,6 +457,17 @@ impl Launcher {
     fn shelf_cover(&self, ctx: &egui::Context) -> f32 {
         let width = shelves::cover_width(ctx);
         let scale = self.settings.home_card_size.scale();
+        if let Some(p) = crate::theme::plugin::active() {
+            use nightjar_policy::plugin::Covers;
+            let ratio = match p.covers {
+                Covers::Wide => 1.48,
+                Covers::Square => 1.08,
+                Covers::Poster => 1.0,
+            };
+            return (scale * width * ratio)
+                .round()
+                .min(ctx.content_rect().width() * 0.72);
+        }
         let Some(room) = shelves::low_room(ctx) else {
             return (width * scale).round();
         };
@@ -504,7 +563,7 @@ impl Launcher {
             view: leads,
         };
         let games = || row.game_indices.iter().map(move |&idx| &entries[idx]);
-        if self.settings.home_layout == HomeLayout::Rows {
+        if self.home_layout() == HomeLayout::Rows {
             let items: Vec<CoverItem<'_>> = games()
                 .map(|entry| CoverItem::of(entry, format!("{}:game:{}", row.key, entry.key)))
                 .collect();
@@ -514,7 +573,7 @@ impl Launcher {
         let before = self.focused_key.clone();
         self.shelf_heading(ui, heading, gap);
         let head = ui.cursor().top() - shelves::HEAD_H;
-        let list = self.settings.home_layout == HomeLayout::List;
+        let list = self.home_layout() == HomeLayout::List;
         let grid = if list {
             CoverGrid {
                 columns: 1,
@@ -531,7 +590,7 @@ impl Launcher {
         };
         let height = |line: usize| {
             if list {
-                LIST_ROW_H
+                list_height()
             } else {
                 cover_height(grid.width) + caption(line).height()
             }
@@ -608,6 +667,20 @@ impl Launcher {
         let art = cover.and_then(|c| shown_cover_art(view, c.host, c.app, true));
         let (host, app) = cover.map_or((item.host, item.app), |c| (c.host, c.app));
         let id = Id::unique(("cover-in", host, app));
+        let art = if self
+            .plugins
+            .look
+            .as_ref()
+            .is_some_and(|p| p.parts.home.covers != nightjar_policy::plugin::Covers::Poster)
+        {
+            view.hosts
+                .get(host)
+                .and_then(|h| h.hero_art.get(&(app as i32)))
+                .filter(|a| matches!(a, Art::Ready(_)))
+                .or(art)
+        } else {
+            art
+        };
         let (key, badge) = (&item.key, item.badge);
         let response = poster(ui, key, id, item.title, art, badge, caption, width);
         if ui.is_rect_visible(response.rect) {

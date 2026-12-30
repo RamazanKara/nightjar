@@ -13,6 +13,10 @@ pub(crate) struct Prepared {
     pub shape: Shape,
     pub faces: Faces,
     pub grow: f32,
+    pub covers: nightjar_policy::plugin::Covers,
+    pub over: bool,
+    pub spacing: f32,
+    pub row_height: f32,
 }
 
 thread_local! {
@@ -72,6 +76,10 @@ impl Prepared {
             shape: look.parts.shape,
             faces: look.parts.faces,
             grow: look.parts.focus.grow,
+            covers: look.parts.home.covers,
+            over: look.parts.home.names == nightjar_policy::plugin::Names::Over,
+            spacing: look.spacing,
+            row_height: f32::from(look.row_height),
         }
     }
 }

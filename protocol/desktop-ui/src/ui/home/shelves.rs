@@ -87,8 +87,10 @@ pub(super) fn row_of_covers(
         pos2(screen.left(), page.top()),
         pos2(screen.right(), page.top() + size.y),
     );
-    let step = size.x + POSTER_GAP;
-    let length = left + right + (count as f32 * step - POSTER_GAP).max(0.0);
+    let gap =
+        crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round());
+    let step = size.x + gap;
+    let length = left + right + (count as f32 * step - gap).max(0.0);
     let jump_id = id.with("jump");
     let mut inside = ui.new_child(
         UiBuilder::new()

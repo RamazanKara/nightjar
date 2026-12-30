@@ -164,6 +164,9 @@ pub(super) fn push_pinned_row(pinned: &mut Vec<usize>, row: Option<usize>) {
 
 /// The height of a line of Home's List layout.
 pub(super) const LIST_ROW_H: f32 = 88.0;
+pub(super) fn list_height() -> f32 {
+    crate::theme::plugin::active().map_or(LIST_ROW_H, |p| p.row_height.max(54.))
+}
 
 /// A game as a line of Home's List layout: a small cover, the title, and under it `line` (its store and
 /// when it was last played) or how it stands on its PC. Lines that follow each other share one surface.
@@ -180,11 +183,11 @@ pub(super) fn list_row(
     const PAD: f32 = 12.0;
     const DOT: f32 = 8.0;
     let cover = {
-        let height = LIST_ROW_H - 2.0 * PAD;
+        let height = list_height() - 2.0 * PAD;
         vec2((height * t::COVER_ASPECT).round(), height)
     };
     let left = PAD + cover.x + space::L;
-    let rect = surface_row(ui, LIST_ROW_H, left);
+    let rect = surface_row(ui, list_height(), left);
     let id = ui.scope_id().with(("list-slot", key));
     let response = ui
         .interact(rect, id, Sense::click())
