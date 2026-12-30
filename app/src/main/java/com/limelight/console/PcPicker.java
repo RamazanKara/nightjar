@@ -126,12 +126,12 @@ public final class PcPicker {
             if (game != null) {
                 rows.removeIf(row -> row.card.uuid.equals(card.uuid));
                 rows.add(0, HostSheet.rowOf(activity, card, null, null, true));
-                for (ComputerDetails pc : game.pickerHosts()) {
-                    if (HostFeed.asPaired(pc) == null || rows.stream().anyMatch(row -> row.card.uuid.equals(pc.uuid))) continue;
-                    boolean online = pc.state == ComputerDetails.State.ONLINE;
-                    HomeModel.HostCard other = new HomeModel.HostCard(pc.uuid, pc.displayName(),
+                for (ComputerDetails candidate : game.pickerHosts()) {
+                    if (HostFeed.asPaired(candidate) == null || rows.stream().anyMatch(row -> row.card.uuid.equals(candidate.uuid))) continue;
+                    boolean online = candidate.state == ComputerDetails.State.ONLINE;
+                    HomeModel.HostCard other = new HomeModel.HostCard(candidate.uuid, candidate.displayName(),
                             online ? HomeModel.HostLine.GAMES : HomeModel.HostLine.OFFLINE, 0, online);
-                    rows.add(HostSheet.rowOf(activity, other, pc, null, false));
+                    rows.add(HostSheet.rowOf(activity, other, candidate, null, false));
                 }
             }
             ViewGroup frame = activity.findViewById(R.id.glass_host);
