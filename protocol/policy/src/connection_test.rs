@@ -98,6 +98,21 @@ pub fn megabits(value: f64) -> String {
     fixed(value, 1)
 }
 
+/// The delay test reports mean variation, not a percentile.
+pub fn observations(
+    stats: &crate::http::ConnectionTestStats,
+    speed: Speed,
+) -> crate::measurement::facts::Observations {
+    let mut result = crate::measurement::facts::Observations::default();
+    if let Some(loss) = stats.loss_percent() {
+        result.loss(loss);
+    }
+    if let Speed::Measured { mbps, .. } = speed {
+        result.bandwidth(mbps);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

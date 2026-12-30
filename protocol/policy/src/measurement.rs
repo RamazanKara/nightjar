@@ -3,6 +3,7 @@ pub use crate::simple_profile::{Codec, Pacing};
 use serde::{Deserialize, Serialize};
 
 mod bridge;
+pub mod facts;
 mod faster;
 mod history;
 mod paths;

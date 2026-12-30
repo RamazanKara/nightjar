@@ -486,7 +486,7 @@ fn set_recv_buffer_with(
     Some(low)
 }
 
-fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
+pub(super) fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
     let (socket, dual) = match Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)) {
         Ok(socket) if socket.set_only_v6(false).is_ok() => (socket, true),
         _ => (
@@ -547,7 +547,7 @@ fn status_ok(status: u16) -> Result<(), Error> {
     }
 }
 
-fn udp_port(text: &str) -> Option<u16> {
+pub(super) fn udp_port(text: &str) -> Option<u16> {
     (text.len() >= 4 && text.len() <= 5 && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| text.parse::<u16>().ok())
         .flatten()

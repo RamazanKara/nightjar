@@ -23,6 +23,7 @@ pub mod hub;
 pub mod launch_monitor;
 pub mod library;
 pub mod mcp_ipc;
+pub mod measurement;
 pub mod monitor_switch;
 pub mod pairing;
 pub mod party_audio;
@@ -50,6 +51,7 @@ pub const SERVERINFO_FIELD: &str = "NativeApiVersion";
 
 /// Feature strings in `Capabilities::features`. Clients ignore unknown ones.
 pub mod feature {
+    pub const MEASUREMENT: &str = "stream.measurement";
     pub const LIBRARY: &str = "library";
     /// [`crate::library::Game::update`] is filled in where a store's files say it, and
     /// `POST /library/update` asks the store to update a game without starting a stream.
