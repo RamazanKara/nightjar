@@ -1610,7 +1610,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         self.reconcile_channels();
     }
 
-    fn note_lost_picture(&mut self, surface: SurfaceKey) {
+    pub(super) fn note_lost_picture(&mut self, surface: SurfaceKey) {
         self.media_video.mark_idr_needed(surface);
         self.lost_pictures.insert(surface);
     }

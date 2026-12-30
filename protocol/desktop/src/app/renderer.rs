@@ -1471,6 +1471,14 @@ impl App {
         // recreating the renderer so none can re-trigger recovery on the new device.
         self.recovery.lost = false;
         self.recovery.clear_watched_losses();
+        // The lost device's own events. One that comes from here on is another loss, and stays.
+        // SAFETY: only drops queued events, on the main thread.
+        unsafe {
+            SDL_FlushEvents(
+                SDL_EVENT_RENDER_TARGETS_RESET.0,
+                SDL_EVENT_RENDER_DEVICE_LOST.0,
+            );
+        }
         let want_gpu = from == "gpu";
         let want_vk_video = want_gpu && self.renderer_state.vulkan_video;
         // Make the stream's output directly, before refreshing the plan's luminance.
@@ -1517,14 +1525,7 @@ impl App {
             }
         }
         self.work.recover_renderers();
-        // SAFETY: the renderer just rebuilt; clear stale render-device events from the lost one.
-        unsafe {
-            SDL_FlushEvents(
-                SDL_EVENT_RENDER_TARGETS_RESET.0,
-                SDL_EVENT_RENDER_DEVICE_LOST.0,
-            );
-        }
-        if let Some(mut plan) = self.recovery.pending_reconnect.take()
+        if let Some(mut plan) = self.recovery.take_reconnect()
             && self.running
         {
             eprintln!(
@@ -1645,6 +1646,14 @@ impl App {
         let mut devices: Vec<_> = self.launch_devices().cloned().collect();
         devices.extend(std::mem::take(&mut self.recovery.lost_devices));
         Self::flush_released(devices, Self::FLUSH_WAIT);
+        // The lost device's own events. One that comes from here on is another loss, and stays.
+        // SAFETY: only drops queued events, on the main thread.
+        unsafe {
+            SDL_FlushEvents(
+                SDL_EVENT_RENDER_TARGETS_RESET.0,
+                SDL_EVENT_RENDER_DEVICE_LOST.0,
+            );
+        }
         let made = sdl::remake_renderer(self.window, linear, &kind, Duration::from_secs(10));
         if made.is_null() {
             no_renderer(&format!(
@@ -1653,13 +1662,9 @@ impl App {
             ));
         }
         self.work.recover_renderers();
-        // SAFETY: the renderer just made; flush stale render-device events from the old one now.
-        unsafe {
-            SDL_SetRenderVSync(made, 1);
-            SDL_FlushEvents(
-                SDL_EVENT_RENDER_TARGETS_RESET.0,
-                SDL_EVENT_RENDER_DEVICE_LOST.0,
-            );
+        if !nightjar_desktop_media::render_device::event_pending() {
+            // SAFETY: the renderer just made, its device live.
+            unsafe { SDL_SetRenderVSync(made, 1) };
         }
         self.renderer = made;
         self.gui.renderer_changed();
@@ -1681,7 +1686,7 @@ impl App {
             self.launcher.tearing_supported
         );
         // If a running stream was ended by this device loss, reconnect on the fresh renderer now.
-        if let Some(mut plan) = self.recovery.pending_reconnect.take()
+        if let Some(mut plan) = self.recovery.take_reconnect()
             && self.running
         {
             eprintln!(
@@ -1982,6 +1987,23 @@ fn linux_rebuild_requests_hdr_for_the_waiting_stream_only() {
 #[cfg(test)]
 mod device_loss_tests {
     use super::*;
+
+    /// Flushed afterwards, a second loss while the renderers are made would go unnoticed.
+    #[test]
+    fn only_the_lost_devices_events_are_dropped() {
+        let source = include_str!("renderer.rs");
+        for (from, make) in [
+            ("target_os = \"linux\")]\n    pub(crate) fn recover_renderer(", "self.rebuild_renderer("),
+            ("cfg(windows)]\n    pub(crate) fn recover_renderer(", "sdl::remake_renderer("),
+        ] {
+            let recover = &source[source.find(from).expect("recover_renderer")..];
+            let recover = &recover[..recover.find("\n    }\n").unwrap()];
+            assert_eq!(recover.matches("SDL_FlushEvents(").count(), 1);
+            let flush = recover.find("SDL_FlushEvents(").unwrap();
+            assert!(flush < recover.find(make).unwrap());
+            assert!(flush < recover.find("work.recover_renderers(").unwrap());
+        }
+    }
 
     #[test]
     fn release_pending_replace_drops_plan_dismisses_dialog_and_hands_device_to_flush_list() {

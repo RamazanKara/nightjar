@@ -1478,10 +1478,18 @@ impl App {
         self.screen_awake.apply(Instant::now(), transfer);
         ios_bridge::finish_in_background(transfer);
         // Before anything this frame launches or draws: SDL lost its device (`recover_renderer`).
+        // A Work window can be the only one drawing, and the first to notice.
+        #[cfg(windows)]
+        if self.work.take_present_failed() {
+            let device = self.renderer_device();
+            self.recovery.lost |= self.recovery.check_launcher_present_failure(true, device);
+        }
         #[cfg(any(windows, target_os = "linux"))]
         if self.is_renderer_lost() {
             state_changed = true;
             self.recover_renderer();
+        } else {
+            self.work.retry_renderers(Instant::now());
         }
         self.follow_steam_overlay();
         state_changed |= self.repeat_navigation();

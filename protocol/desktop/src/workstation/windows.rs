@@ -118,7 +118,17 @@ struct SdlManagedWindow {
     /// used to distinguish ordinary remote resizes from genuine local user resizes.
     last_remote_logical: (i32, i32),
     last_modal: bool,
+    /// Drawn on the processor from the start: this device has nothing better.
+    software: bool,
+    /// After a graphics reset it got no renderer, or only the processor's: when to try again,
+    /// and how many tries there were.
+    again: Option<(Instant, u32)>,
 }
+
+/// The driver may still restart when a window's renderer is made again: tries after 250 ms, 500 ms
+/// and so on up to 4 s. A window that draws at all then stays as it is.
+#[cfg(any(windows, target_os = "linux"))]
+const RENDERER_TRIES: u32 = 5;
 
 impl SdlManagedWindow {
     fn create_renderer(win: *mut SDL_Window) -> *mut SDL_Renderer {
@@ -272,6 +282,9 @@ pub struct SdlWindowBackend {
     next_handle: u64,
     windows: BTreeMap<NativeWindowId, SdlManagedWindow>,
     sdl_id_to_handle: BTreeMap<u32, NativeWindowId>,
+    /// SDL says nothing of some graphics resets but this.
+    #[cfg(windows)]
+    present_failed: bool,
 }
 
 impl Default for SdlWindowBackend {
@@ -286,7 +299,17 @@ impl SdlWindowBackend {
             next_handle: 1,
             windows: BTreeMap::new(),
             sdl_id_to_handle: BTreeMap::new(),
+            #[cfg(windows)]
+            present_failed: false,
         }
+    }
+
+    fn note_shown(&mut self, shown: bool) -> bool {
+        #[cfg(windows)]
+        {
+            self.present_failed |= !shown;
+        }
+        shown
     }
 
     /// Resolves an incoming SDL3 `windowID` to its [`NativeWindowId`], if managed
@@ -317,18 +340,68 @@ impl SdlWindowBackend {
         let _ = managed.draw_picture();
         draw_overlay(managed.window, managed.renderer);
         // SAFETY: `managed.renderer` is a live main-thread SDL3 handle.
-        unsafe { SDL_RenderPresent(managed.renderer) }
+        let shown = unsafe { SDL_RenderPresent(managed.renderer) };
+        self.note_shown(shown)
+    }
+
+    /// Makes the windows' renderers again after a graphics reset, or with `retry` those whose next
+    /// try is due. Returns the windows that lost their picture with the old one.
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn rebuild_renderers(&mut self, now: Instant, retry: bool) -> Vec<NativeWindowId> {
+        self.rebuild_renderers_with(now, retry, SdlManagedWindow::create_renderer)
     }
 
     #[cfg(any(windows, target_os = "linux"))]
-    pub(crate) fn rebuild_renderers(&mut self) {
-        for managed in self.windows.values_mut() {
+    fn rebuild_renderers_with(
+        &mut self,
+        now: Instant,
+        retry: bool,
+        make: impl Fn(*mut SDL_Window) -> *mut SDL_Renderer,
+    ) -> Vec<NativeWindowId> {
+        use nightjar_desktop_media::sdl;
+        let mut blank = Vec::new();
+        for (&handle, managed) in &mut self.windows {
+            if retry && !managed.again.is_some_and(|(at, _)| now >= at) {
+                continue;
+            }
+            let tries = managed.again.take().filter(|_| retry).map_or(0, |(_, n)| n);
+            if managed.texture.is_some() {
+                blank.push(handle);
+            }
             managed.release_renderer();
-            managed.renderer = SdlManagedWindow::create_renderer(managed.window);
-            if managed.renderer.is_null() {
-                eprintln!("nightjar: Work renderer: {}", nightjar_desktop_media::sdl::error());
+            managed.renderer = make(managed.window);
+            let none = managed.renderer.is_null();
+            if !none && (managed.software || !sdl::renderer_is(managed.renderer, "software")) {
+                continue;
+            }
+            if tries == 0 {
+                eprintln!(
+                    "nightjar: Work: no graphics renderer for a window yet: {}",
+                    sdl::error()
+                );
+            }
+            if none || tries < RENDERER_TRIES {
+                let wait = Duration::from_millis(250 << tries.min(RENDERER_TRIES - 1));
+                managed.again = Some((now + wait, tries + 1));
+            } else {
+                eprintln!("nightjar: Work: a window stays drawn on the processor");
             }
         }
+        blank
+    }
+
+    /// Whether a window's next try for a renderer is due.
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn renderer_due(&self, now: Instant) -> bool {
+        self.windows
+            .values()
+            .any(|managed| managed.again.is_some_and(|(at, _)| now >= at))
+    }
+
+    /// Whether a window could not show its picture since the last call.
+    #[cfg(windows)]
+    pub(crate) fn take_present_failed(&mut self) -> bool {
+        std::mem::take(&mut self.present_failed)
     }
 
     pub fn open_count(&self) -> usize {
@@ -429,10 +502,6 @@ impl SdlWindowBackend {
         let Some(managed) = self.windows.get_mut(&handle) else {
             return false;
         };
-        // The driver may still have been unavailable during recovery.
-        if managed.renderer.is_null() {
-            managed.renderer = SdlManagedWindow::create_renderer(managed.window);
-        }
         if managed.renderer.is_null() || frame.width == 0 || frame.height == 0 {
             return false;
         }
@@ -539,7 +608,9 @@ impl SdlWindowBackend {
 
         tex.window = frame.window;
         // SAFETY: `managed.renderer` is a live main-thread SDL3 handle.
-        !present || managed.draw_picture() && unsafe { SDL_RenderPresent(managed.renderer) }
+        let shown =
+            !present || managed.draw_picture() && unsafe { SDL_RenderPresent(managed.renderer) };
+        self.note_shown(shown)
     }
 }
 
@@ -617,6 +688,8 @@ impl NativeWindowBackend for SdlWindowBackend {
                 last_remote_bounds: desc.bounds,
                 last_remote_logical: initial_logical,
                 last_modal: desc.modal,
+                software: nightjar_desktop_media::sdl::renderer_is(renderer, "software"),
+                again: None,
             },
         );
         if sdl_id != 0 {
@@ -3001,7 +3074,13 @@ mod tests {
             let (mut controller, stamp) = attached_controller();
             let mut manager = MultiWindowManager::new(SdlWindowBackend::new());
             manager.set_presentation_mode(PresentationMode::AppWindows);
-            next_list(&mut manager, &mut controller, stamp, 1, &[(10, EDITOR), (20, BROWSER)]);
+            next_list(
+                &mut manager,
+                &mut controller,
+                stamp,
+                1,
+                &[(10, EDITOR), (20, BROWSER)],
+            );
             let windows = [key(10, 1), key(20, 1)].map(|surface| {
                 let handle = manager.handle_for(surface).unwrap();
                 let window = manager.backend().raw_window(handle).unwrap();
@@ -3020,7 +3099,10 @@ mod tests {
                     assert!(recovery.is_lost());
                     SDL_FlushEvent(kind.0);
                 }
-                manager.backend_mut().rebuild_renderers();
+                let blank = manager
+                    .backend_mut()
+                    .rebuild_renderers(Instant::now(), false);
+                assert_eq!(blank, windows.each_ref().map(|(_, handle, ..)| *handle));
                 for (surface, handle, window, frame) in &windows {
                     assert_eq!(manager.backend().raw_window(*handle), Some(*window));
                     assert!(manager.backend().picture_window(*handle).is_none());
@@ -3028,6 +3110,53 @@ mod tests {
                     assert!(shown(&mut manager, *handle).contains(&QUARTERS[0]));
                 }
             }
+        });
+    }
+
+    /// While the driver restarts there is no renderer, or only the processor's.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn a_work_window_tries_for_its_graphics_renderer_again_but_not_at_every_picture() {
+        on_a_dummy_screen(|_| {
+            let mut backend = SdlWindowBackend::new();
+            let bounds = Rect {
+                x: 0,
+                y: 0,
+                width: 640,
+                height: 400,
+            };
+            let handle = backend.create_window(&window_at(bounds), None).unwrap();
+            let frame = from_the_pc(key(10, 1), size(640, 400));
+            let mut now = Instant::now();
+            // This screen only has the processor's, which was the window's own.
+            backend.rebuild_renderers(now, false);
+            assert!(!backend.renderer_due(now + Duration::from_secs(60)));
+
+            let none = |_: *mut SDL_Window| std::ptr::null_mut();
+            backend.rebuild_renderers_with(now, false, none);
+            for _ in 0..3 {
+                assert!(!backend.present_window_frame(handle, &frame));
+                assert!(backend.windows[&handle].renderer.is_null());
+            }
+            assert!(!backend.renderer_due(now + Duration::from_millis(249)));
+            for _ in 0..20 {
+                now += Duration::from_secs(4);
+                assert!(backend.renderer_due(now), "without one it never gives up");
+                backend.rebuild_renderers_with(now, true, none);
+            }
+
+            // Its own was a graphics one: it draws with the processor's meanwhile, a few tries long.
+            backend.windows.get_mut(&handle).unwrap().software = false;
+            backend.rebuild_renderers(now, false);
+            assert!(backend.present_window_frame(handle, &frame));
+            let mut tries = 0;
+            while backend.renderer_due(now + Duration::from_secs(4)) {
+                now += Duration::from_secs(4);
+                assert_eq!(backend.rebuild_renderers(now, true), [handle]);
+                assert!(backend.present_window_frame(handle, &frame));
+                tries += 1;
+            }
+            assert_eq!(tries, RENDERER_TRIES);
         });
     }
 
