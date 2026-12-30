@@ -10,6 +10,7 @@ pub(super) struct Bar {
     rescue: bool,
     focus: bool,
     on_bar: bool,
+    from_page: Option<Id>,
     since: Option<f64>,
     keyboard: bool,
 }
@@ -90,6 +91,7 @@ impl Launcher {
             *bar = Bar::default();
         } else if root && self.plugins.state.trial.is_some() {
             if self.tv && !bar.on_bar {
+                bar.from_page = ctx.memory(|m| m.focused());
                 bar.focus = true;
                 ctx.request_repaint();
                 return true;
@@ -118,6 +120,13 @@ impl Launcher {
         ctx.request_repaint();
     }
 
+    pub(in crate::ui) fn trial_page_end(&mut self, last: Id) {
+        if self.tv && self.trial_active() && !self.plugins.bar.on_bar {
+            self.plugins.bar.from_page = Some(last);
+            self.plugins.bar.focus = true;
+        }
+    }
+
     pub(in crate::ui) fn trial_keys(&mut self, ctx: &egui::Context) {
         if !self.tv
             || !self.trial_active()
@@ -130,7 +139,15 @@ impl Launcher {
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
         {
             ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-            self.refocus();
+            if let Some(id) = self.plugins.bar.from_page.take()
+                && let Some(row) = ctx.read_response(id)
+                && row.enabled()
+                && row.sense.is_focusable()
+            {
+                row.request_focus();
+            } else {
+                self.refocus();
+            }
             ctx.request_repaint();
         }
     }

@@ -29,6 +29,7 @@ pub(super) struct Plugins {
     edited: bool,
     secondary: bool,
     deferred: bool,
+    lock_error: Option<String>,
     save_error: Option<String>,
     bar: trial::Bar,
     reserved: bool,
@@ -175,6 +176,13 @@ impl Plugins {
             self.edited = false;
         }
         let changed = saved != self.state.saved;
+        if changed && let Some(error) = &self.lock_error {
+            self.state = p::State::default();
+            self.save_error = Some(error.clone());
+            self.view = None;
+            self.edited = false;
+            return;
+        }
         if self.secondary {
             self.state.guard = p::Guard::default();
         }
@@ -263,6 +271,12 @@ impl Launcher {
     /// No policy or catalogue call on the ordinary, never-customised path.
     pub fn start_plugins(&mut self, store: &Store, own: bool, folder: Option<PathBuf>) {
         self.load_plugins(store, own, folder, true, false);
+    }
+
+    /// The window lock was unavailable. Trials still work in memory, but do
+    /// not claim to save a choice whose crash guard cannot be maintained.
+    pub fn plugin_lock_failed(&mut self, error: &std::io::Error) {
+        self.plugins.lock_error = Some(error.to_string());
     }
 
     /// Direct game starts defer the marker until control returns to the launcher.

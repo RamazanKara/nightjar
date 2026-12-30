@@ -1185,16 +1185,17 @@ impl Launcher {
             && self.split_pick.is_none()
             && !numpad::is_open(&ctx)
             && !self.controller_test.running();
-        // An Apple TV moves focus by row and column, past what egui's cone reaches. Menus,
-        // dialogs, the numpad and open lists keep their own keys.
-        if self.apple_tv
+        // On Apple TV and in every TV trial, navigate by row and column. The
+        // fixed trial prompt must never compete with the next row of games.
+        if (self.apple_tv || (self.tv && self.trial_active()))
             && !self.panel_is_up(&view)
             && !egui::Popup::is_any_open(&ctx)
             && self.library_popover.is_none()
             && self.split_pick.is_none()
             && !numpad::is_open(&ctx)
+            && let Some(last) = crate::gui::tv_focus(&ctx, focus_before)
         {
-            crate::gui::tv_focus(&ctx, focus_before);
+            self.trial_page_end(last);
         }
         if !self.panel_is_up(&view) && self.toast.is_none() {
             self.draw_pc_recheck(&ctx, view.hosts);

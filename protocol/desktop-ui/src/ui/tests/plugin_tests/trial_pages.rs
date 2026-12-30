@@ -179,3 +179,135 @@ fn plugin_shelves_keep_the_small_cover_when_wide_art_arrives() {
         assert_eq!(with, tiles(&f), "{id} covers changed with hero art");
     }
 }
+
+#[test]
+fn plugin_lock_failure_reports_keep_and_restores_the_original_palette() {
+    let mut f = scene("desktop", [960., 540.], false);
+    f.l.plugin_lock_failed(&std::io::Error::other("no locks"));
+    demo_page(&mut f, demo::Page::Home);
+    trial(&mut f);
+    assert!(f.l.plugins.look.is_some());
+    f.l.select_plugin(&f.ctx, Event::Keep);
+    f.settle();
+    let (message, _) = f.l.toast.as_ref().expect("lock failure notice");
+    assert_eq!(
+        message,
+        &trf("The settings were not saved: {}", &[&"no locks"])
+    );
+    assert!(f.l.plugins.look.is_none());
+}
+
+/// The foreground prompt is often closer than the next row. It is a destination
+/// only below the last row, including in the columns directly over its buttons.
+#[test]
+fn plugin_tv_trial_walks_every_column_before_returning_to_keep() {
+    use demo::Page;
+    for apple in [false, true] {
+        for (page, name) in [
+            (Page::Apps, "apps"),
+            (Page::Home, "home"),
+            (Page::AllGames, "all"),
+        ] {
+            let mut f = scene("tv", [960., 540.], false);
+            f.l.apple_tv = apple;
+            f.l.favourites.clear();
+            demo_page(&mut f, page);
+            trial(&mut f);
+            if name == "home" {
+                let mut view = f.l.home_view();
+                view.layout = HomeLayout::Grid;
+                f.l.change_view(view, &mut Vec::new());
+                f.settle();
+            }
+            let at = |f: &Frames| f.ctx.memory(|m| m.focused()).expect("cover focus");
+            // Apple TV starts on Resume above the PC grid. Home starts on its stage.
+            for _ in 0..5 {
+                let r = f.ctx.read_response(at(&f)).unwrap().rect;
+                if r.height() > r.width() && r.width() > 64. {
+                    break;
+                }
+                pad_press(&mut f, Key::ArrowDown);
+            }
+            let horizontal = |f: &mut Frames, key: Key| {
+                let was = at(f);
+                pad_press(f, key);
+                assert!(!f.l.plugins.focused_trial_bar(), "{name} {apple} {key:?}");
+                at(f) != was
+            };
+            let below = |f: &Frames| {
+                let rect = f.ctx.read_response(at(f)).unwrap().rect;
+                f.ctx.viewport(|v| {
+                    v.prev_pass
+                        .widgets
+                        .layers()
+                        .flat_map(|(_, w)| w.iter())
+                        .filter(|w| {
+                            w.sense.is_focusable()
+                                && w.enabled
+                                && w.rect.top() > rect.bottom()
+                                && (w.rect.left() - rect.left()).abs() < 1.
+                                && (w.rect.width() - rect.width()).abs() < 1.
+                        })
+                        .min_by(|a, b| a.rect.top().total_cmp(&b.rect.top()))
+                        .map(|w| w.id)
+                })
+            };
+            for row in 0..2 {
+                for _ in 0..12 {
+                    if !horizontal(&mut f, Key::ArrowLeft) {
+                        break;
+                    }
+                }
+                let mut columns = 0;
+                loop {
+                    columns += 1;
+                    let here = at(&f);
+                    let rect = f.ctx.read_response(here).unwrap().rect;
+                    let expected = below(&f);
+                    let key = f.l.focused_key.clone();
+                    pad_press(&mut f, Key::ArrowDown);
+                    assert_eq!(
+                        Some(at(&f)),
+                        expected,
+                        "{name} apple={apple} row={row} col={columns} from {key:?} {rect:?} to {:?}",
+                        f.l.focused_key
+                    );
+                    assert!(!f.l.plugins.focused_trial_bar());
+                    if columns == 5 && row == 0 && !apple {
+                        shoot(&f, &format!("tv-column-{name}"));
+                    }
+                    pad_press(&mut f, Key::ArrowUp);
+                    assert_eq!(at(&f), here, "{name} {apple} {row} {columns}");
+                    if !horizontal(&mut f, Key::ArrowRight) {
+                        break;
+                    }
+                    assert!(columns < 12);
+                }
+                assert!(columns >= 6, "{name} {row}: {columns} columns");
+                for _ in 1..columns {
+                    assert!(horizontal(&mut f, Key::ArrowLeft));
+                }
+                pad_press(&mut f, Key::ArrowDown);
+            }
+            let mut last = at(&f);
+            for _ in 0..32 {
+                last = at(&f);
+                let next = below(&f);
+                pad_press(&mut f, Key::ArrowDown);
+                if f.l.plugins.focused_trial_bar() {
+                    assert!(next.is_none(), "{name} {apple}: skipped a remaining row");
+                    break;
+                }
+                assert_eq!(next, Some(at(&f)), "{name} {apple}: stayed in first column");
+            }
+            assert_eq!(
+                at(&f),
+                Id::unique("plugin-confirm"),
+                "{name} {apple} {:?}",
+                f.l.focused_key
+            );
+            pad_press(&mut f, Key::ArrowUp);
+            assert_eq!(at(&f), last, "{name} {apple}: resume from Keep");
+        }
+    }
+}

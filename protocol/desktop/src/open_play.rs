@@ -778,9 +778,13 @@ fn load_plugins(
     shows_launcher: bool,
     window: &std::io::Result<Option<File>>,
 ) {
-    let Ok(owner) = window else {
-        eprintln!("nightjar: using Nightjar’s own look because the window lock failed");
-        return;
+    let owner = match window {
+        Ok(owner) => owner,
+        Err(error) => {
+            eprintln!("nightjar: using Nightjar’s own look because the window lock failed");
+            launcher.plugin_lock_failed(error);
+            return;
+        }
     };
     let (own, folder) = crate::cli::appearance();
     launcher.load_plugins(store, own, folder, owner.is_some(), !shows_launcher);
