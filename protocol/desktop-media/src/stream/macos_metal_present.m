@@ -10,7 +10,9 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#include <math.h>
 #include <os/lock.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -31,6 +33,14 @@ static bool nj_macos_14_or_newer(void) {
 }
 #endif
 
+#if TARGET_OS_TV
+// The rate of a mode UIScreen does not tell of (sdl/tv_mode.rs), 0 without one.
+static _Atomic(float) g_tv_hz;
+void nj_display_link_tv_rate(float hz) {
+    atomic_store(&g_tv_hz, hz);
+}
+#endif
+
 // --- CADisplayLink Latch Timing (macOS 14+, phase lock #116) ---
 
 #pragma clang diagnostic push
@@ -39,6 +49,10 @@ static bool nj_macos_14_or_newer(void) {
 @public
     os_unfair_lock lock;
     NJDisplayLatch latest;
+#if TARGET_OS_TV
+    float tv_hz;
+    CAFrameRateRange own_range;
+#endif
 }
 @property (nonatomic, strong) CADisplayLink *link;
 - (void)onDisplayLink:(CADisplayLink *)sender;
@@ -59,12 +73,14 @@ static bool nj_macos_14_or_newer(void) {
 
 - (void)onDisplayLink:(CADisplayLink *)sender {
 #if TARGET_OS_TV
-    extern float nj_tv_verified_hz(void);
-    float hz = nj_tv_verified_hz();
-    if (hz > 0 && sender.preferredFrameRateRange.maximum < 119) {
-        sender.preferredFrameRateRange = CAFrameRateRangeMake(120, 120, 120);
-    } else if (hz == 0 && sender.preferredFrameRateRange.minimum == 120) {
-        sender.preferredFrameRateRange = CAFrameRateRangeDefault;
+    float hz = atomic_load(&g_tv_hz);
+    if (hz != tv_hz) {
+        if (tv_hz == 0) {
+            own_range = sender.preferredFrameRateRange;
+        }
+        tv_hz = hz;
+        float rate = roundf(hz);
+        sender.preferredFrameRateRange = hz > 0 ? CAFrameRateRangeMake(rate, rate, rate) : own_range;
     }
 #endif
     double ts = sender.timestamp;

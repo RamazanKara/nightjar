@@ -71,31 +71,13 @@ impl Streaming {
 
     pub(in crate::stream) fn active_display(&self) -> Display {
         #[cfg(target_os = "linux")]
-        let output_hz = self
+        let kms_hz = self
             .kms
             .as_ref()
             .and_then(kms_scanout::Scanout::mode_refresh_hz);
-        #[cfg(target_os = "tvos")]
-        let output_hz = {
-            unsafe extern "C" {
-                fn nj_tv_verified_hz() -> f32;
-            }
-            // SAFETY: reads the atomic HDMI mode readback, no UIKit access.
-            let hz = unsafe { nj_tv_verified_hz() };
-            if hz > 0.0 {
-                let (w, h) = crate::stream::tv_output_size(self.facts.width, self.facts.height);
-                return Display {
-                    width: w as u32,
-                    height: h as u32,
-                    refresh_hz: hz,
-                    refresh_reported: true,
-                };
-            }
-            None
-        };
-        #[cfg(not(any(target_os = "linux", target_os = "tvos")))]
-        let output_hz = None;
-        scanout_display(self.plan.display, output_hz)
+        #[cfg(not(target_os = "linux"))]
+        let kms_hz = None;
+        scanout_display(self.plan.display, kms_hz)
     }
 
     pub(in crate::stream) fn active_refresh_hz(&self) -> f32 {
@@ -703,7 +685,7 @@ impl Streaming {
             .as_ref()
             .and_then(race_probe::RaceProbe::beam)
             .map_or_else(
-                || refresh_period_us(self.active_refresh_hz()),
+                || refresh_period_us(self.plan.display.refresh_hz),
                 |beam| beam.scan_ns / 1000,
             );
         let planned = present::planned_latch(since, period_us);

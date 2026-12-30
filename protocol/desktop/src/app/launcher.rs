@@ -393,6 +393,15 @@ impl App {
         }
     }
 
+    /// With no stream and none on its way, the TV goes back to its own mode. That includes a
+    /// reconnect that was given up, which kept the mode for the stream it waited for.
+    #[cfg(target_os = "tvos")]
+    pub(crate) fn follow_tv_output(&mut self) {
+        if self.streaming.is_none() && !self.stream_comes() {
+            sdl::clear_tv_display_criteria(self.window);
+        }
+    }
+
     pub(crate) fn refresh_hdr_display(&mut self) {
         self.sync_settings_display(true);
     }
@@ -412,6 +421,10 @@ impl App {
         );
         if !changed && !refreshed {
             return;
+        }
+        #[cfg(target_os = "tvos")]
+        {
+            self.launcher.tv_presets = sdl::tv_120_presets();
         }
         let capable = sdl::display_hdr_capable(self.window, self.renderer);
         if self.launcher.hdr_display != capable {

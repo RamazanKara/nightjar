@@ -960,6 +960,13 @@ impl Streaming {
         )
     }
 
+    /// The size and rate (millihertz) the stream was set to, which automatic quality may be below
+    /// for a while.
+    pub fn chosen_video_mode(&self) -> (i32, i32, u32) {
+        let mode = self.quality_ceiling;
+        (mode.width.into(), mode.height.into(), mode.fps_millihz)
+    }
+
     /// Current lock-free physical human-input preemption epoch.
     pub fn human_input_epoch(&self) -> u64 {
         self.direct_motion.human_input_epoch()

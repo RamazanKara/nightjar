@@ -537,11 +537,16 @@ mod ios_main {
                     state.suspend_if_pending();
                 }
                 #[cfg(target_os = "tvos")]
-                sdl::forget_tv_hdr();
+                {
+                    sdl::forget_tv_hdr();
+                    sdl::leave_tv_mode();
+                }
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_WILL_ENTER_FOREGROUND => SDL_APP_CONTINUE,
             SDL_EVENT_DID_ENTER_FOREGROUND => {
+                #[cfg(target_os = "tvos")]
+                sdl::return_to_tv_mode();
                 if let Ok(mut events) = state.events.lock() {
                     events.retain(queued_event::QueuedEvent::survives_background);
                 }
@@ -554,6 +559,8 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_TERMINATING => {
+                #[cfg(target_os = "tvos")]
+                sdl::leave_tv_mode();
                 if let Ok(mut app) = state.app.try_borrow_mut() {
                     app.save_for_next_run();
                     app.running = false;
@@ -647,6 +654,8 @@ mod ios_main {
             ios_bridge::cover_login(false);
         }
         #[cfg(target_os = "tvos")]
+        app.follow_tv_output();
+        #[cfg(target_os = "tvos")]
         ios_bridge::back_leaves(
             app.window,
             app.launcher.back_leaves && app.streaming.is_none() && !app.start_waits(),
@@ -706,6 +715,8 @@ mod ios_main {
             app.phone_away(true);
             ios_bridge::hold_full_rate(false);
             eprintln!("nightjar: leaving");
+            #[cfg(target_os = "tvos")]
+            sdl::leave_tv_mode();
             app.shutdown();
         }
         logpipe::shutdown();

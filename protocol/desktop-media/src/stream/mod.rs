@@ -222,16 +222,6 @@ mod planes_gpu;
 pub mod ui_pq;
 // Linux-only Vulkan video decode/present tests (`vulkan_video` is stubbed on macOS/iOS).
 mod negotiate;
-
-/// Map a scaled stream to the smallest supported 120 Hz output that fits it.
-#[cfg(any(target_os = "tvos", test))]
-pub(crate) fn tv_output_size(w: i32, h: i32) -> (i32, i32) {
-    match (w, h) {
-        (1..=1920, 1..=1080) => (1920, 1080),
-        (1..=2560, 1..=1440) => (2560, 1440),
-        _ => (w, h),
-    }
-}
 #[cfg(all(test, target_os = "linux"))]
 mod vulkan_tests_unix;
 pub use negotiate::hlg_requested;
@@ -1430,6 +1420,15 @@ impl Streaming {
     /// [`Self::panel_resized`] compares with.
     pub fn set_panel_size(&mut self, size: (u32, u32)) {
         self.panel_size = size;
+    }
+
+    /// The TV took or left a 120 Hz mode for this stream (`sdl::tv_mode`): the timing starts over on
+    /// the new rate. The stream keeps its size, which was chosen for the screen as it was.
+    #[cfg(target_os = "tvos")]
+    pub fn output_rate_changed(&mut self, renderer: *mut SDL_Renderer) {
+        let pending = self.display_change;
+        self.display_changed(renderer);
+        self.display_change = pending;
     }
 
     pub fn display_changed(&mut self, renderer: *mut SDL_Renderer) {

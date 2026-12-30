@@ -247,11 +247,7 @@ impl Streaming {
             return;
         }
         self.display_change = None;
-        // A tvOS HDMI switch changes the output raster after launch. Applying
-        // native_scale to that raster would scale the requested stream twice.
-        let follow_size = !cfg!(target_os = "tvos")
-            && (self.settings.width == 0 || self.settings.height == 0);
-        let (width, height) = if follow_size {
+        let (width, height) = if self.settings.width == 0 || self.settings.height == 0 {
             let (w, h, _, _) = crate::stream::negotiate::stream_mode(&self.settings, display);
             ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1)
         } else {
