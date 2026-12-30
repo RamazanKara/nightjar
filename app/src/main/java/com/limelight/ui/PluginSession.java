@@ -228,13 +228,15 @@ public final class PluginSession {
     /** Prepare before Game starts a connection. Dialogs created later only read this prepared context. */
     public static Context prepareControls(Activity owner) {
         if (Build.VERSION.SDK_INT < 30 || state == null) return null;
-        leave(owner);
-        if (look == null) return null;
         try {
+            if (look == null) return null;
             return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), look);
         } catch (Exception | LinkageError failure) {
             android.util.Log.w("Plugins", "Cannot prepare Control Center", failure);
             return null;
+        } finally {
+            // A process death in resource setup must leave the startup guard armed.
+            leave(owner);
         }
     }
 
