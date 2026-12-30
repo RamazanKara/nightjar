@@ -54,6 +54,9 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
     private long previousFastReleaseNs;
     private long timelineSampleNs;
     private volatile boolean liveDeadline;
+    private final VsyncTimeline.Spacing callbackSpacing = new VsyncTimeline.Spacing();
+    /** {@link #callbackSpacing} for the threads that do not hold the monitor. */
+    private volatile boolean spacingVerified;
     private volatile boolean slotPlateauLogged;
     private volatile boolean slotSharedLogged;
     volatile HandlerThread choreographerHandlerThread;
@@ -617,6 +620,9 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
             invalidateHeldTimingLocked();
             r.vsyncTimeNs = 0;
             liveDeadline = false;
+            // Another change of the same mode, such as its brightness, says nothing against the spacing.
+            if (oldIntervalNs != intervalNs) callbackSpacing.reset();
+            spacingVerified = callbackSpacing.verified();
             resetLatencySamples();
             if (refreshSlotsActive) {
                 r.refreshSlots.reset();
@@ -661,6 +667,13 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         long callbackVsyncNs, reportedNs;
         int callbackGen;
         synchronized (r.vsyncMonitor) {
+            boolean slowed = callbackSpacing.ends(frameTimeNanos, r.vsyncIntervalNs);
+            spacingVerified = callbackSpacing.verified();
+            if (slowed && r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED) {
+                // The held turns were planned on refreshes that no longer come.
+                invalidateHeldTimingLocked();
+                turnRestart = true;
+            }
             callbackGen = displayTimingGen;
             // Keep Choreographer cadence monotonic even when VsyncTimeline.anchorNs steps by a refresh.
             callbackVsyncNs = frameTimeNanos - r.appVsyncOffsetNs;
@@ -1378,8 +1391,9 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
 
     // A real local FrameTimeline lets MediaCodec queue each picture in advance. A codec
     // echo is neither evidence for nor against the display honoring the requested time.
+    // The callbacks have to come at the mode's own rate, or half of the planned turns do not exist.
     private boolean stampBalancedOutput(int fpsMilliHz, long intervalNs) {
-        return liveDeadline && r.refreshSlotsEnabled && r.outputVsyncAvailable && intervalNs > 0 &&
+        return liveDeadline && spacingVerified && r.refreshSlotsEnabled && r.outputVsyncAvailable && intervalNs > 0 &&
                 fpsMilliHz >= 1000 && fpsMilliHz <= 1_000_000 &&
                 cachedFrameIntervalNs(fpsMilliHz) * 20 > intervalNs * 21 &&
                 r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED &&

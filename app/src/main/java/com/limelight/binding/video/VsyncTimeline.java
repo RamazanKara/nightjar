@@ -54,6 +54,48 @@ final class VsyncTimeline {
                 sampleNs > 0 && releaseNs >= sampleNs && releaseNs - sampleNs <= 2 * intervalNs;
     }
 
+    /**
+     * Whether the frame callbacks really come one interval apart. The interval is the display mode's own, its fastest:
+     * a screen that saves power shows 60 pictures a second inside a 120 Hz mode without telling anyone. A turn planned
+     * between two of its refreshes does not exist. Guarded by the renderer's vsyncMonitor.
+     */
+    static final class Spacing {
+        /** So many in a row prove the interval or refute it. A single late callback does neither. */
+        static final int PROOF = 3;
+        private long previousNs;
+        private int run;
+        private boolean verified;
+
+        void reset() {
+            previousNs = 0;
+            run = 0;
+            verified = false;
+        }
+
+        boolean verified() {
+            return verified;
+        }
+
+        /** The next callback's frame time. True when this one ended a verified spacing. */
+        boolean ends(long frameTimeNs, long intervalNs) {
+            long spacingNs = frameTimeNs - previousNs;
+            boolean first = previousNs == 0;
+            // The same vsync twice says nothing.
+            if (!first && spacingNs == 0) return false;
+            previousNs = frameTimeNs;
+            if (first) return false;
+            boolean matches = intervalNs > 0 && Math.abs(spacingNs - intervalNs) <= intervalNs / 10;
+            if (matches == verified) {
+                run = 0;
+                return false;
+            }
+            if (++run < PROOF) return false;
+            run = 0;
+            verified = matches;
+            return !matches;
+        }
+    }
+
     // At 120 Hz (including fractional rates) and faster, a single contested turn
     // costs at most 8.5 ms. On slower panels require sustained trouble first.
     static final long MAX_SHORT_TURN_NS = 8_500_000L;
