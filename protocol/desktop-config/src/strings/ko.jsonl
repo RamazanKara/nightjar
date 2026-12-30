@@ -3760,6 +3760,8 @@
 ["Not in use", "사용 안 함"]
 ["Controls below the picture", "화면 아래에 조작 버튼 표시"]
 ["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "영상을 위로 옮기고 필요하면 축소하여 조작 버튼이 게임을 가리지 않고 아래에 표시됩니다."]
+["1080p at 120 fps", "1080p 120fps"]
+["1440p at 120 fps", "1440p 120fps"]
 ["Keep Steam buttons on this device", "Steam 버튼을 이 기기에서 사용"]
 ["The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.", "Steam 버튼과 빠른 액세스(…) 버튼이 PC로 전달되지 않고 이 기기에서 Steam 메뉴를 엽니다. 더 이상 제어 센터를 열지 않습니다."]
 ["Read Steam Controller (2026) directly", "Steam Controller(2026) 직접 읽기"]

@@ -1022,7 +1022,7 @@ fn no_word_is_cut(size: Vec2) {
         }
         for section in ["Quick settings", "Mouse & keyboard", "Display & image"] {
             let (mut f, _raw) = opened(s.clone(), PadBrand::Xbox, size, section);
-            f.l.settings_view.presets.draft = Some(Preset::BatterySaver);
+            f.l.settings_view.presets.draft = Some(PresetCard::Shared(Preset::BatterySaver));
             f.settle();
             look(&f, format!("{language:?} {size} {section}"));
         }

@@ -3760,6 +3760,8 @@
 ["Not in use", "未使用"]
 ["Controls below the picture", "在畫面下方顯示控制項"]
 ["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "畫面會移至頂端，必要時縮小，讓控制項位於畫面下方，不遮擋遊戲。"]
+["1080p at 120 fps", "1080p、120 fps"]
+["1440p at 120 fps", "1440p、120 fps"]
 ["Keep Steam buttons on this device", "將 Steam 按鍵留在此裝置"]
 ["The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.", "Steam 鍵和快速存取 (…) 鍵會在此裝置上開啟 Steam 選單，而不會傳送到電腦，也不再開啟控制中心。"]
 ["Read Steam Controller (2026) directly", "直接讀取 Steam Controller (2026)"]

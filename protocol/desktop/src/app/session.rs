@@ -342,7 +342,8 @@ impl App {
                 && streaming.facts.role != nightjar_core::http::AppRole::InputOnly
             {
                 let (w, h, fps_millihz, hdr) = streaming.negotiated_video_mode();
-                sdl::sync_tv_display_criteria(self.window, w, h, fps_millihz, hdr);
+                let chosen = streaming.chosen_video_mode();
+                sdl::sync_tv_display_criteria(self.window, w, h, fps_millihz, hdr, chosen);
             }
         }
         // Before automatic bitrate is turned on below. Another PC's off is not this stream's to wait
@@ -878,7 +879,7 @@ impl App {
         if reconnect.is_none() {
             ios_bridge::monitor::hide();
             #[cfg(target_os = "tvos")]
-            sdl::clear_tv_display_criteria(self.window);
+            sdl::clear_tv_display_criteria(self.window, false);
         } else {
             ios_bridge::monitor::note_hdr(None);
         }
@@ -1160,7 +1161,10 @@ impl App {
             if changed || self.overlay.cached_display.is_none() {
                 self.overlay.cached_display = Some(startup::display_of_with_info(window, info));
             }
-            (info, self.overlay.cached_display.expect("populated above"))
+            let display = self.overlay.cached_display.expect("populated above");
+            #[cfg(target_os = "tvos")]
+            let display = sdl::tv_display(display);
+            (info, display)
         };
         #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
         let display = {
@@ -1304,7 +1308,14 @@ impl App {
                 && streaming.facts.role != nightjar_core::http::AppRole::InputOnly
             {
                 let (w, h, fps_millihz, hdr) = streaming.negotiated_video_mode();
-                sdl::sync_tv_display_criteria(window, w, h, fps_millihz, hdr);
+                let chosen = streaming.chosen_video_mode();
+                sdl::sync_tv_display_criteria(window, w, h, fps_millihz, hdr, chosen);
+                if sdl::take_tv_output_change() {
+                    streaming.output_rate_changed(renderer);
+                }
+            } else {
+                // A stream without a picture leaves nothing of the one before it.
+                sdl::clear_tv_display_criteria(window, false);
             }
         }
         // SAFETY: the window lives as long as the app.

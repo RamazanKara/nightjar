@@ -3760,6 +3760,8 @@
 ["Not in use", "未使用"]
 ["Controls below the picture", "映像の下に操作ボタンを表示"]
 ["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "映像を上に移動し、必要に応じて縮小するため、操作ボタンは映像の下に表示され、ゲームを隠しません。"]
+["1080p at 120 fps", "1080p・120 fps"]
+["1440p at 120 fps", "1440p・120 fps"]
 ["Keep Steam buttons on this device", "Steam ボタンをこのデバイスで使う"]
 ["The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.", "Steam ボタンとクイックアクセス (…) ボタンは PC に送られず、このデバイスで Steam のメニューを開きます。コントロールセンターは開かなくなります。"]
 ["Read Steam Controller (2026) directly", "Steam Controller (2026) を直接読み取る"]

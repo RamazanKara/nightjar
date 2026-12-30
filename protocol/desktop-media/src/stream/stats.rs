@@ -608,6 +608,10 @@ impl Streaming {
                 codec_name(f.format)
             ),
         );
+        #[cfg(target_os = "tvos")]
+        if let Some((width, height, hz)) = crate::sdl::tv_output() {
+            lines.plain("HDMI", format!("{width} × {height} @ {hz:.2} Hz"));
+        }
         // Packed 4:4:4 in HDR: whether the picture follows each scene (HDR10+), or why not.
         let hdr = self.texture.is_hdr();
         let peak = self.texture.packed_peak();
@@ -1801,6 +1805,11 @@ impl Streaming {
                 self.plan.display.width, self.plan.display.height, hz
             )
         });
+        // A mode the app asked the TV for is not the screen's own, which `plan` keeps the size of.
+        #[cfg(target_os = "tvos")]
+        let display = crate::sdl::tv_output()
+            .map(|(width, height, hz)| format!("{width} × {height} @ {hz:.2} Hz"))
+            .or(display);
         let client = ClientDiagnostics {
             version: client_version,
             os: std::env::consts::OS,

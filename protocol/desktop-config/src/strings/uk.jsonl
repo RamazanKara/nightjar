@@ -3760,6 +3760,8 @@
 ["Not in use", "Не використовується"]
 ["Controls below the picture", "Керування під зображенням"]
 ["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "Зображення зміщується вгору й за потреби зменшується, щоб кнопки були під ним і не закривали гру."]
+["1080p at 120 fps", "1080p при 120 к/с"]
+["1440p at 120 fps", "1440p при 120 к/с"]
 ["Keep Steam buttons on this device", "Залишити кнопки Steam цьому пристрою"]
 ["The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.", "Кнопки Steam і швидкого доступу (…) відкривають меню Steam тут і не передаються на ПК. Центр керування вони більше не відкривають."]
 ["Read Steam Controller (2026) directly", "Читати Steam Controller (2026) напряму"]

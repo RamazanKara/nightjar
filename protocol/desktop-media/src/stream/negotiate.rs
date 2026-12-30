@@ -41,10 +41,10 @@ pub fn stream_mode(settings: &Settings, display: Display) -> (u32, u32, u32, u32
 }
 
 /// The screen's rate the PC is told, x 100, or 0 where the stream may not run at the one the
-/// desktop reported: exclusive Fullscreen and a stream straight to the display (`kms_planes`)
-/// pick a mode of their own.
-pub(super) fn screen_rate_x100(settings: &Settings, display: Display, kms_planes: bool) -> u32 {
-    if kms_planes || settings.window_mode == config::WindowMode::Fullscreen {
+/// desktop reported: exclusive Fullscreen and an `own_mode` (a stream straight to the display, and
+/// Apple TV, whose HDMI mode follows the stream after the launch) pick one later.
+pub(super) fn screen_rate_x100(settings: &Settings, display: Display, own_mode: bool) -> u32 {
+    if own_mode || settings.window_mode == config::WindowMode::Fullscreen {
         0
     } else {
         display.told_refresh_x100()

@@ -39,6 +39,20 @@ If only **Match Frame Rate** is on, Nightjar may report HDR even when the TV sta
 
 In HDR calibration, adjust with the clickpad, press **Select** to advance or **Menu** to go back, and hold **Select** to reset the current step. The hints follow the remote or controller you use. On a controller, **A** advances and **X** resets the step.
 
+## 1080p and 1440p at 120 Hz
+
+If your TV takes 1080p or 1440p at 120 Hz from the Apple TV, a stream at 120 fps switches it to that mode. The TV may go black for a moment. When you leave the stream or Nightjar, the mode the TV had before comes back.
+
+- Under **Settings › Video** or **Display & image**, choose the **1080p at 120 fps** or **1440p at 120 fps** preset. They show up when the connected TV has the mode. They set HEVC in SDR, Low latency with V-Sync and automatic bitrate, and turn off 4:4:4, Frame generation and Frame Warp. You see every change before you select **Apply**, and **Undo** takes it back.
+- Or choose the resolution and 120 fps yourself, for all PCs, one PC or one game. Streams up to 1080p use the 1080p mode, larger ones up to 1440p the 1440p mode. **Match Frame Rate** does not have to be on. HDR works where the TV has the same mode in HDR10.
+- Choose 60 fps if you want the TV to stay in its usual mode.
+
+At 4K the Apple TV stays at 60 Hz. If the TV does not take the mode, the stream goes on in the usual one. The detailed statistics overlay shows the mode in its **HDMI** line.
+
+**If the picture stays black, press Home** on the remote (the TV button). That gives the TV its earlier mode back. Then choose 60 fps for that TV. Siri, the Control Center and the app switcher leave the TV at 120 Hz, because each change of its mode costs a black screen. If you close Nightjar from the app switcher, it puts the earlier mode back when you next open it.
+
+Apple does not document these modes. Nightjar switches to them through a tvOS interface (`CADisplay`) that Apple may change, so a tvOS update can take 120 Hz away. Streams then run as they do on a 60 Hz TV.
+
 ## Where settings are kept
 
 tvOS can clear `Library/Caches/Nightjar` when storage runs low. Nightjar keeps copies of the pairing identity, paired PC list and PIN lock in the Keychain and backs up small preference files in the app’s defaults. At startup it restores missing files, and removing the PIN deletes its Keychain copy too. **Anyone using Nightjar on the same Apple TV can use its paired PCs**, including after switching Apple TV profiles.
@@ -80,6 +94,17 @@ python3 desktop/tests/verify_ios_bundle.py --platform tvos --arch arm64 --max-mi
 
 The `aarch64-apple-tvos` target has no prebuilt standard library. The packager uses nightly Rust with `-Zbuild-std` and builds static media libraries for `appletvos` with `desktop-media/ios-deps.sh`. The [iOS workflow](../.github/workflows/ios.yml) and the [release workflow](../.github/workflows/release.yml) build and verify the ad-hoc-signed IPA in their `tvos` jobs. It requires re-signing before installation.
 
+### Without the undocumented display interface
+
+Apple's App Store refuses apps that use undocumented interfaces. Add `--app-store` to both commands to build and check an app without the 120 Hz switch:
+
+```sh
+python3 desktop/package-ios.py --tvos --ipa --app-store
+python3 desktop/tests/verify_ios_bundle.py --platform tvos --app-store target/aarch64-apple-tvos/release/Nightjar-*-tvos-arm64.ipa
+```
+
+It leaves `desktop-media/src/ios_bridge/tv_mode.m` out, the only file that names the interface. The packager stops if the app still contains any of its names. The presets for 120 fps don't show, and streams use Match Content alone. With plain Cargo, set `NIGHTJAR_APP_STORE=1`.
+
 ## Top Shelf
 
 Select Nightjar in the top row of the Home Screen to see up to 12 recently played games. Selecting a game opens its page. Press Play in Nightjar to start streaming. Games without a cover use a colored tile. The PC’s desktop and Steam Big Picture are left out.
@@ -118,4 +143,5 @@ With a signing tool, keep the app extension when it asks. By hand, put each prof
 - If the signing tool asks for an iPhone profile, check that `DTPlatformName` in the IPA’s `Info.plist` is `appletvos`.
 - If the Siri Remote stops responding while a Bluetooth keyboard is connected, use **Control+Option+Shift+Tab** on the keyboard to open the Control Center. Disconnect the keyboard to return to the remote.
 - If a 4K TV stays at 1080p after waking, reopen Nightjar once the TV is ready.
+- If the TV stays at 120 Hz after a stream, open Nightjar once: it puts the earlier mode back when it starts.
 - If the cards do not appear, move Nightjar to the top row of the Home Screen and focus it. If the static picture stays, check that the extension was kept and signed with its own tvOS profile. The verifier prints the signature, entitlement names and whether a profile is present for both bundles.

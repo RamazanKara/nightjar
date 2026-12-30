@@ -393,6 +393,16 @@ impl App {
         }
     }
 
+    /// With no stream and none on its way, the TV goes back to its own mode. That includes a
+    /// reconnect that was given up, which kept the mode for the stream it waited for.
+    #[cfg(target_os = "tvos")]
+    pub(crate) fn follow_tv_output(&mut self) {
+        if self.streaming.is_none() && !self.stream_comes() {
+            let keeps_hdr = self.launcher.screen == Screen::HdrCalibration;
+            sdl::clear_tv_display_criteria(self.window, keeps_hdr);
+        }
+    }
+
     pub(crate) fn refresh_hdr_display(&mut self) {
         self.sync_settings_display(true);
     }
@@ -412,6 +422,10 @@ impl App {
         );
         if !changed && !refreshed {
             return;
+        }
+        #[cfg(target_os = "tvos")]
+        if self.streaming.is_none() {
+            self.launcher.tv_presets = sdl::tv_120_presets();
         }
         let capable = sdl::display_hdr_capable(self.window, self.renderer);
         if self.launcher.hdr_display != capable {
@@ -1003,6 +1017,14 @@ impl App {
         if !another_display(kind) && startup::mac_display_reconfigured(kind) {
             self.launcher.display = stream_display_of(self.window);
             crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
+        }
+        // The TV's own mode comes back after a start that found it switched (`sdl::tv_mode`).
+        #[cfg(target_os = "tvos")]
+        if matches!(
+            kind,
+            SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
+        ) {
+            self.launcher.display = stream_display_of(self.window);
         }
         // A phone that folds (iPhone Duo) changes screens as a resize of its window: the size
         // Settings shows follows it.

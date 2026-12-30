@@ -13,7 +13,7 @@ use crate::config::FramePacing;
 use nightjar_policy::choices::{BackButton, BitrateMode, LowerBitrate, Roaming, SystemKeys};
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::open_play::StartScreen;
-use nightjar_policy::presets::{self, Preset};
+use nightjar_policy::presets::{self, Preset, TvPreset};
 use nightjar_policy::settings_search::{self, Query};
 use nightjar_policy::simple_profile as simple;
 use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
@@ -404,17 +404,17 @@ pub(super) fn system_keys_note_for_test() -> &'static str {
 use super::settings_previews::{self, Mark, Picture};
 #[cfg(test)]
 pub(crate) use choices::closest_fullscreen_mode;
-#[cfg(test)]
-pub(super) use choices::vrr_choice_where;
 pub use choices::{DISPLAY_CHOICES, FullscreenMode, overlay_size_list, pick_display_choice};
 pub(super) use choices::{
-    Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
+    PresetCard, Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
     display_choice_name, display_scale_gate, display_scale_name, emulated_controller_name,
     enhancement_name, error_correction_name, fractional_vsync_applies,
     fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_size_name,
-    preset_current, preset_key, preset_label, preset_section, preset_value, reset_to_defaults,
-    set_vrr_choice, sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
+    preset_current, preset_key, preset_label, preset_section, reset_to_defaults, set_vrr_choice,
+    sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };
+#[cfg(test)]
+pub(super) use choices::{preset_value, vrr_choice_where};
 #[cfg(test)]
 pub(super) use rows::{ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text};
 pub(super) use rows::{

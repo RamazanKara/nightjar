@@ -1438,6 +1438,15 @@ impl Streaming {
         self.panel_size = size;
     }
 
+    /// The TV took or left a 120 Hz mode for this stream (`sdl::tv_mode`): the timing starts over on
+    /// the new rate. The stream keeps its size, which was chosen for the screen as it was.
+    #[cfg(target_os = "tvos")]
+    pub fn output_rate_changed(&mut self, renderer: *mut SDL_Renderer) {
+        let pending = self.display_change;
+        self.display_changed(renderer);
+        self.display_change = pending;
+    }
+
     /// Puts this stream's sync interval and present mode on the swapchain, which the other side of
     /// Split Screen may have set for itself.
     #[cfg(target_os = "linux")]

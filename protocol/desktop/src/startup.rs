@@ -21,7 +21,10 @@ pub(crate) fn display_of(window: *mut SDL_Window) -> Display {
     let ios_info = ios_bridge::display_info(ios_bridge::uikit_window(window));
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     let ios_info = None;
-    display_of_with_info(window, ios_info)
+    let display = display_of_with_info(window, ios_info);
+    #[cfg(target_os = "tvos")]
+    let display = sdl::tv_display(display);
+    display
 }
 
 /// Like [`display_of`], reusing an already-fetched [`ios_bridge::DisplayInfo`] to avoid redundant
