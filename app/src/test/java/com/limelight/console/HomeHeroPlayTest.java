@@ -187,8 +187,7 @@ public class HomeHeroPlayTest {
     }
 
     private static HostCapabilities target(String run) {
-        return TestHosts.caps("<root status_code=\"200\"><RustHostVersion>3.0.0</RustHostVersion>"
-                + "<PairStatus>1</PairStatus><GameQuitTarget>" + run + "</GameQuitTarget></root>");
+        return TestHosts.quitTarget(run);
     }
 
     @Test
@@ -338,6 +337,24 @@ public class HomeHeroPlayTest {
         prompt().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(home.ended.isEmpty());
+    }
+
+    @Test
+    public void aCardsMenuHasNoQuitWhereThePcWouldRefuseIt() throws Exception {
+        read("", true);
+        tower.runningGameId = 11;
+        ConsoleSnapshot snapshot = ReflectionHelpers.getField(home, "shownSnapshot");
+        HomeModel model = HomeModel.of(snapshot, Collections.singleton("tower"));
+        ReflectionHelpers.setField(home, "model", model);
+        ReflectionHelpers.setField(home, "repository", rig.repository);
+        for (String run : new String[] {"none", "11.b4ee41d4-887d-4c70-8b78-ff9b54b7af35.0"}) {
+            tower.caps = target(run);
+            home.askFavourite(model.continuePlaying.get(0));
+            boolean first = home.getString(R.string.applist_menu_quit)
+                    .equals(prompt().getListView().getAdapter().getItem(0).toString());
+            assertEquals(run, !"none".equals(run), first);
+            prompt().dismiss();
+        }
     }
 
     @Test

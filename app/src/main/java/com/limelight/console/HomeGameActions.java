@@ -264,7 +264,7 @@ final class HomeGameActions {
         // A phone's hero has room for one button, Play: Quit game is here, on Hold OK and Y too.
         if (card.badge == HomeModel.Badge.RUNNING && !OfflineLook.allAway(card.hostUuids, host.feed()::host)) {
             ComputerDetails pc = host.feed().host(card.hostUuid);
-            if (pc != null && pc.hasPermission(ComputerDetails.PERMISSION_LAUNCH)) {
+            if (pc != null && pc.canQuitGame()) {
                 GameAction shown = new GameAction(pc, host.feed().binder());
                 labels.add(activity.getString(R.string.applist_menu_quit));
                 actions.add(() -> quitHero(card, shown));

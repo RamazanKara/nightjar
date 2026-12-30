@@ -660,6 +660,16 @@ impl Host {
             .map(|i| i.current_game)
     }
 
+    /// Whether Quit game from here reaches what the PC runs. A PC that names its game for Quit names
+    /// it only to the device that may quit it; an older PC decides when it is asked.
+    pub fn can_quit_running(&self) -> bool {
+        self.info.as_ref().is_none_or(|info| {
+            info.capabilities
+                .confirmed_quit(info.current_game as u32)
+                .is_ok()
+        })
+    }
+
     pub fn sleep_option(&self) -> Option<Result<(), &'static str>> {
         match nightjar_policy::hosts::sleep_option(
             self.reach == Reach::Online,

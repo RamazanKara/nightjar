@@ -90,7 +90,7 @@ final class AppViewMenu {
         } else if (selectedApp.isRunning) {
             addAppAction(sheet, selectedApp, selectedView, START_OR_RESUME_ID,
                     R.drawable.ic_play, view.getString(R.string.applist_menu_resume));
-            if (canLaunch) {
+            if (view.computer.canQuitGame()) {
                 addAppAction(sheet, selectedApp, selectedView, QUIT_ID,
                         R.drawable.ic_stop, view.getString(R.string.applist_menu_quit));
             }

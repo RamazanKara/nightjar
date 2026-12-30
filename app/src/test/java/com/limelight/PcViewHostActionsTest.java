@@ -226,6 +226,10 @@ public class PcViewHostActionsTest {
             ComputerDetails running = pc("running", "Den", ComputerDetails.State.ONLINE, PairingManager.PairState.PAIRED);
             running.runningGameId = 7;
             support.report(running);
+            ComputerDetails shared = pc("shared", "Studio", ComputerDetails.State.ONLINE, PairingManager.PairState.PAIRED);
+            shared.runningGameId = 7;
+            shared.caps = com.limelight.nvstream.http.TestHosts.quitTarget("none");
+            support.report(shared);
             ComputerDetails ready = pc("ready", "Office", ComputerDetails.State.ONLINE, PairingManager.PairState.PAIRED);
             support.report(ready);
             ComputerDetails apollo = pc("apollo", "Apollo", ComputerDetails.State.ONLINE, PairingManager.PairState.NOT_PAIRED);
@@ -237,6 +241,9 @@ public class PcViewHostActionsTest {
 
             assertEquals(labels(screen, R.string.applist_menu_resume, R.string.library_open, R.string.pc_menu_settings,
                     R.string.host_menu_manage, R.string.applist_menu_quit), HostMenuFixture.titles(sheetFor(screen, "Den")));
+            java.util.List<String> anotherDevices = HostMenuFixture.titles(sheetFor(screen, "Studio"));
+            assertTrue(anotherDevices.contains(screen.getString(R.string.applist_menu_resume)));
+            assertFalse("only another device may quit it", anotherDevices.contains(screen.getString(R.string.applist_menu_quit)));
             assertEquals(labels(screen, R.string.library_open, R.string.pc_menu_settings, R.string.host_menu_manage),
                     HostMenuFixture.titles(sheetFor(screen, "Office")));
             assertEquals(labels(screen, R.string.pcview_menu_pair_pc, R.string.pair_otp_title, R.string.discovery_help,

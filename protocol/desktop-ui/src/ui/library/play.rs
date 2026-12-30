@@ -270,7 +270,7 @@ impl Launcher {
         {
             // Another device left it running: the library marks it for every device, serverinfo
             // only for its owner, and a resume from here is refused as no longer running. Play
-            // joins or takes it over on the PC; Quit game stays.
+            // joins or takes it over on the PC.
             detail.state = GameState::Idle;
             detail.can_start &= detail.installed;
         }
@@ -289,6 +289,10 @@ impl Launcher {
             // This device can ask to move the game. It does not own it or get a new way to quit it.
             detail.can_start = true;
             detail.other_running = None;
+            detail.end = EndAction::None;
+        }
+        // Another device started it: the PC shows it here, and would refuse to quit it.
+        if !host.can_quit_running() {
             detail.end = EndAction::None;
         }
         let resumes = detail.resumes() || classic_running;

@@ -15,6 +15,7 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use nightjar_core::console::pictures::{Choice, ChosenPictures};
+use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::http::{ClientIdentity, ServerInfo};
 use nightjar_policy::console::{ClassicApps, Favourite};
 use serde_json::{Map, Value, json};
@@ -517,13 +518,19 @@ fn games(store: &Store, host: &str, covers: bool) -> Result<Value, Refusal> {
         .as_ref()
         .map(|s| &s.info)
         .filter(|info| info.current_game != 0);
+    let can_quit = running.is_some_and(|info| {
+        let game = info.current_game as u32;
+        info.capabilities.confirmed_quit(game).is_ok()
+    });
     let marks = Marks::of(store, record);
     let games: Vec<Value> = list
         .iter()
         .map(|game| {
             let running = running
                 .is_some_and(|info| game.is(info.current_game, info.current_game_uuid.as_deref()));
-            game_json(store, record, game, running, &marks)
+            let mut told = game_json(store, record, game, running, &marks);
+            told["can_quit"] = json!(running && can_quit);
+            told
         })
         .collect();
     Ok(json!({ "host": record.unique_id, "live": !away, "games": games }))
@@ -695,22 +702,29 @@ fn quit_of(stream: &StreamState) -> Question {
     }
 }
 
-/// Whether the game a PC runs may be quit: it runs one, and it is the one named.
+/// The game a PC runs, to quit it: it runs one, it is the one named, and this device may quit it. A PC
+/// that names its game for Quit names it only to the device that may; an older PC decides when asked.
 fn may_quit(
     record: &HostRecord,
     info: &ServerInfo,
     games: &[Game],
     named: Option<&str>,
-) -> Result<(), Refusal> {
+) -> Result<Option<GameTarget>, Refusal> {
     if info.current_game == 0 {
         return refuse("not_running", format!("{} runs no game", name_of(record)));
     }
-    match named {
-        Some(named) if !is_game(named, info.current_game, running_uuid(info, games)) => {
-            other_game()
-        }
-        _ => Ok(()),
+    if named.is_some_and(|named| !is_game(named, info.current_game, running_uuid(info, games))) {
+        return other_game();
     }
+    match info.capabilities.confirmed_quit(info.current_game as u32) {
+        Ok(target) => Ok(target),
+        Err(_) if info.capabilities.quit_target().is_some() => other_game(),
+        Err(_) => other_device(),
+    }
+}
+
+fn other_device<T>() -> Result<T, Refusal> {
+    refuse("other_device", "the game belongs to another device")
 }
 
 fn other_game<T>() -> Result<T, Refusal> {
@@ -747,15 +761,17 @@ fn quit(store: &Store, host: &str, game: Option<&str>) -> Result<Value, Refusal>
     let Some(Some(seen)) = seen.first() else {
         return refuse("away", format!("{} does not answer", name_of(record)));
     };
-    may_quit(record, &seen.info, &saved_games(store, record), game)?;
+    let target = may_quit(record, &seen.info, &saved_games(store, record), game)?;
     let quit = crate::hosts::client_for(&identity, record, &seen.address)
         .or_else(|why| refuse("failed", why))?
-        .cancel();
+        .cancel_game(target.as_ref());
     match quit {
         Ok(true) => Ok(json!({})),
         Ok(false) => refuse("failed", "the PC declined to quit the game"),
-        Err(nightjar_core::http::Error::Status { code: 599, .. }) => {
-            refuse("other_device", "the game belongs to another device")
+        Err(nightjar_core::http::Error::Status { code: 599, .. }) => other_device(),
+        // It changed since the PC was asked what it runs.
+        Err(nightjar_core::http::Error::Status { code: 409, .. }) if target.is_some() => {
+            other_game()
         }
         Err(e) => refuse("failed", crate::hosts::describe(&e)),
     }

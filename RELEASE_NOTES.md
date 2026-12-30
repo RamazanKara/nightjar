@@ -16,7 +16,7 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 
 Thanks to **NickMagic25** (@NickMagic25), who made the help for Steam Controller access on the Mac ([#441](https://github.com/RamazanKara/Rubylight/pull/441)) and reported what happens after an update ([#508](https://github.com/RamazanKara/nightjar/issues/508)).
 
-Thanks to **Kamil Postrożny** (@KamilPostrozny), who made LG TVs better four times: the picture timing option ([#455](https://github.com/RamazanKara/Rubylight/pull/455)), the detailed stream statistics ([#470](https://github.com/RamazanKara/Rubylight/pull/470)), a controller mouse that moves smoothly ([#471](https://github.com/RamazanKara/Rubylight/pull/471)) and HDR calibration on the TV itself ([#473](https://github.com/RamazanKara/Rubylight/pull/473)).
+Thanks to **Kamil Postrożny** (@KamilPostrozny), who made LG TVs better four times: the picture timing option ([#455](https://github.com/RamazanKara/Rubylight/pull/455), [#483](https://github.com/RamazanKara/Rubylight/pull/483)), the detailed stream statistics ([#470](https://github.com/RamazanKara/Rubylight/pull/470)), a controller mouse that moves smoothly ([#471](https://github.com/RamazanKara/Rubylight/pull/471)) and HDR calibration on the TV itself ([#473](https://github.com/RamazanKara/Rubylight/pull/473)).
 
 Thanks to [@nickcst](https://github.com/RamazanKara/nightjar/issues/491), [@isair](https://github.com/RamazanKara/nightjar/issues/503), [@Senescento and @jazzyr85](https://github.com/RamazanKara/nightjar/issues/446), [@drauziooppenheimer](https://github.com/RamazanKara/nightjar/issues/379), [@joseluisametller](https://github.com/RamazanKara/nightjar/issues/521), [@GBry](https://github.com/RamazanKara/nightjar/issues/460), [@ObsoleteSavior](https://github.com/RamazanKara/nightjar/issues/471), [@rhkim1292](https://github.com/RamazanKara/nightjar/issues/487), [@razz2234](https://github.com/RamazanKara/nightjar/issues/497), [@vincentbobi-boop](https://github.com/RamazanKara/nightjar/issues/510) and [@stalingodmode](https://github.com/RamazanKara/nightjar/issues/518) for their reports and ideas.
 
@@ -98,6 +98,7 @@ Thanks to **cliwen21** (@cliwen21), whose fix keeps Home at one size on Apple TV
 - **The game list doesn’t load, although the PC is on.** Nightjar tries another address of the same PC that it already trusts. The address you chose stays.
 - **HEVC with HDR is missing.** It stays available when only the PC’s 8-bit check failed ([Rubylight #459](https://github.com/RamazanKara/Rubylight/issues/459)).
 - **Quick settings show the wrong resolution.** **Screen** now names what your next stream really asks for, also with a size or frame rate of your own ([#522](https://github.com/RamazanKara/nightjar/issues/522)).
+- **Quit game does nothing because another device started the game.** Nightjar now shows it only where your device can quit the game.
 - **A controller that doesn’t work, and no reason why.** Nightjar now tells you whether Rubylight needs administrator rights, the controller driver needs repair or reconnecting may help.
 - **A bitrate far too high when PyroWave isn’t available.** Other codecs start with a normal one ([#518](https://github.com/RamazanKara/nightjar/issues/518)).
 

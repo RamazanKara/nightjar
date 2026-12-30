@@ -151,7 +151,7 @@ public final class HostMenu {
         page(R.drawable.ic_tune, R.string.host_menu_manage, summary(R.string.host_menu_rename, detail),
                 () -> manage(details.uuid, ready, ready && address, webUi, update));
         power(details, caps, webUi);
-        if (running && details.hasPermission(ComputerDetails.PERMISSION_LAUNCH)) {
+        if (running && details.canQuitGame()) {
             sheet.addDivider();
             choose(sheet.addDestructiveAction(R.drawable.ic_stop, runningGame != null
                     ? activity.getString(R.string.pc_menu_quit_game, runningGame)

@@ -26,6 +26,8 @@ export interface Game {
   uuid: string;
   name: string;
   running: boolean;
+  /** Missing from a Nightjar before 8.3.0. */
+  can_quit?: boolean;
   favourite: boolean;
   hidden: boolean;
   /** Seconds since 1970. */

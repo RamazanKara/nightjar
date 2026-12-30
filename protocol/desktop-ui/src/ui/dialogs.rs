@@ -331,7 +331,7 @@ pub fn host_options(host: &Host) -> Vec<HostOption> {
     if !power_options(host).is_empty() {
         options.push(HostOption::Power);
     }
-    if running {
+    if running && host.can_quit_running() {
         options.push(HostOption::QuitApp);
     }
     options

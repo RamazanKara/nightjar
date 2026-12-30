@@ -301,6 +301,78 @@ fn another_devices_running_game_offers_play_and_quit_not_a_resume_the_pc_refuses
     ));
 }
 
+/// What a PC that names its game for Quit says while `running` runs: only the device that may quit
+/// it gets a target.
+fn quit_target(running: i32, target: &str) -> nightjar_policy::http::ServerInfo {
+    let mut info = answer(true, running);
+    let mut fields = info.capabilities.evidence().unwrap().clone();
+    fields.game_quit_target = Some(target.into());
+    info.capabilities = nightjar_policy::http::HostCapabilities::from_evidence(fields);
+    assert!(info.capabilities.targeted_quit());
+    info
+}
+
+const RUN: &str = "321cc676-7410-4bdf-bd40-ad077d399d11.0";
+
+#[test]
+fn a_game_only_another_device_may_quit_resumes_here_without_quit_game() {
+    for (info, quits) in [
+        (quit_target(1000, "none"), false),
+        (quit_target(1000, &format!("1000.{RUN}")), true),
+        (answer(true, 1000), true),
+    ] {
+        let mut f = home_with_games(1);
+        let pc = &mut f.hosts.list[0];
+        let id = pc.id;
+        pc.native.library_live = true;
+        Arc::make_mut(pc.native.library.as_mut().unwrap()).games[0].running = true;
+        pc.info = Some(info);
+        pc.apps = Apps::Loaded(Arc::new(vec![nightjar_policy::http::App {
+            name: "Game 00".into(),
+            uuid: "install-0".into(),
+            ..game(1000)
+        }]));
+        let options = host_options(pc);
+        assert!(options.contains(&HostOption::Resume));
+        assert_eq!(
+            options.contains(&HostOption::QuitApp),
+            quits,
+            "the PC's menu"
+        );
+        f.l.go(Screen::Game {
+            host: id,
+            app: 1000,
+        });
+        no_start(&f.settle());
+        assert!(shows(&f, "Resume"), "{:?}", f.drawn);
+        open_options(&mut f, "game-options");
+        assert_eq!(shows(&f, "Quit game"), quits, "{:?}", f.drawn);
+    }
+}
+
+#[test]
+fn a_game_the_library_alone_marks_has_no_quit_game_where_the_pc_would_refuse_it() {
+    let mut f = home_with_games(1);
+    let pc = &mut f.hosts.list[0];
+    let id = pc.id;
+    pc.native.library_live = true;
+    Arc::make_mut(pc.native.library.as_mut().unwrap()).games[0].running = true;
+    pc.info = Some(quit_target(0, "none"));
+    pc.apps = Apps::Loaded(Arc::new(vec![nightjar_policy::http::App {
+        name: "Game 00".into(),
+        uuid: "install-0".into(),
+        ..game(1000)
+    }]));
+    f.l.go(Screen::Game {
+        host: id,
+        app: 1000,
+    });
+    no_start(&f.settle());
+    assert!(shows(&f, "Play") && !shows(&f, "Resume"), "{:?}", f.drawn);
+    open_options(&mut f, "game-options");
+    assert!(!shows(&f, "Quit game"), "{:?}", f.drawn);
+}
+
 #[test]
 fn a_stale_running_flag_never_offers_to_quit_a_different_game() {
     let mut f = home_with_games(2);
@@ -1060,6 +1132,29 @@ fn a_tv_names_the_focused_app_in_the_head_and_its_action_in_the_hints() {
             .iter()
             .any(|(t, r)| t == "Resume" && r.top() > f.size.y * 0.8)
     );
+}
+
+#[test]
+fn a_pc_library_offers_quit_game_only_where_the_pc_lets_this_device() {
+    let mut f = paired_apps();
+    let host = f.hosts.list[0].id;
+    for width in [320., 480., 720., 1280.] {
+        f.size = vec2(width, 720.);
+        for (target, quits) in [("none".to_owned(), false), (format!("1.{RUN}"), true)] {
+            f.hosts.list[0].info = Some(quit_target(1, &target));
+            no_start(&f.settle());
+            let drawn = |key| f.ctx.read_response(Id::unique((key, host))).map(|r| r.rect);
+            let resume = drawn("apps-resume").expect("Resume stays");
+            assert_eq!(drawn("apps-quit").is_some(), quits, "{width}");
+            let refresh = drawn("apps-refresh").unwrap();
+            assert!(
+                !resume.intersects(refresh),
+                "{width}: {resume:?} {refresh:?}"
+            );
+            assert!(resume.width() >= 48. && resume.height() >= 48.);
+            assert!(f.ctx.content_rect().contains_rect(resume), "{width}");
+        }
+    }
 }
 
 #[test]

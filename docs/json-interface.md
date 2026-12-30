@@ -40,7 +40,7 @@ One JSON object on one line of standard output. Messages for people go to standa
 | `cannot_wake` | Nightjar knows no network card to wake the PC by |
 | `not_running` | The PC runs no game, or none it tells this device about |
 | `other_game` | The PC runs another game than the one you named. Nothing was quit |
-| `other_device` | The PC says that its game belongs to another device. A Rubylight PC doesn't tell: there it is `not_running` |
+| `other_device` | Another device started the game, and only that device can quit it. A Rubylight PC tells this only to a device that has streamed the game too; for any other it is `not_running` |
 | `no_stream` | There is no stream to leave |
 | `several_streams` | More than one Nightjar window streams, so `quit` needs the PC and the game |
 | `locked` | The PIN locks the whole of Nightjar. Only `state`, `disconnect` and quitting a streamed game work while that lock is on, and quitting only when the window doesn't ask for the PIN |
@@ -54,15 +54,16 @@ One JSON object on one line of standard output. Messages for people go to standa
 {"id":"0F1E…","name":"Living room PC","state":"playing","can_wake":true,"running":{"id":7,"uuid":"A1B2…","name":"Amber Harbor"}}
 ```
 
-`state` is `on`, `playing` (a game runs), `away` (asleep, off or not reachable: a network can't tell these apart) or `unpaired`. A Rubylight PC that runs another device's game is `on`. `running.name` is null for a game Nightjar has not seen in the PC's list. The answer takes up to four seconds when a PC is away.
+`state` is `on`, `playing` (a game runs), `away` (asleep, off or not reachable: a network can't tell these apart) or `unpaired`. A Rubylight PC that runs another device's game is `on`, unless this device has streamed that game too. `running.name` is null for a game Nightjar has not seen in the PC's list. The answer takes up to four seconds when a PC is away.
 
 ## `games`
 
 ```json
-{"ok":true,"host":"0F1E…","live":true,"games":[{"id":7,"uuid":"A1B2…","name":"Amber Harbor","running":true,"favourite":false,"hidden":false,"last_played":1766361600,"cover":"/home/deck/…/7-v2.img"}]}
+{"ok":true,"host":"0F1E…","live":true,"games":[{"id":7,"uuid":"A1B2…","name":"Amber Harbor","running":true,"can_quit":true,"favourite":false,"hidden":false,"last_played":1766361600,"cover":"/home/deck/…/7-v2.img"}]}
 ```
 
 - `live` is false when the PC is away and the list is the last one it sent.
+- `can_quit` is true for the running game when this device can quit it. Offer `quit` only then. Nightjar before 8.3.0 doesn't send it.
 - `favourite`, `hidden` and `last_played` (seconds since 1970, or null) are this device's own.
 - `cover` is a PNG or JPEG file, whatever its name ends with, or null. Read it, don't change it.
 

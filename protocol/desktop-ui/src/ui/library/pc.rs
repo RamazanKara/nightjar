@@ -349,8 +349,8 @@ impl Launcher {
         ));
     }
 
-    /// The name of the running game with Resume and Quit game after it, from `at` on. With less `room` than
-    /// that takes the buttons go under the name. Returns where it ends.
+    /// The name of the running game from `at` on, with Resume and Quit game after it where this device
+    /// may. With less `room` than that takes the buttons go under the name. Returns where it ends.
     fn running_game(
         &mut self,
         ui: &mut Ui,
@@ -393,8 +393,11 @@ impl Launcher {
         if let Some(app) = running.resume {
             // A phone's buttons share its width.
             let shares = under && frame::Form::of(ui.ctx()) == frame::Form::Phone;
-            let taken = if shares { room - quit_w } else { go_w };
-            let width = taken - ACTION_GAP;
+            let width = match (shares, running.quits) {
+                (true, true) => room - quit_w - ACTION_GAP,
+                (true, false) => room,
+                (false, _) => go_w - ACTION_GAP,
+            };
             let rect = Rect::from_min_size(pos2(left, buttons.y), vec2(width, height));
             let said = trf("Resume {}", &[&running.name]);
             let face = resume_face().said(&said);
@@ -404,6 +407,13 @@ impl Launcher {
                 commands.push(PcAction::Resume(app).command(host.id));
             }
             left = rect.right() + ACTION_GAP;
+        }
+        if !running.quits {
+            return if under && running.resume.is_none() {
+                words.y + size.y
+            } else {
+                buttons.y + height
+            };
         }
         let rect = Rect::from_min_size(pos2(left, buttons.y), vec2(quit_w, height));
         let r = button_in(ui, rect, Id::unique(("apps-quit", host.id)), quit, true);
@@ -433,6 +443,8 @@ struct RunningGame {
     words: Arc<egui::Galley>,
     /// The app Resume goes back into, unless the list contradicts it.
     resume: Option<i32>,
+    /// Whether this device may quit it.
+    quits: bool,
 }
 
 impl RunningGame {
@@ -446,6 +458,7 @@ impl RunningGame {
             line,
             words,
             resume: resume_target(host),
+            quits: host.can_quit_running(),
         })
     }
 
@@ -458,7 +471,12 @@ impl RunningGame {
     /// The name and the buttons side by side.
     fn width(&self, ui: &Ui) -> f32 {
         let name = line_width(&self.line, &self.words) + NAME_GAP;
-        name + self.resume_width(ui) + quit_face(true).width(ui)
+        let quit = if self.quits {
+            quit_face(true).width(ui)
+        } else {
+            0.0
+        };
+        name + self.resume_width(ui) + quit
     }
 }
 

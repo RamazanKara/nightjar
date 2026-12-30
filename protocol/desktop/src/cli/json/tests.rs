@@ -467,7 +467,9 @@ fn a_pc_that_runs_another_game_by_now_keeps_it() {
         "<state>SUNSHINE_SERVER_BUSY</state><currentgame>8</currentgame>",
     );
     let quit = |seen: &Seen, named| {
-        may_quit(&pc("u1"), &seen.info, &games, named).map_err(|refusal| refusal.code)
+        may_quit(&pc("u1"), &seen.info, &games, named)
+            .map(|target| assert!(target.is_none(), "an older PC names no game"))
+            .map_err(|refusal| refusal.code)
     };
     for named in [Some("7"), Some("app-7"), Some("unknown")] {
         assert_eq!(quit(&eight, named), Err("other_game"), "{named:?}");
@@ -478,6 +480,25 @@ fn a_pc_that_runs_another_game_by_now_keeps_it() {
     }
     let free = seen(Some(true), "<state>SUNSHINE_SERVER_FREE</state>");
     assert_eq!(quit(&free, Some("8")), Err("not_running"));
+    // A PC that names its game for Quit: only to the device that may quit it, and this very run.
+    let run = "8.321cc676-7410-4bdf-bd40-ad077d399d11.0";
+    let targeted = |target: &str| {
+        let eight = "<state>SUNSHINE_SERVER_BUSY</state><currentgame>8</currentgame>";
+        let seen = seen(
+            Some(true),
+            &format!("{eight}<GameQuitTarget>{target}</GameQuitTarget>"),
+        );
+        let target = may_quit(&pc("u1"), &seen.info, &games, Some("app-8"));
+        target
+            .map(|target| target.expect("never an unscoped quit").to_string())
+            .map_err(|refusal| refusal.code)
+    };
+    assert_eq!(targeted(run), Ok(run.to_owned()));
+    assert_eq!(targeted("none"), Err("other_device"));
+    assert_eq!(
+        targeted("9.321cc676-7410-4bdf-bd40-ad077d399d11.0"),
+        Err("other_game")
+    );
     assert_eq!(
         left(vec![Heard::Answer(Answer::OtherGame)])
             .unwrap_err()

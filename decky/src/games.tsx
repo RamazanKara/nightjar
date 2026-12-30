@@ -143,21 +143,23 @@ export function HostPage({ host, onBack }: { host: Host; onBack: () => void }) {
           >
             {busy === `play:${running.id}` ? "Starting…" : "Resume"}
           </Button>
-          <Button
-            disabled={busy !== null}
-            onClick={() =>
-              void work("quit", async () => {
-                const answer = await quitGame(host.id, running.uuid || String(running.id));
-                // Another game may run by now: show it.
-                await read(false);
-                if (!answer.ok) {
-                  throw new Error(answer.error.message);
-                }
-              })
-            }
-          >
-            {busy === "quit" ? "Quitting…" : "Quit game on the PC"}
-          </Button>
+          {running.can_quit !== false && (
+            <Button
+              disabled={busy !== null}
+              onClick={() =>
+                void work("quit", async () => {
+                  const answer = await quitGame(host.id, running.uuid || String(running.id));
+                  // Another game may run by now: show it.
+                  await read(false);
+                  if (!answer.ok) {
+                    throw new Error(answer.error.message);
+                  }
+                })
+              }
+            >
+              {busy === "quit" ? "Quitting…" : "Quit game on the PC"}
+            </Button>
+          )}
         </>
       )}
       <Button disabled={busy !== null} onClick={() => void work("open", () => play(host.id, null))}>

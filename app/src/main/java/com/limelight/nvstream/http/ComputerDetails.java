@@ -207,6 +207,14 @@ public class ComputerDetails {
         return permission == -1 || (permission & mask) != 0;
     }
 
+    /**
+     * Whether Quit game reaches what the PC runs. A PC that names its game for Quit names it only to the device that
+     * may quit it; an older PC decides when it is asked.
+     */
+    public boolean canQuitGame() {
+        return hasPermission(PERMISSION_LAUNCH) && caps.gameQuitTarget().canQuit();
+    }
+
     public boolean canReadClipboard() {
         return permission != -1 && hasPermission(PERMISSION_CLIPBOARD_READ) &&
                 hasPermission(PERMISSION_VIEW | PERMISSION_LAUNCH);

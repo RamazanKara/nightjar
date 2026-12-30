@@ -167,6 +167,22 @@ public class GameActionRefreshTest {
         }
     }
 
+    @Test public void aGameThatOnlyAnotherDeviceMayQuitResumesWithoutQuit() {
+        try (var controller = library()) {
+            Feed feed = running(controller.get());
+            com.limelight.nvstream.http.HostCapabilities older = feed.pc.caps;
+            for (String target : new String[] {"none", "2.b4ee41d4-887d-4c70-8b78-ff9b54b7af35.0", null}) {
+                feed.pc.caps = target == null ? older : com.limelight.nvstream.http.TestHosts.quitTarget(target);
+                feed.answer(LIBRARY);
+                Dialog sheet = openGameSheet(feed.grid, "Racing Game");
+                assertNotNull(target, sheetRow(sheet, feed.screen.getString(R.string.applist_menu_resume)));
+                assertEquals(target, "none".equals(target), sheetRow(sheet, feed.screen.getString(R.string.applist_menu_quit)) == null);
+                sheet.dismiss();
+                idle();
+            }
+        }
+    }
+
     @Test public void unchangedQuitReachesTheNamedGame() {
         try (var controller = library()) {
             Feed feed = running(controller.get());

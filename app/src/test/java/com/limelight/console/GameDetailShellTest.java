@@ -229,6 +229,13 @@ public class GameDetailShellTest {
             assertTrue(end.isShown() && end.isEnabled());
             assertEquals(page.getString(R.string.applist_menu_quit), String.valueOf(end.getContentDescription()));
 
+            ComputerDetails shared = new ComputerDetails(towerRunning());
+            shared.caps = com.limelight.nvstream.http.TestHosts.quitTarget("none");
+            page.render(running(), shared);
+            assertEquals(page.getString(R.string.applist_menu_resume), text(page, R.id.hero_play));
+            assertFalse("only the device that started it may quit it", end.isShown() || end.isEnabled());
+            assertFalse(labels(options(page)).contains(page.getString(R.string.applist_menu_quit)));
+
             page.render(portal(",\"installed\":true"), tower());
             assertFalse("nothing runs, nothing to quit", end.isShown() || end.isEnabled());
             assertFalse(page.findViewById(R.id.stage_status_dot).isShown());
