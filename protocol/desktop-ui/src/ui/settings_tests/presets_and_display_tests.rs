@@ -1251,6 +1251,7 @@ fn the_120_fps_presets_show_where_the_tv_can_show_them() {
         hdr: true,
         bitrate_kbps: 5000,
         controllers: false,
+        vsync: false,
         adaptive_quality: crate::config::QualityMode::Detail,
         ..Settings::default()
     };
@@ -1289,7 +1290,10 @@ fn the_120_fps_presets_show_where_the_tv_can_show_them() {
         (2560, 1440, 100, 120)
     );
     assert_eq!((s.codec, s.bitrate_kbps), (CodecPreference::Hevc, 0));
-    assert!(!s.hdr && !s.sdr_10bit && !s.prefer_yuv444 && !s.vsync && !s.vrr);
+    assert!(!s.hdr && !s.sdr_10bit && !s.prefer_yuv444);
+    // One picture waits and the PC keeps step with the TV only with V-Sync.
+    assert!(s.vsync);
+    assert_eq!(s.vrr, start.vrr, "no row for it on an Apple TV");
     assert_eq!(s.frame_pacing, FramePacing::Latency);
     // What a weak network needs, and everything else, stays the player's.
     assert_eq!(s.adaptive_quality, start.adaptive_quality);

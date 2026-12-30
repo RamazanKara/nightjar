@@ -187,7 +187,7 @@ fn frame_pacing(pacing: presets::Pacing) -> FramePacing {
 }
 
 /// The keys [`apply_tv_preset`] sets.
-pub(super) const TV_PRESET_KEYS: [&str; 15] = [
+pub(super) const TV_PRESET_KEYS: [&str; 14] = [
     "width",
     "height",
     "native_scale",
@@ -197,7 +197,6 @@ pub(super) const TV_PRESET_KEYS: [&str; 15] = [
     "hdr",
     "sdr_10bit",
     "prefer_yuv444",
-    "vrr",
     "vsync",
     "upscaling",
     "frame_pacing",
@@ -205,15 +204,14 @@ pub(super) const TV_PRESET_KEYS: [&str; 15] = [
     "frame_warp",
 ];
 
-/// What one of the Apple TV's presets sets ([`presets::TvPreset`]).
+/// What one of the Apple TV's presets sets ([`presets::TvPreset`]). Not VRR, which it has no row for.
 pub(in crate::ui) fn apply_tv_preset(s: &mut Settings, preset: TvPreset) {
     let defaults = Settings::default();
     (s.width, s.height) = preset.size();
     (s.native_scale, s.fps, s.bitrate_kbps) = (100, preset.fps(), 0);
     s.codec = crate::config::CodecPreference::Hevc;
     (s.hdr, s.sdr_10bit, s.prefer_yuv444) = (false, false, false);
-    s.vrr = preset.vrr();
-    s.vsync = !preset.ultra_low_latency();
+    s.vsync = true;
     s.upscaling = defaults.upscaling;
     s.frame_pacing = frame_pacing(preset.pacing());
     s.frame_generation = crate::config::FrameGeneration::Off;

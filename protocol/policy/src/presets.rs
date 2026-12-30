@@ -256,18 +256,10 @@ impl TvPreset {
         120
     }
 
+    /// With V-Sync: only one picture waits then, and the PC's pictures keep step with the TV, also at
+    /// the 60 Hz of a TV that did not switch.
     pub fn pacing(self) -> Pacing {
         Pacing::Latency
-    }
-
-    /// As [`Preset::vrr`]: the output runs at a fixed 120 Hz.
-    pub fn vrr(self) -> bool {
-        false
-    }
-
-    /// As [`Preset::ultra_low_latency`]: V-Sync off.
-    pub fn ultra_low_latency(self) -> bool {
-        true
     }
 }
 
@@ -308,8 +300,6 @@ mod tests {
         }
     }
 
-    /// With Balanced as the client's default (Windows), Native's own Low latency and the
-    /// default both read as Native, and as no other preset.
     #[test]
     fn a_tv_preset_is_a_mode_of_its_own_and_reads_as_no_shared_preset() {
         for preset in TvPreset::ALL {
@@ -327,6 +317,8 @@ mod tests {
         }
     }
 
+    /// With Balanced as the client's default (Windows), Native's own Low latency and the
+    /// default both read as Native, and as no other preset.
     #[test]
     fn the_clients_default_pacing_reads_as_native() {
         let balanced = Current {
