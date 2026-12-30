@@ -4,11 +4,46 @@ package com.limelight.console;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
 import com.limelight.ui.PluginSession;
 
 public final class PluginViewsProbe {
     private PluginViewsProbe() {}
+
+    public static void verifyBanners(Context c) throws IOException {
+        File file = File.createTempFile("wide", ".png", c.getCacheDir());
+        try {
+            Bitmap full = Bitmap.createBitmap(1920, 620, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(full);
+            canvas.drawColor(Color.RED);
+            Paint paint = new Paint();
+            paint.setColor(Color.GREEN);
+            canvas.drawRect(650, 0, 1270, 620, paint);
+            try (FileOutputStream stream = new FileOutputStream(file)) {
+                if (!full.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw new AssertionError("wide fixture");
+            }
+            full.recycle();
+            for (int[] size : new int[][]{{300, 300}, {252, 252}, {408, 230}}) {
+                Bitmap tile = BannerTile.crop(file, size[0], size[1]);
+                if (tile == null || tile.getWidth() != size[0] || tile.getHeight() != size[1]
+                        || tile.getPixel(size[0] / 2, 0) != Color.GREEN
+                        || tile.getPixel(4, 4) != (size[0] == size[1] ? Color.GREEN : Color.RED)) {
+                    throw new AssertionError("1920x620 crop " + size[0]);
+                }
+                tile.recycle();
+            }
+        } finally {
+            file.delete();
+        }
+    }
 
     public static void verify(Context c) {
         SharedPreferences own = PreferenceManager.getDefaultSharedPreferences(c);

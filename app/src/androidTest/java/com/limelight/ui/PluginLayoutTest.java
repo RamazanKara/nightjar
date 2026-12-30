@@ -49,6 +49,13 @@ public final class PluginLayoutTest extends Instrumentation {
                 runOnMainSync(() -> matrix(size, day, lang));
             }
         }
+        try {
+            com.limelight.console.PluginViewsProbe.verifyBanners(getTargetContext());
+            Log.i("PluginLayout", "1920x620 crops passed");
+        } catch (Throwable problem) {
+            failures++;
+            Log.e("PluginLayout", "tiles", problem);
+        }
         runOnMainSync(this::restore);
         Bundle result = new Bundle();
         result.putString("stream", "Stage cases " + checks + ", failures " + failures + "\n");

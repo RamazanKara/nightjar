@@ -373,7 +373,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 ComputerDetails pc = env.hosts.apply(card.hostUuid);
                 env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
                 if (banner) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
-                        image, imageText, itemView.getLayoutParams().width);
+                        image, imageText, itemView.getLayoutParams().width, frame.getLayoutParams().height);
             }
             String where = whereOf(context, card);
             title.setText(card.title);

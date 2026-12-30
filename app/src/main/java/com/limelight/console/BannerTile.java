@@ -3,6 +3,8 @@ package com.limelight.console;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapRegionDecoder;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -17,6 +19,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -34,14 +37,14 @@ final class BannerTile implements Runnable {
     private final ConsoleSnapshot.Source source;
     private final ImageView image;
     private final TextView fallback;
-    private final int width;
+    private final int width, height;
     private final String key;
     private volatile boolean cancelled;
 
     static BannerTile bind(HeroArtLoader loader, ComputerDetails pc, NvApp app, ConsoleSnapshot.Source source,
-                           ImageView image, TextView fallback, int width) {
-        if (!loader.mayHave(pc, app, source)) return null;
-        BannerTile tile = new BannerTile(loader, pc, app, source, image, fallback, width);
+                           ImageView image, TextView fallback, int width, int height) {
+        if (width <= 0 || height <= 0 || !loader.mayHave(pc, app, source)) return null;
+        BannerTile tile = new BannerTile(loader, pc, app, source, image, fallback, width, height);
         Bitmap art = CACHE.find(tile.key);
         if (art != null) tile.show(art);
         else IO.execute(tile);
@@ -49,15 +52,16 @@ final class BannerTile implements Runnable {
     }
 
     private BannerTile(HeroArtLoader loader, ComputerDetails pc, NvApp app, ConsoleSnapshot.Source source,
-                       ImageView image, TextView fallback, int width) {
+                       ImageView image, TextView fallback, int width, int height) {
         this.loader = loader;
         this.pc = pc;
         this.app = app;
         this.source = source;
         this.image = image;
         this.fallback = fallback;
-        this.width = Math.max(128, Math.min(512, width));
-        key = HeroArtLoader.keyOf(pc, app, source) + ":" + this.width;
+        this.width = width;
+        this.height = height;
+        key = HeroArtLoader.keyOf(pc, app, source) + ":" + width + "x" + height;
     }
 
     void cancel() {
@@ -70,20 +74,33 @@ final class BannerTile implements Runnable {
         try {
             File file = loader.cachedFile(pc, app, source);
             if (file == null || cancelled) return;
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(file.getPath(), opts);
-            if (opts.outWidth <= 0 || opts.outHeight <= 0 || cancelled) return;
-            opts.inJustDecodeBounds = false;
-            opts.inSampleSize = 1;
-            int edge = Math.max(opts.outWidth, opts.outHeight);
-            while (edge / opts.inSampleSize > width * 3 / 2) opts.inSampleSize *= 2;
-            Bitmap small = BitmapFactory.decodeFile(file.getPath(), opts);
+            Bitmap small = crop(file, width, height);
             if (small == null || cancelled) return;
             CACHE.put(key, small);
             MAIN.post(() -> show(small));
-        } catch (RuntimeException | OutOfMemoryError unavailable) {
+        } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
             // The bound poster or the title remains visible.
+        }
+    }
+
+    /** Decode just the central region. Sampling must leave enough pixels along both axes. */
+    static Bitmap crop(File file, int width, int height) throws IOException {
+        BitmapRegionDecoder decoder = BitmapRegionDecoder.newInstance(file.getPath(), false);
+        if (decoder == null) return null;
+        try {
+            int w = decoder.getWidth(), h = decoder.getHeight();
+            int cw = Math.min(w, Math.max(1, Math.round(h * (float) width / height)));
+            int ch = Math.min(h, Math.max(1, Math.round(w * (float) height / width)));
+            int x = (w - cw) / 2, y = (h - ch) / 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = Integer.highestOneBit(Math.max(1, Math.min(cw / width, ch / height)));
+            Bitmap art = decoder.decodeRegion(new Rect(x, y, x + cw, y + ch), opts);
+            if (art == null) return null;
+            Bitmap result = Bitmap.createScaledBitmap(art, width, height, true);
+            if (result != art) art.recycle();
+            return result;
+        } finally {
+            decoder.recycle();
         }
     }
 
