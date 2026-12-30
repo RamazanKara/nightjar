@@ -31,6 +31,12 @@ fn main() {
         }
     }
     let first = ["showcase", "almanac", "high-score", "pebble", "ledger"];
+    for id in first {
+        assert!(
+            ids.iter().any(|entry| entry == id),
+            "Nightjar needs client/plugins/{id}/plugin.json as a regular file of at most 16384 bytes"
+        );
+    }
     ids.sort();
     ids.sort_by_key(|s| first.iter().position(|&id| s == id).unwrap_or(first.len()));
     let mut table = String::from("&[\n");
