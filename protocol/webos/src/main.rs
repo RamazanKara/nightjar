@@ -58,6 +58,8 @@ mod power;
 #[cfg(target_os = "linux")]
 mod quit;
 #[cfg(target_os = "linux")]
+mod root_tune;
+#[cfg(target_os = "linux")]
 mod sdl;
 #[cfg(target_os = "linux")]
 mod settings;
@@ -153,6 +155,7 @@ fn run() -> i32 {
         }
     );
     log::keep_panics();
+    root_tune::start();
     for refused in paths::data_dir_refused() {
         logf!("data folder not writable: {refused}");
     }

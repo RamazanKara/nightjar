@@ -1474,6 +1474,7 @@ fn connect(
         wired_speed_log(pyrowave_link_mbps),
         settings.error_correction
     );
+    crate::root_tune::wait_if_pending(crate::root_tune::STREAM_WAIT_CAP);
     let session = Session::start(
         &host,
         config,
