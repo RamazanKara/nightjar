@@ -33,7 +33,7 @@ On commit the host:
 
 - maps the ENet peer's address: datagrams from the new address reach ENet as if from the old one, and ENet's sends to the old address go to the new one;
 - moves the session's client IP, so pings, an ENet reconnect and the microphone are matched against the new IP;
-- clears the media destinations; the first ping with the session's ping payload from the new IP sets the port, asks for an IDR frame, and resets the link-rate and pacing state for the new path;
+- clears the media destinations. The first ping with the session's ping payload sets the port and asks for an IDR frame. On the LAN, a port change at the same address keeps the current bitrate and pacing. A change of address or a move over the internet resets both.
 - pings the ENet peer so retransmit timers backed off during the outage recover;
 - logs `client roamed <old> -> <new>` and answers MIGRATED.
 
