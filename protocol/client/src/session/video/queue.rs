@@ -242,6 +242,9 @@ pub(super) struct QueueState {
     /// Empty chunk batches handed back by the decoder thread.
     pub(super) spare: Vec<ChunkBatch>,
     shutdown: bool,
+    /// Until the decoder starts draining: hold whole compressed pictures, not
+    /// individual datagrams. Never reserve this memory on a clean start.
+    opening: Option<usize>,
 }
 
 impl QueueState {
@@ -337,6 +340,14 @@ impl Default for FrameQueue {
     }
 }
 
+/// Leave room for the largest legal IDR (4092 x 8192, or PyroWave's
+/// 32 MiB), even with a one-frame playback queue. Bound small frames too.
+pub(super) fn opening_size(frames: usize, bytes: usize, next: usize) -> Option<usize> {
+    bytes
+        .checked_add(next)
+        .filter(|total| frames < 256 && *total <= 64 * 1024 * 1024)
+}
+
 impl FrameQueue {
     /// A queue of at most [`decode_queue_bound`]`(bound)` frames.
     pub fn with_bound(bound: usize) -> Self {
@@ -352,7 +363,32 @@ impl FrameQueue {
         }
     }
 
-    /// The most frames the queue holds.
+    pub(super) fn opening(&self) {
+        lock(&self.state).opening = Some(0);
+    }
+
+    pub(super) fn started(&self) {
+        let mut state = lock(&self.state);
+        if state.frames < self.bound {
+            state.opening = None;
+        }
+    }
+
+    fn accepts(&self, state: &mut QueueState, frame: &Frame) -> bool {
+        if state.shutdown {
+            return false;
+        }
+        let Some(bytes) = &mut state.opening else {
+            return state.frames < self.bound;
+        };
+        let Some(total) = opening_size(state.frames, *bytes, frame.data().len()) else {
+            return false;
+        };
+        *bytes = total;
+        true
+    }
+
+    /// The most frames the queue holds during playback.
     pub fn bound(&self) -> usize {
         self.bound
     }
@@ -366,7 +402,7 @@ impl FrameQueue {
     /// Queues a frame, or hands it back when the queue holds its [`bound`](Self::bound).
     pub fn offer(&self, frame: Frame) -> Result<(), Frame> {
         let mut state = lock(&self.state);
-        if state.shutdown || state.frames >= self.bound {
+        if !self.accepts(&mut state, &frame) {
             return Err(frame);
         }
         // The decoder thread only sleeps on an empty queue.
@@ -393,7 +429,7 @@ impl FrameQueue {
         let mut state = lock(&self.state);
         let empty = state.items.is_empty();
         let dropped = self.take_staged(&mut state, staged);
-        let result = if state.shutdown || state.frames >= self.bound {
+        let result = if !self.accepts(&mut state, &frame) {
             Err(frame)
         } else {
             state.items.push_back(Item::Frame(frame));
@@ -536,6 +572,9 @@ impl FrameQueue {
             staged.flushes = flushes;
         }
         state.frames = 0;
+        if let Some(bytes) = &mut state.opening {
+            *bytes = 0;
+        }
         self.len.store(0, Ordering::Relaxed);
         state.chunks = 0;
         let QueueState { items, spare, .. } = &mut *state;
@@ -598,6 +637,11 @@ impl FrameQueue {
                 match item {
                     Item::Frame(frame) => {
                         state.frames -= 1;
+                        if state.frames < self.bound {
+                            state.opening = None;
+                        } else if let Some(bytes) = &mut state.opening {
+                            *bytes = bytes.saturating_sub(frame.data().len());
+                        }
                         self.len.store(state.frames, Ordering::Relaxed);
                         state.take_spares(returned);
                         return Waited::Frame(frame, state.frames);

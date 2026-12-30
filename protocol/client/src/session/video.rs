@@ -427,28 +427,24 @@ pub struct VideoStream {
 
 pub(super) type DecoderCleanupGuard = super::shared::CleanupGuard<Box<dyn VideoDecoder>>;
 
+/// The receiver is live before the decoder opens. Direct submission transfers the
+/// running decoder to that thread; queued submission starts its usual consumer.
+pub(super) struct PendingDecoder {
+    direct: Option<std::sync::mpsc::Sender<DecoderCleanupGuard>>,
+    refresh: KeyFrameRequests,
+    control: ControlHandle,
+}
+
 impl VideoStream {
-    /// Starts the receive thread (and the decoder thread without direct submission), then
-    /// the pings. The decoder is set up and started.
-    pub fn start(
+    pub(super) fn listen(
         start: VideoStart,
-        decoder: Box<dyn VideoDecoder>,
         shared: Arc<VideoShared>,
         session: Arc<Shared>,
         control: ControlHandle,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<(Self, PendingDecoder)> {
         let stop = Arc::new(AtomicBool::new(false));
-        let (mut direct_guard, mut queued_guard) = if start.direct_submit {
-            (
-                DecoderCleanupGuard::new(decoder),
-                DecoderCleanupGuard::empty(),
-            )
-        } else {
-            (
-                DecoderCleanupGuard::empty(),
-                DecoderCleanupGuard::new(decoder),
-            )
-        };
+        let (sender, receiver) = std::sync::mpsc::channel();
+        shared.queue.opening();
         let mut stream = Self {
             shared: shared.clone(),
             session: session.clone(),
@@ -473,12 +469,6 @@ impl VideoStream {
         }
         stream.receive = Some(std::thread::Builder::new().name("VideoRecv".into()).spawn(
             move || {
-                let direct = direct_guard.take().map(|d| {
-                    Direct::new(
-                        d,
-                        KeyFrameRequests::with_min_window(fps, idr_request_interval),
-                    )
-                });
                 receive_session.prioritize_receive_thread(direct_submit);
                 receive_thread(
                     socket,
@@ -487,33 +477,14 @@ impl VideoStream {
                     receive_session,
                     receive_control,
                     receive_stop,
-                    direct,
+                    direct_submit.then_some((
+                        receiver,
+                        KeyFrameRequests::with_min_window(fps, idr_request_interval),
+                    )),
                     coalescing,
                 )
             },
         )?);
-        if queued_guard.is_armed() {
-            let refresh = KeyFrameRequests::with_min_window(fps, idr_request_interval);
-            let decode_session = session.clone();
-            stream.decode = Some(std::thread::Builder::new().name("VideoDec".into()).spawn(
-                move || {
-                    // Armed above before the spawn; an empty guard hands back no decoder
-                    // instead of panicking the thread (a panic aborts the release build).
-                    let decoder = match queued_guard.take() {
-                        Some(decoder) => decoder,
-                        None => {
-                            decode_session.warn(
-                                "SEVERE: the decode thread started without a decoder; \
-                                     abandoning this stream's video",
-                            );
-                            return None;
-                        }
-                    };
-                    decode_session.prioritize_decode_thread();
-                    Some(decoder_thread(decoder, shared, control, refresh))
-                },
-            )?);
-        }
         stream.pinger = Some(Pinger::start_with_keepawake(
             "VideoPing",
             &start.socket,
@@ -521,7 +492,44 @@ impl VideoStream {
             start.ping_payload,
             start.uplink_keepawake,
         )?);
-        Ok(stream)
+        let pending = PendingDecoder {
+            direct: direct_submit.then_some(sender),
+            refresh: KeyFrameRequests::with_min_window(fps, idr_request_interval),
+            control,
+        };
+        Ok((stream, pending))
+    }
+
+    pub(super) fn attach(
+        &mut self,
+        pending: PendingDecoder,
+        decoder: Box<dyn VideoDecoder>,
+    ) -> std::io::Result<()> {
+        let mut guard = DecoderCleanupGuard::new(decoder);
+        if let Some(sender) = pending.direct {
+            return sender.send(guard).map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "video receiver stopped during decoder setup",
+                )
+            });
+        }
+        let shared = self.shared.clone();
+        let session = self.session.clone();
+        self.decode = Some(std::thread::Builder::new().name("VideoDec".into()).spawn(
+            move || {
+                let decoder = guard.take()?;
+                session.prioritize_decode_thread();
+                shared.queue.started();
+                Some(decoder_thread(
+                    decoder,
+                    shared,
+                    pending.control,
+                    pending.refresh,
+                ))
+            },
+        )?);
+        Ok(())
     }
 
     /// Moves the pings to another socket, for a roam.
@@ -626,10 +634,14 @@ fn receive_thread(
     session: Arc<Shared>,
     control: ControlHandle,
     stop: Arc<AtomicBool>,
-    mut direct: Option<Direct>,
+    mut opening: Option<(
+        std::sync::mpsc::Receiver<DecoderCleanupGuard>,
+        KeyFrameRequests,
+    )>,
     coalescing: bool,
 ) -> Option<Box<dyn VideoDecoder>> {
     let mut signals = Vec::new();
+    let mut direct = None;
     let waiting_since = Instant::now();
     let mut first_data: Option<Instant> = None;
     let (encrypted, max_datagram) = {
@@ -664,12 +676,38 @@ fn receive_thread(
     let mut idle = IdleTimer::default();
     let mut last_published_stats: Option<VideoStats> = None;
     while !stop.load(Ordering::Acquire) {
+        if let Some((receiver, _)) = &opening {
+            match receiver.try_recv() {
+                Ok(mut guard) => {
+                    let mut decoder = Direct::new(guard.take()?, opening.take()?.1);
+                    // The receive thread owns both ends here. No batch can
+                    // overtake an IDR assembled while the decoder was opening.
+                    shared
+                        .queue
+                        .flush_staged_into(Some(&mut staged), |frame| decoder.ready.push(frame));
+                    shared.queue.started();
+                    decoder.submit(&shared, &mut signals);
+                    decoder.settle(&mut lock(&shared.receiver), &shared, &mut signals);
+                    route(&control, &mut signals);
+                    direct = Some(decoder);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(trace) = trace.as_mut() {
             trace.waiting();
         }
         let timeout = reorder_deadline.map_or(net::UDP_RECV_POLL_TIMEOUT, |due| {
             Duration::from_micros(due.saturating_sub(now_us())).min(net::UDP_RECV_POLL_TIMEOUT)
         });
+        // An idle desktop may have sent just one picture. Don't leave
+        // that picture waiting for another packet to take the decoder.
+        let timeout = if opening.is_some() && shared.queue.len() != 0 {
+            timeout.min(Duration::from_millis(1))
+        } else {
+            timeout
+        };
         let received = next_socket.receive(&mut batch, &socket, timeout);
         // Whatever that receive returned: a refusal followed by a timeout or a failure.
         if let Some(e) = batch.take_fallback() {
