@@ -3712,3 +3712,4 @@
 ["Show help", "顯示說明"]
 ["Input Monitoring is on, so Nightjar can read your Steam Controller.", "「輸入監控」已開啟，Nightjar 可以讀取你的 Steam Controller。"]
 ["Don’t show this again", "不再顯示"]
+["On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.", "如果 LG 電視能回報更新頻率，相容的電腦就能調整影格的傳送時機，減少延遲和頓挫。如果播放效果變差，請關閉此選項。"]

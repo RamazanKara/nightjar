@@ -596,7 +596,7 @@ impl<'a> App<'a> {
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
-        let mut settings: Settings = store.settings();
+        let mut settings: Settings = store.webos_settings();
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {

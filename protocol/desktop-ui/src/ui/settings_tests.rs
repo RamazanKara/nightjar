@@ -340,7 +340,7 @@ fn more_settings_is_remembered_but_a_link_or_search_unfold_is_not() {
         fps: 120,
         ..Settings::default()
     };
-    let reset = crate::ui::settings::reset_to_defaults(&kept);
+    let reset = crate::ui::settings::reset_to_defaults(&kept, false);
     assert_eq!(
         (
             reset.fps,
@@ -2843,6 +2843,8 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
         pad_keys.contains(&"emulated_controller") && !pad_keys.contains(&"usb_forwarding"),
         "{pad_keys:?}"
     );
+    f.l.settings.vsync = false;
+    f.l.settings.phase_lock = false;
     in_section(&mut f, "Display & image");
     open_folds(&mut f);
     let display_keys = setting_keys(&f);

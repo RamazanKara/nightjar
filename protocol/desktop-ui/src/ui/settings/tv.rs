@@ -328,7 +328,10 @@ mod tests {
         assert!(HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));
         assert!(!hides("sdr_10bit"), "TVs decode 10-bit SDR");
-        assert!(!hides_for(false, "phase_lock"), "webOS TVs support display Phase Lock");
+        assert!(
+            !hides_for(false, "phase_lock"),
+            "webOS TVs support display Phase Lock"
+        );
         assert!(!hides("keyboard_follows_text_fields"));
         assert!(
             !HIDDEN.contains(&"hide_connection_warnings")

@@ -1085,7 +1085,15 @@ pub(super) fn draw_video_sections(
         rows,
         &["phase_lock"],
         "Display phase lock",
-        "Reports display refresh timing to a compatible PC so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable.",
+        if rows.tv && !rows.apple_tv {
+            en(
+                "On LG TVs that report their refresh rate, a compatible PC can time frames to reduce delay and stutter. Leave this off if playback gets worse.",
+            )
+        } else {
+            en(
+                "Reports display refresh timing to a compatible PC so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable.",
+            )
+        },
         |ui, s| toggle(ui, &mut s.phase_lock),
     );
     rows.always();
