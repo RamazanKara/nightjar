@@ -94,9 +94,9 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_belowBut
     out: JFloatArray,
 ) {
     let mut boxes = [0.; 4 * ControlId::ALL.len()];
-    for (id, dst) in ControlId::ALL.into_iter().zip(boxes.chunks_exact_mut(4)) {
+    for (id, dst) in ControlId::ALL.into_iter().zip(boxes.as_chunks_mut::<4>().0) {
         let r = below::button(id, width, height, per_mm);
-        dst.copy_from_slice(&[r.x, r.y, r.w, r.h]);
+        *dst = [r.x, r.y, r.w, r.h];
     }
     super::write_floats(&mut env, &out, &boxes);
 }

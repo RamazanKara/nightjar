@@ -762,7 +762,7 @@ pub(crate) fn connect(
         pipeline::audio_renderer(
             shared.clone(),
             passthrough,
-            &settings,
+            settings,
             spatial_sound.on_device(),
             sound_memory::SoundMemory::new(plan.record.sound_memory.clone(), &network),
         ),
