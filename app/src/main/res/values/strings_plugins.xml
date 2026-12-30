@@ -44,4 +44,5 @@
     <string name="plugin_correction">%1$s changed from %2$s to %3$s for contrast.</string>
     <string name="plugin_alike">More like this in your library</string>
     <string name="plugin_yours">Your games</string>
+    <string name="plugin_inactive">Not in use</string>
 </resources>
