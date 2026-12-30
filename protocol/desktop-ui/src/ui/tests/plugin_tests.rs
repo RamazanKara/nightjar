@@ -115,3 +115,45 @@ fn plugin_settings_hold_works_with_keys_and_pointer() {
         assert_eq!(f.l.screen, Screen::Home);
     }
 }
+
+#[test]
+#[ignore = "renders the chooser, detail and trial"]
+fn plugin_catalogue_pictures() {
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap());
+    std::fs::create_dir_all(&dir).unwrap();
+    for (form, size) in FORMS {
+        let mut f = scene(form, size, false);
+        f.l.open(Screen::Plugins);
+        for _ in 0..3 {
+            f.settle();
+        }
+        f.shoot(&dir, &format!("{form}-plugins"));
+        let i = nightjar_policy::plugin::BUNDLED
+            .iter()
+            .position(|(id, _)| *id == "showcase")
+            .unwrap();
+        f.l.open(Screen::Plugin(i));
+        for _ in 0..3 {
+            f.settle();
+        }
+        f.shoot(&dir, &format!("{form}-detail"));
+        f.press(Key::Enter);
+        for _ in 0..3 {
+            f.settle();
+        }
+        f.shoot(&dir, &format!("{form}-trial"));
+    }
+}
+
+#[test]
+fn plugin_catalogue_opens_and_returns_with_keys() {
+    let mut f = scene("tv", [960., 540.], false);
+    f.l.open(Screen::Plugins);
+    f.settle();
+    f.press(Key::ArrowRight);
+    f.press(Key::Enter);
+    f.settle();
+    assert!(matches!(f.l.screen, Screen::Plugin(_)));
+    f.press(Key::Escape);
+    assert_eq!(f.l.screen, Screen::Plugins);
+}

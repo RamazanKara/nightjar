@@ -8,11 +8,13 @@ use nightjar_policy::plugin::{self as p, Event, Form, Reason};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod catalog;
 mod trial;
 pub use trial::hold_settings_key;
 
 #[derive(Default)]
 pub(super) struct Plugins {
+    pub(super) catalog: catalog::Catalogue,
     store: Option<Store>,
     state: p::State,
     start: Option<Instant>,
@@ -327,5 +329,33 @@ impl Launcher {
             self.toast(text);
         }
         effective
+    }
+}
+
+impl Launcher {
+    pub(super) fn home_layout(&self) -> HomeLayout {
+        self.plugins
+            .look
+            .as_ref()
+            .map_or(self.settings.home_layout, |l| match l.parts.home.library {
+                p::Library::Rows => HomeLayout::Rows,
+                p::Library::List => HomeLayout::List,
+                p::Library::Grid => HomeLayout::Grid,
+            })
+    }
+}
+impl Plugins {
+    pub(super) fn view_changed(&mut self, layout: HomeLayout) {
+        self.library = Some(match layout {
+            HomeLayout::Rows => p::Library::Rows,
+            HomeLayout::List => p::Library::List,
+            HomeLayout::Grid => p::Library::Grid,
+        });
+        self.key = None;
+        if let Some(store) = &self.store
+            && let Err(e) = store.save_plugin_library(self.library)
+        {
+            eprintln!("Nightjar: could not save View: {e}");
+        }
     }
 }

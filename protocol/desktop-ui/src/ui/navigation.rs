@@ -109,6 +109,11 @@ impl Launcher {
     }
 
     pub fn go(&mut self, screen: Screen) {
+        if matches!(self.screen, Screen::Plugins | Screen::Plugin(_))
+            && !matches!(screen, Screen::Plugins | Screen::Plugin(_))
+        {
+            self.plugins.catalog = Default::default();
+        }
         if screen != self.screen
             && let Screen::Game { host, .. } = self.screen
         {
@@ -199,6 +204,8 @@ impl Launcher {
             | Screen::Shortcuts
             | Screen::StreamHotkeys
             | Screen::WheelPlaces
+            | Screen::Plugins
+            | Screen::Plugin(_)
             | Screen::About
             | Screen::LatencyBenchmark
             | Screen::HdrCalibration => self.leave_subpage(),
@@ -798,6 +805,7 @@ impl Launcher {
     /// the old one; each is made again where it is next drawn.
     pub fn renderer_changed(&mut self, ctx: &egui::Context) {
         self.logo = None;
+        self.plugins.catalog = Default::default();
         #[cfg(any(test, feature = "demo-library"))]
         {
             self.demo_video = None;
@@ -854,6 +862,7 @@ impl Launcher {
                 }
                 // A network or screen rule sends the game's profile row here. Back returns to
                 // that row, even if a pointer opened it while Play still had keyboard focus.
+                Screen::Plugins | Screen::Plugin(_) => self.pop(Screen::Settings),
                 Screen::Profiles if matches!(self.trail.last(), Some((Screen::Game { .. }, _))) => {
                     self.pop(Screen::Settings);
                     self.restore_key = Some("profile".into());
@@ -1073,6 +1082,7 @@ pub(super) fn page_area(screen: Screen) -> Id {
         Screen::WheelPlaces => Id::unique("wheel-places"),
         Screen::Help => Id::unique("help"),
         Screen::About => Id::unique("about"),
+        Screen::Plugins | Screen::Plugin(_) => Id::unique(screen),
         Screen::LatencyBenchmark => Id::unique("latency-benchmark"),
         Screen::HdrCalibration => Id::unique("hdr-calibration"),
         Screen::SplitScreen => Id::unique("split-screen"),

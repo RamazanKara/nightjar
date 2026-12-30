@@ -404,6 +404,7 @@ impl Launcher {
                 // A row steps through its choices and Home changes behind the menu at once, so
                 // the menu stays open to try the next.
                 let s = &self.settings;
+                let layout = self.home_layout();
                 let sources = self.library_sources(view.hosts);
                 let library = self.library.get(&sources, &self.hidden_games);
                 let entries = library.shown();
@@ -412,19 +413,27 @@ impl Launcher {
                 let sorts = console::offered_sorts(entries);
                 let sort = console::Sort::shown(s, entries).by;
                 let mut rows = vec![
-                    MenuRow::choice(Icon::Grid, en("Layout"), s.home_layout.label()),
+                    MenuRow::choice(Icon::Grid, en("Layout"), layout.label()),
                     MenuRow::choice(Icon::Folder, en("Group by"), group.label()),
                     MenuRow::choice(Icon::Sliders, en("Sort by"), sort.label()),
                     MenuRow::choice(Icon::Down, en("Order"), s.home_order.label()),
                 ];
                 // A list's lines have one size, so Card size shows only for the covers' layouts.
-                if s.home_layout != HomeLayout::List {
+                if layout != HomeLayout::List {
                     rows.push(MenuRow::choice(
                         Icon::Monitor,
                         en("Card size"),
                         s.home_card_size.label(),
                     ));
                 }
+                rows.push(MenuRow {
+                    icon: Icon::Moon,
+                    label: plugins::TITLE,
+                    hint: None,
+                    destructive: false,
+                    blocked: None,
+                    submenu: Some(String::new()),
+                });
                 let (outcome, took) = popover(
                     ctx,
                     "home-view",
@@ -437,10 +446,17 @@ impl Launcher {
                 );
                 focused = took;
                 match outcome {
+                    MenuOutcome::Chosen(n) if n + 1 == rows.len() => {
+                        close = true;
+                        self.open(Screen::Plugins);
+                    }
                     MenuOutcome::Chosen(n) => {
                         let s = &mut self.settings;
                         match n {
-                            0 => s.home_layout = next_of(&HomeLayout::ALL, s.home_layout),
+                            0 => {
+                                s.home_layout = next_of(&HomeLayout::ALL, layout);
+                                self.plugins.view_changed(s.home_layout);
+                            }
                             1 => s.home_group = next_of(&groups, group),
                             2 => s.home_sort = next_of(&sorts, sort),
                             3 => s.home_order = next_of(&HomeOrder::ALL, s.home_order),

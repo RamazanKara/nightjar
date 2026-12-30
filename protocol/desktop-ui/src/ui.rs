@@ -1061,6 +1061,7 @@ impl Launcher {
                                 Screen::WheelPlaces => self.wheel_page(ui, &mut commands),
                                 Screen::Help => self.help_page(ui, &view, &mut commands),
                                 Screen::About => self.about_page(ui, &mut commands),
+                                Screen::Plugins | Screen::Plugin(_) => self.plugin_pages(ui),
                                 Screen::LatencyBenchmark => {
                                     self.latency_benchmark_page(ui, &view, &mut commands)
                                 }
