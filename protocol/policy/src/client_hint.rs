@@ -27,6 +27,9 @@ pub const START_DELAY_MS: u64 = 3000;
 pub const STABLE_SAMPLES: u32 = 5;
 /// A network queue at or above this holds probes.
 pub const QUEUE_HOLD_MS: f32 = 20.0;
+/// [`Bitrate::sample`]'s answer for a request that asks for nothing: the question what the stream
+/// runs at, which goes out like any other and comes back through [`Bitrate::host_runs_at`].
+pub const ASK: u32 = 0;
 /// Consecutive hot (`thermal_level >= 2`) samples before stepping bitrate down.
 pub const THERMAL_HOT_SAMPLES: u32 = 3;
 /// Initial hold at the pre-probe ceiling after an upward probe meets frame loss.
@@ -89,9 +92,37 @@ pub struct Bitrate {
     stopped: bool,
     /// A cut the stream before an automatic reconnect had made ([`Self::resume_from`]).
     resume_kbps: Option<u32>,
+    /// [`Self::ask_first`].
+    asks_first: bool,
+    /// The sample that wants the first change, while the question is out.
+    asked: Option<Stats>,
 }
 
 impl Bitrate {
+    /// The PC may run the stream below its own bitrate without a word (a careful start) and climb
+    /// back: before the first change, which ends that climb, [`Self::sample`] answers [`ASK`] and
+    /// the change counts from what the PC runs at then.
+    pub fn ask_first(&mut self) {
+        self.asks_first = true;
+    }
+
+    /// The PC's answer to [`ASK`]: the stream runs at `kbps`. Returns the change to request, as
+    /// [`Self::sample`] does. 0, or no change left to make, gives this one up; the next sample
+    /// that wants one asks again.
+    pub fn host_runs_at(&mut self, kbps: u32) -> Option<u32> {
+        let stats = self.asked.take()?;
+        if self.stopped || self.client_owned || kbps == 0 {
+            return None;
+        }
+        let before = std::mem::replace(&mut self.current_kbps, kbps.min(self.max_kbps));
+        let change = self.decide(&stats);
+        if change.is_none() {
+            // The PC goes on and may climb from here: this number would soon be wrong.
+            self.current_kbps = before;
+        }
+        change
+    }
+
     /// After an automatic reconnect: the first decision returns to the rate the stream before had
     /// cut to, inside the range of the stream's own bitrate, which it may climb back to.
     pub fn resume_from(&mut self, kbps: u32) {
@@ -141,12 +172,32 @@ impl Bitrate {
             client_owned: false,
             stopped: false,
             resume_kbps: None,
+            asks_first: false,
+            asked: None,
         }
     }
 
     /// Call once per second. Returns the bitrate to request, which stays pending until
-    /// [`Self::applied`] or [`Self::refused`], or `None` to keep the current one.
+    /// [`Self::applied`] or [`Self::refused`], or `None` to keep the current one. [`ASK`] only
+    /// after [`Self::ask_first`].
     pub fn sample(&mut self, stats: &Stats) -> Option<u32> {
+        if self.asked.is_some() {
+            return None;
+        }
+        if !self.asks_first || self.client_owned {
+            return self.decide(stats);
+        }
+        // The same sample decides again from the PC's answer, so nothing of it counts yet.
+        let mut trial = self.clone();
+        if trial.decide(stats).is_some() {
+            self.asked = Some(*stats);
+            return Some(ASK);
+        }
+        *self = trial;
+        None
+    }
+
+    fn decide(&mut self, stats: &Stats) -> Option<u32> {
         let now_ms = stats.now_ms;
         if self.stopped || self.pending_kbps.is_some() {
             return None;
@@ -305,6 +356,7 @@ impl Bitrate {
     /// The host refused the pending request: the controller stops for this stream.
     pub fn refused(&mut self) {
         self.pending_kbps = None;
+        self.asked = None;
         self.stopped = true;
     }
 
@@ -317,6 +369,7 @@ impl Bitrate {
             client_owned: true,
             stopped: self.stopped,
             thermal_level: self.thermal_level,
+            asks_first: self.asks_first,
             ..Self::new(kbps, self.limit_kbps, self.started_ms)
         };
         if floor_kbps > 0 {
@@ -483,6 +536,68 @@ mod tests {
         for second in 0..60 {
             assert_eq!(clean.sample(&tick(second, 0.0)), None, "second {second}");
         }
+    }
+
+    fn heat(second: u64) -> Stats {
+        Stats {
+            thermal_level: 2,
+            ..tick(second, 0.0)
+        }
+    }
+
+    /// The PC started a 28 Mbps stream at 14 and may have climbed since.
+    #[test]
+    fn the_first_change_counts_from_what_the_pc_runs_at_then() {
+        for (runs_at, cut) in [(14_000, 9_800), (28_000, 19_600), (20_000, 14_000)] {
+            let mut c = Bitrate::new(28_000, 0, 0);
+            c.ask_first();
+            assert_eq!(c.sample(&tick(3, 0.0)), None);
+            assert!(c.has_room_before_quality_reduction());
+            assert_eq!(c.sample(&tick(4, 10.0)), Some(ASK));
+            assert!(!c.pending());
+            assert_eq!(c.sample(&tick(5, 10.0)), None, "once");
+            assert_eq!(c.host_runs_at(runs_at), Some(cut));
+            assert_eq!(c.host_runs_at(runs_at), None, "answered");
+            c.applied(cut, 5000);
+            assert_eq!(c.max_kbps(), 28_000);
+            let next = c.sample(&tick(7, 10.0)).expect("its own from here on");
+            assert!(next < cut && next != ASK);
+        }
+    }
+
+    #[test]
+    fn heat_cuts_from_a_careful_start_and_comes_back_to_the_streams_own() {
+        let mut c = Bitrate::new(28_000, 0, 0);
+        c.ask_first();
+        let asked = (3..20).find_map(|s| c.sample(&heat(s)).map(|kbps| (s, kbps)));
+        assert_eq!(asked, Some((5, ASK)), "hot for three samples");
+        assert_eq!(c.host_runs_at(14_000), Some(12_600));
+        c.applied(12_600, 6000);
+        let mut kbps = 12_600;
+        for s in 7..2000 {
+            if let Some(next) = c.sample(&tick(s, 0.0)) {
+                assert!(next > kbps);
+                kbps = next;
+                c.applied(kbps, s * 1000);
+            }
+        }
+        assert_eq!(kbps, 28_000);
+    }
+
+    #[test]
+    fn a_first_change_that_would_raise_or_got_no_answer_is_given_up() {
+        // Already below the least this controller goes to.
+        let mut c = Bitrate::new(28_000, 0, 0);
+        c.ask_first();
+        assert_eq!(c.sample(&tick(4, 10.0)), Some(ASK));
+        assert_eq!(c.host_runs_at(6_000), None);
+        assert_eq!(c.sample(&tick(5, 10.0)), Some(ASK), "the PC may climb");
+        assert_eq!(c.host_runs_at(0), None, "no answer");
+        assert_eq!(c.sample(&tick(6, 10.0)), Some(ASK));
+        // Set by hand meanwhile: the late answer changes nothing.
+        c.overridden(10_000, 6000);
+        assert_eq!(c.host_runs_at(28_000), None);
+        assert_eq!(c.sample(&tick(9, 10.0)), Some(7_000));
     }
 
     /// The desktop profile takes any limit from 1 kbps up, such as "5" typed for 5 Mbps.

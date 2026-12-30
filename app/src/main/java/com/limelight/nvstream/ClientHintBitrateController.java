@@ -8,6 +8,8 @@ import com.limelight.nvstream.jni.NightjarPolicyJni;
 
 public final class ClientHintBitrateController implements AutoCloseable {
     public static final long START_DELAY_MS = 3000;
+    /** {@link #sample}: ask the PC what the stream runs at; its answer goes to {@link #hostRunsAt}. */
+    public static final int ASK = -1;
 
     private final long handle;
     private final HandleReaper.Token reaper;
@@ -27,6 +29,12 @@ public final class ClientHintBitrateController implements AutoCloseable {
         NightjarPolicyJni.clientHintSyncHostLink(handle, hostCurrentKbps, hostCeilingKbps);
     }
 
+    /** The PC may run the stream below its own bitrate without saying so: ask before the first change. */
+    public void askFirst() { NightjarPolicyJni.clientHintAskFirst(handle); }
+    /** The change to request from what the PC runs at, or 0 for none; {@code kbps} 0 when it did not say. */
+    public int hostRunsAt(int kbps) { return NightjarPolicyJni.clientHintHostRunsAt(handle, kbps); }
+
+    /** The bitrate to request, 0 for none, {@link #ASK} only after {@link #askFirst}. */
     public int sample(long nowMs, boolean recentVideo, float lossPercent, float queueMs) {
         return NightjarPolicyJni.clientHintSample(handle, nowMs, recentVideo, lossPercent, queueMs);
     }

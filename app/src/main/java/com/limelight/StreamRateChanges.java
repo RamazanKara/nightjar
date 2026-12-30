@@ -20,16 +20,6 @@ final class StreamRateChanges {
     // A request the host has not answered in this long is given up on, loudly.
     static final long ANSWER_MS = 5000;
 
-    /**
-     * Whether the PC counts a bitrate change as it counts a start's bitrate: it answered the query with the bitrate the
-     * stream started with, but for rounding. Rubylight 6.0.1 and older, and any PC over HTTP, set the encoder's own
-     * number, which leaves out error correction and sound: kept for the next start, it would give a worse picture.
-     * As desktop's {@code RateChangeResult::counts_as_start}.
-     */
-    static boolean countsAsStart(int answeredKbps, int startKbps) {
-        return answeredKbps > 0 && answeredKbps * 20L >= startKbps * 19L;
-    }
-
     interface Sender {
         // MoonBridge.sendRateChange: false when it could not be sent.
         boolean send(int serial, int bitrateKbps, int fpsMillihz);
@@ -60,6 +50,10 @@ final class StreamRateChanges {
         QUERY,
         // The query got no answer in ANSWER_MS: the stream goes on from the setting's bitrate.
         QUERY_NO_ANSWER,
+        // The PC's answer to automatic bitrate's question before its first change, which went out with it.
+        ASKED,
+        // That change could not be sent, so automatic bitrate stopped for this stream: say so.
+        AUTOMATIC_NOT_SENT,
         RESTORE_PENDING, RESTORE_LOW, RESTORED,
     }
 
@@ -92,6 +86,8 @@ final class StreamRateChanges {
         final boolean query;
         // A temporary app-switch cut never becomes the stream's remembered bitrate.
         boolean background;
+        // Automatic bitrate's question what the stream runs at, before its first change.
+        boolean ask;
         final long sentMs;
         // This stream's requests in the order they went out.
         final long order;
@@ -132,6 +128,8 @@ final class StreamRateChanges {
     private int manualOutstanding;
     private int automaticSerial;
     private ClientHintBitrateController automatic;
+    // Automatic bitrate asks what the PC runs at before its first change (nightjar_policy::own_rate).
+    boolean asksFirst;
 
     StreamRateChanges(Sender sender) {
         this.sender = sender;
@@ -258,6 +256,7 @@ final class StreamRateChanges {
         closeAutomatic();
         cancelRestore();
         automatic = new ClientHintBitrateController(initialKbps, limitKbps, nowMs);
+        if (asksFirst) automatic.askFirst();
         automaticSerial = 0;
     }
 
@@ -297,15 +296,29 @@ final class StreamRateChanges {
     boolean sampleAutomatic(long nowMs, boolean recentVideo, float lossPercent, float queueMs) {
         if (automatic == null || manualOutstanding > 0) return true;
         int kbps = automatic.sample(nowMs, recentVideo, lossPercent, queueMs);
-        if (kbps == 0) return true;
+        return kbps == 0 || sendAutomatic(kbps, nowMs);
+    }
+
+    private boolean sendAutomatic(int kbps, long nowMs) {
+        boolean ask = kbps == ClientHintBitrateController.ASK;
         int serial = nextSerial();
-        if (!sender.send(serial, kbps, 0)) {
+        if (!sender.send(serial, ask ? 0 : kbps, 0)) {
             stopAutomatic();
             return false;
         }
-        outstanding.put(serial, new Request(false, nowMs, ++lastOrder));
+        Request request = new Request(false, nowMs, ++lastOrder);
+        request.ask = ask;
+        outstanding.put(serial, request);
         automaticSerial = serial;
         return true;
+    }
+
+    // The PC's answer to automatic bitrate's question; the stream still shows its own bitrate until the change's answer.
+    private Outcome asked(RateChangeResult result, boolean newest, long nowMs) {
+        if (automatic == null || result.serial != automaticSerial) return new Outcome(Answer.STALE, false);
+        automaticSerial = 0;
+        int kbps = automatic.hostRunsAt(newest && manualOutstanding == 0 ? result.bitrateKbps : 0);
+        return new Outcome(kbps == 0 || sendAutomatic(kbps, nowMs) ? Answer.ASKED : Answer.AUTOMATIC_NOT_SENT, false);
     }
 
     // A bitrate the PC set without a request of this class (GameAdaptation.bitrateOverHttp).
@@ -319,6 +332,7 @@ final class StreamRateChanges {
         Request request = outstanding.remove(result.serial);
         if (request == null) return new Outcome(Answer.UNKNOWN, false);
         if (request.background) return new Outcome(Answer.STALE, false);
+        if (request.ask) return asked(result, request.order > bitrateOrder, nowMs);
         // Only a new bitrate asked for alone is answered at once. With a frame rate the answer waits for the switch and
         // names the bitrate from when the request came, and a refused bitrate set none: one set since stays.
         boolean setAtOnce = result.bitrateChanged() && result.fpsStatus == RateChangeResult.STATUS_UNCHANGED;
@@ -384,6 +398,11 @@ final class StreamRateChanges {
                 expired.add(Answer.MANUAL_NO_ANSWER);
             } else if (automatic != null && serial == automaticSerial) {
                 automaticSerial = 0;
+                if (request.ask) {
+                    // Nothing changed: the next sample that wants a change asks again.
+                    automatic.hostRunsAt(0);
+                    continue;
+                }
                 automatic.refused();
                 closeAutomatic();
                 expired.add(Answer.AUTOMATIC_NO_ANSWER);

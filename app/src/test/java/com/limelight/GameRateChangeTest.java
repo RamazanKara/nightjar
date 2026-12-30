@@ -124,9 +124,14 @@ public class GameRateChangeTest {
 
         // The PC's answer to the last query: the stream's bitrate as it counts it, nothing changed.
         void answerQuery(int kbps) {
+            answerQuery(kbps, 0);
+        }
+
+        // A PC from 8.3 on names the stream's own bitrate beside what it runs at.
+        void answerQuery(int kbps, int ownKbps) {
             assertFalse("a query went out", queries.isEmpty());
             game.rateChange(new RateChangeResult(queries.get(queries.size() - 1)[0], kbps, 60_000, STATUS_UNCHANGED, REASON_NONE,
-                    STATUS_REFUSED, REASON_INVALID));
+                    STATUS_REFUSED, REASON_INVALID, ownKbps));
             ShadowLooper.idleMainLooper();
         }
 

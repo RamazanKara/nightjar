@@ -29,14 +29,15 @@ fn outcome() -> impl Strategy<Value = rate_change::Outcome> {
 
 round_trip!(
     rate_change_result,
-    (any::<(u32, u32, u32)>(), outcome(), outcome()).prop_map(
-        |((serial, bitrate_kbps, fps_millihz), bitrate, fps)| {
+    (any::<(u32, u32, u32, u32)>(), outcome(), outcome()).prop_map(
+        |((serial, bitrate_kbps, fps_millihz, own_kbps), bitrate, fps)| {
             rate_change::RateChangeResult {
                 serial,
                 bitrate_kbps,
                 fps_millihz,
                 bitrate,
                 fps,
+                own_kbps,
             }
             .encode()
             .to_vec()

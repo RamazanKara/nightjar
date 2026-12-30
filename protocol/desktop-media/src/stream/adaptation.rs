@@ -398,6 +398,9 @@ impl Streaming {
                 fps_millihz.div_ceil(1000),
             );
         }
+        if let Some(request) = answer.request {
+            self.send_rate_change(request);
+        }
         if let Some(toast) = answer.toast {
             self.show_toast(toast);
         } else if answer.took_bitrate
@@ -1189,6 +1192,7 @@ mod tests {
                 fps_millihz: 60_000,
                 bitrate: Outcome::UNCHANGED,
                 fps: Outcome::UNCHANGED,
+                own_kbps: 0,
             },
             100,
         );
@@ -1207,6 +1211,7 @@ mod tests {
                     reason: Reason::None,
                 },
                 fps: Outcome::UNCHANGED,
+                own_kbps: 0,
             },
             1_100,
         );

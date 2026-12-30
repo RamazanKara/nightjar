@@ -400,11 +400,11 @@ public class MoonBridge implements MoonBridgeConstants {
     }
 
     public static void bridgeClRateChange(int serial, int bitrateKbps, int fpsMillihz, int bitrateStatus,
-                                          int bitrateReason, int fpsStatus, int fpsReason) {
+                                          int bitrateReason, int fpsStatus, int fpsReason, int ownKbps) {
         NvConnectionListener listener = connectionListener;
         if (listener != null) {
             listener.rateChange(new RateChangeResult(serial, bitrateKbps, fpsMillihz, bitrateStatus,
-                    bitrateReason, fpsStatus, fpsReason));
+                    bitrateReason, fpsStatus, fpsReason, ownKbps));
         }
     }
 
