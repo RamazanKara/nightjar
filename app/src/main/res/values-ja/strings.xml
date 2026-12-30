@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">遅延の CSV を保存できませんでした。</string>
     <string name="latency_csv_lost">処理の遅れで失われた CSV の行: %1$d</string>
     <string name="title_phone_performance_hints">スマートフォンのパフォーマンス ヒント</string>
-    <string name="summary_phone_performance_hints">デコードが追いつかないときに CPU クロックが上がるよう、デコード時間を Android に通知します。デフォルトではオフです。デコードが遅れる場合に、オンにして試してください。</string>
+    <string name="summary_phone_performance_hints">デコード時間を Android に伝えます。Vulkan の描画目標時間を 2 ミリ秒からフレーム間隔に変更します。</string>
     <string name="title_fractional_vsync">分数V-Sync</string>
     <string name="summary_fractional_vsync">ストリーム fps の2〜4倍の固定リフレッシュ画面（120 Hz で 60 fps など）で、各フレームを均等に保持してわずかな遅延でカクつきを抑えます。1:1、非整数倍、または VRR 画面では効果も遅延もありません。</string>
     <string name="stream_menu">ストリーム</string>

@@ -1,49 +1,48 @@
 #pragma once
-
+// Adapted from MoreOrLessSoftware/moonlight-android (SOURCE), modified 2026-12-30 for RamazanKara/Rubylight.
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
-#include <sys/types.h>
+#include <thread>
 #include <vector>
 
-#include "ndk_api.h"
+// android/performance_hint.h declares the entry points only on API 33 and up.
+struct APerformanceHintManager;
+struct APerformanceHintSession;
 
 namespace vkr {
 
-// An Android performance hint session (ADPF, API 33) for the threads that render and present
-// frames. Thread priority only decides which thread runs first; the CPU governor still puts a
-// light, periodic thread like the render thread on a small core at a low clock, where a render
-// that takes 1 ms can take several and miss its vsync. With a session, each render's CPU time is
-// reported against a target, and the system raises the clocks or moves the threads before
-// renders run over it.
-//
-// Threads join from wherever they start (addThread()); the session is created with the first,
-// and given the rest as they join. Without the API or the system's support, it does nothing.
+struct HintApi {
+    APerformanceHintManager* (*getManager)();
+    APerformanceHintSession* (*createSession)(APerformanceHintManager*, const int32_t*, size_t, int64_t);
+    int (*reportActualWorkDuration)(APerformanceHintSession*, int64_t);
+    void (*closeSession)(APerformanceHintSession*);
+};
+
+// The reader or render thread can draw a picture. Only the owner calls Android, always
+// outside the mailbox lock. A busy service gets the latest measurement when it catches up.
 class PerfHint {
 public:
-    // targetNs: how long one render should take on the CPU. 0 turns hints off.
-    void start(const NdkApi* ndk, int64_t targetNs);
     ~PerfHint();
-
-    // The calling thread joins the session
     void addThread();
-
-    // How long one render took on the CPU, leaving out waits
+    void configure(HintApi api, int64_t targetNs);
+    bool active() const { return active_.load(std::memory_order_relaxed); }
+    static int64_t cpuTimeNs();
     void reportWork(int64_t workNs);
 
-    bool active() const;
-
-    static constexpr int64_t kDefaultTargetNs = 2'000'000;
-
 private:
-    // Under mutex_
-    void applyThreads();
+    void run(HintApi api);
 
-    mutable std::mutex mutex_;
-    const NdkApi* ndk_ = nullptr;
+    std::atomic<bool> active_{false};
+    std::thread owner_;
+    std::mutex mutex_;
+    std::condition_variable ready_;
+    std::vector<int32_t> threads_;
     int64_t targetNs_ = 0;
-    APerformanceHintSession* session_ = nullptr;
-    std::vector<pid_t> threads_;
-    bool failed_ = false;
+    int64_t pendingNs_ = 0;
+    bool changed_ = false;
+    bool stop_ = false;
 };
 
 }  // namespace vkr

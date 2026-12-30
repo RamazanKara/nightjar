@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">No se ha podido guardar el CSV de latencia.</string>
     <string name="latency_csv_lost">Filas CSV perdidas por acumulación: %1$d</string>
     <string name="title_phone_performance_hints">Indicaciones de rendimiento del teléfono</string>
-    <string name="summary_phone_performance_hints">Informa a Android de los tiempos de decodificación para que suba la frecuencia de la CPU si la decodificación se atrasa. Viene desactivado; actívalo para probar si la decodificación se atrasa.</string>
+    <string name="summary_phone_performance_hints">Indica a Android cuánto tarda la decodificación. Vulkan usa como objetivo el tiempo entre imágenes en lugar de 2 ms.</string>
     <string name="title_fractional_vsync">V-Sync fraccional</string>
     <string name="summary_fractional_vsync">Mantiene cada fotograma de forma uniforme en pantallas de frecuencia fija a 2x-4x los fps de la transmisión (como 60 fps en 120 Hz) para reducir tirones con un pequeño retraso extra. No tiene efecto ni añade retraso en pantallas 1:1, no múltiplos o con VRR.</string>
     <string name="stream_menu">Transmisión</string>

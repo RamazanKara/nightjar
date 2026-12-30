@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Не удалось сохранить CSV задержки.</string>
     <string name="latency_csv_lost">Строк CSV потеряно из-за переполнения очереди: %1$d</string>
     <string name="title_phone_performance_hints">Подсказки производительности телефона</string>
-    <string name="summary_phone_performance_hints">Передавать время декодирования в Android для разгона CPU при отставании декодера. По умолчанию выключено; включите для проверки, если декодер не успевает.</string>
+    <string name="summary_phone_performance_hints">Сообщать Android время декодирования. Для отрисовки Vulkan использовать в качестве цели интервал между кадрами вместо 2 мс.</string>
     <string name="title_fractional_vsync">Дробная V-Sync</string>
     <string name="summary_fractional_vsync">На экранах с фиксированной частотой, которая в 2–4 раза выше fps трансляции (например, 60 fps на 120 Гц), равномерно удерживает каждый кадр и уменьшает рывки ценой небольшой задержки. На экранах 1:1, с некратной частотой или с VRR не действует и задержки не добавляет.</string>
     <string name="stream_menu">Трансляция</string>

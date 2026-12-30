@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Impossible d’enregistrer le CSV de latence.</string>
     <string name="latency_csv_lost">Lignes CSV perdues (file saturée) : %1$d</string>
     <string name="title_phone_performance_hints">Indications de performances du téléphone</string>
-    <string name="summary_phone_performance_hints">Transmet les temps de décodage à Android pour accélérer le CPU en cas de retard. Désactivé par défaut ; activez pour tester si le décodage prend du retard.</string>
+    <string name="summary_phone_performance_hints">Indique à Android le temps de décodage. Pour le rendu Vulkan, le délai visé passe de 2 ms à l’intervalle entre deux images.</string>
     <string name="title_fractional_vsync">V-Sync fractionnaire</string>
     <string name="summary_fractional_vsync">Maintient chaque image de façon régulière sur les écrans à fréquence fixe à 2x–4x les fps du stream (ex. 60 fps sur 120 Hz) pour réduire les saccades avec un léger délai supplémentaire. Sans effet ni délai sur les écrans 1:1, non multiples ou VRR.</string>
     <string name="stream_menu">Stream</string>

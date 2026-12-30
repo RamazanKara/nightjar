@@ -4517,7 +4517,7 @@ tier = "main"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. On Android 12 and later, reports the decoder thread's work time to Android's ADPF hint session so clocks boost if decoding falls behind. Leave off unless testing whether it smooths frame times on your phone."
+advice = "Reports decoding time on Android 12 and later. For Vulkan on Android 13 and later, changes the drawing target from 2 ms to the time between pictures. Vulkan timing reports pause when the device gets warm."
 
 [[android_setting]]
 key = "list_decoder_cpu_warmup"

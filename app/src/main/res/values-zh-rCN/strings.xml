@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">无法保存延迟 CSV。</string>
     <string name="latency_csv_lost">因积压而丢失的 CSV 行数：%1$d</string>
     <string name="title_phone_performance_hints">手机性能提示</string>
-    <string name="summary_phone_performance_hints">向 Android 上报解码耗时，在解码吃紧时提升 CPU 频率。默认关闭；若解码跟不上可开启测试。</string>
+    <string name="summary_phone_performance_hints">向 Android 报告解码时间。将 Vulkan 的绘制目标时间从 2 毫秒改为帧间隔。</string>
     <string name="title_fractional_vsync">分数 V-Sync</string>
     <string name="summary_fractional_vsync">在刷新率为串流 fps 2 至 4 倍的固定刷新率显示器上（如 120 Hz 显示 60 fps），均匀保持每帧以减少卡顿，延迟略增。在 1:1、非倍数或 VRR 显示器上无效果也不会增加延迟。</string>
     <string name="stream_menu">串流</string>

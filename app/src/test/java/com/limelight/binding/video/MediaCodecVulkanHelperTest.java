@@ -9,6 +9,20 @@ import static org.junit.Assert.*;
 
 public class MediaCodecVulkanHelperTest {
     @Test
+    public void drawingKeepsTheOldBudgetOrUsesThePicturePeriodAndRestsWhenWarm() {
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        assertEquals(2_000_000L, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.NORMAL, 120000, 120));
+        assertEquals(0, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.WARM, 120000, 120));
+        assertEquals(2_000_000L, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.NORMAL, 120000, 120));
+        prefs.phonePerformanceHints = true;
+        assertEquals(16_683_350L, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.NORMAL, 59940, 120));
+        assertEquals(0, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.WARM, 120000, 120));
+        assertEquals(0, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.HOT, 120000, 120));
+        assertEquals(8_333_333L, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.NORMAL, 0, 120));
+        assertEquals(2_000_000L, MediaCodecVulkanHelper.hintTargetNs(prefs, ThermalMonitor.NORMAL, 0, 0));
+    }
+
+    @Test
     public void frontBufferNeedsExplicitVulkanAndLowestLatencyWithoutVrr() {
         PreferenceConfiguration prefs = new PreferenceConfiguration();
         prefs.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;

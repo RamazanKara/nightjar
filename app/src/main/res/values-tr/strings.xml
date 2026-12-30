@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Gecikme CSV’si kaydedilemedi.</string>
     <string name="latency_csv_lost">Birikme nedeniyle kaybolan CSV satırları: %1$d</string>
     <string name="title_phone_performance_hints">Telefon performans ipuçları</string>
-    <string name="summary_phone_performance_hints">Kod çözme geride kaldığında CPU saat hızlarının artması için kod çözme sürelerini Android\'e bildirir. Varsayılan olarak kapalıdır; kod çözme geride kalıyorsa denemek için açın.</string>
+    <string name="summary_phone_performance_hints">Kod çözme süresini Android’e bildirir. Vulkan için hedef çizim süresini 2 ms yerine iki kare arasındaki süreye ayarlar.</string>
     <string name="title_fractional_vsync">Kesirli V-Sync</string>
     <string name="summary_fractional_vsync">Yayın fps’sinin 2x-4x katında çalışan sabit yenilemeli ekranlarda (ör. 120 Hz’de 60 fps) hafif ek gecikmeyle takılmayı azaltmak için her kareyi eşit süre tutar. 1:1, tam kat olmayan veya VRR ekranlarda etkisi ya da gecikmesi yoktur.</string>
     <string name="stream_menu">Yayın</string>

@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 #pragma once
 // Modified 2026-12-30 for RamazanKara/Rubylight to load HDR dataspace queries at runtime.
 
@@ -14,9 +15,7 @@
 #include <media/NdkImageReader.h>
 #include <sys/types.h>
 
-// From android/performance_hint.h (API 33), which declares its functions only for API 33 builds
-struct APerformanceHintManager;
-struct APerformanceHintSession;
+#include "perf_hint.h"
 
 struct NdkApi {
     // libnativewindow.so (API 26)
@@ -88,15 +87,7 @@ struct NdkApi {
     void (*AChoreographer_unregisterRefreshRateCallback)(AChoreographer* choreographer,
                                                          AChoreographer_refreshRateCallback callback, void* data);
 
-    // Optional (API 33): performance hint sessions (see perf_hint.h)
-    APerformanceHintManager* (*APerformanceHint_getManager)();
-    APerformanceHintSession* (*APerformanceHint_createSession)(APerformanceHintManager* manager,
-                                                               const int32_t* threadIds, size_t size,
-                                                               int64_t initialTargetWorkDurationNanos);
-    int (*APerformanceHint_reportActualWorkDuration)(APerformanceHintSession* session, int64_t actualDurationNanos);
-    void (*APerformanceHint_closeSession)(APerformanceHintSession* session);
-    // Optional (API 34)
-    int (*APerformanceHint_setThreads)(APerformanceHintSession* session, const pid_t* threadIds, size_t size);
+    vkr::HintApi hints;
 
     // All of the functions for a layer above the window
     bool hasSurfaceLayers() const {
