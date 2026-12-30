@@ -627,10 +627,10 @@ mod tests {
             manifest.lines().any(|line| line.trim() == "default = []"),
             "no default features"
         );
+        let feature = r#"demo-library = ["nightjar-desktop-config/demo-library", "image/bmp", "image/png", "image/jpeg"]"#;
         assert!(
-            manifest.lines().any(|line| line.trim()
-                == r#"demo-library = ["nightjar-desktop-config/demo-library", "dep:image"]"#),
-            "the feature adds only desktop-config's demo-library and image"
+            manifest.lines().any(|line| line.trim() == feature),
+            "the feature adds only desktop-config's demo-library and image formats"
         );
         let workflow = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../..")
