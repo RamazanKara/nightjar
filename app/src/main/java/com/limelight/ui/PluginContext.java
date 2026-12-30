@@ -25,7 +25,7 @@ public final class PluginContext extends ContextThemeWrapper {
     public final JSONObject home, game, background;
     public final float spacing, grow;
     public final int line;
-    public final boolean day, still;
+    public final boolean day, still, quick;
 
     @RequiresApi(30)
     PluginContext(Context base, JSONObject look) throws Exception {
@@ -40,11 +40,21 @@ public final class PluginContext extends ContextThemeWrapper {
         line = parts.getJSONObject("shape").getInt("line");
         day = look.getBoolean("day");
         still = "none".equals(parts.getString("motion"));
+        quick = "quick".equals(parts.getString("motion"));
         applyOverrideConfiguration(new Configuration());
-        Loader.install(this, look);
+        Loader.install(this, look, false);
         // Theme.setTo between two different AssetManagers can drop AppCompat attributes.
         // Reapply the base style on these resources, then add the player's accessibility overlays.
         AppTheme.applyOverlays(base, getTheme());
+    }
+
+    /** Plain wrapper for the dock. No launcher layout, motion, background or display face. */
+    @RequiresApi(30)
+    static Context controls(Context base, JSONObject look) throws Exception {
+        ContextThemeWrapper controls = new ContextThemeWrapper(base, R.style.ControlCenterWindow);
+        controls.applyOverrideConfiguration(new Configuration());
+        Loader.install(controls, look, true);
+        return controls;
     }
 
     public static PluginContext of(Context context) {
@@ -61,7 +71,7 @@ public final class PluginContext extends ContextThemeWrapper {
     private static final class Loader {
         private final TreeMap<Integer, int[]> values = new TreeMap<>();
 
-        static void install(Context context, JSONObject look) throws Exception {
+        static void install(Context context, JSONObject look, boolean controls) throws Exception {
             Loader loader = new Loader();
             if (!look.isNull("colors")) loader.palette(look.getJSONObject("colors"));
             JSONObject parts = look.getJSONObject("parts");
@@ -72,7 +82,7 @@ public final class PluginContext extends ContextThemeWrapper {
             loader.radius(shape.getInt("surface"), R.dimen.nj_radius_sheet, R.dimen.nj_radius_panel, R.dimen.nj_radius_group);
             JSONObject faces = parts.getJSONObject("faces");
             loader.face(faces.getString("text"), false);
-            loader.face(faces.getString("titles"), true);
+            if (!controls) loader.face(faces.getString("titles"), true);
             byte[] data = PluginTable.of(context.getPackageName(), loader.values);
             ResourcesLoader resources = new ResourcesLoader();
             java.io.FileDescriptor memory = Os.memfd_create("nightjar", 0);

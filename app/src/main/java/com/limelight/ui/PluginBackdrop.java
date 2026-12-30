@@ -28,7 +28,7 @@ final class PluginBackdrop extends Drawable {
         JSONObject effect = plugin.background;
         floor = "floor".equals(effect.optString("kind"));
         to = 0xff000000 | effect.optInt(!plugin.day && !effect.isNull("toNight") ? "toNight" : "to", canvas);
-        ink = 0x55000000 | effect.optInt("ink");
+        ink = 0x22000000 | effect.optInt("ink");
     }
 
     static void apply(ShellFrame frame, View bar, boolean game, int canvas) {

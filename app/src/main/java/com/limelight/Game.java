@@ -498,6 +498,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.finish();
     }
 
+    private Context preparedControls;
+
+    @Override public Context preparedControls() { return preparedControls; }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         com.limelight.ui.AppTheme.apply(this);
@@ -515,6 +519,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // One connection to a PC at a time: a stream ends Microphone only, whose close it then waits for.
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
+        preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
             lifecycle.registerScreenStateReceiver();

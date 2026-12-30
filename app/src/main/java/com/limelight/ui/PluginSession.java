@@ -147,6 +147,7 @@ public final class PluginSession {
         revision++;
         key = null;
         look = null;
+        if (id().isEmpty()) UiSoundscape.chooseSet("facet");
         for (NightjarActivity a : visible) MAIN.post(a::refreshPlugin);
     }
 
@@ -170,12 +171,24 @@ public final class PluginSession {
                 look = call(new JSONObject().put("op", "resolve").put("choice", active)
                         .put("options", options)).getJSONObject("look");
                 key = options.toString();
+                UiSoundscape.chooseSet(look.getJSONObject("parts").getString("sounds"));
             }
             return new PluginContext(c, look);
         } catch (Exception | LinkageError e) {
             android.util.Log.w("Plugins", "Cannot load look", e);
             fail(c);
             return c;
+        }
+    }
+
+    /** Prepare before Game starts a connection. Dialogs created later only read this prepared context. */
+    public static Context prepareControls(Activity owner) {
+        if (Build.VERSION.SDK_INT < 30 || look == null) return null;
+        try {
+            return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), look);
+        } catch (Exception | LinkageError failure) {
+            android.util.Log.w("Plugins", "Cannot prepare Control Center", failure);
+            return null;
         }
     }
 
