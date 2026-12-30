@@ -35,6 +35,101 @@ public class MediaCodecBalancedQueueTest {
     private static final int OLD = 10, SECOND = 11, NEW = 12;
     private static final long FRAME_NS = 1_000_000_000L / 120;
 
+    // The Surface keeps a buffer through its requested timestamp even if no render callback comes.
+    // Once every buffer is there, a decoder cannot give us another picture until one comes due.
+    @Test public void brokenDisplayTimingCannotTieUpEveryDecoderBuffer() throws Exception {
+        final long period = 1_000_000_000L / 60;
+        List<String> starved = new ArrayList<>();
+        for (boolean lock : new boolean[] {true, false}) {
+            for (int buffers = 4; buffers <= 8; buffers++) {
+                try (Fixture f = new Fixture(1, new IntRing())) {
+                    MediaCodecDecoderRenderer r = f.renderer;
+                    r.hostPhaseLock = lock;
+                    r.refreshSlotsEnabled = true;
+                    r.vsyncIntervalNs = period;
+                    r.vsyncTimeNs = f.firstVsync - period;
+                    f.state.outputs = new int[0];
+                    f.state.allowDiscard.countDown();
+                    int peak = 0, blocked = 0;
+                    long worst = 0;
+                    for (int tick = 0; tick < 80; tick++) {
+                        long now = f.firstVsync + tick * period;
+                        r.testClockNs = now;
+                        // Normal, a refresh too early, a bad static deadline, back to normal,
+                        // a jump in the display clock, then no more Choreographer callbacks.
+                        r.vsyncPresentationDeadlineNs = 2_000_000L + period *
+                                (tick < 8 ? 1 : tick < 16 ? 2 : tick < 32 ? 20 : 1);
+                        r.appVsyncOffsetNs = tick >= 44 && tick < 52 ? -20 * period : 0;
+                        int held = f.queue.size();
+                        for (long stamp : f.state.releaseTimestamps) if (stamp > now) held++;
+                        if (held < buffers) {
+                            int index = tick % buffers;
+                            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                            info.presentationTimeUs = now / 1000;
+                            f.state.stats.onDecoderInput(++r.numFramesIn, info.presentationTimeUs, now, now, now, (char) 0);
+                            r.framePresenter.handleDecodedOutput(index, now, info, now);
+                        } else {
+                            blocked++;
+                        }
+                        if (tick < 64) r.doFrame(now);
+                        int pending = 0;
+                        for (long stamp : f.state.releaseTimestamps) {
+                            if (stamp > now) pending++;
+                            worst = Math.max(worst, stamp - now);
+                        }
+                        peak = Math.max(peak, pending);
+                        if (tick < 16) {
+                            long expected = now + (tick < 8 ? 2 : 3) * period - period / 2;
+                            assertEquals(expected, (long) f.state.releaseTimestamps.get(tick));
+                        }
+                    }
+                    if (blocked != 0 || peak != 3 || worst > FramePacingPolicy.MAX_QUEUED_FRAME_NS) {
+                        starved.add("lock=" + lock + " buffers=" + buffers + " peak=" + peak +
+                                " ahead=" + worst + " blocked=" + blocked);
+                    }
+                    assertEquals(lock, r.balancedOnOutput > 0);
+                    assertEquals(!lock, r.balancedOnVsync > 0);
+                    assertEquals(lock ? 0 : 1, f.queue.size());
+                }
+            }
+        }
+        assertTrue(starved.toString(), starved.isEmpty());
+    }
+
+    @Test public void stallSnapshotsCountUnexpiredStampsAndStopFurtherHoldsForThisStream() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            MediaCodecDecoderRenderer r = f.renderer;
+            long base = f.firstVsync;
+            r.testClockNs = base;
+            r.framePresenter.releaseOutputFrame(0, base + 10_000_000L);
+            r.framePresenter.releaseOutputFrame(1, base + 30_000_000L);
+            r.framePresenter.releaseOutputFrame(2, base + 30_000_000L);
+            r.framePresenter.releaseOutputFrame(3, base + 40_000_000L);
+            assertEquals("leave one free", base, (long) f.state.releaseTimestamps.get(3));
+            r.testClockNs += 10_000_000L;
+            r.recovery.pendingStallIdr.set(new MediaCodecRecovery.StallWindow(0, 0));
+            assertTrue(r.recovery.consumeStallIdrRequest());
+            r.framePresenter.releaseOutputFrame(3, base + 40_000_000L);
+            assertEquals(r.testClockNs, (long) f.state.releaseTimestamps.get(4));
+            r.testClockNs += 5_000_000_000L;
+            r.stopping = true; // Exercise the timeout entry point without starting another codec.
+            r.recovery.resetHungDecoder(5000);
+            String report = r.framePresenter.surfaceStamps.report();
+            assertTrue(report, report.contains("stall IDR 2 ahead, worst 20.00 ms"));
+            assertTrue(report, report.contains("input timeout 0 ahead, worst 0.00 ms"));
+            assertTrue(report, report.contains("holds off"));
+            r.streamStartMs = 0;
+            r.recovery.resetForSetup();
+            r.framePresenter.releaseOutputFrame(4, r.testClockNs + 10_000_000L);
+            assertEquals(r.testClockNs, (long) f.state.releaseTimestamps.get(5));
+            r.streamStartMs = -1;
+            r.recovery.resetForSetup();
+            assertEquals("", r.framePresenter.surfaceStamps.report());
+            r.framePresenter.releaseOutputFrame(5, r.testClockNs + 10_000_000L);
+            assertEquals(r.testClockNs + 10_000_000L, (long) f.state.releaseTimestamps.get(6));
+        }
+    }
+
     @Test public void replacementIsReadyWhileDiscardingTheOldOutputIsBlocked() throws Exception {
         try (Fixture fixture = new Fixture(1, new IntRing())) {
             fixture.seed(OLD);
@@ -144,8 +239,10 @@ public class MediaCodecBalancedQueueTest {
             for (int tick = 0; tick < aheadJitter.length; tick++) {
                 int id = 100 + tick;
                 expected.add(id);
-                fixture.seed(id);
                 long frameTimeNs = base + tick * FRAME_NS;
+                // Advance the release clock with the synthetic callbacks, one picture per refresh.
+                fixture.renderer.testClockNs = frameTimeNs;
+                fixture.seed(id);
                 long expectedPresentNs = frameTimeNs + aheadJitter[tick];
                 anchors[tick] = VsyncTimeline.anchorNs(expectedPresentNs, frameTimeNs, FRAME_NS);
                 fixture.renderer.onFrameTimeline(frameTimeNs, expectedPresentNs, expectedPresentNs - lead);

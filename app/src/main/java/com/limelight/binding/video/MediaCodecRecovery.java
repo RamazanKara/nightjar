@@ -673,6 +673,7 @@ final class MediaCodecRecovery {
     // Called at setup or with the codec threads quiesced. A flush keeps the 1 Hz reset deadline.
     private void resetOutputWatch() {
         // The previous queue is gone, including after a reconnect with the same renderer.
+        r.framePresenter.surfaceStamps.reset(r.streamStartMs < 0);
         lastEmptyPollOut = -1;
         outputsAtReset = r.numFramesOut;
         inputsAtReset = r.numFramesIn;
@@ -732,7 +733,8 @@ final class MediaCodecRecovery {
         String interval = slow ? STALL_IDR_SECONDS + " watchdog ticks" : elapsedMs + " ms";
         LimeLog.warning(r.telemetry.decoderName() + " accepted " + accepted + " frames with 0 outputs over " +
                 interval + ", requesting IDR at frame " + r.lastFrameNumber +
-                (littleProgressBetweenRequests ? ", outputs since previous request: " + progress : ""));
+                (littleProgressBetweenRequests ? ", outputs since previous request: " + progress : "") +
+                ", " + r.framePresenter.surfaceStamps.onStall(r.nowNs(), false));
         return true;
     }
 
@@ -866,6 +868,8 @@ final class MediaCodecRecovery {
     }
 
     boolean resetHungDecoder(int deltaMs) {
+        LimeLog.warning("Decoder input timeout after " + deltaMs + " ms, " +
+                r.framePresenter.surfaceStamps.onStall(r.nowNs(), true));
         return resetHungDecoder(deltaMs, false);
     }
 

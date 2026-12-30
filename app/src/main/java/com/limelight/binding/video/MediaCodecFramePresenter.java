@@ -23,6 +23,7 @@ final class MediaCodecFramePresenter {
 
     // Low latency and Balanced: a buffer too many in the display's queue (nightjar#7).
     final DisplayQueueWatch displayQueue = new DisplayQueueWatch();
+    final SurfaceStamps surfaceStamps = new SurfaceStamps();
     // Reconnect zero-debt flush, Smoothest mismatched-refresh residency guard, and C2 queue guard.
     final PacingCadenceGuard cadenceGuard = new PacingCadenceGuard();
     // Why the catch-up loop wants to drop the output it holds; see wantsCatchUp.
@@ -1078,10 +1079,21 @@ final class MediaCodecFramePresenter {
             // latency isn't either: its pictures don't wait for the sound.
             long shiftedNs = r.prefs.ultraLowLatency ? presentationTimeNs :
                     AvSyncOffset.shiftedPresentationNs(presentationTimeNs);
-            if (current == null) r.writtenTimes.handedOver(index, r.nowNs(), shiftedNs, r.latencyHandler);
-            r.videoDecoder.releaseOutputBuffer(index, current == null ? shiftedNs :
-                    current.needsPts() ? current.releaseFrame(shiftedNs, r.vulkanHelper.frameWarpPtsUs(index)) :
-                            current.releaseFrame(shiftedNs));
+            if (current != null) {
+                r.videoDecoder.releaseOutputBuffer(index, current.needsPts() ?
+                        current.releaseFrame(shiftedNs, r.vulkanHelper.frameWarpPtsUs(index)) : current.releaseFrame(shiftedNs));
+                return;
+            }
+            long nowNs = r.nowNs();
+            long stampNs = shiftedNs > nowNs ? surfaceStamps.reserve(nowNs, shiftedNs,
+                    !r.hostFrameTimes && shiftedNs == presentationTimeNs) : shiftedNs;
+            try {
+                r.writtenTimes.handedOver(index, nowNs, stampNs, r.latencyHandler);
+                r.videoDecoder.releaseOutputBuffer(index, stampNs);
+            } catch (RuntimeException e) {
+                if (stampNs > nowNs) surfaceStamps.failed(stampNs);
+                throw e;
+            }
         }
     }
 }
