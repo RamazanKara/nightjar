@@ -104,7 +104,13 @@ impl Queue {
             let ramp = (self.rate / 1000).min(missing);
             out[take..].fill(0);
             if self.run < end && ramp > 1 {
-                for (i, frame) in out[take..].chunks_exact_mut(2).take(ramp).enumerate() {
+                for (i, frame) in out[take..]
+                    .as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .take(ramp)
+                    .enumerate()
+                {
                     for (dst, last) in frame.iter_mut().zip(self.last) {
                         *dst = (i32::from(last) * (ramp - i - 1) as i32 / (ramp - 1) as i32) as i16;
                     }
@@ -121,7 +127,7 @@ impl Queue {
 fn fade(pcm: &mut [i16], run: &mut usize, rate: usize) {
     let full = rate / 100;
     let end = rate / 25;
-    for frame in pcm.chunks_exact_mut(2) {
+    for frame in pcm.as_chunks_mut::<2>().0 {
         if *run > full {
             for sample in frame {
                 *sample = (i32::from(*sample) * end.saturating_sub(*run) as i32
@@ -139,7 +145,7 @@ fn recover(pcm: &mut [i16], previous: usize, rate: usize) {
 
     if previous > full {
         let ramp = (rate / 1000).min(pcm.len() / 2);
-        for (i, frame) in pcm.chunks_exact_mut(2).take(ramp).enumerate() {
+        for (i, frame) in pcm.as_chunks_mut::<2>().0.iter_mut().take(ramp).enumerate() {
             let missing = (previous - full) * (ramp - i - 1) / ramp;
             for sample in frame {
                 *sample = (i32::from(*sample) * (end - full - missing) as i32 / (end - full) as i32)
@@ -365,14 +371,14 @@ mod tests {
         };
         let mut out = [0; 512 * 2 * 5];
         let mut calls = 0;
-        for period in out.chunks_exact_mut(512 * 2) {
+        for period in out.as_chunks_mut::<{ 512 * 2 }>().0 {
             queue.fill(period, |_, pcm| {
                 calls += 1;
                 pcm.resize(240 * 2, 1440);
             });
         }
         assert_eq!(&out[..2], &[123, -123]);
-        for (f, frame) in out[2..].chunks_exact(2).enumerate() {
+        for (f, frame) in out[2..].as_chunks::<2>().0.iter().enumerate() {
             assert_eq!(frame, [1920usize.saturating_sub(f).min(1440) as i16; 2]);
         }
         assert_eq!(calls, 8);
