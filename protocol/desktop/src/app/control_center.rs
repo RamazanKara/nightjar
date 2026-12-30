@@ -233,6 +233,14 @@ pub(crate) fn wheel_tile(
     nightjar_policy::stream_menu::offered_choice(offers, id)
 }
 
+/// The page of the menu that the wheel's tile `id` opens, the one its card leads to.
+pub(crate) fn wheel_page(id: &'static str) -> Option<Page> {
+    match pages::Choice::of(stream_menu::Chosen::Tile(id)) {
+        pages::Choice::Open(page) => Some(page),
+        _ => None,
+    }
+}
+
 /// What this stream offers the Control Center now.
 fn available_now(
     s: &Streaming,
@@ -956,6 +964,41 @@ mod tests {
         );
         assert_eq!(triggers.pull(false, 0), None);
         assert_eq!(triggers.pull(false, 17000), Some(false));
+    }
+
+    /// Every Control Center tile the wheel's editor offers does something from the wheel: these lead to
+    /// their page, the others have their action in `run_action`, `run_wheel_tile` or `leave_by_wheel`.
+    #[test]
+    fn each_tile_the_wheel_can_hold_has_an_action() {
+        use super::{stream_menu, stream_menu::Page, wheel_page};
+        let (mut pages, mut actions) = (Vec::new(), Vec::new());
+        for tile in nightjar_policy::wheel_slots::tiles() {
+            if !stream_menu::ASSIGNABLE.iter().any(|(id, _)| *id == tile.id) {
+                continue;
+            }
+            match wheel_page(tile.id) {
+                Some(page) => pages.push((tile.id, page)),
+                None => actions.push(tile.id),
+            }
+        }
+        assert_eq!(
+            pages,
+            [
+                ("shortcuts", Page::Shortcuts),
+                ("overlay_page", Page::Overlay)
+            ]
+        );
+        assert_eq!(
+            actions,
+            [
+                "bitrate",
+                "magnifier",
+                "clipboard_send",
+                "clipboard_receive",
+                "native_page",
+                "quit_game"
+            ]
+        );
     }
 
     #[test]
