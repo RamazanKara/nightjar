@@ -75,6 +75,8 @@ public class ClientBackupTest {
         char[] password = "test-backup".toCharArray();
         String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
         clearAllStores();
+        assertTrue(context.getSharedPreferences("NightjarView.ledger", 0).edit().clear().commit());
+        assertTrue(view.getAll().isEmpty());
         manager.restoreEncrypted(backup, password, false);
         JSONObject restored = PluginStore.read(context);
         assertEquals("ledger", restored.getJSONObject("saved").getString("id"));
@@ -95,10 +97,14 @@ public class ClientBackupTest {
         SharedPreferences view = context.getSharedPreferences(PluginStore.VIEW_PREFIX + "ledger", 0);
         assertTrue(view.edit().putString("home_view_layout", "rows").putString("home_view_sort", "playtime").commit());
         char[] password = "test-sync".toCharArray();
+        assertTrue(PluginStore.write(context, new JSONObject().put("saved", new JSONObject().put("id", "ledger"))
+                .put("guard", new JSONObject())));
         sync.syncBackupToConfiguredFolder(password, false);
+        assertTrue(context.getSharedPreferences(PluginStore.STORE, 0).edit().clear().commit());
         assertTrue(view.edit().putString("home_view_layout", "grid").commit());
         sync.restoreEncrypted(written.get(), password, false);
         assertEquals("grid", view.getString("home_view_layout", null));
+        assertEquals(0, PluginStore.read(context).getJSONObject("saved").length());
     }
 
     private void clearAllStores() {

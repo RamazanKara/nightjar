@@ -27,6 +27,12 @@ public final class PluginViewsProbe {
             Paint paint = new Paint();
             paint.setColor(Color.GREEN);
             canvas.drawRect(650, 0, 1270, 620, paint);
+            // Four-pixel stripes survive 2x sampling. A wide image subsampled by 8x and enlarged
+            // again loses every other stripe, even though its final dimensions are correct.
+            for (int x = 660; x < 1260; x += 4) {
+                paint.setColor((x & 4) == 0 ? Color.WHITE : Color.BLACK);
+                canvas.drawRect(x, 245, x + 4, 375, paint);
+            }
             try (FileOutputStream stream = new FileOutputStream(file)) {
                 if (!full.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw new AssertionError("wide fixture");
             }
@@ -38,6 +44,16 @@ public final class PluginViewsProbe {
                         || tile.getPixel(4, 4) != (size[0] == size[1] ? Color.GREEN : Color.RED)) {
                     throw new AssertionError("1920x620 crop " + size[0]);
                 }
+                int changes = 0;
+                boolean high = false;
+                for (int x = 0; x < tile.getWidth(); x++) {
+                    int value = Color.red(tile.getPixel(x, tile.getHeight() / 2));
+                    if (high ? value < 80 : value > 175) {
+                        high = !high;
+                        changes++;
+                    }
+                }
+                if (changes < 115) throw new AssertionError("Lost fine detail " + changes + " at " + size[0]);
                 tile.recycle();
             }
         } finally {
