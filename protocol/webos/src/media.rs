@@ -6,6 +6,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use nightjar_core::control::HdrMetadata;
 use nightjar_core::sdp::{
@@ -18,78 +19,18 @@ use nightjar_core::video::{Frame, FrameType};
 use nightjar_desktop_config::strings::{en, tr, trf};
 use nightjar_desktop_ui::ui::doctor_card::copy;
 use nightjar_policy::audio_reserve::{Reserve, Splice, Step};
+use rubylight_protocol::capture_latency::{CaptureClockReply, CaptureLatencyStats};
+use rubylight_protocol::control::{
+    CLOCK_SYNC_MESSAGE_TYPE, ClockSyncReply, HostTiming, HostTimingExtra,
+};
+use rubylight_protocol::pipeline_rates::PipelineRatesReport;
 
 use crate::decoder_limit::{self, LARGE_PICTURE_KBPS, Limit, Mode, PictureWatch, Refused, Screen};
 use crate::load_watch::{LoadWatch, Seen};
 use crate::logf;
 use crate::ndl::{self, HdrInfo};
 use crate::opus;
-
-/// What a stretch of frames took on their way to the TV, for the statistics: each stage Nightjar
-/// can see, from the host's own report to NDL taking the frame.
-#[derive(Default)]
-pub struct Timing {
-    pub frames: u32,
-    /// The host's processing time of each frame that reports it, in 1/10 ms: the header's value,
-    /// which Moonlight and the other clients show as Host processing.
-    pub host: Vec<u16>,
-    /// The frame's first packet to its last: its transfer over the network.
-    pub arrive_us: u64,
-    pub arrive_max_us: u64,
-    /// The frame complete to its hand-off: Nightjar's queue.
-    pub queue_us: u64,
-    /// The hand-off itself (`NDL_DirectVideoPlay`), which blocks while NDL is full.
-    pub submit_us: u64,
-    /// The most one frame took for both, its queue and its hand-off.
-    pub handoff_max_us: u64,
-    pub bytes: u64,
-    pub bytes_max: u64,
-}
-
-/// A stretch of [`Timing`] in milliseconds and kilobytes.
-pub struct Summary {
-    /// The host's processing time: average and 95th percentile, where the host reports it.
-    pub host: Option<(f32, f32)>,
-    /// A frame's transfer, first packet to last: average and most.
-    pub arrive: (f32, f32),
-    /// Nightjar's queue and the hand-off to NDL together: average and most.
-    pub handoff: (f32, f32),
-    /// Average time `NDL_DirectVideoPlay` blocked accepting a frame, in milliseconds.
-    pub submit_avg_ms: f32,
-    /// The frames' size: average and most.
-    pub kb: (f32, f32),
-}
-
-impl Timing {
-    pub fn summary(&mut self) -> Option<Summary> {
-        if self.frames == 0 {
-            return None;
-        }
-        let n = self.frames as f32;
-        let ms = |us: u64| us as f32 / 1000.0;
-        let host = (!self.host.is_empty()).then(|| {
-            let sorted = &mut self.host;
-            sorted.sort_unstable();
-            let avg =
-                sorted.iter().map(|&v| f32::from(v)).sum::<f32>() / sorted.len() as f32 / 10.0;
-            let p95 = f32::from(sorted[(sorted.len() * 95 / 100).min(sorted.len() - 1)]) / 10.0;
-            (avg, p95)
-        });
-        Some(Summary {
-            host,
-            arrive: (ms(self.arrive_us) / n, ms(self.arrive_max_us)),
-            handoff: (
-                ms(self.queue_us.saturating_add(self.submit_us)) / n,
-                ms(self.handoff_max_us),
-            ),
-            submit_avg_ms: ms(self.submit_us) / n,
-            kb: (
-                self.bytes as f32 / 1024.0 / n,
-                self.bytes_max as f32 / 1024.0,
-            ),
-        })
-    }
-}
+use crate::telemetry::{ClockProbe, ClockSyncState, HostTimingWindow, Timing};
 
 /// How long the TV may refuse every frame before Nightjar says so and loads the decoder again,
 /// and how long it then waits before it does that once more.
@@ -161,6 +102,8 @@ pub struct MediaShared {
     /// The control messages the host announced for this stream (launch curtain, Quick Suspend,
     /// Instant Replay …).
     pub control_messages: Mutex<Vec<u16>>,
+    /// Whether RTSP negotiated the Vibepollo capture-timing header (`x-ml-video.captureTiming:1`).
+    capture_timing: AtomicBool,
     pub video_errors: AtomicU64,
     /// When to load the decoder again, or after a v1 restart, when to give up waiting
     /// for the picture. In the session's microseconds, zero while playing normally.
@@ -179,6 +122,13 @@ pub struct MediaShared {
     render_now: AtomicI32,
     render_max: AtomicI32,
     timing: Mutex<Timing>,
+    /// Host stage timings (`0x5536`), kept on its own lock so the control thread never contends
+    /// with the video thread.
+    host_timing: Mutex<HostTimingWindow>,
+    /// Latest host pipeline rates report (`0x553D`).
+    pipeline_rates: Mutex<Option<PipelineRatesReport>>,
+    /// Clock-sync (`0x5537` or `0x5510`/`0x5511`) and capture-to-submit latency tracker.
+    clock_sync: Mutex<ClockSyncState>,
 }
 
 impl MediaShared {
@@ -201,6 +151,7 @@ impl MediaShared {
             need_idr: AtomicBool::new(false),
             frames: AtomicU64::new(0),
             control_messages: Mutex::new(Vec::new()),
+            capture_timing: AtomicBool::new(false),
             video_errors: AtomicU64::new(0),
             load_again_at_us: AtomicU64::new(0),
             legacy_recovery: Mutex::new(LegacyRecovery::Idle),
@@ -211,6 +162,9 @@ impl MediaShared {
             render_now: AtomicI32::new(-1),
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
+            host_timing: Mutex::new(HostTimingWindow::default()),
+            pipeline_rates: Mutex::new(None),
+            clock_sync: Mutex::new(ClockSyncState::default()),
         })
     }
 
@@ -278,16 +232,96 @@ impl MediaShared {
         (now >= 0).then_some((now, most.max(now)))
     }
 
-    /// Exchange samples with the overlay so the decoder gets back the previous
-    /// host buffer. Sorting the completed sample happens outside this lock.
+    /// Exchange histogram samples with the overlay in O(1) so the decoder keeps reusing
+    /// pre-allocated histogram buckets with zero allocations.
     pub fn take_timing(&self, sample: &mut Timing) {
-        sample.host.clear();
-        *sample = Timing {
-            host: std::mem::take(&mut sample.host),
-            ..Timing::default()
-        };
+        sample.clear();
         let mut timing = self.timing.lock().unwrap_or_else(|p| p.into_inner());
         std::mem::swap(&mut *timing, sample);
+    }
+
+    pub fn set_control_messages(&self, messages: Vec<u16>) {
+        let has_clock_sync = messages.contains(&CLOCK_SYNC_MESSAGE_TYPE);
+        *self
+            .control_messages
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = messages;
+        let capture_timing = self.capture_timing.load(Ordering::Acquire);
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .configure(has_clock_sync, capture_timing);
+    }
+
+    pub fn set_capture_timing(&self, enabled: bool) {
+        self.capture_timing.store(enabled, Ordering::Release);
+        let has_clock_sync = self.offers(CLOCK_SYNC_MESSAGE_TYPE);
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .configure(has_clock_sync, enabled);
+    }
+
+    pub fn next_clock_probe_in(&self, now_us: u64) -> Option<Duration> {
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .next_probe_in(now_us)
+    }
+
+    pub fn begin_clock_probe(&self, now_us: u64) -> Option<ClockProbe> {
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .begin_probe(now_us)
+    }
+
+    pub fn accept_clock_sync(&self, reply: &ClockSyncReply, client_rx_us: u64) {
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .accept_clock_sync(reply, client_rx_us);
+    }
+
+    pub fn accept_capture_clock(&self, reply: &CaptureClockReply, client_rx_us: u64) {
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .accept_capture_clock(reply, client_rx_us);
+    }
+
+    pub fn capture_latency_stats(&self, now_us: u64) -> Option<CaptureLatencyStats> {
+        self.clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .stats(now_us)
+    }
+
+    pub fn record_host_timing(&self, records: &[(HostTiming, Option<HostTimingExtra>)]) {
+        let mut window = self.host_timing.lock().unwrap_or_else(|p| p.into_inner());
+        for (timing, extra) in records {
+            window.record(timing, extra.as_ref());
+        }
+    }
+
+    pub fn take_host_timing(&self, sample: &mut HostTimingWindow) {
+        sample.clear();
+        let mut window = self.host_timing.lock().unwrap_or_else(|p| p.into_inner());
+        std::mem::swap(&mut *window, sample);
+    }
+
+    pub fn set_pipeline_rates(&self, report: PipelineRatesReport) {
+        *self
+            .pipeline_rates
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = Some(report);
+    }
+
+    pub fn pipeline_rates(&self) -> Option<PipelineRatesReport> {
+        *self
+            .pipeline_rates
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
     }
 
     fn queried(&self, took_us: u64) {
@@ -316,19 +350,31 @@ impl MediaShared {
     /// Records one submitted frame's timings and returns the running frame count.
     fn record_frame(&self, frame: &Frame, start: u64, end: u64, bytes: u64) -> u64 {
         let frame_count = self.frames.fetch_add(1, Ordering::Relaxed) + 1;
+        let capture_to_submit = self
+            .clock_sync
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .record_submit(
+                frame.number,
+                frame.rtp_timestamp,
+                frame.capture_start_host_us,
+                end,
+            );
         let mut t = self.timing.lock().unwrap_or_else(|p| p.into_inner());
         t.frames += 1;
         if frame.host_processing_latency > 0 {
-            t.host.push(frame.host_processing_latency);
+            t.host_header
+                .record(u64::from(frame.host_processing_latency) * 100);
         }
         let arrive = frame.enqueue_time_us.saturating_sub(frame.receive_time_us);
         let queue = start.saturating_sub(frame.enqueue_time_us);
         let submit = end.saturating_sub(start);
-        t.arrive_us += arrive;
-        t.arrive_max_us = t.arrive_max_us.max(arrive);
-        t.queue_us += queue;
-        t.submit_us += submit;
-        t.handoff_max_us = t.handoff_max_us.max(queue + submit);
+        t.arrive.record(arrive);
+        t.handoff.record(queue.saturating_add(submit));
+        t.submit.record(submit);
+        if let Some(e2e) = capture_to_submit {
+            t.capture_to_submit.record(e2e);
+        }
         t.bytes += bytes;
         t.bytes_max = t.bytes_max.max(bytes);
         frame_count
@@ -2099,7 +2145,7 @@ mod tests {
     }
 
     #[test]
-    fn timing_exchange_reuses_host_storage_and_resets_window_totals() {
+    fn timing_exchange_reuses_histogram_storage_and_resets_window_totals() {
         let shared = MediaShared::new(AudioConfiguration::STEREO, false);
         let mut sample = Timing::default();
         let mut frame = Frame::default();
@@ -2108,35 +2154,112 @@ mod tests {
             shared.record_frame(&frame, 1, 2, 20);
         }
         shared.take_timing(&mut sample);
-        assert_eq!(sample.summary().unwrap().host, Some((5.0, 9.0)));
-        let storage = sample.host.as_ptr();
+        let host = sample.summary().unwrap().host_header.unwrap();
+        assert!((host.mean_ms - 5.0).abs() < 0.01);
+        assert!((host.p95_ms - 9.0).abs() < 0.15);
+        let storage = sample.host_header.storage_ptr();
         shared.take_timing(&mut sample);
         assert!(sample.summary().is_none());
         frame.host_processing_latency = 10;
         shared.record_frame(&frame, 2, 4, 7);
         shared.take_timing(&mut sample);
-        assert_eq!(sample.host.as_ptr(), storage);
-        assert_eq!((sample.frames, sample.bytes, sample.submit_us), (1, 7, 2));
+        assert_eq!(sample.host_header.storage_ptr(), storage);
+        assert_eq!((sample.frames, sample.bytes), (1, 7));
+        assert!((sample.summary().unwrap().submit.mean_ms - 0.002).abs() < 0.001);
         // The longest hand-off is one frame's queue and call together, not the longer of the two.
         frame.enqueue_time_us = 1_000;
         shared.record_frame(&frame, 4_000, 9_000, 7);
         shared.take_timing(&mut sample);
-        assert_eq!(sample.summary().unwrap().handoff, (8.0, 8.0));
-        assert_eq!(sample.summary().unwrap().host, Some((1.0, 1.0)));
+        let summary = sample.summary().unwrap();
+        assert!((summary.handoff.mean_ms - 8.0).abs() < 0.01);
+        assert!((summary.handoff.max_ms - 8.0).abs() < 0.01);
+        let host = summary.host_header.unwrap();
+        assert!((host.mean_ms - 1.0).abs() < 0.01);
+        assert!((host.p95_ms - 1.0).abs() < 0.02);
     }
 
     #[test]
     fn timing_summary_exposes_submit_avg_ms() {
         let mut timing = Timing {
             frames: 4,
-            queue_us: 2_000,
-            submit_us: 60_000,
-            handoff_max_us: 20_000,
             ..Timing::default()
         };
+        for _ in 0..4 {
+            timing.arrive.record(1_000);
+            timing.submit.record(15_000);
+            timing.handoff.record(15_500);
+        }
         let summary = timing.summary().expect("non-empty timing");
-        assert!((summary.submit_avg_ms - 15.0).abs() < 0.01);
-        assert!((summary.handoff.0 - 15.5).abs() < 0.01);
+        assert!((summary.submit.mean_ms - 15.0).abs() < 0.01);
+        assert!((summary.handoff.mean_ms - 15.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn media_shared_wires_clock_sync_host_timing_and_pipeline_rates() {
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        shared.set_control_messages(vec![
+            CLOCK_SYNC_MESSAGE_TYPE,
+            rubylight_protocol::control::HOST_TIMING_MESSAGE_TYPE,
+            rubylight_protocol::pipeline_rates::PIPELINE_RATES_MESSAGE_TYPE,
+        ]);
+        shared.set_capture_timing(true);
+        assert_eq!(shared.begin_clock_probe(1_000_000), Some(ClockProbe::ClockSync));
+        shared.accept_clock_sync(
+            &ClockSyncReply {
+                sequence: 1,
+                client_us: 1_000_000,
+                host_receive_us: 200,
+                host_send_us: 200,
+            },
+            1_000_400,
+        );
+
+        let mut frame = Frame::default();
+        frame.number = 1;
+        frame.rtp_timestamp = 9_000; // 100_000 us on host clock -> 1_100_000 us client clock
+        frame.capture_start_host_us = 60_100_000; // different epoch, ignored under ClockSync
+        frame.receive_time_us = 1_104_000;
+        frame.enqueue_time_us = 1_108_600;
+        shared.record_frame(&frame, 1_108_900, 1_109_000, 80_000);
+
+        let mut timing = Timing::default();
+        shared.take_timing(&mut timing);
+        let summary = timing.summary().expect("timing summary");
+        let c2s = summary
+            .capture_to_submit
+            .expect("clock-synced capture_to_submit");
+        assert!((c2s.p50_ms - 9.0).abs() < 0.25, "c2s={}", c2s.p50_ms);
+        assert!(shared.capture_latency_stats(1_109_000).is_some());
+
+        shared.record_host_timing(&[(
+            HostTiming {
+                frame: 1,
+                host_us: 8_100,
+                queue_us: 300,
+                encode_us: 3_300,
+                send_us: 4_500,
+            },
+            None,
+        )]);
+        let mut host = HostTimingWindow::default();
+        shared.take_host_timing(&mut host);
+        let hs = host.summary().expect("host timing summary");
+        assert!((hs.encode.p50_ms - 3.3).abs() < 0.15);
+        assert!((hs.send.p50_ms - 4.5).abs() < 0.15);
+
+        let report = PipelineRatesReport {
+            window_ms: 1000,
+            short_window: false,
+            source_mhz: 120_000,
+            capture_mhz: 120_000,
+            submit_mhz: 120_000,
+            output_mhz: 120_000,
+            repeat_mhz: 0,
+            drawing_p50_us: 1_000,
+            drawing_p95_us: 2_000,
+        };
+        shared.set_pipeline_rates(report);
+        assert_eq!(shared.pipeline_rates(), Some(report));
     }
 
     #[test]

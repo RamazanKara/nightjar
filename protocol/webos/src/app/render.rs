@@ -36,6 +36,11 @@ impl<'a> App<'a> {
             hold_ok_until: self.held_ok.until(),
             overlay_sampling: self.stream_shows.overlay || self.overlay.open,
             overlay_sample_at: self.overlay.sample.map(|(at, ..)| at),
+            clock_probe_in: self.running.as_ref().and_then(|running| {
+                running
+                    .media
+                    .next_clock_probe_in(nightjar_core::session::now_us())
+            }),
         }
     }
 
@@ -219,6 +224,7 @@ pub(super) struct WaitSchedule {
     pub(super) hold_ok_until: Option<Instant>,
     pub(super) overlay_sampling: bool,
     pub(super) overlay_sample_at: Option<Instant>,
+    pub(super) clock_probe_in: Option<Duration>,
 }
 
 impl WaitSchedule {
@@ -278,6 +284,9 @@ impl WaitSchedule {
                     }
                     None => cap(Duration::ZERO),
                 }
+            }
+            if let Some(next) = self.clock_probe_in {
+                cap(next);
             }
         }
         duration_to_wait_ms(wait)

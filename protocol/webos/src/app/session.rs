@@ -367,6 +367,18 @@ impl<'a> App<'a> {
         let Some(running) = self.running.take() else {
             return;
         };
+        running.media.take_timing(&mut self.overlay.timing);
+        running.media.take_host_timing(&mut self.overlay.host_timing);
+        let now_us = nightjar_core::session::now_us();
+        self.overlay.timing_log.add(
+            &self.overlay.timing,
+            &self.overlay.host_timing,
+            running.media.capture_latency_stats(now_us),
+            running.media.pipeline_rates(),
+        );
+        if let Some(line) = self.overlay.timing_log.take_final(Instant::now()) {
+            logf!("{line}");
+        }
         self.close_stream_keyboard();
         self.keep_tip_stream(&running);
         // A stream that failed has its own card, which says what to do.

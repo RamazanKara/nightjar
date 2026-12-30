@@ -57,6 +57,8 @@ mod sdl;
 mod settings;
 #[cfg(target_os = "linux")]
 mod stream;
+#[cfg(target_os = "linux")]
+mod telemetry;
 // As above.
 #[cfg(any(target_os = "linux", test))]
 mod ten_bit;

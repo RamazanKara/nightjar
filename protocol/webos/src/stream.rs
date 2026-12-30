@@ -488,11 +488,11 @@ impl Listener for EventListener {
     }
 
     fn host_control_messages(&self, messages: &[u16]) {
-        *self
-            .media
-            .control_messages
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = messages.to_vec();
+        self.media.set_control_messages(messages.to_vec());
+    }
+
+    fn capture_timing(&self, enabled: bool) {
+        self.media.set_capture_timing(enabled);
     }
 
     fn stage_failed(&self, stage: Stage, error: i32) {
@@ -691,6 +691,22 @@ impl Listener for EventListener {
                         poor: status == ConnectionStatus::Poor,
                     },
                 );
+            }
+            ControlEvent::HostTiming(records) => {
+                self.media.record_host_timing(&records);
+            }
+            ControlEvent::PipelineRates(report) => {
+                self.media.set_pipeline_rates(report);
+            }
+            ControlEvent::ClockSync { reply, received } => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.accept_clock_sync(&reply, receive_us);
+            }
+            ControlEvent::CaptureClock { reply, received } => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.accept_capture_clock(&reply, receive_us);
             }
             _ => {}
         }

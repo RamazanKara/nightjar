@@ -122,7 +122,9 @@ pub(super) struct Overlay {
     /// What the player changed on the tuning line, for Undo.
     pub(super) edits: Edits,
     pub(super) sample: Option<(Instant, u64, u64)>,
-    pub(super) timing: crate::media::Timing,
+    pub(super) timing: crate::telemetry::Timing,
+    pub(super) host_timing: crate::telemetry::HostTimingWindow,
+    pub(super) timing_log: crate::telemetry::LogAccumulator,
     pub(super) poor: bool,
     /// The TV takes no frames, as last drawn (`MediaShared::stalled`).
     pub(super) stalled: bool,
@@ -187,7 +189,9 @@ impl Default for Overlay {
             standing: None,
             edits: Edits::default(),
             sample: None,
-            timing: crate::media::Timing::default(),
+            timing: crate::telemetry::Timing::default(),
+            host_timing: crate::telemetry::HostTimingWindow::default(),
+            timing_log: crate::telemetry::LogAccumulator::default(),
             poor: false,
             stalled: false,
             bitrate_kbps: 0,

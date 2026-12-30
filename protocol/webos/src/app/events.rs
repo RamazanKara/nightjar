@@ -57,6 +57,7 @@ impl<'a> App<'a> {
         self.repeat_navigation();
         if self.running.is_some() {
             self.pads.keep_rumbling(self.sdl, Instant::now());
+            self.poll_clock_sync();
             let previous = self.overlay.sample;
             self.update_stats();
             if previous != self.overlay.sample {
@@ -546,6 +547,30 @@ impl<'a> App<'a> {
                     let query = self.overlay.rates.query();
                     let _ = running.session.send(ClientMessage::RateChange(query));
                 }
+                if running
+                    .media
+                    .offers(rubylight_protocol::control::HOST_TIMING_MESSAGE_TYPE)
+                {
+                    let _ = running.session.send(ClientMessage::HostTimingRequest(
+                        rubylight_protocol::control::HostTimingRequest {
+                            enabled: true,
+                            slower_games: rubylight_protocol::control::SlowerGames::Even,
+                        },
+                    ));
+                }
+                if running
+                    .media
+                    .offers(rubylight_protocol::pipeline_rates::PIPELINE_RATES_MESSAGE_TYPE)
+                {
+                    let _ = running
+                        .session
+                        .send(ClientMessage::PipelineRatesRequest(
+                            rubylight_protocol::pipeline_rates::PipelineRatesRequest {
+                                enabled: true,
+                                interval_ms: 1000,
+                            },
+                        ));
+                }
                 self.text_follow = Default::default();
                 self.keyboard_explained = false;
                 let reported = running
@@ -580,6 +605,7 @@ impl<'a> App<'a> {
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();
                 self.running = Some(running);
+                self.poll_clock_sync();
                 self.sync_stream_input_mode();
                 nightjar_desktop_ui::theme::set_over_video(&self.egui, true);
                 if let Some(hint) = stream_start_controls_toast(
@@ -1076,6 +1102,22 @@ impl<'a> App<'a> {
         self.dirty = true;
     }
 
+    fn poll_clock_sync(&self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let now_us = nightjar_core::session::now_us();
+        match running.media.begin_clock_probe(now_us) {
+            Some(crate::telemetry::ClockProbe::ClockSync) => {
+                let _ = running.session.send_clock_sync_probe(now_us);
+            }
+            Some(crate::telemetry::ClockProbe::CaptureClock) => {
+                let _ = running.session.send_capture_clock_probe(now_us);
+            }
+            None => {}
+        }
+    }
+
     fn update_stats(&mut self) {
         let Some(running) = &self.running else {
             return;
@@ -1123,8 +1165,31 @@ impl<'a> App<'a> {
             stats.decode_queue_len as f32 + tv_buffer.map_or(0.0, |(_, most)| most as f32);
         // Each stage a frame passes that Nightjar can see, this second.
         running.media.take_timing(&mut self.overlay.timing);
+        running.media.take_host_timing(&mut self.overlay.host_timing);
         let summary = self.overlay.timing.summary();
+        let host_summary = self.overlay.host_timing.summary();
+        let now_us = nightjar_core::session::now_us();
+        let capture_latency = running.media.capture_latency_stats(now_us);
+        let pipeline_rates = running.media.pipeline_rates();
+        self.overlay.timing_log.add(
+            &self.overlay.timing,
+            &self.overlay.host_timing,
+            capture_latency,
+            pipeline_rates,
+        );
+        if let Some(line) = self.overlay.timing_log.take_if_due(now) {
+            logf!("{line}");
+        }
         let rtt_ms = stats.rtt.map(|(rtt, _)| rtt.as_secs_f32() * 1000.0);
+        let (host_p95_ms, host_includes_send) = match host_summary {
+            Some(host) => (Some(host.host.p95_ms), true),
+            None => (
+                summary
+                    .as_ref()
+                    .and_then(|t| t.host_header.map(|h| h.p95_ms)),
+                false,
+            ),
+        };
         let sample = nightjar_policy::stats::Stats {
             now_ms: self.overlay.started.elapsed().as_millis() as u64,
             recent_video: rx_fps > 0.5,
@@ -1139,7 +1204,8 @@ impl<'a> App<'a> {
             queue_ms: Some(waiting * frame_ms),
             received_fps: Some(rx_fps as f32),
             released_fps: Some(dec_fps as f32),
-            host_p95_ms: summary.as_ref().and_then(|t| t.host.map(|(_, p95)| p95)),
+            host_p95_ms,
+            host_includes_send,
             ..Default::default()
         };
         self.overlay.health.add(&sample);
@@ -1151,7 +1217,7 @@ impl<'a> App<'a> {
             super::tips::tick(&mut self.overlay.tips, running, &sample, large_kbps);
         }
         let queue_ms = sample.queue_ms.unwrap_or(0.0);
-        let submit_avg_ms = summary.as_ref().map(|t| t.submit_avg_ms);
+        let submit_avg_ms = summary.as_ref().map(|t| t.submit.mean_ms);
         if !self.overlay.decoder_behind_warned {
             if self.overlay.started.elapsed() >= Duration::from_secs(5)
                 && tv_decoder_behind_tick(
@@ -1253,33 +1319,73 @@ impl<'a> App<'a> {
         // The stages of the delay Nightjar can see; the TV's decoding and picture processing it
         // cannot, so they are not in the sum.
         if let Some(t) = &summary {
-            if let Some((avg, p95)) = t.host {
-                self.overlay
-                    .stats
-                    .push(("PC encode".into(), format!("{avg:.1} ms (p95 {p95:.1})")));
+            if let Some(host) = host_summary {
+                self.overlay.stats.push((
+                    "PC encode".into(),
+                    format!("{:.1} ms (p95 {:.1})", host.encode.mean_ms, host.encode.p95_ms),
+                ));
+                self.overlay.stats.push((
+                    "PC send".into(),
+                    format!("{:.1} ms (p95 {:.1})", host.send.mean_ms, host.send.p95_ms),
+                ));
+                self.overlay.stats.push((
+                    "Host total".into(),
+                    format!("{:.1} ms (p95 {:.1})", host.host.mean_ms, host.host.p95_ms),
+                ));
+            } else if let Some(hdr) = t.host_header {
+                self.overlay.stats.push((
+                    "PC encode".into(),
+                    format!("{:.1} ms (p95 {:.1})", hdr.mean_ms, hdr.p95_ms),
+                ));
             }
             self.overlay.stats.push((
                 "Frame transfer".into(),
-                format!("{:.1} ms (most {:.1})", t.arrive.0, t.arrive.1),
+                format!(
+                    "{:.1} ms (p95 {:.1}, max {:.1})",
+                    t.arrive.mean_ms, t.arrive.p95_ms, t.arrive.max_ms
+                ),
             ));
             self.overlay.stats.push((
                 "Nightjar".into(),
-                format!("{:.2} ms (most {:.1})", t.handoff.0, t.handoff.1),
+                format!(
+                    "{:.2} ms (p95 {:.2}, max {:.1})",
+                    t.handoff.mean_ms, t.handoff.p95_ms, t.handoff.max_ms
+                ),
             ));
             self.overlay.stats.push((
                 "Frame size".into(),
                 format!("{:.0} KB (most {:.0})", t.kb.0, t.kb.1),
             ));
+            if let Some(latency) = capture_latency {
+                self.overlay
+                    .stats
+                    .push(("Latency".into(), latency.format_hud(true)));
+            }
             let tv_ms = tv_buffer.map_or(0.0, |(now, _)| now as f32 * frame_ms);
+            let encode_ms = host_summary
+                .map(|h| h.encode.mean_ms)
+                .or_else(|| t.host_header.map(|h| h.mean_ms))
+                .unwrap_or(0.0);
             let sum = rtt_ms.unwrap_or(0.0) / 2.0
-                + t.host.map_or(0.0, |(avg, _)| avg)
-                + t.arrive.0
-                + t.handoff.0
+                + encode_ms
+                + t.arrive.mean_ms
+                + t.handoff.mean_ms
                 + tv_ms;
             self.overlay.stats.push((
                 "Measured delay".into(),
                 format!("≈ {sum:.0} ms + TV decoding and picture"),
             ));
+        }
+        if let Some(rates) = pipeline_rates {
+            self.overlay.stats.push((
+                "Host pipeline".into(),
+                crate::telemetry::format_pipeline_rates(&rates),
+            ));
+            if let Some(wait) = crate::telemetry::format_drawing_wait(&rates) {
+                self.overlay
+                    .stats
+                    .push(("Host waits for drawing".into(), wait));
+            }
         }
         self.overlay.stats.extend([(
             "Frames lost".into(),
