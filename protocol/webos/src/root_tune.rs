@@ -1,4 +1,4 @@
-//! Startup UDP receive-buffer and OOM-score tuning on rooted LG webOS TVs.
+//! Opt-in UDP receive-buffer and OOM-score tuning on rooted LG webOS TVs.
 //!
 //! Unprivileged webOS apps lack `CAP_NET_ADMIN` for `SO_RCVBUFFORCE` and cannot write
 //! `/proc/sys/net/core/rmem_max` or lower `/proc/self/oom_score_adj`. Stock webOS caps
@@ -6,21 +6,26 @@
 //! webOS releases where native apps do not inherit a negative `oom_score_adj` from `sam` can leave
 //! long high-bitrate streams exposed to the kernel OOM killer.
 //!
-//! On startup, Nightjar reads both `/proc` values directly. If they already meet the targets
-//! (`rmem_max >= 8 MiB` and `oom_score_adj <= -500`), it exits immediately with no Luna calls.
-//! Otherwise, it checks `luna://org.webosbrew.hbchannel.service/getConfiguration` for
-//! `"root": true` and, only on rooted TVs, applies the needed raise-only `rmem_max` and/or
-//! lower-only `oom_score_adj` adjustment in a single `hbchannel.service/exec` call. Unrooted TVs
-//! are untouched.
+//! Availability is detected locally from the filesystem (checking Homebrew Channel's app directory
+//! `/media/developer/apps/usr/palm/applications/org.webosbrew.hbchannel`, plus `/var/lib/webosbrew`
+//! as a fallback) with zero Luna IPC while the **Larger TV receive buffer** (`webos_root_tune`)
+//! switch is off. On webOS 6's app jail, the Homebrew Channel app folder is visible while
+//! `/var/lib/webosbrew` is masked out. Only when the user turns the switch on does Nightjar check
+//! `/proc` and, if either limit is still below target (`rmem_max < 8 MiB` or `oom_score_adj > -500`),
+//! verify `"root": true` via Homebrew Channel and apply the raise-only / lower-only change on a
+//! background thread at app startup or when the switch is enabled. Stream startup never waits on it.
 
+use std::io::ErrorKind;
+use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::{locale, logf};
 
+const HBCHANNEL_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/org.webosbrew.hbchannel";
+const WEBOSBREW_VAR_DIR: &str = "/var/lib/webosbrew";
 const HBCHANNEL_CONFIG_URI: &str = "luna://org.webosbrew.hbchannel.service/getConfiguration";
 const HBCHANNEL_EXEC_URI: &str = "luna://org.webosbrew.hbchannel.service/exec";
 const RMEM_MAX_PATH: &str = "/proc/sys/net/core/rmem_max";
@@ -35,101 +40,112 @@ pub const RMEM_MAX_TARGET: u64 = 8 * 1024 * 1024;
 /// lower-only so TVs whose `sam` already grants `-1000` are never weakened.
 pub const OOM_SCORE_ADJ_TARGET: i32 = -500;
 
-/// Maximum time stream startup waits if the background startup tune is still finishing.
-pub const STREAM_WAIT_CAP: Duration = Duration::from_millis(500);
+static SANDBOX_PROBE: OnceLock<SandboxProbe> = OnceLock::new();
+static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
-static STARTED: AtomicBool = AtomicBool::new(false);
-static GATE: OnceLock<TuneGate> = OnceLock::new();
-
-struct TuneGate {
-    pending: AtomicBool,
-    lock: Mutex<bool>,
-    done: Condvar,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PathAccess {
+    Present,
+    NotFound,
+    Denied,
+    Other,
 }
 
-impl TuneGate {
-    fn new() -> Self {
+impl PathAccess {
+    fn check(path: &Path) -> Self {
+        match std::fs::metadata(path) {
+            Ok(_) => Self::Present,
+            Err(e) if e.kind() == ErrorKind::NotFound => Self::NotFound,
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => Self::Denied,
+            Err(_) => Self::Other,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Present => "present",
+            Self::NotFound => "not found",
+            Self::Denied => "permission denied",
+            Self::Other => "error",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SandboxProbe {
+    hbchannel_app: PathAccess,
+    webosbrew_var: PathAccess,
+}
+
+impl SandboxProbe {
+    fn detect(hbchannel_app: &Path, webosbrew_var: &Path) -> Self {
         Self {
-            pending: AtomicBool::new(false),
-            lock: Mutex::new(false),
-            done: Condvar::new(),
+            hbchannel_app: PathAccess::check(hbchannel_app),
+            webosbrew_var: PathAccess::check(webosbrew_var),
         }
     }
 
-    fn begin(&self) {
-        let mut guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        *guard = true;
-        self.pending.store(true, Ordering::Release);
-    }
-
-    fn finish(&self) {
-        let mut guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        *guard = false;
-        self.pending.store(false, Ordering::Release);
-        self.done.notify_all();
-    }
-
-    fn wait(&self, timeout: Duration) {
-        if !self.pending.load(Ordering::Acquire) {
-            return;
-        }
-        let deadline = Instant::now() + timeout;
-        let mut guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        while *guard {
-            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-                break;
-            };
-            if remaining.is_zero() {
-                break;
-            }
-            let (next, res) = self
-                .done
-                .wait_timeout(guard, remaining)
-                .unwrap_or_else(|p| p.into_inner());
-            guard = next;
-            if res.timed_out() {
-                break;
-            }
-        }
+    /// Offers the switch whenever Homebrew Channel's app directory (visible inside webOS's app
+    /// sandbox) or `/var/lib/webosbrew` is present. Stock TVs have neither, so the switch stays
+    /// hidden with zero Luna IPC; unrooted Homebrew Channel installs still fail closed when
+    /// `getConfiguration` reports `"root": false` after the user opts in.
+    fn can_offer_switch(self) -> bool {
+        self.hbchannel_app == PathAccess::Present || self.webosbrew_var == PathAccess::Present
     }
 }
 
-struct PendingGuard<'a>(&'a TuneGate);
+fn sandbox_probe() -> SandboxProbe {
+    *SANDBOX_PROBE.get_or_init(|| {
+        let probe = SandboxProbe::detect(Path::new(HBCHANNEL_APP_DIR), Path::new(WEBOSBREW_VAR_DIR));
+        logf!(
+            "rooted tune: sandbox probe {HBCHANNEL_APP_DIR}={}, {WEBOSBREW_VAR_DIR}={}",
+            probe.hbchannel_app.label(),
+            probe.webosbrew_var.label()
+        );
+        probe
+    })
+}
 
-impl Drop for PendingGuard<'_> {
+/// Checks local Homebrew Channel / webosbrew directory visibility from inside Nightjar's sandbox
+/// and logs the result once. Makes zero Luna calls.
+pub fn init() {
+    let _ = sandbox_probe();
+}
+
+/// Whether the TV appears to have Homebrew Channel with root setup visible to Nightjar so the
+/// opt-in switch can be shown in Settings. Makes zero Luna calls.
+pub fn available() -> bool {
+    sandbox_probe().can_offer_switch()
+}
+
+struct InFlightGuard;
+
+impl Drop for InFlightGuard {
     fn drop(&mut self) {
-        self.0.finish();
+        IN_FLIGHT.store(false, Ordering::Release);
     }
 }
 
-fn gate() -> &'static TuneGate {
-    GATE.get_or_init(TuneGate::new)
-}
-
-/// Starts the one-shot startup tuning check on a background thread. Safe to call more than once.
-pub fn start() {
-    if STARTED.swap(true, Ordering::AcqRel) {
+/// Applies the opt-in receive-buffer and OOM-score tuning on a background thread.
+/// Does nothing when [`available`] is false or another run is already in flight.
+pub fn apply_async() {
+    if !available() {
         return;
     }
-    let g = gate();
-    g.begin();
+    if IN_FLIGHT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
     let spawned = std::thread::Builder::new()
         .name("root-tune".into())
         .spawn(move || {
-            let _finish = PendingGuard(g);
+            let _guard = InFlightGuard;
             run_once();
         });
     if spawned.is_err() {
-        g.finish();
-    }
-}
-
-/// Waits briefly for the startup tuning check if it is still running so the first stream's UDP
-/// socket sees the raised `net.core.rmem_max`. Returns immediately once finished (or if [`start`]
-/// was never called).
-pub fn wait_if_pending(timeout: Duration) {
-    if let Some(g) = GATE.get() {
-        g.wait(timeout);
+        IN_FLIGHT.store(false, Ordering::Release);
     }
 }
 
@@ -305,7 +321,9 @@ fn run_once() {
                 logf!("rooted tune: limits already met (rmem_max={rmem} B, oom_score_adj={oom})");
             }
         }
-        TuneOutcome::NotRooted => {}
+        TuneOutcome::NotRooted => {
+            logf!("rooted tune: Homebrew Channel did not report root access");
+        }
         TuneOutcome::ExecFailed => {
             logf!("rooted tune: Homebrew Channel exec did not succeed");
         }
@@ -335,8 +353,8 @@ fn run_once() {
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
     use std::rc::Rc;
-    use std::sync::Arc;
 
     use super::*;
 
@@ -405,6 +423,52 @@ mod tests {
         }
     }
 
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nightjar-root-tune-test-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn sandbox_probe_offers_switch_only_when_hbchannel_or_webosbrew_is_visible() {
+        let root = temp_dir("probe");
+        let app = root.join("hbchannel");
+        let var = root.join("webosbrew");
+
+        // Stock TV: neither exists -> switch hidden.
+        let none = SandboxProbe::detect(&app, &var);
+        assert_eq!(none.hbchannel_app, PathAccess::NotFound);
+        assert_eq!(none.webosbrew_var, PathAccess::NotFound);
+        assert!(!none.can_offer_switch());
+
+        // webOS 6 app jail with Homebrew Channel: app dir visible, /var/lib/webosbrew masked.
+        std::fs::create_dir_all(&app).unwrap();
+        let app_only = SandboxProbe::detect(&app, &var);
+        assert_eq!(app_only.hbchannel_app, PathAccess::Present);
+        assert_eq!(app_only.webosbrew_var, PathAccess::NotFound);
+        assert!(app_only.can_offer_switch());
+
+        // Both visible -> switch offered.
+        std::fs::create_dir_all(&var).unwrap();
+        let both = SandboxProbe::detect(&app, &var);
+        assert_eq!(both.hbchannel_app, PathAccess::Present);
+        assert_eq!(both.webosbrew_var, PathAccess::Present);
+        assert!(both.can_offer_switch());
+
+        // Fallback if only /var/lib/webosbrew is visible.
+        std::fs::remove_dir_all(&app).unwrap();
+        let var_only = SandboxProbe::detect(&app, &var);
+        assert_eq!(var_only.hbchannel_app, PathAccess::NotFound);
+        assert_eq!(var_only.webosbrew_var, PathAccess::Present);
+        assert!(var_only.can_offer_switch());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn parses_proc_values_strictly() {
         assert_eq!(parse_rmem_max("524288\n"), Some(524_288));
@@ -446,7 +510,6 @@ mod tests {
 
     #[test]
     fn plan_respects_raise_only_and_lower_only_bounds() {
-        // Already satisfied: LG C1 with boot hook + sam -1000 inheritance.
         let satisfied = TunePlan::from_state(
             TuneState {
                 rmem_max: Some(RMEM_MAX_TARGET),
@@ -456,7 +519,6 @@ mod tests {
         );
         assert!(satisfied.is_empty());
 
-        // Higher rmem_max and exact -500 oom_score_adj are untouched.
         let higher = TunePlan::from_state(
             TuneState {
                 rmem_max: Some(16 * 1024 * 1024),
@@ -466,7 +528,6 @@ mod tests {
         );
         assert!(higher.is_empty());
 
-        // Only rmem_max low (stock webOS 6 LG C1 without boot hook).
         let rmem_only = TunePlan::from_state(
             TuneState {
                 rmem_max: Some(524_288),
@@ -477,7 +538,6 @@ mod tests {
         assert!(rmem_only.raise_rmem_max);
         assert_eq!(rmem_only.lower_oom_score_adj, None);
 
-        // Only oom_score_adj too high.
         let oom_only = TunePlan::from_state(
             TuneState {
                 rmem_max: Some(RMEM_MAX_TARGET),
@@ -488,7 +548,6 @@ mod tests {
         assert!(!oom_only.raise_rmem_max);
         assert_eq!(oom_only.lower_oom_score_adj, Some(4321));
 
-        // Unreadable procfs or invalid pid 0 skip cleanly.
         let unreadable = TunePlan::from_state(
             TuneState {
                 rmem_max: None,
@@ -633,23 +692,5 @@ mod tests {
         );
         assert_eq!(run_with(&procfs, &luna), TuneOutcome::ExecFailed);
         assert_eq!(luna.calls().len(), 2);
-    }
-
-    #[test]
-    fn tune_gate_unblocks_waiter_when_finished() {
-        let gate = Arc::new(TuneGate::new());
-        // Not pending: returns immediately.
-        gate.wait(Duration::from_secs(5));
-
-        gate.begin();
-        let bg = gate.clone();
-        let t = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(15));
-            bg.finish();
-        });
-        let started = Instant::now();
-        gate.wait(Duration::from_secs(2));
-        assert!(started.elapsed() < Duration::from_secs(1));
-        t.join().unwrap();
     }
 }

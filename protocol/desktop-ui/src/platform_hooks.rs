@@ -138,6 +138,9 @@ pub struct PlatformHooks {
     pub first_letters: fn(Lang) -> Option<SystemFonts>,
     /// Whether this device can render HDR calibration patterns (`false` on legacy webOS 4 NDL v1).
     pub hdr_calibration_supported: fn() -> bool,
+    /// Rooted LG webOS TVs: whether Homebrew Channel's root environment is visible to Nightjar so
+    /// the receive-buffer and OOM-score switch can work.
+    pub webos_root_tune_supported: fn() -> bool,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -195,6 +198,10 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     font_loader: None,
     first_letters: |_| None,
     hdr_calibration_supported: || true,
+    #[cfg(test)]
+    webos_root_tune_supported: || WEBOS_ROOT_TUNE_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    webos_root_tune_supported: || false,
 };
 
 impl Default for PlatformHooks {
@@ -217,6 +224,7 @@ thread_local! {
         const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
     static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
+    static WEBOS_ROOT_TUNE_FOR_TEST: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Gives this test's thread a sound system that takes "Sound output delay", or one that doesn't.
@@ -241,6 +249,12 @@ pub(crate) enum AmdForTest {
 #[cfg(test)]
 pub(crate) fn set_amd_for_test(amd: AmdForTest) {
     AMD_FOR_TEST.with(|cell| cell.set(amd));
+}
+
+/// Overrides [`PlatformHooks::webos_root_tune_supported`] on the current test thread.
+#[cfg(test)]
+pub(crate) fn set_webos_root_tune_for_test(supported: bool) {
+    WEBOS_ROOT_TUNE_FOR_TEST.with(|f| f.set(supported));
 }
 
 /// Shows the game menus of this test's thread with `show`, in place of the shared popover.

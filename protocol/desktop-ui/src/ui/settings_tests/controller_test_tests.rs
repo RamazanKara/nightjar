@@ -241,3 +241,74 @@ fn only_apple_tv_offers_top_shelf_sharing_on_a_tv() {
         assert_eq!(setting_keys(&f).contains(&"games_outside"), apple_tv);
     }
 }
+
+/// "Larger TV receive buffer" is only on a webOS TV, hidden while default when Homebrew Channel
+/// root is absent, toggled on a rooted webOS TV, and never shown on desktop, Apple TV or per-PC
+/// pages.
+#[test]
+fn only_a_rooted_webos_tv_shows_webos_root_tune_row() {
+    let row = "webos_root_tune";
+    crate::platform_hooks::set_webos_root_tune_for_test(true);
+
+    for (tv, apple_tv) in [(false, false), (true, true)] {
+        let mut f = settings_read_with(Settings::default());
+        f.l.tv = tv;
+        f.l.apple_tv = apple_tv;
+        in_section(&mut f, "Streaming");
+        open_folds(&mut f);
+        assert!(
+            !setting_keys(&f).contains(&row),
+            "tv={tv} apple_tv={apple_tv}"
+        );
+    }
+
+    crate::platform_hooks::set_webos_root_tune_for_test(false);
+    {
+        let mut f = settings_read_with(Settings::default());
+        f.l.tv = true;
+        f.l.apple_tv = false;
+        in_section(&mut f, "Streaming");
+        open_folds(&mut f);
+        assert!(
+            !setting_keys(&f).contains(&row),
+            "hidden on unrooted webOS TV while off"
+        );
+    }
+
+    crate::platform_hooks::set_webos_root_tune_for_test(true);
+    let mut f = settings_read_with(Settings::default());
+    f.l.tv = true;
+    f.l.apple_tv = false;
+    in_section(&mut f, "Streaming");
+    open_folds(&mut f);
+    assert!(
+        setting_keys(&f).contains(&row),
+        "shown on rooted webOS TV: {:?}",
+        setting_keys(&f)
+    );
+    let bounds = f
+        .access
+        .as_ref()
+        .expect("AccessKit is on")
+        .nodes
+        .iter()
+        .find(|(_, n)| {
+            n.role() == egui::Role::Switch && n.label() == Some("Larger TV receive buffer")
+        })
+        .map(|(_, n)| n.bounds().expect("laid out"))
+        .expect("the row's switch");
+    let at = egui::pos2(
+        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+    f.click_at(at, egui::PointerButton::Primary);
+    assert!(
+        f.l.settings.webos_root_tune,
+        "the row saves the global switch"
+    );
+
+    f.l.go(Screen::HostSettings(0));
+    f.settle();
+    assert!(!setting_keys(&f).contains(&row), "a global setting");
+    crate::platform_hooks::set_webos_root_tune_for_test(false);
+}

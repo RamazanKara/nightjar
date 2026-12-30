@@ -1762,6 +1762,21 @@ fn siri_remote_pointer_defaults_off_and_round_trips() {
 }
 
 #[test]
+fn webos_root_tune_defaults_off_and_round_trips() {
+    assert!(!Settings::default().webos_root_tune);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert!(!old.webos_root_tune, "an older file gets it off");
+    let on: Settings = serde_json::from_str(r#"{"webos_root_tune": true}"#).unwrap();
+    assert!(on.webos_root_tune);
+    let saved = serde_json::to_value(&on).unwrap();
+    assert_eq!(saved["webos_root_tune"], serde_json::json!(true));
+    assert!(
+        !DESKTOP_OVERRIDE_KEYS.contains(&"webos_root_tune"),
+        "global"
+    );
+}
+
+#[test]
 fn an_apple_tv_shows_recent_games_unless_it_is_turned_off() {
     let tv = cfg!(target_os = "tvos");
     assert_eq!(Settings::default().games_outside, tv);

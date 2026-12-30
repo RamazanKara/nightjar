@@ -104,6 +104,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         )),
         "shift_wheel_vertical" | "raw_mouse" => cfg!(target_os = "macos"),
         "siri_remote_pointer" => cfg!(target_os = "tvos"),
+        "webos_root_tune" => false,
         "graphics_card" => graphics_card_here(),
         other if crate::ui::settings::ios::is_ios_only(other) => cfg!(target_os = "ios"),
         _ => true,

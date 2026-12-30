@@ -569,6 +569,8 @@ pub struct App<'a> {
     polling_paused: bool,
     /// Active NDL HDR10 video plane for `Screen::HdrCalibration`.
     hdr_cal: crate::hdr_calibration::Presenter,
+    /// Last applied value of `webos_root_tune` so turning the switch on applies immediately.
+    root_tune_enabled: bool,
 }
 
 impl<'a> App<'a> {
@@ -621,6 +623,10 @@ impl<'a> App<'a> {
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
         let mut settings: Settings = store.webos_settings();
+        let root_tune_enabled = settings.webos_root_tune;
+        if root_tune_enabled {
+            crate::root_tune::apply_async();
+        }
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -720,6 +726,7 @@ impl<'a> App<'a> {
             screen_awake_applied: None,
             polling_paused: false,
             hdr_cal: crate::hdr_calibration::Presenter::default(),
+            root_tune_enabled,
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());

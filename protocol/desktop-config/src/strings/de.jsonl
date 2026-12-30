@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kurz bringt den Ton etwa 5 ms früher. Normal hilft, wenn er knackt. Automatisch wählt, was zu diesem System passt. Gilt für den nächsten Stream."]
 ["Beta releases", "Beta-Versionen"]
 ["Get new versions sooner, about every day. They can have bugs.", "Du bekommst neue Versionen früher, etwa jeden Tag. Sie können Fehler haben."]
+["Needs Homebrew Channel with root access on this TV.", "Erfordert den Homebrew Channel mit Root-Zugriff auf diesem Fernseher."]
+["Larger TV receive buffer", "Größerer TV-Empfangspuffer"]
+["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "Erhöht das UDP-Empfangspufferlimit des Fernsehers auf 8 MiB und schützt Nightjar über den Homebrew Channel vor dem Beenden bei Speichermangel. Läuft als Root und behält das höhere Netzwerklimit bis zum Neustart des Fernsehers bei; ausgeschaltet lassen, außer Streams mit hoher Bitrate verlieren Pakete."]

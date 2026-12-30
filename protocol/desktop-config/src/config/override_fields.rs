@@ -366,6 +366,7 @@ settings_fields!(
     bool client_roaming,
     bool roaming_metered,
     bool jumbo_frames,
+    bool webos_root_tune,
     bool wifi_keepawake,
     bool internet_play,
     bool wake_on_lan,

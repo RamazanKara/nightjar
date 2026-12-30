@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短い」は音声が約 5 ms 早く届きます。音が途切れてプツプツする場合は「標準」が有効です。「自動」はこのシステムに合うほうを選びます。次のストリームから適用されます。"]
 ["Beta releases", "ベータ版"]
 ["Get new versions sooner, about every day. They can have bugs.", "新しいバージョンをいち早く、ほぼ毎日受け取れます。不具合が含まれることがあります。"]
+["Needs Homebrew Channel with root access on this TV.", "このテレビで root 権限付きの Homebrew Channel が必要です。"]
+["Larger TV receive buffer", "TV の受信バッファを拡大"]
+["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "Homebrew Channel 経由でテレビの UDP 受信バッファ上限を 8 MiB に引き上げ、メモリ不足による Nightjar の強制終了を防ぎます。root として実行され、引き上げたネットワーク上限はテレビを再起動するまで維持されます。高ビットレート配信でパケット損失が起きる場合以外はオフのままにしてください。"]

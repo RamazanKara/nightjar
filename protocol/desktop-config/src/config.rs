@@ -304,6 +304,9 @@ pub struct Settings {
     /// up to the offer (8192 at most). Fewer, larger packets save CPU and interrupts at high
     /// bitrates; every hop must carry 9000-byte frames. Off by default.
     pub jumbo_frames: bool,
+    /// Rooted LG webOS TVs only: raise `net.core.rmem_max` to 8 MiB (raise-only) and lower
+    /// Nightjar's `oom_score_adj` to `-500` (lower-only) via Homebrew Channel. Off by default.
+    pub webos_root_tune: bool,
     /// Keep Wi-Fi awake (Android's `checkbox_wifi_keepawake`): on Wi-Fi with a Rubylight PC that
     /// offers it, asks the host to send tiny 4-byte keep-awake datagrams during silent video gaps
     /// so aggressive Wi-Fi power saving does not batch frames into stutters. Off by default.

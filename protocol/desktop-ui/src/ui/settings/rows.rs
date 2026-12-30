@@ -1159,6 +1159,7 @@ impl Rows<'_> {
                 && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
             && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
+            && ((self.tv && !self.apple_tv) || !super::tv::is_webos_only(id))
             && (self.ios
                 || !super::ios::is_ios_only(id)
                 || super::tv::shares_with_ios(self.apple_tv, id)

@@ -247,6 +247,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["client_roaming", "roaming_metered"],
         &["network_grace_ms"],
         &["jumbo_frames"],
+        &["webos_root_tune"],
         &["wifi_keepawake"],
         &["internet_play"],
         &["wake_on_lan"],
