@@ -15,6 +15,9 @@ use crate::video::{Frame, VideoReceiver};
 /// `decodeUnitQueue`'s bound, the most frames [`FrameQueue`] holds and its default.
 pub const DECODE_UNIT_QUEUE_BOUND: usize = 15;
 
+/// Extra time allowed for an overfull initial reference chain.
+pub(super) const OPENING_CATCH_UP: std::time::Duration = std::time::Duration::from_millis(450);
+
 /// The decode-unit queue's bound for [`SessionConfig::decode_queue_bound`]: 0 (unset) and
 /// anything above [`DECODE_UNIT_QUEUE_BOUND`] keep that bound, which the frame pool is sized for.
 ///
@@ -379,7 +382,7 @@ impl FrameQueue {
         if state.frames < self.bound {
             state.opening = None;
         } else {
-            state.drain_by = Some(now + std::time::Duration::from_millis(450));
+            state.drain_by = Some(now + OPENING_CATCH_UP);
         }
     }
 

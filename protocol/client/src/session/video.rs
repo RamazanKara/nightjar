@@ -680,26 +680,7 @@ fn receive_thread(
             match receiver.try_recv() {
                 Ok(mut guard) => {
                     let mut decoder = Direct::new(guard.take()?, opening.take()?.1);
-                    // The receive thread owns both ends here. No batch can
-                    // overtake an IDR assembled while the decoder was opening.
-                    shared
-                        .queue
-                        .flush_staged_into(Some(&mut staged), |frame| decoder.ready.push(frame));
-                    shared.queue.started();
-                    if decoder.ready.len() > shared.queue.bound()
-                        && let Some(skip) = decoder
-                            .ready
-                            .iter()
-                            .rposition(|f| f.frame_type == FrameType::Idr)
-                    {
-                        decoder.done.extend(decoder.ready.drain(..skip));
-                        shared
-                            .counters
-                            .frames_skipped
-                            .fetch_add(skip as u64, Ordering::Relaxed);
-                    }
-                    decoder.submit(&shared, &mut signals);
-                    decoder.settle(&mut lock(&shared.receiver), &shared, &mut signals);
+                    decoder.submit_opening(&shared, &mut staged, &mut signals);
                     route(&control, &mut signals);
                     direct = Some(decoder);
                 }
