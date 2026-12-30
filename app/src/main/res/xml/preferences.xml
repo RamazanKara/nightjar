@@ -827,6 +827,9 @@
             android:defaultValue="false" />
     </PreferenceCategory>
     <PreferenceCategory android:key="category_stream_menu" android:title="@string/stream_menu_settings">
+        <Preference android:key="control_center_favorites"
+            android:title="@string/title_control_center_favorites"
+            android:summary="@string/summary_control_center_favorites" />
         <com.limelight.preferences.MaterialListPreference
             android:key="list_control_center_scale"
             android:title="@string/title_control_center_scale"

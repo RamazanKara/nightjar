@@ -3685,3 +3685,5 @@
 ["The PC picks the monitor.", "Komputer wybiera monitor."]
 ["The monitor you picked is not available, so this stream shows the PC’s own choice.", "Wybrany monitor jest niedostępny, więc ten strumień pokazuje monitor wybrany przez komputer."]
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "Komputer nie pozwala temu urządzeniu wybrać monitora, więc ten strumień pokazuje monitor wybrany przez komputer. Aby to zmienić, zezwól temu urządzeniu na „Klawiatura” w Rubylight na komputerze."]
+["Edit Control Center", "Edytuj centrum sterowania"]
+["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "Wybierz do siedmiu działań i zwarty układ. Niedostępne działania pozostaną zapisane na następną transmisję."]

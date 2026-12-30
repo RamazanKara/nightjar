@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="title_control_center_favorites">Edit Control Center</string>
+    <string name="summary_control_center_favorites">Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.</string>
     <!-- Compact performance overlay: "● 119.9 FPS · 8 ms RTT · 0.1% loss" -->
     <string name="overlay_compact">Compact</string>
     <string name="overlay_compact_fps">%1$s fps</string>

@@ -173,4 +173,6 @@
     <string name="frame_generation_menu_title">Генерація кадрів</string>
     <string name="frame_generation_source_device">Цей пристрій</string>
     <string name="frame_generation_source_pc">ПК</string>
+    <string name="title_control_center_favorites">Змінити центр керування</string>
+    <string name="summary_control_center_favorites">Виберіть до семи дій і компактний вигляд. Недоступні дії збережуться для наступної трансляції.</string>
 </resources>

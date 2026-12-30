@@ -173,4 +173,6 @@
     <string name="frame_generation_menu_title">프레임 생성</string>
     <string name="frame_generation_source_device">이 기기</string>
     <string name="frame_generation_source_pc">PC</string>
+    <string name="title_control_center_favorites">제어 센터 편집</string>
+    <string name="summary_control_center_favorites">최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다.</string>
 </resources>

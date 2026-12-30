@@ -252,6 +252,7 @@ settings_fields!(
     plain client_command_end,
     plain gamepad_radial_wheel_button,
     plain radial_wheel_slots,
+    plain control_center_favorites,
     plain analog_scrolling,
     plain mouse_emulation_sensitivity,
     plain deadzone,

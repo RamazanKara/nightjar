@@ -173,4 +173,6 @@
     <string name="frame_generation_menu_title">Kare oluşturma</string>
     <string name="frame_generation_source_device">Bu cihaz</string>
     <string name="frame_generation_source_pc">Bilgisayar</string>
+    <string name="title_control_center_favorites">Denetim Merkezi’ni düzenle</string>
+    <string name="summary_control_center_favorites">En fazla yedi eylem ve kompakt düzen seçin. Kullanılamayan eylemler sonraki yayın için kayıtlı kalır.</string>
 </resources>
