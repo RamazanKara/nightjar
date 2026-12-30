@@ -215,6 +215,34 @@ fn an_encoder_that_falls_behind_is_the_host_not_the_network() {
 }
 
 #[test]
+fn a_host_that_measured_itself_has_the_last_word_on_its_speed() {
+    let judge = |host: Option<DoctorSnapshot>| {
+        diagnose(
+            &report(&[Finding::Host]),
+            host.as_ref(),
+            &stream(),
+            &device(Platform::Android),
+            &CAN,
+        )
+    };
+    let fine = judge(Some(host(HostStage::Encode, 2, true)));
+    assert_eq!(fine.cause, RootCause::Healthy);
+    assert!(fine.host_measured && fine.remedies.is_empty());
+    let slow = judge(Some(host(HostStage::Encode, 94, true)));
+    assert_eq!(slow.cause, RootCause::HostOverload);
+    assert!(matches!(slow.key, KeyNumber::HostLost { late: 94, .. }));
+    // Late pictures without a stage to name, no pictures measured, no report: the long time counts.
+    let unnamed = host(HostStage::Unknown, 94, true);
+    let mut nothing = host(HostStage::Encode, 0, true);
+    nothing.host_stages.as_mut().unwrap().pictures = 0;
+    for other in [Some(unnamed), Some(nothing), None] {
+        let d = judge(other);
+        assert_eq!(d.cause, RootCause::HostOverload);
+        assert!(matches!(d.key, KeyNumber::HostP95 { .. }));
+    }
+}
+
+#[test]
 fn a_few_late_host_pictures_are_no_host_finding() {
     let r = Report {
         worst_loss_percent: 6.0,
