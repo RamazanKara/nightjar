@@ -87,4 +87,5 @@
     <string name="doctor_packets_undo">Przywróć tryb automatyczny i połącz ponownie</string>
     <string name="doctor_packets_no">Mniejsze pakiety nie pomogły. Przywrócono tryb automatyczny.</string>
     <string name="doctor_packets_short">Za mało danych do porównania. Przywrócono tryb automatyczny.</string>
+    <string name="doctor_packets_save_failed">Nie udało się zapisać rozmiaru pakietów.</string>
 </resources>

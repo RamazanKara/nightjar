@@ -872,7 +872,7 @@ fn forged_encrypted_video_datagram_does_not_move_transport_feedback_base() {
 
 #[test]
 fn doctor_packet_trial_recovers_a_route_that_drops_large_datagrams() {
-    use nightjar_core::session::PacketPath;
+    use nightjar_core::session::{NetworkChange, NetworkHint, PacketPath};
     use nightjar_policy::doctor_v2::{
         self, ActiveUpscaler, DeviceFacts, Platform, StreamFacts, packets::Status,
     };
@@ -981,6 +981,51 @@ fn doctor_packet_trial_recovers_a_route_that_drops_large_datagrams() {
                 Status::Helped
             })
         );
+        // A notification on the same path keeps both Watching and Saved. Exercise
+        // both possible outcomes of a genuine move through the public notification.
+        if let Some((_, new)) = crate::recorder::loopback_addresses() {
+            for metered in [true, false] {
+                if pass == 0 {
+                    assert!(session.change_packets());
+                }
+                let mobile = crate::host::start_host_with(None, true);
+                let mut cfg = roaming_config();
+                cfg.location = Location::Local;
+                cfg.stream.packet_size = 1392;
+                cfg.packet_path = Some(PacketPath::new(&dir, "pc", "wifi".into(), 100));
+                let recording = Arc::new(Mutex::new(Record::default()));
+                let running = start_session(&mobile, cfg, &recording);
+                assert_eq!(
+                    running.network_changed(NetworkHint::default()),
+                    NetworkChange::CarriesOn
+                );
+                running.packet_diagnosis(&mut diagnosis, &report, false);
+                assert_eq!(
+                    diagnosis.packets,
+                    Some(if pass == 0 {
+                        Status::Watching
+                    } else {
+                        Status::Saved
+                    })
+                );
+                running.roam_to(Some(new)).unwrap();
+                assert_eq!(
+                    running.network_changed(NetworkHint { metered }),
+                    if metered {
+                        NetworkChange::CannotContinue
+                    } else {
+                        NetworkChange::Roamed
+                    }
+                );
+                assert_eq!(running.packet_tick(Default::default(), 20000, 0), pass == 0);
+                assert!(!running.packet_tick(Default::default(), 20000, 1000));
+                if pass == 1 {
+                    running.packet_diagnosis(&mut diagnosis, &report, false);
+                    assert_eq!(diagnosis.packets, Some(Status::Saved));
+                }
+                running.stop();
+            }
+        }
         if pass == 0 {
             assert!(session.change_packets());
         }

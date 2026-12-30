@@ -81,4 +81,5 @@
     <string name="doctor_packets_undo">自動に戻して再接続</string>
     <string name="doctor_packets_no">小さいパケットでは改善しませんでした。自動に戻しました。</string>
     <string name="doctor_packets_short">比較するデータが不足しています。自動に戻しました。</string>
+    <string name="doctor_packets_save_failed">パケットサイズを保存できませんでした。</string>
 </resources>

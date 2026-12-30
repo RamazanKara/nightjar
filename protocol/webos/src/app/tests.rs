@@ -1311,3 +1311,25 @@ fn saved_macro_schedules_each_tv_key_edge_and_skips_physical_keys() {
     playback.advance(playback.deadline(), true, &physical, &mut q).unwrap();
     assert!(playback.finished());
 }
+
+#[test]
+fn queued_library_results_expire_on_refresh_and_close_even_after_reopening() {
+    use nightjar_core::hosts::library::Library;
+    let mut library = Library::default();
+    let first = library.begin();
+    let refresh = library.begin();
+    drop(library);
+    let mut reopened = Library::default();
+    let current = reopened.begin();
+    for result in [Ok("apps"), Err("offline")] {
+        assert_eq!(super::events::current_library(&first.cancel, result), None);
+        assert_eq!(
+            super::events::current_library(&refresh.cancel, result),
+            None
+        );
+        assert_eq!(
+            super::events::current_library(&current.cancel, result),
+            Some(result)
+        );
+    }
+}

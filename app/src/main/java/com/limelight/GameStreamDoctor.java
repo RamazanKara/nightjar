@@ -364,7 +364,7 @@ final class GameStreamDoctor implements StreamDoctorController.Host {
     }
 
     @Override public void changePackets() {
-        if (NightjarPolicyJni.changePackets()) game.streamRecovery.reconnectStream(false, true);
+        game.adaptation.packetOperation(0, true);
     }
 
     @Override public void classicTrial(boolean undo) {

@@ -40,7 +40,28 @@ type Key = String;
 type Handoff = (Instant, Option<Evidence>, Status);
 static HANDOFF: Mutex<BTreeMap<Key, Handoff>> = Mutex::new(BTreeMap::new());
 
+// Unique across replacement sessions as well as route changes within one session.
+fn generation() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+pub enum PacketAction {
+    Idle,
+    Reconnect,
+    Write(PacketWrite),
+}
+
+pub struct PacketWrite {
+    file: GuardedJsonFile,
+    key: Key,
+    keep: bool,
+    generation: u64,
+}
+
 pub(super) struct Trial {
+    generation: u64,
     file: GuardedJsonFile,
     key: Key,
     link: u32,
@@ -50,6 +71,7 @@ pub(super) struct Trial {
     before: Option<Evidence>,
     status: Option<Status>,
     offered: bool,
+    moved: bool,
 }
 
 impl Trial {
@@ -77,6 +99,7 @@ impl Trial {
             *size = SMALL;
         }
         Some(Self {
+            generation: generation(),
             file,
             key,
             link: path.link_mbps,
@@ -86,20 +109,35 @@ impl Trial {
             before,
             status,
             offered: false,
+            moved: false,
         })
     }
 
-    fn save(&self, keep: bool) -> bool {
+    fn write(&self, keep: bool) -> PacketWrite {
+        PacketWrite {
+            file: self.file.clone(),
+            key: self.key.clone(),
+            keep,
+            generation: self.generation,
+        }
+    }
+}
+
+impl PacketWrite {
+    /// May block on the directory lock or flash. Run outside engine and trial locks.
+    pub fn save(&self) -> bool {
         let _guard = self.file.lock();
         let mut keys: BTreeSet<Key> = self.file.read_json_or_default();
-        if keep {
+        if self.keep {
             keys.insert(self.key.clone());
         } else {
             keys.remove(&self.key);
         }
         serde_json::to_vec(&keys).is_ok_and(|bytes| self.file.write_bytes(&bytes).is_ok())
     }
+}
 
+impl Trial {
     fn handoff(&self, before: Option<Evidence>, status: Status) {
         HANDOFF
             .lock()
@@ -107,13 +145,22 @@ impl Trial {
             .insert(self.key.clone(), (Instant::now(), before, status));
     }
 
-    fn tick(&mut self, stats: VideoStats, kbps: u32, now: u64) -> bool {
+    fn tick(&mut self, stats: VideoStats, kbps: u32, now: u64) -> PacketAction {
+        if self.moved {
+            // A successful roam may leave the stream running. Restore Auto exactly once,
+            // without attaching a result to the next network.
+            if self.status == Some(Status::Watching) {
+                self.status = Some(Status::Inconclusive);
+                return PacketAction::Reconnect;
+            }
+            return PacketAction::Idle;
+        }
         if !matches!(self.status, None | Some(Status::Watching)) {
-            return false;
+            return PacketAction::Idle;
         }
         let start = *self.start.get_or_insert(now);
         let Some((then, old)) = self.last.replace((now, stats)) else {
-            return false;
+            return PacketAction::Idle;
         };
         let delta = |a: u64, b: u64| a.saturating_sub(b).min(u64::from(u32::MAX)) as u32;
         let completed = delta(stats.frames_completed, old.frames_completed);
@@ -134,30 +181,39 @@ impl Trial {
             decoder_drops,
         });
         let Some(before) = self.before else {
-            return false;
+            return PacketAction::Idle;
         };
         let outcome = match self.window.evidence() {
             Some(after) => before.compare(after),
             None if now.saturating_sub(start) >= 35000 => Status::Inconclusive,
-            None => return false,
+            None => return PacketAction::Idle,
         };
         self.before = None;
-        if outcome == Status::Helped && self.save(true) {
-            self.status = Some(Status::Helped);
-            return false;
+        if outcome == Status::Helped {
+            return PacketAction::Write(self.write(true));
         }
-        let status = if outcome == Status::Helped {
-            Status::Inconclusive
-        } else {
-            outcome
-        };
+        self.restore(outcome);
+        PacketAction::Reconnect
+    }
+
+    fn restore(&mut self, status: Status) {
         self.status = Some(status);
         self.handoff(None, status);
-        true
     }
 }
 
 impl Session {
+    pub(super) fn packet_route_changed(&self) {
+        if let Some(t) = self.parts.packet_trial.lock().unwrap().as_mut() {
+            t.generation = generation();
+            t.window = Window::default();
+            t.last = None;
+            t.before = None;
+            t.offered = false;
+            t.moved = true;
+        }
+    }
+
     /// The size before encryption overhead, for the desktop's statistics and reconnect.
     pub fn uses_small_packets(&self) -> bool {
         self.parts
@@ -173,22 +229,64 @@ impl Session {
             })
     }
 
+    pub fn packet_generation(&self) -> u64 {
+        self.parts
+            .packet_trial
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map_or(0, |t| t.generation)
+    }
+
     /// The Android sampler has no separate copy of the video counters.
-    pub fn sample_packets(&self, kbps: u32) -> bool {
+    pub fn sample_packets(&self, kbps: u32) -> PacketAction {
         self.parts
             .video_shared
             .as_ref()
-            .is_some_and(|video| self.packet_tick(video.stats(), kbps, super::now_us() / 1000))
+            .map_or(PacketAction::Idle, |video| {
+                self.packet_sample(video.stats(), kbps, super::now_us() / 1000)
+            })
     }
 
-    /// Called by the once-per-second doctor sampler. True asks the shell to restore Auto.
-    pub fn packet_tick(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> bool {
+    fn packet_sample(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> PacketAction {
         self.parts
             .packet_trial
             .lock()
             .unwrap()
             .as_mut()
-            .is_some_and(|t| t.tick(stats, kbps, now_ms))
+            .map_or(PacketAction::Idle, |t| t.tick(stats, kbps, now_ms))
+    }
+
+    /// Ignore stale completions, including a write started before a roam.
+    pub fn packet_written(&self, write: PacketWrite, ok: bool) -> bool {
+        let mut trial = self.parts.packet_trial.lock().unwrap();
+        let Some(t) = trial.as_mut().filter(|t| t.generation == write.generation) else {
+            return false;
+        };
+        if !write.keep {
+            return ok;
+        }
+        if ok {
+            t.status = Some(Status::Helped);
+        } else {
+            t.restore(Status::Inconclusive);
+        }
+        !ok
+    }
+
+    fn finish_packets(&self, action: PacketAction) -> bool {
+        match action {
+            PacketAction::Idle => false,
+            PacketAction::Reconnect => true,
+            PacketAction::Write(w) => {
+                let ok = w.save();
+                self.packet_written(w, ok)
+            }
+        }
+    }
+
+    pub fn packet_tick(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> bool {
+        self.finish_packets(self.packet_sample(stats, kbps, now_ms))
     }
 
     pub fn packet_diagnosis(&self, d: &mut Diagnosis, report: &Report, wireless: bool) {
@@ -206,20 +304,24 @@ impl Session {
 
     /// The button explicitly says that the picture reconnects. Never change live RTSP settings.
     pub fn change_packets(&self) -> bool {
+        self.finish_packets(self.packet_change())
+    }
+
+    pub fn packet_change(&self) -> PacketAction {
         let trial = self.parts.packet_trial.lock().unwrap();
         let Some(t) = trial.as_ref() else {
-            return false;
+            return PacketAction::Idle;
         };
         match t.status {
             None if t.offered => {
                 let Some(before) = t.window.evidence().filter(|e| e.repeated_loss()) else {
-                    return false;
+                    return PacketAction::Idle;
                 };
                 t.handoff(Some(before), Status::Watching);
-                true
+                PacketAction::Reconnect
             }
-            Some(Status::Helped | Status::Saved) => t.save(false),
-            _ => false,
+            Some(Status::Helped | Status::Saved) => PacketAction::Write(t.write(false)),
+            _ => PacketAction::Idle,
         }
     }
 }
@@ -237,7 +339,7 @@ mod tests {
             stats.newest_frame += 60;
             stats.frames_completed += 60 - lost;
             stats.frame_drops += lost;
-            if trial.tick(stats, kbps, sec * 1000) {
+            if matches!(trial.tick(stats, kbps, sec * 1000), PacketAction::Reconnect) {
                 return true;
             }
         }
@@ -257,7 +359,10 @@ mod tests {
             let mut test = open(&mut size);
             assert_eq!(size, SMALL);
             assert!(play(&mut test, true, rate));
-            assert!(!test.tick(VideoStats::default(), rate, 17000));
+            assert!(matches!(
+                test.tick(VideoStats::default(), rate, 17000),
+                PacketAction::Idle
+            ));
             size = 1392;
             assert_eq!(open(&mut size).status, Some(status));
             assert_eq!(size, 1392);
@@ -266,13 +371,59 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn failed_packet_write_and_late_completion_after_replacement() {
+        struct Quiet;
+        impl super::super::Listener for Quiet {}
+        let dir = std::env::temp_dir().join(format!("packet-write-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let open = || {
+            let mut parts =
+                super::super::shared::Parts::new(std::sync::Arc::new(Quiet), false, false);
+            let mut t = Trial::start(path(&dir, "write", "a"), &mut 1392).unwrap();
+            t.status = Some(Status::Watching);
+            *parts.packet_trial.get_mut().unwrap() = Some(t);
+            Session { parts }
+        };
+        let original = open();
+        let write = || {
+            original
+                .parts
+                .packet_trial
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .write(true)
+        };
+        let late = write();
+        let replacement = open();
+        assert_ne!(
+            original.packet_generation(),
+            replacement.packet_generation()
+        );
+        assert!(!replacement.packet_written(late, false));
+        // A directory in place of the store makes even a privileged write fail.
+        std::fs::create_dir(dir.join("video_packets.json")).unwrap();
+        let failed = write();
+        assert!(!failed.save());
+        assert!(original.packet_written(failed, false));
+        assert_eq!(
+            Trial::start(path(&dir, "write", "a"), &mut 1392)
+                .unwrap()
+                .status,
+            Some(Status::Inconclusive)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn memory_only_affects_auto_on_the_matching_network_and_pc() {
         let dir = std::env::temp_dir().join(format!("packet-memory-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut trial = Trial::start(path(&dir, "pc", "home"), &mut 1392).unwrap();
         assert!(!play(&mut trial, true, 120000));
         assert!(trial.window.evidence().is_none());
-        assert!(trial.save(true));
+        assert!(trial.write(true).save());
         for (pc, network, expected) in [
             ("pc", "home", SMALL),
             ("pc", "away", 1392),
@@ -287,7 +438,7 @@ mod tests {
             assert!(Trial::start(path(&dir, "pc", "home"), &mut size).is_none());
             assert_eq!(size, before);
         }
-        assert!(trial.save(false));
+        assert!(trial.write(false).save());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

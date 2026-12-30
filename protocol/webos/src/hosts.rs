@@ -480,7 +480,14 @@ impl Hosts {
                 Ok((apps, Box::new(info)))
             })();
             if !read.cancel.is_cancelled() {
-                send_event(&events, Event::Apps { uuid, result });
+                send_event(
+                    &events,
+                    Event::Apps {
+                        uuid,
+                        result,
+                        cancel: read.cancel,
+                    },
+                );
             }
         });
     }

@@ -83,4 +83,5 @@
     <string name="doctor_packets_undo">Restore Auto and reconnect</string>
     <string name="doctor_packets_no">Smaller packets did not help. Auto restored.</string>
     <string name="doctor_packets_short">Too little data to compare. Auto restored.</string>
+    <string name="doctor_packets_save_failed">Could not save the packet size.</string>
 </resources>

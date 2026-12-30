@@ -1750,11 +1750,19 @@ fn library_reloads_only_from_the_paired_pc_on_an_alternate_route() {
     let mut library = Library::default();
     let read = library.begin();
     assert!(read.load(target(true), || panic!("manual route")).is_err());
+    let (unknown, old) = service();
+    unknown.set_nonblocking(true).unwrap();
+    let mut reassigned = candidate(old.shared.http_port);
+    reassigned.https_port = 0;
     let reply = read
         .load(target(false), || {
-            vec![candidate(stranger), candidate(correct)]
+            vec![reassigned, candidate(stranger), candidate(correct)]
         })
         .unwrap();
+    assert_eq!(
+        unknown.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
     assert_eq!(reply.moved, Some(candidate(correct)));
     assert!(reply.xml.contains("Alpha"));
     wrong.join().unwrap();
