@@ -369,6 +369,16 @@ public class NvConnection {
     /** Whether this stream's route toward the PC was detected as Wi-Fi (not Ethernet or cellular-only). */
     public boolean isWifiRoute() { return context.linkHints != null && context.linkHints.wifi; }
     public int getStartBitrateKbps() { return context.startBitrateKbps; }
+
+    /** DESCRIBE can withdraw PyroWave after preflight. Match the bitrate sent in ANNOUNCE. */
+    public void noteActiveFormat(int format) {
+        if (format != 0 && (format & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) == 0 &&
+                (context.negotiatedVideoFormats & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
+            context.startBitrateKbps = NightjarSessionJni.pyroWaveStartKbps(
+                    true, format, context.startBitrateKbps, false, context.negotiatedWidth,
+                    context.negotiatedHeight, context.streamConfig.getRefreshRate(), 0, 0);
+        }
+    }
     public String getLaunchWarningCode() { return context.launchWarningCode; }
     public String getLaunchWarningMessage() { return context.launchWarningMessage; }
 
@@ -573,6 +583,7 @@ public class NvConnection {
 
     static int pyroWaveStartKbps(ConnectionContext context, int linkMbps) {
         return NightjarSessionJni.pyroWaveStartKbps(
+                context.streamConfig.isPyroWaveChosen(),
                 context.negotiatedVideoFormats, context.streamConfig.getBitrate(),
                 context.streamConfig.isAutomaticBitrate(), context.negotiatedWidth,
                 context.negotiatedHeight, context.streamConfig.getRefreshRate(), linkMbps,

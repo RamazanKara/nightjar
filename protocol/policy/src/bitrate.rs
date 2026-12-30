@@ -56,6 +56,12 @@ pub fn default_kbps(width: u32, height: u32, fps: u32) -> u32 {
     (kbps.round() as u32).clamp(2_000, 150_000)
 }
 
+/// A PyroWave bitrate belongs to its intra-only stream. Start a conventional
+/// codec at its own default, respecting any lower choice or network limit.
+pub fn pyrowave_fallback_kbps(kbps: u32, width: u32, height: u32, fps: u32) -> u32 {
+    default_kbps(width, height, fps).min(kbps)
+}
+
 /// Leave room for FEC, audio and other traffic on the link.
 pub const PROBE_START_SHARE: f64 = 0.8;
 pub const PROBE_FLOOR_KBPS: u32 = DEFAULT_FLOOR_KBPS;
