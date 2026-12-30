@@ -207,7 +207,14 @@ impl<'a> App<'a> {
                 }
                 self.dirty = true;
             }
-            Event::Apps { uuid, result } => {
+            Event::Apps {
+                uuid,
+                result,
+                cancel,
+            } => {
+                let Some(result) = current_library(&cancel, result) else {
+                    return;
+                };
                 if let Some(id) = self.id_of(&uuid)
                     && let Some(host) = self.model.get_mut(id)
                 {
@@ -1371,4 +1378,11 @@ pub(super) fn tv_decoder_behind_toast(
     }
     (!hide_warnings)
         .then(|| nightjar_desktop_ui::ui::tv_stream::decoder_falling_behind_warning().to_owned())
+}
+
+pub(super) fn current_library<T>(
+    cancel: &nightjar_core::hosts::poll::PollCancel,
+    result: T,
+) -> Option<T> {
+    (!cancel.is_cancelled()).then_some(result)
 }

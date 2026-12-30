@@ -1181,6 +1181,12 @@ impl Hosts {
             .map(|i| i.capabilities.clone())
             .unwrap_or(nightjar_core::http::HostCapabilities::UNKNOWN);
         let selection = self.selection(self.get(id), record.server_id());
+        let others: Vec<_> = self
+            .list
+            .iter()
+            .filter(|h| h.id != id)
+            .map(Host::target)
+            .collect();
         self.spawn("applist", move || {
             use nightjar_core::hosts::library::LibraryTarget;
             use nightjar_policy::hosts::{CandidateSlot, ProbeCandidate};
@@ -1212,12 +1218,12 @@ impl Hosts {
                     || {
                         poll::poll_addresses_for(&record, poll::internet_enabled_for(&record))
                             .into_iter()
-                            .filter(|a| selection.accepts(a, port))
+                            .filter(|a| !others.iter().any(|other| other.owns(a, port)))
                             .map(|address| ProbeCandidate {
                                 slot: CandidateSlot::Local,
                                 address,
                                 port,
-                                https_port: 0,
+                                https_port: record.https_port,
                             })
                             .collect()
                     },

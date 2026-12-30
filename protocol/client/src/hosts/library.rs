@@ -99,7 +99,7 @@ impl LibraryRead {
         target: LibraryTarget<'_>,
         alternatives: impl FnOnce() -> Vec<ProbeCandidate>,
     ) -> Result<LibraryReply, Error> {
-        let read = |endpoint: &ProbeCandidate, verify: bool| {
+        let read = |endpoint: &ProbeCandidate, verify: bool, alternate: bool| {
             if self.cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
@@ -115,7 +115,11 @@ impl LibraryRead {
                 .register(client.canceller())
                 .ok_or(Error::Cancelled)?;
             let info = if verify {
-                let info = client.server_info_https()?;
+                let info = if alternate {
+                    client.server_info_https_strict(Duration::from_secs(3), 65536)?
+                } else {
+                    client.server_info_https()?
+                };
                 if target.server.is_empty() || info.unique_id != target.server || !info.paired {
                     return Err(Error::NotPaired);
                 }
@@ -133,7 +137,7 @@ impl LibraryRead {
                 moved: None,
             })
         };
-        let result = match read(&target.current, target.verify_current) {
+        let result = match read(&target.current, target.verify_current, false) {
             Err(error)
                 if !target.pinned
                     && !self.cancel.is_cancelled()
@@ -143,14 +147,16 @@ impl LibraryRead {
                 for endpoint in alternatives()
                     .into_iter()
                     .filter(|e| {
-                        e.address != target.current.address || e.port != target.current.port
+                        e.https_port != 0
+                            && (e.address != target.current.address
+                                || e.port != target.current.port)
                     })
                     .take(6)
                 {
                     if self.cancel.is_cancelled() {
                         return Err(Error::Cancelled);
                     }
-                    if let Ok(mut reply) = read(&endpoint, true) {
+                    if let Ok(mut reply) = read(&endpoint, true, true) {
                         reply.moved = Some(endpoint);
                         result = Ok(reply);
                         break;
@@ -209,17 +215,18 @@ impl HostManager {
                     &entry.slots(),
                     &entry.shared.other_addresses,
                     entry.shared.http_port,
-                    false,
-                    None,
-                    0,
+                    true,
+                    Some(ep.port),
+                    before.request_https_port(),
                 );
+                let others = self.snapshots();
                 filter_probe_plan_for_vpn(
                     plan,
                     self.inner.vpn_active.load(Ordering::Acquire),
                     Some(&ep.address),
                 )
                 .into_iter()
-                .filter(|e| self.owns_endpoint(entry, e))
+                .filter(|e| !claimed_by_other(&others, uuid, e))
                 .collect()
             },
         )?;
@@ -227,7 +234,7 @@ impl HostManager {
         if reply
             .moved
             .as_ref()
-            .is_some_and(|e| !self.owns_endpoint(entry, e))
+            .is_some_and(|e| claimed_by_other(&self.snapshots(), uuid, e))
         {
             return Err(Error::Cancelled);
         }
@@ -279,6 +286,18 @@ impl HostManager {
         }
         Ok(reply)
     }
+}
+
+fn claimed_by_other(hosts: &[HostSnapshot], uuid: &str, e: &ProbeCandidate) -> bool {
+    hosts.iter().any(|h| {
+        h.entry.shared.unique_id != uuid
+            && [h.entry.primary(), Some(&h.request_endpoint())]
+                .into_iter()
+                .flatten()
+                .any(|own| {
+                    own.port == e.port && super::siblings::same_address(&own.address, &e.address)
+                })
+    })
 }
 
 fn still_current(old: &HostSnapshot, new: &HostSnapshot, epoch: u64, current: u64) -> bool {

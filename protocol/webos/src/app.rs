@@ -143,6 +143,7 @@ pub enum Event {
     /// The PC's games and its server info (boxed: the info is large beside the other events).
     Apps {
         uuid: String,
+        cancel: nightjar_core::hosts::poll::PollCancel,
         result: Result<(Vec<HostApp>, Box<ServerInfo>), String>,
     },
     Cover {
