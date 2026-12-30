@@ -44,7 +44,13 @@ final class AudioTrackBackend {
     private long nextRecreateAt, nextWriteWarningAt;
     private int failedWrites;
     private SurroundRoute surround;
-    private boolean routeReopened;
+    // A replacement may need a new track on each display mode. Bound even
+    // flapping receivers, and count failed attempts against the same budget.
+    private static final int MAX_ROUTE_REOPENS = 4;
+    private static final long ROUTE_COOLDOWN_MS = 3000;
+    private int routeReopens;
+    private AndroidAudioRenderer.VideoMode reopenedMode;
+    private long nextRouteReopenAt;
     // What the AudioTrack really got, for the problem report: granted mode, output burst, smallest buffer we allow.
     private int perfMode = -1, outputBurst, floorFrames, minBufferFrames;
 
@@ -83,7 +89,8 @@ final class AudioTrackBackend {
         } catch (RuntimeException unavailable) {
             // A failed query is not evidence that the playing track lost its HDMI device.
             routed = null;
-            attached = new int[0][];
+            // At start we can still identify a single attached HDMI sink.
+            if (surround == null || !surround.starting()) attached = new int[0][];
         }
         if (surround != null && surround.due()) surround.sample(preference, routed, attached);
         return routed == null ? -1 : routed.getType();
@@ -121,7 +128,9 @@ final class AudioTrackBackend {
     }
 
     void resetSessionState() {
-        routeReopened = false;
+        routeReopens = 0;
+        reopenedMode = null;
+        nextRouteReopenAt = 0;
         stalledHeadRecreated = false;
         nextRecreateAt = 0;
         nextWriteWarningAt = 0;
@@ -411,10 +420,14 @@ final class AudioTrackBackend {
         if (surround != null && surround.due()) {
             renderer.refreshRoute(-1);
             if (renderer.playbackStopping() || current != track) return;
+            AndroidAudioRenderer.VideoMode mode = renderer.videoMode;
             String reason = surround.settledReason();
-            if (reason != null && !routeReopened && now >= nextRecreateAt) {
+            if (reason != null && mode != reopenedMode && routeReopens < MAX_ROUTE_REOPENS
+                    && now >= nextRouteReopenAt && now >= nextRecreateAt) {
                 // Release the old track first: opening both may itself consume the last direct output.
-                routeReopened = true;
+                routeReopens++;
+                reopenedMode = mode;
+                nextRouteReopenAt = now + ROUTE_COOLDOWN_MS;
                 delayNextRecreate(now);
                 boolean opened = renderer.recreateAudioTrack();
                 LimeLog.info("Surround route: reopen=" + reason + " success=" + opened);
