@@ -224,16 +224,27 @@ impl Streaming {
         }
     }
 
+    /// The size a change to `display` asks the PC for.
+    fn display_request_size(&self, display: Display) -> (u32, u32) {
+        display_request_size(
+            &self.settings,
+            display,
+            (self.quality_ceiling.width, self.quality_ceiling.height),
+        )
+    }
+
     pub fn follow_display(&mut self, display: Display) {
         if display.refresh_hz != self.plan.display.refresh_hz {
             self.skipped.restart();
         }
-        self.display_change = settling_since(
-            self.display_change,
-            &self.plan.display,
-            &display,
-            Instant::now(),
-        );
+        if self.display_change.is_some() {
+            self.display_change = settling_since(
+                self.display_change,
+                self.display_request_size(self.plan.display),
+                self.display_request_size(display),
+                Instant::now(),
+            );
+        }
         self.plan.display = display;
         let active = self.active_display();
         self.pacer
@@ -249,15 +260,7 @@ impl Streaming {
             return;
         }
         self.display_change = None;
-        let (width, height) = if self.settings.width == 0 || self.settings.height == 0 {
-            let (w, h, _, _) = crate::stream::negotiate::stream_mode(&self.settings, display);
-            ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1)
-        } else {
-            (
-                u32::from(self.quality_ceiling.width),
-                u32::from(self.quality_ceiling.height),
-            )
-        };
+        let (width, height) = self.display_request_size(display);
         let fps = if self.settings.fps == 0 {
             (display.refresh_hz * 1000.0).round() as u32
         } else {
@@ -928,18 +931,29 @@ fn host_link_room_for_stream(
     }
 }
 
-/// Since when the display a change is waiting on has held still. Another size while it waits starts
-/// the wait over: an iPad that turns can report sizes on the way that no screen has, and nothing
-/// asks again once the right one is there. With no change waiting, a new size alone (Split View,
-/// Stage Manager) starts none, and a new refresh rate leaves the wait as it is.
+/// The size a change to `display` asks the PC for: the display's own with Native at the chosen
+/// scale, else the size the stream runs at (`ceiling`), whatever the display's.
+fn display_request_size(settings: &Settings, display: Display, ceiling: (u16, u16)) -> (u32, u32) {
+    if settings.width == 0 || settings.height == 0 {
+        let (w, h, _, _) = crate::stream::negotiate::stream_mode(settings, display);
+        ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1)
+    } else {
+        (u32::from(ceiling.0), u32::from(ceiling.1))
+    }
+}
+
+/// Since when the size a waiting display change asks for has held still. Another one starts the
+/// wait over: an iPad that turns can report sizes on the way that no screen has, and nothing asks
+/// again once the right one is there. With no change waiting, a new size alone (Split View, Stage
+/// Manager) starts none. A window size that asks for the same stream leaves the wait as it is, so
+/// it holds up no new refresh rate.
 fn settling_since(
     waiting: Option<Instant>,
-    before: &Display,
-    now_shown: &Display,
+    before: (u32, u32),
+    asked: (u32, u32),
     now: Instant,
 ) -> Option<Instant> {
-    let same_size = (before.width, before.height) == (now_shown.width, now_shown.height);
-    waiting.map(|since| if same_size { since } else { now })
+    waiting.map(|since| if before == asked { since } else { now })
 }
 
 #[cfg(test)]
@@ -961,19 +975,10 @@ mod tests {
     fn a_waiting_display_change_keeps_its_start_while_the_size_holds() {
         let start = Instant::now();
         let later = start + Duration::from_millis(100);
-        let native = sized(2420, 1668);
+        let native = (2420, 1668);
         assert_eq!(
-            settling_since(Some(start), &native, &native, later),
+            settling_since(Some(start), native, native, later),
             Some(start)
-        );
-        let slower = Display {
-            refresh_hz: 60.0,
-            ..native
-        };
-        assert_eq!(
-            settling_since(Some(start), &native, &slower, later),
-            Some(start),
-            "only the refresh rate changed"
         );
     }
 
@@ -981,30 +986,30 @@ mod tests {
     fn another_size_starts_the_wait_of_a_display_change_over() {
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
-        let native = sized(2420, 1668);
+        let native = (2420, 1668);
         for (label, other) in [
-            ("width", sized(2421, 1668)),
-            ("height", sized(2420, 1669)),
-            ("turned", sized(1668, 2420)),
+            ("width", (2422, 1668)),
+            ("height", (2420, 1670)),
+            ("turned", (1668, 2420)),
         ] {
             assert_eq!(
-                settling_since(Some(start), &native, &other, at(100)),
+                settling_since(Some(start), native, other, at(100)),
                 Some(at(100)),
                 "{label}"
             );
         }
         // A size on the way that is gone again: both changes count, the last one is waited on.
-        let passing = sized(2421, 1668);
+        let passing = (2422, 1668);
         let mut since = Some(start);
         let mut before = native;
-        for (ms, shown, expected) in [
+        for (ms, asked, expected) in [
             (100, passing, 100),
             (250, passing, 100),
             (290, native, 290),
             (400, native, 290),
         ] {
-            since = settling_since(since, &before, &shown, at(ms));
-            before = shown;
+            since = settling_since(since, before, asked, at(ms));
+            before = asked;
             assert_eq!(since, Some(at(expected)), "after {ms} ms");
         }
     }
@@ -1012,9 +1017,69 @@ mod tests {
     #[test]
     fn another_size_alone_waits_for_no_display_change() {
         let now = Instant::now();
-        let (full, half) = (sized(2420, 1668), sized(1211, 1668));
-        assert_eq!(settling_since(None, &full, &half, now), None);
-        assert_eq!(settling_since(None, &full, &full, now), None);
+        assert_eq!(settling_since(None, (2420, 1668), (1212, 1668), now), None);
+        assert_eq!(settling_since(None, (2420, 1668), (2420, 1668), now), None);
+    }
+
+    /// A window dragged to new sizes holds up a waiting refresh rate only where the stream takes
+    /// its size from the window.
+    #[test]
+    fn a_window_size_the_stream_does_not_take_keeps_the_wait() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let ceiling = (1920, 1080);
+        let fixed = Settings {
+            width: 1920,
+            height: 1080,
+            fps: 0,
+            ..Default::default()
+        };
+        let native = Settings {
+            width: 0,
+            height: 0,
+            fps: 0,
+            ..Default::default()
+        };
+        let mut before = sized(2420, 1668);
+        let (mut fixed_since, mut native_since) = (Some(start), Some(start));
+        for (ms, width) in [(100, 2000), (200, 1600), (300, 1211)] {
+            let shown = Display {
+                refresh_hz: 60.0,
+                ..sized(width, 1668)
+            };
+            let sizes = |settings| {
+                (
+                    display_request_size(settings, before, ceiling),
+                    display_request_size(settings, shown, ceiling),
+                )
+            };
+            let (was, asked) = sizes(&fixed);
+            assert_eq!(asked, (1920, 1080));
+            fixed_since = settling_since(fixed_since, was, asked, at(ms));
+            let (was, asked) = sizes(&native);
+            native_since = settling_since(native_since, was, asked, at(ms));
+            before = shown;
+            assert_eq!(fixed_since, Some(start), "fixed size after {ms} ms");
+            assert_eq!(native_since, Some(at(ms)), "Native after {ms} ms");
+        }
+    }
+
+    #[test]
+    fn a_display_change_asks_for_the_native_size_at_its_scale() {
+        let mut settings = Settings {
+            width: 0,
+            height: 0,
+            ..Default::default()
+        };
+        let asked = |settings: &Settings, width| {
+            display_request_size(settings, sized(width, 1668), (1920, 1080))
+        };
+        assert_eq!(asked(&settings, 2420), (2420, 1668));
+        assert_eq!(asked(&settings, 2421), (2422, 1668));
+        // Both widths make the same picture at 75 %, so one on the way holds nothing up there.
+        settings.native_scale = 75;
+        assert_eq!(asked(&settings, 2420), (1816, 1252));
+        assert_eq!(asked(&settings, 2421), (1816, 1252));
     }
 
     /// The size before is the plan's, which the same pass overwrites.
