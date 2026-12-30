@@ -1047,6 +1047,18 @@ fn learn_route(request: &Request, running: &Running, by_player: bool) {
     stream_started(&request.address, request.http_port, https_port, by_player);
 }
 
+fn start_kbps(
+    kbps: u32,
+    auto_rate: bool,
+    network: &nightjar_desktop_ui::network_types::Network,
+) -> u32 {
+    if auto_rate {
+        nightjar_policy::bitrate::wired_start_kbps(kbps, network.wired_link_mbps())
+    } else {
+        kbps
+    }
+}
+
 fn connect(
     client: &Result<SelectedClient, String>,
     request: &Request,
@@ -1094,6 +1106,8 @@ fn connect(
             nightjar_desktop_config::tips::now(),
         );
     }
+    // Both the TV's decoder and stream tips may already have set a lower ceiling.
+    options.bitrate_kbps = start_kbps(options.bitrate_kbps, request.auto_rate, &network);
     let settings = &options;
     // Wait for any previous detached `stop()` to finish tearing down its session and unloading NDL
     // before launching/loading the new stream.
@@ -2202,6 +2216,31 @@ mod tests {
             SessionConfig::default().idr_request_interval,
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn only_automatic_starts_fit_the_wired_port_after_decoder_and_learned_limits() {
+        use nightjar_desktop_ui::network_types::Network;
+        use nightjar_policy::bitrate::default_kbps;
+
+        let wired = |link_mbps| Network {
+            link_mbps,
+            ..Network::default()
+        };
+        let wifi = Network {
+            wifi: true,
+            ..Network::default()
+        };
+        for fps in [120, 90] {
+            let usual = default_kbps(3840, 2160, fps);
+            assert_eq!(start_kbps(usual, true, &wired(100)), 80_000);
+            assert_eq!(start_kbps(usual, false, &wired(100)), usual);
+            assert_eq!(start_kbps(usual, true, &wired(240)), usual);
+            assert_eq!(start_kbps(usual, true, &wifi), usual);
+            assert_eq!(start_kbps(usual, true, &Network::default()), usual);
+        }
+        assert_eq!(start_kbps(20_000, true, &wired(100)), 20_000);
+        assert_eq!(start_kbps(56_000, true, &wired(100)), 56_000);
     }
 
     #[test]
