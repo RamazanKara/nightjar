@@ -185,6 +185,13 @@ impl VideoSink for Sink<'_> {
         let frame_number = frame.number;
         let key_frame = frame.frame_type == FrameType::Idr;
         let after_invalidation = frame.after_invalidation;
+        if key_frame && self.direct.is_none() && self.shared.queue.catching_up() {
+            let skipped = self.flush_frames();
+            self.shared
+                .counters
+                .frames_skipped
+                .fetch_add(skipped as u64, Ordering::Relaxed);
+        }
         let result = if let Some(direct) = self.direct.as_deref_mut() {
             direct.ready.push(frame);
             Ok(())

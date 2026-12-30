@@ -686,6 +686,18 @@ fn receive_thread(
                         .queue
                         .flush_staged_into(Some(&mut staged), |frame| decoder.ready.push(frame));
                     shared.queue.started();
+                    if decoder.ready.len() > shared.queue.bound()
+                        && let Some(skip) = decoder
+                            .ready
+                            .iter()
+                            .rposition(|f| f.frame_type == FrameType::Idr)
+                    {
+                        decoder.done.extend(decoder.ready.drain(..skip));
+                        shared
+                            .counters
+                            .frames_skipped
+                            .fetch_add(skip as u64, Ordering::Relaxed);
+                    }
                     decoder.submit(&shared, &mut signals);
                     decoder.settle(&mut lock(&shared.receiver), &shared, &mut signals);
                     route(&control, &mut signals);

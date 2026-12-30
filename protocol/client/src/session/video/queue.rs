@@ -245,6 +245,9 @@ pub(super) struct QueueState {
     /// Until the decoder starts draining: hold whole compressed pictures, not
     /// individual datagrams. Never reserve this memory on a clean start.
     opening: Option<usize>,
+    /// Once the decoder is live, an opening backlog gets only a short
+    /// catch-up period. A decoder just below real time must not retain it.
+    drain_by: Option<Instant>,
 }
 
 impl QueueState {
@@ -368,10 +371,23 @@ impl FrameQueue {
     }
 
     pub(super) fn started(&self) {
+        self.started_at(Instant::now());
+    }
+
+    pub(super) fn started_at(&self, now: Instant) {
         let mut state = lock(&self.state);
         if state.frames < self.bound {
             state.opening = None;
+        } else {
+            state.drain_by = Some(now + std::time::Duration::from_millis(450));
         }
+    }
+
+    /// The next complete key frame can replace the queued reference chain
+    /// without losing the first picture or asking the host for another IDR.
+    pub(super) fn catching_up(&self) -> bool {
+        let state = lock(&self.state);
+        state.opening.is_some() && state.drain_by.is_some() && state.frames >= self.bound
     }
 
     fn accepts(&self, state: &mut QueueState, frame: &Frame) -> bool {
@@ -381,6 +397,14 @@ impl FrameQueue {
         let Some(bytes) = &mut state.opening else {
             return state.frames < self.bound;
         };
+        if state
+            .drain_by
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            // Resume the normal overflow and recovery policy on this packet.
+            state.opening = None;
+            return state.frames < self.bound;
+        }
         let Some(total) = opening_size(state.frames, *bytes, frame.data().len()) else {
             return false;
         };
@@ -572,7 +596,9 @@ impl FrameQueue {
             staged.flushes = flushes;
         }
         state.frames = 0;
-        if let Some(bytes) = &mut state.opening {
+        if state.drain_by.is_some() {
+            state.opening = None;
+        } else if let Some(bytes) = &mut state.opening {
             *bytes = 0;
         }
         self.len.store(0, Ordering::Relaxed);
