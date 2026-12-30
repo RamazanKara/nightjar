@@ -74,6 +74,48 @@ public class GameBackgroundTest {
         game.onResume();
     }
 
+    @Test public void packetWriteCompletingAfterHomeWaitsForOneResumeOnlyHandoff() throws Exception {
+        java.util.concurrent.CountDownLatch write = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            try {
+                write.await();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            game.runOnUiThread(() -> game.background.packetFinished(9, 1, () -> 9));
+        });
+        worker.start();
+        try {
+            away();
+        } finally {
+            write.countDown();
+        }
+        worker.join(2000);
+        ShadowLooper.idleMainLooper();
+        assertTrue(game.connected);
+        assertFalse(game.recoveryHandoffInProgress);
+        assertNull(game.connectionStopThread);
+        back();
+        assertResumesOnly(awaitStartedActivity(game));
+        assertNull(shadowOf(game).getNextStartedActivity());
+    }
+
+    @Test public void pendingPacketChangeCannotReconnectAReplacementOrStoppedSession() {
+        long[] generation = {9};
+        away();
+        game.background.packetFinished(9, 1, () -> generation[0]);
+        generation[0]++;
+        back();
+        assertTrue(game.connected);
+        away();
+        game.background.packetFinished(10, 1, () -> generation[0]);
+        game.background.stopping();
+        back();
+        assertTrue(game.connected);
+        assertFalse(game.recoveryHandoffInProgress);
+    }
+
     @Test public void aClientHeldBitrateDropsWhileHiddenAndReturnsBeforeTheAnswer() {
         java.util.List<Integer> sent = new java.util.ArrayList<>();
         game.rateChanges = new StreamRateChanges((serial, kbps, fps) -> sent.add(kbps));
