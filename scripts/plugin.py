@@ -19,6 +19,8 @@ MODES = ("night", "day")
 PAGES = ("home", "game")
 PREVIEWS = tuple(itertools.product(FORMS, MODES, PAGES))
 MAX_SHOT = 40 * 1024
+# Six built-in sets of 16 pictures must fit together in 1.5 MB.
+TARGET_SHOT = 15 * 1024
 STAMP = "plugin.sha256"
 ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
@@ -111,14 +113,14 @@ def webp(png):
     from PIL import Image
     with Image.open(png, formats=["PNG"]) as source:
         image = source.convert("RGB")
-    for edge in (960, 800, 640, 480):
+    for edge in (640, 560, 480, 400, 320):
         image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
         for quality in (85, 75, 65, 55):
             out = io.BytesIO()
             image.save(out, format="WEBP", quality=quality, method=6)
-            if out.tell() <= MAX_SHOT:
+            if out.tell() <= TARGET_SHOT:
                 return out.getvalue()
-    raise ValueError(f"Unable to fit {png.name} into 40 KB")
+    raise ValueError(f"Unable to fit {png.name} into 15 KiB")
 
 
 def render(folder, out):

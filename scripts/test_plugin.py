@@ -1,5 +1,6 @@
 """Small file and preview fixtures. The PR job renders real pages in nightjar-desktop-ui."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -99,6 +100,15 @@ class PluginFiles(unittest.TestCase):
             with self.assertRaises(ValueError) as error:
                 plugin.recipe(self.folder)
             self.assertIn(field, str(error.exception))
+
+    def test_generated_pictures_fit_the_bundled_budget(self):
+        image = self.folder / 'example.png'
+        Image.linear_gradient('L').resize((1600, 900)).save(image)
+        encoded = plugin.webp(image)
+        self.assertLessEqual(len(encoded), plugin.TARGET_SHOT)
+        with Image.open(io.BytesIO(encoded)) as preview:
+            self.assertEqual(preview.size, (640, 360))
+        self.assertLessEqual(6 * len(plugin.PREVIEWS) * plugin.TARGET_SHOT, 1_500_000)
 
     def test_previews_and_hash(self):
         def fixture(*args, **kwargs):
