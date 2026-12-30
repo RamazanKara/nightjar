@@ -125,6 +125,9 @@ struct SdlManagedWindow {
     /// and how many tries there were.
     #[cfg(any(windows, target_os = "linux"))]
     again: Option<(Instant, u32)>,
+    /// Its picture went with its renderer. The PC is asked for another once there is one to draw it.
+    #[cfg(any(windows, target_os = "linux"))]
+    blank: bool,
 }
 
 /// The driver may still restart when a window's renderer is made again: tries after 250 ms, 500 ms
@@ -367,12 +370,13 @@ impl SdlWindowBackend {
                 continue;
             }
             let tries = managed.again.take().filter(|_| retry).map_or(0, |(_, n)| n);
-            if managed.texture.is_some() {
-                blank.push(handle);
-            }
+            managed.blank |= managed.texture.is_some();
             managed.release_renderer();
             managed.renderer = make(managed.window);
             let none = managed.renderer.is_null();
+            if !none && std::mem::take(&mut managed.blank) {
+                blank.push(handle);
+            }
             if !none && (managed.software || !sdl::renderer_is(managed.renderer, "software")) {
                 continue;
             }
@@ -694,6 +698,8 @@ impl NativeWindowBackend for SdlWindowBackend {
                 software: nightjar_desktop_media::sdl::renderer_is(renderer, "software"),
                 #[cfg(any(windows, target_os = "linux"))]
                 again: None,
+                #[cfg(any(windows, target_os = "linux"))]
+                blank: false,
             },
         );
         if sdl_id != 0 {
@@ -3133,10 +3139,19 @@ mod tests {
             let frame = from_the_pc(key(10, 1), size(640, 400));
             let mut now = Instant::now();
             // This screen only has the processor's, which was the window's own.
-            backend.rebuild_renderers(now, false);
+            assert!(backend.rebuild_renderers(now, false).is_empty());
             assert!(!backend.renderer_due(now + Duration::from_secs(60)));
 
+            // The PC is asked for a picture once the window can draw it, and only then.
             let none = |_: *mut SDL_Window| std::ptr::null_mut();
+            assert!(backend.present_window_frame(handle, &frame));
+            assert!(backend.rebuild_renderers_with(now, false, none).is_empty());
+            now += Duration::from_secs(4);
+            assert!(backend.rebuild_renderers_with(now, true, none).is_empty());
+            now += Duration::from_secs(4);
+            assert_eq!(backend.rebuild_renderers(now, true), [handle]);
+            assert!(backend.rebuild_renderers(now, false).is_empty());
+
             backend.rebuild_renderers_with(now, false, none);
             for _ in 0..3 {
                 assert!(!backend.present_window_frame(handle, &frame));
