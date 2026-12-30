@@ -334,6 +334,7 @@ impl Sc26MenuCursor {
 /// Result of draining SC26 HID handles outside the `InputQueue` mutex.
 #[derive(Default)]
 pub struct Sc26Drained {
+    pub(super) wheel: crate::gamepad::WheelCapture,
     pub removed_slots: Vec<u8>,
     pub cancelled_touches: Vec<(u8, sc26_hid::TrackpadEvent)>,
     pub events: Vec<Sc26QueuedEvent>,
@@ -635,6 +636,29 @@ impl Sc26Controller {
         }
         let mut live_decoded = decoded;
         live_decoded.buttons &= !self.suppressed_pad_clicks;
+        // Local events above always see the physical edges. Keep the chosen button out of
+        // every live report, including overrides and shared-player state, until its release.
+        // Another button pressed during the pending hold makes a chord in this very report.
+        let wheel = &mut drained.wheel;
+        if changed != 0 {
+            self.chord.radial_held &= sdl_buttons;
+            if wheel.button != 0 && wheel.owner.is_none_or(|id| id == which.0) {
+                if changed & sdl_buttons != 0 {
+                    self.chord.radial_held = if sdl_buttons == wheel.button {
+                        wheel.button
+                    } else {
+                        0
+                    };
+                    if self.chord.radial_held != 0 {
+                        self.chord.radial_tap = 0;
+                    }
+                }
+                wheel.owner = (self.chord.radial_held != 0).then_some(which.0);
+            }
+        }
+        if self.chord.radial_held != 0 {
+            live_decoded.buttons &= !super::sdl_button_bit_to_moonlight(self.chord.radial_held);
+        }
         self.last_input = live_decoded;
         if !self.refused && self.announced {
             let touches = self
@@ -749,6 +773,7 @@ impl Sc26Controller {
 
     /// Local chords operate on physical buttons. Apply the profile only to the outgoing state.
     pub(crate) fn map_input(&self, input: &mut InputReport) {
+        input.buttons |= self.chord.radial_tap;
         Self::map_with(&self.mapping, self.settings, input);
     }
 

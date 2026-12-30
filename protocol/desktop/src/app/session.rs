@@ -1124,6 +1124,16 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
+        let wheel_armed = self.radial_wheel_enabled()
+            && matches!(
+                self.overlay.radial_wheel.phase(),
+                nightjar_policy::radial_wheel::Phase::Idle
+                    | nightjar_policy::radial_wheel::Phase::HoldPending
+            );
+        self.pads.set_sc26_radial_button(
+            wheel_armed.then(|| self.radial_wheel_button()),
+            self.overlay.radial_wheel.owner(),
+        );
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
@@ -1260,11 +1270,20 @@ impl App {
         for event in &sc26_events {
             note_hand(streaming, &self.pads, event);
         }
+        // The driver emits only left-stick navigation events. Sample both sticks once per
+        // open frame, including a right-stick move arriving with the release that commits it.
+        if self.overlay.radial_wheel.phase() == nightjar_policy::radial_wheel::Phase::WheelOpen
+            && let Some(owner) = self.overlay.radial_wheel.owner()
+            && let Some((x, y)) = self.pads.sc26_wheel_stick(SDL_JoystickID(owner))
+            && self.overlay.radial_wheel.update_stick(x, y)
+        {
+            streaming.needs_redraw = true;
+        }
         if !sc26_events.is_empty() {
             if self.overlay.pc_keyboard.visible && !streaming.menu_visible {
                 self.dispatch_sc26_pc_keyboard_events(&sc26_events, focused && !away);
             } else {
-                self.dispatch_sc26_stream_events(&sc26_events, sc26_route_local);
+                self.dispatch_sc26_stream_events(&sc26_events, sc26_route_local, wheel_armed);
             }
         }
         self.handle_sc26_stream_pointer(&sc26_pointer, sc26_route_local, away);
@@ -1389,9 +1408,10 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
-        streaming.direct_motion.set_withhold_start_for_radial(
-            radial_enabled
-                || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
+        streaming.direct_motion.set_radial_button(
+            (radial_enabled
+                || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle)
+                .then(|| radial_wheel_sdl_button(streaming.settings.gamepad_radial_wheel_button)),
         );
         if pad_active {
             // A controller that only holds a button or stick sends nothing, yet it is in use.
@@ -1755,7 +1775,7 @@ impl App {
         streaming.service_remote_pointer(window, renderer, crate::ios_main::wake);
         let gui = &mut self.gui;
         // The input filter sends controller input while the present waits (direct_motion.rs).
-        // While the built-in PC keyboard or Hold-Start radial wheel is active/pending, keep
+        // While the built-in PC keyboard or the radial wheel is active/pending, keep
         // controllers local so nothing leaks to the game.
         let radial_idle =
             self.overlay.radial_wheel.phase() == nightjar_policy::radial_wheel::Phase::Idle;
@@ -2383,18 +2403,7 @@ impl App {
             self.stick_nav.remove_pad(pad_id);
             self.trigger_nav.remove_pad(pad_id);
             self.nav_repeat.remove_pad(pad_id);
-            if self
-                .overlay
-                .pending_radial_start_tap
-                .is_some_and(|(w, _, _)| w.0 == pad_id)
-            {
-                self.flush_pending_radial_start_tap();
-            }
-            if self.overlay.radial_wheel.is_owner(pad_id)
-                && self.overlay.radial_wheel.dismiss(false)
-            {
-                self.sync_radial_overlay_isolation();
-            }
+            self.remove_radial_pad(pad_id);
         }
         if matches!(
             kind,
@@ -2999,13 +3008,13 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_ref() else {
             return false;
         };
-        self.stream_local_controllers_allowed()
+        streaming.settings.gamepad_radial_wheel
             && !streaming.menu_visible
             && !streaming.curtain_down()
             && !self.overlay.pc_keyboard.visible
             && !streaming.audio_only()
             && streaming.facts.role != nightjar_core::http::AppRole::RemoteMonitor
-            && streaming.settings.gamepad_radial_wheel
+            && self.stream_local_controllers_allowed()
     }
 
     fn radial_wheel_button(&self) -> SDL_GamepadButton {
@@ -3017,13 +3026,36 @@ impl App {
         radial_wheel_sdl_button(choice)
     }
 
-    fn flush_pending_radial_start_tap(&mut self) {
-        let Some((which, button, _)) = self.overlay.pending_radial_start_tap.take() else {
+    fn remove_radial_pad(&mut self, pad_id: u32) {
+        if self
+            .overlay
+            .pending_radial_start_tap
+            .is_some_and(|(w, _, _)| w.0 == pad_id)
+        {
+            self.flush_pending_radial_start_tap();
+        }
+        if radial_pad_removed(&mut self.overlay.radial_wheel, pad_id) {
+            self.sync_radial_overlay_isolation();
+        }
+    }
+
+    fn send_radial_tap(&mut self, which: SDL_JoystickID, button: SDL_GamepadButton, down: bool) {
+        let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
-        let up_ev = Self::synthetic_gamepad_button_event(which, button, false);
-        if let Some((streaming, _)) = self.streaming.as_mut() {
-            streaming.handle(&up_ev, self.window, self.renderer, &mut self.pads);
+        if self.pads.is_sc26(which) {
+            streaming
+                .session
+                .input(|q| self.pads.sc26_radial_tap(which, button, down, q));
+        } else {
+            let event = Self::synthetic_gamepad_button_event(which, button, down);
+            streaming.handle(&event, self.window, self.renderer, &mut self.pads);
+        }
+    }
+
+    fn flush_pending_radial_start_tap(&mut self) {
+        if let Some((which, button, _)) = self.overlay.pending_radial_start_tap.take() {
+            self.send_radial_tap(which, button, false);
         }
     }
 
@@ -3200,22 +3232,18 @@ impl App {
                             StartDownAction::Swallow => return true,
                         }
                     } else {
-                        match self.overlay.radial_wheel.on_start_up(pad_id, now_ms) {
+                        match radial_release(
+                            &mut self.overlay.radial_wheel,
+                            pad_id,
+                            enabled,
+                            now_ms,
+                        ) {
                             StartUpAction::Pass => return false,
                             StartUpAction::Tap => {
                                 // Send synthetic down immediately and defer release by ~55 ms so
                                 // games polling at 30-60 Hz reliably observe the short press.
                                 self.flush_pending_radial_start_tap();
-                                let down_ev =
-                                    Self::synthetic_gamepad_button_event(gb.which, wheel_button, true);
-                                if let Some((streaming, _)) = self.streaming.as_mut() {
-                                    streaming.handle(
-                                        &down_ev,
-                                        self.window,
-                                        self.renderer,
-                                        &mut self.pads,
-                                    );
-                                }
+                                self.send_radial_tap(gb.which, wheel_button, true);
                                 self.overlay.pending_radial_start_tap = Some((
                                     gb.which,
                                     wheel_button,
@@ -3241,6 +3269,10 @@ impl App {
                 // hold and replay its press ahead of this button so chords still trigger at once.
                 if down && phase == Phase::HoldPending && self.overlay.radial_wheel.on_chord(pad_id)
                 {
+                    // HID already forwarded the complete chord in the same report.
+                    if self.pads.is_sc26(gb.which) {
+                        return false;
+                    }
                     let down_ev =
                         Self::synthetic_gamepad_button_event(gb.which, wheel_button, true);
                     if let Some((streaming, _)) = self.streaming.as_mut() {
@@ -3766,6 +3798,7 @@ impl App {
                 let pad_id = unsafe { event.gdevice.which.0 };
                 self.stick_nav.remove_pad(pad_id);
                 self.nav_repeat.remove_pad(pad_id);
+                self.remove_radial_pad(pad_id);
                 self.cancel_sc26_stream_pointer_buttons();
                 continue;
             }
@@ -3785,6 +3818,7 @@ impl App {
         self.trigger_nav.clear();
         self.nav_repeat.clear();
         self.cancel_sc26_stream_pointer_buttons();
+        self.flush_pending_radial_start_tap();
         if self.overlay.radial_wheel.dismiss(true) {
             self.sync_radial_overlay_isolation();
         }
@@ -4626,6 +4660,30 @@ pub(crate) fn radial_wheel_sdl_button(
         nightjar_policy::radial_wheel::HoldButton::Start => SDL_GAMEPAD_BUTTON_START,
         nightjar_policy::radial_wheel::HoldButton::Guide => SDL_GAMEPAD_BUTTON_GUIDE,
     }
+}
+
+fn radial_pad_removed(
+    wheel: &mut nightjar_policy::radial_wheel::RadialWheelState,
+    pad_id: u32,
+) -> bool {
+    wheel.is_owner(pad_id) && wheel.dismiss(false)
+}
+
+/// HID can report a release before the main loop processes the focus event.
+fn radial_release(
+    wheel: &mut nightjar_policy::radial_wheel::RadialWheelState,
+    pad_id: u32,
+    enabled: bool,
+    now_ms: u64,
+) -> nightjar_policy::radial_wheel::StartUpAction {
+    use nightjar_policy::radial_wheel::Phase;
+    if !enabled
+        && wheel.is_owner(pad_id)
+        && matches!(wheel.phase(), Phase::HoldPending | Phase::WheelOpen)
+    {
+        wheel.dismiss(true);
+    }
+    wheel.on_start_up(pad_id, now_ms)
 }
 
 fn radial_allow_start_hold(
@@ -6745,6 +6803,42 @@ mod pc_keyboard_routing_tests {
         assert!(!suppresses_guide_menu_hold(true, HoldButton::Start));
         assert!(suppresses_guide_menu_hold(true, HoldButton::Guide));
         assert!(!suppresses_guide_menu_hold(false, HoldButton::Guide));
+    }
+
+    #[test]
+    fn radial_wheel_owner_release_after_focus_loss_or_removal_never_taps() {
+        use nightjar_policy::radial_wheel::{
+            HOLD_DELAY_MS, Phase, PollAction, RadialWheelState, StartDownAction, StartUpAction,
+        };
+        for id in [
+            7,
+            nightjar_desktop_media::steam_controller_2026::sc26_joystick_id(0).0,
+        ] {
+            for open in [false, true] {
+                let mut wheel = RadialWheelState::new();
+                for unplug in [false, true] {
+                    assert_eq!(
+                        wheel.on_start_down(true, id, false, 0),
+                        StartDownAction::HoldStart
+                    );
+                    if open {
+                        assert_eq!(wheel.poll(true, HOLD_DELAY_MS), PollAction::OpenWheel);
+                        assert!(wheel.update_stick(1.0, 0.0));
+                    }
+                    if unplug {
+                        assert!(!radial_pad_removed(&mut wheel, id + 1));
+                        assert!(radial_pad_removed(&mut wheel, id));
+                    } else {
+                        assert_eq!(
+                            radial_release(&mut wheel, id, false, HOLD_DELAY_MS),
+                            StartUpAction::Swallow
+                        );
+                    }
+                    assert_eq!(wheel.phase(), Phase::Idle);
+                    assert_eq!(wheel.owner(), None);
+                }
+            }
+        }
     }
 
     #[test]

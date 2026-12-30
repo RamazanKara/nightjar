@@ -725,6 +725,8 @@ impl Sc26Manager {
         self.forced_ctype = CTYPE_UNKNOWN;
         for c in &mut self.controllers {
             c.announced = false;
+            c.chord.radial_tap = 0;
+            c.chord.radial_held = 0;
             c.chord.sent = Report::default();
             c.needs_probe = c.linked;
             c.accel_rate_hz = 0;

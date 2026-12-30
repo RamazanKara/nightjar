@@ -474,9 +474,16 @@ impl Gamepads {
         #[cfg(target_os = "macos")]
         self.sc26.set_puck_slots(self.apple_puck_slots());
         let before_drain = self.sc26.count();
-        let mut drained = self
-            .sc26
-            .drain_reports_with_local_pointer(self.motion, !send_live);
+        let radial = std::mem::take(&mut self.sc26_radial);
+        let mut drained = self.sc26.drain_for_stream(
+            self.motion,
+            !send_live,
+            if send_live && local_actions {
+                radial
+            } else {
+                Default::default()
+            },
+        );
         let after_drain = self.sc26.count();
         let drain_removed_any = after_drain < before_drain || !drained.removed_slots.is_empty();
         #[cfg(target_os = "macos")]
@@ -2374,19 +2381,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sc26_simultaneous_back_release_and_start_press_does_not_trigger_quit() {
-        use super::Action;
-        use crate::steam_controller_2026::{HidBackend, HidDevice, HidDeviceInfo, Sc26Manager};
-        use nightjar_core::control::HostCapabilities;
-        use nightjar_core::input::InputQueue;
-        use nightjar_policy::sc26_hid::{INPUT_REPORT_ID, INPUT_REPORT_SIZE, sc26_btn};
+    mod sc26_chord_pad {
+        use crate::steam_controller_2026::{HidBackend, HidDevice, HidDeviceInfo};
+        use nightjar_policy::sc26_hid::{INPUT_REPORT_ID, INPUT_REPORT_SIZE};
         use std::collections::VecDeque;
         use std::sync::{Arc, Mutex};
 
         #[derive(Default)]
-        struct St {
-            reports: VecDeque<Vec<u8>>,
+        pub(super) struct St {
+            pub(super) reports: VecDeque<Vec<u8>>,
         }
         struct Dev(Arc<Mutex<St>>);
         impl HidDevice for Dev {
@@ -2408,7 +2411,7 @@ mod tests {
                 Ok(0)
             }
         }
-        struct Backend(Arc<Mutex<St>>);
+        pub(super) struct Backend(pub(super) Arc<Mutex<St>>);
         impl HidBackend for Backend {
             fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
                 vec![HidDeviceInfo {
@@ -2426,13 +2429,151 @@ mod tests {
                 )))
             }
         }
-        let make_report = |seq: u8, buttons: u32| {
+        pub(super) fn make_report(seq: u8, buttons: u32) -> Vec<u8> {
             let mut pkt = vec![0u8; INPUT_REPORT_SIZE];
             pkt[0] = INPUT_REPORT_ID;
             pkt[1] = seq;
             pkt[2..6].copy_from_slice(&buttons.to_le_bytes());
             pkt
-        };
+        }
+    }
+
+    #[test]
+    fn sc26_radial_wheel_holds_only_its_button_and_replays_short_taps() {
+        use crate::steam_controller_2026::Sc26Manager;
+        use nightjar_core::control::HostCapabilities;
+        use nightjar_core::input::InputQueue;
+        use nightjar_policy::radial_wheel::HoldButton;
+        use nightjar_policy::sc26_hid::sc26_btn;
+        use sc26_chord_pad::{Backend, St, make_report};
+        use std::sync::{Arc, Mutex};
+
+        for (choice, selected, hid, flag, other, other_flag) in [
+            (
+                HoldButton::Guide,
+                SDL_GAMEPAD_BUTTON_GUIDE,
+                sc26_btn::STEAM,
+                super::button::SPECIAL,
+                sc26_btn::VIEW,
+                super::button::PLAY,
+            ),
+            (
+                HoldButton::Start,
+                SDL_GAMEPAD_BUTTON_START,
+                sc26_btn::VIEW,
+                super::button::PLAY,
+                sc26_btn::STEAM,
+                super::button::SPECIAL,
+            ),
+        ] {
+            let st = Arc::new(Mutex::new(St::default()));
+            let mut pads = Gamepads {
+                sc26: Sc26Manager::with_backend(Arc::new(Backend(Arc::clone(&st)))),
+                ..Default::default()
+            };
+            pads.configure(&Settings {
+                controllers: true,
+                guide_hold_ms: 0,
+                gamepad_radial_wheel: true,
+                gamepad_radial_wheel_button: choice,
+                ..Settings::default()
+            });
+            let mut queue = InputQueue::new(&HostCapabilities {
+                app_version: [7, 1, 431, -1],
+                feature_flags: 0x03,
+                ..Default::default()
+            });
+            pads.prepare_sc26_announce();
+            pads.announce_all(&mut queue);
+            let reports = |queue: &mut InputQueue| {
+                let mut out = Vec::new();
+                queue.drain(std::time::Instant::now(), false, &mut out);
+                out.into_iter()
+                    .filter_map(|p| {
+                        let d = p.data;
+                        (d.len() >= 18
+                            && d[4..8]
+                                == nightjar_core::input::packets::magic::MULTI_CONTROLLER
+                                    .to_le_bytes())
+                        .then(|| u32::from(u16::from_le_bytes([d[16], d[17]])))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let _ = reports(&mut queue);
+            let id = crate::steam_controller_2026::sc26_joystick_id(0);
+            let poll = |pads: &mut Gamepads, q: &mut InputQueue, seq, buttons, focused| {
+                let mut packet = make_report(seq, buttons);
+                packet[16..18].copy_from_slice(&i16::MAX.to_le_bytes());
+                st.lock().unwrap().reports.push_back(packet);
+                pads.set_sc26_radial_button(Some(selected), None);
+                pads.poll_sc26_with_local_actions(Some(q), true, focused);
+                reports(q)
+            };
+            let sent = poll(&mut pads, &mut queue, 1, hid, true);
+            assert!(
+                sent.iter().all(|buttons| buttons & flag == 0),
+                "{choice:?} leaked: {sent:?}"
+            );
+            assert!(pads.take_sc26_events().iter().any(|e| unsafe {
+                e.r#type == SDL_EVENT_GAMEPAD_BUTTON_DOWN.0 && e.gbutton.button == selected.0 as u8
+            }));
+            assert_eq!(pads.sc26_wheel_stick(id), Some((0.0, -1.0)));
+            // A short tap survives intervening physical reports until the scheduled release.
+            poll(&mut pads, &mut queue, 2, 0, true);
+            pads.sc26_radial_tap(id, selected, true, &mut queue);
+            assert!(reports(&mut queue).iter().any(|b| b & flag != 0));
+            assert!(
+                poll(&mut pads, &mut queue, 3, 0, true)
+                    .iter()
+                    .all(|b| b & flag != 0)
+            );
+            pads.sc26_radial_tap(id, selected, false, &mut queue);
+            assert!(reports(&mut queue).iter().any(|b| b & flag == 0));
+            assert!(
+                poll(&mut pads, &mut queue, 4, other, true)
+                    .iter()
+                    .any(|b| b & other_flag != 0)
+            );
+            poll(&mut pads, &mut queue, 5, 0, true);
+            poll(&mut pads, &mut queue, 6, hid, true);
+            for (seq, buttons) in [(7, hid), (8, 0)] {
+                assert!(
+                    poll(&mut pads, &mut queue, seq, buttons, false)
+                        .iter()
+                        .all(|b| b & flag == 0)
+                );
+            }
+            #[cfg(target_os = "linux")]
+            {
+                pads.local_steam_buttons = true;
+                pads.sc26_radial_tap(id, selected, true, &mut queue);
+                let tap = reports(&mut queue);
+                assert_eq!(
+                    tap.iter().any(|b| b & flag != 0),
+                    choice == HoldButton::Start,
+                );
+                pads.sc26_radial_tap(id, selected, false, &mut queue);
+                let _ = reports(&mut queue);
+                pads.local_steam_buttons = false;
+            }
+            poll(&mut pads, &mut queue, 9, hid, true);
+            assert!(
+                poll(&mut pads, &mut queue, 10, hid | sc26_btn::A, true)
+                    .iter()
+                    .any(|b| b & flag != 0)
+            );
+        }
+    }
+
+    #[test]
+    fn sc26_simultaneous_back_release_and_start_press_does_not_trigger_quit() {
+        use super::Action;
+        use crate::steam_controller_2026::Sc26Manager;
+        use nightjar_core::control::HostCapabilities;
+        use nightjar_core::input::InputQueue;
+        use nightjar_policy::sc26_hid::sc26_btn;
+        use sc26_chord_pad::{Backend, St, make_report};
+        use std::sync::{Arc, Mutex};
 
         // SC26 HID buttons: MENU = Back, VIEW = Start, L = LB, R = RB.
         let lb_rb_back = sc26_btn::L | sc26_btn::R | sc26_btn::MENU;

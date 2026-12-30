@@ -450,6 +450,84 @@ impl Gamepads {
         }
     }
 
+    /// Reserve just this button in the next live Steam Controller poll. HID state still goes
+    /// straight to the PC, while the physical transitions drive the same wheel as SDL.
+    pub fn set_sc26_radial_button(
+        &mut self,
+        button: Option<SDL_GamepadButton>,
+        owner: Option<u32>,
+    ) {
+        self.sc26_radial = super::WheelCapture {
+            button: button.map_or(0, |b| 1 << b.0),
+            owner,
+        };
+    }
+
+    /// Keep a short tap down across HID reports until the main loop's deferred release.
+    pub fn sc26_radial_tap(
+        &mut self,
+        id: SDL_JoystickID,
+        button: SDL_GamepadButton,
+        down: bool,
+        queue: &mut InputQueue,
+    ) {
+        let Some(c) = self.sc26.find_by_synthetic_id_mut(id) else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        if self.local_steam_buttons && button == SDL_GAMEPAD_BUTTON_GUIDE {
+            return;
+        }
+        use crate::steam_controller_2026::sdl_button_bit_to_moonlight;
+        use nightjar_core::input::packets::button;
+        let bit = sdl_button_bit_to_moonlight(1 << button.0);
+        if !down && c.chord.radial_tap != bit {
+            return;
+        }
+        c.chord.radial_tap = if down { bit } else { 0 };
+        let index = c.index;
+        // A different local button may have gone down during the tap timer.
+        let mut buttons = c.last_input.buttons;
+        #[cfg(target_os = "linux")]
+        if self.local_steam_buttons {
+            buttons &= !(button::SPECIAL | button::MISC);
+        }
+        if self.back_opens_menu {
+            buttons &= !button::BACK;
+        }
+        if matches!(c.chord.guide, Guide::Held(_) | Guide::Opened) {
+            buttons &= !sdl_button_bit_to_moonlight(c.chord.guide_bit);
+        }
+        let buttons = c.chord.visible_buttons(buttons);
+        let sdl = self.sdl_reports(queue.controller_identity());
+        self.sc26.send_buttons_override(
+            index,
+            self.active_mask(),
+            self.motion,
+            buttons,
+            sdl,
+            queue,
+        );
+    }
+
+    pub fn is_sc26(&self, id: SDL_JoystickID) -> bool {
+        self.sc26.has_synthetic_id(id)
+    }
+
+    /// The HID controller has no SDL handle. Its reports use positive Y for up.
+    pub fn sc26_wheel_stick(&self, id: SDL_JoystickID) -> Option<(f32, f32)> {
+        let input = &self.sc26.find_by_synthetic_id(id)?.last_input;
+        let axis = |value: i16| (f32::from(value) / 32767.0).clamp(-1.0, 1.0);
+        let stick = |(x, y)| (axis(x), -axis(y));
+        let left = stick(input.left_stick);
+        let right = stick(input.right_stick);
+        Some(if left.0.hypot(left.1) >= right.0.hypot(right.1) {
+            left
+        } else {
+            right
+        })
+    }
+
     /// Whether any button other than `exclude` is currently held on the controller identified by
     /// `id` (checks both tracked `raw_buttons` and live SDL button state when available), so
     /// chords pressed before Start (such as Select+Start or Select+LB+RB+Start) pass through
@@ -460,6 +538,12 @@ impl Gamepads {
         } else {
             0
         };
+        if let Some(c) = self.sc26.find_by_synthetic_id(id) {
+            return crate::steam_controller_2026::moonlight_buttons_to_sdl_mask(
+                c.last_input.buttons,
+            ) & !exclude_bit
+                != 0;
+        }
         if let Some(pad) = self.pads.iter().find(|p| p.id == id) {
             if pad.raw_buttons & !exclude_bit != 0 {
                 return true;

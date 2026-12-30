@@ -1481,7 +1481,7 @@ impl App {
         {
             let local = focused && !away;
             if !sc26_events.is_empty() {
-                self.dispatch_sc26_stream_events(&sc26_events, local);
+                self.dispatch_sc26_stream_events(&sc26_events, local, false);
             }
             self.handle_sc26_stream_pointer(&sc26_pointer, local, away);
         }
