@@ -173,6 +173,11 @@ public class GameClipboardTest {
             transfer(game, false);
             assertEquals(java.util.Collections.singletonList("image"), asked);
             ClipData clip = ((ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+            // FileProvider matches its roots by '/', so on a Windows test machine the picture gets no URI.
+            if (File.separatorChar != '/') {
+                assertNull("never its text", clip);
+                continue;
+            }
             assertNotNull(clip);
             assertNotNull(clip.getItemAt(0).getUri());
         }
