@@ -248,6 +248,15 @@ fn update_fixed_hdr(tv: Tv) -> bool {
     fixed
 }
 
+#[cfg(target_os = "tvos")]
+fn criteria_ask() -> bool {
+    CRITERIA
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .active
+        .is_some()
+}
+
 /// Applies `wanted` to `ui_window`'s `AVDisplayManager` only when it differs from the currently
 /// active criteria, returning `true` when the requested mode is now active (or kept).
 #[cfg(target_os = "tvos")]
@@ -369,9 +378,10 @@ pub(super) fn sync_stream(
 /// refresh rate. When the PQ HDR renderer is still active, `leave_hdr_after_stream` -> [`prepare`]
 /// releases both `PQ_PRESENT` and `preferredDisplayCriteria` together without a premature PQ/SDR
 /// mismatch frame or double HDMI switch. Between streams this is called at every turn of the loop, so
-/// a start that failed leaves nothing behind and a 120 Hz mode is taken back. Main thread only.
+/// a start that failed leaves nothing behind. A 120 Hz mode is taken back in any case. A page that
+/// stays in HDR (`keeps_hdr`) gets the mode an HDR renderer asks for instead. Main thread only.
 #[cfg(target_os = "tvos")]
-pub(super) fn clear_stream(window: *mut SDL_Window) {
+pub(super) fn clear_stream(window: *mut SDL_Window, keeps_hdr: bool) {
     let ui_window = crate::ios_bridge::uikit_window(window);
     if ui_window.is_null() {
         return;
@@ -382,7 +392,11 @@ pub(super) fn clear_stream(window: *mut SDL_Window) {
     };
     if !pq {
         let _ = apply_criteria(ui_window, None);
-        super::tv_mode::follow(None, || {});
+    }
+    let turn = super::tv_mode::follow(None, || {});
+    if pq && keeps_hdr && turn == super::tv_mode::Turn::Criteria && !criteria_ask() {
+        let hdr = DisplayCriteria::default_hdr(read(window).max_fps);
+        let _ = apply_criteria(ui_window, Some(hdr));
     }
 }
 

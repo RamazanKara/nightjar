@@ -58,10 +58,11 @@ pub fn sync_tv_display_criteria(
 }
 
 /// Apple TV: releases stream-level SDR `AVDisplayCriteria` on stream exit so the TV returns to
-/// its default refresh rate without redundant HDMI mode switches.
+/// its default refresh rate without redundant HDMI mode switches, and always takes a 120 Hz mode back.
+/// `keeps_hdr`: a page that shows HDR without a stream is open.
 #[cfg(target_os = "tvos")]
-pub fn clear_tv_display_criteria(window: *mut SDL_Window) {
-    super::tv_hdr::clear_stream(window);
+pub fn clear_tv_display_criteria(window: *mut SDL_Window, keeps_hdr: bool) {
+    super::tv_hdr::clear_stream(window, keeps_hdr);
 }
 
 /// Whether the window's display has HDR on: SDL's display property, read without a renderer.

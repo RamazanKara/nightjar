@@ -27,7 +27,7 @@ typedef struct {
 } NJTvMode;
 
 static NSString *const NJKeptMode = @"NightjarTvMode";
-// The TV's own mode as tvOS gave it, for a list that no longer names it.
+// The TV's own mode as tvOS gave it.
 static NSObject *njHome;
 
 static uint32_t nj_range(id value) {
@@ -41,17 +41,28 @@ static uint32_t nj_range(id value) {
     return hash | 0x80000000u;
 }
 
-static NJTvMode nj_mode(NSObject *mode) {
-    return (NJTvMode){
-        [[mode valueForKey:@"width"] intValue],
-        [[mode valueForKey:@"height"] intValue],
-        (uint32_t)lround([[mode valueForKey:@"refreshRate"] doubleValue] * 1000),
-        nj_range([mode valueForKey:@"hdrMode"]),
-    };
+// `object`'s `key` if it has one of that class. A future tvOS may drop or change any of them.
+static id nj_read(NSObject *object, NSString *key, Class cls) {
+    if (![object respondsToSelector:NSSelectorFromString(key)]) return nil;
+    id value = [object valueForKey:key];
+    return [value isKindOfClass:cls] ? value : nil;
 }
 
-static bool nj_same(NJTvMode a, NJTvMode b) {
-    return a.width == b.width && a.height == b.height && a.millihz == b.millihz && a.range == b.range;
+// False for what does not describe itself as a mode.
+static bool nj_describe(NSObject *mode, NJTvMode *out) {
+    int width = [nj_read(mode, @"width", NSNumber.class) intValue];
+    int height = [nj_read(mode, @"height", NSNumber.class) intValue];
+    double hz = [nj_read(mode, @"refreshRate", NSNumber.class) doubleValue];
+    id range = nj_read(mode, @"hdrMode", NSObject.class);
+    if (width <= 0 || height <= 0 || !isfinite(hz) || hz < 1 || hz > 1000 || !range) return false;
+    *out = (NJTvMode){width, height, (uint32_t)lround(hz * 1000), nj_range(range)};
+    return true;
+}
+
+static bool nj_is(NSObject *mode, const NJTvMode *b) {
+    NJTvMode a;
+    return nj_describe(mode, &a) && a.width == b->width && a.height == b->height && a.millihz == b->millihz &&
+           a.range == b->range;
 }
 
 // Looked up each time: a TV that was unplugged comes back as another object. Throws as KVC does.
@@ -59,8 +70,10 @@ static NSObject *nj_tv_out(void) {
     Class cls = NSClassFromString(@"CADisplay");
     SEL displays = NSSelectorFromString(@"displays");
     if (![cls respondsToSelector:displays]) return nil;
-    for (NSObject *screen in ((id (*)(id, SEL))objc_msgSend)(cls, displays)) {
-        if ([[screen valueForKey:@"name"] isEqual:@"TVOut"] &&
+    id screens = ((id (*)(id, SEL))objc_msgSend)(cls, displays);
+    if (![screens isKindOfClass:NSArray.class]) return nil;
+    for (NSObject *screen in screens) {
+        if ([nj_read(screen, @"name", NSString.class) isEqual:@"TVOut"] &&
             [screen respondsToSelector:NSSelectorFromString(@"setCurrentMode:")]) {
             return screen;
         }
@@ -68,63 +81,85 @@ static NSObject *nj_tv_out(void) {
     return nil;
 }
 
-// The modes offered, up to `most`, and the current one; -1 without a TV or without the interface.
-intptr_t nj_tv_modes(NJTvMode *current, NJTvMode *modes, size_t most) {
+// The mode the TV shows; false without a TV or without the interface.
+bool nj_tv_mode(NJTvMode *current) {
     @autoreleasepool {
         @try {
-            NSObject *screen = nj_tv_out();
-            NSObject *now = [screen valueForKey:@"currentMode"];
-            if (!now) return -1;
-            *current = nj_mode(now);
-            size_t count = 0;
-            for (NSObject *mode in [screen valueForKey:@"availableModes"]) {
-                if (count == most) break;
-                modes[count++] = nj_mode(mode);
-            }
-            return (intptr_t)count;
+            return nj_describe(nj_read(nj_tv_out(), @"currentMode", NSObject.class), current);
         } @catch (NSException *e) {
-            return -1;
+            return false;
         }
     }
 }
 
-bool nj_tv_set_mode(const NJTvMode *wanted) {
+// How many modes the TV offers. Fills in as many as there is `room` for.
+size_t nj_tv_modes(NJTvMode *modes, size_t room) {
+    @autoreleasepool {
+        size_t count = 0;
+        @try {
+            for (NSObject *mode in (NSArray *)nj_read(nj_tv_out(), @"availableModes", NSArray.class)) {
+                NJTvMode one;
+                if (!nj_describe(mode, &one)) continue;
+                if (count < room) modes[count] = one;
+                count++;
+            }
+        } @catch (NSException *e) {
+            NSLog(@"Nightjar TV mode: %@", e.reason);
+        }
+        return count;
+    }
+}
+
+// The TV's own mode goes back as tvOS gave it, with its color format. Where the `first` try did not
+// do it, as with a TV that was unplugged since, the listed one with the same numbers follows.
+bool nj_tv_set_mode(const NJTvMode *wanted, bool first) {
     @autoreleasepool {
         @try {
             NSObject *screen = nj_tv_out();
             if (!screen) return false;
-            for (NSObject *mode in [screen valueForKey:@"availableModes"]) {
-                if (nj_same(nj_mode(mode), *wanted)) {
-                    [screen setValue:mode forKey:@"currentMode"];
-                    return true;
+            NSObject *own = njHome && nj_is(njHome, wanted) ? njHome : nil;
+            NSObject *mode = first ? own : nil;
+            if (!mode) {
+                for (NSObject *listed in (NSArray *)nj_read(screen, @"availableModes", NSArray.class)) {
+                    if (nj_is(listed, wanted)) {
+                        mode = listed;
+                        break;
+                    }
                 }
             }
-            if (njHome && nj_same(nj_mode(njHome), *wanted)) {
-                [screen setValue:njHome forKey:@"currentMode"];
-                return true;
-            }
+            mode = mode ?: own;
+            if (!mode) return false;
+            [screen setValue:mode forKey:@"currentMode"];
+            return true;
         } @catch (NSException *e) {
             NSLog(@"Nightjar TV mode: %@", e.reason);
+            return false;
         }
-        return false;
     }
 }
 
-// Remembers the TV's own mode and the one asked for, also for the next start of the app. Two nulls:
-// the TV is back in its own.
+// Holds on to the mode the TV shows now, which is `home`, its own. Null: the TV is back in it.
+void nj_tv_hold(const NJTvMode *home) {
+    njHome = nil;
+    if (!home) return;
+    @autoreleasepool {
+        @try {
+            NSObject *now = nj_read(nj_tv_out(), @"currentMode", NSObject.class);
+            if (nj_is(now, home)) njHome = now;
+        } @catch (NSException *e) {
+            NSLog(@"Nightjar TV mode: %@", e.reason);
+        }
+    }
+}
+
+// Remembers the TV's own mode and the one asked for, for the next start of the app. Two nulls: the
+// TV is back in its own.
 void nj_tv_keep(const NJTvMode *home, const NJTvMode *asked) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         if (!home || !asked) {
-            njHome = nil;
             [defaults removeObjectForKey:NJKeptMode];
             return;
-        }
-        @try {
-            NSObject *now = [nj_tv_out() valueForKey:@"currentMode"];
-            if (now && nj_same(nj_mode(now), *home)) njHome = now;
-        } @catch (NSException *e) {
-            NSLog(@"Nightjar TV mode: %@", e.reason);
         }
         [defaults setObject:@[
             @(home->width), @(home->height), @(home->millihz), @(home->range),

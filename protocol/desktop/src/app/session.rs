@@ -834,7 +834,7 @@ impl App {
         if reconnect.is_none() {
             ios_bridge::monitor::hide();
             #[cfg(target_os = "tvos")]
-            sdl::clear_tv_display_criteria(self.window);
+            sdl::clear_tv_display_criteria(self.window, false);
         } else {
             ios_bridge::monitor::note_hdr(None);
         }
@@ -1235,6 +1235,9 @@ impl App {
                 if sdl::take_tv_output_change() {
                     streaming.output_rate_changed(renderer);
                 }
+            } else {
+                // A stream without a picture leaves nothing of the one before it.
+                sdl::clear_tv_display_criteria(window, false);
             }
         }
         // SAFETY: the window lives as long as the app.

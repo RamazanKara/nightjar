@@ -520,6 +520,8 @@ mod ios_main {
         let kind = SDL_EventType(unsafe { ev.r#type });
         match kind {
             SDL_EVENT_WILL_ENTER_BACKGROUND => {
+                // Apple TV keeps 120 Hz here: Siri and the Control Center come and go, and each switch
+                // costs a black screen. Home gives the mode back below, a killed app at its next start.
                 PASS.close();
                 if !state.backgrounded.swap(true, Ordering::SeqCst) {
                     #[cfg(target_os = "tvos")]
@@ -543,10 +545,13 @@ mod ios_main {
                 }
                 SDL_APP_CONTINUE
             }
-            SDL_EVENT_WILL_ENTER_FOREGROUND => SDL_APP_CONTINUE,
-            SDL_EVENT_DID_ENTER_FOREGROUND => {
+            SDL_EVENT_WILL_ENTER_FOREGROUND => {
+                // Before tvOS applies the window's own criteria again.
                 #[cfg(target_os = "tvos")]
                 sdl::return_to_tv_mode();
+                SDL_APP_CONTINUE
+            }
+            SDL_EVENT_DID_ENTER_FOREGROUND => {
                 if let Ok(mut events) = state.events.lock() {
                     events.retain(queued_event::QueuedEvent::survives_background);
                 }
