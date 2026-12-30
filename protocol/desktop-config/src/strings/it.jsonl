@@ -1515,7 +1515,7 @@
 ["Best", "Migliore"]
 ["Save data", "Risparmia dati"]
 ["Screen", "Schermo"]
-["Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.", "Usa la risoluzione e la frequenza di aggiornamento native di questo schermo. Abbassale in Video se lo stream va a scatti."]
+["Use this screen’s size and refresh rate or choose your own.", "Usa le dimensioni e la frequenza di aggiornamento di questo schermo o scegli altri valori."]
 ["Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.", "Auto usa VRR quando disponibile o V-Sync senza tearing. Bilanciato segue la frequenza dello stream con il fotogramma più recente. Il più fluido privilegia un movimento uniforme con maggiore ritardo; Ritardo ridotto disattiva V-Sync e VRR per mostrare subito i fotogrammi."]
 ["Controls stream bitrate. Best uses more bandwidth for a sharper image; Save data uses less and scales quality down on weak networks.", "Controlla il bitrate dello stream. Migliore usa più banda per un’immagine più nitida; Risparmia dati ne usa meno e riduce la qualità su reti deboli."]
 ["Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.", "Attiva alte luci più brillanti e colori più ricchi sui display HDR. Auto attiva l’HDR solo quando schermo, decoder e PC lo supportano."]

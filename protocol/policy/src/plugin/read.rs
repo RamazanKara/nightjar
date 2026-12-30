@@ -320,7 +320,9 @@ fn the_five_files_and_the_tv_override() {
     let p = bundled("showcase").unwrap();
     assert_eq!(p.parts(Form::Tv).home.bar, Bar::Hidden);
     assert_eq!(p.parts(Form::Phone).home.bar, Bar::Visible);
-    assert!(p.idea.is_none());
+    // Thanks for the idea (nightjar#507); the look itself stays its author's.
+    let card = p.card(Form::Tv, "de");
+    assert_eq!((card.author, card.idea), ("RamazanKara", Some("freender")));
 }
 
 #[test]

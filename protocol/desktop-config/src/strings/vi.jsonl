@@ -1515,7 +1515,7 @@
 ["Best", "Tốt nhất"]
 ["Save data", "Tiết kiệm dữ liệu"]
 ["Screen", "Màn hình"]
-["Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.", "Dùng độ phân giải và tần số quét gốc của màn hình này. Hãy hạ xuống trong mục Video nếu stream bị giật."]
+["Use this screen’s size and refresh rate or choose your own.", "Dùng kích thước và tần số quét của màn hình này hoặc tự chọn."]
 ["Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.", "Tự động dùng VRR khi có sẵn hoặc V-Sync không xé hình. Cân bằng giữ nhịp theo tốc độ luồng bằng khung hình mới nhất. Mượt nhất ưu tiên chuyển động đều với thêm độ trễ; Độ trễ thấp tắt V-Sync và VRR để hiển thị khung hình ngay lập tức."]
 ["Controls stream bitrate. Best uses more bandwidth for a sharper image; Save data uses less and scales quality down on weak networks.", "Điều chỉnh tốc độ bit của stream. Tốt nhất dùng nhiều băng thông hơn cho hình ảnh sắc nét; Tiết kiệm dữ liệu dùng ít hơn và hạ chất lượng khi mạng yếu."]
 ["Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.", "Bật vùng sáng rực rỡ và màu sắc phong phú hơn trên màn hình HDR. Tự động chỉ bật HDR khi màn hình, bộ giải mã và PC đều hỗ trợ."]

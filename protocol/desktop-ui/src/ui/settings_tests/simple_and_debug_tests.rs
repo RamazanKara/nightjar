@@ -706,6 +706,57 @@ fn a_lowest_latency_kept_from_before_reads_as_auto() {
     ));
 }
 
+/// NJ#522: the Screen row says what the next stream asks for, on a 2560x1440 screen with 144 Hz.
+#[test]
+fn the_screen_row_shows_what_the_next_stream_asks_for() {
+    let mut f = settings_with(Settings::default());
+    f.l.display = Display {
+        width: 2560,
+        height: 1440,
+        refresh_hz: 144.0,
+        refresh_reported: true,
+    };
+    let row = |f: &mut Frames, change: fn(&mut Settings)| {
+        f.l.settings = Settings::default();
+        change(&mut f.l.settings);
+        f.l.settings_view.section = "Quick settings";
+        f.settle();
+        let words = row_words(f, "Screen");
+        let value = words.iter().find(|w| w.contains('×'));
+        (*value.unwrap_or_else(|| panic!("{words:?} at {}: {:?}", f.size, f.drawn))).to_owned()
+    };
+    let own = "2560 × 1440 at 144 Hz";
+    assert_eq!(row(&mut f, |_| {}), own);
+    // The same values chosen by hand.
+    let same: fn(&mut Settings) = |s| (s.width, s.height, s.fps) = (2560, 1440, 144);
+    assert_eq!(row(&mut f, same), own);
+    let chosen: fn(&mut Settings) = |s| (s.width, s.height, s.fps) = (1920, 1080, 60);
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 60 fps");
+    assert_eq!(
+        row(&mut f, |s| s.native_scale = 50),
+        "Custom · 1280 × 720 at 144 fps"
+    );
+    assert_eq!(
+        row(&mut f, |s| s.fps = 240),
+        "Custom · 2560 × 1440 at 240 fps"
+    );
+    // The profile a stream on this network uses goes over them, as at the start.
+    let travel = serde_json::from_value(serde_json::json!({"fps": 30})).unwrap();
+    f.l.profiles.active = Some(f.l.profiles.create("Travel", travel).unwrap());
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 30 fps");
+    f.l.profiles.active = None;
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 60 fps");
+    // In a narrow window they stand under the row's words: the whole line and Details still have room.
+    f.size = vec2(420.0, 4000.0);
+    f.settle();
+    for text in ["Custom · 1920 × 1080 at 60 fps", "Details"] {
+        let at = f.placed.iter().find(|(t, ..)| t == text);
+        let (_, at, clip) = at.unwrap_or_else(|| panic!("no {text}: {:?}", f.drawn));
+        assert!(clip.contains_rect(*at), "{text} at {at:?} in {clip:?}");
+        assert!(at.left() >= 0.0 && at.right() <= 420.0, "{text} at {at:?}");
+    }
+}
+
 #[test]
 fn the_setup_section_shows_the_simple_layer_and_back_applies_it() {
     let mut f = settings_with(Settings::default());

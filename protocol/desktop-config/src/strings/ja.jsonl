@@ -1515,7 +1515,7 @@
 ["Best", "最高"]
 ["Save data", "データ節約"]
 ["Screen", "画面"]
-["Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.", "このディスプレイのネイティブ解像度とリフレッシュレートを使用します。映像がカクつく場合は「映像」で下げてください。"]
+["Use this screen’s size and refresh rate or choose your own.", "この画面のサイズとリフレッシュレートを使うか、自分で選びます。"]
 ["Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.", "「自動」は、可能なら VRR を使い、それ以外はティアリングのない V-Sync を使います。「バランス」は最新のフレームを使い、ストリームのフレームレートに合わせます。「最も滑らか」は、遅延が増える代わりに均一な動きを優先します。「低遅延」は V-Sync と VRR をオフにし、フレームをすぐに表示します。"]
 ["Controls stream bitrate. Best uses more bandwidth for a sharper image; Save data uses less and scales quality down on weak networks.", "ストリームのビットレートを調整します。最高はより多くの帯域で鮮明に表示し、データ節約は帯域を抑えて回線が弱い時に画質を下げます。"]
 ["Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.", "HDR ディスプレイでより明るいハイライトと豊かな色彩を有効にします。自動は画面・デコーダー・PC のすべてが対応している時のみ HDR をオンにします。"]
