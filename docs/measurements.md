@@ -32,6 +32,10 @@ had different callback handling from the final builds.
 
 This applies to direct SDR output with a valid local Android frame timeline
 and deadline, when the display gives each picture two, three or four turns.
+The frame callbacks must also come at the display mode's own rate. A screen that
+drops to 60 Hz inside its 120 Hz mode has no turn in between, so after three
+callbacks at another spacing the display callback takes over, until three in a
+row come at the mode's rate again.
 HDR, uneven ratios such as 60 fps on 144 Hz, and screens with unknown
 timing keep their previous pacing.
 
