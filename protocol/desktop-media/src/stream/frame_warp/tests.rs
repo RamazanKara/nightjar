@@ -1753,3 +1753,30 @@ fn a_lock_lost_between_two_pictures_fades_without_a_jump_and_still_leads() {
     assert!(!presenter.leads());
     assert!(end.is_identity());
 }
+
+#[test]
+fn an_async_turn_waits_for_a_real_picture_without_delaying_it() {
+    for vsync in [false, true] {
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        warp.note_mouse(2, 0);
+        assert_eq!(
+            presenter.repeat_now(
+                8_333,
+                Timing {
+                    refresh_us: 8_333,
+                    vsync,
+                    ..TIMING
+                },
+                16_667
+            ),
+            vsync
+        );
+    }
+}

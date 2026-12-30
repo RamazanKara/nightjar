@@ -273,9 +273,11 @@ void leadsStaysSeparateFromRedraws() {
     drawn.note(FRAME_WARP_NO_MASK, still, 2, true); // locked at rest: leads, redraws only on input
     assert(drawn.active && drawn.leads);
     assert(drawn.holdsPresentAhead());
+    assert(!drawn.allowsRedraw(true) && drawn.allowsRedraw(false));
     const float turning[FRAME_WARP_FLOATS] = {0.01f, 0.0f, 19.2f, 0.0f, 0.02f, 0.0f, 1.0f, 1.0002f};
     drawn.note(3, turning, 3, false); // a lost picture moves without holding up the next real one
     assert(drawn.mayMove(&api) && !drawn.holdsPresentAhead());
+    assert(drawn.allowsRedraw(true));
     drawn.note(3, turning, 3, true);
     assert(drawn.active && drawn.leads && drawn.mayMove(&api));
     // Between two pictures of a pair the lock is lost: the shift fades on active while the rule
