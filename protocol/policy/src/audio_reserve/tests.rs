@@ -2,6 +2,7 @@
 //! `cargo test -p nightjar-policy audio_reserve -- --nocapture` prints the table.
 
 use super::*;
+use crate::audio_memory::Settled;
 
 const PACKET: i64 = 5_000;
 /// The longest gap the desktop conceals.
@@ -1270,4 +1271,183 @@ fn a_new_pause_after_an_outage_cannot_revive_an_expired_pattern() {
     reserve.restart();
     assert!(reserve.long_gaps.is_empty());
     assert_eq!(reserve.cover(0), COVER_US);
+}
+
+/// Long pauses about ten seconds apart, never regular: what an iPad's peer-to-peer Wi-Fi does.
+fn now_and_then(seconds: usize) -> Vec<i64> {
+    let mut random = Random(0x7a3d_11c4_90be_5f27);
+    let mut pauses = vec![0; seconds];
+    let mut at = 6;
+    while at < seconds {
+        pauses[at] = 60 + random.up_to(15);
+        at += 5 + random.up_to(11) as usize;
+    }
+    pauses
+}
+
+/// The stream of a PC whose streams settled on `known_us` before, from its first packet on: what
+/// was heard of it, and what it leaves to keep.
+fn stream_knowing(known_us: u32, packets: &[Packet], device: i64) -> (Noted, Heard, Vec<Settled>) {
+    struct Kept(Noted, Vec<Settled>);
+    impl Rule for Kept {
+        fn packet(&mut self, lost: bool, queued: i64, now: i64, since_take: i64) -> i64 {
+            let put = self.0.packet(lost, queued, now, since_take);
+            self.1.extend(self.0.learned.reserve.take_settled());
+            put
+        }
+        fn starve(&mut self, lacks: i64, now: i64) -> i64 {
+            self.0.starve(lacks, now)
+        }
+        fn left_out(&self) -> (u32, u32) {
+            self.0.left_out()
+        }
+    }
+    let mut learned = Learned::new(device);
+    learned.reserve.start_at(known_us);
+    if learned.reserve.starts_at_level() {
+        learned.start = i64::from(learned.reserve.level_us(0)) - PACKET;
+    }
+    let noted = Noted {
+        learned,
+        skipped: Vec::new(),
+        lateness: Vec::new(),
+    };
+    let mut kept = Kept(noted, Vec::new());
+    let heard = play(&mut kept, packets, device, 0.0, 0, None);
+    (kept.0, heard, kept.1)
+}
+
+/// nightjar#513: the next stream's first minute is as good as the rest of the last one.
+#[test]
+fn a_stream_that_knows_the_pauses_has_no_minute_of_learning_them() {
+    let pauses = now_and_then(300);
+    let whole = paused_stream(300, &pauses);
+    let first_minute = paused_stream(60, &pauses);
+    for device in [5_000, 10_000] {
+        let (_, _, settled) = stream_knowing(0, &whole, device);
+        let Some(Settled::Long(level)) = settled.last().copied() else {
+            panic!("{device}: nothing settled: {settled:?}");
+        };
+        let missing = |known| stream_knowing(known, &first_minute, device).1.missing_ms / 60.0;
+        let (cold, warm) = (missing(0), missing(level));
+        let learned = play(
+            &mut Learned::new(device),
+            &whole,
+            device,
+            0.0,
+            120_000_000,
+            None,
+        )
+        .missing_ms
+            / 60.0;
+        println!(
+            "{:.0} ms device, settled on {:.0} ms: {cold:.0} ms missing in the first minute, {warm:.0} when known, {learned:.0} a minute once learned",
+            device as f64 / 1000.0,
+            f64::from(level) / 1000.0,
+        );
+        assert!((50_000..=80_000).contains(&level), "{device}: {level}");
+        assert!(warm <= learned + 10.0, "{device}: {warm} {learned}");
+        assert!(cold > 3.0 * warm.max(20.0), "{device}: {cold} {warm}");
+        let (_, _, again) = stream_knowing(level, &whole, device);
+        assert!(
+            matches!(again.last(), Some(Settled::Long(us)) if us.abs_diff(level) < 10_000),
+            "{device}: {again:?}"
+        );
+    }
+}
+
+/// The network is fine today: the stream gives the extra back a packet at a time, is where any
+/// other stream is after a minute and a half, and the level is forgotten.
+#[test]
+fn a_level_nobody_needs_any_more_goes_and_is_forgotten() {
+    let packets = paused_stream(180, &[0]);
+    for device in [5_000, 10_000] {
+        let (noted, _, settled) = stream_knowing(80_000, &packets, device);
+        let (cold, _, _) = stream_knowing(0, &packets, device);
+        assert!(!settled.is_empty() && settled.iter().all(|s| *s == Settled::Usual));
+        assert!(
+            noted
+                .skipped
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] >= 1_000_000),
+            "sound is cut in one go: {:?}",
+            noted.skipped
+        );
+        assert!(
+            noted.skipped.last().unwrap() < &90_000_000,
+            "{:?}",
+            noted.skipped
+        );
+        assert_eq!(
+            noted.lateness.last().unwrap().1,
+            cold.lateness.last().unwrap().1
+        );
+        let late = |from: i64| {
+            let mut learned = Learned::new(device);
+            learned.reserve.start_at(if from > 0 { 80_000 } else { 0 });
+            learned.start = if from > 0 { 80_000 } else { learned.start };
+            play(&mut learned, &packets, device, 0.0, 100_000_000, None).delay_ms
+        };
+        assert!(late(1) < late(0) + 6.0, "{} {}", late(1), late(0));
+    }
+}
+
+#[test]
+fn a_link_that_is_fine_leaves_nothing_to_keep() {
+    let wifi = wifi();
+    let one = one_stall(180, 60_000_000, 70_000);
+    let lone: Vec<i64> = (0..180)
+        .map(|second| if second % 45 == 20 { 70 } else { 0 })
+        .collect();
+    for (name, packets) in [
+        ("clean", stream(180, &Link::default())),
+        (
+            "wifi",
+            stream(
+                180,
+                &Link {
+                    network: &wifi,
+                    ..Link::default()
+                },
+            ),
+        ),
+        ("one stall", one),
+        ("a pause every 45 s", paused_stream(180, &lone)),
+    ] {
+        let (_, _, settled) = stream_knowing(0, &packets, 10_000);
+        assert!(
+            settled.iter().all(|s| *s == Settled::Usual),
+            "{name}: {settled:?}"
+        );
+    }
+}
+
+/// What a stream started with is not what the network taught it: shorter pauses settle lower.
+#[test]
+fn a_kept_level_never_keeps_itself() {
+    let packets = paused_stream(180, &[50]);
+    let (_, _, settled) = stream_knowing(80_000, &packets, 10_000);
+    let Some(Settled::Long(level)) = settled.last().copied() else {
+        panic!("{settled:?}");
+    };
+    assert!(level < 60_000, "{level}");
+}
+
+#[test]
+fn a_chosen_sound_buffer_neither_uses_nor_keeps_a_level() {
+    let mut learned = Learned::new(10_000);
+    learned
+        .reserve
+        .set_floor_us(SoundBuffer::Fixed20.floor_us());
+    learned.reserve.start_at(75_000);
+    assert_eq!(learned.reserve.lateness_us(), 20_000);
+    play(
+        &mut learned,
+        &paused_stream(120, &[70]),
+        10_000,
+        0.0,
+        0,
+        None,
+    );
+    assert_eq!(learned.reserve.take_settled(), None);
 }

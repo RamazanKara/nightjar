@@ -25,6 +25,10 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
     private int remaining = STARTUP, logsLeft = 12;
     private AndroidAudioRenderer.VideoMode mode;
     private int lastDevice, lastHdmi, pinned, retried = -1;
+    // The HDMI device this track was opened on, or last asked to move to. A display mode switch can
+    // drop HDMI for a moment: Android then moves the track to its stereo mixer and, when HDMI is back
+    // under a new ID, leaves it there. The route says hdmi again, the receiver gets stereo (#394).
+    private int home;
     private int lastProbe = -1;
     // HDMI device with a negative answer in this mode, and the one being checked after a switch.
     private int ineligibleHdmi, checkingHdmi;
@@ -43,6 +47,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         started = renderer.uptimeMillis();
         mode = renderer.videoMode;
         pinned = preferred != null && accepted ? preferred.getId() : 0;
+        if (pinned != 0 && AudioOutputSupport.isHdmi(preferred.getType())) home = pinned;
         request = !accepted ? "refused" : preferred == null ? "default" : "accepted";
         Handler main = new Handler(Looper.getMainLooper());
         try {
@@ -88,16 +93,18 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
 
     // Resolve again for Automatic's controller exception and ARC priority. Only a different
     // preferred ID can move a track. A previously refused request may be tried once after play.
-    private boolean requestReplacementOrKeepAuto(String preference, boolean automatic) {
+    // replaced: Android already plays on the new HDMI device, but only the request takes the track
+    // off the stereo mixer.
+    private boolean requestReplacementOrKeepAuto(String preference, boolean automatic, boolean replaced) {
         AudioDeviceInfo target = renderer.preferredOutputDevice();
         if (target == null && automatic && pinned == 0) return true;
         if (!automatic && (target == null || !AudioOutputSupport.isHdmi(target.getType()))) return false;
         int id = target == null ? 0 : target.getId();
-        if (id != lastHdmi && id != pinned && id != retried && renderer.stillUsingOutput(preference)) {
+        if ((replaced || id != lastHdmi) && id != pinned && id != retried && renderer.stillUsingOutput(preference)) {
             retried = id;
             boolean accepted = AudioOutputSupport.moveTrack(track, target);
-            if (accepted) pinned = id;
-            request = accepted ? "retry-accepted" : "retry-refused";
+            if (accepted) pinned = home = id;
+            request = (replaced ? "follow-" : "retry-") + (accepted ? "accepted" : "refused");
         }
         return false;
     }
@@ -144,6 +151,8 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
             if (output[0] == lastHdmi) present = true;
             else replacement = output[0];
         }
+        if (hdmi && home == 0) home = id;
+        boolean replaced = hdmi && present && id != home;
         int maximum = listedMaximum(routed);
         int direct = hdmi || (routed == null && replacement != 0) ? renderer.directEligibility(track) : -1;
         if (!renderer.stillUsingOutput(preference) || mode != renderer.videoMode) return;
@@ -154,11 +163,17 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         String why = null;
         if (!start && now - started >= 1000 && !present && replacement != 0 &&
                 (automatic ? lastHdmi != 0 : AudioOutputSupport.OUTPUT_HDMI.equals(preference))) {
-            if (requestReplacementOrKeepAuto(preference, automatic) && (hdmi || routed == null)) {
+            if (requestReplacementOrKeepAuto(preference, automatic, false) && (hdmi || routed == null)) {
                 // Asking again for Android's default cannot invalidate an already unpinned track.
                 next = replacement;
                 why = "stale-hdmi";
             }
+        } else if (replaced && !defaultHdmi) {
+            requestReplacementOrKeepAuto(preference, automatic, true);
+        } else if (replaced && direct == 1) {
+            // Android's own choice has no request to renew, so the track opens again.
+            next = id;
+            why = "hdmi-replaced";
         } else if (defaultHdmi && id == checkingHdmi && direct == 1 && now <= directCheckUntil) {
             // The exact PCM format became eligible on Android's default route after a mode switch.
             // Neither a mode change nor an advertised channel count alone justifies interrupting audio.
@@ -171,7 +186,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         if (logsLeft > 0 && (event || newRoute || maximum != listedChannels || direct != lastProbe ||
                 request != null || remaining == 0 || remaining == STARTUP - 2 || settled != null)) {
             logsLeft--;
-            logSample(now, preference, type, idChanged, maximum, direct, modeChanged);
+            logSample(now, preference, type, idChanged, replaced, maximum, direct, modeChanged);
         }
         request = null;
         listedChannels = maximum;
@@ -179,7 +194,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
     }
 
     private void logSample(long now, String preference, int type, boolean idChanged,
-                           int maximum, int direct, boolean modeChanged) {
+                           boolean replaced, int maximum, int direct, boolean modeChanged) {
         long head = -1;
         try {
             head = Integer.toUnsignedLong(track.getPlaybackHeadPosition());
@@ -187,6 +202,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         String route = type < 0 ? "unknown" : AudioDiagnostics.typeName(type);
         LimeLog.info("Surround route: ms=" + (now - started) + " channels=" + renderer.channels
                 + " preference=" + preference + " route=" + route + " idChanged=" + idChanged
+                + " replaced=" + replaced
                 + " listedMax=" + maximum + " directEligible=" + direct + " modeChanged=" + modeChanged
                 + " head=" + head + " request=" + (request == null ? "none" : request));
     }

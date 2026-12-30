@@ -32,6 +32,7 @@ pub mod present;
 mod quality;
 mod rate_change;
 pub(crate) mod recovery;
+pub mod sound_memory;
 mod stick_mouse;
 mod system_keys;
 pub mod tips;
@@ -607,6 +608,8 @@ pub struct Streaming {
     /// Nightjar closes once this stream ends (a command-line start that quits on exit, an autostream
     /// run), so the Control Center offers no way to Settings.
     pub closes_app: bool,
+    /// What the sound settled on is in the PC's record, but not on disk yet.
+    pub sound_unsaved: bool,
     pub toast: Option<(String, Instant)>,
     /// The route toward the PC is gone: the lost-network notice stays until one returns.
     pub network_lost: bool,

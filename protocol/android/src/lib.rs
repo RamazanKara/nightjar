@@ -66,6 +66,7 @@ pub mod sharp_color;
 pub mod simple_profile;
 pub mod split_screen;
 mod slab;
+pub mod sound_memory;
 pub mod spatial_sound;
 pub mod stream_menu;
 pub mod stun;
