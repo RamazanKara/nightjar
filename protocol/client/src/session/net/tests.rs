@@ -770,6 +770,10 @@ fn datagrams_of_one_batch_carry_their_own_kernel_arrival() {
     assert_eq!(batch.receive(&receiver).unwrap(), 2);
     let (first, second) = (batch.arrival_us(0), batch.arrival_us(1));
     let (first, second) = (first.expect("a stamp"), second.expect("a stamp"));
+    assert_eq!(
+        first + batch.queued_us(0).unwrap(),
+        second + batch.queued_us(1).unwrap()
+    );
     assert!(
         second >= first + 15_000,
         "20 ms apart on the wire: {first} and {second}"

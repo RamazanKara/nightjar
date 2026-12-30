@@ -122,6 +122,8 @@ pub struct ControlSession {
 
     last_good_frame: Option<u32>,
     last_seen_frame: u32,
+    /// Local decoder backlog makes the last frame unreliable for measuring the network.
+    pub(crate) video_backlogged: bool,
     first_frame_at: Option<Instant>,
     interval_start: Option<Instant>,
     interval_good_frames: u32,
@@ -180,6 +182,7 @@ impl ControlSession {
             next_ping: None,
             last_good_frame: None,
             last_seen_frame: 0,
+            video_backlogged: false,
             first_frame_at: None,
             interval_start: None,
             interval_good_frames: 0,
@@ -403,6 +406,7 @@ impl ControlSession {
             );
         } else if matches!(message, ClientMessage::PeriodicPing)
             && self.caps.progress_ping
+            && !self.video_backlogged
             && self.caps.sunshine_extensions()
         {
             payload.extend_from_slice(&rubylight_protocol::control::progress_ping(
