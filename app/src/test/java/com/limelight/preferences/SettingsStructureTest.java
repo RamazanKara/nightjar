@@ -65,8 +65,6 @@ public class SettingsStructureTest {
         ActivityController<StreamSettings> controller = settings();
         if (devices != null) controller.get().devices = devices;
         controller.create().start().postCreate(null).resume().postResume();
-        // StreamSettings installs the initial fragment in this callback.
-        controller.get().onAttachedToWindow();
         return controller;
     }
 

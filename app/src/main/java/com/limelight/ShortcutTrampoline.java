@@ -485,6 +485,7 @@ public class ShortcutTrampoline extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        com.limelight.ui.AppTheme.apply(this);
         super.onCreate(savedInstanceState);
 
         UiHelper.notifyNewRootView(this);

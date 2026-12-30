@@ -505,10 +505,11 @@ public class StreamSettings extends NightjarActivity {
     }
 
     @Override
-    public void onAttachedToWindow() {
-        super.onAttachedToWindow();
+    protected void onPostCreate(Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
 
-        // A recreated two-pane screen gets its section back but not the list of sections, when it came from one pane.
+        // Rotation can keep the window attached. Restore missing panes after the framework restores
+        // the fragments, even when the new layout never gets another onAttachedToWindow callback.
         if (getFragmentManager().findFragmentById(R.id.stream_settings) == null
                 || (twoPane && getFragmentManager().findFragmentById(R.id.settings_sections) == null)) {
             reloadSettings();
