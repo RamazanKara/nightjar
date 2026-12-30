@@ -362,19 +362,21 @@ final class GameFingerTouchHandler {
             int action = event.getActionMasked();
             int index = event.getActionIndex();
             int id = event.getPointerId(index);
+            boolean beside = false;
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                 if (game.streamView.abovePad()) {
                     float x = event.getX(index) * coordScale + nativeOffsetX;
                     float y = event.getY(index) * coordScale + nativeOffsetY;
-                    // Accept the gesture, but only forward contacts that began on the picture.
-                    if (x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight()) return true;
+                    beside = x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight();
                 }
-                nativeTouchPointers.add(id);
+                // Accept the gesture, but only forward contacts that began on the picture.
+                if (!beside) nativeTouchPointers.add(id);
             } else if (game.streamView.abovePad() && !fingerTap.isStarted() && (action == MotionEvent.ACTION_POINTER_UP
                     || action == MotionEvent.ACTION_UP) && !nativeTouchPointers.contains(id)) {
                 return true;
             }
-            if (nativeTouchPointers.isEmpty() && !fingerTap.isStarted()) {
+            // A finger beside the picture still completes a tap of three.
+            if (nativeTouchPointers.isEmpty() && !fingerTap.isStarted() && !beside) {
                 return true;
             }
             if (game.prefConfig.multiTouchFingerTaps) {
@@ -393,6 +395,7 @@ final class GameFingerTouchHandler {
                     return true;
                 }
             }
+            if (beside) return true;
             if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY,
                     game.streamView.abovePad() ? nativeTouchPointers : null)) {
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {

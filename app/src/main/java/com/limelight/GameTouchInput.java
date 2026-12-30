@@ -615,9 +615,12 @@ final class GameTouchInput {
         return routeMotionEvent(view, event);
     }
 
+    private boolean pressedBeside;
+
     private boolean routeMotionEvent(View view, MotionEvent event) {
         // A button pressed on the magnifier stays its own where the pointer has left it.
         if (game.magnifier.takes(event)) return true;
+        if (pressedBesidePicture(view, event)) return true;
         if (game.gameTouchControls != null && game.gameTouchControls.isEditing() &&
                 (event.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0) return true;
         if (game.streamView != null && game.desktopGestures != null && game.prefConfig != null &&
@@ -737,13 +740,10 @@ final class GameTouchInput {
     }
 
     private boolean routeTouch(View view, MotionEvent event) {
-        if (game.streamView != null && game.streamView.abovePad() && !TouchMode.isRelative(touchMode())
-                && event.getActionMasked() == MotionEvent.ACTION_DOWN
-                && !(event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && fingerTouch.sendsNativeTouch())) {
-            float x = event.getX() + GameNativeTouchSender.getStreamViewOffsetX(game, view);
-            float y = event.getY() + GameNativeTouchSender.getStreamViewOffsetY(game, view);
-            if (x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight()) return false;
-        }
+        // Beside the picture only a finger still counts: it moves the pointer as on a touchpad, or taps with others.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && besidePicture(view, event)
+                && (GameMouseInput.isMouseOrNonFingerEvent(event, event.getSource())
+                || !(TouchMode.isRelative(touchMode()) || fingerTouch.sendsNativeTouch()))) return false;
         if (game.streamView != null) {
             game.keyboardInput.noteStreamPress(view, event);
         }
@@ -766,6 +766,26 @@ final class GameTouchInput {
             }
         }
         return routeMotionEvent(view, event);
+    }
+
+    /** Above the controls, a pointer that is not on the picture. A captured mouse has no place on the screen. */
+    private boolean besidePicture(View view, MotionEvent event) {
+        if (view == null || game.streamView == null || !game.streamView.abovePad()
+                || (game.inputCaptureProvider != null && game.inputCaptureProvider.eventHasRelativeMouseAxes(event))) return false;
+        float x = event.getX() + GameNativeTouchSender.getStreamViewOffsetX(game, view);
+        float y = event.getY() + GameNativeTouchSender.getStreamViewOffsetY(game, view);
+        return x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight();
+    }
+
+    /**
+     * Android tells a mouse button's press apart from the touch: one that began beside the picture stays away from
+     * the PC until every button is up. A press during a drag that began on the picture belongs to it.
+     */
+    private boolean pressedBesidePicture(View view, MotionEvent event) {
+        if (event.getButtonState() == 0) pressedBeside = false;
+        else if (event.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS && !mouseInput.holdsButton()
+                && (event.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0 && besidePicture(view, event)) pressedBeside = true;
+        return pressedBeside;
     }
 
     private void noteTouchArrivals(MotionEvent event, long received, long processingMs) {

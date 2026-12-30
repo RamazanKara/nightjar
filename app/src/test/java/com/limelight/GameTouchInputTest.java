@@ -202,25 +202,159 @@ public class GameTouchInputTest {
         assertTrue(connection.heldTouches.isEmpty());
     }
 
+    /** The third finger may land beside the picture, and so may the first; the tap is the same. */
     @Test
-    public void aPenBesideThePictureDoesNotReachItsEdge() {
+    public void aThreeFingerTapCountsWithFingersBesideThePicture() {
+        for (float[][] fingers : new float[][][] {
+                {{300, 200}, {400, 200}, {50, 200}}, {{50, 200}, {300, 200}, {400, 200}}, {{50, 200}, {60, 300}, {70, 400}}}) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            View background = aboveControls(game, TouchMode.MULTI_TOUCH);
+            game.prefConfig.multiTouchFingerTaps = true;
+            game.prefConfig.threeFingerTap = "middle_click";
+            game.prefConfig.fourFingerTap = "none";
+            float[] a = fingers[0], b = fingers[1], c = fingers[2];
+            for (MotionEvent event : new MotionEvent[] {
+                    motion(MotionEvent.ACTION_DOWN, 0, new int[] {0}, 1000, 0, a),
+                    motion(MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, 1010, 0, a, b),
+                    motion(MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, 1020, 0, a, b, c),
+                    motion(MotionEvent.ACTION_POINTER_UP, 0, new int[] {0, 1, 2}, 1040, 0, a, b, c),
+                    motion(MotionEvent.ACTION_POINTER_UP, 0, new int[] {1, 2}, 1050, 0, b, c),
+                    motion(MotionEvent.ACTION_UP, 0, new int[] {2}, 1060, 0, c)}) {
+                assertTrue(game.onTouch(background, event));
+                event.recycle();
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS);
+            assertEquals(java.util.Arrays.asList("down 2", "up 2"), connection.buttons);
+            assertTrue(connection.heldTouches.isEmpty());
+        }
+    }
+
+    /** Two fingers on the picture and a third beside it, with the taps off: the PC keeps its two. */
+    @Test
+    public void aThirdFingerBesideThePictureStaysAwayFromThePc() {
         RecordingConnection connection = new RecordingConnection();
         Game game = game(connection);
+        View background = aboveControls(game, TouchMode.MULTI_TOUCH);
+        float[] a = {300, 200}, b = {400, 200}, c = {50, 200};
+        assertTrue(game.onTouch(background, motion(MotionEvent.ACTION_DOWN, 0, new int[] {0}, 1000, 0, a)));
+        assertTrue(game.onTouch(background, motion(MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, 1010, 0, a, b)));
+        assertTrue(game.onTouch(background, motion(MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, 1020, 0, a, b, c)));
+        assertEquals(new HashSet<>(java.util.Arrays.asList(0, 1)), connection.heldTouches);
+        assertEquals(2, connection.touches.size());
+    }
+
+    private static final int[] EVERY_MODE = {TouchMode.TRACKPAD, TouchMode.LOCAL_CURSOR, TouchMode.TOUCHPAD,
+            TouchMode.MULTI_TOUCH, TouchMode.DIRECT, TouchMode.OFF};
+
+    /** An 800x400 picture at 100,51 with the controls below it. */
+    private static View aboveControls(Game game, int mode) {
         View background = layout(game, 0, 0);
-        touchConfig(game, TouchMode.MULTI_TOUCH);
-        game.nativeTouchEnabled = true;
+        background.setOnTouchListener(game);
+        background.setOnGenericMotionListener(game);
+        touchConfig(game, mode);
+        game.nativeTouchEnabled = mode == TouchMode.MULTI_TOUCH;
+        ReflectionHelpers.setField(game, "inputCaptureProvider", new com.limelight.binding.input.capture.InputCaptureProvider() {
+            @Override public boolean isCapturingActive() { return true; }
+        });
+        ReflectionHelpers.callInstanceMethod(game.touchInput, "initializeTouchContexts");
         game.streamView.setAbovePad(new float[] {100, 0, 800, 400});
         game.streamView.layout(100, 51, 900, 451);
-        MotionEvent.PointerProperties pen = new MotionEvent.PointerProperties();
-        pen.toolType = MotionEvent.TOOL_TYPE_STYLUS;
-        MotionEvent.PointerCoords beside = new MotionEvent.PointerCoords();
-        beside.x = 50;
-        beside.y = 200;
-        assertFalse(game.onTouch(background, MotionEvent.obtain(1000, 1000, MotionEvent.ACTION_DOWN, 1,
-                new MotionEvent.PointerProperties[] {pen}, new MotionEvent.PointerCoords[] {beside}, 0, 0, 1, 1, 0, 0,
-                InputDevice.SOURCE_STYLUS, 0)));
-        assertTrue(connection.touches.isEmpty());
-        assertTrue(connection.positions.isEmpty());
+        return background;
+    }
+
+    private static boolean press(View view, int tool, int source, int action, int button, int held, float x, float y) {
+        MotionEvent.PointerProperties[] ids = {new MotionEvent.PointerProperties()};
+        ids[0].toolType = tool;
+        MotionEvent.PointerCoords[] at = {new MotionEvent.PointerCoords()};
+        at[0].x = x;
+        at[0].y = y;
+        MotionEvent event = MotionEvent.obtain(1000, 1000, action, 1, ids, at, 0, held, 1, 1, 0, 0, source, 0);
+        ReflectionHelpers.callInstanceMethod(event, "setActionButton", ReflectionHelpers.ClassParameter.from(int.class, button));
+        try {
+            return action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE
+                    ? view.dispatchGenericMotionEvent(event) : view.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
+    }
+
+    @Test
+    public void aPenBesideThePictureDoesNotReachItsEdge() {
+        for (int mode : EVERY_MODE) {
+            for (int tool : new int[] {MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER}) {
+                RecordingConnection connection = new RecordingConnection();
+                View background = aboveControls(game(connection), mode);
+                assertFalse("mode " + mode, press(background, tool, InputDevice.SOURCE_STYLUS, MotionEvent.ACTION_DOWN, 0, 0, 50, 200));
+                assertTrue("mode " + mode, connection.touches.isEmpty());
+                assertTrue("mode " + mode, connection.positions.isEmpty());
+                assertTrue("mode " + mode, connection.buttons.isEmpty());
+            }
+        }
+    }
+
+    /** A mouse button comes twice, as a touch and as a button press: neither clicks the picture's edge. */
+    @Test
+    public void aMousePressBesideThePictureDoesNotClickItsEdge() {
+        int left = MotionEvent.BUTTON_PRIMARY, right = MotionEvent.BUTTON_SECONDARY, mouse = InputDevice.SOURCE_MOUSE;
+        for (int mode : EVERY_MODE) {
+            for (int tool : new int[] {MotionEvent.TOOL_TYPE_MOUSE, MotionEvent.TOOL_TYPE_FINGER}) {
+                String at = "mode " + mode + " tool " + tool;
+                RecordingConnection connection = new RecordingConnection();
+                View background = aboveControls(game(connection), mode);
+                assertFalse(at, press(background, tool, mouse, MotionEvent.ACTION_DOWN, 0, left, 50, 200));
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_PRESS, left, left, 50, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_PRESS, right, left | right, 500, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_RELEASE, right, left, 500, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_RELEASE, left, 0, 50, 200);
+                assertEquals(at, java.util.Collections.emptyList(), connection.buttons);
+
+                // On the picture it clicks, and a drag may leave it and take a second button along.
+                assertTrue(at, press(background, tool, mouse, MotionEvent.ACTION_DOWN, 0, left, 500, 200));
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_PRESS, left, left, 500, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_PRESS, right, left | right, 50, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_RELEASE, right, left, 50, 200);
+                press(background, tool, mouse, MotionEvent.ACTION_BUTTON_RELEASE, left, 0, 50, 200);
+                assertEquals(at, java.util.Arrays.asList("down 1", "down 3", "up 3", "up 1"), connection.buttons);
+            }
+        }
+    }
+
+    /** A captured mouse has no place on the screen: it clicks wherever its hidden pointer stands. */
+    @Test
+    public void aCapturedMouseClicksAboveTheControls() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        View background = aboveControls(game, TouchMode.TRACKPAD);
+        ReflectionHelpers.setField(game, "inputCaptureProvider", new com.limelight.binding.input.capture.InputCaptureProvider() {
+            @Override public boolean isCapturingActive() { return true; }
+            @Override public boolean eventHasRelativeMouseAxes(MotionEvent event) { return true; }
+        });
+        int left = MotionEvent.BUTTON_PRIMARY, tool = MotionEvent.TOOL_TYPE_MOUSE;
+        assertTrue(press(background, tool, InputDevice.SOURCE_MOUSE, MotionEvent.ACTION_DOWN, 0, left, 50, 200));
+        press(background, tool, InputDevice.SOURCE_MOUSE, MotionEvent.ACTION_BUTTON_PRESS, left, left, 50, 200);
+        press(background, tool, InputDevice.SOURCE_MOUSE, MotionEvent.ACTION_BUTTON_RELEASE, left, 0, 50, 200);
+        assertEquals(java.util.Arrays.asList("down 1", "up 1"), connection.buttons);
+    }
+
+    /** A finger beside the picture still moves the pointer where the screen is a touchpad, and touches nothing elsewhere. */
+    @Test
+    public void aFingerBesideThePictureIsATouchpadOnly() {
+        for (int mode : EVERY_MODE) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            View background = aboveControls(game, mode);
+            boolean relative = TouchMode.isRelative(mode);
+            int finger = MotionEvent.TOOL_TYPE_FINGER, touch = InputDevice.SOURCE_TOUCHSCREEN;
+            boolean taken = press(background, finger, touch, MotionEvent.ACTION_DOWN, 0, 0, 50, 100);
+            assertEquals("mode " + mode, relative || mode == TouchMode.MULTI_TOUCH, taken);
+            if (taken) {
+                for (int y = 150; y <= 300; y += 50) press(background, finger, touch, MotionEvent.ACTION_MOVE, 0, 0, 50, y);
+            }
+            assertEquals("mode " + mode, relative, !connection.moves.isEmpty() || !connection.positions.isEmpty());
+            assertTrue("mode " + mode, connection.touches.isEmpty());
+            assertTrue("mode " + mode, connection.buttons.isEmpty());
+        }
     }
 
     @Test
