@@ -123,33 +123,80 @@ public class GameClipboardTest {
         assertEquals(before, left[0]);
     }
 
-    @Test
-    public void unifiedClipboardReceiveFallsBackToTextWhenHostHasNoImage() throws Exception {
-        Game game = Robolectric.buildActivity(Game.class).get();
-        game.setTheme(R.style.StreamTheme);
-        NvApp app = new NvApp("Desktop", 73, false);
-        ReflectionHelpers.setField(game, "app", app);
-        ReflectionHelpers.setField(game, "foreground", true);
-        ReflectionHelpers.setField(game, "connected", true);
-        ComputerDetails details = TestHosts.details("rubylight-serverinfo.xml");
+    /** A stream from a PC with this on its clipboard; {@code image} null answers that it holds no picture. */
+    private Game gameWithHostClipboard(String text, byte[] image, java.util.List<String> asked) throws Exception {
+        Game game = game(() -> {});
         NvConnection connection = new NvConnection(null, new ComputerDetails.AddressTuple("192.0.2.1", 47989),
-                47984, "test", new StreamConfiguration.Builder().setApp(app).build(), null, null) {
+                47984, "test", new StreamConfiguration.Builder().setApp(new NvApp("Desktop", 73, false)).build(),
+                null, null) {
             @Override public void stop() {}
             @Override public boolean hasImageClipboard() { return true; }
-            @Override public boolean getClipboardImage(OutputStream out) { return false; }
-            @Override public String getClipboard() { return "fallback text"; }
+            @Override public String getClipboard() throws IOException {
+                if (text == null) throw new IOException("no text");
+                return text;
+            }
+            @Override public boolean getClipboardImage(OutputStream out) throws IOException {
+                asked.add("image");
+                if (image != null) out.write(image);
+                return image != null;
+            }
+            @Override public void sendClipboard(String sent) { asked.add("text " + sent); }
+            @Override public void sendClipboardImage(File png) { asked.add("picture"); }
         };
-        ReflectionHelpers.setField(connection, "hostDetails", details);
+        ReflectionHelpers.setField(connection, "hostDetails", TestHosts.details("rubylight-serverinfo.xml"));
         ReflectionHelpers.setField(game, "conn", connection);
+        return game;
+    }
 
+    private static void transfer(Game game, boolean send) throws InterruptedException {
         ReflectionHelpers.callInstanceMethod(game.menuActions, "transferClipboard",
-                ReflectionHelpers.ClassParameter.from(boolean.class, false));
+                ReflectionHelpers.ClassParameter.from(boolean.class, send));
         settle(game);
-        ClipboardManager clipboard = (ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = clipboard.getPrimaryClip();
+    }
+
+    @Test
+    public void copiedCellsArriveAsTextAndTheirPictureIsNotAskedFor() throws Exception {
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Game game = gameWithHostClipboard("Name\tScore\r\n", PNG, asked);
+        transfer(game, false);
+        ClipData clip = ((ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
         assertNotNull(clip);
-        assertEquals("fallback text", clip.getItemAt(0).getText().toString());
+        assertEquals("Name\tScore\r\n", clip.getItemAt(0).getText().toString());
+        assertTrue(asked.isEmpty());
+    }
+
+    @Test
+    public void aPictureWithOnlyItsLinkOrNoTextArrivesAsThePicture() throws Exception {
+        for (String text : new String[] {"https://a.example/b.png", "", null}) {
+            java.util.List<String> asked = new java.util.ArrayList<>();
+            Game game = gameWithHostClipboard(text, PNG, asked);
+            transfer(game, false);
+            assertEquals(java.util.Collections.singletonList("image"), asked);
+            ClipData clip = ((ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+            assertNotNull(clip);
+            assertNotNull(clip.getItemAt(0).getUri());
+        }
+    }
+
+    @Test
+    public void aCopiedLinkArrivesAsTextWhenTheHostHasNoPicture() throws Exception {
+        Game game = gameWithHostClipboard("https://a.example/", null, new java.util.ArrayList<>());
+        transfer(game, false);
+        ClipData clip = ((ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+        assertNotNull(clip);
+        assertEquals("https://a.example/", clip.getItemAt(0).getText().toString());
         assertEquals(game.getString(R.string.stream_clipboard_received), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void copiedCellsWithAPictureGoToTheHostAsText() throws Exception {
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Game game = gameWithHostClipboard("", null, asked);
+        ClipData clip = new ClipData("cells", new String[] {"text/plain", "image/png"}, new ClipData.Item(
+                "Name\tScore", null, android.net.Uri.parse("content://sheet/cells.png")));
+        ((ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+        transfer(game, true);
+        assertEquals(java.util.Collections.singletonList("text Name\tScore"), asked);
     }
 
     @Test

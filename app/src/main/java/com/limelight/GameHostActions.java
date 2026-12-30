@@ -22,6 +22,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
+import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.ClipboardImages;
 import com.limelight.utils.ServerHelper;
@@ -1054,9 +1055,9 @@ final class GameHostActions {
     }
 
     /**
-     * Unified clipboard transfer: sends or receives an image automatically when the host offers
-     * {@link HostCapabilities.Feature#IMAGE_CLIPBOARD} and the clipboard holds an image, otherwise
-     * transfers plain text.
+     * Unified clipboard transfer: a copy that holds text goes as its text, as spreadsheet cells come with a picture
+     * of themselves. An image goes when the host offers {@link HostCapabilities.Feature#IMAGE_CLIPBOARD} and the
+     * text is empty or only the image's link.
      */
     void transferClipboard(boolean send) {
         if (game.hostActionInProgress || !game.foreground || !game.connected) {
@@ -1090,9 +1091,11 @@ final class GameHostActions {
         final Object actionToken = GameAdaptation.beginHostAction(game);
         new Thread(() -> {
             java.io.File staged = null;
+            String hostText = null;
+            Exception textFailure = null;
             try {
                 if (send) {
-                    if (imageSupported) {
+                    if (imageSupported && !NightjarPolicyJni.clipboardGoesAsText(outgoingText)) {
                         android.net.Uri image = ClipboardImages.imageUri(outgoingClip, game.getContentResolver());
                         if (image != null) {
                             staged = ClipboardImages.readPng(game, image);
@@ -1106,22 +1109,42 @@ final class GameHostActions {
                         return;
                     }
                     game.conn.sendClipboard(outgoingText);
-                } else if (imageSupported) {
-                    staged = ClipboardImages.newIncoming(game);
-                    boolean found;
-                    try (java.io.OutputStream out = new java.io.FileOutputStream(staged)) {
-                        found = game.conn.getClipboardImage(out);
+                } else {
+                    try {
+                        hostText = game.conn.getClipboard();
+                    } catch (IOException | XmlPullParserException | RuntimeException e) {
+                        // A picture on the host's clipboard may still come; without one this is what went wrong.
+                        if (!imageSupported) {
+                            throw e;
+                        }
+                        textFailure = e;
                     }
-                    if (found) {
-                        java.io.File incomingImage = staged;
+                    if (imageSupported && !NightjarPolicyJni.clipboardGoesAsText(hostText)) {
+                        staged = ClipboardImages.newIncoming(game);
+                        boolean found = false;
+                        try (java.io.OutputStream out = new java.io.FileOutputStream(staged)) {
+                            found = game.conn.getClipboardImage(out);
+                        } catch (IOException | XmlPullParserException | RuntimeException e) {
+                            if (hostText == null || hostText.isEmpty()) {
+                                throw e;
+                            }
+                            LimeLog.warning("Clipboard image not fetched, using its text: " + e.getMessage());
+                        }
+                        if (found) {
+                            java.io.File incomingImage = staged;
+                            staged = null;
+                            game.runOnUiThread(() -> placeClipboardImage(clipboard, incomingImage, generation));
+                            return;
+                        }
+                        ClipboardImages.discard(staged);
                         staged = null;
-                        game.runOnUiThread(() -> placeClipboardImage(clipboard, incomingImage, generation));
+                    }
+                    if (textFailure != null) {
+                        game.adaptation.showHostActionError(textFailure, generation);
                         return;
                     }
-                    ClipboardImages.discard(staged);
-                    staged = null;
                 }
-                String incoming = send ? null : game.conn.getClipboard();
+                final String incoming = hostText;
                 game.runOnUiThread(() -> {
                     // Window focus is not asked: a toast or the stream menu's dialog holds it while the stream stays.
                     if (!game.foreground || generation != game.foregroundGeneration || !game.connected || game.isFinishing()) {

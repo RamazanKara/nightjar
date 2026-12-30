@@ -576,6 +576,16 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_exitRef
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clipboardGoesAsText(
+    mut env: JNIEnv,
+    _: JClass,
+    text: JString,
+) -> jboolean {
+    let text = native_api::string(&mut env, &text);
+    jbool(text.is_some_and(|text| nightjar_policy::clipboard::goes_as_text(&text)))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_inputOnlyMode(
     _: JNIEnv,
     _: JClass,

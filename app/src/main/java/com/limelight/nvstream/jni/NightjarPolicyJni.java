@@ -287,6 +287,9 @@ public final class NightjarPolicyJni {
     public static native int exitCodeAfterSilence(String reason);
     public static native boolean exitRefusedInHandshake(String stage);
 
+    /** Whether a copy that may also hold a picture goes as its text (nightjar-policy clipboard.rs); null does not. */
+    public static native boolean clipboardGoesAsText(String text);
+
     public static native int inputOnlyMode(boolean anyHostEnabled, boolean remoteSessionTiles, boolean hostListsInputOnly);
     public static native int inputOnlySmallStreamBlocker(boolean paired, long permission);
 

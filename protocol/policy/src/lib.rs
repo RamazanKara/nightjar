@@ -14,6 +14,7 @@ pub mod channel_scan;
 pub mod choices;
 pub mod client_commands;
 pub mod client_hint;
+pub mod clipboard;
 pub mod collections;
 pub mod color_lut;
 pub mod connect_text;

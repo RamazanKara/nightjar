@@ -1425,7 +1425,7 @@ impl Streaming {
 
     /// Sends this device's clipboard to the PC (`send == true`) or fetches the PC's clipboard
     /// (`send == false`). Handles images as well as text when the host supports
-    /// `image_clipboard`: a copy that holds both goes as its text ([`crate::clipboard::goes_as_text`]).
+    /// `image_clipboard`: a copy that holds both goes as its text ([`nightjar_policy::clipboard::goes_as_text`]).
     pub fn clipboard(&mut self, send: bool) {
         if (!self.facts.clipboard && !self.facts.image_clipboard) || self.clipboard_busy {
             return;
@@ -1457,7 +1457,7 @@ impl Streaming {
             let as_text = text_supported
                 && read
                     .as_ref()
-                    .is_ok_and(|text| crate::clipboard::goes_as_text(text));
+                    .is_ok_and(|text| nightjar_policy::clipboard::goes_as_text(text));
             let mut image_error_msg = None;
             if image_supported && !as_text {
                 match crate::clipboard::read() {
@@ -1983,7 +1983,7 @@ fn pc_copy(
     text: Option<Result<String, String>>,
     image: Option<impl FnOnce() -> Result<Option<Vec<u8>>, String>>,
 ) -> PcCopy {
-    let as_text = matches!(&text, Some(Ok(text)) if crate::clipboard::goes_as_text(text));
+    let as_text = matches!(&text, Some(Ok(text)) if nightjar_policy::clipboard::goes_as_text(text));
     let picture = image.filter(|_| !as_text).map(|image| image());
     match (picture, text) {
         (Some(Ok(Some(png))), _) => PcCopy::Image(Ok(png)),
