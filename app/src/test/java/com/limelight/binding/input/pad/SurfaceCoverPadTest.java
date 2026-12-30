@@ -37,7 +37,7 @@ public class SurfaceCoverPadTest {
             Activity host = activity.get();
             boolean[] active = {true};
             List<Integer> reports = new ArrayList<>();
-            CoverView view = new CoverView(host, host.getDisplay(), new CoverPad(null),
+            CoverView view = new CoverView(host, host.getWindow().getDecorView().getDisplay(), new CoverPad(null),
                     (buttons, lt, rt) -> reports.add(rt), new PreferenceConfiguration(), () -> active[0]);
             host.setContentView(view);
             view.layout(0, 0, 400, 800);

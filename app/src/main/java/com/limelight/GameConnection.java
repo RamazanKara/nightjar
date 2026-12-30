@@ -737,7 +737,7 @@ final class GameConnection {
             if (android.os.Build.VERSION.SDK_INT >= 34 && !game.prefConfig.dualScreen &&
                     game.conn.canSendInput() && game.app.getRole() != com.limelight.nvstream.http.NvApp.Role.INPUT_ONLY &&
                     !DualScreen.isSecond(game.getIntent()) && !SplitScreen.isSide(game.getIntent()) &&
-                    game.externalPresentation == null && game.getDisplay().getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
+                    game.externalPresentation == null && game.videoOutput.getVideoDisplay().getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
                 game.coverControls = new com.limelight.binding.input.pad.CoverControls(game, game.controllerHandler::reportCoverState,
                         game.prefConfig, () -> game.grabbedInput && game.connected && game.conn != null && game.conn.canSendInput()
                                 && !game.isFinishing() && !game.isDestroyed());
