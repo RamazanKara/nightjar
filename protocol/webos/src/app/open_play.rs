@@ -164,7 +164,7 @@ impl App<'_> {
                     asked: u64::from(start.requested),
                     answered: u64::from(start.requested && !pc.native.loading),
                 }),
-                apps: if start.run.before_launch() {
+                apps: if start.run.armed() && start.run.before_launch() {
                     listed(pc, &target.game)
                 } else {
                     AppsSeen::NotLoaded
