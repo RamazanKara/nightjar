@@ -575,7 +575,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean retryWithoutUpscaling = false;
         List<String> firstTryKeys = null;
         boolean vendorLowLatency = session.prepareVendorLowLatency(selectedDecoderInfo, mimeType);
-        CustomDecoderFlags customFlags = session.prepareCustomDecoderFlags();
+        CustomDecoderFlags customFlags = session.prepareCustomDecoderFlags().forDecoder(
+                selectedDecoderInfo.getName(), mimeType, refreshRate,
+                vendorLowLatency && session.vendorLowLatencyOffReason == null);
         boolean customFlagsActive = customFlags.hasEntries();
         boolean customFlagsDropped = false;
         for (int tryNumber = 0;; tryNumber++) {
@@ -597,6 +599,13 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 customFrameRate = customResult != null && customResult.frameRateApplied;
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
+            }
+            if (customFlags.xringFallback != null) {
+                LimeLog.warning("XRing HEVC tuning rejected, retrying with fewer flags");
+                customFlags = customFlags.xringFallback;
+                customFlagsActive = customFlags.hasEntries();
+                tryNumber = -1;
+                continue;
             }
             if (!newFormat && customFlagsActive) {
                 LimeLog.warning("Decoder " + selectedDecoderInfo.getName() +

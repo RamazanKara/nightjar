@@ -189,7 +189,14 @@ public final class CustomDecoderFlags {
     private final List<Entry> entries;
     private final List<InvalidEntry> invalidEntries;
 
+    final CustomDecoderFlags xringFallback;
+
     private CustomDecoderFlags(List<Entry> entries, List<InvalidEntry> invalidEntries) {
+        this(entries, invalidEntries, null);
+    }
+
+    private CustomDecoderFlags(List<Entry> entries, List<InvalidEntry> invalidEntries, CustomDecoderFlags fallback) {
+        this.xringFallback = fallback;
         this.entries = Collections.unmodifiableList(entries);
         this.invalidEntries = Collections.unmodifiableList(invalidEntries);
     }
@@ -619,6 +626,43 @@ public final class CustomDecoderFlags {
             sb.append(entries.get(i).signatureToken());
         }
         return sb.toString();
+    }
+
+    // The benchmark and the stream expand this opt-in only after selecting the decoder.
+    // The shortcut itself must never reach MediaCodec. Explicit overrides still win.
+    private static final String XRING = "nightjar.xring-hevc";
+
+    CustomDecoderFlags forDecoder(String decoder, String mime, int fps, boolean vendorAllowed) {
+        for (Entry entry : entries) {
+            if (XRING.equals(entry.key)) {
+                boolean enabled = vendorAllowed && entry.intValue == 1 && "video/hevc".equals(mime)
+                        && VendorLowLatencyKeys.isXringHevc(decoder);
+                return expandXring(fps, enabled ? VendorLowLatencyKeys.xringHevcKeys(decoder,
+                        MediaCodecHelper.getIntegerVendorParameters(decoder)) : Collections.emptyList());
+            }
+        }
+        return this;
+    }
+
+    private CustomDecoderFlags expandXring(int fps, List<String> declared) {
+        Map<String, Entry> explicit = new LinkedHashMap<>();
+        for (Entry entry : entries) {
+            if (!XRING.equals(entry.key)) explicit.put(entry.key, entry);
+        }
+        CustomDecoderFlags regular = new CustomDecoderFlags(new ArrayList<>(explicit.values()), invalidEntries);
+        if (declared.isEmpty() || fps <= 0) return regular;
+
+        // Both profiles start on the regular first try (low latency + real-time priority).
+        // If the decoder refuses the boost, try the stream rate alone before normal fallback.
+        Map<String, Entry> tuned = new LinkedHashMap<>();
+        String rate = MediaFormat.KEY_OPERATING_RATE;
+        tuned.put(rate, Entry.ofFloat(rate, fps));
+        tuned.putAll(explicit);
+        CustomDecoderFlags standard = new CustomDecoderFlags(new ArrayList<>(tuned.values()), invalidEntries, regular);
+        tuned.put(rate, Entry.ofFloat(rate, Short.MAX_VALUE));
+        for (String key : declared) tuned.put(key, Entry.ofInt(key, 1));
+        tuned.putAll(explicit);
+        return new CustomDecoderFlags(new ArrayList<>(tuned.values()), invalidEntries, standard);
     }
 
     /** Applies all validated entries onto an Android {@link MediaFormat}. Never throws. */
