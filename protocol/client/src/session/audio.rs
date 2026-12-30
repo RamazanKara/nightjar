@@ -1,4 +1,4 @@
-//! The audio stream's threads: UDP receive with the 100 ms poll timeouts and the 30-packet
+//! The audio stream's threads: UDP receive with bounded poll timeouts and the 30-packet
 //! queue to the renderer's thread (or direct submission on the receive thread). The socket
 //! and its pings start during the RTSP handshake, as GFE 3.22 answers PLAY only after an
 //! audio ping.
@@ -7,6 +7,7 @@
 //! contributors).
 //! Modified 2026-12-27 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to check for a drained socket after a block of live audio.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
 use std::collections::VecDeque;
 use std::net::UdpSocket;
@@ -557,12 +558,47 @@ fn receive_thread(
     let mut jitter: Option<ArrivalJitter> = None;
     let mut trace = PacketTrace::from_env(Stream::Audio);
     let mut probing = false;
+    let mut play = |arrival, output: AudioOutput<'_>| {
+        shared.packets.fetch_add(1, Ordering::Relaxed);
+        let lost = matches!(output, AudioOutput::Lost);
+        let jitter = jitter.get_or_insert_with(|| {
+            let (rate, frames) = (
+                shared.hires_rate_hz.load(Ordering::Relaxed),
+                shared.hires_frames.load(Ordering::Relaxed),
+            );
+            if rate > 0 && frames > 0 {
+                ArrivalJitter::from_ratio(frames, rate)
+            } else {
+                let us = shared.packet_us.load(Ordering::Relaxed);
+                if us > 0 {
+                    ArrivalJitter::from_micros(us)
+                } else {
+                    ArrivalJitter::new(shared.packet_ms.load(Ordering::Relaxed))
+                }
+            }
+        });
+        if let Some(line) = jitter.packet(arrival, lost) {
+            session.log(&line);
+        }
+        let item = match output {
+            AudioOutput::Packet(packet) => Some(packet),
+            AudioOutput::Lost => None,
+        };
+        match direct.as_mut() {
+            Some(renderer) => renderer.play(item),
+            None => {
+                shared.queue.offer_copy(item);
+            }
+        }
+    };
     while !stop.load(Ordering::Acquire) {
         if let Some(trace) = trace.as_mut() {
             trace.waiting();
         }
         let timeout = if probing {
             Duration::ZERO
+        } else if let Some(due) = receiver.deadline_us() {
+            Duration::from_micros(due.saturating_sub(now_us())).min(net::UDP_RECV_POLL_TIMEOUT)
         } else {
             net::UDP_RECV_POLL_TIMEOUT
         };
@@ -575,6 +611,11 @@ fn receive_thread(
                     continue;
                 }
                 receiver.receive_timeout();
+                if receiver.deadline_us().is_some() {
+                    let now = now_us();
+                    receiver.expire(now, &mut |output| play(now, output));
+                    *lock(&shared.stats) = receiver.stats();
+                }
                 continue;
             }
             Ok(count) => count,
@@ -612,39 +653,13 @@ fn receive_thread(
             if let Some(trace) = trace.as_mut() {
                 trace.push(arrival, datagram);
             }
-            receiver.receive(datagram, arrival, &mut |output| {
-                shared.packets.fetch_add(1, Ordering::Relaxed);
-                let lost = matches!(output, AudioOutput::Lost);
-                let jitter = jitter.get_or_insert_with(|| {
-                    let (rate, frames) = (
-                        shared.hires_rate_hz.load(Ordering::Relaxed),
-                        shared.hires_frames.load(Ordering::Relaxed),
-                    );
-                    if rate > 0 && frames > 0 {
-                        ArrivalJitter::from_ratio(frames, rate)
-                    } else {
-                        let us = shared.packet_us.load(Ordering::Relaxed);
-                        if us > 0 {
-                            ArrivalJitter::from_micros(us)
-                        } else {
-                            ArrivalJitter::new(shared.packet_ms.load(Ordering::Relaxed))
-                        }
-                    }
-                });
-                if let Some(line) = jitter.packet(arrival, lost) {
-                    session.log(&line);
-                }
-                let item = match output {
-                    AudioOutput::Packet(packet) => Some(packet),
-                    AudioOutput::Lost => None,
-                };
-                match direct.as_mut() {
-                    Some(renderer) => renderer.play(item),
-                    None => {
-                        shared.queue.offer_copy(item);
-                    }
-                }
-            });
+            receiver.receive(datagram, arrival, &mut |output| play(arrival, output));
+        }
+        // The socket may stay readable with duplicates. Once the wait is
+        // over, give queued packets one read before releasing the gap.
+        if !probing && timeout.is_zero() {
+            let now = now_us();
+            receiver.expire(now, &mut |output| play(now, output));
         }
         if let Some(read_us) = read_us {
             probing = receiver.finish_startup_read(pending, read_us, probing);

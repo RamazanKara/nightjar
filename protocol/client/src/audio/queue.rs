@@ -5,6 +5,7 @@
 //! Modified 2026-12-24 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to share the negotiated packet duration with the startup check.
 //! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
 use std::collections::VecDeque;
 
@@ -13,6 +14,8 @@ use crate::fec::{AUDIO_PARITY_MATRIX, ReedSolomon};
 
 /// How long to wait for out-of-sequence shards after a block should have arrived.
 const RTPQ_OOS_WAIT_TIME_MS: u64 = 10;
+/// Only very recent reordering earns extra time for the next missing packet.
+const REORDER_MEMORY_US: u64 = 5_000_000;
 const DATA_SHARDS: usize = 4;
 const FEC_SHARDS: usize = 2;
 const TOTAL_SHARDS: usize = DATA_SHARDS + FEC_SHARDS;
@@ -152,11 +155,12 @@ pub(super) struct AudioQueue {
     rs: ReedSolomon,
     next_rtp_seq: u16,
     oldest_rtp_base_seq: Option<u16>,
-    last_oos_seq: u16,
+    /// Original data actually received in the last two blocks. A repeat is not reordering.
+    recent_data: [Option<u16>; 2 * DATA_SHARDS],
+    reorder_until_us: u64,
     /// Data packets from before the queue since the last one that was not, and when that came.
     late_streak: u32,
     last_current_us: u64,
-    received_oos_data: bool,
     synchronizing: bool,
     incompatible_server: bool,
     incompatible_streak: u32,
@@ -181,10 +185,10 @@ impl AudioQueue {
                 .expect("4+2 code"),
             next_rtp_seq: 0,
             oldest_rtp_base_seq: None,
-            last_oos_seq: 0,
+            recent_data: [None; 2 * DATA_SHARDS],
+            reorder_until_us: 0,
             late_streak: 0,
             last_current_us: 0,
-            received_oos_data: false,
             synchronizing: true,
             incompatible_server: false,
             incompatible_streak: 0,
@@ -291,7 +295,8 @@ impl AudioQueue {
             }
         }
         self.oldest_rtp_base_seq = None;
-        self.received_oos_data = false;
+        self.recent_data.fill(None);
+        self.reorder_until_us = 0;
         self.synchronizing = true;
     }
 
@@ -308,16 +313,17 @@ impl AudioQueue {
             self.stats.packet_count_audio += 1;
             self.restart_after_outage(header.seq, now_us);
 
-            // Recent out-of-sequence packets make us give up on blocks less eagerly.
-            if let Some(oldest) = self.oldest_rtp_base_seq {
-                if !self.synchronizing && is_before16(header.seq, oldest) {
-                    self.last_oos_seq = header.seq;
-                    self.stats.packet_count_oos += 1;
-                    self.received_oos_data = true;
-                } else if self.received_oos_data && is_before16(oldest, self.last_oos_seq) {
-                    // More than 32767 packets without reordering.
-                    self.received_oos_data = false;
-                }
+            // Redundancy sends the previous data packet again, even across a block
+            // boundary. A late original, including a missing last shard, still counts.
+            let slot = usize::from(header.seq) % self.recent_data.len();
+            if !self.synchronizing
+                && self
+                    .oldest_rtp_base_seq
+                    .is_some_and(|oldest| is_before16(header.seq, oldest))
+                && self.recent_data[slot] != Some(header.seq)
+            {
+                self.stats.packet_count_oos += 1;
+                self.reorder_until_us = now_us.saturating_add(REORDER_MEMORY_US);
             }
 
             payload_type = header.packet_type;
@@ -561,47 +567,47 @@ impl AudioQueue {
                     return;
                 }
             }
-            // Wait for a subsequent authenticated block before giving up on the head.
-            let Some(next_auth) = self.blocks.iter().skip(1).find(|b| b.data_received > 0) else {
-                return;
-            };
-            let head = self.blocks.front().expect("head exists");
-            let mut wait_us =
-                self.packet_duration_us * DATA_SHARDS as u64 + RTPQ_OOS_WAIT_TIME_MS * 1000;
-            if self.chunked {
-                let span = next_auth.queue_time_us.saturating_sub(head.queue_time_us);
-                wait_us = wait_us.min(span + RTPQ_OOS_WAIT_TIME_MS * 1000);
-            }
-            if !self.received_oos_data || now_us.wrapping_sub(head.queue_time_us) > wait_us {
-                self.stats.packet_count_fec_failed += 1;
-                self.blocks[0].allow_discontinuity = true;
-            }
-            return;
-        }
-        // A whole block before the oldest one we have was lost: resynchronize on it.
-        if is_before16(self.next_rtp_seq, head.base_seq) {
+        } else if is_before16(self.next_rtp_seq, head.base_seq) {
+            // A whole block before the oldest one we have was lost: resynchronize on it.
             self.next_rtp_seq = head.base_seq;
             self.oldest_rtp_base_seq = Some(head.base_seq);
             return;
         }
-        // Wait for a second block before giving up on the first.
-        if self.blocks.len() == 1 {
-            return;
-        }
-        let head = self.blocks.front().expect("head exists");
-        let mut wait_us =
-            self.packet_duration_us * DATA_SHARDS as u64 + RTPQ_OOS_WAIT_TIME_MS * 1000;
-        if self.chunked {
-            // Four packet durations would be four 32 ms frames, a stall of about 138 ms and
-            // then a burst: the head block was due when the next one started arriving.
-            let span = self.blocks[1]
-                .queue_time_us
-                .saturating_sub(head.queue_time_us);
-            wait_us = wait_us.min(span + RTPQ_OOS_WAIT_TIME_MS * 1000);
-        }
-        if !self.received_oos_data || now_us.wrapping_sub(head.queue_time_us) > wait_us {
+        if self.deadline_us().is_some_and(|due| now_us >= due) {
             self.stats.packet_count_fec_failed += 1;
             self.blocks[0].allow_discontinuity = true;
+        }
+    }
+
+    /// Wait for evidence that the sender has moved on. Parity alone is not that
+    /// evidence on an authenticated stream. Never give a full block's worth of
+    /// extra time to a short burst (in particular, a 32 ms Dolby frame).
+    pub(super) fn deadline_us(&self) -> Option<u64> {
+        let head = self.blocks.front()?;
+        let next = self
+            .blocks
+            .iter()
+            .skip(1)
+            .find(|b| !self.authenticated_aead || b.data_received > 0)?;
+        let normal_end = head
+            .queue_time_us
+            .saturating_add(self.packet_duration_us * DATA_SHARDS as u64);
+        // Preserve the full repair interval for genuinely reordered Opus.
+        // For Dolby, four 32 ms frames are far longer than a single burst.
+        let end = if self.chunked || self.packet_duration_us >= 32_000 {
+            normal_end.min(next.queue_time_us)
+        } else {
+            normal_end
+        };
+        Some(
+            end.saturating_add(RTPQ_OOS_WAIT_TIME_MS * 1000)
+                .min(self.reorder_until_us),
+        )
+    }
+
+    pub(super) fn expire(&mut self, now_us: u64) {
+        if self.deadline_us().is_some_and(|due| now_us >= due) {
+            self.handle_missing_packets(now_us);
         }
     }
 
@@ -655,6 +661,7 @@ impl AudioQueue {
             if !block.marks[pos] {
                 return AddResult::Queued;
             }
+            self.recent_data[usize::from(header.seq) % (2 * DATA_SHARDS)] = Some(header.seq);
             let next_seq = header.seq.wrapping_add(1);
             let in_order = header.seq == self.next_rtp_seq;
             let finishes_block =
