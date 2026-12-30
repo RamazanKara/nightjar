@@ -27,6 +27,9 @@ qrcodegen = "1.8"
 # The line a system font's letters stand on (theme/fonts.rs); egui reads fonts with it too.
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 nightjar-desktop-config = { path = "../desktop-config", features = ["test-lang", "test-support"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "jpeg"] }

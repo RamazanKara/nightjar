@@ -388,12 +388,13 @@ final class GameNativeTouchSender {
     // Sends an ACTION_MOVE's samples (sample-major: each batched sample's pointers, oldest
     // first) in one JNI crossing, falling back to single events when the batch is unsupported.
     private static boolean sendTouchMoveBatch(Game game, MotionEvent event, byte eventType,
-                                              float coordScale, float coordOffsetX, float coordOffsetY) {
+                                              float coordScale, float coordOffsetX, float coordOffsetY,
+                                              java.util.Set<Integer> accepted) {
         int pointerCount = event.getPointerCount();
         int samples = sampleCount(event);
         int count = samples * pointerCount;
         if (count <= 1) {
-            if (pointerCount == 0) {
+            if (pointerCount == 0 || (accepted != null && !accepted.contains(event.getPointerId(0)))) {
                 return true;
             }
             return sendTouchEventForPointer(game, event, eventType, 0, NEWEST_SAMPLE,
@@ -407,6 +408,7 @@ final class GameNativeTouchSender {
         for (int s = 0; s < samples; s++) {
             int sample = sampleAt(event, s);
             for (int i = 0; i < pointerCount; i++) {
+                if (accepted != null && !accepted.contains(event.getPointerId(i))) continue;
                 float rawX = sample < 0 ? event.getX(i) : event.getHistoricalX(i, sample);
                 float rawY = sample < 0 ? event.getY(i) : event.getHistoricalY(i, sample);
                 float major = getContactAxisRaw(event, i, sample, true, toolSize);
@@ -430,14 +432,16 @@ final class GameNativeTouchSender {
                 index++;
             }
         }
+        if (index == 0) return true;
         if (game.conn.sendTouchEvents(scratch.events, scratch.ids, scratch.xs, scratch.ys,
-                scratch.pressures, scratch.majors, scratch.minors, scratch.rotations, count)
+                scratch.pressures, scratch.majors, scratch.minors, scratch.rotations, index)
                 != MoonBridge.LI_ERR_UNSUPPORTED) {
             return true;
         }
         for (int s = 0; s < samples; s++) {
             int sample = sampleAt(event, s);
             for (int i = 0; i < pointerCount; i++) {
+                if (accepted != null && !accepted.contains(event.getPointerId(i))) continue;
                 if (!sendTouchEventForPointer(game, event, eventType, i, sample,
                         coordScale, coordOffsetX, coordOffsetY)) {
                     return false;
@@ -452,6 +456,11 @@ final class GameNativeTouchSender {
     }
 
     static boolean trySendTouchEvent(Game game, MotionEvent event, float coordScale, float coordOffsetX, float coordOffsetY) {
+        return trySendTouchEvent(game, event, coordScale, coordOffsetX, coordOffsetY, null);
+    }
+
+    static boolean trySendTouchEvent(Game game, MotionEvent event, float coordScale, float coordOffsetX, float coordOffsetY,
+                                     java.util.Set<Integer> accepted) {
         byte eventType = getLiTouchTypeFromEvent(event);
         if (eventType < 0) {
             return false;
@@ -459,7 +468,7 @@ final class GameNativeTouchSender {
 
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
             // Move events may impact all active pointers, each batched sample in order
-            return sendTouchMoveBatch(game, event, eventType, coordScale, coordOffsetX, coordOffsetY);
+            return sendTouchMoveBatch(game, event, eventType, coordScale, coordOffsetX, coordOffsetY, accepted);
         }
         else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             // Cancel impacts all active pointers

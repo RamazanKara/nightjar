@@ -106,6 +106,9 @@ pub struct Settings {
     pub audio_passthrough: bool,
     /// "Sound buffer": the least sound waits for late packets (`audio_reserve::SoundBuffer`).
     pub sound_buffer: nightjar_policy::audio_reserve::SoundBuffer,
+    /// Windows, and Linux with PipeWire: how much sound the output takes at a time
+    /// ([`SoundPeriod`]). `NIGHTJAR_WASAPI_LOW_PERIOD` and `NIGHTJAR_AUDIO_LOW_PERIOD` win over it.
+    pub sound_period: SoundPeriod,
     pub window_mode: WindowMode,
     /// Keep the desktop launcher in an ordinary window even when `window_mode` is Fullscreen or
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
@@ -494,6 +497,8 @@ pub struct Settings {
     pub pinch_to_zoom: bool,
     /// Show the virtual on-screen touch gamepad during a stream (Android's `checkbox_show_onscreen_controls`).
     pub show_onscreen_controls: bool,
+    /// Keep a separate touch layout below the picture where it fits.
+    pub osc_below: bool,
     /// Automatically hide on-screen controls while a physical gamepad is connected.
     pub osc_auto_hide: bool,
     /// Show only L3 and R3 touch buttons (for mobile grips lacking clickable sticks).
@@ -718,6 +723,8 @@ pub(super) mod labels {
     pub const POWER_SAVING: &str = en("Power saving");
     pub const HIGH_PERFORMANCE: &str = en("High performance");
     pub const STANDARD: &str = en("Standard");
+    pub const SHORT: &str = en("Short");
+    pub const NORMAL: &str = en("Normal");
     pub const STRONG: &str = en("Strong");
     pub const SUBTLE: &str = en("Subtle");
     pub const ULTRA_LOW_LATENCY: &str = en("Ultra low latency");

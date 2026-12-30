@@ -102,6 +102,7 @@ pub struct Available {
     pub magnifier: Option<bool>,
     /// Virtual on-screen touch gamepad toggle (`Some(visible)` on touch devices).
     pub onscreen_controls: Option<bool>,
+    pub controls_below: bool,
     /// Interactive in-stream On-Screen Controls Layout Editor trigger.
     pub controls_layout: bool,
     /// 180° screen rotation toggle (`Some(flipped)` on touch devices).
@@ -178,6 +179,9 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     }
     if let Some(on) = a.onscreen_controls {
         offers.push(Offer::switch("onscreen_controls", on));
+        if on {
+            offers.push(Offer::switch("controls_below", a.controls_below));
+        }
     }
     if a.controls_layout {
         offers.push(Offer::action("controls_layout"));
@@ -321,6 +325,7 @@ pub fn label(id: &str) -> &'static str {
         "zoom" => tr("Zoom"),
         "magnifier" => tr("Magnifier"),
         "onscreen_controls" => tr("On-screen controls"),
+        "controls_below" => tr("Controls below the picture"),
         "controls_layout" => tr("Controls layout"),
         "flip_screen" => tr("Flip screen"),
         "video_output" => tr("Video output"),
@@ -352,7 +357,7 @@ pub fn icon(id: &str) -> Icon {
         "controller_mouse" => Icon::Mouse,
         "zoom" | "flip_screen" | "video_output" => Icon::Screen,
         "magnifier" => Icon::Magnifier,
-        "onscreen_controls" | "controls_layout" => Icon::Controller,
+        "onscreen_controls" | "controls_below" | "controls_layout" => Icon::Controller,
         "audio_haptics" => Icon::Pulse,
         "overlay" => Icon::Overlay,
         "shortcuts" => Icon::Shortcut,

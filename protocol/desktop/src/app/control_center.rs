@@ -264,6 +264,7 @@ fn available_now(
             && !cfg!(target_os = "tvos"))
         .then_some(overlay.magnifier.is_open()),
         onscreen_controls: is_ios.then_some(s.settings.show_onscreen_controls),
+        controls_below: s.settings.osc_below,
         controls_layout: is_ios,
         flip_screen: is_ios.then_some(s.settings.flip_screen),
         audio_haptics: is_ios.then_some(s.settings.audio_haptics),

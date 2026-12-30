@@ -268,7 +268,10 @@ impl StreamHealth {
             if decoder_slow {
                 votes[Finding::Decoder as usize] += 1;
             }
-            if measured(s.host_p95_ms).is_some_and(|host| host >= budget * 1.25) {
+            // The PC's steps overlap: a long way through them is delay. It falls behind only when
+            // pictures are missing too.
+            let kept_up = measured(s.received_fps).is_some_and(|rx| rx >= s.fps as f32 * 0.95);
+            if !kept_up && measured(s.host_p95_ms).is_some_and(|host| host >= budget * 1.25) {
                 votes[Finding::Host as usize] += 1;
             }
             // Compare observed stages, not requested FPS: a static/VRR desktop is not a dropped-frame fault.

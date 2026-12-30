@@ -762,10 +762,8 @@ pub(crate) fn connect(
         pipeline::audio_renderer(
             shared.clone(),
             passthrough,
-            settings.mute_audio,
-            settings.audio_output_device.clone(),
+            settings,
             spatial_sound.on_device(),
-            settings.sound_buffer.floor_us(),
             sound_memory::SoundMemory::new(plan.record.sound_memory.clone(), &network),
         ),
         Arc::new(pipeline::Events::new(shared.clone())),

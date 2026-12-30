@@ -1479,6 +1479,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         join: false,
         joined: false,
         small_stream_input_only: false,
+        above_pad: false,
         audio_only: None,
         settings,
         identity: Arc::new(ClientIdentity::generate().expect("identity")),

@@ -105,7 +105,9 @@ impl LossWindow {
         frames_completed: u64,
         percent: Option<f32>,
     ) -> Option<f32> {
-        let sent = u64::from(newest_frame.wrapping_sub(self.newest_frame));
+        // Backwards only when the receiver returned from a wrong number: that says nothing here.
+        let step = newest_frame.wrapping_sub(self.newest_frame);
+        let sent = u64::from(if step > u32::MAX / 2 { 0 } else { step });
         let completed = frames_completed.saturating_sub(self.completed);
         (self.newest_frame, self.completed) = (newest_frame, frames_completed);
         self.judge_frames(sent, sent.saturating_sub(completed), percent)
@@ -607,6 +609,15 @@ mod tests {
         }
         near(tick(2, 20.0), 20.0);
         near(tick(1, 50.0), 210.0 / 9.0);
+    }
+
+    #[test]
+    fn a_picture_number_that_went_back_counts_nothing_as_sent() {
+        let mut window = LossWindow::default();
+        window.judge(960, 60, Some(0.0));
+        // One picture was lost on the way back, of none counted.
+        assert_eq!(window.judge(120, 119, Some(1.0)), None);
+        assert_eq!(window.judge(180, 179, Some(0.0)), Some(0.0));
     }
 
     #[test]

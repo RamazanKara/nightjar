@@ -208,6 +208,8 @@ pub struct FeedbackTally {
     seen: u64,
     /// When the last report was sent.
     last_report_us: Option<u64>,
+    /// The packet that would skip ahead, and when it came. It does once another one follows it.
+    jump: Option<(u16, u64)>,
 }
 
 impl Default for FeedbackTally {
@@ -224,6 +226,7 @@ impl Default for FeedbackTally {
             seq: 0,
             seen: 0,
             last_report_us: None,
+            jump: None,
         }
     }
 }
@@ -273,9 +276,34 @@ impl FeedbackTally {
             self.place(slot, now_us);
             return self.due(now_us);
         }
-        // Past the open report: send it, then continue at its end, or skip ahead to `id` and
-        // say so (the host counts a short skip as loss and a long one as a renumbering).
+        // One id far ahead can be a damaged packet, and a skip counts as loss: skip only when a
+        // second packet follows it.
+        let window = MAX_ENTRIES * usize::from(stride);
+        let end = base.wrapping_add((self.used as u16).wrapping_mul(stride));
+        let mut skip = None;
+        if usize::from(id.wrapping_sub(end)) >= window {
+            skip = self
+                .jump
+                .filter(|&(at, _)| (1..window).contains(&usize::from(id.wrapping_sub(at))));
+            if skip.is_none() {
+                self.jump = Some((id, now_us));
+                return self.due(now_us);
+            }
+        }
+        // Past the open report: send it, then continue at its end, or skip ahead to the first
+        // packet there and say so (the host counts a short skip as loss and a long one as a
+        // renumbering).
         let report = self.take(now_us);
+        if let Some((first, first_us)) = skip {
+            self.open(first, first_us, FLAG_SKIPPED);
+            self.place(0, first_us);
+            let ahead = usize::from(id.wrapping_sub(first));
+            let stride = usize::from(self.stride);
+            if ahead % stride == 0 && ahead / stride < MAX_ENTRIES {
+                self.place(ahead / stride, now_us);
+            }
+            return report;
+        }
         let next = report.as_ref().map_or(base, TransportFeedback::next_id);
         // `take` may have changed the stride; the next report starts on its own grid.
         let stride = usize::from(self.stride);
@@ -309,6 +337,7 @@ impl FeedbackTally {
         self.opened_us = now_us;
         self.flags |= flags;
         self.consecutive_late = 0;
+        self.jump = None;
     }
 
     fn place(&mut self, slot: usize, now_us: u64) {
@@ -591,20 +620,48 @@ mod tests {
         // arrivals are 800 us apart, a rate that keeps the stride at 1 (two within 100 us would
         // be 1000 packets an interval, stride 3, whose report holds 1440 ids).
         assert!(tally.packet(111, 250).is_none());
-        let report = tally.packet(711, 1_000).unwrap();
+        // One packet alone does not show it.
+        assert!(tally.packet(711, 990).is_none());
+        let report = tally.packet(712, 1_000).unwrap();
         assert_eq!((report.base, report.entries.len()), (111, 1));
         assert_eq!(tally.stride(), 1);
         let next = tally.flush(1_100).unwrap();
-        assert_eq!(next.base, 711);
+        assert_eq!((next.base, next.entries.len()), (711, 2));
         assert_eq!(next.flags & FLAG_SKIPPED, FLAG_SKIPPED);
         // A jump of 30 000 ids is the same on the wire; the host tells them apart by size.
         let mut tally = FeedbackTally::default();
         tally.packet(0, 0);
-        let report = tally.packet(30_000, 10).unwrap();
+        assert!(tally.packet(30_000, 9).is_none());
+        let report = tally.packet(30_001, 10).unwrap();
         assert_eq!(report.entries.len(), 1);
         let next = tally.flush(20).unwrap();
         assert_eq!(next.base, 30_000);
         assert_eq!(next.flags & FLAG_SKIPPED, FLAG_SKIPPED);
+    }
+
+    #[test]
+    fn one_id_far_ahead_is_not_a_loss() {
+        for ahead in [600, 1_900, 30_000] {
+            let mut tally = FeedbackTally::default();
+            let mut reports = Vec::new();
+            for i in 0..1_000u16 {
+                let now = u64::from(i) * 1_000;
+                if i % 200 == 170 {
+                    reports.extend(tally.packet(i + ahead, now));
+                }
+                reports.extend(tally.packet(i, now));
+            }
+            let next = reports.iter().fold(0, |next, report| {
+                assert_eq!(
+                    (report.base, report.flags, report.late),
+                    (next, 0, 0),
+                    "{ahead}"
+                );
+                assert!(report.entries.iter().all(|&e| e != NOT_RECEIVED));
+                report.next_id()
+            });
+            assert!(next > 940, "{ahead}: {next}");
+        }
     }
 
     #[test]

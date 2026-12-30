@@ -121,6 +121,7 @@ Tier: Main rows show when a section opens; More rows fold behind the section's l
 | Touch mode<br>`touch_mode` | Main | Trackpad | Trackpad; Direct mouse; Multi-touch; Local cursor; Touch off; Trackpad (touchpad gestures) | Use Trackpad for relative cursor movement, Trackpad (touchpad gestures) for the same with a physical touchpad’s gestures (tap-and-a-half drag, flick momentum), Direct mouse to point at a screen location, Multi-touch for host touch input, Local cursor for a pointer drawn on this device with no round trip, or Touch off to ignore fingers while playing with a controller (Back still opens the Control Center). Unsupported native touch falls back to Direct mouse. The picker's Help explains each mode. See [touch modes](controls.md#touch-modes). |
 | Mouse mode<br>`checkbox_absolute_mouse_mode` | Main | Automatic | Captured; Desktop pointer; Automatic | Automatic by default: on a PC that reports its cursor, the mouse is captured when a game takes it and a desktop pointer drawn on this device when the PC shows its pointer; elsewhere it is Captured. Captured keeps game mouse look in every game; Desktop pointer moves the PC's pointer like a desktop mouse, with acceleration. Available on Android 8+ except devices using the separate raw pointer path, which stay Captured. Stored as `list_mouse_mode` (`captured`, `desktop`, `automatic`), with the switch `checkbox_absolute_mouse_mode` (on: Desktop pointer) still written for older versions. |
 | On-screen controls<br>`checkbox_show_onscreen_controls` | Main | Off | On; Off | Enable a touchscreen gamepad. The group is hidden on devices without a touchscreen. |
+| Controls below the picture<br>`checkbox_osc_below` | Main | Off | On; Off | The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game. Shown while On-screen controls is On. |
 | More settings<br>`more_input` | Main | Closed | Action | Shows or hides the Touch & keyboard rows that are not main, such as trackpad, mouse, keyboard and on-screen controls settings. Settings search and links find them while it is closed. |
 
 #### Touch & mouse
@@ -714,6 +715,7 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 | Mute in background<br>`mute_on_focus_loss` | More | Off | On, Off | Silences the stream while another app or window is in front; the sound comes back when you return. Turn on if you keep a stream running while you do something else. |
 | Audio passthrough<br>`audio_passthrough` | More | Off | On, Off | Asks a Rubylight PC for uncompressed PCM instead of Opus: about 1.5 Mbps for stereo, up to 6 Mbps for 7.1. Other PCs keep Opus. The desktop client does not pass through Dolby. |
 | Sound buffer<br>`sound_buffer` | More | Automatic | Automatic, 20, 40, 60, 80, 120 ms | Leave on Automatic. If sound still crackles, try 40 ms, then more. A larger buffer delays the sound. Applies to all PCs from the next stream. |
+| Sound output delay<br>`sound_period` | More | Automatic | Automatic, Short, Normal | Windows, and Linux with PipeWire; main settings only, for the whole app, applies from the next stream. Short brings the sound about 5 ms sooner; Normal helps if it crackles. Automatic is Normal for standard Windows playback, and Short with PipeWire and for native 7.1.4 on Windows. `NIGHTJAR_WASAPI_LOW_PERIOD=1` / `0` (Windows) and `NIGHTJAR_AUDIO_LOW_PERIOD=1` / `0` (Linux) override it. [Video and latency](video-and-latency.md#sound) |
 
 ### Streaming
 
@@ -825,6 +827,7 @@ The iPhone and iPad app has the rows above that apply to it, and these in the sa
 | Avoid display cutouts<br>`safe_area_fit` | More | Off | On, Off | Inset stream video inside the safe area so notches, Dynamic Island, and the home bar do not cover the picture. |
 | Flip screen<br>`flip_screen` | More | Off | On, Off | Rotate the stream picture 180° for upside-down mounts or grips. |
 | On-screen controls<br>`show_onscreen_controls` | More | Off | On, Off | Show a virtual touch gamepad overlay during streams. |
+| Controls below the picture<br>`osc_below` | More | Off | On, Off | The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game. |
 | Auto-hide with physical controller<br>`osc_auto_hide` | More | On | On, Off | Hide the virtual gamepad automatically while a Bluetooth or USB controller is connected. |
 | Only show L3 and R3<br>`osc_only_l3_r3` | More | Off | On, Off | Show only stick-click buttons on screen for grips or controllers missing L3 and R3. |
 | On-screen controls opacity<br>`osc_opacity` | More | 65 % | 10–100 % | Opacity of the virtual touch gamepad overlay. |

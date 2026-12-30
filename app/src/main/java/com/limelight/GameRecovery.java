@@ -224,7 +224,7 @@ final class GameRecovery {
         if (retry == null) {
             // A press names a game that is gone; an output change ends as quietly as it did.
             if (resumeOnly && !game.outputSwitchPending) {
-                game.messages.alert(R.string.stream_recovery_session_changed, Toast.LENGTH_LONG);
+                game.messages.alertForce(R.string.stream_recovery_session_changed, Toast.LENGTH_LONG);
             }
             game.streamConnection.stopConnection();
             game.finish();

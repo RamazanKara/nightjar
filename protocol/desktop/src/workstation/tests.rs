@@ -7617,3 +7617,45 @@ fn poll_runtime_suspends_before_opening_work_playback_sink() {
     let _ = done_tx.send(());
     server_thread.join().unwrap();
 }
+
+/// The PC sends a picture only when something changes in the window.
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn after_a_graphics_reset_work_asks_the_pc_for_the_pictures_it_lost() {
+    use nightjar_desktop_media::workstation::video::{DecodedWorkFrame, DecodedWorkPixels};
+    on_a_dummy_screen(|| {
+        let mut form = Form::new(PresentationMode::AppWindows);
+        let rt = form.coord.runtime.as_mut().unwrap();
+        let surface = rt.windows().surface_keys()[0];
+        let window = nightjar_policy::workstation::windows::ViewSize {
+            width: 624,
+            height: 441,
+        };
+        let frame = DecodedWorkFrame {
+            surface,
+            window,
+            width: 2,
+            height: 2,
+            format: 0,
+            hdr: false,
+            full_range: true,
+            colorspace: 0,
+            frame_number: 1,
+            is_idr: true,
+            pixels: DecodedWorkPixels::Rgba32 {
+                bytes: vec![255; 16],
+                pitch: 8,
+            },
+        };
+        assert!(rt.windows_mut().present_decoded_frame(surface, &frame));
+        assert!(rt.windows().picture_window(surface).is_some());
+        assert!(rt.windows_go_on(Instant::now()));
+        form.coord.recover_renderers();
+        let rt = form.coord.runtime.as_ref().unwrap();
+        assert!(rt.windows().picture_window(surface).is_none());
+        assert!(rt.media_video().needs_idr(surface));
+        assert!(!rt.windows_go_on(Instant::now()), "it waits for a new one");
+        form.draw();
+        form.coord.shutdown();
+    });
+}

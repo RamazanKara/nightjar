@@ -2073,6 +2073,7 @@ mod tests {
             }
             .rect_in(screen);
             let bounds = PadBounds {
+                below_mm: 0.,
                 x: 0.0,
                 y: 0.0,
                 w: size.x,

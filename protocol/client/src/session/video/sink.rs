@@ -264,7 +264,10 @@ impl VideoSink for Sink<'_> {
         // The receive thread alone writes this. Keep the first block's timestamp even if
         // another block of this frame or a late packet from the other FEC path follows.
         let current = self.shared.incoming_video_timestamp();
-        if current.is_some_and(|(previous, _)| !crate::video::is_before32(previous, frame)) {
+        // Farther back, the receiver returned from a wrong number.
+        if current.is_some_and(|(previous, _)| {
+            previous.wrapping_sub(frame) <= crate::video::LATE_PICTURES
+        }) {
             return;
         }
         let pair = (u64::from(frame) << 32) | u64::from(rtp_timestamp);

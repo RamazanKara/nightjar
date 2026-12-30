@@ -130,6 +130,7 @@ public final class ControlCenterFavorites {
             case "picture" -> R.string.control_center_picture;
             case "mouse_cursor" -> R.string.stream_cursor_show;
             case "keyboard_keys" -> R.string.pad_picker_keyboard;
+            case "controls_below" -> R.string.title_osc_below;
             case "controls_layout" -> R.string.stream_controls_layout;
             case "cover_controls" -> R.string.cover_controls;
             case "mic_button" -> R.string.title_checkbox_mic_button;

@@ -573,6 +573,15 @@ fn controller_rows(
             ui,
             s,
             rows,
+            &["osc_below"],
+            "Controls below the picture",
+            "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.",
+            |ui, s| toggle(ui, &mut s.osc_below),
+        );
+        setting_row(
+            ui,
+            s,
+            rows,
             &["osc_auto_hide"],
             "Auto-hide with physical controller",
             "Hide the virtual gamepad automatically while a Bluetooth or USB controller is connected.",

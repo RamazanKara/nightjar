@@ -278,7 +278,7 @@ final class GameLifecycle {
 
                 if (game.modernController != null) {
                     game.modernController.finishEditing(false);
-                    game.modernController.hide();
+                    if (game.modernController != null) game.modernController.hide();
                 }
                 game.touchInput.updateMicButton();
                 game.touchInput.updateMenuButton();
@@ -1025,6 +1025,8 @@ final class GameLifecycle {
 
         if (game.modernController != null) {
             game.modernController.finishEditing(false);
+        }
+        if (game.modernController != null) {
             game.modernController.clearTransientPreset();
             game.modernController.hide();
         }

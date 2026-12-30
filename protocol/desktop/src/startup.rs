@@ -810,6 +810,17 @@ pub(crate) fn register_hooks() {
                 None
             }
         },
+        sound_period: stream::sound_period_offered,
+        amd_graphics: || {
+            #[cfg(target_os = "linux")]
+            {
+                stream::amd_graphics()
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                false
+            }
+        },
         amd_stable_clocks: || {
             #[cfg(target_os = "linux")]
             {

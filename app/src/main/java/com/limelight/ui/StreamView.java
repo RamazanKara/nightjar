@@ -492,6 +492,24 @@ public class StreamView extends FrameLayout {
     private int offsetPermilleX, offsetPermilleY, offsetX, offsetY;
     private float keyboardPan;
 
+    private final android.graphics.Rect abovePad = new android.graphics.Rect();
+
+    /** Keep the existing video surface and let the usual input mapping follow its new bounds. */
+    public void setAbovePad(float[] boxes) {
+        if (boxes == null && abovePad.isEmpty()) return;
+        if (boxes == null) {
+            abovePad.setEmpty();
+        } else {
+            int x = Math.round(boxes[0]), y = Math.round(boxes[1]);
+            int w = Math.round(boxes[2]), h = Math.round(boxes[3]);
+            if (abovePad.left == x && abovePad.top == y && abovePad.width() == w && abovePad.height() == h) return;
+            abovePad.set(x, y, x + w, y + h);
+        }
+        requestLayout();
+    }
+
+    public boolean abovePad() { return !abovePad.isEmpty(); }
+
     public void setPictureOffset(int permilleX, int permilleY) {
         if (permilleX == offsetPermilleX && permilleY == offsetPermilleY) return;
         offsetPermilleX = permilleX;
@@ -518,13 +536,20 @@ public class StreamView extends FrameLayout {
         android.view.View parent = getParent() instanceof android.view.View ? (android.view.View) getParent() : null;
         offsetX = parent == null ? 0 : SafeAreaPolicy.offsetPx(offsetPermilleX, parent.getWidth(), l, r - l);
         offsetY = parent == null ? 0 : SafeAreaPolicy.offsetPx(offsetPermilleY, parent.getHeight(), t, b - t);
+        if (abovePad()) {
+            offsetX = abovePad.left - l;
+            offsetY = abovePad.top - t;
+        }
         setTranslationX(offsetX);
         setTranslationY(offsetY + keyboardPan);
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (scalingMode == VideoScaling.STRETCH || videoWidth <= 0 || videoHeight <= 0) {
+        if (abovePad()) {
+            super.onMeasure(MeasureSpec.makeMeasureSpec(abovePad.width(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(abovePad.height(), MeasureSpec.EXACTLY));
+        } else if (scalingMode == VideoScaling.STRETCH || videoWidth <= 0 || videoHeight <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         } else {
             scaling.layout(scalingMode, alignment, videoWidth, videoHeight,

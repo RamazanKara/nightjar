@@ -39,6 +39,10 @@ pub(super) fn tv_calibration_notice(hdr_display: bool, failed: bool) -> HdrCalib
     }
 }
 
+pub(super) fn pause_host_polling(background: bool, connecting: bool, running: bool) -> bool {
+    background || connecting || running
+}
+
 impl<'a> App<'a> {
     pub fn pump(&mut self) {
         while let Ok(event) = self.rx.try_recv() {
@@ -97,7 +101,10 @@ impl<'a> App<'a> {
         self.tip_step();
         self.follow_curtain();
         self.hold_ok_tick(Instant::now());
-        self.wake_step(Instant::now());
+        if !self.background {
+            self.wake_step(Instant::now());
+        }
+        // Sees the background itself, and ends a start that was waiting.
         self.open_play_step();
         // A held Guide opens the Control Center once held long enough; a short press goes to the PC.
         if self.streaming_input()
@@ -137,7 +144,9 @@ impl<'a> App<'a> {
         self.sync_hdr_calibration();
         self.sync_screensaver();
         self.sync_host_polling();
-        self.sync_search(Instant::now());
+        if !self.background {
+            self.sync_search(Instant::now());
+        }
     }
 
     /// Whether the calibration page shows and its test pictures can. A TV without HDR10 gets the
@@ -197,8 +206,12 @@ impl<'a> App<'a> {
 
     /// Reconcile here so disconnect, a failed connection and reconnect all
     /// restore polling without separate bookkeeping at every exit.
-    fn sync_host_polling(&mut self) {
-        let paused = self.connecting.is_some() || self.running.is_some();
+    pub(super) fn sync_host_polling(&mut self) {
+        let paused = pause_host_polling(
+            self.background,
+            self.connecting.is_some(),
+            self.running.is_some(),
+        );
         if paused != self.polling_paused {
             self.polling_paused = paused;
             self.hosts.set_polling_paused(paused);

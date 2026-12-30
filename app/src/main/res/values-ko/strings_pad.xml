@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">손을 떼면 원위치로</string>
     <string name="pad_slider_lt">왼쪽 트리거</string>
     <string name="pad_slider_rt">오른쪽 트리거</string>
+    <string name="title_osc_below">화면 아래에 조작 버튼 표시</string>
+    <string name="summary_osc_below">영상을 위로 옮기고 필요하면 축소하여 조작 버튼이 게임을 가리지 않고 아래에 표시됩니다.</string>
 </resources>

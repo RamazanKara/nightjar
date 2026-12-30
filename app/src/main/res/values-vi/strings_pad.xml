@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Trở về khi thả</string>
     <string name="pad_slider_lt">Cò trái</string>
     <string name="pad_slider_rt">Cò phải</string>
+    <string name="title_osc_below">Nút điều khiển bên dưới hình ảnh</string>
+    <string name="summary_osc_below">Hình ảnh dịch lên trên và thu nhỏ khi cần để các nút điều khiển nằm bên dưới, không che trò chơi.</string>
 </resources>

@@ -89,6 +89,7 @@ const HIDDEN: &[&str] = &[
     "mute_on_focus_loss",
     "audio_passthrough",
     "sound_buffer",
+    "sound_period",
     // Streaming
     "overlay_position",
     "client_command_start",

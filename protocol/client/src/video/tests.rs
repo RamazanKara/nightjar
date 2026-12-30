@@ -66,7 +66,7 @@ impl Host {
         for (i, s) in shards.iter_mut().enumerate() {
             s[0] = 0x90;
             s[2..4].copy_from_slice(&self.seq.wrapping_add(i as u16).to_be_bytes());
-            s[4..8].copy_from_slice(&(self.frame * 1500).to_be_bytes());
+            s[4..8].copy_from_slice(&self.frame.wrapping_mul(1500).to_be_bytes());
             s[20..24].copy_from_slice(&self.frame.to_le_bytes());
             let info =
                 ((i as u32) << 12) | ((count as u32) << 22) | ((self.fec_percent as u32) << 4);
@@ -74,7 +74,7 @@ impl Host {
         }
         self.seq = self.seq.wrapping_add((count + parity) as u16);
         self.spi += count as u32;
-        self.frame += 1;
+        self.frame = self.frame.wrapping_add(1);
         shards
     }
 }
@@ -1849,9 +1849,11 @@ fn lookahead_oldest_cache_matches_linear_min_across_reorders_and_wrap() {
     // Advance depacketizer frame cursor near u32::MAX in two half-space IDR steps so
     // u32::MAX -> 0 -> 1 -> 2 tests true wraparound ordering in `lookahead`.
     let mut seq = 1u16;
-    for seed_no in [0x7000_0000u32, 0xE000_0000u32] {
+    // Such steps take weeks at a picture rate the receiver believes.
+    const WEEKS: u64 = 3_000_000_000_000;
+    for (seed_no, at) in [(0x7000_0000u32, 1_000), (0xE000_0000u32, WEEKS / 3 * 2)] {
         for pkt in gf16_test_frame(&mut seq, seed_no, &idr, 2, 64, 100, 0) {
-            rx.receive(&pkt, 1_000, &mut events);
+            rx.receive(&pkt, at, &mut events);
         }
     }
     events.clear();
@@ -1865,35 +1867,35 @@ fn lookahead_oldest_cache_matches_linear_min_across_reorders_and_wrap() {
     let f_2 = gf16_test_frame(&mut seq, 2, &p_frame, 1, 64, 100, 0);
     assert!(f_max.len() >= 2 && f_0.len() >= 2 && f_1.len() >= 2 && f_2.len() >= 2);
 
-    rx.receive(&f_max[0], 10_000, &mut events);
+    rx.receive(&f_max[0], WEEKS + 10_000, &mut events);
     assert!(rx.lookahead.is_empty());
 
     // Arrive out-of-order: frame 2 at 10_200, frame 0 at 10_150 (inserted before 2, lowers min),
     // frame 1 at 10_300 (inserted between 0 and 2, keeps min), second shard of frame 1 at 10_100
     // (lowers min again without being at the front of lookahead!).
-    rx.receive(&f_2[0], 10_200, &mut events);
-    assert_eq!(rx.reorder_deadline_us(), Some(10_200 + REORDER_GRACE_US));
-    rx.receive(&f_0[0], 10_150, &mut events);
+    rx.receive(&f_2[0], WEEKS + 10_200, &mut events);
+    assert_eq!(rx.reorder_deadline_us(), Some(WEEKS + 10_200 + REORDER_GRACE_US));
+    rx.receive(&f_0[0], WEEKS + 10_150, &mut events);
     assert!(!rx.lookahead_by_time);
-    assert_eq!(rx.lookahead_oldest, Some(10_150));
-    assert_eq!(rx.reorder_deadline_us(), Some(10_150 + REORDER_GRACE_US));
-    rx.receive(&f_1[0], 10_300, &mut events);
-    assert_eq!(rx.lookahead_oldest, Some(10_150));
-    rx.receive(&f_1[1], 10_100, &mut events);
-    assert_eq!(rx.lookahead_oldest, Some(10_100));
-    assert_eq!(rx.reorder_deadline_us(), Some(10_100 + REORDER_GRACE_US));
+    assert_eq!(rx.lookahead_oldest, Some(WEEKS + 10_150));
+    assert_eq!(rx.reorder_deadline_us(), Some(WEEKS + 10_150 + REORDER_GRACE_US));
+    rx.receive(&f_1[0], WEEKS + 10_300, &mut events);
+    assert_eq!(rx.lookahead_oldest, Some(WEEKS + 10_150));
+    rx.receive(&f_1[1], WEEKS + 10_100, &mut events);
+    assert_eq!(rx.lookahead_oldest, Some(WEEKS + 10_100));
+    assert_eq!(rx.reorder_deadline_us(), Some(WEEKS + 10_100 + REORDER_GRACE_US));
     assert_eq!(rx.lookahead.len(), 4);
 
     // Before 10_100 + REORDER_GRACE_US, lookahead must stay held.
-    rx.expire_reorder(10_100 + REORDER_GRACE_US - 1, &mut events);
+    rx.expire_reorder(WEEKS + 10_100 + REORDER_GRACE_US - 1, &mut events);
     assert_eq!(rx.lookahead.len(), 4);
 
     // Completing frame u32::MAX drains frame 0 (front, ts=10_150 > min 10_100, so cached min
     // stays 10_100) and then holds frame 1 until its own completion or grace expiry.
-    rx.receive(&f_max[1], 10_400, &mut events);
+    rx.receive(&f_max[1], WEEKS + 10_400, &mut events);
     assert!(frames(&events).iter().any(|f| f.number == u32::MAX));
     // Now expire grace at 10_100 + REORDER_GRACE_US: remaining lookahead drains cleanly.
-    rx.expire_reorder(10_100 + REORDER_GRACE_US, &mut events);
+    rx.expire_reorder(WEEKS + 10_100 + REORDER_GRACE_US, &mut events);
     assert!(rx.lookahead.is_empty());
     assert!(rx.lookahead_by_time);
     assert_eq!(rx.lookahead_oldest, None);
@@ -1908,6 +1910,7 @@ mod damaged_records;
 mod dolby_vision;
 pub(crate) mod early_chunks;
 mod multi_block;
+mod number_jumps;
 mod sei;
 mod slice_delivery;
 mod still_picture;

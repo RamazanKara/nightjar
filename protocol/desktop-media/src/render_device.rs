@@ -220,6 +220,15 @@ impl Recovery {
         self.pending_reconnect = Some(plan);
     }
 
+    /// The reconnect that waited for the new renderer. Lost again meanwhile, it waits for the next
+    /// one: the recovery ends a start that is under way.
+    pub fn take_reconnect(&mut self) -> Option<LaunchPlan> {
+        if self.is_lost() {
+            return None;
+        }
+        self.pending_reconnect.take()
+    }
+
     #[cfg(windows)]
     pub fn check_launcher_present_failure(&mut self, present_failed: bool, device_raw: *mut std::ffi::c_void) -> bool {
         if event_pending() {
@@ -330,6 +339,7 @@ mod tests {
             pace: None,
             bitrate_limit_kbps: 0,
             small_stream_input_only: false,
+            above_pad: false,
             audio_only: None,
             microphone_muted: false,
             listed: true,
@@ -375,6 +385,27 @@ mod tests {
                 .is_none(),
             "remote monitor"
         );
+    }
+
+    /// A second graphics reset while the renderer is made again ends every start: the stream then
+    /// waits for the next renderer instead of ending with a message.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn a_reconnect_waits_for_the_next_renderer_when_the_device_is_lost_again() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut recovery = Recovery::default();
+        recovery.defer_reconnect(plan_of_game_7());
+        // SAFETY: this test owns SDL's event queue, and only sets the event's type.
+        unsafe {
+            assert!(SDL_InitSubSystem(SDL_INIT_EVENTS));
+            let mut event: SDL_Event = std::mem::zeroed();
+            event.r#type = SDL_EVENT_RENDER_DEVICE_LOST.0;
+            assert!(SDL_PushEvent(&mut event));
+            assert!(recovery.take_reconnect().is_none());
+            SDL_FlushEvent(SDL_EVENT_RENDER_DEVICE_LOST.0);
+            assert!(recovery.take_reconnect().is_some());
+            SDL_QuitSubSystem(SDL_INIT_EVENTS);
+        }
     }
 
     /// "Resume" and "Running Game" lead to the game the PC runs: its own remaps, and again after a

@@ -2,6 +2,7 @@
 
 use sdl3_sys::everything::*;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Maximum cached Metal `SDL_Texture` wrappers (1 active + up to 15 idle).
 const MAX_TEXTURES: usize = 16;
@@ -53,8 +54,17 @@ pub(super) struct TextureCache {
     idle: Vec<(u32, *mut SDL_Texture)>,
 }
 
+/// How many there are: both sides of Split Screen can have one.
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a stream still wraps VideoToolbox pictures.
+pub(crate) fn any() -> bool {
+    LIVE.load(Ordering::Relaxed) > 0
+}
+
 impl TextureCache {
     pub(super) fn new(key: CacheKey, id: u32, texture: *mut SDL_Texture) -> Self {
+        LIVE.fetch_add(1, Ordering::Relaxed);
         Self {
             key,
             active: Some((id, texture)),
@@ -106,6 +116,7 @@ impl TextureCache {
 
 impl Drop for TextureCache {
     fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::Relaxed);
         // `self.active` is destroyed by `VideoTexture::destroy`; destroy only idle entries here.
         for (_, texture) in self.idle.drain(..) {
             if !texture.is_null() {

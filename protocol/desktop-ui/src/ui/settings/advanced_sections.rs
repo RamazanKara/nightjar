@@ -114,23 +114,25 @@ pub(super) fn draw_advanced_sections(
                 )
             },
         );
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["amd_low_latency_decode"],
-            "AMD low-latency decode",
-            "Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.",
-            |ui, s| {
-                widgets::choice(
-                    ui,
-                    "amd_low_latency_decode",
-                    &mut s.amd_low_latency_decode,
-                    crate::config::AmdLowLatencyDecode::ALL,
-                    |v| tr(v.label()),
-                )
-            },
-        );
+        if (crate::platform_hooks::hooks().amd_graphics)() {
+            setting_row(
+                ui,
+                s,
+                rows,
+                &["amd_low_latency_decode"],
+                "AMD low-latency decode",
+                "Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.",
+                |ui, s| {
+                    widgets::choice(
+                        ui,
+                        "amd_low_latency_decode",
+                        &mut s.amd_low_latency_decode,
+                        crate::config::AmdLowLatencyDecode::ALL,
+                        |v| tr(v.label()),
+                    )
+                },
+            );
+        }
         if (crate::platform_hooks::hooks().amd_stable_clocks)() {
             setting_row(
                 ui,

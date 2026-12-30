@@ -5,7 +5,8 @@
 //! Modified 2026-12-24 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to share the negotiated packet duration with the startup check.
 //! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
-//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery
+//! and for sequence numbers that cannot belong to the stream.
 
 use std::collections::VecDeque;
 
@@ -138,6 +139,9 @@ fn is_before16(x: u16, y: u16) -> bool {
 /// [`RESTART_AFTER_US`], are not late ones: the numbers ran past half their range in an outage.
 const RESTART_LATE_PACKETS: u32 = 16;
 const RESTART_AFTER_US: u64 = 500_000;
+/// So many data packets one after the other far ahead of the queue are the stream after a gap
+/// the clock did not see. Fewer are damaged ones.
+const AHEAD_PACKETS: u32 = 4;
 pub(super) const INCOMPATIBLE_STREAK: u32 = 8;
 pub(super) const MAX_FEC_BLOCKS: usize = 64;
 /// Under AEAD, cap unauthenticated FEC-only blocks so spoofed parity cannot fill the queue.
@@ -161,6 +165,8 @@ pub(super) struct AudioQueue {
     /// Data packets from before the queue since the last one that was not, and when that came.
     late_streak: u32,
     last_current_us: u64,
+    /// The last data packet too far ahead to belong here, and how many came one after the other.
+    ahead_run: (u16, u32),
     synchronizing: bool,
     incompatible_server: bool,
     incompatible_streak: u32,
@@ -189,6 +195,7 @@ impl AudioQueue {
             reorder_until_us: 0,
             late_streak: 0,
             last_current_us: 0,
+            ahead_run: (0, 0),
             synchronizing: true,
             incompatible_server: false,
             incompatible_streak: 0,
@@ -300,6 +307,36 @@ impl AudioQueue {
         self.synchronizing = true;
     }
 
+    /// Whether the plain packet `seq` is farther ahead than the host can have sent: more than a
+    /// queue window, and more than twice the packets of the time since the last current one.
+    fn too_far_ahead(&self, seq: u16, now_us: u64) -> bool {
+        let Some(oldest) = self
+            .oldest_rtp_base_seq
+            .filter(|_| !self.authenticated_aead)
+        else {
+            return false;
+        };
+        let ahead = seq.wrapping_sub(oldest);
+        if ahead <= MAX_AEAD_FEC_LOOKAHEAD_SEQS || ahead > 0x7FFF {
+            return false;
+        }
+        let elapsed = now_us.saturating_sub(self.last_current_us);
+        u64::from(ahead - MAX_AEAD_FEC_LOOKAHEAD_SEQS)
+            > 2 * elapsed / self.packet_duration_us.max(1)
+    }
+
+    /// Whether data packet `seq` is left out as [`Self::too_far_ahead`].
+    fn skips_data(&mut self, seq: u16, now_us: u64) -> bool {
+        if !self.too_far_ahead(seq, now_us) {
+            self.ahead_run.1 = 0;
+            return false;
+        }
+        let (last, count) = self.ahead_run;
+        let follows = (1..=DATA_SHARDS as u16).contains(&seq.wrapping_sub(last));
+        self.ahead_run = (seq, if count > 0 && follows { count + 1 } else { 1 });
+        self.ahead_run.1 < AHEAD_PACKETS
+    }
+
     /// Finds or creates the block a packet belongs to; `None` rejects the packet.
     fn block_for_packet(
         &mut self,
@@ -311,6 +348,9 @@ impl AudioQueue {
         let (payload_type, base_seq, base_timestamp, ssrc, block_size);
         if header.packet_type == RTP_PAYLOAD_TYPE_AUDIO {
             self.stats.packet_count_audio += 1;
+            if self.skips_data(header.seq, now_us) {
+                return None;
+            }
             self.restart_after_outage(header.seq, now_us);
 
             // Redundancy sends the previous data packet again, even across a block
@@ -362,6 +402,10 @@ impl AudioQueue {
                         self.incompatible_server = true;
                     }
                 }
+                return None;
+            }
+            if self.too_far_ahead(base_seq, now_us) {
+                self.stats.packet_count_fec_invalid += 1;
                 return None;
             }
             if self.authenticated_aead && self.oldest_rtp_base_seq.is_none() {

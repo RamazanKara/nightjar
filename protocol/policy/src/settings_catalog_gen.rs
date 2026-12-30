@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 239;
+pub const ANDROID_SETTING_COUNT: usize = 240;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 207;
+pub const DESKTOP_SETTING_COUNT: usize = 209;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -399,6 +399,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "checkbox_show_onscreen_controls",
         desktop_key: "show_onscreen_controls",
+        tier: "main",
+        scope: "layer",
+    },
+    SharedSetting {
+        android_key: "checkbox_osc_below",
+        desktop_key: "osc_below",
         tier: "main",
         scope: "layer",
     },
@@ -1203,6 +1209,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("play_audio_on_host", &["no sound on pc", "mute pc", "pc speakers", "sound on both"]),
     ("audio_passthrough", &["dolby", "dts", "atmos", "av receiver", "soundbar"]),
     ("sound_buffer", &["sound buffer", "crackle", "stutter", "audio delay"]),
+    ("sound_period", &["crackle", "stutter", "audio delay", "audio latency"]),
     ("window_mode", &["full screen", "borderless", "exclusive fullscreen", "windowed"]),
     (
         "video_scaling",

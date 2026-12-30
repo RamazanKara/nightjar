@@ -7,7 +7,7 @@ use super::{
     GamepadMenuCombo, GamepadQuitCombo, GraphicsCard, HomeGroup, HomeLayout, HomeOrder,
     HomeSort, HostDisplay, Language, MicEcho, MouseMode, NativeDecoding, OpenOnStart,
     OverlayCorner, OverlayMode, PyroWaveDecoder, QualityMode, ReduceMotion, Renderer, Settings,
-    SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,
+    SoundPeriod, SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,
 };
 
 pub use nightjar_policy::settings_catalog_gen::{
@@ -41,6 +41,7 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "mute_on_focus_loss",
     "audio_passthrough",
     "sound_buffer",
+    "sound_period",
     "window_mode",
     "windowed_launcher",
     "video_scaling",
@@ -197,6 +198,7 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "four_finger_tap",
     "pinch_to_zoom",
     "show_onscreen_controls",
+    "osc_below",
     "osc_auto_hide",
     "osc_only_l3_r3",
     "osc_opacity",
@@ -351,6 +353,7 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
     "four_finger_tap",
     "pinch_to_zoom",
     "show_onscreen_controls",
+    "osc_below",
     "osc_auto_hide",
     "osc_only_l3_r3",
     "osc_opacity",
@@ -402,6 +405,7 @@ pub(super) fn default_settings() -> Settings {
         mute_on_focus_loss: false,
         audio_passthrough: false,
         sound_buffer: nightjar_policy::audio_reserve::SoundBuffer::Automatic,
+        sound_period: SoundPeriod::Automatic,
         window_mode: WindowMode::Borderless,
         windowed_launcher: cfg!(target_os = "macos"),
         video_scaling: VideoScaling::Fit,
@@ -558,6 +562,7 @@ pub(super) fn default_settings() -> Settings {
         four_finger_tap: nightjar_policy::touch_modes::FingerTapAction::Keyboard,
         pinch_to_zoom: true,
         show_onscreen_controls: false,
+        osc_below: false,
         osc_auto_hide: true,
         osc_only_l3_r3: false,
         osc_opacity: 65,

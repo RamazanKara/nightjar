@@ -280,6 +280,7 @@ pub(in crate::ui) fn value_text_for(
         "guide_hold_ms" => guide_hold_name(s.guide_hold_ms),
         "audio" => audio_name(super::tv::audio_channels(tv, s.audio)).to_owned(),
         "sound_buffer" => sound_buffer_name(s.sound_buffer),
+        "sound_period" => tr(s.sound_period.label()).to_owned(),
         "audio_output_device" if s.audio_output_device.is_empty() => {
             tr("System default").to_owned()
         }

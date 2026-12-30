@@ -161,10 +161,16 @@ final class GameFingerTouchHandler {
     }
 
     private boolean isInTrackpadArea(float x, float y) {
+        if (game.streamView != null && game.streamView.abovePad() && y >= game.streamView.getY() + game.streamView.getHeight()) return true;
         if (trackpadArea == null || trackpadArea.isFull()) return true;
         View parent = (View) game.streamView.getParent();
         if (parent == null) return true;
         return trackpadArea.contains(x, y, parent.getWidth(), parent.getHeight());
+    }
+
+    /** Fingers reach the PC as its own touches, each sorted by where it began. */
+    boolean sendsNativeTouch() {
+        return game.nativeTouchEnabled && !nativeTouchUnsupported;
     }
 
     void resetNativeTouchUnsupported() {
@@ -354,10 +360,23 @@ final class GameFingerTouchHandler {
 
         if (game.nativeTouchEnabled && !nativeTouchUnsupported) {
             int action = event.getActionMasked();
+            int index = event.getActionIndex();
+            int id = event.getPointerId(index);
+            boolean beside = false;
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-                nativeTouchPointers.add(event.getPointerId(event.getActionIndex()));
+                if (game.streamView.abovePad()) {
+                    float x = event.getX(index) * coordScale + nativeOffsetX;
+                    float y = event.getY(index) * coordScale + nativeOffsetY;
+                    beside = x < 0 || y < 0 || x >= game.streamView.getWidth() || y >= game.streamView.getHeight();
+                }
+                // Accept the gesture, but only forward contacts that began on the picture.
+                if (!beside) nativeTouchPointers.add(id);
+            } else if (game.streamView.abovePad() && !fingerTap.isStarted() && (action == MotionEvent.ACTION_POINTER_UP
+                    || action == MotionEvent.ACTION_UP) && !nativeTouchPointers.contains(id)) {
+                return true;
             }
-            if (nativeTouchPointers.isEmpty() && !fingerTap.isStarted()) {
+            // A finger beside the picture still completes a tap of three.
+            if (nativeTouchPointers.isEmpty() && !fingerTap.isStarted() && !beside) {
                 return true;
             }
             if (game.prefConfig.multiTouchFingerTaps) {
@@ -376,7 +395,9 @@ final class GameFingerTouchHandler {
                     return true;
                 }
             }
-            if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY)) {
+            if (beside) return true;
+            if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY,
+                    game.streamView.abovePad() ? nativeTouchPointers : null)) {
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
                     nativeTouchPointers.remove(event.getPointerId(event.getActionIndex()));
                 } else if (action == MotionEvent.ACTION_CANCEL) {

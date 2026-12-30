@@ -4,8 +4,12 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import com.limelight.R;
 import com.limelight.computers.HostNotices;
 
 import java.util.ArrayList;
@@ -54,20 +58,23 @@ public final class StreamMessages {
     private final List<Message> shown = new ArrayList<>();
 
     private static final class Message {
-        final Toast toast;
+        final Runnable cancel;
         final CharSequence text;
         // When Android shows it (after the messages before it) and when it is gone.
         final long from, until;
         // A follow(): it must be seen in full, so a message that replaces it before its time is up
         // hands it on.
         final boolean follows;
+        // Drawn in the stream's own window, which takes it along when it closes; a toast stays.
+        final boolean inWindow;
 
-        Message(Toast toast, CharSequence text, long from, long until, boolean follows) {
-            this.toast = toast;
+        Message(Runnable cancel, CharSequence text, long from, long until, boolean follows, boolean inWindow) {
+            this.cancel = cancel;
             this.text = text;
             this.from = from;
             this.until = until;
             this.follows = follows;
+            this.inWindow = inWindow;
         }
     }
 
@@ -127,7 +134,7 @@ public final class StreamMessages {
 
     private void alert(CharSequence text, int duration, boolean force) {
         if (text == null || text.length() == 0) return;
-        if (showing() && text.toString().contentEquals(newest().text)) return;
+        if (showing() && text.toString().contentEquals(newest().text) && !(force && newest().inWindow)) return;
         long now = SystemClock.uptimeMillis();
         if (!force) {
             Long coolingUntil = alertCoolingUntil.get(text.toString());
@@ -136,7 +143,7 @@ public final class StreamMessages {
                 alertCoolingUntil.remove(text.toString());
             }
         }
-        show(text, duration);
+        show(text, duration, false, force);
         alertCoolingUntil.put(text.toString(),
                 now + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS) + ALERT_COOLDOWN_MS);
     }
@@ -217,7 +224,12 @@ public final class StreamMessages {
         }
         long now = SystemClock.uptimeMillis();
         for (int i = shown.size() - 1; i >= 0; i--) {
-            if (shown.get(i).from > now) shown.remove(i).toast.cancel();
+            if (shown.get(i).from > now) shown.remove(i).cancel.run();
+        }
+        if (showing() && newest().inWindow) {
+            Message last = shown.remove(shown.size() - 1);
+            last.cancel.run();
+            hand(last.text, Toast.LENGTH_LONG, now, false, true);
         }
     }
 
@@ -260,23 +272,79 @@ public final class StreamMessages {
      * would otherwise cut it off before it could be read.
      */
     private void show(CharSequence text, int duration, boolean follows) {
+        show(text, duration, follows, false);
+    }
+
+    private void show(CharSequence text, int duration, boolean follows, boolean forceToast) {
         long now = SystemClock.uptimeMillis();
         List<CharSequence> waiting = new ArrayList<>();
         for (Message message : shown) {
             if (message.follows && message.until > now) waiting.add(message.text);
-            message.toast.cancel();
+            message.cancel.run();
         }
         shown.clear();
-        hand(text, duration, now, follows);
+        hand(text, duration, now, follows, forceToast);
         for (CharSequence follow : waiting) {
             if (!follow.toString().contentEquals(newest().text)) hand(follow, Toast.LENGTH_LONG, newest().until, true);
         }
     }
 
-    /** Hands a message to Android, which shows it at `from`, after those handed before it. */
+    private FrameLayout topNotices;
+
+    /** Android positions its text toasts over the lower controls. Use the stream HUD there. */
+    public void setTopNotices(FrameLayout root) {
+        topNotices = root;
+    }
+
     private void hand(CharSequence text, int duration, long from, boolean follows) {
-        Toast toast = Toast.makeText(context, text, duration);
-        shown.add(new Message(toast, text, from, from + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS), follows));
-        toast.show();
+        hand(text, duration, from, follows, false);
+    }
+
+    private void hand(CharSequence text, int duration, long from, boolean follows, boolean forceToast) {
+        long until = from + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS);
+        Runnable cancel;
+        // The stream's last word must outlive the screen that showed it.
+        boolean inWindow = !forceToast && topNotices != null && !leaving();
+        if (!inWindow) {
+            Toast toast = Toast.makeText(context, text, duration);
+            toast.show();
+            cancel = toast::cancel;
+        } else {
+            cancel = showAtTop(topNotices, text, from, until);
+        }
+        shown.add(new Message(cancel, text, from, until, follows, inWindow));
+    }
+
+    /** The stream's screen is closing, or something else is in front of it. */
+    private boolean leaving() {
+        return context instanceof android.app.Activity activity && activity.isFinishing()
+                || topNotices.isAttachedToWindow() && topNotices.getWindowVisibility() != android.view.View.VISIBLE;
+    }
+
+    private Runnable showAtTop(FrameLayout root, CharSequence text, long from, long until) {
+        Handler handler = new Handler(Looper.getMainLooper());
+        TextView notice = new TextView(context);
+        int edge = context.getResources().getDimensionPixelSize(R.dimen.space_m);
+        notice.setTextAppearance(R.style.TextAppearance_Nightjar_Supporting);
+        notice.setTextColor(context.getColor(R.color.nj_surface_hud_label));
+        notice.setPadding(edge, edge / 2, edge, edge / 2);
+        notice.setGravity(Gravity.CENTER);
+        notice.setMaxWidth(Math.round(560 * context.getResources().getDisplayMetrics().density));
+        notice.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        notice.setText(text);
+        StreamGlass.dressHud(notice);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(edge, edge, edge, 0);
+        Runnable show = () -> root.addView(notice, lp);
+        Runnable remove = () -> root.removeView(notice);
+        handler.postAtTime(show, from);
+        handler.postAtTime(remove, until);
+        return () -> {
+            handler.removeCallbacks(show);
+            handler.removeCallbacks(remove);
+            remove.run();
+        };
     }
 }

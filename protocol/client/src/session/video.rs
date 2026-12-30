@@ -318,6 +318,11 @@ impl VideoShared {
             && state.gate.is_holding()
             && let Some(boundary) = loss_boundary
         {
+            // The receiver returned from a wrong number: the losses noted there never happened.
+            if (state.losses.back()).is_some_and(|&last| crate::video::is_before32(boundary, last))
+            {
+                state.losses.clear();
+            }
             let should_push = match state.losses.back() {
                 None => true,
                 Some(&last) => last != boundary && !crate::video::is_before32(boundary, last),
