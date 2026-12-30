@@ -379,7 +379,7 @@ mod tests {
         }
         assert_eq!(&out[..2], &[123, -123]);
         for (f, frame) in out[2..].as_chunks::<2>().0.iter().enumerate() {
-            assert_eq!(frame, [1920usize.saturating_sub(f).min(1440) as i16; 2]);
+            assert_eq!(*frame, [1920usize.saturating_sub(f).min(1440) as i16; 2]);
         }
         assert_eq!(calls, 8);
         assert_eq!(queue.take_gap(), (1920, 639));
