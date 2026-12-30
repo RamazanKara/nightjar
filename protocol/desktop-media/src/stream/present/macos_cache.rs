@@ -58,7 +58,7 @@ pub(super) struct TextureCache {
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 
 /// Whether a stream still wraps VideoToolbox pictures.
-pub(super) fn any() -> bool {
+pub(crate) fn any() -> bool {
     LIVE.load(Ordering::Relaxed) > 0
 }
 
