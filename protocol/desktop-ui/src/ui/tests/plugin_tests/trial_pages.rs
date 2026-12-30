@@ -37,10 +37,13 @@ fn plugin_trial_scrolls_to_the_last_row_above_the_bar() {
             (f.l.settings_view.rail_more, f.l.settings_view.section) = (true, "Video");
             f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
             demo_page(&mut f, page);
-            trial(&mut f);
-            // Right into Video already scrolls to the first option. At 130%
-            // the list of sections occupies the page and Down walks it directly.
+            // Refocusing Video after leaving Keep can scroll by itself. Start
+            // measuring at the top of each page, before any trial keypress.
+            f.l.page_to_top = ToTop::Now;
+            f.frame(Vec::new());
             let start = f.l.page_scrolled;
+            assert!(start < 0.5, "{name} {zoom}% starts at {start}");
+            trial(&mut f);
             if name == "settings" && !f.l.settings_view.stacked {
                 pad_press(&mut f, Key::ArrowRight);
             }
