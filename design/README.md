@@ -144,7 +144,7 @@ Work shares the frame. The PC's name and status, then its sections as neutral se
 
 ## Interface sounds
 
-The seven [Facet sounds](sounds/) play only outside a stream, when the interface-sounds setting is on: `focus` moves focus, `confirm` presses a control, `back` closes a layer, `toggle` flips a switch, `snap` meets a grid line or guide, `reject` refuses an action, and `launch` starts a game. Focus repeats at four slightly different speeds and levels; sounds may overlap. They are synthesized without samples from the recipe in [sounds/design.py](sounds/design.py), which rebuilds the committed 48 kHz mono WAV files byte for byte; those files are the single source every client embeds.
+Each set of seven [interface sounds](sounds/) (Facet, Glass, Wood and Arcade) uses the same loudness target per event. Sounds play only outside a stream, when the interface-sounds setting is on: `focus` moves focus, `confirm` presses a control, `back` closes a layer, `toggle` flips a switch, `snap` meets a grid line or guide, `reject` refuses an action, and `launch` starts a game. Focus repeats at four slightly different speeds and levels; sounds may overlap. They are synthesized without samples from the recipe in [sounds/design.py](sounds/design.py), which rebuilds the committed 48 kHz mono WAV files byte for byte; those files are the single source every client embeds.
 
 ## Motion
 
