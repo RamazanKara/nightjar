@@ -208,9 +208,9 @@ pub(crate) mod direct_planes;
 #[cfg(any(target_os = "linux", test))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod gpu_clocks;
-/// Whether "AMD stable clocks" can do anything on this computer.
+/// Whether the settings for AMD graphics, and "AMD stable clocks", can do anything on this computer.
 #[cfg(target_os = "linux")]
-pub use gpu_clocks::hold::offered as amd_stable_clocks_offered;
+pub use gpu_clocks::hold::{amd_graphics, offered as amd_stable_clocks_offered};
 pub mod gpu_planes;
 #[cfg(any(windows, target_vendor = "apple", test))]
 mod pull_queue;

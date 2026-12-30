@@ -111,7 +111,9 @@ pub struct PlatformHooks {
     pub gpu_pair: fn() -> Option<(String, String)>,
     /// Windows, or Linux with PipeWire: "Sound output delay" can change something.
     pub sound_period: fn() -> bool,
-    /// Linux: an AMD graphics chip and no system battery, so "AMD stable clocks" can work.
+    /// Linux: this computer has an AMD graphics chip, which "AMD low-latency decode" is for.
+    pub amd_graphics: fn() -> bool,
+    /// The same without a system battery, so "AMD stable clocks" can work.
     pub amd_stable_clocks: fn() -> bool,
     pub video_driver: fn() -> String,
     pub local_day: fn(u64) -> i64,
@@ -162,7 +164,11 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     #[cfg(not(test))]
     sound_period: || cfg!(windows),
     #[cfg(test)]
-    amd_stable_clocks: || AMD_STABLE_CLOCKS_FOR_TEST.with(Cell::get),
+    amd_graphics: || AMD_FOR_TEST.with(Cell::get) != AmdForTest::None,
+    #[cfg(not(test))]
+    amd_graphics: || false,
+    #[cfg(test)]
+    amd_stable_clocks: || AMD_FOR_TEST.with(Cell::get) == AmdForTest::Desktop,
     #[cfg(not(test))]
     amd_stable_clocks: || false,
     video_driver: String::new,
@@ -206,7 +212,7 @@ thread_local! {
     static PYROWAVE_PROBE_STARTED_FOR_TEST: Cell<bool> = const { Cell::new(false) };
     static SOUND_PERIOD_FOR_TEST: Cell<bool> =
         const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
-    static AMD_STABLE_CLOCKS_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+    static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
 }
 
@@ -216,10 +222,22 @@ pub(crate) fn offer_sound_period_for_test(offered: bool) {
     SOUND_PERIOD_FOR_TEST.with(|cell| cell.set(offered));
 }
 
-/// Lets this test's thread have the hardware "AMD stable clocks" is for.
+/// The computer a test runs on, as the settings for AMD graphics see it.
 #[cfg(test)]
-pub(crate) fn offer_amd_stable_clocks_for_test(offered: bool) {
-    AMD_STABLE_CLOCKS_FOR_TEST.with(|cell| cell.set(offered));
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AmdForTest {
+    /// Another maker's graphics.
+    None,
+    /// AMD graphics and a battery.
+    Battery,
+    /// AMD graphics on mains power.
+    Desktop,
+}
+
+/// Gives this test's thread the computer `amd`.
+#[cfg(test)]
+pub(crate) fn set_amd_for_test(amd: AmdForTest) {
+    AMD_FOR_TEST.with(|cell| cell.set(amd));
 }
 
 /// Shows the game menus of this test's thread with `show`, in place of the shared popover.

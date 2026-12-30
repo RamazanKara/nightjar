@@ -88,7 +88,8 @@ fn the_section_key_table_is_what_the_page_draws() {
         "frame_pacing" => !vrr,
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
         "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
-        "renderer" | "display_output" | "amd_low_latency_decode" => cfg!(target_os = "linux"),
+        "renderer" | "display_output" => cfg!(target_os = "linux"),
+        "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
         "sound_period" => (crate::platform_hooks::hooks().sound_period)(),
         "steam_controller_direct" => {
@@ -314,11 +315,7 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
                     cfg!(target_os = "linux") && screen == Screen::Settings,
                     "{drawn:?}"
                 );
-                assert_eq!(
-                    drawn.contains(&"amd_low_latency_decode"),
-                    cfg!(target_os = "linux") && screen == Screen::Settings,
-                    "{drawn:?}"
-                );
+                assert!(!drawn.contains(&"amd_low_latency_decode"), "{drawn:?}");
                 assert_eq!(
                     drawn.contains(&"steamos_dock_vrr_recovery"),
                     cfg!(target_os = "linux") && screen == Screen::Settings,
@@ -1793,20 +1790,22 @@ fn inactive_reset_returns_focus_to_the_link_then_navigation_leaves_the_row() {
 /// The Steam controller rows and "AMD stable clocks": where each is offered, off or automatic by
 /// default, and saved under its own name.
 #[test]
-fn steam_button_and_amd_clock_rows_show_only_where_they_work() {
+fn steam_button_and_amd_rows_show_only_where_they_work() {
     use crate::config::SteamControllerDirect;
+    use crate::platform_hooks::{AmdForTest, set_amd_for_test};
     let linux = cfg!(target_os = "linux");
     let desktop = cfg!(any(target_os = "linux", windows, target_os = "macos"));
     let mut f = settings_with(Settings::default());
     open_folds(&mut f);
     let id = f.hosts.list[0].id;
     for (screen, tv, amd) in [
-        (Screen::Settings, false, false),
-        (Screen::Settings, false, true),
-        (Screen::HostSettings(id), false, true),
-        (Screen::Settings, true, true),
+        (Screen::Settings, false, AmdForTest::None),
+        (Screen::Settings, false, AmdForTest::Battery),
+        (Screen::Settings, false, AmdForTest::Desktop),
+        (Screen::HostSettings(id), false, AmdForTest::Desktop),
+        (Screen::Settings, true, AmdForTest::Desktop),
     ] {
-        crate::platform_hooks::offer_amd_stable_clocks_for_test(amd);
+        set_amd_for_test(amd);
         f.l.tv = tv;
         f.l.go(screen);
         let main = screen == Screen::Settings;
@@ -1817,18 +1816,27 @@ fn steam_button_and_amd_clock_rows_show_only_where_they_work() {
                 "steam_controller_direct",
                 desktop && main && !tv,
             ),
-            ("Expert", "amd_stable_clocks", linux && amd && main && !tv),
+            (
+                "Expert",
+                "amd_low_latency_decode",
+                linux && amd != AmdForTest::None && main && !tv,
+            ),
+            (
+                "Expert",
+                "amd_stable_clocks",
+                linux && amd == AmdForTest::Desktop && main && !tv,
+            ),
         ] {
             f.l.settings_view.section = section;
             f.settle();
             assert_eq!(
                 setting_keys(&f).contains(&key),
                 expected,
-                "{key} on {screen:?}, TV {tv}, AMD {amd}"
+                "{key} on {screen:?}, TV {tv}, AMD {amd:?}"
             );
         }
     }
-    crate::platform_hooks::offer_amd_stable_clocks_for_test(false);
+    set_amd_for_test(AmdForTest::None);
 
     let d = Settings::default();
     assert!(!d.local_steam_buttons && !d.amd_stable_clocks);
