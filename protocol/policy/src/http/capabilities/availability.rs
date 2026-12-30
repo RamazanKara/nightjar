@@ -533,6 +533,7 @@ impl Evidence {
                 self.guests_changed_version,
                 i32::from(rubylight_protocol::guests_changed::SERVERINFO_VERSION),
             ),
+            Feature::GuestLaunch => self.serverinfo_version(self.guest_launch_version),
             Feature::ScreenChange => self.serverinfo_version_known(
                 self.screen_change_version,
                 i32::from(rubylight_protocol::screen_change::SERVERINFO_VERSION),

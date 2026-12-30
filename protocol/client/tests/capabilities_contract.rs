@@ -83,6 +83,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::ServerCommands => "server_commands",
         Feature::AppUuids => "app_uuids",
         Feature::LaunchByUuid => "launch_by_uuid",
+        Feature::GuestLaunch => "guest_launch",
         Feature::VirtualDisplay => "virtual_display",
         Feature::VirtualDisplayHdr => "virtual_display_hdr",
         Feature::HostDisplayModes => "host_display_modes",

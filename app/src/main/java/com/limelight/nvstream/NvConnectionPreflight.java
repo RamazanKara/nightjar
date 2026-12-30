@@ -465,6 +465,7 @@ final class NvConnectionPreflight {
         }
         NvApp app = context.streamConfig.getApp();
         NvApp currentApp = null;
+        context.launchByUuidOnly = false;
         boolean join = context.streamConfig.isJoinRunning();
         if (!join && context.streamConfig.isResumeOnly()
                 && (app.getControl() != NvApp.Control.NONE
@@ -505,6 +506,14 @@ final class NvConnectionPreflight {
             if (details.runningGameId != 0 && app.matchesRunningApp(details.runningGameId, details.runningGameUuid)
                     && (!shortcut || app.getAppUuid().equals(details.runningGameUuid))) {
                 app.setAppId(details.runningGameId);
+            } else if (!shortcut && app.isInitialized() && app.getControl() == NvApp.Control.NONE
+                    && context.streamConfig.getPauseAndPlay() == null
+                    && details.caps.has(HostCapabilities.Feature.LAUNCH_BY_UUID)
+                    && details.caps.has(HostCapabilities.Feature.GUEST_LAUNCH)) {
+                // A game from our own list already has its UUID. Leave out the old number:
+                // the PC might have assigned it to a different game since we opened the list.
+                // Pause and Play still needs a current numeric target.
+                context.launchByUuidOnly = true;
             } else {
                 currentApp = details.hasPermission(ComputerDetails.PERMISSION_LIST) ? h.getAppByUuid(app.getAppUuid()) : null;
                 if (currentApp != null) {

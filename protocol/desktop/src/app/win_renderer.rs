@@ -204,10 +204,7 @@ impl App {
             made,
             SDL_PROP_RENDERER_D3D11_SWAPCHAIN_POINTER,
         ));
-        self.color_probed = None;
-        self.base_probed = None;
-        self.base_probe_retried = None;
-        self.packed_probed = None;
+        self.forget_decoder_checks();
         self.window_changed = true;
         self.gui.ctx.request_repaint();
         self.refresh_hdr_display();

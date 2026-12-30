@@ -234,6 +234,9 @@ pub enum Feature {
     /// launch's choice of it (`audioHeadphoneSurround`), which a host reads as long as it lists
     /// the feature.
     HeadphoneSurround,
+    /// GuestLaunchVersion 1 applies the guest policy to the resolved app,
+    /// including a launch that supplies only the app UUID.
+    GuestLaunch,
 }
 
 impl Feature {
@@ -330,6 +333,7 @@ impl Feature {
         Feature::ScreenChange,
         Feature::GuestsChanged,
         Feature::HeadphoneSurround,
+        Feature::GuestLaunch,
     ];
 }
 
@@ -584,4 +588,5 @@ pub struct Evidence {
     /// -1 without `ScreenChangeVersion`: the host's virtual display keeps the size it started with.
     pub screen_change_version: i32,
     pub guests_changed_version: i32,
+    pub guest_launch_version: i32,
 }

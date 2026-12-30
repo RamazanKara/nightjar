@@ -1317,7 +1317,17 @@ impl App {
     /// What every event from SDL's queue passes first, in the launcher and in a stream.
     fn note_polled(&mut self, event: &SDL_Event) {
         // SAFETY: reading the event type.
-        if unsafe { event.r#type } == self.wake_event {
+        let kind = SDL_EventType(unsafe { event.r#type });
+        if matches!(
+            kind,
+            SDL_EVENT_RENDER_DEVICE_LOST | SDL_EVENT_RENDER_DEVICE_RESET
+        ) {
+            self.library_probe.renderer_lost();
+        }
+        if launcher::invalidates_decoder_checks(kind) {
+            self.forget_decoder_checks();
+        }
+        if kind.0 == self.wake_event {
             self.wake_relay_dirty = true;
         }
         self.pads.note_joystick(event);

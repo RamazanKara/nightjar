@@ -79,6 +79,53 @@ impl Direct {
         }
     }
 
+    /// The receive thread owns both ends here. No batch can overtake
+    /// an IDR assembled while the decoder was opening.
+    pub(super) fn submit_opening(
+        &mut self,
+        shared: &VideoShared,
+        staged: &mut StagedChunks,
+        signals: &mut Vec<VideoSignal>,
+    ) {
+        shared
+            .queue
+            .flush_staged_into(Some(staged), |frame| self.ready.push(frame));
+        shared.queue.started();
+        let bound = shared.queue.bound();
+        let mut refresh = false;
+        if self.ready.len() > bound
+            && let Some(skip) = self
+                .ready
+                .iter()
+                .rposition(|f| f.frame_type == FrameType::Idr)
+        {
+            self.done.extend(self.ready.drain(..skip));
+            // An asynchronous decoder owns everything it accepts. Before
+            // handing off a stale chain, keep its IDR for the first picture
+            // and replace the dependent frames with a fresh reference.
+            let mut skipped = skip;
+            if self.ready.len() > bound
+                && let [first, .., last] = self.ready.as_slice()
+                && std::time::Duration::from_micros(
+                    last.receive_time_us.saturating_sub(first.receive_time_us),
+                ) >= super::queue::OPENING_CATCH_UP
+            {
+                skipped += self.ready.len() - 1;
+                self.done.extend(self.ready.drain(1..));
+                refresh = true;
+            }
+            shared
+                .counters
+                .frames_skipped
+                .fetch_add(skipped as u64, Ordering::Relaxed);
+        }
+        self.submit(shared, signals);
+        if refresh && !self.need_refresh {
+            self.need_refresh = self.refresh.request(true, now_us);
+        }
+        self.settle(&mut lock(&shared.receiver), shared, signals);
+    }
+
     /// Submits the ready frames; runs without the receiver's lock, since the decoder may wait
     /// for an input buffer. Emits `FrameReceived { frame, ltr: true }` only after
     /// [`VideoShared::reanchor_admit`] admits the frame and `decoder.submit` returns `Ok`.
@@ -233,6 +280,13 @@ impl VideoSink for Sink<'_> {
         let frame_number = frame.number;
         let key_frame = frame.frame_type == FrameType::Idr;
         let after_invalidation = frame.after_invalidation;
+        if key_frame && self.direct.is_none() && self.shared.queue.catching_up() {
+            let skipped = self.flush_frames();
+            self.shared
+                .counters
+                .frames_skipped
+                .fetch_add(skipped as u64, Ordering::Relaxed);
+        }
         let result = if let Some(direct) = self.direct.as_deref_mut() {
             direct.ready.push(frame);
             Ok(())

@@ -1291,3 +1291,87 @@ fn ltr_ack_is_emitted_only_after_reanchor_and_decode_ok_on_direct_and_queue_path
         "receive_batch + decode_loop must emit FrameReceived exactly once per LTR frame: {e2e_all:?}"
     );
 }
+
+#[test]
+fn direct_opening_keeps_the_first_picture_without_feeding_a_stale_reference_chain() {
+    // First two keyframes in each Android TV host trace with a second
+    // keyframe (frame 1 to frame N, elapsed µs). Interpolate the P frames:
+    // there are no client timestamps. Attach just before and just after N.
+    let recorded = [
+        (51, 1_182_988),
+        (67, 1_759_732),
+        (57, 1_784_944),
+        (30, 955_902),
+        (59, 1_852_932),
+        (59, 2_072_581),
+    ]
+    .into_iter()
+    .flat_map(|(next, span)| {
+        let period = span / u64::from(next - 1);
+        [
+            (15, next - 1, next, period, 1, true),
+            (15, next, next, period, 1, false),
+        ]
+    });
+    // Model a 120 Hz feed with webOS's bound of two, plus the 60 Hz
+    // tablet and short chains which must never induce a refresh.
+    for (bound, count, next_key, period_us, submitted, refresh) in recorded.chain([
+        (2, 4, 0, 150_000, 1, true),
+        (2, 2, 0, 500_000, 2, false),
+        (2, 56, 0, 8_333, 1, true),
+        (2, 55, 0, 8_333, 55, false),
+        (2, 19, 0, 8_333, 19, false),
+        (2, 19, 18, 8_333, 2, false),
+        (2, 3, 0, 8_333, 3, false),
+        (2, 1, 0, 8_333, 1, false),
+        (15, 9, 0, 16_666, 9, false),
+    ]) {
+        let shared = Arc::new(VideoShared::with_queue_bound(records(false), bound));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut decoder = Direct::new(
+            Box::new(DirectFake {
+                shared: shared.clone(),
+                log: log.clone(),
+                status: DecodeStatus::Ok,
+            }),
+            KeyFrameRequests::new(120),
+        );
+        shared.queue.opening();
+        for n in 1..=count {
+            let is_key = n == 1 || n == next_key;
+            let mut f = numbered(n, if is_key { FrameType::Idr } else { FrameType::P });
+            f.ltr = true;
+            f.receive_time_us = u64::from(n - 1) * period_us;
+            shared.queue.offer(f).unwrap();
+        }
+        let mut signals = Vec::new();
+        decoder.submit_opening(&shared, &mut StagedChunks::default(), &mut signals);
+        assert_eq!(lock(&log).len(), submitted, "count={count}");
+        let acks: Vec<_> = signals
+            .iter()
+            .filter_map(|s| match s {
+                VideoSignal::FrameReceived { frame, ltr: true } => Some(*frame),
+                _ => None,
+            })
+            .collect();
+        let start = if next_key > 0 && next_key <= count {
+            next_key
+        } else {
+            1
+        };
+        assert_eq!(acks, (start..start + submitted as u32).collect::<Vec<_>>());
+        assert_eq!(
+            signals
+                .iter()
+                .filter(|s| matches!(s, VideoSignal::RequestIdr))
+                .count(),
+            usize::from(refresh)
+        );
+        assert_eq!(
+            shared.counters.frames_skipped.load(Ordering::Relaxed),
+            u64::from(count) - submitted as u64
+        );
+        assert_eq!(shared.counters.need_idr.load(Ordering::Relaxed), 0);
+        assert_eq!(shared.queue.len(), 0);
+    }
+}

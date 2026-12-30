@@ -144,15 +144,46 @@ pub(crate) enum ProbeStep {
     Failed,
 }
 
+/// An automatic check is allowed once per display. After a driver reset
+/// only a deliberate Play can try the decoder again in this process.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LibraryProbe {
+    Ready,
+    Started,
+    Disabled,
+}
+
+impl LibraryProbe {
+    pub(crate) fn renderer_lost(&mut self) {
+        *self = Self::Disabled;
+    }
+
+    pub(crate) fn forget_display(&mut self) {
+        if *self == Self::Started {
+            *self = Self::Ready;
+        }
+    }
+
+    pub(crate) fn begin(&mut self) -> bool {
+        if *self != Self::Ready {
+            return false;
+        }
+        *self = Self::Started;
+        true
+    }
+}
+
 /// A start's decoder checks running on a worker thread.
 pub(crate) struct LaunchProbe {
-    /// The start these checks belong to, for its failed card.
-    launch: (u64, i32, bool, LaunchKind),
+    /// Empty for a background library check until a launch needs the device.
+    launch: Option<(u64, i32, bool, LaunchKind)>,
     app_name: String,
     /// The decoder the packed fixtures were decoded for (its result's cache key).
     hardware: Hardware,
     result: Receiver<ProbeResult>,
     worker: Option<std::thread::JoinHandle<()>>,
+    /// A hotplug while the worker was in the driver invalidates its eventual answer too.
+    pub(crate) stale: bool,
     /// The renderer's device, held for the worker and until the launcher lets go of the check.
     #[cfg_attr(not(windows), allow(dead_code))]
     device: media::DeviceRef,
@@ -168,20 +199,32 @@ impl LaunchProbe {
     pub(crate) fn start(
         work: ProbeWork,
         device: media::DeviceRef,
-        launch: (u64, i32, bool, LaunchKind),
+        launch: Option<(u64, i32, bool, LaunchKind)>,
         app_name: String,
         hardware: Hardware,
+        wake: hosts::Waker,
     ) -> Self {
         let stage = work.stage();
         let timeout = work.timeout();
         let cancel = work.cancel_handle();
         let (sender, result) = channel();
         let worker_device = device.clone();
+        // The channel must have an answer (or have disconnected, even after
+        // a panic) before the launcher can consume this one wakeup.
+        struct Wake(hosts::Waker);
+        impl Drop for Wake {
+            fn drop(&mut self) {
+                (self.0)();
+            }
+        }
+        let notify = Wake(wake);
         let worker = std::thread::Builder::new()
             .name("probe".into())
             .spawn(move || {
+                let _notify = notify;
+                let reply = sender;
                 let _held = worker_device;
-                let _ = sender.send(work.run());
+                let _ = reply.send(work.run());
             })
             .inspect_err(|e| eprintln!("nightjar: the decoder check thread cannot start: {e}"))
             .ok();
@@ -191,6 +234,7 @@ impl LaunchProbe {
             hardware,
             result,
             worker,
+            stale: false,
             device,
             started: Instant::now(),
             stage,
@@ -218,8 +262,18 @@ impl LaunchProbe {
         }
     }
 
-    pub(crate) fn launch(&self) -> (u64, i32, bool, LaunchKind) {
+    pub(crate) fn launch(&self) -> Option<(u64, i32, bool, LaunchKind)> {
         self.launch
+    }
+
+    pub(crate) fn claim(&mut self, launch: (u64, i32, bool, LaunchKind), name: String) {
+        debug_assert!(self.launch.is_none());
+        self.launch = Some(launch);
+        self.app_name = name;
+    }
+
+    pub(crate) fn remaining(&self) -> Duration {
+        self.timeout.saturating_sub(self.elapsed())
     }
 
     pub(crate) fn app_name(&self) -> &str {
@@ -299,7 +353,8 @@ mod tests {
             let _ = sender.send(ProbeResult::Packed(Ok(Vec::new())));
         });
         let mut probe = LaunchProbe {
-            launch: (1, 9, false, LaunchKind::Stream),
+            launch: Some((1, 9, false, LaunchKind::Stream)),
+            stale: false,
             app_name: "Zelda".into(),
             hardware: Hardware::None,
             result,
@@ -326,7 +381,8 @@ mod tests {
             let _ = held.recv();
         });
         let probe = LaunchProbe {
-            launch: (1, 9, false, LaunchKind::Stream),
+            launch: Some((1, 9, false, LaunchKind::Stream)),
+            stale: false,
             app_name: "Zelda".into(),
             hardware: Hardware::None,
             result: channel().1,
@@ -346,6 +402,68 @@ mod tests {
     }
 
     #[test]
+    fn losing_the_renderer_during_a_library_check_leaves_only_play_enabled() {
+        let mut library = LibraryProbe::Ready;
+        let mut starts = 0;
+        let mut check = |launch| {
+            starts += 1;
+            LaunchProbe::start(
+                ProbeWork::ColorAndBase {
+                    color: None,
+                    base: None,
+                    device: std::ptr::null_mut(),
+                },
+                media::DeviceRef::default(),
+                launch,
+                String::new(),
+                Hardware::None,
+                Arc::new(|| {}),
+            )
+        };
+        let lost = library.begin().then(|| check(None)).unwrap();
+        assert!(lost.launch().is_none());
+        library.renderer_lost();
+        assert!(lost.finish_until(Instant::now() + Duration::from_secs(5)));
+        for _ in 0..7 {
+            library.forget_display();
+            assert!(library.begin().then(|| check(None)).is_none());
+        }
+        let play = check(Some((1, 7, false, LaunchKind::Stream)));
+        assert_eq!(play.launch().unwrap().1, 7);
+        assert!(play.finish_until(Instant::now() + Duration::from_secs(5)));
+        assert_eq!(starts, 2);
+    }
+
+    #[test]
+    fn a_still_library_wakes_once_with_the_decoder_answer_already_readable() {
+        let (wake, event) = channel();
+        let mut probe = LaunchProbe::start(
+            ProbeWork::ColorAndBase {
+                color: None,
+                base: None,
+                device: std::ptr::null_mut(),
+            },
+            media::DeviceRef::default(),
+            None,
+            String::new(),
+            Hardware::None,
+            Arc::new(move || wake.send(()).unwrap()),
+        );
+        assert!(probe.launch().is_none());
+        probe.claim((1, 7, false, LaunchKind::Stream), "Game".into());
+        assert_eq!(probe.launch().unwrap().1, 7);
+        event
+            .recv_timeout(Duration::from_secs(5))
+            .expect("no mouse or repaint");
+        assert!(matches!(
+            probe.poll(),
+            ProbeStep::Done(ProbeResult::ColorAndBase { .. })
+        ));
+        assert!(probe.finish_until(Instant::now() + Duration::from_secs(5)));
+        assert!(event.try_recv().is_err());
+    }
+
+    #[test]
     fn dock_vrr_probe_uses_its_own_stage_timeout_and_cancel_handle() {
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let work = ProbeWork::DockVrrRecovery {
@@ -358,9 +476,10 @@ mod tests {
         let mut probe = LaunchProbe::start(
             work,
             media::DeviceRef::default(),
-            (1, 7, false, LaunchKind::Stream),
+            Some((1, 7, false, LaunchKind::Stream)),
             "Zelda".into(),
             Hardware::None,
+            Arc::new(|| {}),
         );
         probe.cancel();
         assert!(cancel.load(std::sync::atomic::Ordering::Acquire));

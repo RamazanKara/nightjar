@@ -205,6 +205,30 @@ fn next_item_wait(queue: &FrameQueue, returned: &mut Vec<ChunkBatch>) -> Waited 
 }
 
 #[test]
+fn the_opening_queue_fits_a_full_idr_then_returns_to_the_playback_limit() {
+    const MIB: usize = 1024 * 1024;
+    assert_eq!(queue::opening_size(0, 0, 32 * MIB), Some(32 * MIB));
+    assert!(queue::opening_size(1, 32 * MIB, 4092 * 8192).is_some());
+    assert_eq!(queue::opening_size(2, 64 * MIB, 1), None);
+    assert_eq!(queue::opening_size(256, 0, 1), None);
+
+    let queue = FrameQueue::with_bound(1);
+    queue.opening();
+    for _ in 0..20 {
+        queue.offer(Frame::default()).unwrap();
+    }
+    queue.started();
+    for _ in 0..20 {
+        assert!(matches!(
+            next_item_wait(&queue, &mut Vec::new()),
+            Waited::Frame(..)
+        ));
+    }
+    queue.offer(Frame::default()).unwrap();
+    assert!(queue.offer(Frame::default()).is_err());
+}
+
+#[test]
 fn the_queue_is_bounded_and_shuts_down() {
     let queue = FrameQueue::default();
     for _ in 0..DECODE_UNIT_QUEUE_BOUND {

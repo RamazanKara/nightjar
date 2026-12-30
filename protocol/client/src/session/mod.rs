@@ -336,6 +336,11 @@ pub struct AudioSetup {
 /// decoder thread, or from the receive thread with `CAPABILITY_DIRECT_SUBMIT` in the
 /// stream's audio capabilities.
 pub trait AudioRenderer: Send {
+    /// May init run alongside video setup? Shared media engines such as
+    /// webOS NDL need the video load to finish before reading its audio mode.
+    fn independent_init(&self) -> bool {
+        false
+    }
     fn init(&mut self, setup: &AudioSetup) -> Result<(), i32>;
     fn start(&mut self) {}
     /// A packet in [`AudioSetup::codec`] in order, or `None` for a lost one (run packet loss

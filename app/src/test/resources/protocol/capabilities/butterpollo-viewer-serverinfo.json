@@ -91,6 +91,7 @@
     "dvr_download": "unsupported:update_host",
     "workstation_agent": "unsupported:update_host",
     "game_updates": "unsupported:update_host",
+    "guest_launch": "unsupported",
     "screen_change": "unsupported",
     "guests_changed": "unsupported",
     "headphone_surround": "unsupported:update_host"

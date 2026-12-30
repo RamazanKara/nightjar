@@ -783,10 +783,27 @@ impl ControlClient {
 
     /// Runs the stream until [`ControlHandle::stop`] or the host ends it. `on_event` is called
     /// on this thread, outside every lock.
-    pub fn run(mut self, mut on_event: impl FnMut(ControlEvent)) -> Outcome {
+    pub fn run(self, on_event: impl FnMut(ControlEvent)) -> Outcome {
+        self.run_with_display_wake(false, on_event)
+    }
+
+    /// Keep the wake movements in separate packets while the media devices
+    /// start. Even a quick stop drains the return movement with the inputs.
+    pub(crate) fn run_with_display_wake(
+        mut self,
+        wake: bool,
+        mut on_event: impl FnMut(ControlEvent),
+    ) -> Outcome {
+        let mut return_at = (wake && self.shared.edit_input().queue.send_mouse_move(1, 1).is_ok())
+            .then(|| Instant::now() + Duration::from_millis(10));
         loop {
             let now = Instant::now();
-            if self.shared.stop.load(Ordering::Acquire) {
+            let stopping = self.shared.stop.load(Ordering::Acquire);
+            if return_at.is_some_and(|at| stopping || now >= at) {
+                let _ = self.shared.edit_input().queue.send_mouse_move(-1, -1);
+                return_at = None;
+            }
+            if stopping {
                 self.teardown(&mut on_event);
                 return Outcome::Stopped;
             }
@@ -796,6 +813,10 @@ impl ControlClient {
             // do not run on a dead interface's socket.
             self.install_next_socket();
             let timer = self.transmit(now, false);
+            let timer = match (timer, return_at) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                _ => timer.or(return_at),
+            };
             let received = match self.service() {
                 Ok(received) => received,
                 Err(_) => {

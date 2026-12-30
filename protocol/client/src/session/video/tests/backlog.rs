@@ -337,3 +337,61 @@ fn slower_than_the_stream(
     thread.join().unwrap();
     (shared, full, deepest, rx.try_iter().collect())
 }
+
+#[test]
+fn a_decoder_just_below_real_time_cannot_keep_the_opening_backlog() {
+    use crate::video::VideoSink;
+    for fresh_key in [true, false] {
+        let shared = VideoShared::with_queue_bound(records(false), 3);
+        let queue = &shared.queue;
+        queue.opening();
+        for n in 1..=12 {
+            queue
+                .offer(numbered(
+                    n,
+                    if n == 1 { FrameType::Idr } else { FrameType::P },
+                ))
+                .unwrap();
+        }
+        queue.started();
+        // 60 arrivals/s, a decoder taking 58/s. In 450 ms, 27 arrive
+        // and it has taken 26, so the opening chain still exceeds the bound.
+        for n in 13..=39 {
+            if n > 13 {
+                assert!(matches!(
+                    next_item(queue, &mut Vec::new()),
+                    Waited::Frame(..)
+                ));
+            }
+            queue.offer(numbered(n, FrameType::P)).unwrap();
+        }
+        assert_eq!(queue.len(), 13);
+        // Advance the clock without sleeping in the test.
+        queue.started_at(Instant::now() - Duration::from_millis(450));
+        let mut signals = Vec::new();
+        let mut sink = Sink {
+            shared: &shared,
+            direct: None,
+            staged: None,
+            signals: &mut signals,
+            recovery_anchor: None,
+            frame_completed: false,
+        };
+        if fresh_key {
+            sink.frame(numbered(40, FrameType::Idr)).unwrap();
+            assert_eq!(queue.len(), 1);
+            assert_eq!(shared.counters.frames_skipped.load(Ordering::Relaxed), 13);
+            assert!(
+                matches!(next_item(queue, &mut Vec::new()), Waited::Frame(f,0) if f.number==40)
+            );
+        } else {
+            // The depacketizer flushes on refusal and asks for a real IDR.
+            assert!(sink.frame(numbered(40, FrameType::P)).is_err());
+            assert_eq!(sink.flush_frames(), 13);
+        }
+        for n in 41..=43 {
+            queue.offer(numbered(n, FrameType::P)).unwrap();
+        }
+        assert!(queue.offer(numbered(44, FrameType::P)).is_err());
+    }
+}

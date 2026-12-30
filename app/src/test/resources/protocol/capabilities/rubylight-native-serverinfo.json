@@ -91,6 +91,7 @@
     "dvr_download": "unknown",
     "workstation_agent": "unknown",
     "game_updates": "unknown",
+    "guest_launch": "unsupported",
     "screen_change": "unsupported",
     "guests_changed": "unsupported",
     "headphone_surround": "unknown"

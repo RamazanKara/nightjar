@@ -39,6 +39,7 @@ public class UuidLaunchTest {
 
     @Before public void resetHost() {
         FakeHost.listed = null;
+        FakeHost.lookups = 0;
         FakeHost.requests.clear();
         FakeHost.launches.clear();
     }
@@ -200,27 +201,54 @@ public class UuidLaunchTest {
     }
 
     @Test
-    public void anIdFromTheHostsListWinsEverywhere() throws Exception {
-        for (String host : new String[] {"apollo", "vibepollo", "rubylight"}) {
-            resetHost();
-            FakeHost.listed = new NvApp("Game", 99, false);
-            FakeHost.listed.setAppUuid(UUID);
-            Uri query = launch(serverInfo(host, true, false));
-            assertEquals(host, "99", query.getQueryParameter("appid"));
-            assertEquals(host, UUID, query.getQueryParameter("appuuid"));
+    public void aRenumberedTileSkipsOnlyTheLookupTheHostCanDo() throws Exception {
+        for (String host : new String[] {"apollo", "vibepollo", "rubylight", "updated"}) {
+            for (boolean shortcut : new boolean[] {false, true}) {
+                resetHost();
+                FakeHost.listed = new NvApp("Game", 99, false);
+                FakeHost.listed.setAppUuid(UUID);
+                NvApp tile = new NvApp("Game", 73, false);
+                tile.setAppUuid(UUID);
+                boolean updated = host.equals("updated");
+                String info = serverInfo(updated ? "rubylight" : host, true, false);
+                if (updated) {
+                    info = info.replace("</root>", "<GuestLaunchVersion>1</GuestLaunchVersion></root>");
+                }
+                start(info, tile, shortcut ? "Game" : null);
+                boolean lookup = shortcut || !updated;
+                assertEquals(host, lookup ? 1 : 0, FakeHost.lookups);
+                assertEquals(host, List.of("launch"), FakeHost.requests);
+                Uri query = FakeHost.launches.get(0);
+                assertEquals(host, lookup ? "99" : "0", query.getQueryParameter("appid"));
+                assertEquals(host, UUID, query.getQueryParameter("appuuid"));
+                // The Activity shares this object. Auto-recovery and returning
+                // from Home both require a nonzero ID alongside the UUID.
+                assertEquals(host, lookup ? 99 : 73, tile.getAppId());
+            }
         }
+    }
+
+    @Test
+    public void renumberedGameResumesByTheRunningUuidWithoutListing() throws Exception {
+        String xml = serverInfo("rubylight", true, true)
+                .replace("5A5A5A5A-0000-4000-8000-000000000005", UUID);
+        Uri query = launch(xml);
+        assertEquals(0, FakeHost.lookups);
+        assertEquals(List.of("resume"), FakeHost.requests);
+        assertEquals("5", query.getQueryParameter("appid"));
     }
 
     @Implements(value = NvHTTP.class, isInAndroidSdk = false)
     public static class FakeHost {
         static String serverInfo;
         static NvApp listed;
+        static int lookups;
         static final List<String> requests = new ArrayList<>();
         static final List<Uri> launches = new ArrayList<>();
 
         @Implementation public String getServerInfo(boolean likelyOnline) { return serverInfo; }
         @Implementation public NvApp getAppById(int id) { return listed; }
-        @Implementation public NvApp getAppByUuid(String uuid) { return listed; }
+        @Implementation public NvApp getAppByUuid(String uuid) { lookups++; return listed; }
         @Implementation public boolean quitApp() {
             requests.add("cancel");
             return true;
