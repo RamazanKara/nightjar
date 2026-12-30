@@ -12,12 +12,32 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 
 Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC.
 
+### What the Siri Remote does in a stream
+
+**Settings › Controller › Remote use** decides what a physical Siri Remote (1st or 2nd generation) does in every new stream. A PC’s and a game’s own settings have the row too, so one app can differ from the others. The row is there with or without a controller, also with controllers off.
+
+- **Default**: the remote controls only Nightjar. **Play/Pause** opens the Control Center.
+- **Mouse**: the clickpad moves the PC’s mouse.
+- **TV remote mode**: the remote’s buttons go to the app on the PC as keys, for apps laid out for a TV.
+
+### TV remote mode
+
+| Remote | PC |
+| --- | --- |
+| Clickpad’s edges | Arrow keys |
+| Swipes | Shift and an arrow key |
+| A finger sliding sideways | F15 (left) and F16 (right), one for each hundredth of the clickpad’s width |
+| **Select** | Enter |
+| **Select**, held half a second | Opens the Control Center |
+| **Back** | Esc |
+| **Play/Pause** | Space |
+| **Play/Pause**, held half a second | F5 |
+
+The PC’s resting mouse pointer is not drawn in this mode.
+
 ### Siri Remote as a mouse
 
-A physical Siri Remote (1st or 2nd generation) can move the PC’s mouse during a stream. It is off unless you turn it on.
-
-- For every new stream: turn on **Settings › Controller › Remote as mouse**. The row is there with or without a controller, also with controllers off.
-- For this stream only: press **Play/Pause**, choose **More**, and turn **Remote as mouse** on or off under **Controller**. This does not change the saved setting. An automatic reconnect keeps your choice; a stream you start yourself uses the saved setting.
+To use it for one stream only, press **Play/Pause** (hold **Select** in TV remote mode), choose **More**, and turn **Remote as mouse** on or off under **Controller**. This does not change the saved setting. An automatic reconnect keeps your choice; a stream you start yourself uses the saved setting.
 
 Use the remote for quick actions like returning to a game from the desktop or dismissing a pop-up. While **Remote as mouse** is on, focusing a text field on the PC does not automatically open the full-screen Apple TV keyboard. You can still open the keyboard manually or type on a paired keyboard.
 

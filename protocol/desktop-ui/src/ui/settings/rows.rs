@@ -256,6 +256,7 @@ pub(in crate::ui) fn value_text_for(
         "gamepad_quit_combo" => style.quit_combo(s.gamepad_quit_combo),
         "gamepad_menu_combo" => menu_combo_name(s.gamepad_menu_combo, style),
         "gyro_button" => gyro_button_name(s.gyro_button).to_owned(),
+        "siri_remote_use" => tr(crate::config::siri_remote_use_label(s.siri_remote_use)).to_owned(),
         "rumble_feel" => tr(crate::config::rumble_feel_label(s.rumble_feel)).to_owned(),
         "client_command_start" if !s.client_command_start.is_empty() => {
             s.client_command_start.clone()
@@ -624,7 +625,8 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
 /// after a change to or from Own Space), and the graphics card and renderer beside Android's own
 /// Advanced main rows.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = [
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 5] = [
+    "siri_remote_use",
     "window_mode",
     "restart_nightjar",
     "graphics_card",

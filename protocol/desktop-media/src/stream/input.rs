@@ -1369,10 +1369,22 @@ impl Streaming {
         // SDL reports Siri Remote buttons as global keyboard events. Keep them local even
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
-            if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
-                self.toggle_menu(window, pads);
+            let press = if self.remote_keys_go_out() {
+                self.remote_keys
+                    .press(k.scancode, k.down, k.raw, std::time::Instant::now())
+            } else {
+                self.remote_keys.forget();
+                if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
+                    self.toggle_menu(window, pads);
+                }
+                return;
+            };
+            match press {
+                remote_keys::Press::Key => {}
+                remote_keys::Press::Tap(key) => return self.remote_tap(key),
+                remote_keys::Press::Swipe(arrow) => return self.remote_swipe(arrow),
+                remote_keys::Press::Nothing => return,
             }
-            return;
         }
         let swap_macos = self.swap_macos_modifiers();
         if k.repeat {

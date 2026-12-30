@@ -79,6 +79,7 @@ pub mod sc26_hid;
 pub mod screen_change;
 pub mod settings_catalog_gen;
 pub mod settings_search;
+pub mod siri_remote;
 pub mod shortcuts;
 pub mod simple_profile;
 pub mod slower_games;

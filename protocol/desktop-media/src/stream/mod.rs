@@ -232,6 +232,7 @@ mod launch_curtain;
 mod microphone_watch;
 mod notices;
 mod power_watch;
+mod remote_keys;
 mod remote_pointer;
 mod render;
 pub use render::LensSupport;
@@ -375,6 +376,7 @@ pub(super) use nightjar_policy::recovery::{automatic_bitrate_start, reconnect_bi
 pub struct Streaming {
     // Disarm and release before the session closes even when finish() is bypassed.
     remote_pointer: remote_pointer::RemotePointer,
+    remote_keys: remote_keys::RemoteKeys,
     /// Owned iOS/tvOS `AVAudioSession` hold moved from `Connecting`, released on finish/background/drop.
     audio_session: Option<crate::ios_bridge::AudioSessionGuard>,
     pub session: Session,

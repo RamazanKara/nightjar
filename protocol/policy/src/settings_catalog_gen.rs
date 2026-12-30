@@ -139,6 +139,7 @@ pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[
 /// Retired Desktop JSON setting keys.
 pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "disable_rumble", replacement: "rumble_feel" },
+    RetiredKey { key: "siri_remote_pointer", replacement: "siri_remote_use" },
     RetiredKey { key: "mcp_spectator_virtual_display", replacement: "" },
     RetiredKey { key: "cursor_shapes", replacement: "" },
     RetiredKey { key: "adaptive_bitrate", replacement: "lower_bitrate" },
@@ -1222,7 +1223,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "emulated_controller",
         &["ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"],
     ),
-    ("siri_remote_pointer", &["siri remote", "remote mouse", "apple tv remote", "trackpad"]),
+    (
+        "siri_remote_use",
+        &["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"],
+    ),
     ("swap_face_buttons", &["swap a and b", "wrong buttons", "xy swapped", "switch controller"]),
     ("controller_motion", &["gyro", "motion aim", "gyroscope", "tilt"]),
     ("controller_audio", &["ps5 controller", "adaptive triggers", "controller speaker"]),

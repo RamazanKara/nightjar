@@ -1,0 +1,78 @@
+Nightjar, 2026-12-29. Marks the arrows that a swipe on the Siri Remote's clickpad makes, so that an
+app can tell them from a press on its edge, and keeps the touch of a finger that swiped, so that it
+can go on sliding. Follows tvos-remote-keys.patch.
+
+--- a/src/video/uikit/SDL_uikitview.m
++++ b/src/video/uikit/SDL_uikitview.m
+@@ -74,6 +74,7 @@
+ #include "../../SDL_hints_c.h"
+ #define NIGHTJAR_REMOTE_POINTER_HINT "NIGHTJAR_TVOS_REMOTE_POINTER"
+ #define NIGHTJAR_REMOTE_SELECT_SOURCE ((SDL_KeyboardID)SDL_MAX_UINT32)
++#define NIGHTJAR_REMOTE_SWIPE ((Uint16)1)
+ 
+ @interface SDL_uikitview (NightjarRemotePointer)
+ - (void)setRemotePointerOpen:(BOOL)open;
+@@ -135,6 +136,8 @@
+         [self addGestureRecognizer:swipeRight];
+         localSelectHeld = [NSHashTable weakObjectsHashTable];
+         remoteSwipes = @[swipeUp, swipeDown, swipeLeft, swipeRight];
++        // A finger that swiped can go on sliding: keep its touch.
++        [remoteSwipes setValue:@NO forKey:@"cancelsTouchesInView"];
+ #endif
+ 
+ #if !defined(SDL_PLATFORM_TVOS)
+@@ -656,6 +659,17 @@
+ // state so a remote release never consumes a paired keyboard's key-up.
+ - (BOOL)pushRemoteKey:(SDL_Scancode)code down:(BOOL)down source:(SDL_KeyboardID)source
+ {
++    return [self pushRemoteKey:code down:down source:source raw:0];
++}
++
++// A swipe is an arrow too, marked for an app that must not take it for a press.
++- (void)pushRemoteSwipe:(SDL_Scancode)code down:(BOOL)down
++{
++    [self pushRemoteKey:code down:down source:SDL_GLOBAL_KEYBOARD_ID raw:NIGHTJAR_REMOTE_SWIPE];
++}
++
++- (BOOL)pushRemoteKey:(SDL_Scancode)code down:(BOOL)down source:(SDL_KeyboardID)source raw:(Uint16)raw
++{
+     SDL_Event event;
+     SDL_zero(event);
+     event.key.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+@@ -665,6 +679,7 @@
+     event.key.scancode = code;
+     event.key.key = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, true);
+     event.key.down = down;
++    event.key.raw = raw;
+     return SDL_PushEvent(&event);
+ }
+ 
+@@ -874,20 +889,20 @@
+              * which better maps to swipe gestures. */
+             switch (gesture.direction) {
+             case UISwipeGestureRecognizerDirectionUp:
+-                [self pushRemoteKey:SDL_SCANCODE_UP down:YES source:SDL_GLOBAL_KEYBOARD_ID];
+-                [self pushRemoteKey:SDL_SCANCODE_UP down:NO source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteSwipe:SDL_SCANCODE_UP down:YES];
++                [self pushRemoteSwipe:SDL_SCANCODE_UP down:NO];
+                 break;
+             case UISwipeGestureRecognizerDirectionDown:
+-                [self pushRemoteKey:SDL_SCANCODE_DOWN down:YES source:SDL_GLOBAL_KEYBOARD_ID];
+-                [self pushRemoteKey:SDL_SCANCODE_DOWN down:NO source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteSwipe:SDL_SCANCODE_DOWN down:YES];
++                [self pushRemoteSwipe:SDL_SCANCODE_DOWN down:NO];
+                 break;
+             case UISwipeGestureRecognizerDirectionLeft:
+-                [self pushRemoteKey:SDL_SCANCODE_LEFT down:YES source:SDL_GLOBAL_KEYBOARD_ID];
+-                [self pushRemoteKey:SDL_SCANCODE_LEFT down:NO source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteSwipe:SDL_SCANCODE_LEFT down:YES];
++                [self pushRemoteSwipe:SDL_SCANCODE_LEFT down:NO];
+                 break;
+             case UISwipeGestureRecognizerDirectionRight:
+-                [self pushRemoteKey:SDL_SCANCODE_RIGHT down:YES source:SDL_GLOBAL_KEYBOARD_ID];
+-                [self pushRemoteKey:SDL_SCANCODE_RIGHT down:NO source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteSwipe:SDL_SCANCODE_RIGHT down:YES];
++                [self pushRemoteSwipe:SDL_SCANCODE_RIGHT down:NO];
+                 break;
+             }
+         }
