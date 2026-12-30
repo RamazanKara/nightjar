@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Torna a riposo al rilascio</string>
     <string name="pad_slider_lt">Grilletto sinistro</string>
     <string name="pad_slider_rt">Grilletto destro</string>
+    <string name="title_osc_below">Comandi sotto l’immagine</string>
+    <string name="summary_osc_below" formatted="false">Se c’è spazio, l’immagine si sposta in alto e può ridursi fino al 15% per fare posto ai comandi.</string>
 </resources>

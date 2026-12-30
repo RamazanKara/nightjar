@@ -121,6 +121,7 @@ pub fn module_of(tile: &str) -> Option<Module> {
         | "clipboard_send"
         | "clipboard_receive" => Module::Pc,
         "onscreen_controls"
+        | "controls_below"
         | "controls_layout"
         | "cover_controls"
         | "menu_button"
@@ -797,7 +798,12 @@ mod tests {
         for id in ["clipboard_send", "clipboard_receive"] {
             assert_eq!(module_of(id), Some(Module::Pc));
         }
-        for id in ["pc_keyboard", "mouse_cursor", "keyboard_keys"] {
+        for id in [
+            "pc_keyboard",
+            "mouse_cursor",
+            "keyboard_keys",
+            "controls_below",
+        ] {
             assert_eq!(module_of(id), Some(Module::Controller));
         }
         for id in ["zoom", "magnifier", "picture_in_picture", "overlay_page"] {

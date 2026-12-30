@@ -25,8 +25,8 @@ pub(super) fn name(id: &str) -> Option<&'static str> {
         "help" => tr("Help"),
         "end_host_session" => tr(HostExit::End.label()),
         "rate_change" => return None,
-        "record" | "save_clip" | "party_mix" | "reconnect" | "controls_layout" | "flip_screen"
-        | "audio_haptics" => label(id),
+        "record" | "save_clip" | "party_mix" | "reconnect" | "controls_below"
+        | "controls_layout" | "flip_screen" | "audio_haptics" => label(id),
         _ if model::tile(id).is_some_and(|t| t.place == model::Place::Grid) => label(id),
         _ => return None,
     })

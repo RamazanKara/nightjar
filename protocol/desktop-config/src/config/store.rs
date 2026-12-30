@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::files::{Files, Kind, LAST_WAIT, turn};
 use super::kinds::{
-    COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS,
+    COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS, OSC_BELOW,
     OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS, SHORTCUTS,
 };
 use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
@@ -973,6 +973,14 @@ impl Store {
             self.osc_layout(&OSC_LANDSCAPE, PadLayout::default_landscape),
             self.osc_layout(&OSC_PORTRAIT, PadLayout::default_portrait),
         )
+    }
+
+    pub fn osc_below(&self) -> PadLayout {
+        self.osc_layout(&OSC_BELOW, PadLayout::default_below)
+    }
+
+    pub fn save_osc_below(&self, layout: &PadLayout) -> std::io::Result<()> {
+        self.save(&OSC_BELOW, layout)
     }
 
     fn osc_layout(&self, kind: &'static Kind, default: fn() -> PadLayout) -> PadLayout {

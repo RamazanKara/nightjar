@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Voltar ao soltar</string>
     <string name="pad_slider_lt">Gatilho esquerdo</string>
     <string name="pad_slider_rt">Gatilho direito</string>
+    <string name="title_osc_below">Controles abaixo da imagem</string>
+    <string name="summary_osc_below" formatted="false">Quando há espaço, a imagem sobe e pode diminuir até 15% para dar lugar aos controles.</string>
 </resources>

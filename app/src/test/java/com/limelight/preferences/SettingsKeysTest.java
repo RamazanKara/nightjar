@@ -402,6 +402,7 @@ public class SettingsKeysTest {
         reads.put(MouseModeChoice.PREF, new Read("captured", "automatic", c -> c.mouseMode));
         reads.put("checkbox_input_only_any_host", new Read(false, true, c -> c.inputOnlyAnyHost));
         reads.put("checkbox_show_onscreen_controls", new Read(false, true, c -> c.onscreenController));
+        reads.put("checkbox_osc_below", new Read(false, true, c -> c.oscBelow));
         reads.put("checkbox_osc_auto_hide", new Read(false, true, c -> c.oscAutoHideOnController));
         reads.put("checkbox_vibrate_osc", new Read(true, false, c -> c.vibrateOsc));
         reads.put("checkbox_only_show_L3R3", new Read(false, true, c -> c.onlyL3R3));

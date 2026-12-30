@@ -4,8 +4,12 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import com.limelight.R;
 import com.limelight.computers.HostNotices;
 
 import java.util.ArrayList;
@@ -54,7 +58,7 @@ public final class StreamMessages {
     private final List<Message> shown = new ArrayList<>();
 
     private static final class Message {
-        final Toast toast;
+        final Runnable cancel;
         final CharSequence text;
         // When Android shows it (after the messages before it) and when it is gone.
         final long from, until;
@@ -62,8 +66,8 @@ public final class StreamMessages {
         // hands it on.
         final boolean follows;
 
-        Message(Toast toast, CharSequence text, long from, long until, boolean follows) {
-            this.toast = toast;
+        Message(Runnable cancel, CharSequence text, long from, long until, boolean follows) {
+            this.cancel = cancel;
             this.text = text;
             this.from = from;
             this.until = until;
@@ -217,7 +221,7 @@ public final class StreamMessages {
         }
         long now = SystemClock.uptimeMillis();
         for (int i = shown.size() - 1; i >= 0; i--) {
-            if (shown.get(i).from > now) shown.remove(i).toast.cancel();
+            if (shown.get(i).from > now) shown.remove(i).cancel.run();
         }
     }
 
@@ -264,7 +268,7 @@ public final class StreamMessages {
         List<CharSequence> waiting = new ArrayList<>();
         for (Message message : shown) {
             if (message.follows && message.until > now) waiting.add(message.text);
-            message.toast.cancel();
+            message.cancel.run();
         }
         shown.clear();
         hand(text, duration, now, follows);
@@ -273,10 +277,50 @@ public final class StreamMessages {
         }
     }
 
-    /** Hands a message to Android, which shows it at `from`, after those handed before it. */
+    private FrameLayout topNotices;
+
+    /** Android positions its text toasts over the lower controls. Use the stream HUD there. */
+    public void setTopNotices(FrameLayout root) {
+        topNotices = root;
+    }
+
     private void hand(CharSequence text, int duration, long from, boolean follows) {
-        Toast toast = Toast.makeText(context, text, duration);
-        shown.add(new Message(toast, text, from, from + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS), follows));
-        toast.show();
+        long until = from + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS);
+        Runnable cancel;
+        if (topNotices == null) {
+            Toast toast = Toast.makeText(context, text, duration);
+            toast.show();
+            cancel = toast::cancel;
+        } else {
+            cancel = showAtTop(topNotices, text, from, until);
+        }
+        shown.add(new Message(cancel, text, from, until, follows));
+    }
+
+    private Runnable showAtTop(FrameLayout root, CharSequence text, long from, long until) {
+        Handler handler = new Handler(Looper.getMainLooper());
+        TextView notice = new TextView(context);
+        int edge = context.getResources().getDimensionPixelSize(R.dimen.space_m);
+        notice.setTextAppearance(R.style.TextAppearance_Nightjar_Supporting);
+        notice.setTextColor(context.getColor(R.color.nj_surface_hud_label));
+        notice.setPadding(edge, edge / 2, edge, edge / 2);
+        notice.setGravity(Gravity.CENTER);
+        notice.setMaxWidth(Math.round(560 * context.getResources().getDisplayMetrics().density));
+        notice.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        notice.setText(text);
+        StreamGlass.dressHud(notice);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(edge, edge, edge, 0);
+        Runnable show = () -> root.addView(notice, lp);
+        Runnable remove = () -> root.removeView(notice);
+        handler.postAtTime(show, from);
+        handler.postAtTime(remove, until);
+        return () -> {
+            handler.removeCallbacks(show);
+            handler.removeCallbacks(remove);
+            remove.run();
+        };
     }
 }

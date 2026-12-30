@@ -191,6 +191,7 @@ pub const TILES: &[Tile] = &[
     more("remote_pointer"),
     more("mouse_cursor"),
     more("keyboard_keys"),
+    more("controls_below"),
     more("controls_layout"),
     more("cover_controls"),
     more("mic_button"),

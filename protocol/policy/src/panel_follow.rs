@@ -117,6 +117,55 @@ pub fn picture_above_fold(
     })
 }
 
+/// Fit a whole picture and a two-handed pad inside the safe window. Widths under
+/// 114 mm need two rows of thumb controls. Keep at least 85% of the fitted picture's
+/// linear size on a flat screen. An active horizontal hinge fixes the two panes.
+/// All lengths use the same units (pixels on Android, points on iOS).
+pub fn controls_below(
+    window: (f32, f32),
+    safe: Insets,
+    fold: Option<Rect>,
+    picture: (f32, f32),
+    per_mm: f32,
+) -> Option<(Rect, Rect)> {
+    let width = window.0 - safe.left - safe.right;
+    let height = window.1 - safe.top - safe.bottom;
+    if !(per_mm > 0. && width >= 55. * per_mm && picture.0 > 0. && picture.1 > 0.) {
+        return None;
+    }
+    let minimum = if width >= 114. * per_mm { 32. } else { 65. } * per_mm;
+    let full = width * picture.1 / picture.0;
+    let (h, pad_top) = if let Some(hinge) = fold {
+        let below = pane_below_fold(window, safe, hinge)?;
+        let room = hinge.y - safe.top;
+        if room < 25. * per_mm || window.1 - safe.bottom - below.top < minimum {
+            return None;
+        }
+        (full.min(room), below.top)
+    } else {
+        let room = height - minimum;
+        if room < 0.85 * full.min(height) || room <= 0. {
+            return None;
+        }
+        (full.min(room), safe.top + full.min(room))
+    };
+    let w = width * (h / full);
+    Some((
+        Rect {
+            x: safe.left + (width - w) / 2.,
+            y: safe.top,
+            w,
+            h,
+        },
+        Rect {
+            x: safe.left,
+            y: pad_top,
+            w: width,
+            h: window.1 - safe.bottom - pad_top,
+        },
+    ))
+}
+
 /// Long edge, short edge.
 fn edges((width, height): (u32, u32)) -> (u32, u32) {
     (width.max(height), width.min(height))
@@ -364,3 +413,6 @@ mod tests {
         assert_eq!(headroom_to_draw(4.0, f32::NAN), None);
     }
 }
+
+#[cfg(test)]
+mod below_tests;

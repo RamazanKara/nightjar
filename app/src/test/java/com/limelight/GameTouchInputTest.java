@@ -107,6 +107,32 @@ public class GameTouchInputTest {
     }
 
     @Test
+    public void directPointingStopsAtTheLowerPadAndFollowsThePictureBack() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        View background = layout(game, 0, 0);
+        ReflectionHelpers.callInstanceMethod(game.touchInput, "initializeTouchContexts");
+        game.streamView.setAbovePad(new float[] {100, 0, 800, 400});
+        game.streamView.layout(100, 51, 900, 451);
+        MotionEvent down = MotionEvent.obtain(1000, 1010, MotionEvent.ACTION_DOWN, 500, 425, 0);
+        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            assertFalse(game.onTouch(background, down));
+            assertTrue(connection.positions.isEmpty());
+            assertTrue(connection.buttons.isEmpty());
+        } finally {
+            down.recycle();
+        }
+        touch(game, background, MotionEvent.ACTION_DOWN, 500, 200);
+        touch(game, background, MotionEvent.ACTION_UP, 500, 200);
+        assertArrayEquals(new int[] {400, 200, 800, 400}, connection.positions.get(0));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS);
+        game.streamView.setAbovePad(null);
+        game.streamView.layout(100, 50, 900, 450);
+        assertEquals(50f, game.streamView.getY(), 0.01f);
+    }
+
+    @Test
     public void directDragAndLetterboxClampingUseTheSameCoordinates() {
         RecordingConnection connection = new RecordingConnection();
         Game game = game(connection);

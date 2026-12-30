@@ -68,6 +68,7 @@ fn a_stream_menu_change_is_kept_without_the_games_own_values() {
     game.show_onscreen_controls = !main.show_onscreen_controls;
     game.video_scaling = VideoScaling::Fill;
     let kept = MenuSettings::of(&game);
+    game.osc_below = true;
     game.touch_mode = main.touch_mode.next();
     game.audio_haptics = !main.audio_haptics;
     game.external_display = !main.external_display;
@@ -82,6 +83,7 @@ fn a_stream_menu_change_is_kept_without_the_games_own_values() {
     assert_eq!(stored.audio_haptics, game.audio_haptics);
     assert_eq!(stored.external_display, game.external_display);
     assert_eq!(stored.show_onscreen_controls, main.show_onscreen_controls);
+    assert!(stored.osc_below);
     assert_eq!(stored.video_scaling, main.video_scaling);
     // A reconnect starts from the launch's settings and takes over all of them.
     let mut plan = main.clone();

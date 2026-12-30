@@ -3758,3 +3758,5 @@
 ["More like this in your library", "库中的类似游戏"]
 ["Your games", "你的游戏"]
 ["Not in use", "未使用"]
+["Controls below the picture", "在画面下方显示控件"]
+["When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls.", "空间足够时，画面会移至顶部，必要时最多缩小 15%，为控件留出空间。"]

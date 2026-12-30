@@ -889,6 +889,12 @@ type = "String"
 value = "seekbar_osc_stick_deadzone"
 
 [[android_const]]
+name = "OSC_BELOW_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_osc_below"
+
+[[android_const]]
 name = "OSC_AUTO_HIDE_PREF_STRING"
 vis = "public"
 type = "String"
@@ -2824,6 +2830,17 @@ kind = "bool"
 xml_default = "false"
 scope = "layer"
 advice = "Enable a touchscreen gamepad. The group is hidden on devices without a touchscreen."
+
+[[android_setting]]
+key = "checkbox_osc_below"
+desktop_key = "osc_below"
+category = "category_input_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "When there’s room, the picture moves to the top and may shrink by up to 15% to leave space for the controls."
 
 [[android_setting]]
 key = "checkbox_keyboard_follows_text_fields"
@@ -6087,6 +6104,14 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "checkbox_show_onscreen_controls"
+
+[[desktop_setting]]
+key = "osc_below"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_osc_below"
 
 [[desktop_setting]]
 key = "osc_auto_hide"
