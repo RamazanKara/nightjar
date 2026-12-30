@@ -69,6 +69,9 @@ impl<'a> App<'a> {
         self.repeat_navigation();
         if self.running.is_some() {
             self.pads.keep_rumbling(self.sdl, Instant::now());
+            if self.overlay.telemetry.is_some() {
+                self.poll_clock_probe();
+            }
             let previous = self.overlay.sample;
             self.update_stats();
             if previous != self.overlay.sample {
@@ -614,6 +617,7 @@ impl<'a> App<'a> {
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();
                 self.running = Some(running);
+                self.sync_telemetry();
                 self.sync_stream_input_mode();
                 nightjar_desktop_ui::theme::set_over_video(&self.egui, true);
                 if let Some(hint) = stream_start_controls_toast(
@@ -1110,6 +1114,43 @@ impl<'a> App<'a> {
         self.dirty = true;
     }
 
+    /// Only the statistics switch subscribes. Opening the menu alone keeps normal playback.
+    pub(super) fn sync_telemetry(&mut self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let enabled = self.stream_shows.overlay
+            && !self.background
+            && running.role != AppRole::InputOnly;
+        running.media.telemetry.sync(
+            &mut self.overlay.telemetry,
+            enabled,
+            |kind| running.media.offers(kind),
+            |request| {
+                let _ = running.session.send(request);
+            },
+        );
+        if !enabled {
+            self.overlay.stats.clear();
+        }
+    }
+
+    fn poll_clock_probe(&self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let now_us = nightjar_core::session::now_us();
+        match running.media.telemetry.begin_probe(now_us) {
+            Some(crate::telemetry::ClockProbe::ClockSync) => {
+                let _ = running.session.send_clock_sync_probe(now_us);
+            }
+            Some(crate::telemetry::ClockProbe::CaptureClock) => {
+                let _ = running.session.send_capture_clock_probe(now_us);
+            }
+            None => {}
+        }
+    }
+
     fn update_stats(&mut self) {
         let Some(running) = &self.running else {
             return;
@@ -1294,19 +1335,25 @@ impl<'a> App<'a> {
         // The stages of the delay Nightjar can see; the TV's decoding and picture processing it
         // cannot, so they are not in the sum.
         if let Some(t) = &summary {
-            if let Some((avg, p95)) = t.host {
-                self.overlay
-                    .stats
-                    .push(("PC encode".into(), format!("{avg:.1} ms (p95 {p95:.1})")));
+            let details = self.overlay.telemetry.as_mut().and_then(|display| {
+                display.sample(&running.media.telemetry, false);
+                display.lines(&mut self.overlay.stats)
+            });
+            if details.is_none() {
+                if let Some((avg, p95)) = t.host {
+                    self.overlay
+                        .stats
+                        .push(("PC encode".into(), format!("{avg:.1} ms (p95 {p95:.1})")));
+                }
+                self.overlay.stats.push((
+                    "Frame transfer".into(),
+                    format!("{:.1} ms (most {:.1})", t.arrive.0, t.arrive.1),
+                ));
+                self.overlay.stats.push((
+                    "Nightjar".into(),
+                    format!("{:.2} ms (most {:.1})", t.handoff.0, t.handoff.1),
+                ));
             }
-            self.overlay.stats.push((
-                "Frame transfer".into(),
-                format!("{:.1} ms (most {:.1})", t.arrive.0, t.arrive.1),
-            ));
-            self.overlay.stats.push((
-                "Nightjar".into(),
-                format!("{:.2} ms (most {:.1})", t.handoff.0, t.handoff.1),
-            ));
             self.overlay.stats.push((
                 "Frame size".into(),
                 format!("{:.0} KB (most {:.0})", t.kb.0, t.kb.1),

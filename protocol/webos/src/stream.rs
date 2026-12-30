@@ -498,6 +498,10 @@ impl Listener for EventListener {
         }
     }
 
+    fn capture_timing(&self, enabled: bool) {
+        self.media.telemetry.capture_timing(enabled);
+    }
+
     fn stage_failed(&self, stage: Stage, error: i32) {
         logf!("stage {} failed: {error}", stage.name());
     }
@@ -685,6 +689,22 @@ impl Listener for EventListener {
                         result,
                     },
                 );
+            }
+            ControlEvent::HostTiming(records) => {
+                self.media.telemetry.record_host_timing(&records);
+            }
+            ControlEvent::PipelineRates(report) => {
+                self.media.telemetry.set_pipeline_rates(report);
+            }
+            ControlEvent::ClockSync { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_clock_sync(&reply, receive_us);
+            }
+            ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(

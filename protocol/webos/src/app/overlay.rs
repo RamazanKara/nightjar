@@ -123,6 +123,7 @@ pub(super) struct Overlay {
     pub(super) edits: Edits,
     pub(super) sample: Option<(Instant, u64, u64)>,
     pub(super) timing: crate::media::Timing,
+    pub(super) telemetry: Option<Box<crate::telemetry::Display>>,
     pub(super) poor: bool,
     /// The TV takes no frames, as last drawn (`MediaShared::stalled`).
     pub(super) stalled: bool,
@@ -188,6 +189,7 @@ impl Default for Overlay {
             edits: Edits::default(),
             sample: None,
             timing: crate::media::Timing::default(),
+            telemetry: None,
             poor: false,
             stalled: false,
             bitrate_kbps: 0,
