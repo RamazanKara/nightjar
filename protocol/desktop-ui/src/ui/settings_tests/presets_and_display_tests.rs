@@ -1240,63 +1240,73 @@ fn about_names_the_package_managers_command() {
     );
 }
 
+/// Only an Apple TV whose TV has the modes offers them, on the pages the presets are on, and Undo takes
+/// everything back that they set.
 #[test]
-fn apple_tv_120_presets_apply_fixed_video_and_stay_out_of_game_settings() {
-    let mut f = settings_read_with(Settings {
+fn the_120_fps_presets_show_where_the_tv_can_show_them() {
+    const FULL_HD: &str = "1080p at 120 fps";
+    const QUAD_HD: &str = "1440p at 120 fps";
+    let start = Settings {
         native_scale: 50,
         hdr: true,
         bitrate_kbps: 5000,
         controllers: false,
+        adaptive_quality: crate::config::QualityMode::Detail,
         ..Settings::default()
-    });
-    f.l.tv = true;
-    f.l.apple_tv = false;
+    };
+    let mut f = settings_read_with(start.clone());
+    for (tv, shows_them) in [
+        (false, [false, false]),
+        (true, [false, false]),
+        (true, [true, false]),
+        (true, [true, true]),
+    ] {
+        (f.l.tv, f.l.apple_tv, f.l.tv_presets) = (tv, tv, shows_them);
+        for section in ["Video", "Display & image"] {
+            in_section(&mut f, section);
+            open_folds(&mut f);
+            assert!(shows(&f, "Native (recommended)") && shows(&f, "Presets"));
+            assert_eq!(
+                [shows(&f, FULL_HD), shows(&f, QUAD_HD)],
+                shows_them,
+                "{section}"
+            );
+        }
+        in_section(&mut f, "Audio");
+        assert!(!shows(&f, FULL_HD) && !shows(&f, QUAD_HD));
+    }
+
     in_section(&mut f, "Display & image");
     open_folds(&mut f);
-    assert!(!shows(&f, "1080p at 120 fps"));
-    f.l.apple_tv = true;
-    in_section(&mut f, "Display & image");
-    open_folds(&mut f);
-    assert!(shows(&f, "Presets") && shows(&f, "Native (recommended)"));
-    assert!(!shows(&f, "120 Hz presets"));
-    click_text(&mut f, "1080p at 120 fps");
+    click_text(&mut f, QUAD_HD);
     f.settle();
+    assert_eq!(f.l.settings, start, "it compares before it applies");
     click_text(&mut f, "Apply");
     f.settle();
     let s = &f.l.settings;
-    assert_eq!((s.width, s.height, s.native_scale, s.fps), (1920, 1080, 100, 120));
-    assert_eq!(s.codec, CodecPreference::Hevc);
-    assert!(!s.hdr && !s.sdr_10bit && !s.prefer_yuv444 && !s.vsync && !s.controllers);
-    assert_eq!(s.bitrate_kbps, 0);
-    assert_eq!(s.upscaling, crate::config::Upscaling::Bilinear);
-    in_section(&mut f, "Video");
-    assert!(shows(&f, "1080p at 120 fps") && shows(&f, "1440p at 120 fps"));
-    assert!(!shows(&f, "120 Hz presets"));
-    let id = f.hosts.list[0].id;
-    f.l.open_app_settings(id, &f.hosts.list[0], game(7));
-    for section in ["Video", "Display & image"] {
-        in_section(&mut f, section);
-        open_folds(&mut f);
-        assert!(!shows(&f, "Presets"));
-        assert!(!shows(&f, "1080p at 120 fps"));
-        assert!(!shows(&f, "1440p at 120 fps"));
-        assert!(shows(&f, if section == "Video" { "Resolution" } else { "Video scaling" }));
-    }
-    f.l.go(Screen::HostSettings(id));
-    f.settle();
-    in_section(&mut f, "Display & image");
-    open_folds(&mut f);
-    click_text(&mut f, "1440p at 120 fps");
-    f.settle();
-    click_text(&mut f, "Apply");
-    f.settle();
-    let host = f.l.edit_overrides.apply(&Settings::default());
-    assert_eq!((host.width, host.height, host.fps), (2560, 1440, 120));
-    assert_eq!(host.codec, CodecPreference::Hevc);
-    assert!(!host.hdr && !host.vsync);
-    assert_eq!(f.l.settings.width, 1920);
+    assert_eq!(
+        (s.width, s.height, s.native_scale, s.fps),
+        (2560, 1440, 100, 120)
+    );
+    assert_eq!((s.codec, s.bitrate_kbps), (CodecPreference::Hevc, 0));
+    assert!(!s.hdr && !s.sdr_10bit && !s.prefer_yuv444 && !s.vsync && !s.vrr);
+    assert_eq!(s.frame_pacing, FramePacing::Latency);
+    // What a weak network needs, and everything else, stays the player's.
+    assert_eq!(s.adaptive_quality, start.adaptive_quality);
+    assert!(!s.controllers);
+    assert!(
+        shows(&f, "Applied") && !shows(&f, "Custom"),
+        "{:?}",
+        f.drawn
+    );
     click_text(&mut f, "Undo");
     f.settle();
-    assert!(f.l.edit_overrides.is_empty());
-    assert_eq!(f.l.edit_settings.width, 1920);
+    assert_eq!(f.l.settings, start);
+
+    // A game's own settings have no presets, as everywhere.
+    let id = f.hosts.list[0].id;
+    f.l.open_app_settings(id, &f.hosts.list[0], game(7));
+    in_section(&mut f, "Video");
+    open_folds(&mut f);
+    assert!(!shows(&f, "Presets") && !shows(&f, FULL_HD));
 }

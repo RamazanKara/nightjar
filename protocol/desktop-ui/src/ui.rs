@@ -183,6 +183,8 @@ pub struct Launcher {
     pub back_leaves: bool,
     /// On an Apple TV, whose Siri Remote can be the PC's mouse.
     pub apple_tv: bool,
+    /// Which of `presets::TvPreset::ALL` the connected TV can show. None anywhere but on an Apple TV.
+    pub tv_presets: [bool; 2],
     /// The size Interface scale's Auto stands for, in percent, where the app knows it better than
     /// the screen's size tells: webOS on a TV or Dynamic Type on iOS. None: `viewport_scale::auto_percent`.
     pub auto_zoom: Option<u32>,
@@ -523,6 +525,7 @@ impl Launcher {
             back_goes_home: cfg!(target_os = "tvos"),
             back_leaves: false,
             apple_tv: cfg!(target_os = "tvos"),
+            tv_presets: [false; 2],
             auto_zoom: None,
             ios: cfg!(target_os = "ios"),
             controller_mapping: crate::gamepad_types::Mapping::default(),
