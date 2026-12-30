@@ -1030,7 +1030,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     // STAT_STALLS counts every stall for diagnostics. Only coverable pauses feed the policy.
     static final int STAT_JITTER_GAPS = 11, STAT_STALLS = 12, STAT_JITTER_TARGET = 13,
-            STAT_FIRST_PAUSE = 14, STAT_LOWEST_FILL = 15, STAT_SECOND_PAUSE = 16, STAT_LATER_PEAK = 17;
+            STAT_FIRST_PAUSE = 14, STAT_LOWEST_FILL = 15, STAT_SECOND_PAUSE = 16, STAT_LATER_PEAK = 17,
+            STAT_HIGHEST_FILL = 18;
 
     /** A native stats field, or 0 when an older stub returned a shorter array. */
     static int stat(int[] stats, int index) {
@@ -1054,7 +1055,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
     static int sampleReserve(AudioBufferPolicy policy, long now, int[] stats) {
         return policy.sample(stat(stats, STAT_JITTER_GAPS), now, stat(stats, STAT_JITTER_TARGET),
                 stat(stats, STAT_FIRST_PAUSE), stat(stats, STAT_SECOND_PAUSE), stat(stats, STAT_LATER_PEAK),
-                stats != null && stats.length > STAT_LOWEST_FILL ? stats[STAT_LOWEST_FILL] : -1);
+                stats != null && stats.length > STAT_LOWEST_FILL ? stats[STAT_LOWEST_FILL] : -1,
+                stat(stats, STAT_HIGHEST_FILL));
     }
 
     static void downmixStereo(short[] input, int length, int channels, short[] stereo) {

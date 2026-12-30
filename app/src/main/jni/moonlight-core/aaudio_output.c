@@ -145,6 +145,9 @@ typedef struct {
     // Lowest queued fill (frames) after a read while primed and not concealing, taken and reset
     // by the periodic policy sample only. UINT32_MAX when no read happened in the window.
     atomic_uint minFillFrames;
+    // Likewise the most queued before such a read: raising the reserve does not refill a ring that is
+    // playing, so the target does not say what a pause could take. 0 when no read happened.
+    atomic_uint maxFillFrames;
     // Client-side local gain stored as Q15 attenuation (0 = 1.0f unity, LOCAL_GAIN_UNITY_Q15 = 0.0f mute).
     atomic_uint localGainAttenuationQ15;
 } AudioOutput;
@@ -318,6 +321,10 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
         uint32_t lowest = atomic_load_explicit(&output->minFillFrames, memory_order_relaxed);
         while (fill < lowest && !atomic_compare_exchange_weak_explicit(&output->minFillFrames, &lowest, fill,
                 memory_order_relaxed, memory_order_relaxed)) {
+        }
+        uint32_t highest = atomic_load_explicit(&output->maxFillFrames, memory_order_relaxed);
+        while (fill + played > highest && !atomic_compare_exchange_weak_explicit(&output->maxFillFrames, &highest,
+                fill + played, memory_order_relaxed, memory_order_relaxed)) {
         }
     }
     if (gainQ15 == 0u) {
@@ -660,6 +667,7 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeOpenAudio(JNIEnv* en
     atomic_init(&output->longLimitFrames, 0);
     atomic_init(&output->longPauses, 0);
     atomic_init(&output->minFillFrames, UINT32_MAX);
+    atomic_init(&output->maxFillFrames, 0);
     atomic_init(&output->localGainAttenuationQ15, 0u);
     output->rate = (uint32_t)rate;
     // The concealer decodes stereo only; a surround stall plays silence.
@@ -1002,6 +1010,8 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(JNIEnv* e
     unsigned jitterGaps = atomic_load_explicit(&output->jitterGaps, memory_order_acquire);
     uint32_t minFill = sample ? atomic_exchange_explicit(&output->minFillFrames, UINT32_MAX, memory_order_relaxed)
             : atomic_load_explicit(&output->minFillFrames, memory_order_relaxed);
+    uint32_t maxFill = sample ? atomic_exchange_explicit(&output->maxFillFrames, 0, memory_order_relaxed)
+            : atomic_load_explicit(&output->maxFillFrames, memory_order_relaxed);
     uint64_t pauses = sample ? atomic_exchange_explicit(&output->longPauses, 0, memory_order_relaxed)
             : atomic_load_explicit(&output->longPauses, memory_order_relaxed);
     jint stats[] = {output->AAudioStream_getFramesPerBurst(output->stream),
@@ -1015,7 +1025,7 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(JNIEnv* e
             (jint)jitterGaps, (jint)atomic_load(&output->stallGaps),
             (jint)atomic_load_explicit(&output->jitterTargetFrames, memory_order_relaxed),
             (jint)(pauses & PAUSE_MASK), minFill == UINT32_MAX ? -1 : (jint)minFill,
-            (jint)((pauses >> PAUSE_BITS) & PAUSE_MASK), (jint)(pauses >> (2 * PAUSE_BITS))};
+            (jint)((pauses >> PAUSE_BITS) & PAUSE_MASK), (jint)(pauses >> (2 * PAUSE_BITS)), (jint)maxFill};
     const jsize count = sizeof(stats) / sizeof(stats[0]);
     jintArray result = (*env)->NewIntArray(env, count);
     if (result) (*env)->SetIntArrayRegion(env, result, 0, count, stats);

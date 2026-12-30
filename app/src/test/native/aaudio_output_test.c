@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 static int hardwareFrames = 384;
-static jint stats[18];
+static jint stats[19];
 static int concealCalls, concealResult = -1;
 
 static int32_t burst(AAudioStream* stream) { (void)stream; return 192; }
@@ -298,19 +298,24 @@ static void playbackFeedback(JNIEnv* env) {
     int16_t ring[8192 * 2], input[2192 * 2] = {0}, pcm[192 * 2];
     audioQueueInit(&output.queue, ring, 8192, 672);
     atomic_init(&output.minFillFrames, UINT32_MAX);
+    atomic_init(&output.maxFillFrames, 0);
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioReserveLimit(NULL, NULL, handle, 1920, 1920, 4032);
     assert(audioQueueWrite(&output.queue, input, 672) == 672);
     audioFill(&output, pcm, 192);
 
     // Drop reports see the trough but cannot consume it. A later healthy read leaves 2,000.
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(env, NULL, handle, JNI_FALSE);
-    assert(stats[15] == 480);
+    assert(stats[15] == 480 && stats[18] == 672);
+    // A higher target does not refill the ring: the highest fill still says what it held.
+    assert(Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioReserve(NULL, NULL, handle, 2880) == 2880);
+    Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(env, NULL, handle, JNI_FALSE);
+    assert(stats[2] == 2880 && stats[18] == 672);
     assert(audioQueueWrite(&output.queue, input, 1712) == 1712);
     audioFill(&output, pcm, 192);
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(env, NULL, handle, JNI_TRUE);
-    assert(stats[15] == 480);
+    assert(stats[15] == 480 && stats[18] == 2192);
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioStats(env, NULL, handle, JNI_TRUE);
-    assert(stats[15] == -1);
+    assert(stats[15] == -1 && stats[18] == 0);
 
     audioQueueInit(&output.queue, ring, 8192, 672);
     assert(audioQueueWrite(&output.queue, input, 672) == 672);

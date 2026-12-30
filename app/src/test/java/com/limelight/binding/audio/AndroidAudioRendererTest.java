@@ -72,6 +72,16 @@ public class AndroidAudioRendererTest {
         assertEquals(2688, AndroidAudioRenderer.sampleReserve(policy, 1000, stats));
     }
 
+    @Test public void whatTheNetworkNeedsComesFromWhatTheRingHeldNotFromItsLevel() {
+        AudioBufferPolicy policy = AudioBufferPolicy.forReserve(192, 8192, 672, 0, 0, 48000);
+        policy.startAt(75, 48000, 0);
+        int[] stats = new int[19];
+        stats[15] = 240;
+        stats[18] = 672;
+        assertEquals(3648, AndroidAudioRenderer.sampleReserve(policy, 1000, stats));
+        assertEquals(432, policy.neededFrames(1000));
+    }
+
     @Implements(value = AndroidAudioRenderer.class, isInAndroidSdk = false)
     public static class NativeStats {
         static int[] stats;
@@ -83,6 +93,7 @@ public class AndroidAudioRendererTest {
                 samples++;
                 stats[14] = stats[16] = stats[17] = 0;
                 stats[15] = -1;
+                stats[18] = 0;
             }
             return snapshot;
         }
@@ -109,7 +120,7 @@ public class AndroidAudioRendererTest {
         renderer.appliedReserveLimit = renderer.reservePolicy.limit();
         renderer.stallWatch = new AudioBufferPolicy.StallWatch(0);
         NativeStats.samples = 0;
-        int[] stats = NativeStats.stats = new int[18];
+        int[] stats = NativeStats.stats = new int[19];
         stats[2] = 672;
         stats[4] = 384;
         for (int s = 1; s <= 24; s++) {
