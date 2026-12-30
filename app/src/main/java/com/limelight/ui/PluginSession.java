@@ -249,6 +249,7 @@ public final class PluginSession {
         }
     }
 
+    @androidx.annotation.RequiresApi(30)
     private static Context controls(Activity owner) throws Exception {
         JSONObject night = look == null || look.getBoolean("day") ? call(new JSONObject().put("op", "resolve")
                 .put("choice", active).put("options", options(owner).put("day", false))).getJSONObject("look") : look;
