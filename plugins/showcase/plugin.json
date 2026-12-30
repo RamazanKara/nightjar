@@ -12,7 +12,7 @@
   "shape": { "control": "round", "surface": 24, "cover": 14, "line": 0 },
   "space": "roomy", "type": { "titles": "figtree", "text": "figtree" },
   "background": { "kind": "plain" }, "focus": { "ring": "text", "grow": 1.04 }, "motion": "calm", "sounds": "glass",
-  "home": { "stage": "center", "rows": ["yours", "all"], "library": "rows", "covers": "wide", "names": "over", "tv": { "bar": "hidden" } },
+  "home": { "stage": "center", "rows": ["yours", "favourites", "all"], "library": "rows", "covers": "wide", "names": "over", "tv": { "bar": "hidden" } },
   "game": { "stage": "center", "facts": "tiles", "blocks": ["stream", "about"], "tv": { "bar": "hidden" } },
   "texts": {
     "de": {"summary": "Ein Spiel, eine große Starttaste.", "description": "Dein letztes Spiel füllt den Bildschirm. Die runde Starttaste in der Mitte ist schon ausgewählt. Drücke einmal nach unten, dann erscheinen deine aktuellen Spiele in einer Reihe. Für Sofa und Fernbedienung.", "palettes": {"ruby": "Rubin", "amber": "Bernstein", "teal": "Blaugrün"}},

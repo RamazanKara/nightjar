@@ -40,6 +40,13 @@ impl Plugin {
             swatch.canvas = Rgb(0);
         }
         let mut parts = self.parts(options.form).clone();
+        if options.form != Form::Tv {
+            parts.home.bar = Bar::Visible;
+            parts.game.bar = Bar::Visible;
+        }
+        if options.oled || options.high_contrast {
+            parts.background = Backdrop::default();
+        }
         if !options.language.is_empty() && !crate::input_glyphs::figtree_covers(&options.language) {
             parts.faces = Faces {
                 titles: Face::System,
@@ -60,13 +67,13 @@ impl Plugin {
         };
         let mut corrections = Vec::new();
         let colors = if options.high_contrast {
-            parts.background = Backdrop::default();
             None
         } else {
             Some(colors::derive(
                 swatch,
                 day,
                 parts.focus.ring,
+                &mut parts.background,
                 &mut corrections,
             ))
         };

@@ -1,6 +1,6 @@
 //! Format 1 works in OKLab, then checks the exact quantized sRGB colors the UI paints.
 
-use super::{Colors, Correction, Rgb, Ring, Swatch};
+use super::{Backdrop, Background, Colors, Correction, Rgb, Ring, Swatch};
 
 const BLACK: Rgb = Rgb(0);
 const WHITE: Rgb = Rgb(0xffffff);
@@ -100,7 +100,13 @@ fn ratio(x: f64, y: f64) -> f64 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-pub(super) fn derive(s: Swatch, day: bool, ring: Ring, notes: &mut Vec<Correction>) -> Colors {
+pub(super) fn derive(
+    s: Swatch,
+    day: bool,
+    ring: Ring,
+    backdrop: &mut Backdrop,
+    notes: &mut Vec<Correction>,
+) -> Colors {
     let mut fix = |field, from, to| {
         if from != to {
             notes.push(Correction { field, from, to });
@@ -111,16 +117,33 @@ pub(super) fn derive(s: Swatch, day: bool, ring: Ring, notes: &mut Vec<Correctio
     let surface = fix("surface", s.surface, s.surface.held(day));
     let control = fix("control", s.control, s.control.held(day));
     let selected = fix("selected", s.selected, s.selected.held(day));
-    let grounds = [canvas, surface, control, selected];
-    let text = fix("text", s.text, s.text.readable(grounds, 7.));
-    let quiet = fix("quiet", s.quiet, s.quiet.readable(grounds, 4.5));
+    let mut stop = canvas;
+    let mut ink = canvas;
+    if backdrop.kind != Background::Plain {
+        let (field, value) = if day {
+            ("background.to", backdrop.to)
+        } else {
+            ("background.toNight", backdrop.to_night)
+        };
+        let value = value.unwrap_or(canvas);
+        stop = fix(field, value, value.held(day));
+        backdrop.to = Some(stop);
+        backdrop.to_night = Some(stop);
+        if let Some(value) = backdrop.ink {
+            ink = fix("background.ink", value, value.held(day));
+            backdrop.ink = Some(ink);
+        }
+    } else {
+        *backdrop = Backdrop::default();
+    }
+    let grounds = [canvas, surface, control, selected, stop, ink];
+    let primary = s.text.readable(grounds, 7.);
     let accent = fix("accent", s.accent, s.accent.readable([canvas, surface], 3.));
     let on_accent = [WHITE, if day { s.text } else { canvas }]
         .into_iter()
         .find(|ink| ratio(ink.luma(), accent.luma()) >= 4.5)
         .unwrap_or(BLACK);
     let accent_soft = surface.mix(accent, if day { 0.13 } else { 0.24 }).held(day);
-    let accent_ink = accent.readable([canvas, surface, control, selected, accent_soft], 4.5);
     let [_, a, b] = accent.lab();
     let near = (b.atan2(a).to_degrees() - 40.).abs() < 32.;
     let red = Rgb(match (day, near) {
@@ -130,8 +153,21 @@ pub(super) fn derive(s: Swatch, day: bool, ring: Ring, notes: &mut Vec<Correctio
         (false, false) => 0xfb8763,
     })
     .readable(grounds, 4.5);
-    let danger_soft = surface.mix(red, if day { 0.12 } else { 0.2 });
-    let danger = red.readable([canvas, surface, control, selected, danger_soft], 4.5);
+    let danger_soft = surface.mix(red, if day { 0.12 } else { 0.2 }).held(day);
+    let all = [
+        canvas,
+        surface,
+        control,
+        selected,
+        stop,
+        ink,
+        accent_soft,
+        danger_soft,
+    ];
+    let text = fix("text", s.text, primary.readable(all, 4.5));
+    let quiet = fix("quiet", s.quiet, s.quiet.readable(all, 4.5));
+    let danger = red.readable(all, 4.5);
+    let accent_ink = accent.readable(all, 4.5);
     Colors {
         canvas,
         surface,

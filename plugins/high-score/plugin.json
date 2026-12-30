@@ -9,8 +9,8 @@
       "night": { "canvas": "#030B12", "surface": "#081925", "control": "#0F2C3F", "selected": "#174059", "text": "#F4FDFF", "quiet": "#B8DCE8", "accent": "#2FE6F5" } } ],
   "shape": { "control": 0, "surface": 0, "cover": 0, "line": 2 },
   "space": "regular", "type": { "titles": "pixel", "text": "mono" },
-  "background": { "kind": "floor", "to": "#2A0F52", "ink": "#FF3FA4" }, "focus": { "ring": "accent", "grow": 1.06 }, "motion": "quick", "sounds": "arcade",
-  "home": { "stage": "beside", "picture": "wide", "at": "end", "facts": "line", "rows": ["recent", "stores"], "library": "rows", "covers": "square", "names": "under" },
+  "background": { "kind": "floor", "toNight": "#2A0F52", "ink": "#7A194C" }, "focus": { "ring": "accent", "grow": 1.06 }, "motion": "quick", "sounds": "arcade",
+  "home": { "stage": "beside", "picture": "wide", "at": "end", "facts": "line", "rows": ["recent", "favourites", "stores"], "library": "rows", "covers": "square", "names": "under" },
   "game": { "stage": "beside", "picture": "wide", "at": "end", "facts": "tiles", "blocks": ["stream", "about"] },
   "texts": {
     "de": {"summary": "Leuchtende Linien, eckige Rahmen, Spielhalle bei Nacht.", "description": "Deine Bibliothek wie in einer alten Spielhalle. Quadratische Cover mit dicken Rahmen, Pixelschrift, ein leuchtender Boden und kurze, schnelle Töne. Immer dunkel, wie es sich für eine Spielhalle gehört.", "palettes": {"coin": "Münze", "laser": "Laser"}},
