@@ -202,9 +202,8 @@ impl HostClient {
             "[::]:0"
         })
         .ok()?;
-        socket2::SockRef::from(&socket)
-            .set_recv_buffer_size(2 << 20)
-            .ok()?;
+        // A smaller OS limit can still carry this rate.
+        let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(2 << 20);
         socket.connect(peer).ok()?;
         socket
             .set_read_timeout(Some(Duration::from_millis(4)))
