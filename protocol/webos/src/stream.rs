@@ -338,6 +338,14 @@ fn webos_audio_capabilities(legacy: bool) -> u32 {
     if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
 }
 
+fn wired_speed_log(mbps: i32) -> String {
+    if mbps > 0 {
+        format!("link {mbps} Mbps")
+    } else {
+        "wired speed unknown".into()
+    }
+}
+
 /// Host pacing hints (`pyrowaveLinkMbps` and `clientWireless`) derived from the TV's active
 /// network interface and the host's capabilities.
 fn webos_link_hints(
@@ -503,6 +511,10 @@ impl Listener for EventListener {
         if messages.contains(&rubylight_protocol::phase_lock::REPORT_MESSAGE_TYPE) {
             self.media.enable_host_phase_lock();
         }
+    }
+
+    fn capture_timing(&self, enabled: bool) {
+        self.media.telemetry.capture_timing(enabled);
     }
 
     fn stage_failed(&self, stage: Stage, error: i32) {
@@ -692,6 +704,22 @@ impl Listener for EventListener {
                         result,
                     },
                 );
+            }
+            ControlEvent::HostTiming(records) => {
+                self.media.telemetry.record_host_timing(&records);
+            }
+            ControlEvent::PipelineRates(report) => {
+                self.media.telemetry.set_pipeline_rates(report);
+            }
+            ControlEvent::ClockSync { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_clock_sync(&reply, receive_us);
+            }
+            ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(
@@ -1422,11 +1450,12 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
         settings.bitrate_kbps,
+        wired_speed_log(pyrowave_link_mbps),
         settings.error_correction
     );
     let session = Session::start(
@@ -2304,6 +2333,8 @@ mod tests {
 
     #[test]
     fn webos_link_hints_and_gf16_match_network_and_ndl_generation() {
+        assert_eq!(wired_speed_log(0), "wired speed unknown");
+        assert_eq!(wired_speed_log(100), "link 100 Mbps");
         use nightjar_desktop_ui::network_types::Network;
 
         let wired = Network {

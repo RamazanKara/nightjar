@@ -25,6 +25,7 @@ use crate::logf;
 use crate::ndl::{self, HdrInfo};
 use crate::opus;
 use crate::phase::{PhaseAction, PhaseBridge, PhaseConfig, PhaseDriver};
+use crate::telemetry;
 
 /// What a stretch of frames took on their way to the TV, for the statistics: each stage Nightjar
 /// can see, from the host's own report to NDL taking the frame.
@@ -180,6 +181,7 @@ pub struct MediaShared {
     render_now: AtomicI32,
     render_max: AtomicI32,
     timing: Mutex<Timing>,
+    pub telemetry: telemetry::Collector,
     /// Display phase lock (`0x5530`): armed when enabled by settings and offered by the host.
     phase_config: Mutex<Option<PhaseConfig>>,
     host_phase_lock: AtomicBool,
@@ -219,6 +221,7 @@ impl MediaShared {
             render_now: AtomicI32::new(-1),
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
+            telemetry: telemetry::Collector::default(),
             phase_config: Mutex::new(None),
             host_phase_lock: AtomicBool::new(false),
             phase_driver: Mutex::new(None),
@@ -330,6 +333,7 @@ impl MediaShared {
     /// Records one submitted frame's timings and returns the running frame count.
     fn record_frame(&self, frame: &Frame, start: u64, end: u64, bytes: u64) -> u64 {
         let frame_count = self.frames.fetch_add(1, Ordering::Relaxed) + 1;
+        self.telemetry.record_frame(frame, start, end);
         let mut t = self.timing.lock().unwrap_or_else(|p| p.into_inner());
         t.frames += 1;
         if frame.host_processing_latency > 0 {

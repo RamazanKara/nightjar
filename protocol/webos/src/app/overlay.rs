@@ -107,6 +107,7 @@ impl MenuPage {
 
 pub(super) struct Overlay {
     pub(super) open: bool,
+    pub(super) pointer: super::input::PointerHide,
     pub(super) center: center::State,
     pub(super) page: MenuPage,
     /// Focus the page's first control on the next frame (just opened or changed).
@@ -123,6 +124,7 @@ pub(super) struct Overlay {
     pub(super) edits: Edits,
     pub(super) sample: Option<(Instant, u64, u64)>,
     pub(super) timing: crate::media::Timing,
+    pub(super) telemetry: Option<Box<crate::telemetry::Display>>,
     pub(super) poor: bool,
     /// The TV takes no frames, as last drawn (`MediaShared::stalled`).
     pub(super) stalled: bool,
@@ -177,6 +179,7 @@ impl Default for Overlay {
     fn default() -> Self {
         Self {
             open: false,
+            pointer: Default::default(),
             center: center::State::default(),
             page: MenuPage::Grid,
             focus_first: true,
@@ -188,6 +191,7 @@ impl Default for Overlay {
             edits: Edits::default(),
             sample: None,
             timing: crate::media::Timing::default(),
+            telemetry: None,
             poor: false,
             stalled: false,
             bitrate_kbps: 0,

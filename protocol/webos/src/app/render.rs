@@ -34,6 +34,13 @@ impl<'a> App<'a> {
             guide_check_until: self.guide_check_until,
             nav_repeat_in: self.nav_repeat.next(now),
             hold_ok_until: self.held_ok.until(),
+            clock_probe_in: self.overlay.telemetry.as_ref().and_then(|_| {
+                self.running
+                    .as_ref()?
+                    .media
+                    .telemetry
+                    .next_probe_in(nightjar_core::session::now_us())
+            }),
             overlay_sampling: self.stream_shows.overlay || self.overlay.open,
             overlay_sample_at: self.overlay.sample.map(|(at, ..)| at),
         }
@@ -232,6 +239,7 @@ pub(super) struct WaitSchedule {
     /// Until a held direction steps again.
     pub(super) nav_repeat_in: Option<Duration>,
     pub(super) hold_ok_until: Option<Instant>,
+    pub(super) clock_probe_in: Option<Duration>,
     pub(super) overlay_sampling: bool,
     pub(super) overlay_sample_at: Option<Instant>,
 }
@@ -286,6 +294,9 @@ impl WaitSchedule {
                 if self.guide_check_until.is_some_and(|until| now < until) {
                     cap(Duration::from_millis(20));
                 }
+            }
+            if let Some(next) = self.clock_probe_in {
+                cap(Duration::from_millis(next.as_nanos().div_ceil(1_000_000) as u64));
             }
             if self.overlay_sampling {
                 match self.overlay_sample_at {

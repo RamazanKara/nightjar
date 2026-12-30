@@ -146,32 +146,30 @@ impl<'a> App<'a> {
         if desired == current {
             return;
         }
-        // Leave relative mode before restoring the cursor surface so SDL redraws the normal cursor.
-        if !desired.relative_mouse && current.relative_mouse {
-            let _ = self.sdl.set_relative_mouse_mode(false);
-        }
-        if !desired.cursor_hidden && current.cursor_hidden {
-            self.sdl.show_cursor(true);
-        }
-        if desired.cursor_hidden && !current.cursor_hidden {
-            self.sdl.show_cursor(false);
-        }
-        if desired.relative_mouse && !current.relative_mouse {
-            if self.avoid_sdl_cursor_hide {
-                self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+        desired.apply_pointer(current, |action| match action {
+            PointerAction::Show(show) => self.sdl.show_cursor(show),
+            PointerAction::Relative(relative) => {
+                if relative && self.avoid_sdl_cursor_hide {
+                    self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+                }
+                if !self.sdl.set_relative_mouse_mode(relative) && relative {
+                    logf!("SDL_SetRelativeMouseMode(true) failed: {}", self.sdl.error());
+                }
             }
-            if !self.sdl.set_relative_mouse_mode(true) {
-                logf!(
-                    "SDL_SetRelativeMouseMode(true) failed: {}",
-                    self.sdl.error()
-                );
+            PointerAction::Hide => {
+                self.overlay.pointer.last_motion_ms = None;
+                let result = self.sdl.hide_pointer();
+                if !self.overlay.pointer.logged {
+                    self.overlay.pointer.logged = true;
+                    logf!(
+                        "LG pointer: SDL_webOSCursorVisibility present={}, hide result={result:?}, relative requested={}, relative active={:?}",
+                        result.is_some(),
+                        desired.relative_mouse,
+                        self.sdl.relative_mouse_active(),
+                    );
+                }
             }
-        }
-        // SDL_SetRelativeMouseMode redraws the cursor and can warp it to the centre.
-        // Send webOS's set_cursor_visibility request after those operations.
-        if desired.needs_pointer_hide(current) {
-            self.sdl.hide_pointer();
-        }
+        });
         if desired.capture_meta != current.capture_meta {
             self.sdl.hint(
                 "SDL_WEBOS_ACCESS_POLICY_KEYS_META",
@@ -293,6 +291,9 @@ impl<'a> App<'a> {
             self.launcher.plugin_background(background);
             super::network_background(background);
         }
+        if !self.background && self.overlay.pointer.rehide(self.applied_input_mode, e) {
+            let _ = self.sdl.hide_pointer();
+        }
         match e.kind() {
             sdl::USEREVENT => {}
             sdl::QUIT | sdl::APP_TERMINATING => self.quit = true,
@@ -311,14 +312,6 @@ impl<'a> App<'a> {
                 sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => self.went_to_background(),
                 sdl::WINDOWEVENT_CLOSE => self.quit = true,
                 sdl::WINDOWEVENT_SIZE_CHANGED => self.dirty = true,
-                sdl::WINDOWEVENT_ENTER => {
-                    // SDL-webOS 2.30.12 pointer_handle_enter calls SDL_SetCursor(NULL)
-                    // again after SDL_SetMouseFocus queues this event.
-                    if !self.background && self.applied_input_mode.rehide_on_enter() {
-                        self.sdl.hide_pointer();
-                    }
-                    self.dirty = true;
-                }
                 _ => self.dirty = true,
             },
             sdl::KEYDOWN => {
@@ -702,7 +695,7 @@ impl<'a> App<'a> {
                     return;
                 };
                 if matches!(nav, Nav::Up | Nav::Down | Nav::Left | Nav::Right) {
-                    self.sdl.hide_pointer();
+                    let _ = self.sdl.hide_pointer();
                     self.keyboard.arrowed();
                 }
                 if nav == Nav::Ok {
@@ -931,6 +924,47 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
     }
 }
 
+/// SDL-webOS redraws the cursor on pointer enter and recenters it on relative motion.
+/// Its Wayland visibility callback does not forward visibility changes to the app.
+#[derive(Default)]
+pub(super) struct PointerHide {
+    logged: bool,
+    last_motion_ms: Option<u32>,
+}
+
+impl PointerHide {
+    pub(super) fn rehide(&mut self, mode: StreamInputMode, event: &SdlEvent) -> bool {
+        if !mode.rehide_on_enter() {
+            return false;
+        }
+        match event.kind() {
+            sdl::APP_DID_ENTER_FOREGROUND => true,
+            sdl::WINDOWEVENT => matches!(
+                event.window_event(),
+                sdl::WINDOWEVENT_ENTER
+                    | sdl::WINDOWEVENT_SHOWN
+                    | sdl::WINDOWEVENT_RESTORED
+                    | sdl::WINDOWEVENT_FOCUS_GAINED
+            ),
+            sdl::MOUSEMOTION => {
+                // Retry after the first warp in a burst, never for every 120 Hz remote event.
+                let now = event.timestamp_ms();
+                self.last_motion_ms
+                    .replace(now)
+                    .is_none_or(|last| now.wrapping_sub(last) >= 500)
+            }
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PointerAction {
+    Show(bool),
+    Relative(bool),
+    Hide,
+}
+
 /// SDL pointer, relative-mouse, and Meta-key state applied during streaming input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct StreamInputMode {
@@ -941,6 +975,23 @@ pub(super) struct StreamInputMode {
 }
 
 impl StreamInputMode {
+    pub(super) fn apply_pointer(self, previous: Self, mut apply: impl FnMut(PointerAction)) {
+        // Leave relative mode before restoring the normal cursor surface.
+        if !self.relative_mouse && previous.relative_mouse {
+            apply(PointerAction::Relative(false));
+        }
+        if self.cursor_hidden != previous.cursor_hidden {
+            apply(PointerAction::Show(!self.cursor_hidden));
+        }
+        if self.relative_mouse && !previous.relative_mouse {
+            apply(PointerAction::Relative(true));
+        }
+        // SDL can warp to the centre and redraw when it changes modes. Hide last.
+        if self.needs_pointer_hide(previous) {
+            apply(PointerAction::Hide);
+        }
+    }
+
     /// On webOS 24+ SDL redraws the normal cursor on mouse focus and mode changes.
     /// Older TVs retain their transparent cursor across those redraws.
     pub(super) fn rehide_on_enter(self) -> bool {
