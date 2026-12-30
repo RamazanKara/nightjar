@@ -407,6 +407,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
             "controllers",
             "controller_button_mapping",
             "controller_test",
+            "cover_controls",
             "list_rumble_feel",
         ],
     ),

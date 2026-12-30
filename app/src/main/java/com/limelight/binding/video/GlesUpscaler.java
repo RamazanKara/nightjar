@@ -98,7 +98,6 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     private final Context appContext;
     private final int sharpnessSetting;
     private final boolean frameWarp;
-    private final boolean followsInput;
     private final boolean colorLutOnly;
     private final int pictureWidth, pictureHeight;
     private String vertexShaderSource;
@@ -132,6 +131,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     // Whether that draw's shift was active (the host's model locked, or fading out after it unlocked), and the input
     // count it reflected (MoonBridge.frameWarpInputState(), read before the shift): frame_warp_mask.h's FrameWarpDrawn.
     private boolean drawnActive;
+    private boolean drawnLeads;
     private int drawnInputSeq;
     // When the last draw asked to reach the screen: its presentation time, or when it was drawn for as soon as possible.
     private long lastTargetNs;
@@ -186,7 +186,6 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         this.appContext = context.getApplicationContext();
         this.sharpnessSetting = sharpness;
         this.frameWarp = frameWarp && packing == null;
-        this.followsInput = this.frameWarp && MoonBridge.frameWarpFollowsInput();
         this.colorLutOnly = colorLutOnly && !this.frameWarp && packing == null && !tenBit;
         this.pictureWidth = width;
         this.pictureHeight = height;
@@ -784,7 +783,8 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     private void applyWarp(long ptsUs, int warpUniform, int lensUniform, GlesFrameWarpV2 warpV2) {
         // Read before the shift, so input sent while it is worked out shows as new at the next refresh
         int inputSeq = (int) MoonBridge.frameWarpInputState();
-        int code = MoonBridge.frameWarpForPts(ptsUs, warpOut);
+        long draw = MoonBridge.frameWarpForPts(ptsUs, warpOut);
+        int code = (int) draw;
         boolean active = code != MoonBridge.FRAME_WARP_INACTIVE;
         // The mask only when this shift keeps one in place that the texture does not hold yet
         if (code >= 0 && code != maskGeneration) refreshMask();
@@ -795,6 +795,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         drawnCrossH01 = GlesFrameWarpV2.value(active, warpOut, 2);
         drawnCrossH10 = GlesFrameWarpV2.value(active, warpOut, 3);
         drawnActive = active;
+        drawnLeads = active && (draw & (1L << 32)) != 0;
         drawnInputSeq = inputSeq;
         GLES30.glUniform3f(warpUniform, active ? warpOut[0] : 0f, active ? warpOut[1] : 0f,
                 active && code >= 0 && code == maskGeneration ? 1f : 0f);
@@ -890,6 +891,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                     && Math.abs((active ? warpOut[7] : 1f) - drawnH11) < REDRAW_CROSS) {
                 if (!active && shouldDisarmZeroShift(drawnShiftX, drawnShiftY, drawnCrossH01, drawnCrossH10)) {
                     drawnActive = false;
+                    drawnLeads = false;
                     refreshFollowsNs = 0;
                     if (choreographer != null && refreshPosted) {
                         choreographer.removeFrameCallback(warpRefresh);
@@ -1082,25 +1084,26 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             // A picture without padding samples SurfaceTexture's transform untouched.
             float[] crop = pictureCrop;
             if (crop[0] != 1f || crop[1] != 1f) UpscalingPolicy.applyCrop(transform, crop);
-            long presentNs = frame[1];
-            if (frameWarp) {
-                shownPtsUs = frame[3];
-                // With the host's model locked, shown at the next refresh rather than at a later one the pacing asked
-                // for: the shift is taken as it is drawn, and would miss the turn until then, a step at every picture
-                // (as VulkanRenderer::presentsAhead()). A draw that finds the model newly locked is shown as asked.
-                if (followsInput && drawnActive) presentNs = Math.min(presentNs, gpuStartNs);
-            }
-            render(frame[3], presentNs);
+            if (frameWarp) shownPtsUs = frame[3];
+            render(frame[3], frame[1]);
         } catch (RuntimeException e) {
             LimeLog.warning("Upscaling frame failed: " + e);
             failGpu(e);
         }
     }
 
+    // A newly locked model keeps the scheduled target for its first draw. Stop clamping
+    // immediately when the fade ends, even if motion cover still requests redraws.
+    static long warpPresentNs(long target, long start, boolean ledBefore, boolean leadsNow) {
+        return ledBefore && leadsNow ? Math.min(target, start) : target;
+    }
+
     /** Draws the latched picture and presents it at presentNs; ptsUs is its decoder time ({@link #needsPts}). */
     private void render(long ptsUs, long presentNs) {
         boolean checkErrors = BuildConfig.DEBUG || ++drawnFrames % ERROR_CHECK_INTERVAL == 0;
+        boolean ledBefore = drawnLeads;
         drawUpscaled(ptsUs, checkErrors);
+        if (frameWarp) presentNs = warpPresentNs(presentNs, gpuStartNs, ledBefore, drawnLeads);
         fence = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         require(fence != 0, "GPU completion fence");
         require(EGLExt.eglPresentationTimeANDROID(display, window, presentNs), "EGL presentation time");

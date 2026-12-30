@@ -289,7 +289,7 @@ public final class NightjarJni {
 
     public static native void frameWarpNoteFrame(long ptsUs, int frame);
 
-    public static native int frameWarpForPts(long ptsUs, float[] out);
+    public static native long frameWarpForPts(long ptsUs, float[] out);
 
     public static native int frameWarpPeekForPts(long ptsUs, float[] out);
 

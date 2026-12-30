@@ -82,7 +82,7 @@ final class GameTouchInput {
     /** Called on the UI thread when input devices are added, changed, or removed. */
     void onInputDevicesChanged() {
         if (game.prefConfig == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN || physicalTouchpad.hasNativeMouseButtons()) {
             physicalTouchpad.cancelIfDisconnected();
         }
         boolean externalMouse = hasExternalMouse();
@@ -130,7 +130,7 @@ final class GameTouchInput {
         }
         if (game.inputCaptureProvider != null && game.grabbedInput) {
             if (showSystem) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN || physicalTouchpad.hasNativeMouseButtons()) {
                     physicalTouchpad.cancelTouchpad();
                 }
                 game.inputCaptureProvider.showCursor();

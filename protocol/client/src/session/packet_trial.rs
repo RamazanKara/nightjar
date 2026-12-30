@@ -36,8 +36,9 @@ impl PacketPath {
 }
 
 type Key = String;
-static HANDOFF: Mutex<BTreeMap<Key, (Instant, Option<Evidence>, Status)>> =
-    Mutex::new(BTreeMap::new());
+/// What a trial leaves for the stream after the reconnect, and when.
+type Handoff = (Instant, Option<Evidence>, Status);
+static HANDOFF: Mutex<BTreeMap<Key, Handoff>> = Mutex::new(BTreeMap::new());
 
 pub(super) struct Trial {
     file: GuardedJsonFile,
