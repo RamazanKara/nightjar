@@ -14,6 +14,7 @@ use crate::ui::design_tokens as t;
 
 pub mod obsidian_ruby;
 pub(crate) mod plugin;
+pub use plugin::sound_set;
 
 /// A colour role. The palette behind it is the one of the [`Look`] in use (night, day, OLED black
 /// or high contrast), so drawing code names a role and never a colour. It derefs to the current
@@ -319,8 +320,12 @@ pub fn own_look(look: Look) {
 /// with is set again only when the colours change.
 pub fn set_over_video(ctx: &egui::Context, over_video: bool) {
     let before = look();
-    if swap_over_video(over_video) != over_video && look() != before {
-        apply_style(ctx, look(), STILL.load(Ordering::Relaxed));
+    if swap_over_video(over_video) != over_video {
+        let custom = plugin::active().is_some();
+        plugin::video(over_video);
+        if custom || plugin::active().is_some() || look() != before {
+            apply_style(ctx, look(), STILL.load(Ordering::Relaxed));
+        }
     }
 }
 

@@ -173,7 +173,9 @@ pub fn animate(ctx: &Context, id: Id, target: f32, tune: Tune) -> f32 {
     });
     if motion(ctx) {
         stored.spring.target = target;
-        stored.spring.step((now - stored.time) as f32, tune);
+        let dt = (now - stored.time) as f32;
+        let rate = crate::theme::plugin::active().map_or(1., |p| p.motion_rate);
+        stored.spring.step(dt * rate, tune);
     } else {
         stored.spring = Spring::at(target);
     }

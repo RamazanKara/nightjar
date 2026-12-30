@@ -497,6 +497,16 @@ fn plugin_trial_timeout_respects_a_screen_reader_and_video_isolated() {
             },
         );
         f.settle();
+        let ink = *MOON;
+        crate::theme::set_over_video(&f.ctx, true);
+        assert!(crate::theme::plugin::active().is_none());
+        {
+            let _guard = crate::theme::plugin::control_center();
+            assert_eq!(*MOON, ink);
+        }
+        assert!(crate::theme::plugin::active().is_none());
+        crate::theme::set_over_video(&f.ctx, false);
+        assert_eq!(*MOON, ink);
         f.l.plugins.elapse(31);
         f.settle();
         assert_eq!(f.l.trial_active(), reader);

@@ -17,10 +17,14 @@ pub(crate) struct Prepared {
     pub over: bool,
     pub spacing: f32,
     pub row_height: f32,
+    pub motion_rate: f32,
+    sounds: nightjar_policy::plugin::Sounds,
+    menu: bool,
 }
 
 thread_local! {
     static ACTIVE: Cell<Option<Prepared>> = const { Cell::new(None) };
+    static LAUNCHER: Cell<Option<Prepared>> = const { Cell::new(None) };
 }
 
 pub(crate) fn rgb(Rgb(value): Rgb) -> Color32 {
@@ -80,6 +84,13 @@ impl Prepared {
             over: look.parts.home.names == nightjar_policy::plugin::Names::Over,
             spacing: look.spacing,
             row_height: f32::from(look.row_height),
+            motion_rate: match look.parts.motion {
+                nightjar_policy::plugin::Motion::Calm => 0.82,
+                nightjar_policy::plugin::Motion::Quick => 1.3,
+                _ => 1.,
+            },
+            sounds: look.parts.sounds,
+            menu: false,
         }
     }
 }
@@ -126,6 +137,7 @@ pub(super) fn shade(token: Shade) -> Option<Color32> {
 
 pub(super) fn family(weight: usize, original: FontFamily) -> FontFamily {
     let Some(p) = active() else { return original };
+    let weight = if p.menu && weight == 2 { 1 } else { weight };
     let face = if weight == 2 {
         p.faces.titles
     } else {
@@ -189,4 +201,44 @@ fn font(face: Face, weight: usize) -> Option<&'static [u8]> {
         Face::Pixel => file!("pixel", "600"),
         Face::Figtree | Face::System => return None,
     })
+}
+
+/// Only a change of video state moves the prepared launcher drawing resources. The
+/// stats and video controls use their normal palette even with a custom launcher.
+pub(super) fn video(enabled: bool) {
+    if enabled {
+        LAUNCHER.set(ACTIVE.take());
+    } else {
+        set(LAUNCHER.take());
+    }
+}
+
+pub(crate) struct Menu(Option<Prepared>);
+impl Drop for Menu {
+    fn drop(&mut self) {
+        set(self.0);
+    }
+}
+
+pub(crate) fn control_center() -> Menu {
+    let before = active();
+    if let Some(mut style) = LAUNCHER.get().or(before) {
+        style.menu = true;
+        style.motion_rate = 1.;
+        style.grow = 1.;
+        set(Some(style));
+    }
+    Menu(before)
+}
+
+pub(crate) fn ink(original: Color32, role: Role) -> Color32 {
+    if palette().is_some() { *role } else { original }
+}
+pub(crate) fn corner(original: f32) -> f32 {
+    active().map_or(original, |p| f32::from(p.shape.surface))
+}
+
+/// The launcher selects a clip before handing PCM to an audio callback.
+pub fn sound_set() -> nightjar_policy::plugin::Sounds {
+    active().map(|p| p.sounds).unwrap_or_default()
 }

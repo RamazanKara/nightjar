@@ -266,7 +266,7 @@ pub(super) fn tile(ui: &Ui, rect: Rect, id: Id, item: &Item<'_>, look: Look) -> 
 const DISABLED: f32 = 0.55;
 
 fn surface(ui: &Ui, rect: Rect, item: &Item<'_>, look: Look, response: &Response, enabled: bool) {
-    let (ctx, r) = (ui.ctx(), f32::from(RADIUS));
+    let (ctx, r) = (ui.ctx(), crate::theme::plugin::corner(f32::from(RADIUS)));
     let mut shapes = Vec::new();
     let on = item.on == Some(true);
     if item.danger {
@@ -280,9 +280,21 @@ fn surface(ui: &Ui, rect: Rect, item: &Item<'_>, look: Look, response: &Response
         };
         glass::rim(&mut shapes, ctx, rect, r, width, &|_| edge);
     } else if on {
-        glass::solid(&mut shapes, ctx, rect, r, ob::DRAWER_CARD_ACTIVE_FILL);
+        glass::solid(
+            &mut shapes,
+            ctx,
+            rect,
+            r,
+            crate::theme::plugin::ink(ob::DRAWER_CARD_ACTIVE_FILL, crate::theme::MOON_CONTAINER),
+        );
     } else if look.filled {
-        glass::solid(&mut shapes, ctx, rect, r, ob::DRAWER_CARD_FILL);
+        glass::solid(
+            &mut shapes,
+            ctx,
+            rect,
+            r,
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+        );
     }
     lift_shapes(
         &mut shapes,
@@ -307,9 +319,9 @@ fn corner_cap(ui: &Ui, rect: Rect, name: &str, on_ruby: bool) {
     let min = rect.right_top() + vec2(-AIR - width, AIR);
     let cap = Rect::from_min_size(min, vec2(width, CAP_H));
     let fill = if on_ruby {
-        ob::RUBY_FILL_STRONG
+        crate::theme::plugin::ink(ob::RUBY_FILL_STRONG, crate::theme::MOON)
     } else {
-        ob::DRAWER_CARD_FILL
+        crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH)
     };
     paint_cap(ui, cap, words, ink, fill);
 }
@@ -335,7 +347,7 @@ pub(super) fn resume(ui: &Ui, rect: Rect, back: Option<&str>) -> Response {
     let response = ui
         .interact(rect, item_id("close"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let (ctx, r) = (ui.ctx(), f32::from(RADIUS));
+    let (ctx, r) = (ui.ctx(), crate::theme::plugin::corner(f32::from(RADIUS)));
     let mut shapes = Vec::new();
     Tone::Primary.paint(&mut shapes, ctx, rect, r);
     lift_shapes(
@@ -476,7 +488,11 @@ pub(super) fn button(
     if enabled {
         response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     }
-    let (ctx, r, high) = (ui.ctx(), f32::from(RADIUS), high_contrast());
+    let (ctx, r, high) = (
+        ui.ctx(),
+        crate::theme::plugin::corner(f32::from(RADIUS)),
+        high_contrast(),
+    );
     let (ink, quiet) = inks();
     let lit = response.hovered() || response.has_focus();
     let mut shapes = Vec::new();
@@ -496,11 +512,26 @@ pub(super) fn button(
             ruby_ink()
         }
         Under::Switch(true) => {
-            glass::solid(&mut shapes, ctx, rect, r, ob::DRAWER_CARD_ACTIVE_FILL);
+            glass::solid(
+                &mut shapes,
+                ctx,
+                rect,
+                r,
+                crate::theme::plugin::ink(
+                    ob::DRAWER_CARD_ACTIVE_FILL,
+                    crate::theme::MOON_CONTAINER,
+                ),
+            );
             ruby_ink()
         }
         Under::Fill | Under::Switch(false) => {
-            glass::solid(&mut shapes, ctx, rect, r, ob::DRAWER_CARD_FILL);
+            glass::solid(
+                &mut shapes,
+                ctx,
+                rect,
+                r,
+                crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+            );
             ink
         }
     };
@@ -535,7 +566,13 @@ pub(super) fn button(
     if let Some(cap) = cap {
         let size = vec2(cap_width(&cap), CAP_H);
         let at = Rect::from_min_size(pos2(left, rect.center().y - CAP_H / 2.0), size);
-        paint_cap(ui, at, cap, quiet, ob::DRAWER_PANEL_FILL);
+        paint_cap(
+            ui,
+            at,
+            cap,
+            quiet,
+            crate::theme::plugin::ink(ob::DRAWER_PANEL_FILL, crate::theme::SURFACE),
+        );
     }
     let x = left + cap_w + words.size().x / 2.0;
     let cut = words.elided;
