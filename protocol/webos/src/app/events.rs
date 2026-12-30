@@ -280,7 +280,10 @@ impl<'a> App<'a> {
                 self.launcher.system_languages = vec![language];
                 self.dirty = true;
             }
-            Event::GameModeProbed => {
+            Event::GameModeProbed { offer_recovery } => {
+                if offer_recovery && self.connecting.is_none() && self.running.is_none() {
+                    self.launcher.ask_after(Dialog::ConfirmWebosGameModeRestore);
+                }
                 self.dirty = true;
             }
             Event::Added { address, result } => {

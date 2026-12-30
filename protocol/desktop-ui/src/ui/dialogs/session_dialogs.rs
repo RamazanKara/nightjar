@@ -814,6 +814,38 @@ impl Launcher {
                     });
                 });
             }
+            Dialog::ConfirmWebosGameModeRestore => {
+                modal(ctx, "confirm-webos-game-mode-restore", |ui| {
+                    fit_width(ui, 440.0);
+                    dialog_title(ui, tr("Restore TV picture and sound?"));
+                    ui.label(
+                        RichText::new(tr(
+                            "Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.",
+                        ))
+                        .color(ON_SURFACE_VARIANT),
+                    );
+                    dialog_buttons(ui, |ui| {
+                        let restore = primary_button(ui, "Restore");
+                        let keep = quiet_button(ui, "Keep current");
+                        let later = quiet_button(ui, "Not now");
+                        if focus_first {
+                            later.request_focus();
+                            focused = true;
+                        }
+                        if restore.clicked() {
+                            commands.push(Command::RestoreWebosGameMode);
+                            close = true;
+                        }
+                        if keep.clicked() {
+                            commands.push(Command::DiscardWebosGameModeRestore);
+                            close = true;
+                        }
+                        if later.clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            }
             Dialog::BalancedPacing => {
                 modal(ctx, "balanced-pacing", |ui| {
                     dialog_width(ui, 440.0);

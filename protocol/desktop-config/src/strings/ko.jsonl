@@ -3779,3 +3779,6 @@
 ["TV game mode", "TV 게임 모드"]
 ["Needs Homebrew Channel with root access on this TV.", "이 TV에서 루트 권한이 있는 Homebrew Channel이 필요합니다."]
 ["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "스트리밍 중 TV를 게임 화질·음향 모드로 전환하고 TruMotion, OLED Motion 및 노이즈 감소를 끈 뒤 종료 시 복원합니다. 루트 권한이 있는 Homebrew Channel이 필요하며, 화질 모드를 직접 설정한다면 꺼 두세요."]
+["Restore TV picture and sound?", "TV 화면 및 사운드 설정을 복원할까요?"]
+["Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.", "이전 세션에서 저장된 TV 화면 또는 사운드 설정이 발견되었습니다. 복원은 Nightjar가 설정한 값과 여전히 일치하는 항목만 되돌리며, 현재 설정 유지는 TV를 그대로 두고 저장된 스냅샷을 삭제합니다."]
+["Keep current", "현재 설정 유지"]

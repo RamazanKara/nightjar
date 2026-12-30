@@ -3779,3 +3779,6 @@
 ["TV game mode", "Modalità Gioco della TV"]
 ["Needs Homebrew Channel with root access on this TV.", "Richiede Homebrew Channel con accesso root su questa TV."]
 ["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "Imposta la TV sulle modalità immagine e audio Gioco e disattiva TruMotion, OLED Motion e la riduzione del rumore durante lo streaming, ripristinandole all'uscita. Richiede Homebrew Channel con accesso root; lascia disattivato se imposti da solo le modalità immagine."]
+["Restore TV picture and sound?", "Ripristinare immagine e audio della TV?"]
+["Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.", "Nightjar ha trovato impostazioni di immagine o audio della TV salvate da una sessione precedente. Ripristina reimposta solo le voci che corrispondono ancora a quanto impostato da Nightjar; Mantieni attuali lascia la TV com’è ed elimina lo snapshot salvato."]
+["Keep current", "Mantieni attuali"]

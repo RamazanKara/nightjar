@@ -3779,3 +3779,6 @@
 ["TV game mode", "電視遊戲模式"]
 ["Needs Homebrew Channel with root access on this TV.", "需要在此電視上安裝具備 root 權限的 Homebrew Channel。"]
 ["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "串流時將電視切換至遊戲畫面與聲音模式，並關閉 TruMotion、OLED Motion 與雜訊抑制，離開時自動還原。需要具備 root 權限的 Homebrew Channel；若自行管理畫面模式請保持關閉。"]
+["Restore TV picture and sound?", "還原電視畫面與聲音設定？"]
+["Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.", "Nightjar 發現先前工作階段儲存的電視畫面或聲音設定。「還原」只會復原仍與 Nightjar 所設值相符的項目；「保留目前設定」不更動電視並清除已儲存的快照。"]
+["Keep current", "保留目前設定"]

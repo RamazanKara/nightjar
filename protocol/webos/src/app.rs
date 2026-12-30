@@ -138,7 +138,10 @@ pub enum Event {
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
     /// Homebrew Channel root probe finished for optional TV Game Mode switching.
-    GameModeProbed,
+    GameModeProbed {
+        /// True when a saved snapshot needs explicit user confirmation to restore or discard.
+        offer_recovery: bool,
+    },
     /// The answer to a PC added by hand, with the address as it was typed.
     Added {
         address: String,
@@ -623,12 +626,12 @@ impl<'a> App<'a> {
         let display = crate::settings::tv_display(None, None, webos_major);
         let dir = crate::paths::data_dir();
         let game_mode = crate::game_mode::GameMode::new(&dir);
-        game_mode.start_probe(&tx);
         // The TV app's own settings before the shared catalog: cleared, not carried over.
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
         let mut settings: Settings = store.webos_settings();
+        game_mode.start_probe(settings.webos_game_mode, &tx);
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
