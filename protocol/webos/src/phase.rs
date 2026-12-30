@@ -2726,7 +2726,13 @@ mod tests {
                 "reconnected compositor must lock VSync and start queue sampling"
             );
             let clock = bridge2.fresh_clock(bridge2.now_ns()).unwrap();
-            assert_eq!(clock.period_ns, 8_333_333);
+            // The compositor here is a thread: on a busy PC its ticks drift further than what snaps to
+            // the exact period (`derive_video_period`'s tests cover that).
+            assert!(
+                (clock.period_ns - 8_333_333).abs() < 8_333_333 / 400,
+                "{}",
+                clock.period_ns
+            );
 
             // Feed enough frames ending at `now_ns()` to calibrate and flush one Report so
             // `reported == true` before the server hangs up.
