@@ -39,7 +39,16 @@ impl Launcher {
             ctx.input(|i| (i.time, i.key_down(Key::Enter), i.key_released(Key::Enter)));
         let bar = &mut self.plugins.bar;
         let key = down && response.has_focus();
-        if (key || response.is_pointer_button_down_on()) && response.enabled() && !bar.rescue {
+        // egui retires a potential click on long press. Track the physical
+        // button after the first frame, still cancelling when it leaves the tab.
+        let pointer = ctx.input(|i| {
+            i.pointer.primary_down()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| response.interact_rect.contains(p))
+                && (response.is_pointer_button_down_on() || (bar.since.is_some() && !bar.keyboard))
+        });
+        if (key || pointer) && response.enabled() && !bar.rescue {
             bar.keyboard = key;
             let wait = 1.0 - (now - *bar.since.get_or_insert(now));
             if wait <= 0. {
@@ -73,12 +82,8 @@ impl Launcher {
         if bar.rescue {
             *bar = Bar::default();
         } else if self.plugins.state.trial.is_some() {
-            if self.tv && !bar.on_bar {
-                bar.focus = true;
-            } else {
-                self.plugins.change(Event::Back);
-                self.plugins.bar = Bar::default();
-            }
+            self.plugins.change(Event::Back);
+            self.plugins.bar = Bar::default();
         } else {
             return false;
         }
@@ -99,10 +104,33 @@ impl Launcher {
             _ => None,
         };
         self.plugins.change(event);
-        if let Some(name) = enabled {
+        if let Some(name) = enabled
+            && self.plugins.pending.is_none()
+        {
             self.toast(trf(words::ENABLED, &[&name]));
         }
         ctx.request_repaint();
+    }
+
+    pub(in crate::ui) fn trial_keys(&mut self, ctx: &egui::Context) {
+        if !self.tv
+            || !self.trial_active()
+            || !matches!(self.dialog, Dialog::None)
+            || self.plugin_modal()
+        {
+            return;
+        }
+        let on_bar = self.plugins.bar.on_bar;
+        let key = if on_bar { Key::ArrowUp } else { Key::ArrowDown };
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            if on_bar {
+                self.refocus();
+            } else {
+                self.plugins.bar.focus = true;
+            }
+            ctx.request_repaint();
+        }
     }
 
     pub(in crate::ui) fn plugin_bar(&mut self, ctx: &egui::Context) {
@@ -115,15 +143,11 @@ impl Launcher {
             return;
         };
         let name = &look.choice.name;
-        let up = self.tv
-            && !rescue
-            && self.plugins.bar.on_bar
-            && ctx.input(|i| i.key_pressed(Key::ArrowUp));
         let event = paint::original(|| {
             let focus = std::mem::take(&mut self.plugins.bar.focus);
             let mut draw = |ui: &mut Ui| {
                 let (event, on_bar) = prompt(ui, name, rescue, focus);
-                self.plugins.bar.on_bar = on_bar && !up;
+                self.plugins.bar.on_bar = on_bar;
                 event
             };
             let width = (ctx.content_rect().width() - 32.).min(if rescue { 440. } else { 560. });
@@ -161,10 +185,6 @@ impl Launcher {
                     .inner
             }
         });
-        if up {
-            self.refocus();
-            ctx.request_repaint();
-        }
         if let Some(event) = event {
             if rescue && matches!(event, Event::Back) {
                 self.plugins.bar = Bar::default();

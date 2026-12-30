@@ -872,6 +872,7 @@ impl Launcher {
             && !numpad_open
             && !work_dialog_open
             && !self.plugin_escape(&ctx);
+        self.trial_keys(&ctx);
         let pad = std::mem::take(&mut self.pad_back);
         // From Play until the stream takes the window, or a failed start's card: the launch scene
         // covers the launcher whole.

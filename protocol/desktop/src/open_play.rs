@@ -791,6 +791,10 @@ pub struct OpenPlay {
 }
 
 impl OpenPlay {
+    pub(crate) fn first_launcher(&self) -> bool {
+        self._window.is_some() && self.run.is_none()
+    }
+
     /// UIKit can deliver a page request after startup has chosen a game.
     /// Once the countdown has completed, leave the launch and its guard alone.
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]

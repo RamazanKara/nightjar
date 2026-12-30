@@ -97,6 +97,7 @@ impl App {
         // Split screen: the side playing beside this start steps aside for it.
         self.split_park_for(&connecting.settings);
         let locked = self.lock_watch.stream_begins();
+        self.launcher.finish_plugins();
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);

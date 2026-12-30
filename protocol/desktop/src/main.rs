@@ -411,6 +411,7 @@ mod ios_main {
                 #[cfg(target_os = "ios")]
                 app.phone_away(false);
                 private_networks::background(app.streaming.is_some() || app.attempts.is_busy());
+                app.launcher.plugin_background(true);
                 app.ui_feedback.suspend_for_stream();
                 if let Some((streaming, _)) = app.streaming.as_mut() {
                     streaming.suspend_for_background(window, &mut app.pads);
@@ -527,7 +528,10 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_DID_ENTER_BACKGROUND => {
-                state.backgrounded.store(true, Ordering::SeqCst);
+                if !state.backgrounded.swap(true, Ordering::SeqCst) {
+                    state.need_suspend.store(true, Ordering::SeqCst);
+                    state.suspend_if_pending();
+                }
                 #[cfg(target_os = "tvos")]
                 sdl::forget_tv_hdr();
                 SDL_APP_CONTINUE
@@ -596,6 +600,7 @@ mod ios_main {
         };
         let resuming = state.need_resume.swap(false, Ordering::SeqCst);
         if resuming {
+            app.launcher.plugin_background(false);
             private_networks::foreground();
             app.window_changed = true;
             let window = app.window;
@@ -1141,8 +1146,6 @@ fn init_app_inner(
     gui.set_refresh(display.refresh_hz);
     shortcuts::set_hotkeys(store.hotkeys());
     let mut launcher = Launcher::new(settings.clone(), profiles, store.shortcuts(), display);
-    let (own, folder) = cli::appearance();
-    launcher.start_plugins(&store, own, folder);
     launcher.pad_shortcuts = Some(store.pad_shortcuts());
     launcher.ios = cfg!(target_os = "ios");
     // The Apple TV app draws the webOS app's TV interface: a remote or a controller, no touch.
@@ -1395,6 +1398,12 @@ fn init_app_inner(
         ),
         started,
     );
+    // Only the first window that opens onto the launcher owns its startup marker.
+    // Store::open has already applied any staged restore.
+    if shows_launcher && !store.is_read_only() && open_play.first_launcher() {
+        let (own, folder) = cli::appearance();
+        launcher.start_plugins(&store, own, folder);
+    }
     let store_dir = store.dir().to_path_buf();
     let store_read_only = store.is_read_only();
     let mcp_settings_sig = (

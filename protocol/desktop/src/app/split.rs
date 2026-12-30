@@ -1255,6 +1255,7 @@ impl App {
         let captured = std::mem::take(&mut split.keeps_capture)
             || (split.selector && split.assignments.keyboard_mouse() == split.current);
         // What the stream's end let go of, the stream still playing holds again.
+        self.launcher.finish_plugins();
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);

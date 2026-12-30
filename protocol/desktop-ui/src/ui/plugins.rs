@@ -26,6 +26,8 @@ pub(super) struct Plugins {
     library: Option<p::Library>,
     bar: trial::Bar,
     reader: bool,
+    paused: bool,
+    backgrounded: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -160,6 +162,16 @@ impl Plugins {
             && let Err(e) = store.save_plugin_state(&self.state)
         {
             eprintln!("Nightjar: could not save appearance: {e}");
+            // An unrecorded launch cannot be recovered after a crash. Keep the
+            // previous disk choice for a later run, and stay in the built-in look.
+            if self.state.guard.started_ms.is_some() {
+                let name = std::mem::take(&mut self.state.saved.name);
+                self.state = p::State::default();
+                self.pending = Some(p::Notice {
+                    reason: Reason::Invalid,
+                    name,
+                });
+            }
         }
     }
 
@@ -214,6 +226,8 @@ impl Launcher {
     pub fn start_plugins(&mut self, store: &Store, own: bool, folder: Option<PathBuf>) {
         let plugins = &mut self.plugins;
         plugins.state = store.plugin_state();
+        plugins.library = None;
+        plugins.key = None;
         if !store.is_read_only() {
             plugins.store = Some(store.clone());
         }
@@ -233,9 +247,22 @@ impl Launcher {
         }
     }
 
+    /// Idempotent across the OS's will/did pair. The next *launcher* paint,
+    /// after a stream or a suspension, starts a new minute for the saved look.
     pub fn finish_plugins(&mut self) {
-        if self.plugins.state.guard.started_ms.is_some() {
-            self.plugins.change(Event::Exit);
+        let p = &mut self.plugins;
+        if p.author.is_none() && (!p.state.saved.id.is_empty() || p.state.trial.is_some()) {
+            p.paused = true;
+            if p.state.guard.started_ms.is_some() {
+                p.change(Event::Exit);
+            }
+        }
+    }
+
+    pub fn plugin_background(&mut self, background: bool) {
+        self.plugins.backgrounded = background;
+        if background {
+            self.finish_plugins();
         }
     }
 
@@ -254,6 +281,23 @@ impl Launcher {
             && plugins.state.trial.is_none()
             && plugins.pending.is_none()
         {
+            return (base, still);
+        }
+        if plugins.paused && !plugins.backgrounded {
+            plugins.paused = false;
+            let trial = plugins.state.trial.take();
+            if !plugins.state.saved.id.is_empty() {
+                plugins.change(Event::Start);
+            }
+            if plugins.pending.is_none()
+                && let Some(mut t) = trial
+            {
+                t.last_input_ms = plugins.now();
+                plugins.state.trial = Some(t);
+                plugins.key = None;
+            }
+        }
+        if plugins.backgrounded {
             return (base, still);
         }
         plugins.tick(
@@ -356,6 +400,15 @@ impl Plugins {
             && let Err(e) = store.save_plugin_library(self.library)
         {
             eprintln!("Nightjar: could not save View: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+impl Plugins {
+    pub(super) fn elapse(&mut self, seconds: u64) {
+        if let Some(start) = &mut self.start {
+            *start -= Duration::from_secs(seconds);
         }
     }
 }

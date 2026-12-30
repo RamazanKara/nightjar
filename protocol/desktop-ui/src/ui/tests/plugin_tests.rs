@@ -28,9 +28,9 @@ fn scene(form: &str, size: [f32; 2], day: bool) -> Frames {
 }
 
 #[test]
-#[ignore = "writes PNGs with the built-in look"]
+#[ignore = "compare the original launcher pictures with the unmodified demo fixture"]
 fn compare_original_look() {
-    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap());
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap()).join("after");
     std::fs::create_dir_all(&dir).unwrap();
     for (form, size) in FORMS {
         for theme in ["night", "day"] {
@@ -71,10 +71,11 @@ fn plugin_trial_is_local_survives_resize_and_can_be_reversed() {
     f.size = vec2(1280., 800.);
     f.settle();
     assert!(!f.ctx.memory(|m| m.has_focus(Id::unique("plugin-confirm"))));
-    f.press(Key::Escape);
+    pad_press(&mut f, Key::ArrowDown);
     assert!(f.l.trial_active());
     assert!(f.ctx.memory(|m| m.has_focus(Id::unique("plugin-confirm"))));
-    f.press(Key::Escape);
+    pad_press(&mut f, Key::ArrowUp);
+    pad_press(&mut f, Key::Escape);
     f.settle();
     assert!(!f.l.trial_active());
     assert_eq!(*MOON, own);
@@ -123,6 +124,8 @@ fn plugin_catalogue_pictures() {
     std::fs::create_dir_all(&dir).unwrap();
     for (form, size) in FORMS {
         let mut f = scene(form, size, false);
+        demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+        f.l.go(Screen::Settings);
         f.l.open(Screen::Plugins);
         for _ in 0..3 {
             f.settle();
@@ -156,4 +159,65 @@ fn plugin_catalogue_opens_and_returns_with_keys() {
     assert!(matches!(f.l.screen, Screen::Plugin(_)));
     f.press(Key::Escape);
     assert_eq!(f.l.screen, Screen::Plugins);
+}
+
+#[test]
+fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
+    use crate::config::Store;
+    use nightjar_policy::plugin::Event;
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(format!("nightjar-look-{}-{unique}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let store = Store::at(dir.clone()).unwrap();
+    let first = || {
+        let mut f = scene("desktop", [1280., 800.], false);
+        f.l.start_plugins(&store, false, None);
+        f
+    };
+    let mut f = first();
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Try {
+            choice: choice("showcase"),
+        },
+    );
+    assert!(store.plugin_state().saved.id.is_empty());
+    assert!(!first().l.trial_active());
+    f.l.select_plugin(&f.ctx, Event::Keep);
+    assert_eq!(store.plugin_state().saved.id, "showcase");
+    f.l.plugin_background(true);
+    assert!(store.plugin_state().guard.started_ms.is_none());
+    f.l.plugins.elapse(61);
+    f.l.plugin_background(false);
+    f.settle();
+    assert!(store.plugin_state().guard.started_ms.is_some());
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Try {
+            choice: choice("pebble"),
+        },
+    );
+    f.l.finish_plugins();
+    f.l.plugins.elapse(61);
+    f.settle();
+    assert!(f.l.trial_active());
+    assert_eq!(store.plugin_state().saved.id, "showcase");
+    assert!(store.plugin_state().guard.started_ms.is_some());
+    f.l.finish_plugins();
+    assert!(store.plugin_state().guard.started_ms.is_none());
+    drop(first());
+    assert!(store.plugin_state().guard.started_ms.is_some());
+    drop(first());
+    assert_eq!(store.plugin_state().guard.failures, 1);
+    let mut restored = first();
+    assert!(store.plugin_state().saved.id.is_empty());
+    restored.settle();
+    assert!(restored.l.plugins.look.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }

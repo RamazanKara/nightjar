@@ -241,6 +241,13 @@ impl Launcher {
     }
 
     fn detail(&mut self, ui: &mut Ui, form: Form, card: &p::Card<'_>) {
+        if !card
+            .palettes
+            .iter()
+            .any(|chip| chip.id == self.plugins.catalog.palette)
+        {
+            self.plugins.catalog.palette = card.palettes[0].id.into();
+        }
         let width = ui.available_width();
         let two = width >= 730.;
         let small = form == Form::Tv;
@@ -305,18 +312,24 @@ impl Launcher {
             bold(if small || !two { 30. } else { 40. }),
             *ON_SURFACE,
         );
-        if !small {
-            label(
-                &mut info,
-                &format!("{} · {}", tr(words::AUTHOR), card.author),
-                regular(15.),
-                *ON_SURFACE_VARIANT,
+        let description = |ui: &mut Ui| {
+            let mut job = egui::text::LayoutJob::default();
+            job.append(
+                card.description,
+                0.,
+                egui::TextFormat {
+                    font_id: regular(16.),
+                    color: *ON_SURFACE,
+                    line_height: Some(22.),
+                    ..Default::default()
+                },
             );
-        }
+            ui.add(egui::Label::new(job).wrap().selectable(false));
+        };
         if !phone {
-            label(&mut info, card.description, regular(16.), *ON_SURFACE);
+            description(&mut info);
         }
-        info.add_space(8.);
+        info.add_space(16.);
         let w = info.available_width();
         let stack = w < 360.;
         let try_width = if stack {
@@ -350,38 +363,42 @@ impl Launcher {
         let use_it = use_switch(&mut info, b, chosen, card.name);
         self.focus_item(&use_it, "use-plugin", false);
         if phone {
-            info.add_space(8.);
-            label(&mut info, card.description, regular(16.), *ON_SURFACE);
+            info.add_space(16.);
+            description(&mut info);
         }
-        info.add_space(8.);
+        info.add_space(24.);
         label(&mut info, tr(words::COLORS), bold(17.), *ON_SURFACE);
         let mut picked = false;
         info.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(12.);
             for chip in &card.palettes {
                 let on = self.plugins.catalog.palette == chip.id;
-                let width = (Size::CONTROL.width(ui, false, chip.name) + 20.).min(w);
+                let text =
+                    ui.painter()
+                        .layout_no_wrap(chip.name.into(), semibold(15.), *ON_SURFACE);
+                let width = (text.size().x + 24. + 32.).min(w);
                 let rect = ui.allocate_exact_size(vec2(width, 48.), Sense::hover()).0;
                 let face = Face::new(
                     None,
-                    chip.name,
+                    "",
                     if on { Tone::Selected } else { Tone::Quiet },
                     Size::CONTROL,
-                );
+                )
+                .said(chip.name);
                 let res = button_in(ui, rect, Id::unique(("chip", chip.id)), face, true);
-                ui.painter().circle_filled(
-                    rect.left_center() + vec2(14., 0.),
-                    7.,
-                    paint::rgb(chip.accent),
-                );
+                ui.ctx().accesskit_node_builder(res.id, |node| {
+                    node.set_role(egui::Role::RadioButton);
+                    node.set_label(chip.name);
+                    node.set_toggled(on.into());
+                });
+                let dot = rect.left_center() + vec2(23., 0.);
+                ui.painter().circle_filled(dot, 7., paint::rgb(chip.accent));
                 if on {
-                    ui.painter().rect_stroke(
-                        rect,
-                        12.,
-                        Stroke::new(1., *ON_SURFACE),
-                        StrokeKind::Inside,
-                    );
+                    ui.painter()
+                        .circle_stroke(dot, 10., Stroke::new(2., *ON_SURFACE));
                 }
+                let pos = rect.left_center() + vec2(40., -0.5 * text.size().y);
+                ui.painter().galley(pos, text, *ON_SURFACE);
                 self.focus_item(&res, chip.id, false);
                 if res.clicked() {
                     self.plugins.catalog.palette = chip.id.into();
@@ -513,11 +530,17 @@ fn about(ui: &mut Ui, card: &p::Card<'_>) {
             continue;
         }
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.allocate_ui(vec2(100., 0.), |ui| {
-                label(ui, tr(k), regular(14.), *ON_SURFACE_VARIANT)
-            });
-            label(ui, v, semibold(15.), *ON_SURFACE);
-        });
+        let width = ui.available_width();
+        let col = (width * 0.44).min(160.);
+        let top = ui.next_widget_position();
+        let mut cell = |x: f32, w: f32, text: &str, ink: Color32| {
+            let rect = Rect::from_min_size(top + vec2(x, 0.), vec2(w, 0.));
+            let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+            label(&mut child, text, regular(15.), ink);
+            child.min_rect()
+        };
+        let key = cell(0., col - 12., tr(k), *ON_SURFACE_VARIANT);
+        let value = cell(col, width - col, v, *ON_SURFACE);
+        ui.advance_cursor_after_rect(key.union(value));
     }
 }

@@ -927,6 +927,20 @@ impl App {
         }
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
+        if matches!(
+            kind,
+            SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_WINDOW_MINIMIZED
+                | SDL_EVENT_WILL_ENTER_BACKGROUND
+                | SDL_EVENT_DID_ENTER_BACKGROUND
+        ) {
+            self.launcher.plugin_background(true);
+        } else if matches!(
+            kind,
+            SDL_EVENT_WINDOW_SHOWN | SDL_EVENT_WINDOW_RESTORED | SDL_EVENT_DID_ENTER_FOREGROUND
+        ) {
+            self.launcher.plugin_background(false);
+        }
         // A pointer that only moves takes no ring from the keys.
         self.launcher.clicked |= kind == SDL_EVENT_MOUSE_BUTTON_DOWN;
         self.note_gamepad_activity(event);
