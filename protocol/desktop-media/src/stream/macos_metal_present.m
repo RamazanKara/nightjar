@@ -129,6 +129,16 @@ void *nj_display_link_new(void *native_window) {
     }
 }
 
+void nj_display_link_pause(void *link_ptr, bool paused) {
+    NJDisplayLink *holder = (__bridge NJDisplayLink *)link_ptr;
+    holder.link.paused = paused;
+    if (paused) {
+        os_unfair_lock_lock(&holder->lock);
+        holder->latest.valid = false;
+        os_unfair_lock_unlock(&holder->lock);
+    }
+}
+
 bool nj_display_link_latest(void *link_ptr, NJDisplayLatch *out) {
     if (!link_ptr || !out) {
         return false;
