@@ -491,15 +491,16 @@ public final class PadLayout {
      */
     public void setBounds(Control control, float left, float top, float w, float h, float width, float height,
                           float density) {
-        float u = unit(width, height, density);
-        float bw = baseWidth(control) * u, bh = baseHeight(control) * u;
-        if (below != null && below.has(control)) {
-            bw = below.size(control, width, height, 2);
-            bh = below.size(control, width, height, 3);
-        }
-        setSize(control, Math.min(w, width) / Math.max(1e-6f, bw),
-                Math.min(h, height) / Math.max(1e-6f, bh));
+        setSize(control, Math.min(w, width) / fullSide(control, width, height, density, false),
+                Math.min(h, height) / fullSide(control, width, height, density, true));
         moveTo(control, left + w / 2, top + h / 2, width, height, density);
+    }
+
+    /** The control's width, or its height, in pixels at scale 1: over the picture or below it. */
+    private float fullSide(Control control, float width, float height, float density, boolean tall) {
+        float side = below != null && below.has(control) ? below.size(control, width, height, tall ? 3 : 2)
+                : (tall ? baseHeight(control) : baseWidth(control)) * unit(width, height, density);
+        return Math.max(1e-6f, side);
     }
 
     /**
@@ -513,9 +514,8 @@ public final class PadLayout {
         float most = Float.MAX_VALUE;
         if (width > 0 && height > 0) {
             // As wide or as tall as the surface, whichever comes first; a surface not yet laid out sets no limit.
-            float u = unit(width, height, density);
-            most = Math.min(width / Math.max(1e-6f, baseWidth(control) * u * widthScale),
-                    height / Math.max(1e-6f, baseHeight(control) * u * heightScale));
+            most = Math.min(width / Math.max(1e-6f, fullSide(control, width, height, density, false) * widthScale),
+                    height / Math.max(1e-6f, fullSide(control, width, height, density, true) * heightScale));
         }
         float f = Float.isNaN(factor) ? 1 : factor;
         // Where the two limits cross (a side at its smallest, another past a small surface), it can shrink, not grow.

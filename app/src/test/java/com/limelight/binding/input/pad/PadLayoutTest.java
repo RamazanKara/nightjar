@@ -144,6 +144,14 @@ public class PadLayoutTest {
         PadLayout tablet = new PadLayout();
         tablet.scaleFrom(PadLayout.Control.LEFT_STICK, 1, 1, 1000, 2560, 1600, 2);
         assertEquals(1600, tablet.bounds(PadLayout.Control.LEFT_STICK, 2560, 1600, 2, box)[3], .5f);
+        // In the strip below the picture too, where the sizes are others: it shrinks again from the first step on.
+        PadLayout strip = new PadLayout();
+        strip.belowPicture(12);
+        strip.scaleFrom(PadLayout.Control.LEFT_STICK, 1, 1, 1000, 1080, 384, 2);
+        assertEquals(384, strip.bounds(PadLayout.Control.LEFT_STICK, 1080, 384, 2, box)[3], .5f);
+        float full = strip.spec(PadLayout.Control.LEFT_STICK).heightScale;
+        strip.scaleFrom(PadLayout.Control.LEFT_STICK, full, full, .9f, 1080, 384, 2);
+        assertEquals(.9f * 384, strip.bounds(PadLayout.Control.LEFT_STICK, 1080, 384, 2, box)[3], 1);
         // Shrinking stops at the smallest scale.
         layout.scaleFrom(PadLayout.Control.FACE, 1, 2, .01f, 2400, 1080, DENSITY);
         assertEquals(PadLayout.MIN_SCALE, face.widthScale, 1e-6);
