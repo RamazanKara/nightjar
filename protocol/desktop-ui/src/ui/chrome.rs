@@ -354,15 +354,21 @@ impl Launcher {
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
             let home_action = matches!(self.screen, Screen::Home)
                 && ctx.memory(|m| {
-                    ["hero-play", "hero-options"]
+                    ["hero-play", "hero-retry", "hero-options"]
                         .iter()
                         .any(|key| m.has_focus(Id::unique(*key)))
                 });
             let game_action = matches!(self.screen, Screen::Game { .. })
                 && ctx.memory(|m| {
-                    ["game-play", "game-star", "game-options"]
-                        .iter()
-                        .any(|key| m.has_focus(Id::unique(*key)))
+                    [
+                        "game-play",
+                        "game-retry",
+                        "game-monitor",
+                        "game-star",
+                        "game-options",
+                    ]
+                    .iter()
+                    .any(|key| m.has_focus(Id::unique(*key)))
                 });
             if hidden
                 && !blocked

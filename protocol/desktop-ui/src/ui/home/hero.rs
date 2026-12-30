@@ -426,9 +426,17 @@ impl Launcher {
         if self.plugins.look.is_some()
             && matches!(self.dialog, Dialog::None)
             && !self.plugin_modal()
-            && !self.trial_active()
+            && !self.plugins.focused_trial_bar()
         {
-            let at_play = ui.memory(|m| m.has_focus(id));
+            let at_play = ui.memory(|m| {
+                m.has_focus(id)
+                    || (!main.enabled
+                        && m.has_focus(Id::unique(if problem {
+                            "hero-retry"
+                        } else {
+                            "hero-options"
+                        })))
+            });
             let at_title = ui.memory(|m| m.has_focus(Id::unique("hero-cover")));
             let hidden = self
                 .plugins
@@ -447,6 +455,16 @@ impl Launcher {
                 ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(if at_play { "hero-cover" } else { "hero-play" }.into());
             }
+        }
+        if !main.enabled && self.restore_key.as_deref() == Some("hero-play") {
+            self.restore_key = Some(
+                if problem {
+                    "hero-retry"
+                } else {
+                    "hero-options"
+                }
+                .into(),
+            );
         }
         let face = main.stage_face(ui, placed, center);
         let play = button_in(ui, play_rect, id, face, main.enabled);

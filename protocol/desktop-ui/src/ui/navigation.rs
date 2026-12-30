@@ -805,7 +805,7 @@ impl Launcher {
     /// the old one; each is made again where it is next drawn.
     pub fn renderer_changed(&mut self, ctx: &egui::Context) {
         self.logo = None;
-        self.plugins.catalog = Default::default();
+        self.plugins.renderer_changed();
         #[cfg(any(test, feature = "demo-library"))]
         {
             self.demo_video = None;

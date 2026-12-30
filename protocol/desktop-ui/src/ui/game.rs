@@ -539,6 +539,10 @@ impl Launcher {
             main.stage_face(ui, placed, center),
             main.enabled,
         );
+        if !main.enabled && self.restore_key.as_deref() == Some("play") {
+            self.restore_key = None;
+            self.focus_screen = true;
+        }
         self.focus_item(&play, "play", main.enabled);
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
@@ -627,9 +631,14 @@ fn options_of(host: u64, app: u32) -> Dialog {
 
 /// The heading of one of the page's columns, 12 over what it names, and 8 where the screen is low.
 fn column_heading(ui: &mut Ui, words: &str) -> Rect {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(words.to_owned(), bold(t::TYPE_SECTION_SIZE), *ON_SURFACE);
+    let font = if crate::theme::plugin::active().is_some() {
+        semibold(t::TYPE_SECTION_SIZE)
+    } else {
+        bold(t::TYPE_SECTION_SIZE)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(words.to_owned(), font, *ON_SURFACE);
     let size = vec2(ui.available_width(), t::TYPE_SECTION_LINE);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, words));

@@ -405,7 +405,7 @@ impl Launcher {
             apps,
             &library,
             false,
-            console::Sort::of(&self.settings),
+            self.home_sort(),
             &self.hidden_games,
         );
         list.indices

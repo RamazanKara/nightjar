@@ -1,17 +1,26 @@
 //! Per-device launcher choices. Guard state never enters a backup and trial state never hits disk.
 
 use super::{Store, read_json};
-use nightjar_policy::plugin::{Choice, Guard, Library, State};
+use crate::config::{CardSize, HomeGroup, HomeLayout, HomeOrder, HomeSort};
+use nightjar_policy::plugin::{Choice, Guard, State};
 use serde::{Deserialize, Serialize};
 use std::io;
 
 pub(crate) const CHOICE: &str = "plugin.json";
-pub(crate) const VIEW: &str = "plugin-view.json";
+pub(crate) const VIEW: &str = "plugin-views.json";
 const GUARD: &str = "plugin-guard.json";
 
-#[derive(Serialize, Deserialize)]
-pub(crate) struct View {
-    library: Option<Library>,
+pub(crate) type View = std::collections::BTreeMap<String, PluginView>;
+
+/// The View menu is local to the look, independent of palette and device theme.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PluginView {
+    pub layout: HomeLayout,
+    pub group: HomeGroup,
+    pub sort: HomeSort,
+    pub order: HomeOrder,
+    pub size: CardSize,
 }
 
 impl Store {
@@ -26,19 +35,56 @@ impl Store {
     pub fn save_plugin_state(&self, state: &State) -> io::Result<()> {
         // A guard for a different choice is ignored on startup. Arm before the
         // new choice can be seen, including a failure before the first frame.
-        self.write(&self.dir.join(GUARD), &state.guard)?;
+        self.save_plugin_guard(&state.guard)?;
+        self.save_plugin_choice(&state.saved)
+    }
+
+    /// The launcher's guard belongs only to its first window. An Exit in that
+    /// window must not undo a choice subsequently saved from another one.
+    pub fn save_plugin_guard(&self, guard: &Guard) -> io::Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let path = self.dir.join(GUARD);
+        self.files.check_writable(&path)?;
+        if guard.started_ms.is_none() && guard.failures == 0 {
+            // No outstanding launch or failure to remember. Unlinking the marker
+            // keeps sync_all off the normal handoff to a stream.
+            return match std::fs::remove_file(path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            };
+        }
+        // This marker is never a backup. Prepare the clean version alongside a
+        // repeated start so even a stream after one crash only needs a rename.
+        let clean = self.dir.join("plugin-guard-clean.json");
+        if guard.failures > 0 {
+            if guard.started_ms.is_none() {
+                return super::put_in_place(&clean, &path);
+            }
+            let mut closed = guard.clone();
+            closed.started_ms = None;
+            super::write_private(&clean, &serde_json::to_vec(&closed)?)?;
+        }
+        super::write_private(&path, &serde_json::to_vec(guard)?)
+    }
+
+    pub fn save_plugin_choice(&self, choice: &Choice) -> io::Result<()> {
         let file = self.dir.join(CHOICE);
-        if read_json::<Choice>(&file).as_ref() != Some(&state.saved) {
-            self.write(&file, &state.saved)?;
+        if read_json::<Choice>(&file).as_ref() != Some(choice) {
+            self.write(&file, choice)?;
         }
         Ok(())
     }
 
-    pub fn plugin_library(&self) -> Option<Library> {
-        read_json::<View>(&self.dir.join(VIEW))?.library
+    pub fn plugin_view(&self, id: &str) -> Option<PluginView> {
+        read_json::<View>(&self.dir.join(VIEW))?.get(id).copied()
     }
 
-    pub fn save_plugin_library(&self, library: Option<Library>) -> io::Result<()> {
-        self.write(&self.dir.join(VIEW), &View { library })
+    pub fn save_plugin_view(&self, id: &str, view: PluginView) -> io::Result<()> {
+        let path = self.dir.join(VIEW);
+        let mut views = read_json::<View>(&path).unwrap_or_default();
+        views.insert(id.into(), view);
+        self.write(&path, &views)
     }
 }

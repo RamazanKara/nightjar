@@ -870,9 +870,7 @@ impl Launcher {
             && !menu_open
             && !popover_open
             && !numpad_open
-            && !work_dialog_open
-            && !self.plugin_escape(&ctx);
-        self.trial_keys(&ctx);
+            && !work_dialog_open;
         let pad = std::mem::take(&mut self.pad_back);
         // From Play until the stream takes the window, or a failed start's card: the launch scene
         // covers the launcher whole.
@@ -887,6 +885,15 @@ impl Launcher {
             false
         } else {
             escape
+        };
+        let escape = if view.waking.is_some() {
+            if escape {
+                commands.push(Command::CancelWake);
+            }
+            false
+        } else {
+            self.trial_keys(&ctx);
+            escape && !self.plugin_escape(&ctx)
         };
         // On a settings page and on All games, Escape leaves the search before the page.
         if escape

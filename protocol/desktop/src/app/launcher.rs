@@ -2274,6 +2274,9 @@ impl App {
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
         let launcher = &mut self.launcher;
+        if self.open_play.run.is_none() && connecting.is_none() && waking.is_none() {
+            launcher.returned_to_launcher();
+        }
         let hosts_view = self.hosts.ui_view();
         let pads_view = self.pads.view();
         let rumble_map = self.pads.rumble_support_map();

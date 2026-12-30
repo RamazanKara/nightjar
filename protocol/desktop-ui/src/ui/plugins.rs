@@ -25,7 +25,11 @@ pub(super) struct Plugins {
     prepared: Option<paint::Prepared>,
     pub(super) background: Option<TextureHandle>,
     author: Option<Author>,
-    library: Option<p::Library>,
+    view: Option<crate::config::PluginView>,
+    edited: bool,
+    secondary: bool,
+    deferred: bool,
+    save_error: Option<String>,
     bar: trial::Bar,
     reader: bool,
     paused: bool,
@@ -141,6 +145,12 @@ impl Author {
 }
 
 impl Plugins {
+    pub(super) fn renderer_changed(&mut self) {
+        self.catalog = Default::default();
+        self.key = None;
+        self.background = None;
+    }
+
     fn now(&self) -> u64 {
         self.start
             .map_or(0, |time| time.elapsed().as_millis() as u64)
@@ -148,38 +158,59 @@ impl Plugins {
 
     fn change(&mut self, event: Event) {
         let start = matches!(event, Event::Start);
+        let keep = matches!(event, Event::Keep);
         let saved = self.state.saved.clone();
+        let switching = matches!(
+            event,
+            Event::Use { .. } | Event::Try { .. } | Event::Back | Event::Own
+        );
         let guard = self.state.guard.clone();
         if let Some(n) = self.state.apply(event, self.now(), self.reader) {
             self.pending = Some(n);
         }
         self.key = None;
+        if switching {
+            self.view = None;
+            self.edited = false;
+        }
+        let changed = saved != self.state.saved;
+        if self.secondary {
+            self.state.guard = p::Guard::default();
+        }
         let g = &self.state.guard;
-        if (start
-            || saved != self.state.saved
-            || guard.id != g.id
-            || guard.failures != g.failures
-            || guard.started_ms != g.started_ms)
+        let marker = !self.secondary
+            && (start
+                || guard.id != g.id
+                || guard.failures != g.failures
+                || guard.started_ms != g.started_ms);
+        if (changed || marker)
             && let Some(store) = &self.store
-            && let Err(e) = store.save_plugin_state(&self.state)
         {
-            eprintln!("Nightjar: could not save appearance: {e}");
-            // An unrecorded launch cannot be recovered after a crash. Keep the
-            // previous disk choice for a later run, and stay in the built-in look.
-            if self.state.guard.started_ms.is_some() {
-                let name = std::mem::take(&mut self.state.saved.name);
-                self.state = p::State::default();
-                self.pending = Some(p::Notice {
-                    reason: Reason::Invalid,
-                    name,
-                });
+            let result = if self.secondary {
+                store.save_plugin_choice(&self.state.saved)
+            } else if changed {
+                store.save_plugin_state(&self.state)
+            } else {
+                store.save_plugin_guard(g)
+            };
+            if let Err(e) = result {
+                self.save_error = Some(e.to_string());
+                if self.state.guard.started_ms.is_some() {
+                    self.state = p::State::default();
+                    self.view = None;
+                }
+                return;
             }
+        }
+        if keep && self.edited && self.state.trial.is_none() {
+            self.persist_view();
         }
     }
 
     fn tick(&mut self, ctx: &egui::Context, reader: bool, pad: bool) {
         self.reader = reader;
         let now = self.now();
+        let trying = self.state.trial.is_some();
         if let Some(started) = self.state.guard.started_ms {
             let wait = (started + p::START_MS).saturating_sub(now);
             if wait == 0 {
@@ -207,6 +238,10 @@ impl Plugins {
                 }
             }
         }
+        if trying && self.state.trial.is_none() {
+            self.view = None;
+            self.edited = false;
+        }
     }
 
     fn resolve(&self, options: &p::Options) -> Result<Option<p::Look>, Reason> {
@@ -226,9 +261,25 @@ impl Launcher {
     /// Called once in the main window, after a possible backup restore and before first paint.
     /// No policy or catalogue call on the ordinary, never-customised path.
     pub fn start_plugins(&mut self, store: &Store, own: bool, folder: Option<PathBuf>) {
+        self.load_plugins(store, own, folder, true, false);
+    }
+
+    /// Direct game starts defer the marker until control returns to the launcher.
+    /// Additional windows share saved choices but never consume or end the first window's guard.
+    pub fn load_plugins(
+        &mut self,
+        store: &Store,
+        own: bool,
+        folder: Option<PathBuf>,
+        primary: bool,
+        direct: bool,
+    ) {
         let plugins = &mut self.plugins;
         plugins.state = store.plugin_state();
-        plugins.library = None;
+        plugins.secondary = !primary || store.is_read_only();
+        plugins.deferred = primary && direct && !store.is_read_only();
+        plugins.view = None;
+        plugins.edited = false;
         plugins.key = None;
         if !store.is_read_only() {
             plugins.store = Some(store.clone());
@@ -241,11 +292,23 @@ impl Launcher {
                 bytes: None,
                 next: Instant::now(),
             });
-        } else if !plugins.state.saved.id.is_empty() && !store.is_read_only() {
+        } else if !plugins.state.saved.id.is_empty() && !plugins.secondary && !plugins.deferred {
             plugins.start = Some(Instant::now());
             plugins.change(Event::Start);
         } else {
             plugins.state.guard = p::Guard::default();
+        }
+    }
+
+    pub fn returned_to_launcher(&mut self) {
+        let p = &mut self.plugins;
+        if std::mem::take(&mut p.deferred) && !p.state.saved.id.is_empty() {
+            if let Some(store) = &p.store {
+                p.state = store.plugin_state();
+            }
+            p.start = Some(Instant::now());
+            p.paused = false;
+            p.change(Event::Start);
         }
     }
 
@@ -282,13 +345,14 @@ impl Launcher {
             && plugins.state.saved.id.is_empty()
             && plugins.state.trial.is_none()
             && plugins.pending.is_none()
+            && plugins.save_error.is_none()
         {
             return (base, still);
         }
         if plugins.paused && !plugins.backgrounded {
             plugins.paused = false;
             let trial = plugins.state.trial.take();
-            if !plugins.state.saved.id.is_empty() {
+            if !plugins.secondary && !plugins.deferred && !plugins.state.saved.id.is_empty() {
                 plugins.change(Event::Start);
             }
             if plugins.pending.is_none()
@@ -319,17 +383,20 @@ impl Launcher {
         };
         let changed = plugins.key != Some(key);
         if changed {
-            if plugins.library.is_none() {
-                plugins.library = plugins.store.as_ref().and_then(Store::plugin_library).or(
-                    match self.settings.home_layout {
-                        HomeLayout::List => Some(p::Library::List),
-                        HomeLayout::Grid => Some(p::Library::Grid),
-                        HomeLayout::Rows => None,
-                    },
-                );
+            let id = &plugins.state.active().id;
+            if plugins.view.is_none() && plugins.author.is_none() && !id.is_empty() {
+                plugins.view = plugins
+                    .store
+                    .as_ref()
+                    .and_then(|store| store.plugin_view(id));
             }
+            let library = plugins.view.map(|v| match v.layout {
+                HomeLayout::Rows => p::Library::Rows,
+                HomeLayout::List => p::Library::List,
+                HomeLayout::Grid => p::Library::Grid,
+            });
             plugins.key = Some(key);
-            plugins.look = match plugins.resolve(&key.options(plugins.library)) {
+            plugins.look = match plugins.resolve(&key.options(library)) {
                 Ok(look) => look.map(Box::new),
                 Err(reason) => {
                     let name = plugins.author.as_ref().map_or_else(
@@ -343,7 +410,20 @@ impl Launcher {
                     None
                 }
             };
-            plugins.prepared = plugins.look.as_deref().map(paint::Prepared::new);
+            plugins.prepared = plugins.look.as_deref().map(|look| {
+                let night = if look.day {
+                    let mut options = key.options(library);
+                    options.day = false;
+                    plugins
+                        .resolve(&options)
+                        .ok()
+                        .flatten()
+                        .and_then(|l| l.colors)
+                } else {
+                    look.colors
+                };
+                paint::Prepared::new(look, night)
+            });
             plugins.background = plugins
                 .look
                 .as_deref()
@@ -353,6 +433,9 @@ impl Launcher {
         }
         paint::set(plugins.prepared);
         let mut message = plugins.pending.take().map(|n| notice(&n));
+        if let Some(error) = plugins.save_error.take() {
+            message = Some(trf("The settings were not saved: {}", &[&error]));
+        }
         let mut effective = (base, still);
         if let Some(look) = &plugins.look {
             if !look.day && base == Look::Day {
@@ -383,17 +466,68 @@ impl Launcher {
 }
 
 impl Launcher {
+    pub(super) fn home_view(&self) -> crate::config::PluginView {
+        use crate::config::PluginView;
+        if let Some(look) = &self.plugins.look {
+            return self.plugins.view.unwrap_or_else(|| PluginView {
+                layout: match look.parts.home.library {
+                    p::Library::Rows => HomeLayout::Rows,
+                    p::Library::List => HomeLayout::List,
+                    p::Library::Grid => HomeLayout::Grid,
+                },
+                group: if look.parts.home.rows.contains(&p::Row::Stores) {
+                    HomeGroup::Store
+                } else {
+                    HomeGroup::None
+                },
+                ..PluginView::default()
+            });
+        }
+        let s = &self.settings;
+        PluginView {
+            layout: s.home_layout,
+            group: s.home_group,
+            sort: s.home_sort,
+            order: s.home_order,
+            size: s.home_card_size,
+        }
+    }
+
     pub(super) fn home_layout(&self) -> HomeLayout {
-        self.plugins
-            .look
-            .as_ref()
-            .map_or(self.settings.home_layout, |l| match l.parts.home.library {
-                p::Library::Rows => HomeLayout::Rows,
-                p::Library::List => HomeLayout::List,
-                p::Library::Grid => HomeLayout::Grid,
-            })
+        self.home_view().layout
+    }
+
+    pub(super) fn home_sort(&self) -> console::Sort {
+        let v = self.home_view();
+        console::Sort {
+            by: v.sort,
+            order: v.order,
+        }
+    }
+
+    pub(super) fn change_view(
+        &mut self,
+        view: crate::config::PluginView,
+        commands: &mut Vec<Command>,
+    ) {
+        if self.plugins.look.is_none() {
+            let s = &mut self.settings;
+            s.home_layout = view.layout;
+            s.home_group = view.group;
+            s.home_sort = view.sort;
+            s.home_order = view.order;
+            s.home_card_size = view.size;
+            commands.push(Command::SaveSettings);
+            return;
+        }
+        self.plugins.view = Some(view);
+        self.plugins.edited = true;
+        if !self.trial_active() {
+            self.plugins.persist_view();
+        }
     }
 }
+
 impl Plugins {
     pub(super) fn background_uv(&self, game: bool) -> Rect {
         let floor = self
@@ -408,17 +542,14 @@ impl Plugins {
         }
     }
 
-    pub(super) fn view_changed(&mut self, layout: HomeLayout) {
-        self.library = Some(match layout {
-            HomeLayout::Rows => p::Library::Rows,
-            HomeLayout::List => p::Library::List,
-            HomeLayout::Grid => p::Library::Grid,
-        });
-        self.key = None;
-        if let Some(store) = &self.store
-            && let Err(e) = store.save_plugin_library(self.library)
+    fn persist_view(&mut self) {
+        self.edited = false;
+        if self.author.is_none()
+            && let (Some(store), Some(view)) = (&self.store, self.view)
+            && !self.state.saved.id.is_empty()
+            && let Err(e) = store.save_plugin_view(&self.state.saved.id, view)
         {
-            eprintln!("Nightjar: could not save View: {e}");
+            self.save_error = Some(e.to_string());
         }
     }
 }

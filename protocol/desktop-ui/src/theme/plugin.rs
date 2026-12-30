@@ -9,6 +9,7 @@ type Palette = [Color32; COUNT];
 #[derive(Clone, Copy)]
 pub(crate) struct Prepared {
     palette: Option<&'static Palette>,
+    menu_palette: Option<&'static Palette>,
     ring: Option<Color32>,
     pub shape: Shape,
     pub faces: Faces,
@@ -72,10 +73,27 @@ fn intern(palette: Palette) -> Option<&'static Palette> {
         .find(|p| **p == palette)
 }
 
+/// Only accent roles come from the night swatch. Warning, error and status
+/// colours and the dark surfaces remain Nightjar's, even over a daytime launcher.
+fn video_roles(c: Colors) -> Palette {
+    let mut p = NORMAL;
+    for (role, colour) in [
+        (MOON, c.accent),
+        (ON_MOON, c.on_accent),
+        (ACCENT_TEXT, c.accent_ink),
+        (MOON_CONTAINER, c.accent_soft),
+        (ON_MOON_CONTAINER, c.accent_ink),
+    ] {
+        p[usize::from(role.0)] = rgb(colour);
+    }
+    p
+}
+
 impl Prepared {
-    pub(crate) fn new(look: &Recipe) -> Self {
+    pub(crate) fn new(look: &Recipe, night: Option<Colors>) -> Self {
         Self {
             palette: look.colors.and_then(|c| intern(roles(c))),
+            menu_palette: night.and_then(|c| intern(video_roles(c))),
             ring: look.colors.map(|c| rgb(c.ring)),
             shape: look.parts.shape,
             faces: look.parts.faces,
@@ -104,7 +122,7 @@ pub(crate) fn palette() -> Option<&'static Palette> {
 }
 
 /// One switch for every launcher surface, including temporary returns to Nightjar's own
-/// controls. The generated theme::plugin_metrics::set(look) belongs here after token conversion.
+/// controls. The generated theme::plugin_metrics reads active() directly, including menu spacing.
 pub(crate) fn set(value: Option<Prepared>) {
     ACTIVE.set(value);
 }
@@ -156,7 +174,9 @@ pub(super) fn family(weight: usize, original: FontFamily) -> FontFamily {
 /// Added to the normal system-script fallback chain only on a change of face. Keep the
 /// original families too, for dialogs, pairing and recovery in the same frame.
 pub(super) fn add_fonts(fonts: &mut egui::FontDefinitions) {
-    let Some(p) = active() else { return };
+    let Some(p) = active().or_else(|| LAUNCHER.get()) else {
+        return;
+    };
     for (i, own) in [
         FontFamily::Proportional,
         FontFamily::Name("semibold".into()),
@@ -228,6 +248,9 @@ pub(crate) fn control_center() -> Menu {
     let before = active();
     if let Some(mut style) = LAUNCHER.get().or(before) {
         style.menu = true;
+        style.palette = style.menu_palette;
+        style.ring = style.palette.map(|p| p[usize::from(ACCENT_TEXT.0)]);
+        style.spacing = 1.;
         style.motion_rate = 1.;
         style.grow = 1.;
         set(Some(style));
@@ -236,7 +259,23 @@ pub(crate) fn control_center() -> Menu {
 }
 
 pub(crate) fn ink(original: Color32, role: Role) -> Color32 {
-    if palette().is_some() { *role } else { original }
+    if let Some(style) = active()
+        && style.palette.is_some()
+        && (!style.menu
+            || [
+                MOON,
+                ON_MOON,
+                ACCENT_TEXT,
+                MOON_CONTAINER,
+                ON_MOON_CONTAINER,
+            ]
+            .iter()
+            .any(|r| r.0 == role.0))
+    {
+        *role
+    } else {
+        original
+    }
 }
 pub(crate) fn game_title(size: f32) -> egui::FontId {
     if active().is_some_and(|p| p.faces.titles == Face::Pixel) {

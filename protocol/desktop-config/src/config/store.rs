@@ -3,6 +3,7 @@
 mod game_pads;
 pub(super) mod plugin;
 pub use game_pads::{GamePads, PadPreset};
+pub use plugin::PluginView;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -29,6 +29,12 @@ pub fn hold_settings_key(ctx: &egui::Context, down: bool) -> bool {
     }
 }
 
+impl super::Plugins {
+    pub(in crate::ui) fn focused_trial_bar(&self) -> bool {
+        self.state.trial.is_some() && self.bar.on_bar
+    }
+}
+
 impl Launcher {
     pub(in crate::ui) fn activate_place(&mut self, place: Place, response: &Response) -> bool {
         if place != Place::Settings || self.plugins.look.is_none() {
@@ -78,10 +84,16 @@ impl Launcher {
         if !matches!(self.dialog, Dialog::None) {
             return false;
         }
+        let root = self.screen == self.root();
         let bar = &mut self.plugins.bar;
         if bar.rescue {
             *bar = Bar::default();
-        } else if self.plugins.state.trial.is_some() {
+        } else if root && self.plugins.state.trial.is_some() {
+            if self.tv && !bar.on_bar {
+                bar.focus = true;
+                ctx.request_repaint();
+                return true;
+            }
             self.plugins.change(Event::Back);
             self.plugins.bar = Bar::default();
         } else {
@@ -100,7 +112,7 @@ impl Launcher {
         };
         let enabled = matches!(event, Event::Use { .. } | Event::Keep);
         self.plugins.change(event);
-        if enabled && self.plugins.pending.is_none() {
+        if enabled && self.plugins.pending.is_none() && self.plugins.save_error.is_none() {
             self.toast(trf(words::ENABLED, &[&self.plugins.state.saved.name]));
         }
         ctx.request_repaint();
@@ -114,15 +126,11 @@ impl Launcher {
         {
             return;
         }
-        let on_bar = self.plugins.bar.on_bar;
-        let key = if on_bar { Key::ArrowUp } else { Key::ArrowDown };
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+        if self.plugins.bar.on_bar
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
+        {
             ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-            if on_bar {
-                self.refocus();
-            } else {
-                self.plugins.bar.focus = true;
-            }
+            self.refocus();
             ctx.request_repaint();
         }
     }
@@ -215,8 +223,15 @@ fn prompt(ui: &mut Ui, name: &str, rescue: bool, focus: bool) -> (Option<Event>,
         tr(words::BACK).into()
     };
     let width = ui.available_width();
-    let side = !rescue && width >= 480.;
-    let copy = if side { width - 260. } else { width };
+    let confirm = Face::new(None, first, Tone::Primary, Size::CONTROL);
+    let cancel = Face::new(None, &last, Tone::Quiet, Size::CONTROL);
+    let needed = confirm.width(ui).max(cancel.width(ui)).max(116.);
+    let side = !rescue && width >= 220. + 2. * needed + 28.;
+    let copy = if side {
+        width - 2. * needed - 28.
+    } else {
+        width
+    };
     let start = ui.next_widget_position();
     ui.allocate_ui(vec2(copy, 0.), |ui| {
         ui.set_width(copy);
@@ -236,44 +251,28 @@ fn prompt(ui: &mut Ui, name: &str, rescue: bool, focus: bool) -> (Option<Event>,
     } else {
         ui.next_widget_position().y + 10.
     };
+    let stacked = rescue || 2. * needed + 12. > width;
     let w = if side {
-        116.
-    } else if rescue {
+        needed
+    } else if stacked {
         width
     } else {
         (width - 12.) * 0.5
     };
-    let a = Rect::from_min_size(
-        pos2(
-            if side {
-                start.x + width - 244.
-            } else {
-                start.x
-            },
-            y,
-        ),
-        vec2(w, 48.),
-    );
-    let b = a.translate(if rescue {
+    let x = if side {
+        start.x + width - 2. * w - 12.
+    } else {
+        start.x
+    };
+    let a = Rect::from_min_size(pos2(x, y), vec2(w, 48.));
+    let b = a.translate(if stacked {
         vec2(0., 60.)
     } else {
         vec2(w + 12., 0.)
     });
     ui.expand_to_include_rect(b);
-    let primary = button_in(
-        ui,
-        a,
-        Id::unique("plugin-confirm"),
-        Face::new(None, first, Tone::Primary, Size::CONTROL),
-        true,
-    );
-    let secondary = button_in(
-        ui,
-        b,
-        Id::unique("plugin-cancel"),
-        Face::new(None, &last, Tone::Quiet, Size::CONTROL),
-        true,
-    );
+    let primary = button_in(ui, a, Id::unique("plugin-confirm"), confirm, true);
+    let secondary = button_in(ui, b, Id::unique("plugin-cancel"), cancel, true);
     if focus {
         primary.request_focus();
     }

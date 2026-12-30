@@ -1398,11 +1398,16 @@ fn init_app_inner(
         ),
         started,
     );
-    // Only the first window that opens onto the launcher owns its startup marker.
-    // Store::open has already applied any staged restore.
-    if shows_launcher && !store.is_read_only() && open_play.first_launcher() {
+    // A saved choice also belongs to an automatic start or an additional window.
+    if !cfg!(feature = "demo-library") {
         let (own, folder) = cli::appearance();
-        launcher.start_plugins(&store, own, folder);
+        launcher.load_plugins(
+            &store,
+            own,
+            folder,
+            open_play.first_window(),
+            !shows_launcher || open_play.run.is_some(),
+        );
     }
     let store_dir = store.dir().to_path_buf();
     let store_read_only = store.is_read_only();

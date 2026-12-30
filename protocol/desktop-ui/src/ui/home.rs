@@ -118,7 +118,7 @@ fn cached_home_rows(
     ctx: &egui::Context,
     library: &console::Merged,
     sources: &[Source<'_>],
-    settings: &Settings,
+    sort: console::Sort,
     recents: &[crate::config::Recent],
     group: HomeGroup,
 ) -> std::sync::Arc<HomeRowsCache> {
@@ -127,8 +127,8 @@ fn cached_home_rows(
     if let Some(hit) = ctx.data(|d| d.get_temp::<std::sync::Arc<HomeRowsCache>>(cache_id))
         && hit.library_gen == lib_gen
         && hit.home_group == group
-        && hit.home_sort == settings.home_sort
-        && hit.home_order == settings.home_order
+        && hit.home_sort == sort.by
+        && hit.home_order == sort.order
         && hit.recents.as_slice() == recents
     {
         return hit;
@@ -136,12 +136,7 @@ fn cached_home_rows(
     let entries = library.shown();
     let shown_group = console::shown_group(group, entries);
     let played = console::Played { sources, recents };
-    let built = console::home_rows(
-        entries,
-        shown_group,
-        console::Sort::shown(settings, entries),
-        played,
-    );
+    let built = console::home_rows(entries, shown_group, sort.available(entries), played);
     let rows = built
         .into_iter()
         .map(|row| {
@@ -162,8 +157,8 @@ fn cached_home_rows(
     let fresh = std::sync::Arc::new(HomeRowsCache {
         library_gen: lib_gen,
         home_group: group,
-        home_sort: settings.home_sort,
-        home_order: settings.home_order,
+        home_sort: sort.by,
+        home_order: sort.order,
         recents: recents.to_vec(),
         rows,
     });
@@ -346,14 +341,15 @@ impl Launcher {
             .as_ref()
             .map(|l| l.parts.home.rows.as_slice())
             .unwrap_or_default();
-        let grouped = recipe.is_empty() || recipe.contains(&Row::Stores);
-        let group = if grouped {
-            self.settings.home_group
-        } else {
-            HomeGroup::None
-        };
-        let home_rows =
-            cached_home_rows(&ctx, library, sources, &self.settings, &self.recents, group);
+        let group = self.home_view().group;
+        let home_rows = cached_home_rows(
+            &ctx,
+            library,
+            sources,
+            self.home_sort(),
+            &self.recents,
+            group,
+        );
         let combine = recipe.contains(&Row::Yours);
         let rows = &home_rows.rows;
         let loading = library_loading(self, view);
@@ -486,7 +482,7 @@ impl Launcher {
                 view: self.plugins.look.is_some() && !view_placed,
             };
             view_placed |= heading.view;
-            self.shelf(ui, view, heading, items, gap, first, commands);
+            self.shelf(ui, view, sources, heading, items, gap, first, commands);
             gap = below;
         }
         if entries.is_empty() && loading {
@@ -498,7 +494,7 @@ impl Launcher {
     /// The width of a cover on a shelf, at the player's size for covers.
     fn shelf_cover(&self, ctx: &egui::Context) -> f32 {
         let width = shelves::cover_width(ctx);
-        let scale = self.settings.home_card_size.scale();
+        let scale = self.home_view().size.scale();
         if let Some(p) = crate::theme::plugin::active() {
             use nightjar_policy::plugin::Covers;
             let ratio = match p.covers {
@@ -530,6 +526,7 @@ impl Launcher {
         &mut self,
         ui: &mut Ui,
         view: &View<'_>,
+        sources: &[Source<'_>],
         heading: Heading<'_>,
         items: &[CoverItem<'_>],
         gap: f32,
@@ -554,6 +551,7 @@ impl Launcher {
             && items.first().is_some_and(|item| item.star.is_some());
         if list {
             let grid = list_grid(ui, true);
+            let now = hero::unix_now();
             for row in &mut pinned {
                 *row /= grid.columns;
             }
@@ -567,12 +565,20 @@ impl Launcher {
                     |ui, line| {
                         let was = self.focused_key.clone();
                         list_pair(ui, grid, grid.row(line, items.len()), |ui, n| {
-                            if self.game_cover(
+                            let line = items[n]
+                                .entry
+                                .map(|e| {
+                                    let played = console::last_played(e, sources, &self.recents);
+                                    console::list_line(e, played, now)
+                                })
+                                .unwrap_or_default();
+                            if self.game_card(
                                 ui,
                                 view,
                                 &items[n],
                                 caption,
                                 grid.width,
+                                Some(&line),
                                 wants_first && n == 0,
                                 commands,
                             ) {
@@ -646,7 +652,7 @@ impl Launcher {
             let items: Vec<CoverItem<'_>> = games()
                 .map(|entry| CoverItem::of(entry, format!("{}:game:{}", row.key, entry.key)))
                 .collect();
-            self.shelf(ui, view, heading, &items, gap, first, commands);
+            self.shelf(ui, view, sources, heading, &items, gap, first, commands);
             return;
         }
         let before = self.focused_key.clone();
@@ -739,30 +745,30 @@ impl Launcher {
         first: bool,
         commands: &mut Vec<Command>,
     ) -> bool {
+        self.game_card(ui, view, item, caption, width, None, first, commands)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn game_card(
+        &mut self,
+        ui: &mut Ui,
+        view: &View<'_>,
+        item: &CoverItem<'_>,
+        caption: Caption,
+        width: f32,
+        words: Option<&str>,
+        first: bool,
+        commands: &mut Vec<Command>,
+    ) -> bool {
+        // Every tile, including a wide one, always uses its own small cover.
+        // Focusing a game only loads a large picture for the stage.
         let cover = item.cover(view.hosts);
         let art = cover.and_then(|c| shown_cover_art(view, c.host, c.app, true));
         let (host, app) = cover.map_or((item.host, item.app), |c| (c.host, c.app));
         let id = Id::unique(("cover-in", host, app));
-        let art = if self
-            .plugins
-            .look
-            .as_ref()
-            .is_some_and(|p| p.parts.home.covers != nightjar_policy::plugin::Covers::Poster)
-        {
-            view.hosts
-                .get(host)
-                .and_then(|h| h.hero_art.get(&(app as i32)))
-                .filter(|a| matches!(a, Art::Ready(_)))
-                .or(art)
-        } else {
-            art
-        };
         let (key, badge) = (&item.key, item.badge);
-        let list = item.star.is_some()
-            && self.plugins.look.is_some()
-            && self.home_layout() == HomeLayout::List;
-        let response = if list {
-            let line = view.hosts.get(item.host).map_or("", |h| h.display_name());
+        let list = words.is_some();
+        let response = if let Some(line) = words {
             list_row(ui, key, id, item.title, line, art, badge)
         } else {
             poster(ui, key, id, item.title, art, badge, caption, width)

@@ -791,8 +791,8 @@ pub struct OpenPlay {
 }
 
 impl OpenPlay {
-    pub(crate) fn first_launcher(&self) -> bool {
-        self._window.is_some() && self.run.is_none()
+    pub(crate) fn first_window(&self) -> bool {
+        self._window.is_some()
     }
 
     /// UIKit can deliver a page request after startup has chosen a game.

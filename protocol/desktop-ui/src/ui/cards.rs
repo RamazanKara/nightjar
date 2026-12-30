@@ -192,7 +192,11 @@ pub(super) fn list_row(
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let said = format!("{}, {line}", badge.said(name));
+    let said = if line.is_empty() {
+        badge.said(name)
+    } else {
+        format!("{}, {line}", badge.said(name))
+    };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said.clone()));
     if !ui.is_rect_visible(rect) {
         return response;
@@ -227,13 +231,19 @@ pub(super) fn list_row(
     );
     let dot = badge.dot();
     let below = match badge.words() {
+        Some(word) if line.is_empty() => word.into_owned(),
         Some(word) => format!("{word} \u{b7} {line}"),
         None => line.to_owned(),
     };
     let indent = if dot.is_some() { DOT + 6.0 } else { 0.0 };
     let quiet = *ON_SURFACE_VARIANT;
     let lower = set(below, regular(text::LABEL), quiet, end - left - indent);
-    let top = rect.center().y - (t::TYPE_BODY_LINE + t::TYPE_SUB_LINE) / 2.0;
+    let lines = if lower.text().is_empty() && crate::theme::plugin::active().is_some() {
+        t::TYPE_BODY_LINE
+    } else {
+        t::TYPE_BODY_LINE + t::TYPE_SUB_LINE
+    };
+    let top = rect.center().y - lines / 2.0;
     let line = top + t::TYPE_BODY_LINE;
     if let Some(dot) = dot {
         let center = pos2(left + DOT / 2.0, line + t::TYPE_SUB_LINE / 2.0);

@@ -53,7 +53,7 @@ impl Launcher {
             apps,
             &library,
             self.show_hidden_apps,
-            console::Sort::of(&self.settings),
+            self.home_sort(),
             &self.hidden_games,
         )
     }
