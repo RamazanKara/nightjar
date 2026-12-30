@@ -113,6 +113,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
 
     private static final long LOSS_ASK_AGAIN_MS = 2_000L;
     private static final long LOSS_ASK_AGAIN_MOST_MS = 10_000L;
+    private static final long UI_POLL_INTERVAL_NS = TimeUnit.MILLISECONDS.toNanos(250L);
     private static final long AGENT_POLL_INTERVAL_NS = TimeUnit.MILLISECONDS.toNanos(1500L);
     private static final long AGENT_SAFETY_SHUTDOWN_TIMEOUT_MS = 5_000L;
     private static final long AGENT_TAKEOVER_SHUTDOWN_TIMEOUT_MS = 20_000L;
@@ -171,6 +172,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
     private final Object pollLock = new Object();
     private final WorkPollLoop polls;
     private final WorkPollState pollState = new WorkPollState();
+    private long lastUiPollNs; // Only the transport worker schedules these checks.
     @Nullable private ScheduledFuture<?> agentPollFuture;
 
     private boolean projected;
@@ -3798,7 +3800,12 @@ public final class WorkSessionController implements WorkHostState.Listener {
         final java.util.ArrayList<WorkSessionBridge.FileEvent> fileEvents = drainFileEventsToList();
         boolean failing = bridge.takeWindowFailing();
         boolean changed = pollState.changed(bridge, surfaces);
-        if (!events.isEmpty() || !fileEvents.isEmpty() || failing || changed || !bridge.isConnected()) {
+        // Window discovery and clipboard catch-up have deadlines even on a still desktop.
+        // Count from dispatch so a busy UI cannot collect a callback on every transport tick.
+        long nowNs = clockNs.getAsLong();
+        if (!events.isEmpty() || !fileEvents.isEmpty() || failing || changed || !bridge.isConnected()
+                || nowNs - lastUiPollNs >= UI_POLL_INTERVAL_NS) {
+            lastUiPollNs = nowNs;
             runOnMain(() -> {
                 if (released) return;
                 boolean lost = !bridge.isConnected();
@@ -3830,6 +3837,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     } catch (RuntimeException ignored) {
                     }
                 }
+                if (!isAgentPolling()) maybePollAgentStatus();
             });
         }
         return active || changed || failing || needKeyframe || !fileEvents.isEmpty();
