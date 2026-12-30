@@ -3,3 +3,4 @@
 • HDR: steadier brightness and colors, and an HDR window color mode if HDR looks dim (Android 14+)
 • A DualSense on USB plays the controller speaker’s sound from more PCs
 • Sound starts with the delay that suited your last streams
+• Surround comes back after the TV changes its display mode; copied cells arrive as text

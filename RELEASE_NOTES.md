@@ -28,11 +28,11 @@ Thanks to [@c7r4x](https://github.com/RamazanKara/Rubylight/issues/394) for one 
 
 ### What’s new
 
-- **Sound that starts right.** On networks with regular short pauses, the sound could crackle for the first minutes of every stream while the automatic sound buffer grew. Nightjar now remembers the size that worked for each PC, sound output and kind of network and starts the next stream with it.
+- **Sound that starts right.** On networks with regular short pauses, the sound could crackle for the first minutes of every stream while the automatic sound buffer grew. On computers, Apple devices and Android, Nightjar now remembers the size that worked for each PC, sound output and kind of network and starts the next stream with it.
 - **Hide PCs you never stream from,** paired or just discovered. **Show hidden** brings them back without pairing again. Thanks to **donny110** (@donny110, https://github.com/RamazanKara/Rubylight/pull/451).
-- **LG TVs: video paced for your connection.** Compatible PCs can pace video for Wi-Fi or the wired connection, including USB Ethernet adapters. Large key frames can use stronger loss recovery on webOS 5 and later. To choose adaptive error correction, enable **Show debug settings** and open **Debug → Error correction**. Thanks to **Kamil Postrożny** (@KamilPostrozny, https://github.com/RamazanKara/Rubylight/pull/457).
-- **Controller speaker from more PCs.** On Android, a DualSense on USB plays the controller speaker's sound from Vibepollo hosts. Thanks to **mightymietz** (@mightymietz, https://github.com/RamazanKara/Rubylight/pull/423).
-- **HDR that looks dim on Android 14 and later.** Try **HDR window color mode** in **Advanced → Compatibility**. Problem reports now include HDR and calibration details.
+- **LG TVs: video paced for your connection.** Compatible PCs can pace video for Wi-Fi or the wired connection, including USB Ethernet adapters. Large key frames can use stronger loss recovery on webOS 5 and later. To choose adaptive error correction, enable **Show debug settings** and open **Debug → Error correction (FEC)**. Thanks to **Kamil Postrożny** (@KamilPostrozny, https://github.com/RamazanKara/Rubylight/pull/457).
+- **Controller speaker from more PCs.** On Android, a DualSense on USB plays the controller speaker's sound from Vibepollo hosts when **USB DualSense driver** and **USB DualSense audio and haptics** are on. Thanks to **mightymietz** (@mightymietz, https://github.com/RamazanKara/Rubylight/pull/423).
+- **HDR that looks dim on Android 14 and later.** Try **HDR window color mode** in **Settings → Expert → More settings**, under **Compatibility**. Problem reports now include HDR and calibration details.
 
 ### Fixes
 
@@ -43,7 +43,7 @@ Thanks to [@c7r4x](https://github.com/RamazanKara/Rubylight/issues/394) for one 
 #### Android
 
 - **A surround receiver shows stereo,** or switches from surround to stereo seconds after a stream started. Android left the sound on its stereo output when HDMI came back from a change of the TV's display mode. Nightjar now asks for the surround output again.
-- **Wrong or uneven HDR brightness.** Nightjar checks the HDR colors in Vulkan and switches to standard playback if the wrong color space persists; features such as **Smooth over lost frames** pause for that stream. Fixed inconsistent brightness when the PC leaves out an HDR light level, brightness raised too early during HDR calibration and a missing warning about its SDR preview.
+- **Wrong or uneven HDR brightness.** Nightjar checks the HDR colors in Vulkan and switches to standard playback if the wrong color space persists; features such as **Smooth over lost frames** pause for that stream. Fixed inconsistent brightness when the PC leaves out an HDR light level, **Maximize screen brightness in HDR** raising the brightness before an HDR picture arrives, and a missing warning when HDR calibration can only show an SDR preview.
 - **Undo doesn't bring back Keep my bitrate.** It does after you switch **Auto** on and back off, even when the bitrate stays the same.
 - **A custom frame-rate flag is gone after changing the stream's FPS.** It stays when the decoder restarts.
 - **“virtual_display_mode” in the list of what your PC has set for a game.** It says **Virtual display** again.
