@@ -77,6 +77,12 @@ public final class PluginSession {
         return call(new JSONObject().put("op", "cards").put("options", options(c))).getJSONArray("cards");
     }
 
+    static JSONArray corrections(Context c, String id, String palette) throws JSONException {
+        JSONObject choice = new JSONObject().put("id", id).put("palette", palette);
+        return call(new JSONObject().put("op", "resolve").put("choice", choice)
+                .put("options", options(c))).getJSONObject("look").getJSONArray("corrections");
+    }
+
     public static String id() { return active.optString("id"); }
     public static String name() { return active.optString("name"); }
     public static String palette() { return active.optString("palette"); }
@@ -117,6 +123,9 @@ public final class PluginSession {
         state = null;
         active = new JSONObject();
         start(c);
+        if (c instanceof Activity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            PluginTrial.shortcut(c, !id().isEmpty());
+        }
         changed();
         schedule();
         if (visible.isEmpty()) leave(c);

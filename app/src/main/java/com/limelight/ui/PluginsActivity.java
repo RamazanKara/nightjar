@@ -29,6 +29,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -274,12 +275,15 @@ public class PluginsActivity extends NightjarActivity {
         rows.heading(getString(R.string.plugin_colors));
         WrapRow chips = rows.buttons();
         ((LinearLayout.LayoutParams) chips.getLayoutParams()).topMargin = 0;
+        TextView corrections = text(right, "", 14, 8, false);
+        showCorrections(corrections, id);
         for (int i = 0; i < swatches.length(); i++) {
             JSONObject item = swatches.getJSONObject(i);
             String selection = item.getString("id");
             GlassButton chip = rows.button(chips, R.string.plugin_colors, false, () -> {
                 palette = selection;
                 for (GlassButton other : colors) select(other);
+                showCorrections(corrections, id);
                 if (active) PluginSession.choose(this, PluginSession.trial() ? "try" : "use", id, palette);
             });
             chip.setTag(selection);
@@ -309,6 +313,24 @@ public class PluginsActivity extends NightjarActivity {
         info(right, R.string.plugin_version, String.valueOf(card.getInt("version")));
         info(right, R.string.plugin_size, Formatter.formatShortFileSize(this, card.getLong("size")));
         if (!metrics.phone()) tryIt.requestFocus();
+    }
+
+    private void showCorrections(TextView note, String id) {
+        StringBuilder lines = new StringBuilder();
+        try {
+            JSONArray corrections = PluginSession.corrections(this, id, palette);
+            for (int i = 0; i < corrections.length(); i++) {
+                JSONObject item = corrections.getJSONObject(i);
+                if (lines.length() != 0) lines.append('\n');
+                lines.append(getString(R.string.plugin_correction, item.getString("field"),
+                        String.format(Locale.ROOT, "#%06X", item.getInt("from")),
+                        String.format(Locale.ROOT, "#%06X", item.getInt("to"))));
+            }
+        } catch (JSONException e) {
+            lines.append(getString(R.string.plugin_invalid));
+        }
+        note.setText(lines);
+        note.setVisibility(lines.length() == 0 ? View.GONE : View.VISIBLE);
     }
 
     private void select(GlassButton chip) {
