@@ -71,15 +71,6 @@ fn binds(pass: bool, setting: Option<&str>) -> bool {
     setting.map(str::trim) == Some("1")
 }
 
-/// One-line startup label for the Windows D3D11 presentation path.
-pub fn win_perf_mode_label(directflip_waitable: bool) -> &'static str {
-    if directflip_waitable {
-        "d3d11-copy + directflip-waitable"
-    } else {
-        "d3d11-copy + default-dxgi"
-    }
-}
-
 /// The luma and chroma views of slice `slice` of `texture`, ten or eight bits a channel.
 ///
 /// # Safety

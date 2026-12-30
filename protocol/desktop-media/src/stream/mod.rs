@@ -151,8 +151,6 @@ pub mod frame_gen;
 pub mod frame_gen_d3d11;
 pub mod frame_warp;
 pub mod frame_warp_v2;
-#[cfg_attr(not(windows), allow(dead_code))]
-pub mod win_directflip;
 #[cfg(any(target_os = "windows", test))]
 mod win_modal;
 // The latency benchmark reads the launcher's vblanks with `phase::timing` too.
@@ -421,11 +419,6 @@ pub struct Streaming {
     /// (e.g. full-range PQ HDR), shown in `upscaling_line()`.
     #[cfg(windows)]
     ai_enhance_reason: Option<&'static str>,
-    /// Optional DXGI waitable-latency swapchain handle (`win_directflip`, probed once per swapchain).
-    #[cfg(windows)]
-    waitable_swapchain: Option<win_directflip::native::WaitableSwapChain>,
-    #[cfg(windows)]
-    waitable_probed: bool,
     upscale_failed: bool,
     /// The swapchain as of the last pictures, logged once on a change.
     #[cfg(target_os = "linux")]
@@ -1511,11 +1504,7 @@ impl Streaming {
             self.race_probe = None;
         }
         #[cfg(windows)]
-        {
-            self.waitable_swapchain = None;
-            self.waitable_probed = false;
-            self.texture.release_back_buffers();
-        }
+        self.texture.release_back_buffers();
         #[cfg(any(windows, target_os = "linux"))]
         {
             self.last_output_size = (0, 0);
@@ -1738,5 +1727,3 @@ mod hevc_test_support;
 mod macos_vt_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod win_perf_tests;

@@ -1493,66 +1493,6 @@ impl Streaming {
                 self.glass.turn.shows(p.decoded.number);
             }
         }
-        // Attach DXGI's frame-latency waitable swapchain unconditionally so `SetMaximumFrameLatency(1)`
-        // is always enforced on Windows D3D11 (preventing hidden 3-frame queuing on NoWait fallbacks),
-        // while keeping `WaitForSingleObjectEx` strictly gated to blocking V-Sync presents (never in
-        // Immediate / HostTimes / NoWait modes), with exact 1:1 wait-per-actual-Present credit
-        // tracking and DirectMotion armed across the blocking wait.
-        #[cfg(windows)]
-        {
-            if win_directflip::directflip_enabled() {
-                let needs_probe = !self.waitable_probed
-                    || self
-                        .waitable_swapchain
-                        .as_ref()
-                        .is_some_and(|ws| !ws.matches(renderer));
-                if needs_probe {
-                    self.waitable_probed = true;
-                    // SAFETY: `renderer` is the live D3D11 renderer on the presenting thread.
-                    self.waitable_swapchain =
-                        unsafe { win_directflip::native::WaitableSwapChain::attach(renderer) };
-                    eprintln!(
-                        "nightjar: windows presentation: {}",
-                        direct::win_perf_mode_label(self.waitable_swapchain.is_some())
-                    );
-                }
-                let no_wait = self.skip_over_waiting
-                    && !self.skipped.must_wait()
-                    && self
-                        .pacer
-                        .skips_instead_of_waiting(self.plan.display.refresh_hz);
-                let waitable_allowed = win_directflip::waitable_wait_allowed(
-                    self.pacer.mode == PacingMode::Vsync,
-                    no_wait,
-                    self.vrr.sync == present::VrrSync::Blank,
-                );
-                if waitable_allowed
-                    && self
-                        .waitable_swapchain
-                        .as_ref()
-                        .is_some_and(|ws| ws.should_wait(true))
-                {
-                    // A generated picture waits for no other.
-                    if fills
-                        && !self
-                            .waitable_swapchain
-                            .as_mut()
-                            .is_some_and(|ws| ws.free_now())
-                    {
-                        self.frame_gen_refused();
-                        return false;
-                    }
-                    // SAFETY: a live renderer.
-                    let wait_window = unsafe { SDL_GetRenderWindow(renderer) };
-                    self.direct_motion
-                        .presenting(Some(self.direct_rules(wait_window)));
-                    if let Some(ws) = self.waitable_swapchain.as_mut() {
-                        ws.wait_default();
-                    }
-                    self.direct_motion.presenting(None);
-                }
-            }
-        }
         let begin = session::now_us();
         // Resolve active 3D LUT BEFORE KMS scanout (`scan_out`) and texture upload (`direct_packed`).
         #[cfg(windows)]
@@ -1744,14 +1684,11 @@ impl Streaming {
                     .then_some((flipped.issued_us, flipped.returned_us)),
             );
         }
-        if !flipped.refused && !flipped.present_failed {
-            #[cfg(windows)]
-            if let Some(ws) = self.waitable_swapchain.as_mut() {
-                ws.note_presented();
-            }
-            if let Some(frame) = picture.as_ref().and_then(|p| p.decoded.picture.frame()) {
-                frame.mark_d3d11_flushed();
-            }
+        if !flipped.refused
+            && !flipped.present_failed
+            && let Some(frame) = picture.as_ref().and_then(|p| p.decoded.picture.frame())
+        {
+            frame.mark_d3d11_flushed();
         }
         #[cfg(target_os = "linux")]
         if by_kms && !flipped.refused {

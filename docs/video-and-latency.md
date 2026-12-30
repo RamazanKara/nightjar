@@ -176,6 +176,11 @@ With VRR on, neither is used. On a display that doesn't follow VRR, the choice c
 
 <a id="video-size"></a>
 
+On Windows, Nightjar asks Direct3D 11 to queue at most one frame on the device.
+SDL creates a flip chain without a waitable handle. Nightjar sets the limit once
+when it opens the renderer. This leaves the timing of V-Sync, VRR and Frame Warp
+unchanged.
+
 ## Video scaling
 
 **Settings → Display & image → Video scaling** decides how the stream fills a screen of another shape. **Video scaling** on the Control Center's Picture page changes it during a stream when no upscaler or PyroWave is active; with either of those it applies to the next stream.

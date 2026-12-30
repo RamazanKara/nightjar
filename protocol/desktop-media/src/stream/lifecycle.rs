@@ -382,10 +382,6 @@ impl Streaming {
             enhancer: None,
             #[cfg(windows)]
             ai_enhance_reason: None,
-            #[cfg(windows)]
-            waitable_swapchain: None,
-            #[cfg(windows)]
-            waitable_probed: false,
             upscale_failed: false,
             #[cfg(target_os = "linux")]
             kms_last_flip_us: None,
