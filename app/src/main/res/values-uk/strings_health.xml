@@ -87,4 +87,5 @@
     <string name="doctor_packets_undo">Повернути автоматичний режим і підключитися знову</string>
     <string name="doctor_packets_no">Менші пакети не допомогли. Відновлено автоматичний режим.</string>
     <string name="doctor_packets_short">Замало даних для порівняння. Відновлено автоматичний режим.</string>
+    <string name="doctor_packets_save_failed">Не вдалося зберегти розмір пакетів.</string>
 </resources>

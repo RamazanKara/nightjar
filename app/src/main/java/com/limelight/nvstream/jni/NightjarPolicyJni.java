@@ -590,8 +590,9 @@ public final class NightjarPolicyJni {
      * {@code {"error": "invalid", "detail"}}.
      */
     public static native void packetPath(String dir, String pc, String network, int linkMbps, boolean enabled);
-    public static native boolean packetTick(int kbps);
-    public static native boolean changePackets();
+    public static native long packetGeneration();
+    /** Worker only. Bit 0 requests reconnect, bit 1 reports a failed save. */
+    public static native int packetOperation(long generation, int kbps, boolean change);
     public static native String doctorDiagnose(String request);
 
     /**

@@ -83,4 +83,5 @@
     <string name="doctor_packets_undo">Automatik wiederherstellen und neu verbinden</string>
     <string name="doctor_packets_no">Kleinere Pakete haben nicht geholfen. Automatik wieder aktiv.</string>
     <string name="doctor_packets_short">Zu wenige Daten für den Vergleich. Automatik wieder aktiv.</string>
+    <string name="doctor_packets_save_failed">Die Paketgröße konnte nicht gespeichert werden.</string>
 </resources>

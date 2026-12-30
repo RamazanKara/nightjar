@@ -81,4 +81,5 @@
     <string name="doctor_packets_undo">恢復自動模式並重新連線</string>
     <string name="doctor_packets_no">較小的封包未能改善。已恢復自動模式。</string>
     <string name="doctor_packets_short">資料不足，無法比較。已恢復自動模式。</string>
+    <string name="doctor_packets_save_failed">無法儲存封包大小。</string>
 </resources>

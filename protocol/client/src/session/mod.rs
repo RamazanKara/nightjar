@@ -19,7 +19,7 @@ mod audio;
 mod gauges;
 mod net;
 mod packet_trial;
-pub use packet_trial::PacketPath;
+pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
 mod roam;
 mod shared;
 mod start;

@@ -304,19 +304,43 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetP
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetTick(
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetGeneration(
     _: JNIEnv,
     _: JClass,
-    kbps: jni::sys::jint,
-) -> jboolean {
-    crate::engine::with_session(false, |session| session.sample_packets(kbps.max(0) as u32))
-        as jboolean
+) -> jni::sys::jlong {
+    crate::engine::with_session(0, |s| s.packet_generation() as i64)
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_changePackets(
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetOperation(
     _: JNIEnv,
     _: JClass,
-) -> jboolean {
-    crate::engine::with_session(false, |session| session.change_packets()) as jboolean
+    generation: jni::sys::jlong,
+    kbps: jni::sys::jint,
+    change: jboolean,
+) -> jni::sys::jint {
+    use nightjar_core::session::PacketAction;
+    let action = crate::engine::with_session(PacketAction::Idle, |s| {
+        if generation == 0 || s.packet_generation() != generation as u64 {
+            PacketAction::Idle
+        } else if change != 0 {
+            s.packet_change()
+        } else {
+            s.sample_packets(kbps.max(0) as u32)
+        }
+    });
+    match action {
+        PacketAction::Idle => 0,
+        PacketAction::Reconnect => 1,
+        PacketAction::Write(write) => {
+            // Neither ENGINE.session nor the trial mutex is held during sync_all.
+            let ok = write.save();
+            crate::engine::with_session(0, |s| {
+                if s.packet_generation() != generation as u64 {
+                    return 0;
+                }
+                i32::from(s.packet_written(write, ok)) | (i32::from(!ok) << 1)
+            })
+        }
+    }
 }

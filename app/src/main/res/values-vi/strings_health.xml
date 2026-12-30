@@ -81,4 +81,5 @@
     <string name="doctor_packets_undo">Khôi phục chế độ tự động và kết nối lại</string>
     <string name="doctor_packets_no">Gói nhỏ hơn không hiệu quả. Đã khôi phục chế độ tự động.</string>
     <string name="doctor_packets_short">Không đủ dữ liệu để so sánh. Đã khôi phục chế độ tự động.</string>
+    <string name="doctor_packets_save_failed">Không thể lưu kích thước gói tin.</string>
 </resources>
