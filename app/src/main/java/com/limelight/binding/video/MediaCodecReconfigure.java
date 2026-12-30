@@ -289,7 +289,8 @@ final class MediaCodecReconfigure {
                     r.configuredFormat.setInteger(MediaFormat.KEY_OPERATING_RATE, r.refreshRate);
                     sendOperatingRate(r.refreshRate);
                 }
-                r.configuredFormat.setInteger(MediaFormat.KEY_FRAME_RATE, r.refreshRate);
+                // Recovery reuses this format, including an explicit removal of frame-rate.
+                if (!r.customFrameRate) r.configuredFormat.setInteger(MediaFormat.KEY_FRAME_RATE, r.refreshRate);
                 syncVulkanFrameRate();
                 Display display = r.outputDisplay;
                 if (display != null) {

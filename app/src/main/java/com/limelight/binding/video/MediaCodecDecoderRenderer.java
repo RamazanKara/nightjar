@@ -116,6 +116,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile MediaFormat outputFormat;
     MediaFormat configuredFormat;
     boolean operatingRateFollowsStream;
+    boolean customFrameRate;
     VideoStats activeWindowVideoStats, globalVideoStats;
     volatile KeyframeSafetyNet keyframeSafetyNet;
     volatile InputSpacer inputSpacer;
@@ -593,6 +594,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     !newFormat && !customFlagsActive && upscaler == null && throwOnCodecError && !dolbyVision && !coveringApplied &&
                             !(hdr10PlusProfileApplied && !hdr10PlusProfileRefused))) {
                 operatingRateFollowsStream = autoRate && !customRate;
+                customFrameRate = customResult != null && customResult.frameRateApplied;
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
             }
