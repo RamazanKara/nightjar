@@ -193,7 +193,8 @@ final class GameOnscreenControls {
                         float speed = game.prefConfig.trackpadSpeed / 100f;
                         referenceX = game.prefConfig.width * speed;
                         referenceY = game.prefConfig.height * speed;
-                        store.edit().putFloat(key + "_x", referenceX).putFloat(key + "_y", referenceY).apply();
+                        DualScreen.saveSettings(store, game.getIntent(), editor ->
+                                editor.putFloat(key + "_x", referenceX).putFloat(key + "_y", referenceY));
                     }
                     orientation = current;
                 }
