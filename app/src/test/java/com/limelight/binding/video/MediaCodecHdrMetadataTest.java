@@ -478,6 +478,56 @@ public class MediaCodecHdrMetadataTest {
         }
     }
 
+    @Test @Config(sdk = 33)
+    public void pqWarpPresentsMetadataWithoutWaitingForTheDecoderToEchoIt() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = streaming(activity.get());
+            GlesUpscaler gl = MediaCodecPhaseReportTest.unconstructed(GlesUpscaler.class);
+            ReflectionHelpers.setField(gl, "frameWarp", true);
+            ReflectionHelpers.setField(gl, "tenBit", true);
+            // Queue the EGL update without running a graphics driver.
+            ReflectionHelpers.setField(gl, "handler", new android.os.Handler(android.os.Looper.getMainLooper()));
+            renderer.upscaler = gl;
+            renderer.upscalingPolicy = new UpscalingPolicy(60);
+            renderer.outputFormat = MediaFormat.createVideoFormat("video/raw", 1920, 1080);
+            renderer.setHdrMode(true, METADATA);
+            for (int i = 0; i < MediaCodecDecoderRenderer.HDR_STATIC_INFO_OUTPUTS; i++) checkOutput(renderer);
+            assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE, renderer.codecRecoveryType.get());
+            assertTrue(RecordingCodec.parameters.isEmpty());
+            assertNull(renderer.uncheckedHdrStaticInfo);
+            assertEquals(UpscalingPolicy.Reason.NONE, renderer.upscalingPolicy.getReason());
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(renderer, true, METADATA);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+        }
+    }
+
+    @Test @Config(sdk = 33)
+    public void metadataThatCameWhileThePqWarpWasSetUpReachesIt() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = streaming(activity.get());
+            renderer.videoDecoder = null;
+            renderer.upscalingPolicy = new UpscalingPolicy(60);
+            GlesUpscaler gl = MediaCodecPhaseReportTest.unconstructed(GlesUpscaler.class);
+            ReflectionHelpers.setField(gl, "frameWarp", true);
+            ReflectionHelpers.setField(gl, "tenBit", true);
+            // The GL thread stands still, so what was handed to it can be counted.
+            android.os.HandlerThread thread = new android.os.HandlerThread("gl");
+            thread.start();
+            org.robolectric.shadows.ShadowLooper queue = org.robolectric.Shadows.shadowOf(thread.getLooper());
+            queue.pause();
+            ReflectionHelpers.setField(gl, "handler", new android.os.Handler(thread.getLooper()));
+
+            renderer.setHdrMode(true, METADATA);
+            assertTrue(queue.isIdle());
+            assertTrue(renderer.vulkanHelper.publishUpscaler(gl));
+            assertFalse("the window gets the metadata", queue.isIdle());
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(renderer, true, renderer.currentHdrMetadata);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+            thread.quit();
+        }
+    }
+
     @Test
     public void vulkanHdrMetadataStateTracksRendererDeliveryAndIgnoresDecoderOutput() throws IOException {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {

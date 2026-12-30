@@ -634,7 +634,7 @@ public class BackupSyncActivity extends NightjarActivity {
                     startedRestore[0] = true;
                     applyingPendingRestore = true;
                     boolean applyKeys = applyKeysCheckbox != null && applyKeysCheckbox.isChecked();
-                    com.limelight.ui.PluginSession.beginRestore();
+                    com.limelight.ui.PluginSession.beginRestore(this);
                     runIo(() -> {
                         try {
                             ClientBackupManager.RestoreResult res =

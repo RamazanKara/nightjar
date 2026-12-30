@@ -73,7 +73,7 @@ public final class PluginLayoutTest extends Instrumentation {
             check("ledger".equals(PluginSession.id()), "selection");
             PluginSession.choose(isolated, "try", "showcase", "");
             check(PluginSession.trial(), "trial");
-            PluginSession.beginRestore();
+            PluginSession.beginRestore(isolated);
             JSONObject next = new JSONObject().put("saved", new JSONObject().put("id", "pebble"))
                     .put("guard", new JSONObject());
             check(PluginStore.write(isolated, next), "restore write");
