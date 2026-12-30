@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Bırakınca geri dön</string>
     <string name="pad_slider_lt">Sol tetik</string>
     <string name="pad_slider_rt">Sağ tetik</string>
+    <string name="title_osc_below">Görüntünün altında kontroller</string>
+    <string name="summary_osc_below">Görüntü yukarı taşınır ve gerekirse küçülür; böylece kontroller altında kalır ve oyunu kapatmaz.</string>
 </resources>

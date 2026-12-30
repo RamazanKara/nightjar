@@ -3,7 +3,71 @@
 use super::*;
 use nightjar_policy::stream_menu::{BitrateEditor, LiveBitrate};
 
+/// How long a changed display stays as it is before the stream asks for its size.
+const DISPLAY_SETTLE: Duration = Duration::from_millis(300);
+/// How long the on-screen controls stay back before the picture gets smaller for them again.
+const CONTROLS_BACK: Duration = Duration::from_secs(10);
+
+/// The automatic size of a stream that started above the on-screen controls: that room while they
+/// are there, the whole screen once a controller or the switch took them away.
+#[derive(Default)]
+pub(super) struct ControlsRoom {
+    started: bool,
+    gone: bool,
+    size: Option<(u32, u32)>,
+}
+
+impl ControlsRoom {
+    /// Whether the stream started above the controls.
+    pub(super) fn new(started: bool) -> Self {
+        Self {
+            started,
+            ..Self::default()
+        }
+    }
+
+    /// How long to wait before asking for another size; `None` when nothing changed.
+    fn follow(&mut self, there: bool) -> Option<Duration> {
+        if !self.started || there != self.gone {
+            return None;
+        }
+        self.gone = !there;
+        Some(if there { CONTROLS_BACK } else { DISPLAY_SETTLE })
+    }
+
+    /// The size to ask for by a stream that runs at `running` on a screen of `full`.
+    fn size(&mut self, running: (u32, u32), full: (u32, u32)) -> (u32, u32) {
+        if !self.started {
+            full
+        } else if self.gone {
+            self.size.get_or_insert(running);
+            full
+        } else {
+            self.size.take().unwrap_or(running)
+        }
+    }
+}
+
+/// A change waits until nothing changed for `wait`; a longer wait already running is kept.
+fn settle(due: &mut Option<Instant>, now: Instant, wait: Duration) {
+    let at = now + wait;
+    *due = Some(due.map_or(at, |due| due.max(at)));
+}
+
 impl Streaming {
+    /// The display changed: the stream asks for its size once that has settled.
+    pub(super) fn settle_display(&mut self) {
+        settle(&mut self.display_change, Instant::now(), DISPLAY_SETTLE);
+    }
+
+    /// Whether the on-screen controls have their place below the picture, on every pass. A
+    /// controller that drops out again and again changes the size once each way at most.
+    pub fn follow_controls(&mut self, there: bool) {
+        if let Some(wait) = self.controls_room.follow(there) {
+            settle(&mut self.display_change, Instant::now(), wait);
+        }
+    }
+
     pub fn quality_mode(&self) -> QualityMode {
         self.quality_policy
             .as_ref()
@@ -239,22 +303,21 @@ impl Streaming {
         if let Some(warp) = self.frame_warp.as_mut() {
             warp.set_refresh_hz(active.refresh_hz);
         }
-        if !self.facts.reconfigure
-            || !self
-                .display_change
-                .is_some_and(|at| at.elapsed() >= Duration::from_millis(300))
-        {
+        if !self.facts.reconfigure || self.display_change.is_none_or(|due| Instant::now() < due) {
             return;
         }
         self.display_change = None;
-        let (width, height) = if self.settings.width == 0 || self.settings.height == 0 {
+        let automatic = self.settings.width == 0 || self.settings.height == 0;
+        let running = (
+            u32::from(self.quality_ceiling.width),
+            u32::from(self.quality_ceiling.height),
+        );
+        let (width, height) = if automatic {
             let (w, h, _, _) = crate::stream::negotiate::stream_mode(&self.settings, display);
-            ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1)
+            let full = ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1);
+            self.controls_room.size(running, full)
         } else {
-            (
-                u32::from(self.quality_ceiling.width),
-                u32::from(self.quality_ceiling.height),
-            )
+            running
         };
         let fps = if self.settings.fps == 0 {
             (display.refresh_hz * 1000.0).round() as u32
@@ -931,6 +994,71 @@ mod tests {
     use super::*;
     use nightjar_policy::choices::LowerBitrate;
     use rubylight_protocol::control::LinkReason;
+
+    const ABOVE: (u32, u32) = (1206, 1400);
+    const FULL: (u32, u32) = (2622, 1206);
+
+    /// Plays controls that are there or gone at each second and returns every size asked for, as
+    /// `follow_display` asks: once the change settled, and only for another size than the running one.
+    fn sizes_asked(started: bool, seconds: &[bool]) -> Vec<(usize, (u32, u32))> {
+        let mut room = ControlsRoom::new(started);
+        let (start, mut due) = (Instant::now(), None);
+        let mut running = if started { ABOVE } else { FULL };
+        let mut asked = Vec::new();
+        for (second, &there) in seconds.iter().enumerate() {
+            for tenth in 0..10 {
+                let now = start + Duration::from_millis(second as u64 * 1000 + tenth * 100);
+                if let Some(wait) = room.follow(there) {
+                    settle(&mut due, now, wait);
+                }
+                if due.is_none_or(|due| now < due) {
+                    continue;
+                }
+                due = None;
+                let size = room.size(running, FULL);
+                if size != running {
+                    running = size;
+                    asked.push((second, size));
+                }
+            }
+        }
+        asked
+    }
+
+    #[test]
+    fn the_stream_fills_the_screen_when_the_controls_leave_and_makes_room_once_they_stay() {
+        let mut seconds = [true; 60];
+        seconds[5..20].fill(false);
+        assert_eq!(sizes_asked(true, &seconds), [(5, FULL), (30, ABOVE)]);
+        // A stream that never made room, and one of a fixed size, asks for nothing.
+        assert_eq!(sizes_asked(false, &seconds), []);
+    }
+
+    #[test]
+    fn a_controller_that_drops_again_and_again_changes_the_size_once_each_way_at_most() {
+        let mut seconds = [true; 60];
+        for second in (5..15).step_by(2) {
+            seconds[second] = false;
+        }
+        assert_eq!(sizes_asked(true, &seconds), [(5, FULL), (24, ABOVE)]);
+        // Connected all along and out for a moment three times: the picture stays full.
+        let mut seconds = [false; 60];
+        for second in [20, 23, 26] {
+            seconds[second] = true;
+        }
+        assert_eq!(sizes_asked(true, &seconds), [(0, FULL)]);
+    }
+
+    #[test]
+    fn a_turn_keeps_the_longer_wait_and_the_room_above_the_controls() {
+        let now = Instant::now();
+        let mut due = None;
+        settle(&mut due, now, CONTROLS_BACK);
+        settle(&mut due, now, DISPLAY_SETTLE);
+        assert_eq!(due, Some(now + CONTROLS_BACK));
+        let mut room = ControlsRoom::new(true);
+        assert_eq!(room.size(ABOVE, FULL), ABOVE);
+    }
 
     #[test]
     fn a_bitrate_set_while_the_pc_answers_goes_out_once_afterwards() {

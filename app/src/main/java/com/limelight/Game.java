@@ -134,7 +134,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final GameStagedExit stagedExitController = new GameStagedExit(this);
     final GameRadialWheel radialWheel = new GameRadialWheel(this);
     final GameMagnifier magnifier = new GameMagnifier(this);
-    private final GameOnscreenControls onscreenControls = new GameOnscreenControls(this);
+    final GameOnscreenControls onscreenControls = new GameOnscreenControls(this);
     private final GameStreamLoops streamLoops = new GameStreamLoops(this);
     final GameLifecycle lifecycle = new GameLifecycle(this);
     final GameBackground background = new GameBackground(this);
@@ -1150,6 +1150,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override public void onSafeAreaChanged(int left, int top, int right, int bottom) {
+        onscreenControls.updatePlacement();
         if (modernController != null) modernController.setSafeInsets(left, top, right, bottom);
     }
 

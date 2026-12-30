@@ -288,6 +288,11 @@
             android:title="@string/title_checkbox_show_onscreen_controls"
             android:dialogMessage="@string/hint_show_onscreen_controls"
             android:defaultValue="false" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_osc_below"
+            android:title="@string/title_osc_below"
+            android:dialogMessage="@string/summary_osc_below"
+            android:defaultValue="false" />
     </PreferenceCategory>
     <PreferenceCategory android:key="category_more_input">
         <com.limelight.preferences.FoldPreference android:key="more_input" android:title="@string/settings_more" android:persistent="false" />

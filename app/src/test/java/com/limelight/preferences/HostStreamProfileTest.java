@@ -384,7 +384,7 @@ public class HostStreamProfileTest {
         HostStreamProfile full = HostStreamProfile.deserialize("v2;res=1920x1080;refresh=6000;bitrate=20000;" +
                 "scale=150;dpi=175;codec=FORCE_AV1;virtual=true;hdr=true;full_range=true;yuv444=true;vrr=false;" +
                 "upscaling=FSR1;sharpness=60;pacing=balanced;rtx_hdr=true;rtx_video=false;hdr_format=hdr10;host_audio=true;mute_audio=false;gamepad=steam;" +
-                "sdr10=true;frame_warp=true;frame_generation=own;vulkan_render=true;osc=false;gyro_fallback=true;touch_mode=2;audio=51;" +
+                "sdr10=true;frame_warp=true;frame_generation=own;vulkan_render=true;osc=false;osc_below=true;gyro_fallback=true;touch_mode=2;audio=51;" +
                 "usb_auto_forwarding=false");
         assertEquals(HostStreamProfile.Field.values().length, full.count());
         HostStreamProfile copy = new HostStreamProfile();
@@ -524,16 +524,18 @@ public class HostStreamProfileTest {
         own.sdr10bit = true;
         own.frameWarp = true;
         own.onscreenController = false;
+        own.oscBelow = true;
         own.gamepadMotionFallback = true;
         own.touchMode = 2;
         own.audioConfig = "51";
-        assertEquals(6, own.count());
+        assertEquals(7, own.count());
 
         String serialized = own.serialize();
         HostStreamProfile restored = HostStreamProfile.deserialize(serialized);
         assertEquals(Boolean.TRUE, restored.sdr10bit);
         assertEquals(Boolean.TRUE, restored.frameWarp);
         assertEquals(Boolean.FALSE, restored.onscreenController);
+        assertEquals(Boolean.TRUE, restored.oscBelow);
         assertEquals(Boolean.TRUE, restored.gamepadMotionFallback);
         assertEquals(Integer.valueOf(2), restored.touchMode);
         assertEquals("51", restored.audioConfig);
@@ -543,6 +545,7 @@ public class HostStreamProfileTest {
         assertTrue(config.enableSdr10Bit);
         assertTrue(config.frameWarp);
         assertFalse(config.onscreenController);
+        assertTrue(config.oscBelow);
         assertTrue(config.gamepadMotionSensorsFallbackToDevice);
         assertEquals(2, config.touchMode);
         assertEquals(com.limelight.nvstream.jni.MoonBridge.AUDIO_CONFIGURATION_51_SURROUND, config.audioConfiguration);

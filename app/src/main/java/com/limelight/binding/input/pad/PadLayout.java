@@ -344,8 +344,15 @@ public final class PadLayout {
         return false;
     }
 
+    private BelowButtons below;
+
+    void belowPicture(float perMm) {
+        below = new BelowButtons(perMm);
+    }
+
     public PadLayout copy() {
         PadLayout copy = new PadLayout();
+        copy.below = below;
         for (int i = 0; i < specs.length; i++) copy.specs[i].copyFrom(specs[i]);
         for (PadTouchZone z : touchZones) copy.touchZones.add(z.copy());
         for (PadCustomButton b : customButtons) copy.customButtons.add(b.copy());
@@ -485,8 +492,13 @@ public final class PadLayout {
     public void setBounds(Control control, float left, float top, float w, float h, float width, float height,
                           float density) {
         float u = unit(width, height, density);
-        setSize(control, Math.min(w, width) / Math.max(1e-6f, baseWidth(control) * u),
-                Math.min(h, height) / Math.max(1e-6f, baseHeight(control) * u));
+        float bw = baseWidth(control) * u, bh = baseHeight(control) * u;
+        if (below != null && below.has(control)) {
+            bw = below.size(control, width, height, 2);
+            bh = below.size(control, width, height, 3);
+        }
+        setSize(control, Math.min(w, width) / Math.max(1e-6f, bw),
+                Math.min(h, height) / Math.max(1e-6f, bh));
         moveTo(control, left + w / 2, top + h / 2, width, height, density);
     }
 
@@ -622,6 +634,7 @@ public final class PadLayout {
     public float[] bounds(Control control, float width, float height, float density, float[] out) {
         Spec spec = spec(control);
         float u = unit(width, height, density);
+        if (below != null && below.bounds(control, spec, width, height, out)) return out;
         // Never wider or taller than the surface: a control grown to the whole surface fills it, and one sized on a
         // larger surface (before a fold or a window resize) fits again. A scale of 2 or less, all a layout saved
         // before free resizing has, never reaches the surface's size, so such a layout keeps its shape.

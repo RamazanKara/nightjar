@@ -799,6 +799,7 @@ final class GameConnection {
             if (!game.conn.canSendInput()) {
                 if (game.gameTouchControls != null) game.gameTouchControls.hideForPip(true);
                 if (game.modernController != null) game.modernController.hide();
+                game.onscreenControls.updatePlacement();
                 if (game.micButton != null) game.micButton.setSuppressed(true);
                 game.controllerHandler.stop();
                 game.touchInput.setInputGrabState(false);
@@ -871,7 +872,7 @@ final class GameConnection {
     void launchActionCompleted(String message) {
         game.runOnUiThread(() -> {
             if (!game.isFinishing()) {
-                game.messages.alert(message, Toast.LENGTH_LONG);
+                game.messages.alertForce(message, Toast.LENGTH_LONG);
                 game.finish();
             }
         });

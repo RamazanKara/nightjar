@@ -70,6 +70,10 @@ pub struct LaunchPlan {
     /// A one-way audio session carries neither a picture nor input.
     pub audio_only: Option<AudioOnly>,
     pub settings: Settings,
+    /// iPhone and iPad: the automatic resolution is the space above the on-screen controls, and a
+    /// turn or fold scales the picture instead of asking for another size. Once the controls leave,
+    /// the stream asks for the whole screen (`Streaming::follow_controls`).
+    pub above_pad: bool,
     pub identity: Arc<ClientIdentity>,
     pub display: Display,
     pub hardware: Hardware,
@@ -787,6 +791,7 @@ pub(super) fn overlay_change(
 pub struct MenuSettings {
     touch_mode: nightjar_policy::touch_modes::TouchMode,
     onscreen_controls: bool,
+    controls_below: bool,
     audio_haptics: bool,
     video_scaling: VideoScaling,
     pc_keyboard_function_keys: bool,
@@ -803,6 +808,7 @@ impl MenuSettings {
         Self {
             touch_mode: settings.touch_mode,
             onscreen_controls: settings.show_onscreen_controls,
+            controls_below: settings.osc_below,
             audio_haptics: settings.audio_haptics,
             video_scaling: settings.video_scaling,
             pc_keyboard_function_keys: settings.pc_keyboard_function_keys,
@@ -818,6 +824,7 @@ impl MenuSettings {
     pub fn apply(self, settings: &mut Settings) {
         settings.touch_mode = self.touch_mode;
         settings.show_onscreen_controls = self.onscreen_controls;
+        settings.osc_below = self.controls_below;
         settings.audio_haptics = self.audio_haptics;
         settings.video_scaling = self.video_scaling;
         settings.pc_keyboard_function_keys = self.pc_keyboard_function_keys;
@@ -837,6 +844,9 @@ impl MenuSettings {
         }
         if self.onscreen_controls != kept.onscreen_controls {
             settings.show_onscreen_controls = self.onscreen_controls;
+        }
+        if self.controls_below != kept.controls_below {
+            settings.osc_below = self.controls_below;
         }
         if self.audio_haptics != kept.audio_haptics {
             settings.audio_haptics = self.audio_haptics;

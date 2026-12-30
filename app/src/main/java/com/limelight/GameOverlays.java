@@ -817,7 +817,11 @@ final class GameOverlays {
     private void collectOverlayObstacles(java.util.List<Rect> out) {
         if (game.externalPresentation != null) return;
         View parent = (View) game.performanceOverlayScroll.getParent();
-        if (game.modernController != null && game.prefConfig.onscreenController) game.modernController.collectVisibleBounds(out);
+        if (game.onscreenControls.lowerPad() != null) {
+            com.limelight.ui.OverlayPlacement.addVisible(game.onscreenControls.lowerPad(), parent, out);
+        } else if (game.modernController != null && game.prefConfig.onscreenController) {
+            game.modernController.collectVisibleBounds(out);
+        }
         if (game.micButton != null) com.limelight.ui.OverlayPlacement.addVisible(game.micButton, parent, out);
         if (game.menuButton != null) com.limelight.ui.OverlayPlacement.addVisible(game.menuButton, parent, out);
         if (game.gameTouchControls != null) game.gameTouchControls.collectVisibleBounds(parent, out);

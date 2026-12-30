@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Повертати після відпускання</string>
     <string name="pad_slider_lt">Лівий курок</string>
     <string name="pad_slider_rt">Правий курок</string>
+    <string name="title_osc_below">Керування під зображенням</string>
+    <string name="summary_osc_below">Зображення зміщується вгору й за потреби зменшується, щоб кнопки були під ним і не закривали гру.</string>
 </resources>

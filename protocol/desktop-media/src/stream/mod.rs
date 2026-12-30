@@ -718,7 +718,9 @@ pub struct Streaming {
     mode_before: Option<ModeBefore>,
     /// The sizes decoded pictures are cropped to past an encoder's alignment padding.
     stream_sizes: render::StreamSizes,
+    /// When to ask for the size of a changed display ([`Self::follow_display`]).
     display_change: Option<Instant>,
+    controls_room: adaptation::ControlsRoom,
     /// The window's pixel size on the screen it last stood on: a fold or unfold of a phone that
     /// folds (iPhone Duo) moves it to the other screen ([`Self::panel_resized`]).
     panel_size: (u32, u32),
@@ -1541,7 +1543,7 @@ impl Streaming {
         self.scan_tally.forget_landing();
         // Fractional V-Sync's turns count on the old display's refreshes: they start over.
         (self.held_anchor, self.held_clock, self.held_stats) = Default::default();
-        self.display_change = Some(Instant::now());
+        self.settle_display();
         // Re-resolve active 3D LUT when the stream window moves to another monitor; if the new
         // display cannot be identified, clear eligibility so it never inherits another monitor's LUT.
         // SAFETY: `renderer` is live on the presenting thread.

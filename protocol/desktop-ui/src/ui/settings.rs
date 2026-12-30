@@ -165,6 +165,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["radial_wheel_slots"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
+        &["osc_below"],
         &["osc_auto_hide"],
         &["osc_only_l3_r3"],
         &["osc_opacity"],

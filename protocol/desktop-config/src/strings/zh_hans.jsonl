@@ -3758,6 +3758,8 @@
 ["More like this in your library", "库中的类似游戏"]
 ["Your games", "你的游戏"]
 ["Not in use", "未使用"]
+["Controls below the picture", "在画面下方显示控件"]
+["The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.", "画面会移至顶部，必要时缩小，让控件位于画面下方，不遮挡游戏。"]
 ["Keep Steam buttons on this device", "将 Steam 按键留在此设备"]
 ["The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.", "Steam 键和快捷访问 (…) 键会在此设备上打开 Steam 菜单，而不会发送到电脑，也不再打开控制中心。"]
 ["Read Steam Controller (2026) directly", "直接读取 Steam Controller (2026)"]

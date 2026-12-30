@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">指を離すと元に戻す</string>
     <string name="pad_slider_lt">左トリガー</string>
     <string name="pad_slider_rt">右トリガー</string>
+    <string name="title_osc_below">映像の下に操作ボタンを表示</string>
+    <string name="summary_osc_below">映像を上に移動し、必要に応じて縮小するため、操作ボタンは映像の下に表示され、ゲームを隠しません。</string>
 </resources>

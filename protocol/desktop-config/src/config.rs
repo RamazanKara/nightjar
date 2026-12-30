@@ -497,6 +497,8 @@ pub struct Settings {
     pub pinch_to_zoom: bool,
     /// Show the virtual on-screen touch gamepad during a stream (Android's `checkbox_show_onscreen_controls`).
     pub show_onscreen_controls: bool,
+    /// Keep a separate touch layout below the picture where it fits.
+    pub osc_below: bool,
     /// Automatically hide on-screen controls while a physical gamepad is connected.
     pub osc_auto_hide: bool,
     /// Show only L3 and R3 touch buttons (for mobile grips lacking clickable sticks).

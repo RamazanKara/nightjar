@@ -519,7 +519,7 @@ public class StreamMenuTest {
         options.pictureInPicture = true;
         options.externalDisplays = true;
         Map<StreamMenu.Section, List<StreamMenu.Item>> menu = sections(StreamMenu.mainPage(options));
-        assertEquals(Arrays.asList(TOUCH_MODE, MOUSE_CURSOR, ONSCREEN_CONTROLS, CONTROLS_LAYOUT, GAME_CONTROLS, KEYBOARD_KEYS, CONTROLLER_SETTINGS),
+        assertEquals(Arrays.asList(TOUCH_MODE, MOUSE_CURSOR, ONSCREEN_CONTROLS, CONTROLS_BELOW, CONTROLS_LAYOUT, GAME_CONTROLS, KEYBOARD_KEYS, CONTROLLER_SETTINGS),
                 menu.get(StreamMenu.Section.INPUT));
         assertEquals(Arrays.asList(VIDEO_SCALING, ZOOM, MAGNIFIER, OVERLAY_PAGE, PICTURE_IN_PICTURE, VIDEO_OUTPUT),
                 menu.get(StreamMenu.Section.DISPLAY));
@@ -562,6 +562,16 @@ public class StreamMenuTest {
         List<StreamMenu.Item> without = items(StreamMenu.nativePage(options));
         assertEquals(Arrays.asList(NATIVE_RESUME, DISCONNECT, END_HOST_SESSION, QUIT_GAME), without);
         assertFalse("Close game needs host control", without.contains(CLOSE_GAME));
+    }
+
+    @Test
+    public void belowPictureFollowsTheControlsAndShowsTheSavedChoice() {
+        StreamMenu.Options o = options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+        assertFalse(items(StreamMenu.mainPage(o)).contains(CONTROLS_BELOW));
+        o.onscreenControls = true;
+        assertEquals(Boolean.FALSE, entry(StreamMenu.mainPage(o), CONTROLS_BELOW).checked);
+        o.controlsBelow = true;
+        assertEquals(Boolean.TRUE, entry(StreamMenu.mainPage(o), CONTROLS_BELOW).checked);
     }
 
     @Test

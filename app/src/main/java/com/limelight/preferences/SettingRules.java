@@ -561,7 +561,7 @@ final class SettingRules {
                 OVERLAY_POSITION, OVERLAY_SIZE, OVERLAY_OPACITY, HUD_CUSTOMIZE);
         rule((c, p) -> compactInfoBlock(p), PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING);
         rule((c, p) -> onScreenControlsOn(p) ? null : OSC_OFF,
-                "checkbox_vibrate_osc", "checkbox_only_show_L3R3", PreferenceConfiguration.OSC_STEAM_CONTROLS_PREF_STRING,
+                PreferenceConfiguration.OSC_BELOW_PREF_STRING, "checkbox_vibrate_osc", "checkbox_only_show_L3R3", PreferenceConfiguration.OSC_STEAM_CONTROLS_PREF_STRING,
                 "seekbar_osc_opacity", "reset_osc");
         rule((c, p) -> !onScreenControlsOn(p) ? OSC_OFF : p.getBoolean("checkbox_only_show_L3R3", false)
                         ? new Block("checkbox_only_show_L3R3", ctx -> unusedWith(ctx, R.string.title_only_l3r3), true) : null,

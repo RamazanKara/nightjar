@@ -821,7 +821,8 @@ impl Streaming {
                         if osc_active {
                             // The pane below iPhone Duo's fold is wider than tall: the landscape layout's.
                             let pane = self.mobile.controls_pane;
-                            let portrait = portrait && pane.is_none();
+                            let portrait =
+                                portrait && (pane.is_none() || self.mobile.above_pad.is_some());
                             let safe_pt =
                                 pane.unwrap_or_else(|| self.mobile.safe_insets_for(window));
                             let safe = super::mobile_runtime::SafeInsets {
@@ -830,10 +831,13 @@ impl Streaming {
                                 left: safe_pt.left / zoom,
                                 right: safe_pt.right / zoom,
                             };
-                            let bounds = super::mobile_runtime::MobileRuntime::pad_bounds(
+                            let mut bounds = super::mobile_runtime::MobileRuntime::pad_bounds(
                                 (logical_w, logical_h),
                                 safe,
                             );
+                            if let Some((_, mm)) = self.mobile.above_pad {
+                                bounds.below_mm = mm / zoom;
+                            }
                             let scale =
                                 nightjar_policy::onscreen_pad::pad_scale(self.settings.osc_scale);
                             let fid = f.fingerID.0;
@@ -893,6 +897,35 @@ impl Streaming {
                             fallback = Some((rect, area));
                         }
                         let vp = self.mobile.video_viewport(fallback, (win_w, win_h));
+                        // A direct contact belongs to the picture or to the black surround for
+                        // its lifetime, even if it later crosses the edge. Trackpads use both.
+                        let fid = f.fingerID.0;
+                        if kind == SDL_EVENT_FINGER_DOWN {
+                            self.mobile.outside_picture.retain(|&id| id != fid);
+                            if self.mobile.above_pad.is_some()
+                                && matches!(
+                                    touch_cfg.mode,
+                                    nightjar_policy::touch_modes::TouchMode::Direct
+                                        | nightjar_policy::touch_modes::TouchMode::MultiTouch
+                                )
+                                && (f.x < vp.x
+                                    || f.y < vp.y
+                                    || f.x >= vp.x + vp.w
+                                    || f.y >= vp.y + vp.h
+                                    || self
+                                        .mobile
+                                        .controls_pane
+                                        .is_some_and(|p| f.y * win_h >= p.top))
+                            {
+                                self.mobile.outside_picture.push(fid);
+                                return;
+                            }
+                        } else if self.mobile.outside_picture.contains(&fid) {
+                            if kind != SDL_EVENT_FINGER_MOTION {
+                                self.mobile.outside_picture.retain(|&id| id != fid);
+                            }
+                            return;
+                        }
                         if self.flips_picture() {
                             flipped_touch = Some(self.mobile.flipped_touch(vp, f.x, f.y));
                         }

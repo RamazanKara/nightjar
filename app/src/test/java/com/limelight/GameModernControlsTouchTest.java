@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -20,6 +21,8 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.window.layout.FoldingFeature;
+import androidx.window.layout.WindowLayoutInfo;
 
 import com.limelight.binding.input.KeyboardShortcuts;
 import com.limelight.binding.input.TouchLayout;
@@ -111,6 +114,268 @@ public class GameModernControlsTouchTest {
         assertEquals("the touch layout as set", touchLayout ? View.VISIBLE : View.GONE,
                 game.gameTouchControls.getVisibility());
         return game;
+    }
+
+    private Game below() {
+        Game game = stream(false, true);
+        switchBelow(game);
+        return game;
+    }
+
+    private static void switchBelow(Game game) {
+        game.prefConfig.oscBelow = true;
+        game.prefConfig.width = 1280;
+        game.prefConfig.height = 720;
+        game.onscreenControls.updatePlacement();
+        idle();
+        assertTrue(game.streamView.abovePad());
+    }
+
+    private static void assertNothingIsCovered(Game game, String when) {
+        ViewGroup root = frame(game);
+        View lower = game.onscreenControls.lowerPad();
+        View black = root.getChildAt(root.indexOfChild(game.streamView) + 1);
+        assertEquals(when, android.graphics.Color.BLACK,
+                ((android.graphics.drawable.ColorDrawable) black.getBackground()).getColor());
+        assertEquals(when, boundsIn(root, lower), boundsIn(root, black));
+        assertNull("the controls' own frame lets everything through " + when, lower.getBackground());
+        assertFalse(when, lower.isClickable() || black.isClickable());
+        assertTrue("game buttons " + when, root.indexOfChild(black) < root.indexOfChild(game.gameTouchControls));
+        for (View front : new View[] {game.menuButton, game.pcKeyboard, game.keyboardOverlay}) {
+            assertNotNull(front == game.menuButton ? "menu button " + when : "keyboards " + when, front);
+            assertTrue(front.getClass().getSimpleName() + " " + when,
+                    root.indexOfChild(lower) < root.indexOfChild(front));
+        }
+    }
+
+    @Test public void nothingThePlayerPutDownThereIsCoveredByTheBlackBackground() {
+        shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true);
+        Game game = stream(false, true);
+        game.connected = game.foreground = true;
+        game.conn = new GameTouchInputTest.RecordingConnection() {
+            @Override public boolean canSendInput() { return true; }
+        };
+        game.streamMenu = null; // the connecting screen has gone
+        game.touchInput.setMenuButtonShown(true);
+        game.keyboardInput.toggleKeyboardOverlay();
+        assertTrue("extra keys open", game.keyboardInput.isKeyboardOverlayVisible());
+        game.keyboardInput.togglePcKeyboard();
+        assertTrue("PC keyboard open", game.keyboardInput.isPcKeyboardVisible());
+        switchBelow(game);
+        assertNothingIsCovered(game, "switched on");
+        reconfigure(game, PORTRAIT);
+        assertNothingIsCovered(game, "turned with the keyboard open");
+        game.prefConfig.oscBelow = false;
+        game.onscreenControls.updatePlacement();
+        switchBelow(game);
+        assertNothingIsCovered(game, "off and on again");
+    }
+
+    @Test public void statisticsStayOffTheWholeLowerPart() {
+        Game game = below();
+        List<Rect> obstacles = new ArrayList<>();
+        ReflectionHelpers.callInstanceMethod(game.overlays, "collectOverlayObstacles",
+                ReflectionHelpers.ClassParameter.from(List.class, obstacles));
+        assertTrue(obstacles.contains(boundsIn(frame(game), game.onscreenControls.lowerPad())));
+    }
+
+    @Test public void aStreamWithoutControlsKeepsTheWholeScreen() {
+        Game game = below();
+        game.prefConfig.onlyL3R3 = true;
+        game.onscreenControls.updatePlacement();
+        assertFalse("only L3 and R3", game.streamView.abovePad());
+        game.prefConfig.onlyL3R3 = false;
+        com.limelight.nvstream.http.NvApp streamed = game.app;
+        game.app = new com.limelight.nvstream.http.NvApp("Monitor", 2147483505, false);
+        assertEquals(com.limelight.nvstream.http.NvApp.Role.REMOTE_MONITOR, game.app.getRole());
+        game.onscreenControls.updatePlacement();
+        assertFalse("used as a monitor", game.streamView.abovePad());
+        game.app = streamed;
+        game.onscreenControls.updatePlacement();
+        assertTrue(game.streamView.abovePad());
+        game.connected = true;
+        game.conn = new GameTouchInputTest.RecordingConnection() {
+            @Override public boolean canSendInput() { return false; }
+        };
+        game.onscreenControls.updatePlacement();
+        assertFalse("only watching", game.streamView.abovePad());
+        assertNull(game.onscreenControls.lowerPad());
+    }
+
+    @Test public void aControllersOwnTouchLayoutStaysOverThePicture() {
+        for (boolean hides : new boolean[] {false, true}) {
+            Game game = below();
+            String model = "usb:045e:028e";
+            String key = com.limelight.binding.input.pad.PadControllerLayouts.key(true, model);
+            game.getSharedPreferences("osc_modern", Context.MODE_PRIVATE).edit().putString(key, "{}").commit();
+            game.prefConfig.oscAutoHideOnController = hides;
+            game.conn = new GameTouchInputTest.RecordingConnection();
+            game.onscreenControls.setControllerModels(Collections.singletonList(new String[] {model, "Pad"}));
+            game.onscreenControls.setPhysicalControllerConnected(true);
+            idle();
+            assertFalse(game.streamView.abovePad());
+            assertNotNull(game.modernController);
+            assertTrue(game.modernController.isShown());
+            leaveTheStream();
+        }
+    }
+
+    /** What gives the picture the whole screen back, and what only looks like it. */
+    @Test public void theRoomForTheControlsGoesWithThemNotWithATurnOrAMenu() {
+        Game game = below();
+        game.conn = new GameTouchInputTest.RecordingConnection();
+        GameVideoReconfigure room = game.videoOutput.reconfigure;
+        game.videoOutput.padLaunchSize = room.controlsBelow = true;
+        game.setPhysicalControllerConnected(true);
+        assertFalse("a controller", room.controlsBelow);
+        game.setPhysicalControllerConnected(false);
+        assertTrue(room.controlsBelow);
+        game.touchInput.setOnscreenControlsEnabled(false);
+        assertFalse("the controls' switch", room.controlsBelow);
+        game.touchInput.setOnscreenControlsEnabled(true);
+        assertTrue(room.controlsBelow);
+        game.prefConfig.oscBelow = false;
+        game.onscreenControls.updatePlacement();
+        assertFalse("the option", room.controlsBelow);
+        switchBelow(game);
+        assertTrue(room.controlsBelow);
+
+        reconfigure(game, "w360dp-h780dp-port");
+        assertTrue("a turn", room.controlsBelow);
+        ReflectionHelpers.setField(game.gameTouchControls, "editing", true);
+        game.onGameButtonsEditing();
+        assertFalse(game.onscreenControlsShown());
+        assertTrue("moving the game's buttons", room.controlsBelow);
+    }
+
+    /** A controller hides the controls once their editor closes, and leaving the stream or making it small closes it. */
+    @Test public void leavingWithTheEditorOpenAndAControllerConnectedDoesNotCrash() {
+        Game game = below();
+        game.modernController.startEditing();
+        game.onscreenControls.setPhysicalControllerConnected(true);
+        assertTrue(game.modernController.isEditing());
+        controller.pause().stop();
+        assertNull(game.onscreenControls.lowerPad());
+        assertNull(game.modernController);
+    }
+
+    @Test public void aSmallWindowWithTheEditorOpenAndAControllerConnectedDoesNotCrash() {
+        Game game = below();
+        // The stream's controllers and statistics as they are once it runs.
+        assertNotNull(game.controllerHandler);
+        game.modernController.startEditing();
+        game.onscreenControls.setPhysicalControllerConnected(true);
+        game.enterPictureInPictureMode();
+        assertTrue(game.isInPictureInPictureMode());
+        reconfigure(game, "w240dp-h135dp-land-420dpi");
+        assertTrue(game.isHidingOverlays);
+        assertFalse(game.streamView.abovePad());
+        assertNull(game.modernController);
+    }
+
+    @Test public void theEditorFollowsAFoldAndDoneStaysInReach() {
+        Game game = below();
+        game.modernController.startEditing();
+        idle();
+        // The cover screen, and a window too low for the picture and the controls.
+        for (String window : new String[] {"w360dp-h882dp-port-420dpi", "w832dp-h300dp-land-420dpi", LANDSCAPE}) {
+            reconfigure(game, window);
+            assertTrue(window, game.modernController.isEditing());
+            View done = named(frame(game), game.getString(R.string.pad_edit_done));
+            assertNotNull(window, done);
+            Rect place = boundsIn(frame(game), done);
+            assertTrue(window + " " + place, place.width() > 0
+                    && new Rect(0, 0, frame(game).getWidth(), frame(game).getHeight()).contains(place));
+        }
+        game.modernController.finishEditing(true);
+        idle();
+        assertTrue(game.streamView.abovePad());
+        assertTrue(game.modernController.isShown());
+    }
+
+    private static View named(View view, String text) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof android.widget.TextView
+                && text.contentEquals(((android.widget.TextView) view).getText())) return view;
+        if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                View found = named(((ViewGroup) view).getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test public void aPresetIsNotTakenWhileTheControlsAreBelow() {
+        Game game = below();
+        assertFalse(game.modernController.switchToPreset("mine", false));
+        assertNull(game.modernController.activePresetId());
+    }
+
+    private static Rect picture(Game game) {
+        View view = game.streamView;
+        int left = Math.round(view.getX()), top = Math.round(view.getY());
+        return new Rect(left, top, left + view.getWidth(), top + view.getHeight());
+    }
+
+    /** The recommended resolution: the picture fills the part above the controls from its first frame. */
+    @Test public void aStreamInTheScreensShapeStartsInTheShapeAboveTheControls() {
+        SharedPreferences saved = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        saved.edit().putBoolean("checkbox_osc_below", true).putBoolean("resolution_follows_screen", true).commit();
+        String resolution = saved.getString("list_resolution", null);
+        Game game = stream(false, false);
+        assertTrue(game.videoOutput.padLaunchSize);
+        assertEquals(game.prefConfig.width, game.videoOutput.launchWidth);
+        assertEquals(resolution, saved.getString("list_resolution", null));
+        Rect picture = picture(game), pad = boundsIn(frame(game), game.onscreenControls.lowerPad());
+        assertEquals("as wide as the screen", frame(game).getWidth(), picture.width(), 2);
+        assertEquals("down to the controls", pad.top, picture.bottom, 2);
+        // Turned, the same picture is only scaled.
+        int width = game.prefConfig.width, height = game.prefConfig.height;
+        reconfigure(game, PORTRAIT);
+        assertEquals(width, game.prefConfig.width);
+        assertEquals((float) width / height, (float) picture(game).width() / picture(game).height(), .01f);
+        assertTrue(picture(game).bottom <= boundsIn(frame(game), game.onscreenControls.lowerPad()).top);
+    }
+
+    @Test @Config(qualifiers = "w384dp-h832dp-port-420dpi")
+    public void aPhoneStillUprightAsksForAPictureThatLies() {
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication()).edit()
+                .putBoolean("checkbox_osc_below", true).putBoolean("resolution_follows_screen", true).commit();
+        Game game = stream(false, false);
+        assertTrue(game.videoOutput.padLaunchSize);
+        assertTrue(game.prefConfig.width + "x" + game.prefConfig.height, game.prefConfig.width > game.prefConfig.height);
+    }
+
+    /** Half open on a table: the picture above the hinge, the controls below it. */
+    @Test @Config(qualifiers = PORTRAIT)
+    public void halfOpenTheHingeSeparatesPictureAndControls() {
+        Game game = below();
+        int middle = frame(game).getHeight() / 2;
+        fold(game, new Rect(0, middle, frame(game).getWidth(), middle));
+        assertTrue(picture(game).bottom <= middle);
+        assertEquals(middle, boundsIn(frame(game), game.onscreenControls.lowerPad()).top);
+        // Held like a book, the stream has one side, and the controls are below it there.
+        int half = frame(game).getWidth() / 2;
+        fold(game, new Rect(half, 0, half, frame(game).getHeight()));
+        assertTrue(game.streamView.abovePad());
+        Rect picture = picture(game), pad = boundsIn(frame(game), game.onscreenControls.lowerPad());
+        assertTrue(picture + " above " + pad, picture.bottom <= pad.top);
+    }
+
+    private static void fold(Game game, Rect hinge) {
+        FoldingFeature feature = new FoldingFeature() {
+            @Override public Rect getBounds() { return hinge; }
+            @Override public boolean isSeparating() { return true; }
+            @Override public OcclusionType getOcclusionType() { return OcclusionType.NONE; }
+            @Override public Orientation getOrientation() {
+                return hinge.width() > hinge.height() ? Orientation.HORIZONTAL : Orientation.VERTICAL;
+            }
+            @Override public State getState() { return State.HALF_OPENED; }
+        };
+        androidx.core.util.Consumer<WindowLayoutInfo> listener = ReflectionHelpers.getField(game.adaptiveLayout, "listener");
+        listener.accept(new WindowLayoutInfo(Collections.singletonList(feature)));
+        idle();
     }
 
     private static void idle() {

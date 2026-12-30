@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">Wróć po puszczeniu</string>
     <string name="pad_slider_lt">Lewy spust</string>
     <string name="pad_slider_rt">Prawy spust</string>
+    <string name="title_osc_below">Sterowanie pod obrazem</string>
+    <string name="summary_osc_below">Obraz przesuwa się w górę i w razie potrzeby zmniejsza, dzięki czemu przyciski są pod nim i nie zasłaniają gry.</string>
 </resources>

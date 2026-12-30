@@ -21,6 +21,10 @@ public class PadLayoutKeysTest {
         assertEquals("layout", PadLayoutKeys.legacyKey(""));
         assertTrue(PadLayoutKeys.ours(PadLayoutKeys.legacyKey("pc-1/app-7")));
         assertTrue(PadLayoutKeys.ours("layout:portrait"));
+        assertTrue(PadLayoutKeys.ours(PadLayoutKeys.below(true)));
+        assertFalse(PadLayoutKeys.below(true).equals(PadLayoutKeys.below(false)));
+        assertFalse(PadLayoutKeys.below(true).equals(PadLayoutKeys.key(true, null)));
+        assertFalse(PadLayoutKeys.below(true).equals(PadLayoutKeys.key(false, null)));
         assertFalse(PadLayoutKeys.ours("classic-migrated"));
         assertFalse(PadLayoutKeys.ours(null));
     }
