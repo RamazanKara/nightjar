@@ -700,6 +700,14 @@ impl Presenter {
         self.last_unchanged_peek = None;
     }
 
+    /// An extra async flip can split a turn across two parts of one scan. A queued
+    /// sync flip instead would force the following real picture to wait behind it
+    /// (see pointer_refresh::pointer_goes_first). VRR may start a new scan with
+    /// the repeat, delaying the next picture too. Keep those modes on real pictures.
+    pub fn allows_repeat(&self, vsync: bool) -> bool {
+        vsync || !self.warp.warps()
+    }
+
     /// When the held picture may go out again, for the loop's wait: None while nothing is held,
     /// once a repeat check has proved the held frame stationary (until new input, stick
     /// deflection, lock change, or a new picture arrives), or when the last present was identity
@@ -746,7 +754,7 @@ impl Presenter {
     /// picture is one already waiting, if any; the held picture's arrival plus `frame_us` (one
     /// frame of the stream) is expected too.
     pub fn repeat_now(&mut self, now_us: u64, timing: Timing, frame_us: u64) -> bool {
-        self.repeat_at(now_us, Instant::now(), timing, frame_us)
+        self.allows_repeat(timing.vsync) && self.repeat_at(now_us, Instant::now(), timing, frame_us)
     }
 
     fn repeat_at(&mut self, now_us: u64, now: Instant, timing: Timing, frame_us: u64) -> bool {

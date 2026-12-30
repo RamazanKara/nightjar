@@ -1,6 +1,7 @@
 // VulkanRenderer image-reader callback, Choreographer vsync loop, aligned front-buffer
 // scheduling, present-ahead, keep-alive and Frame Warp redraws.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to avoid extra turns during shared-image scanout.
 // Modified 2026-12-30 for RamazanKara/Rubylight to document presentation feedback.
 // Modified 2026-12-29 for RamazanKara/Rubylight to count the pictures never shown, by reason.
 // Modified 2026-12-28 for RamazanKara/Rubylight to refresh changes along the panel scan.
@@ -621,7 +622,7 @@ bool VulkanRenderer::warpRefresh(int64_t vsyncNs) {
     }
     // Without the stream's lock first: nothing can have moved unless the model is locked and the
     // view turns (FrameWarpDrawn::mayMove())
-    if (!warpDrawn_.mayMove(warpApi_)) {
+    if (!warpDrawn_.allowsRedraw(frontBuffer_) || !warpDrawn_.mayMove(warpApi_)) {
         return false;
     }
     // Peeked, so a refresh that draws nothing is not counted; renderFrame() takes the shift it draws
