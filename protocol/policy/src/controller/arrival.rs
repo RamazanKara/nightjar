@@ -311,6 +311,10 @@ fn forced_non_steam(connect_as: u8) -> bool {
     )
 }
 
+/// What a controller's arrival reports once the on-screen Steam controls join its player.
+///
+/// The screen's sticks report touch, but the controller's own have sensors only if its
+/// capabilities say so: the PC then keeps counting their movement as touch.
 pub fn with_steam_controls_capabilities(
     steam_controls: bool,
     onscreen_own_player: bool,
@@ -321,10 +325,11 @@ pub fn with_steam_controls_capabilities(
     if !carries_steam_controls(steam_controls, onscreen_own_player, controller_number) {
         return capabilities;
     }
+    let joined = STEAM_CONTROLS_CAPABILITIES & !sc::LI_CCAP_STICK_TOUCH;
     let extra = if forced_non_steam(connect_as) {
-        STEAM_CONTROLS_CAPABILITIES & !sc::LI_CCAP_STEAM_HAPTIC
+        joined & !sc::LI_CCAP_STEAM_HAPTIC
     } else {
-        STEAM_CONTROLS_CAPABILITIES
+        joined
     };
     arrival_capabilities(capabilities | extra, connect_as)
 }
@@ -711,6 +716,15 @@ mod tests {
                 0,
                 "forced non-Steam {forced} must not advertise LI_CCAP_STEAM_HAPTIC"
             );
+        }
+
+        // The screen's sticks give the controller's own no touch sensors, and take none away.
+        for own in [0, sc::LI_CCAP_STICK_TOUCH] {
+            let joined =
+                with_steam_controls_capabilities(true, false, 0, own, controller_type::UNKNOWN);
+            assert_eq!(joined & sc::LI_CCAP_STICK_TOUCH, own);
+            assert_ne!(joined & sc::LI_CCAP_GRIP_SENSE, 0);
+            assert_ne!(joined & sc::LI_CCAP_SC26_BUTTONS, 0);
         }
 
         // Pinned to Xbox drops touchpad & motion, keeps non-touchpad Steam caps.

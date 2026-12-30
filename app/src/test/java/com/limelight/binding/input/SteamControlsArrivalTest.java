@@ -92,7 +92,9 @@ public class SteamControlsArrivalTest {
     @Test
     public void thePadSharingPlayerOneArrivesWithTheControlsAndMergesTheirInput() {
         Connection connection = arrive(true);
-        assertEquals(SteamControls.CAPABILITIES, connection.arrivalCaps & SteamControls.CAPABILITIES);
+        // Stick touch is the screen's sticks' alone: this controller's own have no sensors.
+        assertEquals(SteamControls.CAPABILITIES & ~SteamControls.LI_CCAP_STICK_TOUCH,
+                connection.arrivalCaps & SteamControls.CAPABILITIES);
         // Their clicks are explicit (SC26): the pad's taps and full pulls carry its click flags.
         assertEquals(SteamControls.LI_CCAP_SC26_BUTTONS, connection.arrivalCaps & SteamControls.LI_CCAP_SC26_BUTTONS);
         // Raw 0x5504 Steam haptics are advertised so Android owns haptic routing.
