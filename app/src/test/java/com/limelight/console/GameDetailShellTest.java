@@ -196,6 +196,26 @@ public class GameDetailShellTest {
     }
 
     @Test
+    public void pluginPcChoiceWithoutACopyLeavesHomeAlone() throws Exception {
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            HomeHostFilter.set(page, "tower");
+            HomeModel.HostCard picked = new HomeModel.HostCard("other", "Other PC", HomeModel.HostLine.GAMES, 0, true);
+            for (GameDetailModel model : new GameDetailModel[]{null, running()}) {
+                GamePcChoice.open(page, picked, model, null, java.util.Collections.emptyList(), Runnable::run);
+                Intent library = shadowOf(page).getNextStartedActivity();
+                assertEquals(com.limelight.AppView.class.getName(), library.getComponent().getClassName());
+                assertEquals("other", library.getStringExtra(com.limelight.AppView.UUID_EXTRA));
+                assertEquals("tower", HomeHostFilter.chosen(page));
+                assertFalse(page.isFinishing());
+            }
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     public void aRunningGameSaysSoOverItsTitleAndOffersResumeAndQuit() throws Exception {
         ActivityController<Detail> controller = detail();
         try {

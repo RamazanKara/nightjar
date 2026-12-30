@@ -17,7 +17,7 @@ final class GamePcChoice {
 
     static void open(GameDetailActivity page, HomeModel.HostCard picked, GameDetailModel model, ConsoleRepository repo,
                      List<ComputerDetails> hosts, Executor worker) {
-        if (model != null && picked.uuid.equals(model.hostUuid)) {
+        if (model == null || picked.uuid.equals(model.hostUuid)) {
             HostCapsule.openLibrary(page, picked.uuid, picked.name);
             return;
         }
@@ -30,15 +30,14 @@ final class GamePcChoice {
                             .putExtra(GameDetailActivity.EXTRA_HOST_NAME, other.hostName).putExtra(GameDetailActivity.EXTRA_APP_ID, other.appId)
                             .putExtra(GameDetailActivity.EXTRA_STABLE_ID, other.stableId()).putExtra(GameDetailActivity.EXTRA_TITLE, other.title));
                 } else {
-                    HomeHostFilter.set(page, picked.uuid);
-                    page.startActivity(new Intent(page, ConsoleHomeActivity.class));
+                    HostCapsule.openLibrary(page, picked.uuid, picked.name);
                 }
             });
         });
     }
 
     private static ConsoleSnapshot.Source copy(String uuid, GameDetailModel model, ConsoleRepository repo, List<ComputerDetails> hosts) {
-        if (model == null || model.source == null || repo == null) return null;
+        if (model.source == null || repo == null) return null;
         try {
             for (ConsoleSnapshot.Source copy : HomeModel.of(repo.cached(hosts), Collections.emptySet()).copiesOf(model.source)) {
                 if (uuid.equals(copy.hostUuid) && !copy.hidden && copy.appId != 0) return copy;
