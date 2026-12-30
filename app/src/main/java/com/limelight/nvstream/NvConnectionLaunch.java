@@ -273,9 +273,9 @@ final class NvConnectionLaunch {
                 context.hostCaps.has(HostCapabilities.Feature.BANDWIDTH_PROBE), wiredMbps, jniProbe);
     }
 
-    private static String targetJson(NvApp app) {
+    private static String targetJson(ConnectionContext context, NvApp app) {
         return "{"
-                + "\"app_id\":" + app.getAppId() + ","
+                + "\"app_id\":" + (context.launchByUuidOnly ? 0 : app.getAppId()) + ","
                 + "\"app_uuid\":" + jsonQuote(app.getAppUuid() == null ? "" : app.getAppUuid()) + ","
                 + "\"app_name\":" + jsonQuote(app.getAppName() == null ? "" : app.getAppName()) + ","
                 + "\"control\":" + app.getControl().ordinal() + ","
@@ -534,7 +534,7 @@ final class NvConnectionLaunch {
         AtomicReference<Throwable> rawError = new AtomicReference<>();
         boolean originalConfirm = context.confirmReplace;
         try {
-            String target = targetJson(context.streamConfig.getApp());
+            String target = targetJson(context, context.streamConfig.getApp());
             String opts = optsJson(context);
             String reply = NightjarSessionJni.launchAppConfirming(
                     target, opts, verb, buildHostCallback(conn, http, context, rawError));
@@ -549,7 +549,7 @@ final class NvConnectionLaunch {
         AtomicReference<Throwable> rawError = new AtomicReference<>();
         boolean originalConfirm = context.confirmReplace;
         try {
-            String target = targetJson(context.streamConfig.getApp());
+            String target = targetJson(context, context.streamConfig.getApp());
             String opts = optsJson(context);
             String reply = NightjarSessionJni.quitAndLaunch(
                     target, opts, buildHostCallback(conn, h, context, rawError));
@@ -589,7 +589,7 @@ final class NvConnectionLaunch {
         boolean originalConfirm = context.confirmReplace;
         try {
             String si = serverInfoJson(h, details, serverInfo, context.streamConfig.isJoinRunning());
-            String target = targetJson(app);
+            String target = targetJson(context, app);
             String opts = optsJson(context);
             String reply = NightjarSessionJni.launchOrResume(
                     si, target, opts, buildHostCallback(conn, h, context, rawError));

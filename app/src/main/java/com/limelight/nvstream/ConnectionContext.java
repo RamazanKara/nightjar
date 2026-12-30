@@ -31,6 +31,8 @@ public class ConnectionContext {
     public int serverCodecModeSupport;
     // What the host can do, from this connection's serverinfo reply
     public HostCapabilities hostCaps = HostCapabilities.UNKNOWN;
+    // Omit an unverified library number from the launch, keeping the tile intact for recovery.
+    boolean launchByUuidOnly;
     // This device's "Display on the PC" choice for this host, read once the host is known
     public HostDisplayChoice hostDisplay = HostDisplayChoice.HOST_DEFAULT;
 
