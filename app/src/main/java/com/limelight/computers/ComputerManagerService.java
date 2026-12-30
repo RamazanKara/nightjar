@@ -535,6 +535,7 @@ public class ComputerManagerService extends Service {
     public void removeComputer(ComputerDetails computer) {
         if (computer == null || computer.uuid == null) return;
         long handle = awaitHostManagerHandle();
+        HostSoundMemory.beforeRemoval(computer.uuid);
         if (handle != 0) NightjarHostsJni.hostManagerRemoveComputer(handle, computer.uuid);
         wakeTargets.forget(computer.uuid);
         com.limelight.nativeapi.HubSyncController.forget(this, computer.uuid);
