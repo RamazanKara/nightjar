@@ -2759,6 +2759,7 @@
 ["The person playing removed you from the game. Ask them before you join again.", "正在玩的人已将你移出游戏。再次加入前请先问问对方。"]
 ["Your time as a guest is over. Ask the person playing to let you in again.", "你的访客时间已结束。请让正在玩的人再次允许你加入。"]
 ["You can only join a game someone is playing on this PC. Ask them to start one, then select it here.", "你只能加入有人正在这台电脑上玩的游戏。请让对方启动游戏，然后在此处选择它。"]
+["You are playing as a guest on this PC. Leave the game first.", "你正以访客身份在这台电脑上玩游戏。请先离开游戏。"]
 ["Waiting for the person playing to let you in…", "正在等待正在玩的人允许你加入…"]
 ["Continue here moves the game to this device and ends the stream on {}. Stream here too shows it on both devices.", "“在此继续”会将游戏转到此设备，并结束 {} 上的串流。“也在此串流”会在两台设备上同时显示。"]
 ["{} is playing on {}. That stream ends, and unsaved progress is lost.", "{0} 正在 {1} 上运行。该串流将结束，未保存的进度会丢失。"]

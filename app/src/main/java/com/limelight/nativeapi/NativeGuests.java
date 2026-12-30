@@ -130,6 +130,7 @@ public final class NativeGuests {
             case 5: return R.string.guest_removed;
             case 6: return R.string.guest_time_ended;
             case 7: return R.string.guest_nothing_to_join;
+            case 8: return R.string.guest_leave_first;
             default: return 0;
         }
     }

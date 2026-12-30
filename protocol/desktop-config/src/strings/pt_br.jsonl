@@ -2759,6 +2759,7 @@
 ["The person playing removed you from the game. Ask them before you join again.", "A pessoa que está jogando removeu você do jogo. Fale com ela antes de entrar de novo."]
 ["Your time as a guest is over. Ask the person playing to let you in again.", "Seu tempo como convidado acabou. Peça à pessoa que está jogando para deixar você entrar de novo."]
 ["You can only join a game someone is playing on this PC. Ask them to start one, then select it here.", "Você só pode entrar em um jogo que alguém esteja jogando neste PC. Peça para iniciarem um e selecione-o aqui."]
+["You are playing as a guest on this PC. Leave the game first.", "Você está jogando como convidado neste PC. Saia da partida primeiro."]
 ["Waiting for the person playing to let you in…", "Aguardando a pessoa que está jogando deixar você entrar…"]
 ["Continue here moves the game to this device and ends the stream on {}. Stream here too shows it on both devices.", "“Continuar aqui” traz o jogo para este dispositivo e encerra a transmissão em {}. “Transmitir aqui também” mostra o jogo nos dois dispositivos."]
 ["{} is playing on {}. That stream ends, and unsaved progress is lost.", "{0} está sendo jogado em {1}. Essa transmissão será encerrada e o progresso não salvo será perdido."]

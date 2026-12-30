@@ -66,6 +66,8 @@ public class NativeGuestsTest {
         assertEquals(R.string.guest_time_ended, NativeGuests.noticeText("Your time as a guest in this game ended"));
         assertEquals(R.string.guest_nothing_to_join,
                 NativeGuests.noticeText("You can only join a game someone is playing on this PC"));
+        assertEquals(R.string.guest_leave_first,
+                NativeGuests.noticeText("You are playing as a guest on this PC. Leave the game first."));
         assertEquals(0, NativeGuests.noticeText("Device disabled"));
         assertEquals(0, NativeGuests.noticeText(null));
     }

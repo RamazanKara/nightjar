@@ -166,6 +166,9 @@ pub fn guest_text(message: &str) -> Option<&'static str> {
         GuestNotice::TimeEnded => {
             tr("Your time as a guest is over. Ask the person playing to let you in again.")
         }
+        GuestNotice::LeaveFirst => {
+            tr("You are playing as a guest on this PC. Leave the game first.")
+        }
         GuestNotice::NothingToJoin => tr(
             "You can only join a game someone is playing on this PC. Ask them to start one, then select it here.",
         ),
@@ -344,6 +347,11 @@ mod tests {
             (403, "The player did not let you join", "did not let you in"),
             (408, "Nobody answered your request to join", "Let in"),
             (409, "The game ended before you could join", "has ended"),
+            (
+                409,
+                "You are playing as a guest on this PC. Leave the game first.",
+                "Leave the game first",
+            ),
             (
                 409,
                 "You can only join a game someone is playing on this PC",
