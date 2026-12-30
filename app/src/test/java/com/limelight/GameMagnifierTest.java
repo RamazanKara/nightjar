@@ -136,6 +136,26 @@ public class GameMagnifierTest {
 
     @Test
     @Config(qualifiers = "en-w800dp-h360dp-land-xhdpi")
+    public void onlyThePrimaryStreamPersistsTheLens() {
+        try (var window = Robolectric.buildActivity(Activity.class).setup()) {
+            Game game = openLens(window.get());
+            var store = game.getSharedPreferences(GameMagnifier.PREFS, Context.MODE_PRIVATE);
+            store.edit().clear().commit();
+            for (Intent intent : new Intent[]{new Intent().putExtra(DualScreen.EXTRA_SECOND_SCREEN, true),
+                    new Intent().putExtra(SplitScreen.EXTRA_SIDE, 0), new Intent().putExtra(SplitScreen.EXTRA_SIDE, 1)}) {
+                game.setIntent(intent);
+                game.magnifier.settled();
+                assertTrue(store.getAll().isEmpty());
+            }
+            game.setIntent(new Intent());
+            game.magnifier.settled();
+            assertEquals(5, store.getAll().size());
+            assertTrue(store.getFloat("zoom", 0) > 0);
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w800dp-h360dp-land-xhdpi")
     public void theFirstScreenshotCannotRestoreTheLensWhileTheSecondIsWaitingToDraw() {
         try (var window = Robolectric.buildActivity(Activity.class).setup()) {
             Game game = openLens(window.get());

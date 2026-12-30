@@ -1,6 +1,7 @@
 package com.limelight;
 
 import android.app.Application;
+import android.content.Intent;
 import android.view.View;
 import android.widget.FrameLayout;
 
@@ -220,8 +221,8 @@ public class GameOscControlsTest {
         assertEquals(720f / view.getHeight(), sink.legacyAimGain(false), 0.0001f);
     }
 
-    @Test public void savedAimFollowsFitRotationFoldingSplitAndBackupRestore() throws Exception {
-        Game game = Robolectric.buildActivity(Game.class).get();
+    private static Game aimGame(Intent intent) {
+        Game game = Robolectric.buildActivity(Game.class, intent).get();
         game.setTheme(R.style.AppTheme);
         PreferenceConfiguration prefs = oscPrefs();
         prefs.width = 1280;
@@ -235,6 +236,27 @@ public class GameOscControlsTest {
         stream.setVideoScaling(VideoScaling.FIT, VideoScaling.CENTER, 1280, 720);
         ReflectionHelpers.setField(game, "streamView", stream);
         game.showOnscreenController();
+        return game;
+    }
+
+    @Test public void secondaryAndSplitStreamsUseAimWithoutWritingTheSharedReference() {
+        for (Intent intent : new Intent[]{new Intent().putExtra(DualScreen.EXTRA_SECOND_SCREEN, true),
+                new Intent().putExtra(SplitScreen.EXTRA_SIDE, 0), new Intent().putExtra(SplitScreen.EXTRA_SIDE, 1)}) {
+            Game game = aimGame(intent);
+            try {
+                fitAim(game, game.streamView, 2400, 1080, 1920, .67f);
+                assertFalse(PadNamedPresets.store(game).getAll().keySet().stream()
+                        .anyMatch(key -> key.startsWith("camera_reference_")));
+            } finally {
+                game.modernController.destroy();
+            }
+        }
+    }
+
+    @Test public void savedAimFollowsFitRotationFoldingSplitAndBackupRestore() throws Exception {
+        Game game = aimGame(new Intent());
+        PreferenceConfiguration prefs = game.prefConfig;
+        StreamView stream = game.streamView;
         fitAim(game, stream, 2400, 1080, 1920, .67f);
         RuntimeEnvironment.setQualifiers("w360dp-h800dp-port-xhdpi");
         game.modernController.onOrientationChanged();
