@@ -29,7 +29,7 @@ public final class CoverControls {
     private Session session;
     private boolean wanted, resumed = true;
     // The system took the cover back, usually because the phone was folded. Wait until it is offered anew.
-    private boolean takenBack;
+    private final CoverRearm rearm = new CoverRearm();
 
     public CoverControls(Activity activity, Sink input, PreferenceConfiguration prefs,
                          BooleanSupplier acceptingInput) {
@@ -40,13 +40,13 @@ public final class CoverControls {
         store = activity.getSharedPreferences(ModernController.PREFS, Context.MODE_PRIVATE);
         wanted = store.getBoolean(ENABLED, false);
         area.watch(activity, () -> {
-            if (!area.available()) takenBack = false;
+            rearm.status(area.status());
             sync();
         });
     }
 
     public boolean offered() { return area.available() || session != null; }
-    public boolean enabled() { return wanted; }
+    public boolean enabled() { return wanted && !rearm.blocked(); }
 
     public boolean owns(Display display) {
         if (session == null || session.view == null) return false;
@@ -55,15 +55,14 @@ public final class CoverControls {
     }
 
     public void toggle() {
-        wanted = !wanted;
-        takenBack = false;
+        wanted = !enabled();
+        rearm.reset();
         store.edit().putBoolean(ENABLED, wanted).apply();
         sync();
     }
 
     public void resume(boolean active) {
         resumed = active;
-        if (active) takenBack = false;
         sync();
     }
 
@@ -72,7 +71,8 @@ public final class CoverControls {
             close();
         } else if (!activity.hasWindowFocus()) {
             release();
-        } else if (session == null && !takenBack && area.available()) {
+        } else if (session == null && !rearm.blocked() && area.available()) {
+            rearm.reset();
             Session request = new Session();
             session = request;
             try {
@@ -143,8 +143,9 @@ public final class CoverControls {
             if (error != null) {
                 failed();
             } else if (session == this) {
-                takenBack = area.available();
+                rearm.ended();
                 close();
+                sync();
             }
         }
 
