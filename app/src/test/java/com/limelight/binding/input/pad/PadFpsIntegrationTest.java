@@ -33,6 +33,7 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * Integration tests covering Mobile FPS Touch Zones and Custom KBM Buttons across strict view
@@ -62,6 +63,11 @@ public class PadFpsIntegrationTest {
 
         @Override
         public void move(int dx, int dy) {
+            fail("Camera input reached the desktop trackpad");
+        }
+
+        @Override
+        public void aim(int dx, int dy) {
             moves.add(new int[] {dx, dy});
         }
 

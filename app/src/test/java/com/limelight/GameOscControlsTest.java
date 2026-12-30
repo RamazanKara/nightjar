@@ -6,6 +6,8 @@ import android.widget.FrameLayout;
 
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.pad.PadLayout;
+import com.limelight.binding.input.pad.PadTouchZone;
+import com.limelight.binding.input.pad.PadTouchZoneHandler;
 import com.limelight.binding.input.touch.TrackpadPointer;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.StreamConfiguration;
@@ -200,6 +202,70 @@ public class GameOscControlsTest {
                 connection.positions.get(connection.positions.size() - 1));
         assertTrue("No mouse move bypasses TrackpadPointer: " + connection.moves, connection.moves.isEmpty());
         game.modernController.destroy();
+    }
+
+    @Test public void cameraAimIgnoresDesktopSpeedAndCursorEdges() {
+        for (int mode = 0; mode < 3; mode++) {
+            PermissionConnection connection = new PermissionConnection();
+            Game game = Robolectric.buildActivity(Game.class).get();
+            game.setTheme(R.style.AppTheme);
+            PreferenceConfiguration prefs = oscPrefs();
+            prefs.width = 1280;
+            prefs.height = 720;
+            prefs.trackpadSpeed = 50;
+            ReflectionHelpers.setField(game, "prefConfig", prefs);
+            ReflectionHelpers.setField(game, "conn", connection);
+            ReflectionHelpers.setField(game, "app", new NvApp("Game", 7, false));
+            StreamView stream = new StreamView(game);
+            FrameLayout parent = new FrameLayout(game);
+            parent.addView(stream);
+            parent.measure(View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+            parent.layout(0, 0, 2400, 1080);
+            ReflectionHelpers.setField(game, "streamView", stream);
+            TrackpadPointer pointer = new TrackpadPointer(connection, stream, null, mode == 2, null, null);
+            pointer.setReferenceSize(1280, 720);
+            pointer.setLocalCursor(mode == 1);
+            ReflectionHelpers.setField(game, "trackpadPointer", pointer);
+            game.showOnscreenController();
+            PadLayout fresh = new PadLayout();
+            fresh.addTouchZone(new PadTouchZone());
+            save(game.modernController, fresh);
+            game.modernController.refreshLayout();
+            Object overlay = ReflectionHelpers.getField(game.modernController, "overlay");
+            PadTouchZoneHandler.AimForwarder aim = ReflectionHelpers.getField(overlay, "aimForwarder");
+            aim.begin(1, 0, 0);
+            aim.move(1, 100, -100, 100_000_000L, 2);
+            aim.move(1, 5100, -100, 116_000_000L, 2);
+            assertEquals(2, connection.moves.size());
+            assertArrayEquals(new int[] {100, -100}, connection.moves.get(0));
+            assertArrayEquals(new int[] {5000, 0}, connection.moves.get(1));
+            assertTrue(connection.positions.isEmpty());
+
+            // Previously saved layouts keep the first stream's two gains, even after a restart
+            // with a new stream size and Trackpad speed. Each axis rounds only once.
+            String legacy = fresh.serialize().replace("|aim=relative", "");
+            assertNotEquals(fresh.serialize(), legacy);
+            save(game.modernController, PadLayout.parse(legacy));
+            prefs.trackpadSpeed = 100;
+            for (int pass = 0; pass < 2; pass++) {
+                game.modernController.refreshLayout();
+                connection.moves.clear();
+                aim.begin(1, 0, 0);
+                aim.move(1, 100, -100, 200_000_000L, 2);
+                assertArrayEquals(new int[] {53, -67}, connection.moves.get(0));
+                assertTrue(connection.positions.isEmpty());
+                prefs.trackpadSpeed = 150;
+                prefs.width = 1920;
+                prefs.height = 1080;
+                game.modernController.destroy();
+                ReflectionHelpers.setField(game, "modernController", null);
+                game.showOnscreenController();
+                overlay = ReflectionHelpers.getField(game.modernController, "overlay");
+                aim = ReflectionHelpers.getField(overlay, "aimForwarder");
+            }
+            game.modernController.destroy();
+        }
     }
 
     @Test public void modernControllerMouseSinkAndKeyboardModifierStateIntegrateEndToEnd() {

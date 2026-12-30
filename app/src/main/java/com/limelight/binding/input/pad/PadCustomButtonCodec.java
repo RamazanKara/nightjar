@@ -434,7 +434,9 @@ public final class PadCustomButtonCodec {
     /** Pure-JVM JSON serialization of touch zones and custom buttons for Hub Sync. */
     public static String toJson(PadLayout layout) {
         StringBuilder sb = new StringBuilder(256);
-        sb.append("{\"version\":1,\"touch_zones\":[");
+        sb.append("{\"version\":1,");
+        if (!layout.legacyMouseAim && layout.usesMouseAim()) sb.append("\"relative_aim\":true,");
+        sb.append("\"touch_zones\":[");
         List<PadTouchZone> zones = layout.touchZones();
         PadTouchZone gyro = PadGyroConfig.owner(layout);
         for (int i = 0; i < zones.size(); i++) {
@@ -554,6 +556,7 @@ public final class PadCustomButtonCodec {
         layout.clearCustomButtons();
         for (PadTouchZone z : zones) layout.addTouchZone(z);
         for (PadCustomButton b : buttons) layout.addCustomButton(b);
+        layout.legacyMouseAim = !root.bool("relative_aim", false) && layout.usesMouseAim();
         layout.resolveGroups();
         if (!valid || (rawZones instanceof List<?> && zones.size() != ((List<?>) rawZones).size())
                 || (rawButtons instanceof List<?> && buttons.size() != ((List<?>) rawButtons).size())

@@ -1,5 +1,6 @@
 package com.limelight;
 
+import android.content.SharedPreferences;
 import android.widget.FrameLayout;
 
 import com.limelight.binding.input.HeldInputState;
@@ -173,6 +174,38 @@ final class GameOnscreenControls {
         });
         // The pointer touchpad: the screen touchpad's host-pixel scaling, Trackpad speed, kept fraction and zoom.
         game.modernController.setPointerSink(new ModernController.PointerSink() {
+            private int orientation;
+            private float gainX, gainY;
+
+            @Override public float legacyAimGain(boolean horizontal) {
+                int width = game.streamView.getWidth(), height = game.streamView.getHeight();
+                int current = width > height ? 1 : 2;
+                if (orientation != current) {
+                    if (width <= 0 || height <= 0 || game.prefConfig.width <= 0 || game.prefConfig.height <= 0
+                            || game.prefConfig.trackpadSpeed <= 0) return 1;
+                    // Old layouts stored only the percentage. Remember the first stream's two gains
+                    // for this game and orientation, without editing a shared preset or baking in zoom.
+                    SharedPreferences store = PadNamedPresets.store(game);
+                    String key = "camera_gain_" + current + "_" + profile;
+                    gainX = store.getFloat(key + "_x", 0);
+                    gainY = store.getFloat(key + "_y", 0);
+                    if (gainX <= 0 || gainY <= 0) {
+                        float speed = game.prefConfig.trackpadSpeed / 100f;
+                        gainX = game.prefConfig.width * speed / width;
+                        gainY = game.prefConfig.height * speed / height;
+                        store.edit().putFloat(key + "_x", gainX).putFloat(key + "_y", gainY).apply();
+                    }
+                    orientation = current;
+                }
+                return horizontal ? gainX : gainY;
+            }
+
+            @Override public void aim(int dx, int dy) {
+                if (game.conn == null) return;
+                game.conn.sendMouseMove((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dx)),
+                        (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dy)));
+            }
+
             @Override public void move(int dx, int dy) {
                 if (game.conn == null || game.streamView.getWidth() <= 0 || game.streamView.getHeight() <= 0) return;
                 float zoom = game.trackpadPointer != null && game.trackpadPointer.isLocalCursor() ?
