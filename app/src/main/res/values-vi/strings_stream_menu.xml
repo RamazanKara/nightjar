@@ -177,4 +177,5 @@
     <string name="title_control_center_favorites">Chỉnh sửa Trung tâm điều khiển</string>
     <string name="summary_control_center_favorites">Chọn tối đa bảy thao tác và bố cục thu gọn. Các thao tác chưa dùng được vẫn được lưu cho lần phát tiếp theo.</string>
     <string name="stream_privacy_curtain_dismissed">Đã đóng trên PC.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Chưa xác nhận che phủ</string>
 </resources>

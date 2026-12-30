@@ -44,7 +44,10 @@ pub(crate) fn curtain_count(
         return None;
     }
     let total = status.monitors_total?;
-    if total == 0 {
+    if total == 0
+        || (status.monitors_covered >= total
+            && !nightjar_policy::privacy_curtain::confirmed(status, status.mode))
+    {
         return Some(tr(strings::en("Coverage unconfirmed")).to_owned());
     }
     Some(trf(
@@ -3303,6 +3306,15 @@ mod overlay_font_tests {
         status.monitors_covered = 1;
         status.monitors_total = Some(2);
         assert!(curtain_count(&status).unwrap().contains("1/2"));
+        status.active = true;
+        status.monitors_covered = 2;
+        status.coverage_complete = Some(true);
+        assert!(curtain_count(&status).unwrap().contains("2/2"));
+        status.coverage_complete = Some(false);
+        assert_eq!(
+            curtain_count(&status).unwrap(),
+            tr(strings::en("Coverage unconfirmed"))
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         let mut ctl = PrivacyCurtainControl {
             rx: Some(rx),

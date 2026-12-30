@@ -115,6 +115,10 @@ public class ControlCenterFavoritesTest {
                 assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_dismissed));
                 state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 1);
                 assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_blank));
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, false);
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_unconfirmed));
+                assertFalse(menu.row(PRIVACY_CURTAIN).getContentDescription().toString().contains(
+                        activity.getString(R.string.stream_privacy_curtain_count, 2, 2)));
                 state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, true);
                 assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_count, 2, 2));
                 assertEquals(saved, prefs.getString(ControlCenterFavorites.KEY, ""));

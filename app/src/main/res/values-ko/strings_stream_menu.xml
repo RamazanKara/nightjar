@@ -177,4 +177,5 @@
     <string name="title_control_center_favorites">제어 센터 편집</string>
     <string name="summary_control_center_favorites">최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다.</string>
     <string name="stream_privacy_curtain_dismissed">PC에서 해제되었습니다.</string>
+    <string name="stream_privacy_curtain_unconfirmed">가림 여부 미확인</string>
 </resources>
