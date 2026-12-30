@@ -1311,3 +1311,43 @@ fn saved_macro_schedules_each_tv_key_edge_and_skips_physical_keys() {
     playback.advance(playback.deadline(), true, &physical, &mut q).unwrap();
     assert!(playback.finished());
 }
+
+#[test]
+fn hdr_calibration_wait_schedule_and_keyboard_shortcuts() {
+    use egui::Key;
+
+    let now = Instant::now();
+    let schedule = WaitSchedule {
+        has_waker: true,
+        hdr_cal_flush_at: Some(now + Duration::from_millis(12)),
+        ..WaitSchedule::default()
+    };
+    assert_eq!(schedule.wait_ms(now), 12);
+
+    let key = |scancode, modifiers| crate::sdl::Key {
+        scancode,
+        keycode: 0,
+        modifiers,
+        repeat: false,
+    };
+    assert_eq!(
+        super::input::hdr_calibration_keyboard_key(&key(75, 0)),
+        Some((Key::PageUp, false))
+    );
+    assert_eq!(
+        super::input::hdr_calibration_keyboard_key(&key(78, 0)),
+        Some((Key::PageDown, false))
+    );
+    assert_eq!(
+        super::input::hdr_calibration_keyboard_key(&key(21, 0)),
+        Some((Key::R, false))
+    );
+    assert_eq!(
+        super::input::hdr_calibration_keyboard_key(&key(80, crate::sdl::KMOD_SHIFT)),
+        Some((Key::ArrowLeft, true))
+    );
+    assert_eq!(
+        super::input::hdr_calibration_keyboard_key(&key(80, 0)),
+        None
+    );
+}

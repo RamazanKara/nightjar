@@ -458,6 +458,11 @@ impl Ndl {
         self.api.has_register_callback
     }
 
+    /// Whether the TV's NDL library exports `NDL_DirectVideoSetHDRInfo` for HDR10 signaling.
+    pub fn supports_hdr_info(&self) -> bool {
+        self.api.set_hdr_info.is_some()
+    }
+
     /// Whether the TV can negotiate 5.1 surround sound (webOS 5+ NDL v2).
     ///
     /// Matches `ss4s/ndl-webos5`: do NOT gate 5.1 on `NDL_DirectAudioSupportMultiChannel == 3`

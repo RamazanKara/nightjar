@@ -105,9 +105,29 @@ impl<'a> App<'a> {
             self.advance_shortcut(Instant::now(), false);
         }
         self.sync_stream_input_mode();
+        self.sync_hdr_calibration();
         self.sync_screensaver();
         self.sync_host_polling();
         self.sync_search(Instant::now());
+    }
+
+    /// Reconciles NDL HDR10 calibration plane ownership with `Screen::HdrCalibration` and flushes
+    /// any pending pattern burst frames.
+    pub(super) fn sync_hdr_calibration(&mut self) {
+        let want_active = !self.background
+            && self.running.is_none()
+            && self.connecting.is_none()
+            && self.launcher.screen == Screen::HdrCalibration;
+        let was_active = self.hdr_cal.active();
+        let pattern = self.launcher.hdr_calibration.pattern();
+        let output_hdr = self.hdr_cal.sync(want_active, &pattern);
+        if self.launcher.hdr_calibration_output_hdr != output_hdr {
+            self.launcher.hdr_calibration_output_hdr = output_hdr;
+            self.dirty = true;
+        }
+        if was_active != self.hdr_cal.active() {
+            self.dirty = true;
+        }
     }
 
     /// Keeps looking for a first PC, and tells the pages whether a search runs.
@@ -140,7 +160,9 @@ impl<'a> App<'a> {
         if self.launcher_awake_until.is_some_and(|until| now >= until) {
             self.launcher_awake_until = None;
         }
-        let want_awake = streaming || self.launcher_awake_until.is_some();
+        let want_awake = streaming
+            || self.launcher_awake_until.is_some()
+            || (!self.background && self.launcher.screen == Screen::HdrCalibration);
         if self.screen_awake_applied != Some(want_awake) {
             self.sdl.keep_screen_awake(want_awake);
             self.screen_awake_applied = Some(want_awake);

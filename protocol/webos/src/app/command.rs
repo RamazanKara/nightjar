@@ -676,6 +676,30 @@ impl<'a> App<'a> {
             Command::SaveShortcuts => {
                 self.save_shortcuts();
             }
+            Command::SaveHdrCalibration(volume) => {
+                self.launcher.hdr_calibration_store.set(
+                    &self.launcher.current_display_id,
+                    &self.launcher.current_display_name,
+                    volume,
+                );
+                if let Err(e) = self
+                    .store
+                    .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
+                {
+                    self.save_failed("HDR calibration", &e);
+                }
+            }
+            Command::ClearHdrCalibration => {
+                self.launcher
+                    .hdr_calibration_store
+                    .remove(&self.launcher.current_display_id);
+                if let Err(e) = self
+                    .store
+                    .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
+                {
+                    self.save_failed("HDR calibration", &e);
+                }
+            }
             Command::SearchAgain => {
                 if !self.hosts.search_again() {
                     self.launcher
@@ -1115,12 +1139,17 @@ impl<'a> App<'a> {
             http_port: endpoint.port,
             app,
             options,
+            hdr_calibration: self
+                .launcher
+                .hdr_calibration_store
+                .get(&self.launcher.current_display_id),
             gamepad_mask: self.pads.launch_mask(),
             intent,
             pause,
             names_other_device,
             recovery: recovery.map(|r| r.backoff),
         };
+        self.hdr_cal.close();
         stream::start(
             self.hosts.selected_client(&uuid),
             request,
