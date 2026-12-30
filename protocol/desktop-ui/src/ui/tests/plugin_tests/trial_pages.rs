@@ -38,10 +38,12 @@ fn plugin_trial_scrolls_to_the_last_row_above_the_bar() {
             f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
             demo_page(&mut f, page);
             trial(&mut f);
-            if name == "settings" {
+            // Right into Video already scrolls to the first option. At 130%
+            // the list of sections occupies the page and Down walks it directly.
+            let start = f.l.page_scrolled;
+            if name == "settings" && !f.l.settings_view.stacked {
                 pad_press(&mut f, Key::ArrowRight);
             }
-            let start = f.l.page_scrolled;
             let mut last = f.ctx.memory(|m| m.focused());
             let mut walked = 0;
             for _ in 0..80 {
