@@ -365,6 +365,7 @@ fn unknown_list_entries_do_not_discard_known_neighbors() {
 fn localized_cards_cover_each_shipped_palette_and_android_region_tags() {
     for id in ["showcase", "almanac", "high-score", "pebble", "ledger"] {
         let p = bundled(id).unwrap();
+        assert!(p.description.chars().count() <= 190, "{id} en");
         for locale in [
             "de", "es", "fr", "it", "ja", "ko", "pl", "pt_br", "ru", "tr", "uk", "vi", "zh_hans",
             "zh_hant",
@@ -373,6 +374,7 @@ fn localized_cards_cover_each_shipped_palette_and_android_region_tags() {
             let card = p.card(Form::Desktop, locale);
             assert_eq!(Some(card.summary), t.summary.as_deref());
             assert_eq!(Some(card.description), t.description.as_deref());
+            assert!(card.description.chars().count() <= 190, "{id} {locale}");
             for chip in card.palettes {
                 assert_eq!(chip.name, t.palettes[chip.id]);
             }
