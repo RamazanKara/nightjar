@@ -113,7 +113,7 @@ public final class HubProfileSheet {
             case "rtx_video" -> R.string.title_rtx_video;
             case "dd_resolution_option", "dd_manual_resolution" -> R.string.title_resolution_list;
             case "dd_refresh_rate_option", "dd_manual_refresh_rate" -> R.string.settings_category_refresh;
-            case "dd_activate_virtual_display" -> R.string.title_virtual_display;
+            case "virtual_display_mode", "dd_activate_virtual_display" -> R.string.title_virtual_display;
             case "dd_virtual_display_scale" -> R.string.title_virtual_display_dpi;
             case "phase_lock" -> R.string.title_phase_lock;
             case "fec_percentage" -> R.string.title_fec_choice;
