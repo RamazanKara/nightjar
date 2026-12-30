@@ -417,7 +417,6 @@ pub(super) use rows::{
     Rows, guide_hold_name, network_test_pc, set_start_screen, start_screen, test_pcs,
     value_text_for,
 };
-pub(in crate::ui) use tv::starts_games;
 pub use tv::{decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind};
 pub(super) use view::SettingsView;
 pub(crate) use view::{

@@ -4,6 +4,8 @@
 
 Nightjar runs as a native app on LG TVs from 2018 on (webOS 4 and later). It streams from PCs running Sunshine or another Moonlight host. You install it in the TV's Developer Mode as an `.ipk`; one file is for every TV.
 
+To open Playnite Fullscreen or a game each time you launch Nightjar, choose **Open when Nightjar starts** in its menu. Press **Back** during the three-second countdown to stay in Nightjar. A sleeping PC wakes first if Wake-on-LAN is ready. If a start fails, Nightjar skips the next attempt so you can change **Settings → App → Startup screen**. Returning from another TV app leaves the current session alone.
+
 **On LG TVs from 2018 and 2019 (webOS 4)** Nightjar plays H.264 with stereo sound, because these TVs give apps an older video decoder. See [TVs with webOS 4](#tvs-with-webos-4).
 
 ## What it does

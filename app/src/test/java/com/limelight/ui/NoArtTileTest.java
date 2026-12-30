@@ -70,10 +70,12 @@ public class NoArtTileTest {
     }
 
     @Test
-    public void onlyTheDesktopAndBigPictureShowAGlyph() {
+    public void theDesktopAndLaunchersShowAGlyph() {
         assertEquals(R.drawable.ic_glass_pcs, NoArtTile.glyphOf(" Desktop"));
         assertEquals(R.drawable.ic_gamepad, NoArtTile.glyphOf("Big Picture"));
         assertEquals(R.drawable.ic_gamepad, NoArtTile.glyphOf("Steam Big Picture"));
+        assertEquals(R.drawable.ic_library, NoArtTile.glyphOf("Playnite (Fullscreen)"));
+        assertEquals(R.drawable.ic_library, NoArtTile.glyphOf(" playnite fullscreen "));
         assertEquals(0, NoArtTile.glyphOf("Desktop Tower"));
     }
 

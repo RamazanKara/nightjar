@@ -113,6 +113,9 @@ fn the_entries_every_pc_has_are_no_games() {
         "mstsc.exe",
         "Steam",
         "Steam Big Picture",
+        "Playnite (Fullscreen)",
+        " Playnite Fullscreen ",
+        "PLAYNITE BIG PICTURE",
         "Big Picture",
         "Workstation",
     ] {

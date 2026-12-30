@@ -146,10 +146,11 @@ fn page_screenshots() {
         ..game(id)
     };
     let games = vec![
-        named("Hollow Knight", 7),
-        named("Forza Horizon 5", 9),
+        named("Amber Trail", 7),
+        named("Ocean Circuit", 9),
         named("Desktop", 11),
         named("Steam Big Picture", 13),
+        named("Playnite (Fullscreen)", 15),
     ];
     for high in [false, true] {
         let look = if high { "high-contrast" } else { "normal" };
@@ -182,6 +183,10 @@ fn page_screenshots() {
             hosts.list[0].reach = Reach::Online;
             hosts.list[0].info = Some(answer(true, 7));
             hosts.list[0].apps = Apps::Loaded(Arc::new(games.clone()));
+            for game in &games {
+                Arc::make_mut(&mut hosts.list[0].art)
+                    .insert(game.id, crate::hosts_model::Art::Missing);
+            }
             hosts.list[1].reach = Reach::Offline;
             hosts.list[2].reach = Reach::Online;
             hosts.list[2].info = Some(answer(false, 0));
@@ -201,8 +206,22 @@ fn page_screenshots() {
         let id = f.hosts.list[0].id;
         f.l.go(Screen::Apps(id));
         shoot(&mut f, "library");
+        f.l.ask(Dialog::GameMenu {
+            host: id,
+            game: GameTarget::Classic { app: 15 },
+        });
+        shoot(&mut f, "launcher-menu");
+        f.l.dialog = Dialog::None;
         f.l.go(Screen::Settings);
         shoot(&mut f, "settings");
+        if !high {
+            let mut tv = fresh();
+            tv.l.tv = true;
+            tv.size = vec2(1280.0, 720.0);
+            tv.l.go(Screen::Apps(id));
+            tv.settle();
+            tv.shoot(&dir, &format!("{prefix}library-{look}-tv"));
+        }
         let mut f = fresh();
         f.press(Key::F2);
         shoot(&mut f, "host-options");

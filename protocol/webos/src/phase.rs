@@ -2764,18 +2764,19 @@ mod tests {
             let wakes_before = wakes2.load(Ordering::SeqCst);
             hangup2.store(true, Ordering::Release);
             let _ = srv2.join();
+            // The thread clears `active` first and wakes the stream last.
             assert!(
-                wait_until(Duration::from_secs(2), || !bridge2
-                    .active
-                    .load(Ordering::Acquire)),
-                "mid-stream hangup must exit wl-vsync promptly"
+                wait_until(Duration::from_secs(2), || {
+                    !bridge2.active.load(Ordering::Acquire)
+                        && wakes2.load(Ordering::SeqCst) > wakes_before
+                }),
+                "mid-stream hangup must exit wl-vsync promptly and wake the stream"
             );
             assert!(
                 !bridge2.is_polling_queue(),
                 "baseline polling must resume immediately after hangup"
             );
             assert!(bridge2.fresh_clock(bridge2.now_ns()).is_none());
-            assert!(wakes2.load(Ordering::SeqCst) > wakes_before);
             let mut flushed = Vec::new();
             bridge2.flush_actions(|a| {
                 flushed.push(a);

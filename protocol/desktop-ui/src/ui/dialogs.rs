@@ -405,7 +405,7 @@ impl GameAction {
             Self::Unhide => (Icon::Eye, en("Show game")),
             Self::Settings => (Icon::Sliders, en("Game settings")),
             Self::Library => (Icon::Grid, en("Open library")),
-            Self::OpenOnStart => (Icon::Play, en("Open this when Nightjar starts")),
+            Self::OpenOnStart => (Icon::Play, en("Open when Nightjar starts")),
             Self::StopOpenOnStart => (Icon::Stop, en("Stop opening this when Nightjar starts")),
             Self::CopyLink if cfg!(target_os = "ios") => (Icon::Link, en("Share")),
             Self::CopyLink => (Icon::Link, en("Copy link")),
