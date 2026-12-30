@@ -88,9 +88,10 @@ public final class PluginSession {
         return state != null && state.optJSONObject("trial") != null;
     }
 
-    private static boolean reader(Context c) {
+    static boolean reader(Context c) {
         AccessibilityManager a = c.getSystemService(AccessibilityManager.class);
-        return a != null && a.isTouchExplorationEnabled();
+        return a != null && (a.isTouchExplorationEnabled() || a.isEnabled()
+                && !a.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isEmpty());
     }
 
     // Idle time belongs to the foreground launcher. A call or a stream can last longer than the trial.
@@ -159,6 +160,7 @@ public final class PluginSession {
                     PluginViews.finish(c, "");
                     state = new JSONObject().put("saved", new JSONObject()).put("guard", new JSONObject());
                     active = new JSONObject();
+                    removeShortcut(c);
                     changed();
                     schedule();
                     Toast.makeText(c, R.string.plugin_invalid, Toast.LENGTH_LONG).show();
@@ -196,6 +198,10 @@ public final class PluginSession {
         for (NightjarActivity a : visible) MAIN.post(a::refreshPlugin);
     }
 
+    private static void removeShortcut(Context c) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) PluginTrial.shortcut(c, false);
+    }
+
     static void fail(Context c) {
         PluginViews.finish(c, "");
         state = PluginStore.read(c);
@@ -204,6 +210,7 @@ public final class PluginSession {
         } catch (JSONException ignored) { }
         active = new JSONObject();
         PluginStore.write(c, state);
+        removeShortcut(c);
         changed();
         schedule();
         Toast.makeText(c, R.string.plugin_invalid, Toast.LENGTH_LONG).show();
@@ -231,7 +238,7 @@ public final class PluginSession {
     public static Context prepareControls(Activity owner) {
         if (Build.VERSION.SDK_INT < 30 || state == null) return null;
         try {
-            if (look == null) return null;
+            if (id().isEmpty()) return null;
             return controls(owner);
         } catch (Exception | LinkageError failure) {
             android.util.Log.w("Plugins", "Cannot prepare Control Center", failure);
@@ -243,7 +250,7 @@ public final class PluginSession {
     }
 
     private static Context controls(Activity owner) throws Exception {
-        JSONObject night = look.getBoolean("day") ? call(new JSONObject().put("op", "resolve")
+        JSONObject night = look == null || look.getBoolean("day") ? call(new JSONObject().put("op", "resolve")
                 .put("choice", active).put("options", options(owner).put("day", false))).getJSONObject("look") : look;
         return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), night);
     }

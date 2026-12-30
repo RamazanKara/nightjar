@@ -41,9 +41,7 @@ final class PluginBackdrop extends Drawable {
         }
         JSONObject page = game ? plugin.game : plugin.home;
         if (GlassForm.of(plugin) != GlassForm.TELEVISION || !"hidden".equals(page.optString("bar"))) return;
-        android.view.accessibility.AccessibilityManager access =
-                plugin.getSystemService(android.view.accessibility.AccessibilityManager.class);
-        if (access != null && access.isTouchExplorationEnabled()) return;
+        if (PluginSession.reader(plugin)) return;
         // Alpha keeps every destination in Android's directional focus graph.
         bar.setAlpha(bar.hasFocus() ? 1f : 0f);
         frame.getViewTreeObserver().addOnGlobalFocusChangeListener((from, next) -> bar.setAlpha(bar.hasFocus() ? 1f : 0f));

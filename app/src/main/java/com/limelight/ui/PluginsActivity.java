@@ -34,7 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class PluginsActivity extends NightjarActivity {
-    private static final String DETAIL = "detail", RETURN = "return", PALETTE = "palette";
+    private static final String DETAIL = "detail", RETURN = "return", PALETTE = "palette", FOCUS = "focusedPalette";
     private final ExecutorService pictures = Executors.newSingleThreadExecutor();
     private PageMetrics metrics;
     private LinearLayout body;
@@ -93,6 +93,9 @@ public class PluginsActivity extends NightjarActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(PALETTE, palette);
+        for (GlassButton chip : colors) {
+            if (chip.hasFocus()) state.putString(FOCUS, (String) chip.getTag());
+        }
     }
 
     @Override protected void onDestroy() {
@@ -312,6 +315,13 @@ public class PluginsActivity extends NightjarActivity {
         info(right, R.string.plugin_best, String.join(", ", devices));
         info(right, R.string.plugin_version, String.valueOf(card.getInt("version")));
         info(right, R.string.plugin_size, Formatter.formatShortFileSize(this, card.getLong("size")));
+        String focus = state == null ? null : state.getString(FOCUS);
+        for (GlassButton chip : colors) {
+            if (chip.getTag().equals(focus)) {
+                chip.post(chip::requestFocus);
+                return;
+            }
+        }
         if (!metrics.phone()) tryIt.requestFocus();
     }
 

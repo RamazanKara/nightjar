@@ -71,7 +71,7 @@ final class PluginAbout {
         }
     }
 
-    /** Disk cache only, on the page worker. No lookups, even for a missing record. */
+    /** Disk cache only, on a separate background worker. No lookups, even for a missing record. */
     static List<ConsoleSnapshot.Source> matches(GameInfo info, ConsoleSnapshot.Host host, int id, List<String> genres) {
         List<ConsoleSnapshot.Source> hits = new ArrayList<>();
         for (ConsoleSnapshot.Source other : host.sources) {

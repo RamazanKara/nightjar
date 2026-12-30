@@ -120,6 +120,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     GameDetailModel model;
     private ConsoleSnapshot.Host similarHost;
     private int similarRead;
+    private ExecutorService recommendations;
+    private java.util.concurrent.Future<?> pendingMatches;
     /** Waking an offline PC to play: the wait, and the Play that follows once the PC answers and the page is fresh. */
     private HostWaker waker;
     private boolean playWhenReady;
@@ -415,6 +417,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     protected void onDestroy() {
         cancelShortcut();
         shortcuts.shutdownNow();
+        if (recommendations != null) recommendations.shutdownNow();
         views.destroy();
         com.limelight.utils.Dialog.closeDialogs(this);
         handler.removeCallbacksAndMessages(null);
@@ -769,12 +772,19 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     /** What IGDB knows of {@code game}, kept on disk or looked up; {@code show} runs on the main thread, or never. The debug demo has its own. */
     void similarGames(PluginAbout block, GameInfoModel.Details details) {
         int mine = ++similarRead;
+        if (pendingMatches != null) pendingMatches.cancel(true);
         ConsoleSnapshot.Host host = similarHost;
         if (host == null || details == null || details.genres.isEmpty() || quiet()) {
             block.similar(this, Collections.emptyList());
             return;
         }
-        worker.execute(() -> {
+        if (recommendations == null) {
+            recommendations = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                r.run();
+            }, "console-similar"));
+        }
+        pendingMatches = recommendations.submit(() -> {
             List<ConsoleSnapshot.Source> list = PluginAbout.matches(GameInfo.get(this), host, appId, details.genres);
             runOnUiThread(() -> {
                 if (mine == similarRead && !isDestroyed() && !isFinishing()) block.similar(this, list);

@@ -646,7 +646,6 @@ public class BackupSyncActivity extends NightjarActivity {
                             LimeLog.warning("Backup restore apply failed: " + e);
                             runOnUiThread(() -> showError(getString(applyError(e))));
                         } finally {
-                            prepared.clear();
                             runOnUiThread(() -> {
                                 com.limelight.ui.PluginSession.endRestore(this);
                                 if (pendingRestore == prepared) {
@@ -654,6 +653,7 @@ public class BackupSyncActivity extends NightjarActivity {
                                     applyingPendingRestore = false;
                                 }
                             });
+                            prepared.clear();
                         }
                     }, () -> {
                         com.limelight.ui.PluginSession.endRestore(this);
