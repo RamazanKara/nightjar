@@ -24,7 +24,7 @@ impl App {
     pub(crate) fn launch_pending(&self) -> bool {
         self.select_read.target().is_some()
             || self.network_launch.is_some()
-            || self.probe.is_some()
+            || self.probe.as_ref().and_then(LaunchProbe::launch).is_some()
             || self.attempts.is_connecting()
     }
 
@@ -714,6 +714,70 @@ impl App {
         }
     }
 
+    pub(crate) fn forget_decoder_checks(&mut self) {
+        self.color_probed = None;
+        self.base_probed = None;
+        self.base_probe_retried = None;
+        self.packed_probed = None;
+        self.library_probe_started = false;
+        if let Some(probe) = &mut self.probe {
+            probe.stale = !probe.is_dock_vrr();
+        }
+    }
+
+    /// The open PC's library gives us its usual codec choices. Don't switch
+    /// renderers, negotiate with the PC, or guess game-specific overrides.
+    /// A launch still checks the exact device, planes and formats it needs.
+    pub(crate) fn check_library_decoders(&mut self) {
+        let Screen::Apps(id) = self.launcher.screen else {
+            return;
+        };
+        if !cfg!(any(windows, target_os = "linux", target_os = "macos"))
+            || self.library_probe_started
+            || self.probe.is_some()
+            || self.stream_holds_renderer()
+            || self.stream_comes()
+            || self.attempts.is_busy()
+            || !self.ending_probes.is_empty()
+            || self.teardowns_busy()
+            || self.is_renderer_lost()
+        {
+            return;
+        }
+        let Some(host) = self.hosts.get(id).filter(|pc| pc.paired()) else {
+            return;
+        };
+        self.library_probe_started = true;
+        let settings = host.record.settings(&self.launcher.settings);
+        if settings.decoder == DecoderPreference::Software || settings.codec.is_pyrowave() {
+            return;
+        }
+        let native = full_chroma::native_probe_settings(&settings);
+        let hardware = self.hardware(&settings);
+        let formats = stream::base_probe_formats(&native);
+        let key = base_probe_key(hardware, formats, kms_planned(&settings, self.renderer));
+        let base = (hardware != Hardware::None && formats != 0 && self.base_probed.is_none())
+            .then_some((key, formats));
+        let wanted = stream::color_probe_formats(&native);
+        let color = (wanted != 0 && self.color_probed.is_none() && !self.probe_device().is_null())
+            .then_some(((hardware, wanted, false), wanted));
+        if base.is_none() && color.is_none() {
+            return;
+        }
+        self.probe = Some(LaunchProbe::start(
+            ProbeWork::ColorAndBase {
+                color,
+                base,
+                device: self.probe_device(),
+            },
+            media::DeviceRef::of_device(self.renderer_device()),
+            None,
+            String::new(),
+            hardware,
+            self.waker.clone(),
+        ));
+    }
+
     /// Runs the start's decoder checks on a worker (`LaunchProbe`): the connecting screen shows
     /// them and Cancel ends them. The start goes on when `probe_step` reads their result.
     fn decoder_probe(
@@ -727,9 +791,10 @@ impl App {
         self.probe = Some(LaunchProbe::start(
             work,
             media::DeviceRef::of_device(self.renderer_device()),
-            launch,
+            Some(launch),
             app_name,
             hardware,
+            self.waker.clone(),
         ));
     }
 
@@ -740,11 +805,14 @@ impl App {
         let Some(mut probe) = self.probe.take() else {
             return;
         };
-        match probe.poll() {
-            ProbeStep::Waiting => self.probe = Some(probe),
-            ProbeStep::Overdue => {
+        match (probe.poll(), probe.launch()) {
+            (ProbeStep::Waiting, _) => self.probe = Some(probe),
+            (ProbeStep::Overdue | ProbeStep::Failed, None) => {
+                self.ending_probes.push(probe);
+            }
+            (ProbeStep::Overdue, Some(launch)) => {
                 if probe.is_dock_vrr() {
-                    let (host, app, resume, kind) = probe.launch();
+                    let (host, app, resume, kind) = launch;
                     eprintln!(
                         "nightjar: BenQ GR10 preflight timed out after {} s; continuing stream launch",
                         DOCK_RECOVERY_TIMEOUT.as_secs()
@@ -758,7 +826,7 @@ impl App {
                     .user_warning();
                     self.launch_ready(host, app, resume, kind);
                 } else {
-                    let (launch, app_name) = (probe.launch(), probe.app_name().to_owned());
+                    let app_name = probe.app_name().to_owned();
                     eprintln!(
                         "nightjar: the decoder checks did not answer within {} s; the start ends",
                         PROBE_TIMEOUT.as_secs()
@@ -767,9 +835,9 @@ impl App {
                     self.start_failed(launch, Some(app_name), None, stream::connect_timeout_text());
                 }
             }
-            ProbeStep::Failed => {
+            (ProbeStep::Failed, Some(launch)) => {
                 if probe.is_dock_vrr() {
-                    let (host, app, resume, kind) = probe.launch();
+                    let (host, app, resume, kind) = launch;
                     eprintln!(
                         "nightjar: BenQ GR10 preflight ended without an answer; continuing stream launch"
                     );
@@ -780,7 +848,7 @@ impl App {
                     .user_warning();
                     self.launch_ready(host, app, resume, kind);
                 } else {
-                    let (launch, app_name) = (probe.launch(), probe.app_name().to_owned());
+                    let app_name = probe.app_name().to_owned();
                     eprintln!("nightjar: a decoder check ended without an answer");
                     self.start_failed(
                         launch,
@@ -790,12 +858,19 @@ impl App {
                     );
                 }
             }
-            ProbeStep::Done(result) => {
-                let (host, app, resume, kind) = probe.launch();
-                eprintln!(
-                    "nightjar: the checks before this start took {} ms",
-                    probe.elapsed().as_millis()
-                );
+            (ProbeStep::Done(result), launch) => {
+                if probe.stale {
+                    if let Some((host, app, resume, kind)) = launch {
+                        self.launch_ready(host, app, resume, kind);
+                    }
+                    return;
+                }
+                if launch.is_some() {
+                    eprintln!(
+                        "nightjar: the checks before this start took {} ms",
+                        probe.elapsed().as_millis()
+                    );
+                }
                 match result {
                     ProbeResult::ColorAndBase { color, base } => {
                         if let Some((key, found)) = color {
@@ -835,7 +910,9 @@ impl App {
                         self.dock_vrr_note = outcome.user_warning();
                     }
                 }
-                self.launch_ready(host, app, resume, kind);
+                if let Some((host, app, resume, kind)) = launch {
+                    self.launch_ready(host, app, resume, kind);
+                }
             }
         }
     }
@@ -855,10 +932,23 @@ impl App {
         if self.attempts.is_connecting() {
             return;
         }
+        // Finish a library check already holding the renderer before
+        // choosing this launch's renderer. Its keyed results are rechecked below.
+        if let Some(probe) = self.probe.as_mut().filter(|probe| probe.launch().is_none()) {
+            let name = self
+                .hosts
+                .get(host_id)
+                .and_then(|host| app_name_of(host, app_id))
+                .unwrap_or_default();
+            probe.claim((host_id, app_id, resume, kind), name);
+            return;
+        }
         // The screen the stream starts on picks the profile kept for it, read now in case a
         // move went unseen while another stream had the window.
         self.launcher.profiles.screen = screen_of(self.window);
-        external_display::refresh(&mut self.launcher.profiles, true);
+        if external_display::refresh(&mut self.launcher.profiles, true) {
+            self.forget_decoder_checks();
+        }
         let Some(host) = self.hosts.get(host_id) else {
             self.start_failed(
                 (host_id, app_id, resume, kind),
@@ -1067,9 +1157,10 @@ impl App {
                     cancel,
                 },
                 media::DeviceRef::of_device(self.renderer_device()),
-                (host_id, app_id, resume, kind),
+                Some((host_id, app_id, resume, kind)),
                 app.name.clone(),
                 Hardware::None,
+                self.waker.clone(),
             ));
             return;
         }

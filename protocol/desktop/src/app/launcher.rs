@@ -332,6 +332,18 @@ pub(crate) fn refreshes_hdr_display(kind: SDL_EventType) -> bool {
     )
 }
 
+/// A focus change alone keeps the same adapter and display.
+pub(crate) fn invalidates_decoder_checks(kind: SDL_EventType) -> bool {
+    (refreshes_hdr_display(kind) && kind != SDL_EVENT_WINDOW_FOCUS_GAINED)
+        || matches!(
+            kind,
+            SDL_EVENT_RENDER_DEVICE_LOST
+                | SDL_EVENT_RENDER_DEVICE_RESET
+                | SDL_EVENT_DISPLAY_ORIENTATION
+                | SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED
+        )
+}
+
 impl App {
     /// Keeps the screen at its full refresh rate in a stream above 60 fps, and while a page is under a
     /// finger, coasts or animates (the launcher drew within the last moment). iPhone Duo: also in any
@@ -1278,8 +1290,12 @@ impl App {
         // The last UI pass can queue a Work action after this loop's event wait.
         let mut state_changed = !self.launcher.work_intents().is_empty();
         // A compositor can hide hotplug from SDL, particularly in handheld game mode.
-        if self.streaming.is_none() && !self.launch_pending() {
-            state_changed |= external_display::refresh(&mut self.launcher.profiles, false);
+        if self.streaming.is_none()
+            && !self.launch_pending()
+            && external_display::refresh(&mut self.launcher.profiles, false)
+        {
+            self.forget_decoder_checks();
+            state_changed = true;
         }
         // Ending attempts that their workers let go of since the last frame (a stuck one stays):
         // the settings below must see what is still in use, not what ended moments ago.
@@ -1347,8 +1363,10 @@ impl App {
         self.apply_graphics_card();
         // Drain screenshot completions that arrived before wait so toasts render immediately.
         state_changed |= self.drain_screenshot_results();
-        // Wait for input or a worker; animate the spinner while something runs.
-        let busy = self.launch_pending()
+        // The PC, network and decoder workers each push an SDL event.
+        // Leave redraws to the UI's own animation deadlines while they run.
+        let busy = self.attempts.is_connecting()
+            || self.hdr_wait.is_some()
             || self.waking.host().is_some()
             || self.network_test.is_some()
             || self.launcher.remote.running()
@@ -1392,6 +1410,10 @@ impl App {
             repaint_in,
             next_host_poll,
         });
+        let timeout = self
+            .probe
+            .as_ref()
+            .map_or(timeout, |probe| timeout.min(ceil_ms(probe.remaining())));
         let wake_before = LAUNCHER_WAKE_EVENTS.with(Cell::get);
         if self.wait_launcher_events(timeout, seen) {
             state_changed = true;
@@ -2003,6 +2025,7 @@ impl App {
         state_changed |= self.pair_added_step();
         state_changed |= self.take_over_step();
         self.autostream_step();
+        self.check_library_decoders();
         self.link_step();
         self.cli_step();
         let had_second_screen = self.second_screen.is_some();
@@ -2137,10 +2160,10 @@ impl App {
                 },
             })
             .or_else(|| {
-                self.probe.as_ref().map(|probe| {
-                    let (host, app, ..) = probe.launch();
+                self.probe.as_ref().and_then(|probe| {
+                    let (host, app, ..) = probe.launch()?;
                     let pc = self.hosts.get(host);
-                    ConnectingView {
+                    Some(ConnectingView {
                         app: pc
                             .and_then(|h| app_name_of(h, app))
                             .unwrap_or_else(|| probe.app_name().to_owned()),
@@ -2151,7 +2174,7 @@ impl App {
                         notice: launch_notice.clone(),
                         // The PC's and game's own button combination is known with the plan.
                         hint: None,
-                    }
+                    })
                 })
             })
             .or_else(|| {
@@ -2594,6 +2617,28 @@ mod input_monitoring_tests;
 
 #[cfg(test)]
 mod focus_tests;
+
+#[cfg(test)]
+mod decoder_cache_tests {
+    use super::*;
+
+    #[test]
+    fn decoder_cache_expires_on_display_or_device_change_only() {
+        for event in [
+            SDL_EVENT_WINDOW_DISPLAY_CHANGED,
+            SDL_EVENT_WINDOW_HDR_STATE_CHANGED,
+            SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED,
+            SDL_EVENT_DISPLAY_ADDED,
+            SDL_EVENT_DISPLAY_REMOVED,
+            SDL_EVENT_RENDER_DEVICE_LOST,
+            SDL_EVENT_RENDER_DEVICE_RESET,
+        ] {
+            assert!(invalidates_decoder_checks(event));
+        }
+        assert!(!invalidates_decoder_checks(SDL_EVENT_WINDOW_FOCUS_GAINED));
+        assert!(!invalidates_decoder_checks(SDL_EVENT_MOUSE_MOTION));
+    }
+}
 
 #[cfg(test)]
 mod idle_gate_tests {

@@ -1177,10 +1177,7 @@ impl App {
         self.gui.renderer_changed();
         reset_launcher_textures(&mut self.hosts, &mut self.launcher, &self.gui.ctx);
         self.launcher.gpu_device = renderer_gpu_device(made).map(|d| d.0 as usize);
-        self.color_probed = None;
-        self.base_probed = None;
-        self.base_probe_retried = None;
-        self.packed_probed = None;
+        self.forget_decoder_checks();
         self.window_changed = true;
         self.refresh_hdr_display();
         let to = sdl::renderer_name(made);
@@ -1402,13 +1399,15 @@ impl App {
             let (launch, name) = (probe.launch(), probe.app_name().to_owned());
             eprintln!("nightjar: the decoder checks on the lost device end");
             self.ending_probes.push(probe);
-            self.start_failed(
-                launch,
-                Some(name),
-                None,
-                tr("The graphics driver was reset, which ended the stream. Connect again.")
-                    .to_owned(),
-            );
+            if let Some(launch) = launch {
+                self.start_failed(
+                    launch,
+                    Some(name),
+                    None,
+                    tr("The graphics driver was reset, which ended the stream. Connect again.")
+                        .to_owned(),
+                );
+            }
         }
         if let Some((launch, name)) =
             release_pending_replace(&mut self.pending_replace, &mut self.launcher.dialog, None)
@@ -1567,13 +1566,15 @@ impl App {
             let (launch, name) = (probe.launch(), probe.app_name().to_owned());
             eprintln!("nightjar: the decoder checks on the lost device end");
             self.ending_probes.push(probe);
-            self.start_failed(
-                launch,
-                Some(name),
-                None,
-                tr("The graphics driver was reset, which ended the stream. Connect again.")
-                    .to_owned(),
-            );
+            if let Some(launch) = launch {
+                self.start_failed(
+                    launch,
+                    Some(name),
+                    None,
+                    tr("The graphics driver was reset, which ended the stream. Connect again.")
+                        .to_owned(),
+                );
+            }
         }
         if let Some((launch, name)) = release_pending_replace(
             &mut self.pending_replace,
@@ -1662,10 +1663,7 @@ impl App {
         ));
         let device = sdl::renderer_pointer(made, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER);
         // What the probes found was found on the old device, or its loss.
-        self.color_probed = None;
-        self.base_probed = None;
-        self.base_probe_retried = None;
-        self.packed_probed = None;
+        self.forget_decoder_checks();
         self.window_changed = true;
         self.refresh_hdr_display();
         let gpu = gpu_adapters::renderer_gpu(device).unwrap_or_else(|| "an unknown GPU".to_owned());
