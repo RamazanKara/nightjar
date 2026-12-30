@@ -55,14 +55,19 @@ public class ControlCenterFavoritesTest {
         }
     }
 
-    @Test public void everyChoiceHasANameInTheEditor() throws Exception {
+    /** The shared choices also hold desktop actions. Those the Android menu has need a name here. */
+    @Test public void everyActionOfThisMenuHasANameInTheEditor() throws Exception {
         var labels = StreamMenuModel.labels();
         var row = new ControlCenterFavorites("row:cover_controls", null, null, null);
         assertEquals(List.of("cover_controls"), row.pins);
         assertEquals(R.string.cover_controls, ControlCenterFavorites.title("cover_controls", labels));
+        var here = new ArrayList<String>();
+        for (StreamMenu.Item item : StreamMenu.Item.values()) here.add(StreamMenuCatalog.id(item));
         var unnamed = new ArrayList<String>();
-        for (String id : row.choices) if (ControlCenterFavorites.title(id, labels) == 0) unnamed.add(id);
-        assertEquals("Quality opens its own editor", List.of("rate_change"), unnamed);
+        for (String id : row.choices) {
+            if (here.contains(id) && ControlCenterFavorites.title(id, labels) == 0) unnamed.add(id);
+        }
+        assertEquals("both belong to Quality", List.of("rate_change", "automatic_bitrate"), unnamed);
     }
 
     private static void assertCurtain(StreamMenu menu, boolean active, String words) {
