@@ -1106,13 +1106,13 @@ fn row_counts_at_defaults() {
 /// renderer, display output and AMD low-latency decode, Windows the updates, and macOS three for
 /// its keyboard, wheel and mouse, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
-/// command is set.
+/// command is set. "Edit Control Center" shows on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    133
-} else if cfg!(windows) {
     134
+} else if cfg!(windows) {
+    135
 } else {
-    136
+    137
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
