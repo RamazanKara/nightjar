@@ -1473,8 +1473,12 @@ impl App {
         self.recovery.clear_watched_losses();
         let want_gpu = from == "gpu";
         let want_vk_video = want_gpu && self.renderer_state.vulkan_video;
+        // Make the stream's output directly, before refreshing the plan's luminance.
+        let hdr = recovery_hdr(want_gpu, self.recovery.pending_reconnect.as_ref());
+        let display_hdr = hdr
+            && handheld::hdr_display(handheld::gamescope(), sdl::display_hdr_for(self.window));
         if let Err(error) =
-            self.rebuild_renderer(want_gpu, false, false, want_vk_video, "render device loss")
+            self.rebuild_renderer(want_gpu, hdr, display_hdr, want_vk_video, "render device loss")
         {
             match error {
                 Rebuild::Busy(why) => {
@@ -1952,6 +1956,25 @@ pub(crate) fn release_pending_replace(
         (plan.host_id, plan.app.id, plan.resume, kind),
         plan.app.name,
     ))
+}
+
+#[cfg(target_os = "linux")]
+fn recovery_hdr(gpu: bool, reconnect: Option<&LaunchPlan>) -> bool {
+    gpu && reconnect.is_some_and(|plan| plan.settings.hdr)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_rebuild_requests_hdr_for_the_waiting_stream_only() {
+    let mut plan = super::tests::launch_plan(config::Settings {
+        hdr: true,
+        ..Default::default()
+    });
+    assert!(recovery_hdr(true, Some(&plan)));
+    assert!(!recovery_hdr(false, Some(&plan)));
+    assert!(!recovery_hdr(true, None));
+    plan.settings.hdr = false;
+    assert!(!recovery_hdr(true, Some(&plan)));
 }
 
 #[cfg(test)]
