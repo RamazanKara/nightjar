@@ -824,6 +824,44 @@ fn reanchor_gate_holds_concealed_p_frames_until_idr_or_ltr_recovery_anchor() {
 }
 
 #[test]
+fn a_key_frame_below_a_wrong_number_ends_the_wait() {
+    let shared = VideoShared::new(records(false));
+    // The receiver followed a wrong number to 900, lost pictures there and came back to 30.
+    assert!(!shared.reanchor_poll(1, false, None, Some(900)));
+    assert!(!shared.reanchor_poll(2, false, None, Some(30)));
+    assert!(!shared.reanchor_admit(&numbered(31, FrameType::P)));
+    assert!(shared.reanchor_admit(&numbered(32, FrameType::Idr)));
+    assert!(!shared.reanchor_active.load(Ordering::Acquire));
+    assert!(shared.reanchor_admit(&numbered(33, FrameType::P)));
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn the_newest_picture_follows_the_receiver_back_from_a_wrong_number() {
+    use crate::video::VideoSink;
+
+    let shared = VideoShared::new(records(false));
+    let mut signals = Vec::new();
+    let mut sink = Sink {
+        shared: &shared,
+        direct: None,
+        staged: None,
+        signals: &mut signals,
+        recovery_anchor: None,
+        frame_completed: false,
+    };
+    let mut seen = |frame| {
+        sink.incoming_frame(frame, frame * 10);
+        shared.incoming_video_timestamp()
+    };
+    assert_eq!(seen(20), Some((20, 200)));
+    // A late packet of an earlier picture.
+    assert_eq!(seen(19), Some((20, 200)));
+    assert_eq!(seen(900), Some((900, 9_000)));
+    assert_eq!(seen(30), Some((30, 300)));
+}
+
+#[test]
 fn reanchor_gate_preserves_queued_pre_loss_references_and_ignores_stale_idrs() {
     use crate::video::tests::{Host, config};
 

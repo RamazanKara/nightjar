@@ -9,7 +9,8 @@
 //! GF8 repair widths, draining reordered shards across multiple video blocks and frames
 //! before committing a loss, delaying further requests only after an unnecessary request,
 //! rejecting audio packets with no payload, and releasing damaged PyroWave frames after
-//! a short wait for late packets instead of waiting for the next frame).
+//! a short wait for late packets instead of waiting for the next frame, and leaving out video
+//! and audio packets whose number is too far ahead to belong to the stream).
 //! The fixture is keyed by a digest of each run's inputs.
 //!
 //! The test hosts follow the Rubylight host's packetizers (`rust/core/src/packet.rs`).

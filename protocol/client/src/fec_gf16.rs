@@ -408,6 +408,13 @@ impl Gf16FrameAssembler {
         self.frame
     }
 
+    /// Goes on at frame `index`, whatever was being assembled.
+    pub(crate) fn restart_at(&mut self, index: u32) {
+        self.frame = Some(index.wrapping_sub(1));
+        self.finished = true;
+        self.failed = false;
+    }
+
     /// Blocks can arrive in any order. Only a frame transition needs the
     /// socket reader's reorder grace before `push_into` retires this frame.
     pub(crate) fn would_retire_frame(&self, index: u32) -> bool {
