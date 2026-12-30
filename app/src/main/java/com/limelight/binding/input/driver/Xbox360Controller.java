@@ -3,7 +3,6 @@ package com.limelight.binding.input.driver;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
-import android.hardware.usb.UsbInterface;
 
 import com.limelight.LimeLog;
 import com.limelight.nvstream.input.ControllerPacket;
@@ -60,18 +59,6 @@ public class Xbox360Controller extends AbstractXboxController {
         }
 
         return false;
-    }
-
-    // 8BitDo receiver in Xbox mode (https://github.com/paroj/xpad/issues/356). Its keyboard and
-    // extra HID interface can appear on Android even when the kernel has no driver for interface 0.
-    static boolean hasSeparate8BitDoHid(UsbDevice device) {
-        if (device.getVendorId() != 0x2dc8 || device.getProductId() != 0x310b ||
-                device.getInterfaceCount() != 3 || !canClaimDevice(device)) return false;
-        UsbInterface keyboard = device.getInterface(1), extra = device.getInterface(2);
-        return keyboard.getInterfaceClass() == UsbConstants.USB_CLASS_HID &&
-                keyboard.getInterfaceSubclass() == 1 && keyboard.getInterfaceProtocol() == 1 &&
-                extra.getInterfaceClass() == UsbConstants.USB_CLASS_HID &&
-                extra.getInterfaceSubclass() == 0 && extra.getInterfaceProtocol() == 0;
     }
 
     private final Object outputLock = new Object();

@@ -1220,7 +1220,6 @@ impl Streaming {
                 due_us: p.present_us,
                 begin_us: at.begin_us,
                 flip: at.flip,
-                glass: Default::default(),
             });
         }
         let host_us = self.rtp_clock.host_us(p.decoded.rtp);

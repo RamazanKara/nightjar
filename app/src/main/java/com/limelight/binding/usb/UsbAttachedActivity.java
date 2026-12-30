@@ -22,6 +22,14 @@ public class UsbAttachedActivity extends Activity {
         finish();
     }
 
+    /** DualSense and Steam Controller work independently of the Xbox driver. */
+    public static final class Independent extends UsbAttachedActivity {
+    }
+
+    /** The optional Switch Pro driver, including receivers in Switch mode. */
+    public static final class Switch extends UsbAttachedActivity {
+    }
+
     /** Any device, for USB forwarding: enabled only while forwarding is on (see UsbForwarding.syncPersistentPermission). */
     public static final class Forwarding extends UsbAttachedActivity {
     }

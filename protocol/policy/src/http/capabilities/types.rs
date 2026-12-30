@@ -403,6 +403,7 @@ pub struct Evidence {
     pub permission: i64,
     pub server_commands: u32,
     pub virtual_display_capable: Option<bool>,
+    pub virtual_display_default: Option<bool>,
     pub virtual_display_driver_ready: Option<bool>,
     pub virtual_display_hdr_capable: Option<bool>,
     pub frame_limiter: Option<bool>,

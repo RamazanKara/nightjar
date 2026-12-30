@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DualSense and DualSense Edge: Sony 0x054c, 0x0ce6 and 0x0df2 (DualSenseController). -->
+    <usb-device vendor-id="1356" product-id="3302" />
+    <usb-device vendor-id="1356" product-id="3570" />
+    <!-- Steam Controller (2026) USB and receivers: Valve 0x28de, 0x1302, 0x1304 and 0x1305 (SteamController2026Driver). -->
+    <usb-device vendor-id="10462" product-id="4866" />
+    <usb-device vendor-id="10462" product-id="4868" />
+    <usb-device vendor-id="10462" product-id="4869" />
+</resources>
