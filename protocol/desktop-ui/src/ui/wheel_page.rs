@@ -145,7 +145,7 @@ impl Launcher {
                     .font(regular(text::BODY))
                     .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let shown = Place::ALL.map(|place| seat_shown(&before, place, &saved));
             let places = ui
                 .vertical_centered(|ui| radial_wheel::editor(ui, &shown, &NAMES.map(tr), chosen))
@@ -160,7 +160,7 @@ impl Launcher {
                     open_list = true;
                 }
             }
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             let mut picked = None;
             let list = row(ui, NAMES[chosen.index()], "", |ui| {
                 let label = shown[chosen.index()].label;
@@ -184,7 +184,7 @@ impl Launcher {
                 // The list offers nothing the wheel refuses.
                 let _ = wheel.set(chosen, slot);
             }
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             button_line(ui, |ui| {
                 if quiet_button(ui, "Suggested for Windows").clicked() {
                     wheel = Wheel::windows();

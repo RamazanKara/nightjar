@@ -223,9 +223,9 @@ impl Launcher {
 
         let form = Form::of(ui.ctx());
         ui.add_space(match form {
-            _ if placed.upright => space::XXL,
-            Form::Desktop => space::L,
-            _ => space::XS,
+            _ if placed.upright => crate::theme::plugin_metrics::gap(space::XXL),
+            Form::Desktop => crate::theme::plugin_metrics::gap(space::L),
+            _ => crate::theme::plugin_metrics::gap(space::XS),
         });
         let facts = view
             .hosts
@@ -261,9 +261,9 @@ impl Launcher {
         };
         let page = ui.available_rect_before_wrap();
         let gap = if form == Form::Desktop {
-            space::XXXL
+            crate::theme::plugin_metrics::gap(space::XXXL)
         } else {
-            space::XXL
+            crate::theme::plugin_metrics::gap(space::XXL)
         };
         let clips = self.dvr_clips.state_for(host_id).is_some_and(|open| {
             open.clips.iter().any(|clip| {
@@ -302,7 +302,7 @@ impl Launcher {
                 if clips {
                     column_heading(ui, tr("Clips"));
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
-                    ui.add_space(space::XL);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
                 }
                 if info {
                     about::show(ui, facts, personal, self.tv, blocks, style, minutes);
@@ -324,7 +324,7 @@ impl Launcher {
             });
         }
         let controls = if about && !beside {
-            right.with_min_y(bottom + space::XXL)
+            right.with_min_y(bottom + crate::theme::plugin_metrics::gap(space::XXL))
         } else {
             right
         };
@@ -396,7 +396,7 @@ impl Launcher {
     /// What the way back takes of a stage under the bar.
     pub(super) fn over_stage(&self, ctx: &egui::Context) -> f32 {
         if self.back_takes_a_line(ctx) {
-            t::SIZE_TOUCH_MIN + space::XS
+            t::SIZE_TOUCH_MIN + crate::theme::plugin_metrics::gap(space::XS)
         } else {
             0.0
         }
@@ -645,9 +645,9 @@ fn column_heading(ui: &mut Ui, words: &str) -> Rect {
     let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, *ON_SURFACE);
     ui.add_space(if Form::of(ui.ctx()).is_low() {
-        space::S
+        crate::theme::plugin_metrics::gap(space::S)
     } else {
-        space::M
+        crate::theme::plugin_metrics::gap(space::M)
     });
     rect
 }

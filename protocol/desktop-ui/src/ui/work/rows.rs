@@ -369,7 +369,9 @@ pub(crate) fn heading(ui: &mut Ui, title: &str, acts: &[Act<'_>]) -> Option<usiz
         ui.painter()
             .layout(title.to_owned(), bold(text::SECTION), *ON_SURFACE, width)
     };
-    let beside = acts.is_empty() || set(ui, f32::INFINITY).size().x + space::L + acts_w <= room;
+    let beside = acts.is_empty()
+        || set(ui, f32::INFINITY).size().x + crate::theme::plugin_metrics::gap(space::L) + acts_w
+            <= room;
     let words = set(ui, room);
     let line = words.size().y.max(t::SIZE_TOUCH_MIN);
     let height = if beside {
@@ -395,22 +397,22 @@ pub(crate) fn heading(ui: &mut Ui, title: &str, acts: &[Act<'_>]) -> Option<usiz
         }
         x += width;
     }
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     picked
 }
 
 /// Between two sections.
 pub(crate) fn section_gap(ui: &mut Ui) {
     widgets::flush_group_run(ui.ctx());
-    ui.add_space(space::XXL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XXL));
 }
 
 fn column_gap(room: f32) -> f32 {
     // A TV's page is only just wide enough for two.
     if room < 900.0 {
-        space::XXL
+        crate::theme::plugin_metrics::gap(space::XXL)
     } else {
-        space::XXXL
+        crate::theme::plugin_metrics::gap(space::XXXL)
     }
 }
 
@@ -512,14 +514,15 @@ fn place(ui: &mut Ui, name: &str, ink: Color32, lines: &[Line], end: &End<'_>) -
     let natural = Words::set(ui, name, ink, lines, f32::INFINITY).size.x;
     let least = natural.min((room * WORDS_SHARE).max(WORDS_LEAST));
     let empty = end.beside.x <= 0.0;
-    let beside = empty || end.beside.x + space::L + least <= room;
+    let beside =
+        empty || end.beside.x + crate::theme::plugin_metrics::gap(space::L) + least <= room;
     let size = if beside {
         end.beside
     } else {
         (end.below)(room)
     };
     let width = if beside && !empty {
-        room - size.x - space::L
+        room - size.x - crate::theme::plugin_metrics::gap(space::L)
     } else {
         room
     };
@@ -527,7 +530,7 @@ fn place(ui: &mut Ui, name: &str, ink: Color32, lines: &[Line], end: &End<'_>) -
     let height = if beside {
         words.size.y.max(size.y).max(ROW_LEAST)
     } else {
-        words.size.y + space::M + size.y
+        words.size.y + crate::theme::plugin_metrics::gap(space::M) + size.y
     };
     let (block, _) = ui.allocate_exact_size(vec2(room, height), Sense::hover());
     let mut inner = ui.new_child(UiBuilder::new().max_rect(block));
@@ -578,7 +581,7 @@ pub(crate) fn note_row(ui: &mut Ui, words: &str) {
 pub(crate) fn busy_row(ui: &mut Ui, words: &str) {
     group_row(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
+            ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::M);
             ui.set_min_height(ROW_LEAST);
             widgets::spinner(ui, 9.0);
             line_in(ui, &Line::plain(words), regular(text::BODY));
@@ -589,7 +592,8 @@ pub(crate) fn busy_row(ui: &mut Ui, words: &str) {
 /// A fact with its name: the value stands at the end in quieter ink.
 pub(crate) fn value_row(ui: &mut Ui, name: &str, value: &Line) {
     group_row(ui, |ui| {
-        let most = ui.available_width() * (1.0 - WORDS_SHARE) - space::L;
+        let most = ui.available_width() * (1.0 - WORDS_SHARE)
+            - crate::theme::plugin_metrics::gap(space::L);
         let (galley, indent) = value.set(ui, regular(text::BODY), most);
         let size = galley.size() + vec2(indent, 0.0);
         let below = |_: f32| size;
@@ -689,21 +693,23 @@ pub(crate) fn choice_row(
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, selected, name)
     });
-    let inset = row.shrink(space::XS);
+    let inset = row.shrink(crate::theme::plugin_metrics::gap(space::XS));
     let mut shapes = Vec::new();
     if selected {
         Tone::Selected.paint(
             &mut shapes,
             ui.ctx(),
             inset,
-            f32::from(radius::PANEL) - space::XS,
+            f32::from(crate::theme::plugin_metrics::surface_u8(radius::PANEL))
+                - crate::theme::plugin_metrics::gap(space::XS),
         );
     }
     widgets::lift_shapes(
         &mut shapes,
         ui.ctx(),
         inset,
-        f32::from(radius::PANEL) - space::XS,
+        f32::from(crate::theme::plugin_metrics::surface_u8(radius::PANEL))
+            - crate::theme::plugin_metrics::gap(space::XS),
         enabled && response.hovered(),
         enabled && response.is_pointer_button_down_on(),
     );
@@ -711,7 +717,11 @@ pub(crate) fn choice_row(
         ui.painter().set(under, Shape::Vec(shapes));
     }
     if response.has_focus() {
-        widgets::focus_ring_inside(ui.painter(), row, radius::PANEL);
+        widgets::focus_ring_inside(
+            ui.painter(),
+            row,
+            crate::theme::plugin_metrics::surface_u8(radius::PANEL),
+        );
     }
     let used = enabled && response.clicked();
     if used {
@@ -925,7 +935,12 @@ pub(crate) fn number_row(
         let mut inner = end_ui(inner, at, enabled);
         inner.spacing_mut().interact_size = size;
         let response = theme::step_value(&mut inner, value, range, step, |field| field);
-        focus_ring(&inner, response.rect, &response, radius::CONTROL);
+        focus_ring(
+            &inner,
+            response.rect,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         widgets::name_for_readers(ui, &response, name, "");
         changed = response.changed();
     });
@@ -962,7 +977,12 @@ pub(crate) fn field(ui: &mut Ui, id: Id, value: &mut String, hint: &str, limit: 
             ..Default::default()
         });
     let response = ui.add(edit);
-    focus_ring(ui, response.rect, &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        response.rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -1096,11 +1116,11 @@ pub(crate) fn question(ctx: &Context, id: &str, add: impl FnOnce(&mut Ui)) -> bo
             widgets::glass_behind(
                 ui,
                 glass::Material::Panel,
-                t::RADIUS_SHEET,
+                crate::theme::plugin_metrics::surface(t::RADIUS_SHEET),
                 DIALOG_MARGIN,
                 |ui| {
                     ui.set_width(width);
-                    ui.spacing_mut().item_spacing.y = space::S;
+                    ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::S);
                     add(ui);
                 },
             );
@@ -1134,7 +1154,7 @@ pub(crate) fn body(ui: &mut Ui, words: &str, ink: Color32) {
 /// A question's answers: at the end in one line, or one under the other where they have no room. The
 /// first one, which leaves everything as it is, takes the focus when asked to.
 pub(crate) fn answers(ui: &mut Ui, acts: &[Act<'_>], focus_first: bool) -> Option<usize> {
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     let room = ui.available_width();
     let line: f32 = acts.iter().map(|a| a.width(ui) + BUTTON_GAP).sum::<f32>() - BUTTON_GAP;
     let height = t::SIZE_TOUCH_MIN;

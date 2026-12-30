@@ -110,7 +110,7 @@ fn show_layout(
         rows::note_row(ui, tr("This PC supports one virtual display in Work."));
     }
     crate::ui::widgets::flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     let edited = state.display_draft != work.displays;
     let acts = [
         Act::new(Id::unique(MATCH_CLIENT_ID), tr("Match client monitors")).enabled(can_control),
@@ -281,7 +281,7 @@ fn show_arrangement(ui: &mut Ui, displays: &[WorkDisplayEntry]) {
         return;
     };
     let span = vec2((right - left).max(1) as f32, (bottom - top).max(1) as f32);
-    let inner = rect.shrink2(vec2(0.0, space::S));
+    let inner = rect.shrink2(vec2(0.0, crate::theme::plugin_metrics::gap(space::S)));
     let scale = (inner.width() / span.x).min(inner.height() / span.y);
     let origin = inner.center() - span * scale / 2.0;
     for (index, d) in displays.iter().enumerate() {
@@ -291,7 +291,7 @@ fn show_arrangement(ui: &mut Ui, displays: &[WorkDisplayEntry]) {
         );
         let size = vec2(d.width as f32 * scale, d.height as f32 * scale);
         let tile = Rect::from_min_size(origin + at, size).shrink(2.0);
-        let r = f32::from(theme::radius::SMALL);
+        let r = f32::from(crate::theme::plugin_metrics::inset_u8(theme::radius::SMALL));
         let mut shapes = Vec::new();
         if high_contrast() {
             glass::rim(&mut shapes, ui.ctx(), tile, r, 1.0, &|_| t::HC_COLOR_RIM);

@@ -301,7 +301,9 @@ impl Line {
         };
         let idle = wrapped(ui, idle, width);
         let running = wrapped(ui, how_to_finish(test.shown(pads), swap), width);
-        let height = (running.size().y + space::S + SIZE_SLIDER_TRACK).max(idle.size().y);
+        let height =
+            (running.size().y + crate::theme::plugin_metrics::gap(space::S) + SIZE_SLIDER_TRACK)
+                .max(idle.size().y);
         Self {
             words: if test.running() { running } else { idle },
             height,
@@ -325,7 +327,10 @@ fn words_at(ui: &mut Ui, at: Rect, words: Arc<Galley>) {
 
 /// How far the hold has come, under the words that ask for it.
 fn hold_line(ui: &mut Ui, words: Rect, held_for: f32, said: &str) {
-    let from = pos2(words.left(), words.bottom() + space::S);
+    let from = pos2(
+        words.left(),
+        words.bottom() + crate::theme::plugin_metrics::gap(space::S),
+    );
     let line = Rect::from_min_size(from, vec2(words.width(), SIZE_SLIDER_TRACK));
     progress(
         &mut ui.new_child(UiBuilder::new().max_rect(line)),
@@ -344,7 +349,7 @@ pub(in crate::ui) fn page_line(
     test.drawn();
     let width = ui.available_width().min(crate::ui::SETTINGS_W);
     let words = wrapped(ui, how_to_finish(test.shown(pads), swap), width);
-    let height = words.size().y + space::S + SIZE_SLIDER_TRACK;
+    let height = words.size().y + crate::theme::plugin_metrics::gap(space::S) + SIZE_SLIDER_TRACK;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
     let said = words.text().to_owned();
     let at = Rect::from_min_size(rect.min, vec2(width, words.size().y));

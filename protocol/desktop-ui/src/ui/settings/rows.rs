@@ -1221,7 +1221,11 @@ impl Rows<'_> {
             let of = |id: &str| essentials::group(id);
             let before = self.drawn.last().and_then(|(id, _)| of(id));
             if let Some(group) = of(id).filter(|group| before != Some(*group)) {
-                let above = if before.is_some() { space::XL } else { 0.0 };
+                let above = if before.is_some() {
+                    crate::theme::plugin_metrics::gap(space::XL)
+                } else {
+                    0.0
+                };
                 group_heading(ui, group, above);
             }
         } else if let Some((section, title)) = heading {
@@ -1232,9 +1236,9 @@ impl Rows<'_> {
                     group_heading(ui, self.group, 0.0);
                 }
             } else if title.is_empty() {
-                ui.add_space(space::XL);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
             } else {
-                group_heading(ui, title, space::XL);
+                group_heading(ui, title, crate::theme::plugin_metrics::gap(space::XL));
             }
         }
         self.found[at] += 1;
@@ -1315,7 +1319,7 @@ impl Rows<'_> {
             &mut lift,
             ui.ctx(),
             spot,
-            f32::from(radius::CONTROL),
+            f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
             feel.lift,
         );
         painter.extend(lift);
@@ -1330,7 +1334,12 @@ impl Rows<'_> {
             ),
             *ON_SURFACE_VARIANT,
         );
-        focus_ring(ui, spot, &response, radius::CONTROL);
+        focus_ring(
+            ui,
+            spot,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         if response.clicked() {
             self.toggled = Some(at);
         }
@@ -1360,7 +1369,8 @@ impl Rows<'_> {
             trf("More {} settings ({})", &[&name, &self.folded])
         };
         // Up to the chevron; long words go on in a second line.
-        let room = fold.rect.width() - 18.0 - 28.0 - 10.0 - space::S;
+        let room =
+            fold.rect.width() - 18.0 - 28.0 - 10.0 - crate::theme::plugin_metrics::gap(space::S);
         let galley = fold
             .painter
             .layout(words.clone(), semibold(text::BODY), *ON_SURFACE, room);
@@ -1380,13 +1390,13 @@ impl Rows<'_> {
 
 /// A section's heading among search results.
 pub(super) fn search_heading(ui: &mut Ui, title: &str) {
-    ui.add_space(space::XL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
     ui.label(
         RichText::new(tr(title))
             .font(bold(text::SECTION))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 /// A group's heading inside a section, `above` apart from what comes before it.
@@ -1397,7 +1407,7 @@ pub(super) fn group_heading(ui: &mut Ui, title: &str, above: f32) {
             .font(bold(text::SECTION))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 pub(super) fn stream_menu_button_name(choice: Option<&str>) -> String {
@@ -1494,7 +1504,7 @@ pub(super) fn test_pc_choice(
 ) {
     let mut pick = pc.id;
     let response = Combo::from_id_salt(salt)
-        .width(TEST_PC_W - space::S)
+        .width(TEST_PC_W - crate::theme::plugin_metrics::gap(space::S))
         .selected_text(pc.display_name())
         .show_ui(ui, |ui| {
             for each in pcs {

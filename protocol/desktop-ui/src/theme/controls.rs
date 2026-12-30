@@ -242,8 +242,12 @@ pub(super) fn value_floats(dragged: bool, focused: bool, since_step: Option<f64>
 
 /// Where the value floats: centred over the thumb at `thumb`, clear of it, inside `screen`.
 pub(super) fn value_rect(thumb: egui::Pos2, label: egui::Vec2, screen: egui::Rect) -> egui::Rect {
-    let size = label + egui::vec2(2.0 * space::M, 2.0 * space::XS);
-    let bottom = thumb.y - t::SIZE_SLIDER_THUMB / 2.0 - space::S;
+    let size = label
+        + egui::vec2(
+            2.0 * crate::theme::plugin_metrics::gap(space::M),
+            2.0 * crate::theme::plugin_metrics::gap(space::XS),
+        );
+    let bottom = thumb.y - t::SIZE_SLIDER_THUMB / 2.0 - crate::theme::plugin_metrics::gap(space::S);
     let rect = egui::Rect::from_min_size(egui::pos2(thumb.x - size.x / 2.0, bottom - size.y), size);
     let shift = (screen.left() - rect.left()).max(0.0) + (screen.right() - rect.right()).min(0.0);
     rect.translate(egui::vec2(shift, (screen.top() - rect.top()).max(0.0)))
@@ -257,7 +261,11 @@ fn paint_value(ui: &egui::Ui, thumb: egui::Pos2, shown: String) {
     ));
     let galley = painter.layout_no_wrap(shown, FontId::proportional(text::LABEL), *SURFACE);
     let rect = value_rect(thumb, galley.size(), ui.ctx().content_rect());
-    painter.rect_filled(rect, egui::CornerRadius::same(radius::SMALL), *ON_SURFACE);
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::same(crate::theme::plugin_metrics::inset_u8(radius::SMALL)),
+        *ON_SURFACE,
+    );
     painter.galley(rect.center() - galley.size() / 2.0, galley, *SURFACE);
 }
 

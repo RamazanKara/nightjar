@@ -363,11 +363,11 @@ impl ViewerPicker {
         group_row(ui, |ui| {
             let label = tr("Device key for the viewer you want to invite");
             rows::line(ui, &Line::facts(label));
-            ui.add_space(crate::theme::space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(crate::theme::space::S));
             let id = Id::unique(INVITE_INPUT_ID);
             let field = rows::field(ui, id, &mut self.manual_key, "", MOST);
             crate::ui::widgets::name_for_readers(ui, &field, label, "");
-            ui.add_space(crate::theme::space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(crate::theme::space::M));
             let device = self.manual_key.trim().to_owned();
             let invite =
                 Act::new(Id::unique(INVITE_SUBMIT_ID), tr("Invite")).enabled(!device.is_empty());

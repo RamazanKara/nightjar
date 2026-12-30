@@ -79,9 +79,13 @@ pub(super) fn value_row(ui: &mut Ui, label: &str, value: &str) {
             .size()
             .x;
         let value_w = one_line.size().x;
-        let beside = label_w + space::M + value_w <= width || value_w <= (width - space::M) / 2.0;
+        let beside = label_w + crate::theme::plugin_metrics::gap(space::M) + value_w <= width
+            || value_w <= (width - crate::theme::plugin_metrics::gap(space::M)) / 2.0;
         let (label_room, value_galley) = if beside {
-            ((width - value_w - space::M).max(0.0), one_line)
+            (
+                (width - value_w - crate::theme::plugin_metrics::gap(space::M)).max(0.0),
+                one_line,
+            )
         } else {
             (
                 width,

@@ -150,7 +150,7 @@ pub(in crate::ui) fn holds(
     links: &mut Vec<(&'static str, Response)>,
 ) {
     let height = if tv { 72.0 } else { BUTTON_H };
-    let gap = space::S;
+    let gap = crate::theme::plugin_metrics::gap(space::S);
     let size = Size {
         height,
         pad: 14.0,
@@ -184,7 +184,7 @@ pub(in crate::ui) fn holds(
         let button = line.with_max_x(line.left() + name_w);
         let face = Face::new(None, name, Tone::Quiet, size).said(&said);
         let response = button_in(ui, button, id, face, true);
-        let track = line.with_min_x(button.right() + space::M);
+        let track = line.with_min_x(button.right() + crate::theme::plugin_metrics::gap(space::M));
         let (held, result) = press(ui, id, &response, key, lane, shown);
         if ui.is_rect_visible(line) {
             paint_lane(ui, track, lane, held, result);
@@ -261,7 +261,7 @@ fn press(
 fn paint_lane(ui: &Ui, track: Rect, lane: Lane, held: Option<f64>, result: Option<Does>) {
     const PAD: f32 = 12.0;
     let ctx = ui.ctx();
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     glass::control(&mut shapes, ctx, track, r);
     ui.painter().extend(shapes);
@@ -310,7 +310,7 @@ fn paint_lane(ui: &Ui, track: Rect, lane: Lane, held: Option<f64>, result: Optio
     let edge = hold.as_ref().map_or(track.right(), |hold| hold.0);
     let painter = ui.painter();
     // Rounded where the track is, straight at the mark between a tap and a hold.
-    let corner = radius::CONTROL;
+    let corner = crate::theme::plugin_metrics::control_u8(radius::CONTROL);
     let left_part = |to: f32| {
         let round_right = to >= track.right() - f32::from(corner);
         (

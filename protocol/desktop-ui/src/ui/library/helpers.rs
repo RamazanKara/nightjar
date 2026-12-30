@@ -120,7 +120,12 @@ fn loading_chip(ui: &mut Ui, room: Rect, words: &str) {
         vec2(14.0 + 2.0 * R + 10.0 + words.size().x + 18.0, H),
     );
     let mut out = Vec::new();
-    glass::control(&mut out, ui.ctx(), rect, design_tokens::RADIUS_CONTROL);
+    glass::control(
+        &mut out,
+        ui.ctx(),
+        rect,
+        crate::theme::plugin_metrics::control(design_tokens::RADIUS_CONTROL),
+    );
     ui.painter().extend(out);
     let spinning = Rect::from_min_size(
         pos2(rect.left() + 14.0, rect.center().y - R),

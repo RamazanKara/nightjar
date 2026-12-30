@@ -166,7 +166,7 @@ impl Launcher {
                 }
             }
         });
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
         column(ui, design_tokens::LAYOUT_SETTINGS_MAX_WIDTH, |ui| {
             if self
                 .shortcuts
@@ -374,7 +374,7 @@ fn keys_row(
                 // Beside the name the first one drawn stands at the end.
                 if ui.layout().prefer_right_to_left() {
                     let change = change(ui);
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     show_keys(ui);
                     change
                 } else {

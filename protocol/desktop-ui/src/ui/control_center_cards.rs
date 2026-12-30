@@ -133,7 +133,10 @@ pub(crate) fn cap(ui: &Ui, right: egui::Pos2, name: &str) -> f32 {
     let words = line(ui, name, semibold(text::CAPTION), quiet, 48.0);
     let width = (words.size().x + 2.0 * space::S).max(CAP_H);
     let rect = Rect::from_center_size(pos2(right.x - width / 2.0, right.y), vec2(width, CAP_H));
-    let (r, mut shapes) = (f32::from(radius::SMALL), Vec::new());
+    let (r, mut shapes) = (
+        f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL)),
+        Vec::new(),
+    );
     if high_contrast() {
         glass::rim(&mut shapes, ui.ctx(), rect, r, 1.0, &|_| {
             ob::GLASS_SOLID_RIM
@@ -396,7 +399,10 @@ pub fn option(ui: &mut Ui, id: Id, label: &str, state: Option<&str>, current: bo
     let mut response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let (r, mut shapes) = (f32::from(radius::CONTROL), Vec::new());
+    let (r, mut shapes) = (
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+        Vec::new(),
+    );
     if current {
         super::Tone::Selected.paint(&mut shapes, ui.ctx(), rect, r);
     } else {
@@ -438,7 +444,12 @@ pub fn option(ui: &mut Ui, id: Id, label: &str, state: Option<&str>, current: bo
             quiet,
         );
     }
-    super::focus_ring(ui, rect, &response, radius::CONTROL);
+    super::focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(egui::Role::RadioButton, enabled, current, label));
     response

@@ -180,7 +180,7 @@ fn preview_toggle(ui: &mut Ui, setting_label: &str, open: bool) -> Response {
         ui,
         rect.expand2(vec2(space::S, 0.0)),
         &response,
-        radius::SMALL,
+        crate::theme::plugin_metrics::inset_u8(radius::SMALL),
     );
     response
 }
@@ -264,7 +264,7 @@ pub(super) fn settings_row(
         };
         let response = words_and_control(ui, &sharing, words, control);
         if hint_below {
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
             ui.label(
                 RichText::new(tr(text.hint))
                     .font(regular(text::LABEL))
@@ -309,7 +309,11 @@ fn state_words(ui: &Ui, state: &LayerState, width: f32) -> Vec<WordLine> {
             let own = semibold(text::LABEL);
             let mut own = WordLine::new(ui, tr(scope), own, *ON_SURFACE, width);
             let otherwise = WordLine::muted(ui, otherwise, width);
-            if own.galley.size().x + space::S + otherwise.galley.size().x <= width {
+            if own.galley.size().x
+                + crate::theme::plugin_metrics::gap(space::S)
+                + otherwise.galley.size().x
+                <= width
+            {
                 own.after = Some(otherwise.galley);
                 vec![own]
             } else {
@@ -328,7 +332,7 @@ fn details(ui: &mut Ui, text: &RowText<'_>, slot: &mut PreviewSlot) {
         return;
     }
     if text.guide {
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         ui.label(
             RichText::new(tr(text.hint))
                 .font(regular(text::LABEL))
@@ -344,7 +348,7 @@ fn details(ui: &mut Ui, text: &RowText<'_>, slot: &mut PreviewSlot) {
         .iter()
         .map(|(mark, meaning)| (*mark, tr(meaning)))
         .collect();
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     settings_previews::card(
         ui,
         &settings_previews::Card {
@@ -355,7 +359,7 @@ fn details(ui: &mut Ui, text: &RowText<'_>, slot: &mut PreviewSlot) {
             picture: slot.picture,
         },
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 #[cfg(test)]

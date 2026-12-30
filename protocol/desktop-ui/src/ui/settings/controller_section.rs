@@ -83,7 +83,7 @@ pub(super) fn draw_controller_section(
         }
         // The others are a card of their own.
         rows.section(ui, en("Controller"));
-        ui.add_space(space::XL);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
         rows.part = Some((keys, false));
     }
     section(ui, s, rows, links, commands);

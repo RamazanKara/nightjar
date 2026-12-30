@@ -90,6 +90,13 @@ fn video_roles(c: Colors) -> Palette {
 }
 
 impl Prepared {
+    /// The corner of a control. A round one is a pill up to twice this high; a taller field or card
+    /// keeps the corner, so its words stay clear of it.
+    pub(crate) fn control_corner(&self) -> f32 {
+        const ROUND: u16 = 32;
+        f32::from(self.shape.control.min(ROUND))
+    }
+
     pub(crate) fn new(look: &Recipe, night: Option<Colors>) -> Self {
         Self {
             palette: look.colors.and_then(|c| intern(roles(c))),
@@ -286,7 +293,7 @@ pub(crate) fn game_title(size: f32) -> egui::FontId {
 }
 
 pub(crate) fn control(original: f32, height: f32) -> f32 {
-    active().map_or(original, |p| f32::from(p.shape.control).min(height * 0.5))
+    active().map_or(original, |p| p.control_corner().min(height * 0.5))
 }
 
 pub(crate) fn corner(original: f32) -> f32 {

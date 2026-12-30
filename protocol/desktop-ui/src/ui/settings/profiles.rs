@@ -15,7 +15,7 @@ fn network_name(kind: Kind) -> &'static str {
 
 /// A group's heading with one muted line under it: the current screen or connection.
 fn profile_section(ui: &mut Ui, title: &str, description: &str) {
-    ui.add_space(space::XL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.label(
@@ -29,7 +29,7 @@ fn profile_section(ui: &mut Ui, title: &str, description: &str) {
                 .color(ON_SURFACE_VARIANT),
         );
     });
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 /// A saved name or screen label is user data. Translate only the static labels at the call site.
@@ -230,7 +230,7 @@ impl Launcher {
         }
         let mut dirty = false;
         if !self.profiles.entries.is_empty() {
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             let before = self.profiles.active_choice();
             let mut choice = before;
             let active = profile_control(
@@ -527,10 +527,10 @@ impl Launcher {
                         .font(regular(text::LABEL))
                         .color(ON_SURFACE_VARIANT),
                 );
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.add_enabled_ui(self.ssid_supported, |ui| dirty |= self.add_home_wifi(ui));
                 if self.ssid_supported && self.wants_text_pad() {
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     text_pad(ui, &mut self.home_wifi_name, Some(32));
                 }
             });
@@ -555,7 +555,7 @@ impl Launcher {
         let mut dirty = false;
         let keys_on_screen = self.wants_text_pad();
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.y = space::S;
+            ui.spacing_mut().item_spacing.y = crate::theme::plugin_metrics::gap(space::S);
             let add_w = Size::CONTROL.width(ui, false, tr("Add")) + ui.spacing().item_spacing.x;
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut self.home_wifi_name)

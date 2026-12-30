@@ -159,7 +159,7 @@ impl Launcher {
                 words(ui);
             } else if width < 560.0 || safe_area::duo_narrow(ui.ctx()) {
                 words(ui);
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.horizontal_wrapped(|ui| {
                     cleared = reset_actions(ui, screen, confirm, clear, en("Clear all")).1;
                 });
@@ -172,7 +172,7 @@ impl Launcher {
                 });
             }
         });
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         if cleared {
             self.edit_overrides = Overrides::default();
             self.edit_settings = self.inherited_settings.clone();
@@ -194,7 +194,7 @@ impl Launcher {
         let (rect, _) = ui.allocate_exact_size(vec2(width, SIDE_ITEM_H), Sense::hover());
         let focused = ui.memory(|m| m.has_focus(search_id()));
         let lit = focused || safe_area::shows_hover(ui.ctx(), ui.rect_contains_pointer(rect));
-        let round = radius::CONTROL;
+        let round = crate::theme::plugin_metrics::control_u8(radius::CONTROL);
         let mut shapes = Vec::new();
         glass::control(&mut shapes, ui.ctx(), rect, f32::from(round));
         paint_lift(
@@ -310,7 +310,12 @@ impl Launcher {
                     *ON_SURFACE_VARIANT
                 },
             );
-            focus_ring(ui, spot.shrink(6.0), &clear, radius::SMALL);
+            focus_ring(
+                ui,
+                spot.shrink(6.0),
+                &clear,
+                crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+            );
             if clear.clicked() {
                 view.query.clear();
                 view.to_top = true;
@@ -341,8 +346,9 @@ impl Launcher {
             *ON_SURFACE_VARIANT,
         );
         let left = rect.left() + PAD;
-        job.wrap =
-            egui::text::TextWrapping::truncate_at_width((at.left() - space::S - left).max(1.0));
+        job.wrap = egui::text::TextWrapping::truncate_at_width(
+            (at.left() - crate::theme::plugin_metrics::gap(space::S) - left).max(1.0),
+        );
         let words = ui.painter().layout_job(job);
         ui.painter().galley(
             Pos2::new(left, rect.center().y - words.size().y / 2.0),
@@ -387,7 +393,11 @@ impl Launcher {
         if place == ListPlace::Side {
             ui.add_space(SIDE_INSET);
             // A TV's focus ring stands further out: closer, the next entry's fill would lie on it.
-            ui.spacing_mut().item_spacing.y = if self.apple_tv { space::M } else { space::XS };
+            ui.spacing_mut().item_spacing.y = if self.apple_tv {
+                crate::theme::plugin_metrics::gap(space::M)
+            } else {
+                crate::theme::plugin_metrics::gap(space::XS)
+            };
         }
         // Simple first: the sections most people need, then More settings,
         // which unfolds Profiles and the sections of detail under it.
@@ -1037,7 +1047,7 @@ fn list_item(
     let feel = glass::feel(ctx, &response, 1.0, 1.0);
     let lit = current || feel.hovered || feel.focused;
     let ink = if lit || page { *ON_SURFACE } else { ink };
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     if current {
         Tone::Selected.paint(&mut shapes, ctx, rect, r);
@@ -1087,7 +1097,12 @@ fn list_item(
     if page {
         focused_surface_row(ui, &response);
     }
-    focus_ring(ui, ring, &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        ring,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -1154,7 +1169,7 @@ pub(super) fn banner(
         if ui.available_width() < 520.0 || safe_area::duo_narrow(ui.ctx()) {
             ui.vertical(|ui| {
                 words(ui);
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 out = Some(action(ui));
             });
             return;
@@ -1180,7 +1195,7 @@ pub(super) fn banner(
         });
     });
     flush_group_run(ui.ctx());
-    ui.add_space(space::L);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     out.expect("action drawn")
 }
 

@@ -97,7 +97,7 @@ pub(in crate::ui) fn pick(
         let ui = &mut ui.new_child(UiBuilder::new().max_rect(at));
         return segments(ui, id, words, Some(current), Some(at.width()));
     }
-    let gap = space::S;
+    let gap = crate::theme::plugin_metrics::gap(space::S);
     let w = (at.width() - gap * (words.len() - 1) as f32) / words.len() as f32;
     let mut picked = None;
     let mut responses = Vec::with_capacity(words.len());
@@ -145,7 +145,10 @@ fn meter(ui: &Ui, rect: Rect, label_w: f32, label: &str, value: f32, ink: Color3
         *ON_SURFACE,
     );
     let track = Rect::from_min_max(
-        pos2(rect.left() + label_w + space::M, y - 4.0),
+        pos2(
+            rect.left() + label_w + crate::theme::plugin_metrics::gap(space::M),
+            y - 4.0,
+        ),
         pos2(rect.right() - 46.0, y + 4.0),
     );
     let (empty, _) = crate::ui::work::rows::progress_colors();
@@ -256,12 +259,16 @@ pub(in crate::ui) fn sticks(
     let radius = RADIUS.min((width - 2.0 * BESIDE) / 2.0);
     let dial_h = 2.0 * radius + 16.0;
     let meters_h = 2.0 * 26.0;
-    let side_h = control + space::M + meters_h + space::M + control;
+    let side_h = control
+        + crate::theme::plugin_metrics::gap(space::M)
+        + meters_h
+        + crate::theme::plugin_metrics::gap(space::M)
+        + control;
     let dial_w = if wide { 2.0 * (radius + BESIDE) } else { width };
     let all_h = if wide {
         dial_h.max(side_h)
     } else {
-        dial_h + space::M + side_h
+        dial_h + crate::theme::plugin_metrics::gap(space::M) + side_h
     };
     let (rect, _) = ui.allocate_exact_size(vec2(width, all_h), Sense::hover());
     let side = if wide {
@@ -426,7 +433,10 @@ pub(in crate::ui) fn sticks(
     let label_w = widest(ui, &[name, tr("Game")]);
     let line = |k: f32| {
         Rect::from_min_size(
-            pos2(side.left(), choice.bottom() + space::M + k * 26.0),
+            pos2(
+                side.left(),
+                choice.bottom() + crate::theme::plugin_metrics::gap(space::M) + k * 26.0,
+            ),
             vec2(side.width(), 26.0),
         )
     };
@@ -457,7 +467,7 @@ pub(in crate::ui) fn sticks(
     };
     // Room for both buttons, with a suggestion there or not, so that none moves when one comes.
     let both = Face::new(Some(icon), labels.stick_response, Tone::Plain, size).width(ui)
-        + space::S
+        + crate::theme::plugin_metrics::gap(space::S)
         + Face::new(None, &suggest(20), Tone::Quiet, size).width(ui);
     if both > buttons.width() {
         size.pad = 6.0;
@@ -466,7 +476,8 @@ pub(in crate::ui) fn sticks(
     let suggested = wanted.map(suggest);
     // The curve's button keeps its place when a suggestion comes beside it.
     let wanted_w = suggested.as_ref().map_or(0.0, |words| {
-        Face::new(None, words, Tone::Quiet, size).width(ui) + space::S
+        Face::new(None, words, Tone::Quiet, size).width(ui)
+            + crate::theme::plugin_metrics::gap(space::S)
     });
     let curve_w = face.width(ui).min(buttons.width() - wanted_w);
     let at = buttons.with_max_x(buttons.left() + curve_w);
@@ -477,8 +488,14 @@ pub(in crate::ui) fn sticks(
     links.push(("controller-dial-curve", curve));
     if let (Some(words), Some(wanted)) = (&suggested, wanted) {
         let at = Rect::from_min_size(
-            pos2(at.right() + space::S, at.top()),
-            vec2(wanted_w - space::S, control),
+            pos2(
+                at.right() + crate::theme::plugin_metrics::gap(space::S),
+                at.top(),
+            ),
+            vec2(
+                wanted_w - crate::theme::plugin_metrics::gap(space::S),
+                control,
+            ),
         );
         let take = Face::new(None, words, Tone::Quiet, size);
         let said = format!("{}, {words}", labels.stick_deadzone);
@@ -490,7 +507,7 @@ pub(in crate::ui) fn sticks(
     }
 
     if chosen.curve {
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         response_curve(ui, shown, s, labels, n, pressed.map(|_| (raw, out)));
     }
     change
@@ -550,12 +567,19 @@ pub(in crate::ui) fn triggers(
     let mut change = None;
     let width = ui.available_width();
     let wide = width >= 560.0;
-    let gap = if wide { space::XXL } else { space::M };
+    let gap = if wide {
+        crate::theme::plugin_metrics::gap(space::XXL)
+    } else {
+        crate::theme::plugin_metrics::gap(space::M)
+    };
     // The mark's value stands over its bar.
     let over = 22.0;
     let block_h = over + 2.0 * LINE_H;
     let all_h = if wide { block_h } else { 2.0 * block_h + gap };
-    let (rect, _) = ui.allocate_exact_size(vec2(width, all_h + space::S), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(width, all_h + crate::theme::plugin_metrics::gap(space::S)),
+        Sense::hover(),
+    );
     let names = [tr(en("Left trigger")), tr(en("Right trigger"))];
     let label_w = widest(ui, &[names[0], names[1], tr("Game")]);
     let block_w = if wide { (width - gap) / 2.0 } else { width };
@@ -568,8 +592,8 @@ pub(in crate::ui) fn triggers(
         let line =
             |k: f32| Rect::from_min_size(min + vec2(0.0, over + k * LINE_H), vec2(block_w, LINE_H));
         let id = Id::unique(("controller-trigger", n));
-        let track_x = min.x + label_w + space::M;
-        let track_w = block_w - label_w - space::M - 46.0;
+        let track_x = min.x + label_w + crate::theme::plugin_metrics::gap(space::M);
+        let track_w = block_w - label_w - crate::theme::plugin_metrics::gap(space::M) - 46.0;
         let pull = Rect::from_min_size(pos2(track_x, line(0.0).top()), vec2(track_w, LINE_H));
         let tried = ui
             .interact(pull, id, Sense::CLICK | Sense::DRAG)

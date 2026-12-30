@@ -246,7 +246,10 @@ impl Launcher {
             .inner_margin(Margin::symmetric(18, 14))
             .show(ui, |ui| {
                 ui.set_width(width - 36.0);
-                ui.spacing_mut().item_spacing = vec2(space::S, space::XS);
+                ui.spacing_mut().item_spacing = vec2(
+                    crate::theme::plugin_metrics::gap(space::S),
+                    crate::theme::plugin_metrics::gap(space::XS),
+                );
                 let line = |ui: &mut Ui, words: &str, font: egui::FontId, ink: Color32| {
                     ui.add(egui::Label::new(RichText::new(words).font(font).color(ink)).wrap());
                 };
@@ -255,7 +258,7 @@ impl Launcher {
                 if let Some(hint) = hint {
                     line(ui, hint, regular(text::BODY), *ON_SURFACE);
                 }
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.horizontal_wrapped(|ui| {
                     let mut answer = |ui: &mut Ui, (words, action): Choice, tone, key| {
                         let button = button(ui, None, &words, tone, Size::CONTROL);
@@ -286,14 +289,14 @@ impl Launcher {
             &mut shapes,
             ui.ctx(),
             rect,
-            t::RADIUS_GROUP,
+            crate::theme::plugin_metrics::surface(t::RADIUS_GROUP),
             glass::Material::Menu,
         );
         ui.painter().set(place, egui::Shape::Vec(shapes));
         if let Some(entry) = buttons.first() {
             self.stop_on_card(ui, rect, entry);
         }
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         // Its buttons go or say something else: a controller goes on at the page's first item.
         self.focus_screen |= answered;
         let last_line = buttons.last().map_or(rect.top(), |b| b.rect.top());
@@ -334,7 +337,7 @@ impl Launcher {
                 ui.label(RichText::new(tr(FIXED_CHANNEL)).color(ON_SURFACE));
             }
             for lines in sides.into_iter().filter(|lines| !lines.is_empty()) {
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 for (n, line) in lines.into_iter().enumerate() {
                     let line = RichText::new(line);
                     ui.label(if n == 0 {
@@ -344,7 +347,7 @@ impl Launcher {
                     });
                 }
             }
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             let source = trf(
                 "Measured by this device in your own streams from {}. Nothing was sent anywhere.",
                 &[pc],

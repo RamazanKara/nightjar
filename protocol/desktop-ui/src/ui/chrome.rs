@@ -615,7 +615,13 @@ impl Launcher {
             .collect();
         if let Some(slot) = current.map(|n| slots[n]) {
             let key = Id::unique(("bar-mark", fit.words, fit.icons, places.len()));
-            paint_mark(ui, key, slot, self.bar_slid(ui.ctx()), t::RADIUS_CONTROL);
+            paint_mark(
+                ui,
+                key,
+                slot,
+                self.bar_slid(ui.ctx()),
+                crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+            );
         }
         for (n, (place, slot)) in places.iter().zip(&slots).enumerate() {
             let on = current == Some(n);
@@ -645,7 +651,11 @@ impl Launcher {
             });
             // They stand closer to each other than a ring around one reaches.
             if response.has_focus() {
-                focus_ring_inside(ui.painter(), *slot, radius::CONTROL);
+                focus_ring_inside(
+                    ui.painter(),
+                    *slot,
+                    crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                );
             }
             let response = if worded {
                 response
@@ -742,7 +752,13 @@ impl Launcher {
         let feel = glass::feel(ui.ctx(), &response, 1.0, 1.0);
         if !on {
             let mut out = Vec::new();
-            paint_lift(&mut out, ui.ctx(), lift, t::RADIUS_CONTROL, feel.lift);
+            paint_lift(
+                &mut out,
+                ui.ctx(),
+                lift,
+                crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+                feel.lift,
+            );
             ui.painter().extend(out);
         }
         paint(ui, feel);

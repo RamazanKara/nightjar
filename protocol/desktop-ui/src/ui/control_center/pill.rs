@@ -237,7 +237,7 @@ fn pressable(ui: &Ui, rect: Rect, frame: &Frame<'_>, vitals: &Vitals) -> Respons
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let mut shapes = Vec::new();
     let (hovered, held) = (response.hovered(), response.is_pointer_button_down_on());
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     lift_shapes(&mut shapes, ui.ctx(), rect, r, hovered, held);
     ui.painter().extend(shapes);
     let enabled = ui.is_enabled();
@@ -260,7 +260,12 @@ pub(super) fn within(
     let inside = rect.shrink2(vec2(space::S, 0.0));
     let words = words(ui, frame, vitals, inside.width(), word, false);
     words.paint(ui, inside, frame, vitals, false);
-    focus_ring(ui, rect, &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response.clicked().then_some(Press::Health)
 }
 

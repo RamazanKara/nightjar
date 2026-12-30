@@ -908,7 +908,7 @@ impl Launcher {
                 None => {}
             }
             if page.transfers.items().iter().any(|t| t.state.is_finished()) {
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 let clear = quiet_button(ui, "Clear finished");
                 self.focus_item(&clear, "files-clear", false);
                 if clear.clicked() {

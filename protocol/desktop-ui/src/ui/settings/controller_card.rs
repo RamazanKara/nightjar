@@ -137,7 +137,7 @@ pub(super) fn draw(
             return;
         }
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         match chosen.part {
             Part::Sticks => change = studio::sticks(ui, &shown, chosen, s, &labels, tv, links),
             Part::Triggers => change = studio::triggers(ui, &shown, s, &labels),
@@ -154,7 +154,7 @@ pub(super) fn draw(
             Part::Touchpad => studio::touchpad(ui, &shown, s, links),
             Part::Shortcuts => studio::holds(ui, &shown, here.as_ref().unwrap_or(&*s), tv, links),
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     });
     lead_on(ui, &shown.parts, chosen.part, &links[parts..], rows);
     match change {

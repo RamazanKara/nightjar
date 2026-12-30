@@ -152,9 +152,9 @@ impl Launcher {
             } else {
                 words.font(semibold(text::CAPTION)).color(ON_SURFACE)
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             self.preset_grid(ui, chosen);
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             if let Some(preset) = self.settings_view.presets.draft {
                 self.preset_comparison(ui, preset, vrr_capable, commands);
             } else if self.settings_view.presets.undo.is_some() {
@@ -313,7 +313,8 @@ impl Launcher {
                 )
             })
             .collect();
-        let names = laid.iter().map(|l| l.0.size().x).fold(0.0, f32::max) + space::L;
+        let names = laid.iter().map(|l| l.0.size().x).fold(0.0, f32::max)
+            + crate::theme::plugin_metrics::gap(space::L);
         let step = GAP + ARROW + GAP;
         let old = |l: &Option<std::sync::Arc<egui::Galley>>| {
             l.as_ref().map_or(0.0, |old| old.size().x + step)
@@ -362,11 +363,11 @@ impl Launcher {
             }
             put(then, x, line);
         }
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let size = self.preset_button();
         let (mut apply, mut cancel) = (None, None);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
+            ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::M);
             let id = Id::unique("settings-preset-apply");
             let words = tr("Apply");
             apply = Some(button_with(
@@ -380,7 +381,7 @@ impl Launcher {
             ));
             cancel = Some(quiet_sized(ui, tr("Cancel"), size));
         });
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let (apply, cancel) = (apply.expect("drawn"), cancel.expect("drawn"));
         // The focus skips the comparison on its way here, so the button says it.
         let said = lines
@@ -443,10 +444,10 @@ impl Launcher {
             ui.ctx().accesskit_node_builder(words.id, |node| {
                 node.set_live(egui::accesskit::Live::Polite);
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             button = Some(quiet_sized(ui, tr("Undo"), size));
         });
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let button = button.expect("drawn");
         self.focus_item(&button, "preset-undo", false);
         let view = &mut self.settings_view.presets;
@@ -489,7 +490,7 @@ fn paint_card(
     on: bool,
     in_use: bool,
 ) {
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     let feel = glass::feel(ui.ctx(), response, 1.0, 1.0);
     let tone = if on { Tone::Selected } else { Tone::Quiet };
@@ -515,5 +516,10 @@ fn paint_card(
         y += height + 2.0;
     }
     ui.painter().extend(shapes);
-    focus_ring(ui, at, response, radius::CONTROL);
+    focus_ring(
+        ui,
+        at,
+        response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
 }

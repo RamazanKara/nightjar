@@ -344,7 +344,7 @@ pub(super) fn paint_cover(
     let mut shapes = Vec::new();
     // A tile this small cannot hold its name in a size anyone reads.
     let named = image.width() >= 80.0;
-    let r = t::RADIUS_COVER.min(image.width() / 5.0);
+    let r = crate::theme::plugin_metrics::cover(t::RADIUS_COVER).min(image.width() / 5.0);
     let width = image.width();
     cover_art(ui, &mut shapes, image, width, r, cover_id, name, art, named);
     if running {
@@ -712,7 +712,7 @@ pub(super) fn cover_dots(ui: &mut Ui, cover: &Response, image: Rect) -> Option<R
         SCRIM
     };
     let mut shapes = Vec::new();
-    let r = f32::from(radius::SMALL);
+    let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
     glass::solid(&mut shapes, ui.ctx(), rect, r, fill);
     if high_contrast() {
         glass::rim(&mut shapes, ui.ctx(), rect, r, 1.5, &|_| t::HC_COLOR_RIM);
@@ -733,7 +733,7 @@ pub(super) fn cover_placeholder(ui: &mut Ui, width: f32) {
         return;
     }
     let rect = Rect::from_min_size(slot.min, vec2(width, height));
-    let r = t::RADIUS_COVER;
+    let r = crate::theme::plugin_metrics::cover(t::RADIUS_COVER);
     let mut shapes = Vec::new();
     glass::solid(
         &mut shapes,

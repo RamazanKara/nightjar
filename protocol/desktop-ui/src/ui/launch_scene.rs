@@ -449,7 +449,7 @@ impl Launcher {
         };
         let room = placed
             .actions
-            .with_min_x(rect.right() + space::L)
+            .with_min_x(rect.right() + crate::theme::plugin_metrics::gap(space::L))
             .with_max_x(placed.actions.right() + more);
         let hint = hint
             .as_deref()
@@ -594,17 +594,21 @@ impl FailurePage<'_> {
                 && id != Id::unique("launch-test")
                 && id != Id::unique("launch-back")
         });
-        let orphaned = (self.primary == Remedy::Pair || safe_area::is_tv(ui.ctx()))
-            && focused.is_none();
-        let newly_back = self.primary == Remedy::Back
-            && focused != Some(Id::unique("launch-details"));
+        let orphaned =
+            (self.primary == Remedy::Pair || safe_area::is_tv(ui.ctx())) && focused.is_none();
+        let newly_back =
+            self.primary == Remedy::Back && focused != Some(Id::unique("launch-details"));
         if first || dead_focus || orphaned || newly_back {
             main.request_focus();
         }
         if first || dead_focus || orphaned {
             // Under a long reason in a low window it starts below the edge.
             let still = egui::style::ScrollAnimation::none();
-            ui.scroll_to_rect_animation(rect.expand(space::S), None, still);
+            ui.scroll_to_rect_animation(
+                rect.expand(crate::theme::plugin_metrics::gap(space::S)),
+                None,
+                still,
+            );
         }
         // The card comes without a press, with the focus on its button: a screen reader hears
         // there what happened and why.
@@ -614,7 +618,7 @@ impl FailurePage<'_> {
         });
         let mut pressed = main.clicked().then_some(self.primary);
         if self.primary == Remedy::Retry || !detail.is_empty() || self.ended.is_some() {
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             if error_details::expanded(ui, Id::unique("launch-details"), first) {
                 for words in self
                     .ended
@@ -629,7 +633,7 @@ impl FailurePage<'_> {
                 }
             }
         }
-        ui.add_space(space::XXL + frame::foot(&ctx));
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XXL) + frame::foot(&ctx));
         if self.primary == Remedy::Back {
             return pressed;
         }
@@ -673,7 +677,7 @@ impl FailurePage<'_> {
             running,
         );
         let rows: Vec<_> = settings.into_iter().chain([test]).collect();
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         let mut pressed = None;
         column(ui, t::LAYOUT_SETTINGS_MAX_WIDTH, |ui| {
             pressed = detail_rows(ui, &rows);
@@ -758,7 +762,13 @@ fn detail_rows(ui: &mut Ui, rows: &[(Id, &str, Option<&str>, bool)]) -> Option<I
     let total: f32 = laid.iter().map(|l| l.2).sum();
     let (group, _) = ui.allocate_exact_size(vec2(width, total), Sense::hover());
     let mut shapes = Vec::new();
-    glass::group(&mut shapes, &ctx, group, t::RADIUS_GROUP, group_fill());
+    glass::group(
+        &mut shapes,
+        &ctx,
+        group,
+        crate::theme::plugin_metrics::surface(t::RADIUS_GROUP),
+        group_fill(),
+    );
     ui.painter().extend(shapes);
     let mut pressed = None;
     let mut top = group.top();
@@ -782,7 +792,14 @@ fn detail_rows(ui: &mut Ui, rows: &[(Id, &str, Option<&str>, bool)]) -> Option<I
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !*busy, &said));
         let (lit, down) = hover_takes_focus(ui, &response);
         let mut lift = Vec::new();
-        lift_shapes(&mut lift, &ctx, rect, t::RADIUS_GROUP, lit, down);
+        lift_shapes(
+            &mut lift,
+            &ctx,
+            rect,
+            crate::theme::plugin_metrics::surface(t::RADIUS_GROUP),
+            lit,
+            down,
+        );
         ui.painter().extend(lift);
         let words_h = label_g.size().y + detail_g.as_ref().map_or(0.0, |d| 2.0 + d.size().y);
         let y = rect.center().y - words_h / 2.0;
@@ -805,7 +822,12 @@ fn detail_rows(ui: &mut Ui, rows: &[(Id, &str, Option<&str>, bool)]) -> Option<I
             let at = Rect::from_center_size(end, Vec2::splat(ROW_END));
             icons::paint(ui.painter(), Icon::Right, at, *ON_SURFACE_VARIANT);
         }
-        focus_ring(ui, rect, &response, radius::PANEL);
+        focus_ring(
+            ui,
+            rect,
+            &response,
+            crate::theme::plugin_metrics::surface_u8(radius::PANEL),
+        );
         if response.clicked() {
             pressed = Some(*id);
         }

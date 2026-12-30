@@ -131,7 +131,7 @@ impl Launcher {
                     .font(regular(text::LABEL))
                     .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::L);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::L));
             ui.horizontal_wrapped(|ui| {
                 let source = quiet_button(ui, "Source and licenses");
                 if focus {
@@ -160,7 +160,7 @@ impl Launcher {
                 }
             });
             if let Some((status_text, warn)) = update_status_line(&self.update_status) {
-                ui.add_space(space::XS);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                 ui.label(
                     RichText::new(status_text)
                         .font(regular(text::LABEL))
@@ -168,7 +168,7 @@ impl Launcher {
                 );
             }
             if let Some((name, command)) = (crate::platform_hooks::hooks().installed_by)() {
-                ui.add_space(space::XS);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                 ui.label(
                     RichText::new(installed_by_line(
                         name,
@@ -188,7 +188,7 @@ impl Launcher {
                 credit_row(ui, tr(name), licence);
             }
             // The services Settings → Advanced can use with the player's own keys.
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             ui.label(
                 RichText::new(tr("Artwork from SteamGridDB. Game facts from IGDB.com."))
                     .font(regular(text::LABEL))

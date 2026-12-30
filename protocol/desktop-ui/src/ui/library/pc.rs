@@ -69,7 +69,11 @@ impl Launcher {
     }
 
     pub(in crate::ui) fn focused_app(&self) -> Option<i32> {
-        self.focused_key.as_deref()?.strip_prefix("app:")?.parse().ok()
+        self.focused_key
+            .as_deref()?
+            .strip_prefix("app:")?
+            .parse()
+            .ok()
     }
 
     /// What a TV's head says of a PC's list: how many covers it has, and the one that has the focus with the
@@ -82,7 +86,8 @@ impl Launcher {
             return (0, None);
         };
         let count = self.pc_list(view, host, apps).indices.len();
-        let focused = self.focused_app()
+        let focused = self
+            .focused_app()
             .and_then(|id| apps.iter().find(|app| app.id == id))
             .map(|app| {
                 let running = running_app_id(host) == Some(app.id);
@@ -113,7 +118,8 @@ impl Launcher {
             let caption = Caption { lines: 2 };
             // The temporary trial bar shortens the scroll area, never the grid.
             let height = (ui.ctx().content_rect().height() - frame::foot(ui.ctx())).max(1.);
-            let room = height - above - caption.height() - space::S;
+            let room =
+                height - above - caption.height() - crate::theme::plugin_metrics::gap(space::S);
             if cover_height(grid.width) > room {
                 let width = (ui.available_width() - POSTER_GAP * grid.columns as f32)
                     / (grid.columns + 1) as f32;
@@ -295,8 +301,9 @@ impl Launcher {
             let title = chrome::measure(ui, host.display_name(), bold(text::LARGE_TITLE))
                 + chrome::measure(ui, " 000", regular(text::LARGE_TITLE));
             let title = title.max(if self.tv { 300.0 } else { 0.0 });
-            let wanted = running.width(ui) + space::XL;
-            self.tools_below = title + space::L + wanted + tools > whole;
+            let wanted = running.width(ui) + crate::theme::plugin_metrics::gap(space::XL);
+            self.tools_below =
+                title + crate::theme::plugin_metrics::gap(space::L) + wanted + tools > whole;
             if !self.tools_below {
                 width += wanted;
                 let at = pos2(end - width, row.center().y - height / 2.0);
@@ -335,7 +342,10 @@ impl Launcher {
         let bottom = self.running_game(ui, host, &running, page.min, page.width(), commands);
         ui.advance_cursor_after_rect(Rect::from_min_max(
             page.min,
-            pos2(page.right(), bottom + space::XL),
+            pos2(
+                page.right(),
+                bottom + crate::theme::plugin_metrics::gap(space::XL),
+            ),
         ));
     }
 
@@ -362,7 +372,10 @@ impl Launcher {
         let quit = quit_face(!under || go_w + quit_face(true).width(ui) <= room);
         let quit_w = quit.width(ui);
         let (words, buttons) = if under {
-            (at, at + vec2(0.0, size.y + space::M))
+            (
+                at,
+                at + vec2(0.0, size.y + crate::theme::plugin_metrics::gap(space::M)),
+            )
         } else {
             (
                 at + vec2(0.0, (height - size.y) / 2.0),

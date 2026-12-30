@@ -113,13 +113,13 @@ impl Launcher {
         modal(ctx, "color-lut", |ui| {
             ui.set_width(520.0);
             dialogs::dialog_title(ui, tr("3D LUT color calibration"));
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
             ui.label(
                 RichText::new(trf("Display: {}", &[&display_name]))
                     .font(regular(text::BODY))
                     .color(*ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 
             let (status_text, status_color) = match &status {
                 LutStatus::UnknownDisplay => (
@@ -150,7 +150,7 @@ impl Launcher {
                     .color(status_color),
             );
 
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             draw_lut_slot(
                 ui,
                 &display_id,
@@ -164,7 +164,7 @@ impl Launcher {
                 commands,
             );
 
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             draw_lut_slot(
                 ui,
                 &display_id,
@@ -179,11 +179,11 @@ impl Launcher {
             );
 
             if let Some(error) = &self.color_lut_error {
-                ui.add_space(space::M);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::M));
                 ui.label(RichText::new(error).font(regular(text::LABEL)).color(ERROR));
             }
 
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             dialog_buttons(ui, |ui| {
                 let done = primary_button(ui, "Done");
                 if focus_first {
@@ -222,7 +222,7 @@ fn draw_lut_slot(
             line,
             Stroke::new(1.0, *OUTLINE_VARIANT),
         );
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         ui.vertical(|ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -257,14 +257,14 @@ fn draw_lut_slot(
                     });
                 }
             });
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
             ui.label(
                 RichText::new(description)
                     .font(regular(text::LABEL))
                     .color(*ON_SURFACE_VARIANT),
             );
 
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
 
             match slot {
                 Some(slot) => {
@@ -281,7 +281,7 @@ fn draw_lut_slot(
                                 .color(ERROR),
                         );
                     }
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     ui.horizontal(|ui| {
                         ui.add_enabled_ui(display_known, |ui| {
                             if quiet_button(ui, "Replace .cube").clicked() {

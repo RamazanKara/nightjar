@@ -214,7 +214,7 @@ impl Stops<'_> {
         responses: &[Response],
         current: Option<usize>,
     ) {
-        let r = f32::from(radius::CONTROL);
+        let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
         let mut shapes = Vec::new();
         for (slot, response) in slots.iter().zip(responses) {
             let feel = glass::feel(ui.ctx(), response, 1.0, 1.0);
@@ -271,7 +271,12 @@ impl Stops<'_> {
         }
         ui.painter().extend(shapes);
         for (slot, response) in slots.iter().zip(responses) {
-            focus_ring(ui, slot.shrink(2.0), response, radius::CONTROL);
+            focus_ring(
+                ui,
+                slot.shrink(2.0),
+                response,
+                crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+            );
         }
     }
 }

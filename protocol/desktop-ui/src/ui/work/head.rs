@@ -51,9 +51,9 @@ impl Head {
     pub(super) fn show(self, ui: &mut Ui, pc: &Host) -> bool {
         let low = Form::of(ui.ctx()).is_low();
         let (over_title, over_line, over_actions) = if low {
-            (2.0, 4.0, space::L)
+            (2.0, 4.0, crate::theme::plugin_metrics::gap(space::L))
         } else {
-            (6.0, 8.0, space::XL)
+            (6.0, 8.0, crate::theme::plugin_metrics::gap(space::XL))
         };
         show_line(ui, &self.status, self.busy);
         ui.add_space(over_title);
@@ -94,13 +94,18 @@ fn show_name(ui: &mut Ui, name: &str, status: &str) -> bool {
     let named = Act::new(id, tr("Details"))
         .icon(Icon::Info)
         .tone(Tone::Plain);
-    let details = if room - named.width(ui) - space::L >= NAME_LEAST {
-        named
-    } else {
-        Act::lone(id, Icon::Info, tr("Details"))
-    };
+    let details =
+        if room - named.width(ui) - crate::theme::plugin_metrics::gap(space::L) >= NAME_LEAST {
+            named
+        } else {
+            Act::lone(id, Icon::Info, tr("Details"))
+        };
     let details_w = details.width(ui);
-    let title = stage::title(ui, name, room - details_w - space::L);
+    let title = stage::title(
+        ui,
+        name,
+        room - details_w - crate::theme::plugin_metrics::gap(space::L),
+    );
     let cut = title.elided;
     let height = title.size().y.max(t::SIZE_TOUCH_MIN);
     let (rect, _) = ui.allocate_exact_size(vec2(room, height), Sense::hover());
