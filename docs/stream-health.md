@@ -10,6 +10,14 @@ In the Control Center, open **More → Picture**. On Android, choose **Diagnosti
 
 During play, the PC or Nightjar can lower the bitrate when the connection struggles. On a compatible PC without an active bitrate controller, repeated network losses can trigger a single trial at a lower rate. Nightjar briefly tells you when the bitrate drops. A lower rate can smooth out motion but soften fine detail. To reverse a trial, open the Stream Doctor. A trial ends with the stream.
 
+## Try smaller video packets
+
+Some routes, including VPNs on a router, drop large packets even when the PC looks local. When frames repeatedly go missing without a better explanation, Stream Doctor can offer **Try smaller packets and reconnect**. The game keeps running. The picture pauses while Nightjar reconnects and asks for 1200-byte packets. Smaller packets carry less video each, so they add a little overhead.
+
+Keep playing, then open the doctor again. Nightjar compares 15 samples of moving video before and after the change, at a similar bitrate, frame count and watch time. If the share of lost frames falls by at least half, it remembers the smaller size for this PC on this network. Select **Restore Auto and reconnect** to undo it. If the trial does not help or there is too little comparable video, Nightjar reconnects at the normal size and shows the result in the doctor.
+
+The trial leaves remote packet limits, jumbo mode, PyroWave and an explicit desktop packet size alone.
+
 ## What it names
 
 The card leads with one finding, the stage that cost the stream its smoothness, and the measurement behind it:

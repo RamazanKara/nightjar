@@ -40,6 +40,44 @@ impl Hosts {
             drained_any = true;
             let mut resolved = None;
             let event = match event {
+                Event::Library {
+                    mut selection,
+                    cancel,
+                    moved,
+                    id,
+                    epoch,
+                    result,
+                } => {
+                    let event = Event::Apps { id, epoch, result };
+                    if cancel.is_cancelled() {
+                        continue;
+                    }
+                    if !selection.current(self, &event)
+                        || !self
+                            .get(id)
+                            .is_some_and(|h| h.reach == Reach::Online && h.native_epoch == epoch)
+                    {
+                        if let Some(h) = self
+                            .get_mut(id)
+                            .filter(|h| h.native_epoch == epoch && matches!(h.apps, Apps::Loading))
+                        {
+                            h.apps = Apps::NotLoaded;
+                        }
+                        continue;
+                    }
+                    if let Some((address, info)) = moved {
+                        // A poll of the failed route may still be on its way back.
+                        if let Some(host) = self.get_mut(id) {
+                            host.poll_seq += 1;
+                            host.info_seq = host.poll_seq;
+                            host.polling = false;
+                            host.checking = false;
+                        }
+                        changed |=
+                            self.apply_selected_info(id, address, InfoPath::Pinned, Ok(info), None);
+                    }
+                    event
+                }
                 Event::Checked(mut selection, event) => {
                     let strangers = std::mem::take(&mut selection.strangers);
                     if let Some(from) = selection.source.as_ref().filter(|_| !strangers.is_empty())
@@ -109,7 +147,9 @@ impl Hosts {
                 event => event,
             };
             match event {
-                Event::Checked(..) => unreachable!("worker envelopes are never nested"),
+                Event::Library { .. } | Event::Checked(..) => {
+                    unreachable!("worker envelopes are never nested")
+                }
                 Event::LanMiss { id, seq } => {
                     // A miss must not supersede a slower full poll's answer.
                     if self.poll_landed(id, seq) {
@@ -1221,6 +1261,12 @@ impl Hosts {
         let mut forget_uid: Option<String> = None;
         let mut clear_hub_id: Option<String> = None;
         let host = &mut self.list[index];
+        if matches!(host.apps, Apps::Loading)
+            && (address != host.connect_address() || result.is_err())
+        {
+            host.library_reads.cancel();
+            host.apps = Apps::NotLoaded;
+        }
         let mut changed = false;
         match result {
             // A plain HTTP answer for a paired PC: a sighting at a new address (a new DHCP lease, new

@@ -640,6 +640,10 @@ final class NvConnectionPreflight {
                 context.linkHints.wireless ? 0 : context.linkHints.mbps, paceProbe);
         context.negotiatedPacketSize = pktRes != null && pktRes.length >= 1
                 ? pktRes[0] : context.streamConfig.getMaxPacketSize();
+        String networkMark = com.limelight.tips.TipBook.networkMark(appContext, context.serverAddress.address);
+        com.limelight.nvstream.jni.NightjarPolicyJni.packetPath(appContext.getNoBackupFilesDir().getPath(),
+                details.uuid, networkMark,
+                context.linkHints.mbps, !jumboFrames && !vpnOrTunnel);
         context.jumboFallback = pktRes != null && pktRes.length >= 2 && pktRes[1] != 0;
         context.jumboUntested = pktRes != null && pktRes.length >= 3 && pktRes[2] != 0;
 

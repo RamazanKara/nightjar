@@ -1162,6 +1162,14 @@ impl Streaming {
                 ..tick
             };
             self.doctor.add(&warm);
+            if self.session.packet_tick(
+                stats.video,
+                self.facts.bitrate_kbps.max(0) as u32,
+                tick.now_ms,
+            ) && self.exit.is_none()
+            {
+                self.exit = Some(Exit::Reconnect);
+            }
             if self.focused
                 && !self.menu_visible
                 && self.facts.format & VIDEO_FORMAT_MASK_PYROWAVE == 0

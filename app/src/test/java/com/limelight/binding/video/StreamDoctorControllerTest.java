@@ -46,6 +46,19 @@ public class StreamDoctorControllerTest {
     }
 
     @Test
+    public void packetTrialWaitsForThePlayersPressAndIgnoresAClosedCard() {
+        host.diagnosis = verdict("network_jitter", "[]").replace("\"stage\"", "\"packets\":\"offer\",\"stage\"");
+        controller.open(view);
+        assertEquals("offer", last().verdict.packets);
+        assertEquals(0, host.packetChanges);
+        controller.changePackets();
+        assertEquals(1, host.packetChanges);
+        controller.close();
+        controller.changePackets();
+        assertEquals(1, host.packetChanges);
+    }
+
+    @Test
     public void withoutTheFeatureTheHostIsNeverAsked() {
         controller.open(view);
         assertEquals(1, cards.size());
@@ -432,7 +445,8 @@ public class StreamDoctorControllerTest {
         final StreamDoctorController.Facts facts = new StreamDoctorController.Facts();
         String diagnosis = verdict("healthy", "[]"), snapshot = snapshot(true, "[]", OPEN_REMEDY), answer, lastRequest;
         NativeApiException refusal;
-        int fetches;
+        int fetches, packetChanges;
+        @Override public void changePackets() { packetChanges++; }
         long now, pendingDelay;
         Runnable pending;
         final List<Runnable> work = new ArrayList<>();

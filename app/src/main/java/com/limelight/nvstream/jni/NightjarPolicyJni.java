@@ -589,6 +589,9 @@ public final class NightjarPolicyJni {
      * {@code {"report", "host", "stream", "device", "abilities"}} answers {@code {"ok": <Diagnosis>}} or
      * {@code {"error": "invalid", "detail"}}.
      */
+    public static native void packetPath(String dir, String pc, String network, int linkMbps, boolean enabled);
+    public static native boolean packetTick(int kbps);
+    public static native boolean changePackets();
     public static native String doctorDiagnose(String request);
 
     /**

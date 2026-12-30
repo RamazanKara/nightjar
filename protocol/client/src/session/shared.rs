@@ -470,6 +470,7 @@ pub(super) struct Parts {
     pub(super) roam_poll: Option<JoinHandle<()>>,
     /// Taken by the first teardown ([`super::SessionConfig::jumbo_path`]).
     pub(super) jumbo_path: Option<JumboPath>,
+    pub(super) packet_trial: Mutex<Option<super::packet_trial::Trial>>,
 }
 
 impl Parts {
@@ -501,6 +502,7 @@ impl Parts {
             roamer: None,
             roam_poll: None,
             jumbo_path: None,
+            packet_trial: Mutex::new(None),
         }
     }
 

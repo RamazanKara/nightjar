@@ -792,3 +792,33 @@ fn the_verdict_serializes_with_stable_names() {
     assert_eq!(json["advice"][0]["advice"], "wired_or_quieter_wifi");
     assert_eq!(json["upscaler"]["verdict"], "fine");
 }
+
+#[test]
+fn packet_offer_yields_to_host_decoder_buffer_and_wifi_evidence() {
+    let mut device = device(Platform::Linux);
+    let loss = report(&[Finding::Network]);
+    for finding in [
+        Finding::Decoder,
+        Finding::Host,
+        Finding::Periodic,
+        Finding::Heat,
+        Finding::Bursts,
+    ] {
+        let r = report(&[Finding::Network, finding]);
+        let d = diagnose(&r, None, &stream(), &device, &CAN);
+        assert!(!packets::eligible(&d, &r, true));
+    }
+    let d = diagnose(&loss, None, &stream(), &device, &CAN);
+    assert!(packets::eligible(&d, &loss, false));
+    let d = diagnose(
+        &loss,
+        Some(&host(HostStage::Send, 200, false)),
+        &stream(),
+        &device,
+        &CAN,
+    );
+    assert!(!packets::eligible(&d, &loss, false));
+    device.receive_buffer = Some((1024, 4096));
+    let d = diagnose(&loss, None, &stream(), &device, &CAN);
+    assert!(!packets::eligible(&d, &loss, false));
+}

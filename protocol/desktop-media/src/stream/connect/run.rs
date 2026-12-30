@@ -735,6 +735,18 @@ pub(crate) fn connect(
     config.cursor_state = plan.info.capabilities.cursor_state();
     let jumbo_untested = jumbo_path.as_ref().is_some_and(JumboPath::untested);
     config.jumbo_path = jumbo_path;
+    if settings.packet_size == 0
+        && !settings.jumbo_frames
+        && !pyrowave
+        && let Ok(dir) = crate::config::config_dir()
+    {
+        config.packet_path = Some(nightjar_core::session::PacketPath::new(
+            &dir,
+            &plan.record.unique_id,
+            nightjar_desktop_config::tips::network_mark(&network, &plan.record.address),
+            network.link_mbps,
+        ));
+    }
     config.timeline = timeline;
     let session = Session::start(
         &host,
@@ -843,7 +855,11 @@ pub(crate) fn connect(
         fps: outcome.config.fps,
         bitrate_kbps: outcome.config.bitrate_kbps,
         bitrate_lowered,
-        packet_size: super::facts_packet_size(packet_size, outcome.config.packet_size),
+        packet_size: if session.uses_small_packets() {
+            nightjar_policy::doctor_v2::packets::SMALL
+        } else {
+            super::facts_packet_size(packet_size, outcome.config.packet_size)
+        },
         format: outcome.negotiated_video_format,
         host_timing: outcome
             .host_control_messages

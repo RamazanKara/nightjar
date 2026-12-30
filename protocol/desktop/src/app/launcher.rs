@@ -2195,6 +2195,7 @@ impl App {
             self.sync_color_lut_status();
         }
         let mut commands = Vec::new();
+        let previous_screen = self.launcher.screen;
         let launcher = &mut self.launcher;
         let hosts_view = self.hosts.ui_view();
         let pads_view = self.pads.view();
@@ -2361,6 +2362,15 @@ impl App {
             if !self.link_keeps_quiet(&command) {
                 self.command(command);
             }
+        }
+        if let Screen::Apps(id) = previous_screen
+            && previous_screen != self.launcher.screen
+            && self.network_launch.is_none()
+            && let Some(host) = self.hosts.get_mut(id)
+            && matches!(host.apps, Apps::Loading)
+        {
+            host.library_reads.cancel();
+            host.apps = Apps::NotLoaded;
         }
         // Apply post-frame HDR calibration screen transitions AFTER `paint_if_changed`/present so
         // recreating the swapchain never wipes egui's font atlas mid-frame.

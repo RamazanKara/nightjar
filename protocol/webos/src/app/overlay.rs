@@ -458,7 +458,7 @@ impl<'a> App<'a> {
                 metalfx: false,
                 upscaler: nightjar_policy::doctor_v2::ActiveUpscaler::Off,
                 receive_buffer: None,
-                wireless: false,
+                wireless: running.network.wireless(),
                 wifi_keepawake_active: false,
             };
             let can = nightjar_policy::doctor_v2::Abilities {
@@ -471,8 +471,11 @@ impl<'a> App<'a> {
                 wifi_keepawake: false,
             };
             let host = self.overlay.doctor.snapshot();
-            let diagnosis =
+            let mut diagnosis =
                 nightjar_policy::doctor_v2::diagnose(&report, host, &facts, &device, &can);
+            running
+                .session
+                .packet_diagnosis(&mut diagnosis, &report, device.wireless);
             let technical = self
                 .overlay
                 .stats
@@ -1042,6 +1045,15 @@ impl<'a> App<'a> {
             self.overlay.next_start_kbps = self.next_start_kbps();
         }
         match doctor_action {
+            Some(nightjar_desktop_ui::ui::doctor_card::Action::ChangePackets) => {
+                if self
+                    .running
+                    .as_ref()
+                    .is_some_and(|r| r.session.change_packets())
+                {
+                    self.reconnect();
+                }
+            }
             Some(nightjar_desktop_ui::ui::doctor_card::Action::Apply(
                 nightjar_policy::doctor_v2::Remedy::BitrateStepdown { on_host: true, .. },
             )) => self.doctor_step(None),

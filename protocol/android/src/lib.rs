@@ -245,6 +245,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_startConnecti
         // HostCapabilities.NATIVE_CURSOR_STATE: CursorShapeVersion 3.
         cursor_state: extras::cursor_state(host_features),
         jumbo_path: engine::take_jumbo_path(),
+        packet_path: doctor_v2::take_path(),
         timeline: engine::launch(),
     };
     engine::start(

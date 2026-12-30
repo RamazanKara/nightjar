@@ -177,7 +177,11 @@ fn verdict(request: &str) -> Result<Diagnosis, String> {
         resize: r.abilities.resize,
         wifi_keepawake: r.abilities.wifi_keepawake,
     };
-    Ok(diagnose(&report, r.host.as_ref(), &stream, &device, &can))
+    let mut diagnosis = diagnose(&report, r.host.as_ref(), &stream, &device, &can);
+    crate::engine::with_session((), |session| {
+        session.packet_diagnosis(&mut diagnosis, &report, device.wireless)
+    });
+    Ok(diagnosis)
 }
 
 /// The answer to one request: `{"ok": <Diagnosis>}`, or `{"error": "invalid", "detail"}`.
@@ -264,3 +268,55 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_streamP
 
 #[cfg(test)]
 mod tests;
+
+use nightjar_core::session::PacketPath;
+
+static NEXT_PATH: std::sync::Mutex<Option<PacketPath>> = std::sync::Mutex::new(None);
+
+pub(crate) fn take_path() -> Option<PacketPath> {
+    NEXT_PATH.lock().unwrap().take()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetPath(
+    mut env: JNIEnv,
+    _: JClass,
+    dir: JString,
+    pc: JString,
+    network: JString,
+    link: jni::sys::jint,
+    enabled: jboolean,
+) {
+    *NEXT_PATH.lock().unwrap() = (|| {
+        if enabled == 0 {
+            return None;
+        }
+        let dir = native_api::string(&mut env, &dir)?;
+        let pc = native_api::string(&mut env, &pc)?;
+        let network = native_api::string(&mut env, &network)?;
+        Some(PacketPath::new(
+            std::path::Path::new(&dir),
+            &pc,
+            network,
+            link.max(0) as u32,
+        ))
+    })();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetTick(
+    _: JNIEnv,
+    _: JClass,
+    kbps: jni::sys::jint,
+) -> jboolean {
+    crate::engine::with_session(false, |session| session.sample_packets(kbps.max(0) as u32))
+        as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_changePackets(
+    _: JNIEnv,
+    _: JClass,
+) -> jboolean {
+    crate::engine::with_session(false, |session| session.change_packets()) as jboolean
+}

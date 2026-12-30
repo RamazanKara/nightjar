@@ -132,6 +132,23 @@ public final class StreamDoctorSheet implements StreamDoctorController.View {
             if (card.guest && wantsRemedy(v)) note(lines, context.getString(R.string.doctor_host_only), false);
             if (card.hostNote != null && !card.guest && wantsBitrate(v)) note(lines, card.hostNote, false);
         }
+        if (v != null) {
+            switch (v.packets) {
+                case "offer":
+                    lines.add(new Line("packets", context.getString(R.string.doctor_packets_try), false,
+                            R.drawable.ic_network, controller::changePackets));
+                    break;
+                case "watching": note(lines, context.getString(R.string.doctor_packets_watch), false); break;
+                case "helped":
+                case "saved":
+                    note(lines, context.getString(R.string.doctor_packets_saved), false);
+                    lines.add(new Line("packets", context.getString(R.string.doctor_packets_undo), false,
+                            R.drawable.ic_arrow_back, controller::changePackets));
+                    break;
+                case "no_better": note(lines, context.getString(R.string.doctor_packets_no), false); break;
+                case "inconclusive": note(lines, context.getString(R.string.doctor_packets_short), false); break;
+            }
+        }
         if (card.undoWifiKeepAwake) {
             lines.add(new Line("undo_wifi_keepawake", context.getString(R.string.doctor_undo_wifi_keepawake), false,
                     R.drawable.ic_arrow_back, controller::undoWifiKeepAwake));

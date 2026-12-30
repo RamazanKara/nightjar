@@ -1197,7 +1197,7 @@ public class ComputerManagerService extends Service {
             }
             startFailedNoEndpoint = false;
             final long h = NightjarHostsJni.applistPollerStart(
-                    handle, addr.address, addr.port, computer.httpsPort, cert);
+                    handle, computer.uuid, addr.address, addr.port, computer.httpsPort, cert);
             if (h == 0) {
                 startFailedNoEndpoint = true;
                 return;

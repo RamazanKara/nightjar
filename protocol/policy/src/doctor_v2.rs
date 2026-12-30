@@ -15,6 +15,8 @@ use serde::Serialize;
 use crate::health::{Finding, Report};
 use crate::resolution_scale;
 
+pub mod packets;
+
 /// The host's late pictures name a stage only when they are at least this share of the window's
 /// pictures, in per mille: 2 %, a stutter a player sees every second at 60 fps.
 pub const HOST_LATE_PER_MILLE: u64 = 20;
@@ -282,6 +284,8 @@ pub struct Abilities {
 /// The doctor's verdict for one look.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Diagnosis {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub packets: Option<packets::Status>,
     pub cause: RootCause,
     pub stage: Stage,
     pub key: KeyNumber,
@@ -432,6 +436,7 @@ pub fn frozen(still_ms: Option<u64>) -> Option<Diagnosis> {
         remedies: Vec::new(),
         advice: Vec::new(),
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: false,
     })
 }
@@ -662,6 +667,7 @@ pub fn diagnose(
         remedies,
         advice,
         upscaler,
+        packets: None,
         host_measured,
     }
 }

@@ -18,6 +18,8 @@
 mod audio;
 mod gauges;
 mod net;
+mod packet_trial;
+pub use packet_trial::PacketPath;
 mod roam;
 mod shared;
 mod start;
@@ -205,6 +207,8 @@ pub struct SessionConfig {
     /// The path the packet size was picked for: how the stream ends decides whether the next start
     /// there needs a jumbo packet test.
     pub jumbo_path: Option<JumboPath>,
+    /// Auto packet sizing on a path the doctor can identify.
+    pub packet_path: Option<PacketPath>,
     /// The launch this session belongs to, begun by the app; logged with the first frame.
     pub timeline: Arc<Timeline>,
 }
@@ -788,6 +792,7 @@ impl Session {
     /// roaming on both sides it does while the route toward the host leaves from the address
     /// the session started on, or there is no route yet.
     pub fn network_changed(&self, hint: NetworkHint) -> NetworkChange {
+        self.parts.packet_trial.lock().unwrap().take();
         if let Some(roamer) = &self.parts.roamer {
             return roamer.network_changed(hint);
         }

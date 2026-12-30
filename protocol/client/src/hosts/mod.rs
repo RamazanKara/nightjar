@@ -6,6 +6,7 @@ pub mod beside;
 pub mod client_pool;
 pub mod identity;
 pub mod io;
+pub mod library;
 pub mod manager;
 mod manager_ops;
 mod manager_poll;

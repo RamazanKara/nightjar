@@ -154,8 +154,13 @@ impl Streaming {
         MenuSettings::of(&self.settings).apply(&mut plan.settings);
         // The packets the running session negotiated: a resume of it asks for the same size and
         // probes nothing while the old one may still be live.
-        plan.negotiated_packet_size =
-            carried_packet_size(self.facts.packet_size, self.network_moved);
+        plan.negotiated_packet_size = if self.settings.packet_size == 0
+            && self.facts.packet_size == nightjar_policy::doctor_v2::packets::SMALL
+        {
+            0 // The new route checks its own packet memory, including an undo.
+        } else {
+            carried_packet_size(self.facts.packet_size, self.network_moved)
+        };
         // Automatic bitrate and the client-hint controller never run together; whichever owned the
         // rate leaves its cut. A Foundation PC's own controller cannot be told where to start
         // (`AbrRequest` has no starting rate), so its cut is not carried.

@@ -96,7 +96,20 @@ impl<'a> App<'a> {
         self.launcher.reconnecting = self.connecting.as_ref().is_some_and(|c| c.recovering);
         self.launcher
             .set_pointer_context(ui.ctx(), Default::default());
+        let previous = self.launcher.screen;
         let commands = self.launcher.ui(ui, view);
+        if let nightjar_desktop_ui::ui::Screen::Apps(id) = previous
+            && previous != self.launcher.screen
+            && let Some(uuid) = self.uuid_of(id)
+        {
+            self.hosts.close_library(&uuid);
+            use nightjar_desktop_ui::hosts_model::Apps;
+            if let Some(host) = self.model.get_mut(id)
+                && matches!(host.apps, Apps::Loading)
+            {
+                host.apps = Apps::NotLoaded;
+            }
+        }
         if self.launcher.clicked {
             // The stream's Control Center uses this same egui context.
             nightjar_desktop_ui::ui::safe_area::set_mobile_context(ui.ctx(), Default::default());

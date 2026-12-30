@@ -20,7 +20,7 @@ public final class StreamDoctorVerdict {
             WIFI_KEEP_AWAKE = "wifi_keep_awake",
             RESOLUTION_STEPDOWN = "resolution_stepdown";
 
-    public final String cause, stage;
+    public final String cause, stage, packets;
     public final Key key;
     public final List<Remedy> remedies;
     public final List<Advice> advice;
@@ -91,6 +91,7 @@ public final class StreamDoctorVerdict {
     }
 
     private StreamDoctorVerdict(Json.Obj d) {
+        packets = d.optString("packets", "");
         cause = d.optString("cause", "");
         stage = d.optString("stage", "none");
         Json.Obj k = d.optObject("key");

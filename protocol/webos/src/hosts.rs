@@ -182,6 +182,7 @@ impl Search {
 }
 
 pub struct Hosts {
+    libraries: Mutex<HashMap<String, nightjar_core::hosts::library::Library>>,
     manager: HostManager,
     events: Sender<Event>,
     search: Search,
@@ -246,6 +247,7 @@ impl Hosts {
         let mut hosts = Self {
             manager,
             events,
+            libraries: Default::default(),
             search: Search::default(),
             adding: Arc::new(Mutex::new(HashSet::new())),
             refreshing: Arc::new(Mutex::new(HashMap::new())),
@@ -449,20 +451,37 @@ impl Hosts {
         });
     }
 
+    pub fn close_library(&self, uuid: &str) {
+        self.libraries.lock().unwrap().remove(uuid);
+    }
+
     pub fn load_apps(&self, uuid: &str) {
         let events = self.events.clone();
         let uuid = uuid.to_owned();
-        let client = self.selected_client(&uuid);
+        let read = self
+            .libraries
+            .lock()
+            .unwrap()
+            .entry(uuid.clone())
+            .or_default()
+            .begin();
+        let manager = self.manager.clone();
         std::thread::spawn(move || {
             let result = (|| -> Result<(Vec<App>, Box<ServerInfo>), String> {
-                let (client, info) = client?.verify()?;
-                let mut apps = client
-                    .app_list(&info.capabilities)
+                let reply = manager
+                    .load_library(&uuid, &read, true)
+                    .map_err(|e| request_text(&e))?;
+                let info = reply
+                    .info
+                    .ok_or_else(|| request_text(&HttpError::NotPaired))?;
+                let mut apps = nightjar_core::http::parse_app_list(&reply.xml, &info.capabilities)
                     .map_err(|e| request_text(&e))?;
                 apps.retain(|a| a.id > 0 || !a.uuid.is_empty());
                 Ok((apps, Box::new(info)))
             })();
-            send_event(&events, Event::Apps { uuid, result });
+            if !read.cancel.is_cancelled() {
+                send_event(&events, Event::Apps { uuid, result });
+            }
         });
     }
 
@@ -1323,6 +1342,7 @@ mod tests {
         let hosts = Hosts {
             manager: HostManager::open(&dir, None).expect("open"),
             events,
+            libraries: Default::default(),
             search: Search::default(),
             adding: Arc::default(),
             refreshing: Arc::default(),
@@ -1411,6 +1431,7 @@ mod tests {
         let hosts = Hosts {
             manager: HostManager::open(&dir, None).expect("open"),
             events: std::sync::mpsc::channel().0,
+            libraries: Default::default(),
             search: Search::default(),
             adding: Arc::default(),
             refreshing: Arc::default(),
