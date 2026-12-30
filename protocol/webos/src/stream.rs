@@ -855,8 +855,7 @@ pub fn start(
             match result {
                 Ok(running) => {
                     if interrupt.is_interrupted() {
-                        running.session.stop();
-                        running.media.unload();
+                        running.stop_media();
                     } else {
                         match events.send(Event::StreamStarted {
                             session_id,
@@ -867,8 +866,7 @@ pub fn start(
                                 running,
                                 ..
                             })) => {
-                                running.session.stop();
-                                running.media.unload();
+                                running.stop_media();
                             }
                             Err(_) => {}
                         }
@@ -1569,6 +1567,19 @@ fn stop_on_gate(
 }
 
 impl Running {
+    /// All exit paths release any accepted correction before stopping control.
+    fn stop_media(self) {
+        if self.media.stop_phase_lock() {
+            let _ = self
+                .session
+                .send(nightjar_core::control::ClientMessage::PhaseLockReport(
+                    rubylight_protocol::phase_lock::Report::RELEASE,
+                ));
+        }
+        self.session.stop();
+        self.media.unload();
+    }
+
     pub fn can_quit_game(&self, latest: Option<&ServerInfo>) -> bool {
         self.game_target.is_some()
             || !(self.targeted_quit || latest.is_some_and(|info| info.capabilities.targeted_quit()))
@@ -1592,17 +1603,7 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
     let target = running.quit_target();
     stop_on_gate(
         stop_gate(),
-        move || {
-            if running.media.stop_phase_lock() {
-                let _ = running.session.send(
-                    nightjar_core::control::ClientMessage::PhaseLockReport(
-                        rubylight_protocol::phase_lock::Report::RELEASE,
-                    ),
-                );
-            }
-            running.session.stop();
-            running.media.unload();
-        },
+        move || running.stop_media(),
         move || {
             if let Some((client, events, uuid)) = quit {
                 let result = target

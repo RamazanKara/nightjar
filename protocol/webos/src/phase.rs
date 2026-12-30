@@ -1,9 +1,9 @@
 //! Display VSync phase lock (`0x5530`) for LG webOS TVs.
 //!
 //! LG webOS TVs present NDL DirectMedia video on a closed hardware video plane (`vdisp`) that
-//! does not expose per-frame presentation timestamps. On webOS, however, the Wayland compositor's
-//! 60 Hz UI frame callback (`wl_surface.frame`) is driven by the same hardware display crystal as
-//! `vdisp` (`osd_irq` / `DE2IPC` stay bit-for-bit locked to `vdisp`).
+//! does not expose per-frame presentation timestamps. On the LG C1 the Wayland compositor's
+//! 60 Hz UI frame callback tracked the 120 Hz video plane. Require a reported SoC output rate,
+//! matching callback cadence and fresh decoder samples before steering the host.
 //!
 //! This module pairs that crystal-locked Wayland VSync reference with stratified queries of
 //! `NDL_DirectVideoGetRenderBufferLength()` across the refresh period:
@@ -110,13 +110,23 @@ pub enum PhaseAction {
 pub struct PhaseConfig {
     /// Negotiated stream frame rate (fps).
     pub stream_fps: u32,
-    /// TV panel refresh rate × 100 as verified by SDL-webOS, else `0` (unreported).
+    /// SDL refresh hint × 100, or 0 if unavailable. Needs independent SoC confirmation.
     pub screen_rate_x100: u32,
 }
 
-/// Returns `true` only when `screen_rate_x100` is a verified TV panel refresh rate within the
-/// valid Phase Lock wire period bounds (24 Hz ..= 500 Hz). An unreported rate (`0`) is rejected
-/// rather than falling back to `stream_fps`.
+/// The stream must fit a whole number of refreshes. An integer stream request
+/// also fits its 1000/1001 display mode (60 fps on a 59.94 or 119.88 Hz TV).
+fn fits_panel(fps: u32, rate: u32) -> bool {
+    if fps == 0 || !is_valid_panel_rate(rate) {
+        return false;
+    }
+    let stream = u64::from(fps) * 100;
+    let rate = u64::from(rate);
+    let multiple = (rate + stream / 2) / stream;
+    let nominal = stream * multiple;
+    multiple > 0 && (rate == nominal || (rate * 1001).abs_diff(nominal * 1000) <= 501)
+}
+
 pub fn is_valid_panel_rate(screen_rate_x100: u32) -> bool {
     if screen_rate_x100 == 0 {
         return false;
@@ -150,11 +160,11 @@ impl TickOutcome {
 }
 
 /// Derives the video-plane refresh period from the Wayland UI frame-callback period when the UI
-/// rate is an integer divisor `1..=4` of the target display rate (within 2% tolerance).
+/// rate is an integer divisor `1..=4` of the target display rate (within 0.25% tolerance).
 ///
 /// For example, an LG OLED with a 120 Hz panel (`target_rate_x100 = 12000`) and a 60 Hz UI plane
 /// (`ui_period_ns ≈ 16_666_667`) yields `k = 2` and `period_ns = 8_333_333`.
-/// When the measured period lies within 333 ppm of the exact nominal or broadcast `1000/1001`
+/// When the measured period lies within 455 ppm of the exact nominal or broadcast `1000/1001`
 /// rate, it snaps to that exact period so startup jitter never biases the host's base interval;
 /// the PLL anchor still tracks the true hardware crystal.
 /// A non-integer ratio (e.g. 60 Hz UI on a 144 Hz panel) returns `None` so we never report a
@@ -171,7 +181,7 @@ pub fn derive_video_period(ui_period_ns: i64, target_rate_x100: u32) -> Option<i
     for k in 1_i64..=4 {
         let expected_ui = nominal_ns * k;
         let diff = (ui_period_ns - expected_ui).abs();
-        if diff <= ui_period_ns / 50 {
+        if diff <= ui_period_ns / 400 {
             let candidate = ui_period_ns / k;
             if (MIN_PERIOD_NS..=MAX_PERIOD_NS).contains(&candidate)
                 && best.is_none_or(|(best_diff, _)| diff < best_diff)
@@ -443,17 +453,19 @@ impl VsyncEstimator {
         let predicted = self.anchor_ns + n * self.ui_period_ns;
         let err = now_ns - predicted;
         self.locked_ticks = self.locked_ticks.saturating_add(1);
-        let (freq_div, df_max) = if self.locked_ticks <= Self::FAST_LOCK_TICKS {
-            (256, 1_500)
+        // Let phase follow a change in scheduling latency without mistaking
+        // repeated ±500 µs wakeup errors for a different panel frequency.
+        let freq_div = if self.locked_ticks <= Self::FAST_LOCK_TICKS {
+            256
         } else {
-            (1024, 100)
+            1024
         };
         if err.abs() <= Self::CLEAN_LATE_ERR_NS {
             // Clean wakeup within ±500 µs: symmetric 2nd-order PLL tracks exact crystal rate
             // without asymmetric frequency bias.
             self.late_streak = 0;
             self.anchor_ns = predicted + err / 8;
-            let df = (err / (n * freq_div)).clamp(-df_max, df_max);
+            let df = (err / (n * freq_div)).clamp(-100, 100);
             let next_period = self.ui_period_ns + df;
             if (Self::MIN_UI_PERIOD_NS..=Self::MAX_UI_PERIOD_NS).contains(&next_period) {
                 self.ui_period_ns = next_period;
@@ -645,6 +657,9 @@ impl PhaseTracker {
         if self.disabled_unresponsive {
             return None;
         }
+        if self.last_frame_ns != 0 && now_ns - self.last_frame_ns > VSYNC_STALE_NS {
+            return self.release();
+        }
         let vsync_ok = Self::fresh_vsync(now_ns, vsync).is_some();
         if !vsync_ok {
             if self.calibrated || self.reported || !self.window.is_empty() {
@@ -663,6 +678,7 @@ impl PhaseTracker {
 
     /// Called when the background queue sampler stops unexpectedly: clears queue freshness,
     /// invalidates calibration, and emits a single release if previously reported.
+    #[cfg(target_os = "linux")]
     pub fn on_queue_source_lost(&mut self) -> Option<PhaseAction> {
         self.last_queue_ns = None;
         if self.calibrated || self.reported || !self.window.is_empty() {
@@ -715,6 +731,9 @@ impl PhaseTracker {
             return self.release();
         }
 
+        if self.last_frame_ns != 0 && submit_ns - self.last_frame_ns > VSYNC_STALE_NS {
+            return self.release();
+        }
         if self.last_frame_ns == 0
             || submit_ns < self.last_frame_ns
             || submit_ns - self.last_frame_ns > GAP_RESET_NS
@@ -996,14 +1015,20 @@ pub struct PhaseBridge {
     origin: Instant,
     clock: Mutex<Option<VsyncClock>>,
     state: Mutex<BridgeState>,
+    /// Serialize sends with teardown, without holding the frame sampler's lock.
+    /// True only after a correction was accepted by the control session.
+    sent: Mutex<bool>,
     /// True while the background driver is alive and accepting frame timestamps.
     active: AtomicBool,
     /// True only while `ndl-qpoll` is actively sampling fresh queue depths against a fresh VSync
     /// clock. Whenever false, `NdlVideo::submit` runs baseline ~4 Hz render-buffer polling.
     polling_queue: AtomicBool,
     on_wake: Arc<dyn Fn() + Send + Sync>,
+    #[cfg(target_os = "linux")]
     verbose: bool,
+    #[cfg(target_os = "linux")]
     logged_calibrated: AtomicBool,
+    #[cfg(target_os = "linux")]
     logged_unresponsive: AtomicBool,
 }
 
@@ -1014,10 +1039,12 @@ impl PhaseBridge {
     }
 
     pub fn new_with_wake(config: PhaseConfig, on_wake: Arc<dyn Fn() + Send + Sync>) -> Arc<Self> {
+        #[cfg(target_os = "linux")]
         let verbose = std::env::var_os("NIGHTJAR_PHASE_LOG").is_some();
         Arc::new(Self {
             origin: Instant::now(),
             clock: Mutex::new(None),
+            sent: Mutex::new(false),
             state: Mutex::new(BridgeState {
                 tracker: PhaseTracker::new(config.stream_fps),
                 pending_release: false,
@@ -1027,8 +1054,11 @@ impl PhaseBridge {
             active: AtomicBool::new(false),
             polling_queue: AtomicBool::new(false),
             on_wake,
+            #[cfg(target_os = "linux")]
             verbose,
+            #[cfg(target_os = "linux")]
             logged_calibrated: AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
             logged_unresponsive: AtomicBool::new(false),
         })
     }
@@ -1067,6 +1097,7 @@ impl PhaseBridge {
 
     /// Clears the cached VSync clock (e.g. on PLL lock loss or rate mismatch), resumes baseline
     /// polling, and emits a single release if previously reported.
+    #[cfg(target_os = "linux")]
     pub fn clear_clock(&self) {
         *self.clock.lock().unwrap_or_else(|p| p.into_inner()) = None;
         self.polling_queue.store(false, Ordering::Release);
@@ -1076,6 +1107,7 @@ impl PhaseBridge {
     /// Called when the `wl-vsync` thread exits (connect failure, handshake timeout, hangup, or
     /// shutdown): deactivates the bridge, clears the clock, resumes baseline polling, and queues
     /// a single release if previously reported.
+    #[cfg(target_os = "linux")]
     pub fn on_vsync_stopped(&self) {
         self.active.store(false, Ordering::Release);
         self.polling_queue.store(false, Ordering::Release);
@@ -1085,6 +1117,7 @@ impl PhaseBridge {
 
     /// Called when the `ndl-qpoll` thread exits: resumes baseline polling, invalidates
     /// calibration, and queues a single release if previously reported.
+    #[cfg(target_os = "linux")]
     pub fn on_qpoll_stopped(&self) {
         self.polling_queue.store(false, Ordering::Release);
         let wake = {
@@ -1102,6 +1135,7 @@ impl PhaseBridge {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn push_queue(&self, depth: i32) {
         let now = self.now_ns();
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -1141,6 +1175,7 @@ impl PhaseBridge {
 
     /// Called after each `NDL_DirectVideoPlay` succeeds. Enqueues any due report into the mailbox
     /// and returns `true` when the main thread should be woken to flush it.
+    #[cfg(target_os = "linux")]
     pub fn on_frame(&self) -> bool {
         if !self.active.load(Ordering::Acquire) {
             return false;
@@ -1226,14 +1261,19 @@ impl PhaseBridge {
     /// bridge so a later flush or teardown stop retries it.
     pub fn flush_actions(&self, mut send: impl FnMut(PhaseAction) -> bool) {
         self.check_health();
+        let mut sent = self.sent.lock().unwrap_or_else(|p| p.into_inner());
         loop {
-            let action = {
-                let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-                state.pop_next()
-            };
+            let action = self
+                .state
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .pop_next();
             let Some(action) = action else {
                 break;
             };
+            if matches!(action, PhaseAction::Release) && !*sent {
+                continue;
+            }
             if !send(action) {
                 if matches!(action, PhaseAction::Release) {
                     let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -1241,11 +1281,12 @@ impl PhaseBridge {
                 }
                 break;
             }
+            *sent = matches!(action, PhaseAction::Report(_));
         }
     }
 
     /// Takes the next pending outbound [`PhaseAction`] (`Release` before `Report`).
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub fn take_action(&self) -> Option<PhaseAction> {
         self.check_health();
         self.state
@@ -1260,12 +1301,13 @@ impl PhaseBridge {
     pub fn stop_and_needs_release(&self) -> bool {
         self.active.store(false, Ordering::Release);
         self.polling_queue.store(false, Ordering::Release);
+        let mut sent = self.sent.lock().unwrap_or_else(|p| p.into_inner());
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         state.stopped = true;
-        let had_queued_release = std::mem::take(&mut state.pending_release);
+        state.pending_release = false;
         state.pending_report = None;
-        let tracker_needs_release = state.tracker.release().is_some();
-        had_queued_release || tracker_needs_release
+        state.tracker.release();
+        std::mem::take(&mut *sent)
     }
 }
 
@@ -1280,11 +1322,12 @@ pub struct PhaseDriver {
 impl PhaseDriver {
     pub fn start(
         config: PhaseConfig,
+        generation: u64,
         on_queue_sample: impl Fn(i32, u64) + Send + Sync + 'static,
     ) -> Option<Self> {
         if !is_valid_panel_rate(config.screen_rate_x100) {
             crate::logf!(
-                "phase lock: panel refresh rate unreported or invalid ({}); staying inactive",
+                "phase lock: panel rate ({}) missing or incompatible with the stream, staying inactive",
                 config.screen_rate_x100
             );
             return None;
@@ -1293,7 +1336,8 @@ impl PhaseDriver {
         bridge.active.store(true, Ordering::Release);
         let Some(wayland) = wayland::WaylandVsync::start(
             bridge.clone(),
-            config.screen_rate_x100,
+            config,
+            generation,
             Arc::new(on_queue_sample),
         ) else {
             bridge.active.store(false, Ordering::Release);
@@ -1319,7 +1363,7 @@ impl PhaseDriver {
         on_queue_sample: impl Fn(i32, u64) + Send + Sync + 'static,
         on_wake: impl Fn() + Send + Sync + 'static,
     ) -> Option<Self> {
-        if !is_valid_panel_rate(config.screen_rate_x100) {
+        if !fits_panel(config.stream_fps, config.screen_rate_x100) {
             return None;
         }
         let api = wayland::WlApi::load().ok()?;
@@ -1328,7 +1372,7 @@ impl PhaseDriver {
         let Some(wayland) = wayland::WaylandVsync::start_with(
             api,
             bridge.clone(),
-            config.screen_rate_x100,
+            move || Some(config.screen_rate_x100),
             handshake_timeout,
             connect,
             read_queue,
@@ -1371,6 +1415,8 @@ mod tests {
     use super::*;
     use rubylight_protocol::phase_lock::PhaseLock;
 
+    /// Adapted for tests on 2026-12-30 from hgaiser/moonshine ae28881d.
+    /// Copyright (c) 2024, Hans Gaiser. BSD-2-Clause, see client/CONTRIBUTORS.md.
     /// Minimal replica of Moonshine's `PhaseLock` (`moonshine/src/session/stream/control/phase_lock.rs`)
     /// so we verify convergence against both Rubylight and Moonshine hosts.
     #[derive(Default)]
@@ -1467,7 +1513,7 @@ mod tests {
 
     #[test]
     fn derive_video_period_matches_integer_multiples_only() {
-        // 120 Hz panel with 60 Hz Wayland UI (within 333 ppm -> snaps to exact 120 Hz)
+        // 120 Hz panel with 60 Hz Wayland UI (within 455 ppm -> snaps to exact 120 Hz)
         assert_eq!(derive_video_period(16_666_800, 12_000), Some(8_333_333));
         // 119.88 Hz panel with 59.94 Hz Wayland UI -> snaps to exact 1000/1001 NTSC period
         assert_eq!(derive_video_period(16_683_333, 12_000), Some(8_341_666));
@@ -1479,9 +1525,11 @@ mod tests {
         assert_eq!(derive_video_period(20_000_000, 10_000), Some(10_000_000));
         // Non-standard 89.89 Hz panel (>333 ppm from 90 Hz) -> preserves measured period
         assert_eq!(derive_video_period(11_124_708, 9_000), Some(11_124_708));
+        // A 59 Hz callback does not confirm a 60 Hz panel, even with scheduling tolerance.
+        assert_eq!(derive_video_period(16_949_153, 6_000), None);
         // 144 Hz panel with 60 Hz Wayland UI: non-integer ratio (2.4) -> rejected
         assert_eq!(derive_video_period(16_666_667, 14_400), None);
-        // 59.94 Hz panel with 59.94 Hz UI (within 333 ppm of NTSC 1000/1001)
+        // 59.94 Hz panel with 59.94 Hz UI (within 455 ppm of NTSC 1000/1001)
         assert_eq!(derive_video_period(16_683_333, 6_000), Some(16_683_332));
         // Unreported panel rate (0) -> rejected
         assert_eq!(derive_video_period(16_666_667, 0), None);
@@ -2017,6 +2065,7 @@ mod tests {
         // 1. A queued Release must NOT be overwritten by a subsequent Report; Release drains first.
         {
             let mut state = bridge.state.lock().unwrap();
+            *bridge.sent.lock().unwrap() = true;
             assert!(state.enqueue(PhaseAction::Release));
             assert!(state.enqueue(PhaseAction::Report(sample_report)));
         }
@@ -2048,6 +2097,7 @@ mod tests {
         {
             let mut state = bridge2.state.lock().unwrap();
             assert!(!state.tracker.is_reported());
+            *bridge2.sent.lock().unwrap() = true;
             assert!(state.enqueue(PhaseAction::Release));
         }
         assert!(
@@ -2065,10 +2115,69 @@ mod tests {
         });
         {
             let mut state = bridge3.state.lock().unwrap();
+            *bridge3.sent.lock().unwrap() = true;
             assert!(state.enqueue(PhaseAction::Release));
         }
-        assert_eq!(bridge3.take_action(), Some(PhaseAction::Release));
+        let mut delivered = Vec::new();
+        bridge3.flush_actions(|a| {
+            delivered.push(a);
+            true
+        });
+        assert_eq!(delivered, [PhaseAction::Release]);
         assert!(!bridge3.stop_and_needs_release());
+    }
+
+    #[test]
+    fn only_sent_corrections_need_a_release_and_paused_pictures_expire() {
+        for accepted in [false, true] {
+            let bridge = PhaseBridge::new(PhaseConfig {
+                stream_fps: 60,
+                screen_rate_x100: 6_000,
+            });
+            bridge
+                .state
+                .lock()
+                .unwrap()
+                .enqueue(PhaseAction::Report(Report {
+                    lead_ns: 1,
+                    spread_ns: 0,
+                    period_ns: 16_666_667,
+                    frames: 30,
+                }));
+            bridge.flush_actions(|_| accepted);
+            assert_eq!(bridge.stop_and_needs_release(), accepted);
+            assert!(!bridge.stop_and_needs_release());
+        }
+        let mut tracker = PhaseTracker::new(60);
+        let mut t = 1_000_000_000;
+        let anchor = t;
+        run_window(&mut tracker, &mut t, anchor, 16_666_667, 10, 0);
+        t += VSYNC_STALE_NS + 1;
+        tracker.push_queue(t, 0);
+        let clock = Some(VsyncClock {
+            anchor_ns: t,
+            updated_ns: t,
+            period_ns: 16_666_667,
+        });
+        assert_eq!(tracker.check_health(t, clock), Some(PhaseAction::Release));
+        assert_eq!(tracker.check_health(t, clock), None);
+    }
+
+    #[test]
+    fn panel_must_match_stream_including_fractional_rates() {
+        for (fps, rate) in [(120, 6000), (60, 5000), (50, 6000), (0, 6000), (120, 11900)] {
+            assert!(!fits_panel(fps, rate));
+        }
+        for (fps, rate) in [
+            (50, 5000),
+            (25, 5000),
+            (60, 5994),
+            (60, 11988),
+            (120, 11988),
+            (60, 12000),
+        ] {
+            assert!(fits_panel(fps, rate));
+        }
     }
 
     #[test]
@@ -2088,6 +2197,7 @@ mod tests {
                     stream_fps: 120,
                     screen_rate_x100: 0,
                 },
+                1,
                 |_, _| {},
             );
             assert!(
@@ -2424,12 +2534,7 @@ mod tests {
             let raw_fd = client.into_raw_fd();
             Box::new(move |api: &wayland::WlApi| {
                 // SAFETY: transfers ownership of `raw_fd` to `wl_display_connect_to_fd`.
-                let dpy = unsafe { api.connect_fd(raw_fd) };
-                if dpy.is_null() {
-                    // SAFETY: close fd on error so tests never leak descriptors.
-                    unsafe { libc::close(raw_fd) };
-                }
-                dpy
+                unsafe { api.connect_fd(raw_fd) }
             })
         }
 
@@ -2785,6 +2890,8 @@ mod tests {
                 "NDL unload must wait while delayed render_buffer() pins the load"
             );
 
+            // A stuck query must not strand the stop worker.
+            assert!(wait_until(Duration::from_secs(1), || stop_thread.is_finished()));
             // Release the delayed reply: both stop() and unload_generation() must finish cleanly
             // without ever unloading mid-query or forwarding the late sample after stop.
             BLOCK_RENDER_BUFFER.store(false, Ordering::SeqCst);

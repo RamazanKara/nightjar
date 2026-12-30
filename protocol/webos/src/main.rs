@@ -287,8 +287,14 @@ fn run() -> i32 {
         }
     }
     logf!("exiting");
-    app.shutdown();
-    ndl::shutdown();
+    if !app.shutdown() || !ndl::shutdown() {
+        // A TV call still owns the decoder and may be inside SDL. Do not run
+        // destructors or native exit hooks underneath it. The OS reclaims both.
+        logf!("shutdown: TV still busy, leaving native cleanup to the system");
+        log::flush();
+        // SAFETY: settings and logs have been saved and the process is exiting.
+        unsafe { libc::_exit(0) }
+    }
     gfx.destroy(&sdl);
     sdl.disable_wake();
     sdl::disable_audio();

@@ -9,8 +9,11 @@
 //! multiplexed with a cancellation pipe, so a silent or disconnected compositor can never stall
 //! stream teardown or spin the CPU.
 
+use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_int, c_void};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::ptr::{self, null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -43,8 +46,6 @@ union WlArgument {
     o: *mut c_void,
 }
 
-type FnConnect = unsafe extern "C" fn(*const c_char) -> *mut WlDisplay;
-#[cfg(test)]
 type FnConnectToFd = unsafe extern "C" fn(c_int) -> *mut WlDisplay;
 type FnDisconnect = unsafe extern "C" fn(*mut WlDisplay);
 type FnPrepareRead = unsafe extern "C" fn(*mut WlDisplay) -> c_int;
@@ -68,8 +69,6 @@ type FnAddListener = unsafe extern "C" fn(*mut WlProxy, *const c_void, *mut c_vo
 type FnDestroy = unsafe extern "C" fn(*mut WlProxy);
 
 pub(super) struct WlApi {
-    connect: FnConnect,
-    #[cfg(test)]
     connect_to_fd: FnConnectToFd,
     disconnect: FnDisconnect,
     prepare_read: FnPrepareRead,
@@ -132,8 +131,6 @@ impl WlApi {
                 .as_raw_ptr()
                 .cast();
             Ok(Self {
-                connect: sym!(b"wl_display_connect\0"),
-                #[cfg(test)]
                 connect_to_fd: sym!(b"wl_display_connect_to_fd\0"),
                 disconnect: sym!(b"wl_display_disconnect\0"),
                 prepare_read: sym!(b"wl_display_prepare_read\0"),
@@ -157,16 +154,103 @@ impl WlApi {
         }
     }
 
-    #[cfg(test)]
     pub(super) unsafe fn connect_fd(&self, fd: c_int) -> *mut WlDisplay {
         // SAFETY: caller passes a valid connected Wayland socket fd whose ownership transfers to
-        // libwayland on success.
+        // libwayland, including on failure.
         unsafe { (self.connect_to_fd)(fd) }
     }
 }
 
+// SDL may already own WAYLAND_SOCKET. Open only a fresh local display connection.
+// On Linux a full AF_UNIX backlog returns EAGAIN immediately on a nonblocking fd.
+// Any incomplete connect disables the optional sampler for this stream.
+fn connect_socket(path: &Path) -> Option<OwnedFd> {
+    let path = path.as_os_str().as_bytes();
+    // SAFETY: zero is a valid initial value for sockaddr_un, including the path terminator.
+    let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    if path.is_empty() || path.len() >= addr.sun_path.len() || path.contains(&0) {
+        return None;
+    }
+    addr.sun_family = libc::AF_UNIX as _;
+    for (out, byte) in addr.sun_path.iter_mut().zip(path) {
+        *out = *byte as c_char;
+    }
+    // SAFETY: creates a new local socket with no inherited descriptor.
+    let fd = unsafe {
+        libc::socket(
+            libc::AF_UNIX,
+            libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+            0,
+        )
+    };
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: unique ownership of the socket just created.
+    let socket = unsafe { OwnedFd::from_raw_fd(fd) };
+    // SAFETY: addr is initialized and lives until connect returns.
+    let rc = unsafe {
+        libc::connect(
+            fd,
+            ptr::from_ref(&addr).cast(),
+            size_of_val(&addr) as libc::socklen_t,
+        )
+    };
+    (rc == 0).then_some(socket)
+}
+
+fn connect_display(api: &WlApi) -> *mut WlDisplay {
+    let mut path =
+        PathBuf::from(std::env::var_os("WAYLAND_DISPLAY").unwrap_or_else(|| "wayland-0".into()));
+    if !path.is_absolute() {
+        let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+            return null_mut();
+        };
+        path = PathBuf::from(dir).join(path);
+    }
+    let Some(socket) = connect_socket(&path) else {
+        return null_mut();
+    };
+    // SAFETY: Wayland owns the connected socket, including on failure.
+    unsafe { api.connect_fd(socket.into_raw_fd()) }
+}
+
+// SDL_webOSGetRefreshRate also returns guesses from supportFrc. Require the actual
+// SoC output field on every session and confirm it with measured callbacks.
+fn output_rate(answer: &[u8], config: super::PhaseConfig) -> Option<u32> {
+    let json: serde_json::Value = serde_json::from_slice(answer).ok()?;
+    if json["returnValue"] == false {
+        return None;
+    }
+    let value = &json["configs"]["tv.hw.SoCOutputFrameRate"];
+    let hz = value
+        .as_f64()
+        .or_else(|| value.as_str()?.trim().parse::<f64>().ok())?;
+    let rate = (hz * 100.0).round() as u32;
+    // SDL parses the integer part of this field. Do not accept a stale panel probe.
+    let told = config.screen_rate_x100;
+    let agrees =
+        told == rate || told == rate / 100 * 100 || told == rate.div_ceil(100).saturating_mul(100);
+    (agrees && super::fits_panel(config.stream_fps, rate)).then_some(rate)
+}
+
+fn panel_rate(config: super::PhaseConfig) -> Option<u32> {
+    let answer = crate::locale::ask_webos(
+        "luna://com.webos.service.config/getConfigs",
+        r#"{"configNames":["tv.hw.SoCOutputFrameRate"]}"#,
+    );
+    let rate = answer.as_deref().and_then(|json| output_rate(json, config));
+    if rate.is_none() {
+        logf!(
+            "phase lock: no confirmed SoC output rate matching {} fps, staying inactive",
+            config.stream_fps
+        );
+    }
+    rate
+}
+
 /// Number of uniformly stratified phase bins across one video refresh period (~50 Hz sampling =
-/// ~25 samples per 500 ms report window, ~1% of one core).
+/// at most 25 samples per 500 ms report window).
 const STRATA: u32 = 25;
 /// Target spacing between stratified `render_buffer` queries (20 ms ≈ 50 Hz).
 const QUEUE_POLL_STEP_NS: i64 = 20_000_000;
@@ -237,8 +321,8 @@ impl StopSignal {
     }
 }
 
-struct LoopState {
-    api: WlApi,
+struct LoopState<'a> {
+    api: &'a WlApi,
     bridge: Arc<PhaseBridge>,
     estimator: VsyncEstimator,
     stop: Arc<StopSignal>,
@@ -248,6 +332,7 @@ struct LoopState {
     sync_done: bool,
     pending_cb: *mut WlProxy,
     logged_ready: bool,
+    last_lock: Instant,
 }
 
 #[repr(C)]
@@ -284,7 +369,7 @@ unsafe extern "C" fn on_global(
     }
     // SAFETY: `data` points to `LoopState` alive on the `wl-vsync` thread; `interface` is a valid
     // Wayland C string.
-    let state = unsafe { &mut *data.cast::<LoopState>() };
+    let mut state = unsafe { &*data.cast::<RefCell<LoopState<'_>>>() }.borrow_mut();
     let iface = unsafe { CStr::from_ptr(interface) };
     if state.compositor.is_null() && iface.to_bytes() == b"wl_compositor" {
         let bind_ver = version.min(3);
@@ -314,7 +399,7 @@ unsafe extern "C" fn on_sync_done(data: *mut c_void, callback: *mut WlProxy, _cb
         return;
     }
     // SAFETY: `data` points to `LoopState` alive on the `wl-vsync` thread.
-    let state = unsafe { &mut *data.cast::<LoopState>() };
+    let mut state = unsafe { &*data.cast::<RefCell<LoopState<'_>>>() }.borrow_mut();
     state.sync_done = true;
     if state.sync_cb == callback {
         state.sync_cb = null_mut();
@@ -327,7 +412,7 @@ unsafe extern "C" fn on_frame_done(data: *mut c_void, callback: *mut WlProxy, _c
         return;
     }
     // SAFETY: `data` points to `LoopState` alive on the `wl-vsync` thread.
-    let state = unsafe { &mut *data.cast::<LoopState>() };
+    let mut state = unsafe { &*data.cast::<RefCell<LoopState<'_>>>() }.borrow_mut();
     let now = state.bridge.now_ns();
     if state.pending_cb == callback {
         state.pending_cb = null_mut();
@@ -344,6 +429,7 @@ unsafe extern "C" fn on_frame_done(data: *mut c_void, callback: *mut WlProxy, _c
                     clock.period_ns as f64 / 1_000_000.0
                 );
             }
+            state.last_lock = Instant::now();
             state.bridge.update_clock(clock);
         }
         TickOutcome::Lost => {
@@ -354,11 +440,11 @@ unsafe extern "C" fn on_frame_done(data: *mut c_void, callback: *mut WlProxy, _c
     }
 
     if !state.stop.is_stopped() {
-        request_frame(state);
+        request_frame(&mut state, data);
     }
 }
 
-fn request_frame(state: &mut LoopState) {
+fn request_frame(state: &mut LoopState<'_>, data: *mut c_void) {
     if state.surface.is_null() || !state.pending_cb.is_null() {
         return;
     }
@@ -373,7 +459,7 @@ fn request_frame(state: &mut LoopState) {
         );
         if !cb.is_null() {
             let listener = ptr::addr_of!(CALLBACK_LISTENER).cast();
-            (state.api.add_listener)(cb, listener, ptr::from_mut(state).cast());
+            (state.api.add_listener)(cb, listener, data);
             state.pending_cb = cb;
             (state.api.marshal_array)(state.surface, 6, null_mut());
         }
@@ -510,7 +596,8 @@ pub struct WaylandVsync {
 impl WaylandVsync {
     pub fn start(
         bridge: Arc<PhaseBridge>,
-        target_rate_x100: u32,
+        config: super::PhaseConfig,
+        generation: u64,
         on_queue_sample: Arc<dyn Fn(i32, u64) + Send + Sync>,
     ) -> Option<Self> {
         let api = match WlApi::load() {
@@ -520,16 +607,16 @@ impl WaylandVsync {
                 return None;
             }
         };
-        let connect = Box::new(|api: &WlApi| {
-            // SAFETY: `wl_display_connect(NULL)` uses `WAYLAND_DISPLAY` / `XDG_RUNTIME_DIR`.
-            unsafe { (api.connect)(null()) }
+        let connect = Box::new(connect_display);
+        let read_queue: Arc<dyn Fn() -> Option<i32> + Send + Sync> = Arc::new(move || {
+            ndl::ndl()
+                .ok()
+                .and_then(|n| n.render_buffer_for(Some(generation)))
         });
-        let read_queue: Arc<dyn Fn() -> Option<i32> + Send + Sync> =
-            Arc::new(|| ndl::ndl().ok().and_then(|n| n.render_buffer()));
         Self::start_with(
             api,
             bridge,
-            target_rate_x100,
+            move || panel_rate(config),
             DEFAULT_HANDSHAKE_TIMEOUT,
             connect,
             read_queue,
@@ -540,7 +627,7 @@ impl WaylandVsync {
     pub(super) fn start_with(
         api: WlApi,
         bridge: Arc<PhaseBridge>,
-        target_rate_x100: u32,
+        rate: impl FnOnce() -> Option<u32> + Send + 'static,
         handshake_timeout: Duration,
         connect: Box<dyn FnOnce(&WlApi) -> *mut WlDisplay + Send>,
         read_queue: Arc<dyn Fn() -> Option<i32> + Send + Sync>,
@@ -556,7 +643,7 @@ impl WaylandVsync {
                 run_vsync_loop(
                     api,
                     bridge_vsync,
-                    target_rate_x100,
+                    rate,
                     handshake_timeout,
                     connect,
                     stop_vsync,
@@ -595,11 +682,21 @@ impl WaylandVsync {
 
     pub fn stop(mut self) {
         self.stop.trigger();
-        if let Some(thread) = self.vsync_thread.take() {
-            let _ = thread.join();
-        }
-        if let Some(thread) = self.qpoll_thread.take() {
-            let _ = thread.join();
+        let until = Instant::now() + Duration::from_millis(100);
+        for worker in [self.vsync_thread.take(), self.qpoll_thread.take()]
+            .into_iter()
+            .flatten()
+        {
+            while !worker.is_finished() && Instant::now() < until {
+                thread::sleep(Duration::from_millis(2));
+            }
+            if worker.is_finished() {
+                let _ = worker.join();
+            } else {
+                // Both workers own their data. A late service reply cannot restart
+                // polling or publish data, and NDL keeps its load pinned until return.
+                logf!("phase lock: worker still waiting for TV, leaving it to finish");
+            }
         }
     }
 }
@@ -676,8 +773,11 @@ fn run_qpoll_loop(
         if stop.is_stopped() {
             break;
         }
-        if let Some(depth) = sample {
-            let took = nightjar_core::session::now_us().saturating_sub(asked);
+        let took = nightjar_core::session::now_us().saturating_sub(asked);
+        if let Some(depth) = sample
+            && took < (super::QUEUE_STALE_NS / 1000) as u64
+            && bridge.fresh_clock(bridge.now_ns()).is_some()
+        {
             bridge.push_queue(depth);
             bridge.set_polling_queue(true);
             on_queue_sample(depth, took);
@@ -692,7 +792,7 @@ fn run_qpoll_loop(
 fn run_vsync_loop(
     api: WlApi,
     bridge: Arc<PhaseBridge>,
-    target_rate_x100: u32,
+    rate: impl FnOnce() -> Option<u32>,
     handshake_timeout: Duration,
     connect: Box<dyn FnOnce(&WlApi) -> *mut WlDisplay + Send>,
     stop: Arc<StopSignal>,
@@ -702,40 +802,49 @@ fn run_vsync_loop(
         stop: stop.clone(),
     };
 
+    let Some(target_rate_x100) = rate() else {
+        return;
+    };
+    if stop.is_stopped() {
+        return;
+    }
     let dpy = connect(&api);
     if dpy.is_null() {
         logf!("phase lock: could not connect to Wayland display");
         return;
     }
 
-    let mut state = Box::new(LoopState {
-        api,
+    let state = RefCell::new(LoopState {
+        api: &api,
         bridge,
         estimator: VsyncEstimator::new(target_rate_x100),
-        stop,
+        stop: stop.clone(),
         compositor: null_mut(),
         surface: null_mut(),
         sync_cb: null_mut(),
         sync_done: false,
         pending_cb: null_mut(),
         logged_ready: false,
+        last_lock: Instant::now(),
     });
+    // Use one stable pointer for every listener. Dispatch borrows only the external
+    // API and stop signal, never the state the callbacks mutate synchronously.
+    let data = ptr::from_ref(&state).cast_mut().cast();
 
     // Opcode 1 = `wl_display.get_registry` ("n").
     let mut reg_args = [WlArgument { o: null_mut() }];
-    let registry = unsafe {
-        (state.api.marshal_array_ctor)(dpy.cast(), 1, reg_args.as_mut_ptr(), state.api.i_registry)
-    };
+    let registry =
+        unsafe { (api.marshal_array_ctor)(dpy.cast(), 1, reg_args.as_mut_ptr(), api.i_registry) };
     if registry.is_null() {
-        unsafe { (state.api.disconnect)(dpy) };
+        unsafe { (api.disconnect)(dpy) };
         return;
     }
 
-    let wl_fd = unsafe { (state.api.get_fd)(dpy) };
+    let wl_fd = unsafe { (api.get_fd)(dpy) };
     if wl_fd < 0 {
         unsafe {
-            (state.api.destroy)(registry);
-            (state.api.disconnect)(dpy);
+            (api.destroy)(registry);
+            (api.disconnect)(dpy);
         }
         return;
     }
@@ -744,38 +853,26 @@ fn run_vsync_loop(
     // blocking `wl_display_roundtrip` so a silent compositor can never hang stream stop.
     unsafe {
         let listener = ptr::addr_of!(REGISTRY_LISTENER).cast();
-        (state.api.add_listener)(registry, listener, ptr::from_mut(&mut *state).cast());
+        (api.add_listener)(registry, listener, data);
         let mut sync_args = [WlArgument { o: null_mut() }];
-        let sync_cb = (state.api.marshal_array_ctor)(
-            dpy.cast(),
-            0,
-            sync_args.as_mut_ptr(),
-            state.api.i_callback,
-        );
+        let sync_cb =
+            (api.marshal_array_ctor)(dpy.cast(), 0, sync_args.as_mut_ptr(), api.i_callback);
         if !sync_cb.is_null() {
             let sync_listener = ptr::addr_of!(SYNC_LISTENER).cast();
-            (state.api.add_listener)(sync_cb, sync_listener, ptr::from_mut(&mut *state).cast());
-            state.sync_cb = sync_cb;
+            (api.add_listener)(sync_cb, sync_listener, data);
+            state.borrow_mut().sync_cb = sync_cb;
         }
     }
 
-    if !state.sync_cb.is_null() {
+    if !state.borrow().sync_cb.is_null() {
         let deadline = Instant::now() + handshake_timeout;
-        while !state.sync_done && !state.stop.is_stopped() {
+        while !state.borrow().sync_done && !stop.is_stopped() {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 logf!("phase lock: Wayland registry handshake timed out");
                 break;
             }
-            let step = unsafe {
-                poll_once(
-                    &state.api,
-                    dpy,
-                    wl_fd,
-                    &state.stop,
-                    remaining.min(POLL_SLICE),
-                )
-            };
+            let step = unsafe { poll_once(&api, dpy, wl_fd, &stop, remaining.min(POLL_SLICE)) };
             match step {
                 PollStep::Dispatched | PollStep::Timeout => {}
                 PollStep::Stopped => break,
@@ -787,28 +884,31 @@ fn run_vsync_loop(
         }
     }
 
-    if state.sync_done && !state.compositor.is_null() && !state.stop.is_stopped() {
-        // Opcode 0 = `wl_compositor.create_surface` ("n").
-        let mut surf_args = [WlArgument { o: null_mut() }];
-        state.surface = unsafe {
-            (state.api.marshal_array_ctor)(
-                state.compositor,
-                0,
-                surf_args.as_mut_ptr(),
-                state.api.i_surface,
-            )
-        };
+    {
+        let mut state = state.borrow_mut();
+        if state.sync_done && !state.compositor.is_null() && !stop.is_stopped() {
+            // Opcode 0 = `wl_compositor.create_surface` ("n").
+            let mut surf_args = [WlArgument { o: null_mut() }];
+            state.surface = unsafe {
+                (api.marshal_array_ctor)(state.compositor, 0, surf_args.as_mut_ptr(), api.i_surface)
+            };
+            state.last_lock = Instant::now();
+            request_frame(&mut state, data);
+        }
     }
 
-    if !state.surface.is_null() && !state.stop.is_stopped() {
-        request_frame(&mut state);
-        while !state.stop.is_stopped() {
-            let step = unsafe { poll_once(&state.api, dpy, wl_fd, &state.stop, POLL_SLICE) };
+    if !state.borrow().surface.is_null() && !stop.is_stopped() {
+        while !stop.is_stopped() {
+            if state.borrow().last_lock.elapsed() > DEFAULT_HANDSHAKE_TIMEOUT {
+                logf!("phase lock: no matching display callbacks, returning to normal polling");
+                break;
+            }
+            let step = unsafe { poll_once(&api, dpy, wl_fd, &stop, POLL_SLICE) };
             match step {
                 PollStep::Dispatched => {}
                 PollStep::Timeout => {
                     // Expire stale VSync / queue sources promptly even during a video pause.
-                    state.bridge.check_health();
+                    state.borrow().bridge.check_health();
                 }
                 PollStep::Stopped => break,
                 PollStep::Disconnected => {
@@ -817,25 +917,84 @@ fn run_vsync_loop(
                 }
             }
         }
-    } else if !state.stop.is_stopped() && state.sync_done {
+    } else if !stop.is_stopped() && state.borrow().sync_done {
         logf!("phase lock: Wayland compositor or surface unavailable");
     }
 
+    let state = state.borrow();
     // SAFETY: tear down proxies in reverse creation order before disconnecting the display.
     unsafe {
         if !state.pending_cb.is_null() {
-            (state.api.destroy)(state.pending_cb);
+            (api.destroy)(state.pending_cb);
         }
         if !state.sync_cb.is_null() {
-            (state.api.destroy)(state.sync_cb);
+            (api.destroy)(state.sync_cb);
         }
         if !state.surface.is_null() {
-            (state.api.destroy)(state.surface);
+            (api.destroy)(state.surface);
         }
         if !state.compositor.is_null() {
-            (state.api.destroy)(state.compositor);
+            (api.destroy)(state.compositor);
         }
-        (state.api.destroy)(registry);
-        (state.api.disconnect)(dpy);
+        (api.destroy)(registry);
+        (api.disconnect)(dpy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn only_a_matching_explicit_output_rate_can_arm_the_sampler() {
+        let mut config = super::super::PhaseConfig {
+            stream_fps: 120,
+            screen_rate_x100: 12000,
+        };
+        for answer in [
+            r#"{"configs":{"tv.hw.supportFrc":true}}"#,
+            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"60"}}"#,
+            r#"{"configs":{"tv.hw.SoCOutputFrameRate":"120Hz"}}"#,
+            r#"{"returnValue":false,"configs":{"tv.hw.SoCOutputFrameRate":"120"}}"#,
+        ] {
+            assert_eq!(output_rate(answer.as_bytes(), config), None);
+        }
+        assert_eq!(
+            output_rate(
+                br#"{"configs":{"tv.hw.SoCOutputFrameRate":"119.88"}}"#,
+                config
+            ),
+            Some(11988)
+        );
+        config.screen_rate_x100 = 6000;
+        assert_eq!(
+            output_rate(br#"{"configs":{"tv.hw.SoCOutputFrameRate":60}}"#, config),
+            None
+        );
+        config.stream_fps = 60;
+        assert_eq!(
+            output_rate(
+                br#"{"configs":{"tv.hw.SoCOutputFrameRate":"59.94"}}"#,
+                config
+            ),
+            Some(5994)
+        );
+    }
+
+    #[test]
+    fn full_display_backlog_is_an_immediate_fallback() {
+        let path = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("nightjar-wl-{}", std::process::id()));
+        let server = UnixListener::bind(&path).unwrap();
+        // SAFETY: server owns a listening socket for the duration of this call.
+        assert_eq!(unsafe { libc::listen(server.as_raw_fd(), 0) }, 0);
+        let _first = connect_socket(&path).unwrap();
+        let start = Instant::now();
+        assert!(connect_socket(&path).is_none());
+        assert!(start.elapsed() < Duration::from_secs(1));
+        std::fs::remove_file(path).unwrap();
     }
 }

@@ -166,7 +166,16 @@ struct State {
     hdr: Mutex<Option<HdrInfo>>,
 }
 
+/// Only one render-depth IPC may be in flight, even when stale samples
+/// restore the ordinary every-30th-frame probe. Never hold this mutex in IPC.
+#[derive(Default)]
+struct QueueRead {
+    active: Option<u64>,
+    unload_when_done: bool,
+}
+
 pub struct Ndl {
+    queue_read: Mutex<QueueRead>,
     api: Api,
     state: RwLock<State>,
     /// Serializes calls to `NDL_DirectMediaGetError` until the returned C string is copied,
@@ -250,11 +259,14 @@ pub fn legacy() -> Option<&'static LegacyNdl> {
 
 /// Unloads and quits NDL if it was opened and initialised. Called on process exit before SDL tears
 /// down.
-pub fn shutdown() {
+pub fn shutdown() -> bool {
     match OPENED.get() {
         Some(Opened::DirectMedia(ndl)) => ndl.quit(),
-        Some(Opened::Legacy(legacy)) => legacy.close_video(),
-        _ => {}
+        Some(Opened::Legacy(legacy)) => {
+            legacy.close_video();
+            true
+        }
+        _ => true,
     }
 }
 
@@ -370,6 +382,7 @@ impl Ndl {
     fn from_api(api: Api) -> Self {
         Self {
             api,
+            queue_read: Mutex::default(),
             state: RwLock::new(State {
                 initialized: false,
                 app_id: CString::default(),
@@ -485,6 +498,15 @@ impl Ndl {
     /// Loads (or reloads) the media for a picture of this size and codec and `channels` of 48 kHz
     /// audio. Returns the monotonic load generation for [`Self::unload_generation`].
     pub fn load(&self, width: i32, height: i32, codec: i32, channels: u8) -> Result<u64, String> {
+        if self
+            .queue_read
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .active
+            .is_some()
+        {
+            return Err("TV is still finishing the previous video query".to_owned());
+        }
         let mut state = self.write();
         // Clear any HDR10 metadata left over from a previous stream before reloading.
         *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()) = None;
@@ -783,16 +805,49 @@ impl Ndl {
         self.api.render_buffer_length.is_some()
     }
 
-    /// The pictures waiting in NDL's render buffer, where this NDL tells.
+    /// The baseline probe never waits behind the sampler, or vice versa.
     pub fn render_buffer(&self) -> Option<i32> {
+        self.render_buffer_for(None)
+    }
+
+    pub fn render_buffer_for(&self, generation: Option<u64>) -> Option<i32> {
         let get = self.api.render_buffer_length?;
-        let state = self.read();
-        if !state.loaded {
+        let mut query = self.queue_read.try_lock().ok()?;
+        if query.active.is_some() {
             return None;
         }
+        let state = self.state.try_read().ok()?;
+        if !state.loaded || generation.is_some_and(|id| id != state.load_gen) {
+            return None;
+        }
+        let id = state.load_gen;
+        query.active = Some(id);
+        drop(query);
         let mut length: c_int = 0;
         // SAFETY: NDL writes one int while the load stays pinned by the read lock.
-        (unsafe { get(&mut length) } == 0).then_some(length.max(0))
+        let result = unsafe { get(&mut length) };
+        drop(state);
+        let mut query = self.queue_read.lock().unwrap_or_else(|p| p.into_inner());
+        query.active = None;
+        if std::mem::take(&mut query.unload_when_done) {
+            drop(query);
+            self.unload_generation(id);
+            return None;
+        }
+        (result == 0).then_some(length.max(0))
+    }
+
+    /// The sampler can be inside an uninterruptible TV call when stop times out.
+    /// Leave that load pinned. Its last reader unloads it on return, unless superseded.
+    pub fn unload_after_query(&self, generation: u64) {
+        let mut query = self.queue_read.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(active) = query.active {
+            if active == generation {
+                query.unload_when_done = true;
+            }
+            return;
+        }
+        self.unload_generation(generation);
     }
 
     pub fn play_audio(&self, pcm: &[i16]) -> Result<(), String> {
@@ -903,8 +958,11 @@ impl Ndl {
     }
 
     /// Unloads any active media load and calls `NDL_DirectMediaQuit` if NDL was initialised.
-    pub fn quit(&self) {
-        let mut state = self.write();
+    pub fn quit(&self) -> bool {
+        // Process exit must never tear down SDL beneath an in-flight NDL call.
+        let Ok(mut state) = self.state.try_write() else {
+            return false;
+        };
         state.load_gen = state.load_gen.wrapping_add(1).max(1);
         *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()) = None;
         if state.loaded {
@@ -919,6 +977,7 @@ impl Ndl {
             }
             state.initialized = false;
         }
+        true
     }
 }
 
@@ -1484,6 +1543,35 @@ mod tests {
         ndl.load(1920, 1080, VIDEO_H265, 2).expect("load");
         assert!(!ndl.load_confirmed());
         assert_eq!(ndl.take_player_error(), None);
+    }
+
+    #[test]
+    fn stuck_query_defers_unload_and_cannot_reach_a_new_or_closed_load() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let ndl = std::sync::Arc::new(fake_ndl());
+        ndl.init("test").unwrap();
+        let id = ndl.load(1920, 1080, VIDEO_H265, 2).unwrap();
+        BLOCK_RENDER_BUFFER.store(true, Ordering::SeqCst);
+        let reader = ndl.clone();
+        let worker = std::thread::spawn(move || reader.render_buffer_for(Some(id)));
+        let start = std::time::Instant::now();
+        while RENDER_BUFFER_IN_FLIGHT.load(Ordering::SeqCst) == 0 {
+            assert!(start.elapsed() < std::time::Duration::from_secs(2));
+            std::thread::yield_now();
+        }
+        assert_eq!(ndl.render_buffer(), None);
+        ndl.unload_after_query(id);
+        assert!(!ndl.quit());
+        assert!(ndl.load(1920, 1080, VIDEO_H265, 2).is_err());
+        assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), 0);
+        BLOCK_RENDER_BUFFER.store(false, Ordering::SeqCst);
+        assert_eq!(worker.join().unwrap(), None);
+        assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), 1);
+        let next = ndl.load(1920, 1080, VIDEO_H265, 2).unwrap();
+        assert_eq!(ndl.render_buffer_for(Some(id)), None);
+        assert_eq!(ndl.render_buffer_for(Some(next)), Some(2));
+        assert!(ndl.quit());
+        assert_eq!(ndl.render_buffer_for(Some(next)), None);
     }
 
     #[test]
