@@ -605,6 +605,8 @@
             android:key="controller_test"
             android:title="@string/controller_test_title"
             android:summary="@string/controller_test_summary" />
+        <Preference android:key="cover_controls" android:title="@string/cover_controls"
+            android:summary="@string/cover_hint" android:persistent="false" />
         <com.limelight.preferences.MaterialListPreference
             android:key="list_rumble_feel"
             android:title="@string/title_list_rumble_feel"

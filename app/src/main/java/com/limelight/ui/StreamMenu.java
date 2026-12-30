@@ -37,7 +37,7 @@ public final class StreamMenu {
     public enum Item {
         KEYBOARD, PC_KEYBOARD, SYSTEM_KEYS, OVERLAY, MICROPHONE, NIGHT_MODE, HEADPHONE_SURROUND, PARTY_MIX,
         AUDIO_HAPTICS, MIC_INPUT_DEVICE, WAVEFORM_HAPTICS,
-        TOUCH_MODE, MOUSE_CURSOR, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, CONTROLS_LAYOUT, MIC_BUTTON, MENU_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS,
+        TOUCH_MODE, MOUSE_CURSOR, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, COVER_CONTROLS, CONTROLS_LAYOUT, MIC_BUTTON, MENU_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS,
         VIDEO_SCALING, DEVICE_FRAME_GENERATION, COLOR_LUT, PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, OVERLAY_PAGE, PICTURE_IN_PICTURE, VIDEO_OUTPUT,
         BITRATE, RATE_CHANGE, AUTOMATIC_QUALITY, AUTOMATIC_BITRATE, FRAME_GENERATION, GAME_FRAME_RATE,
         HOST_MENU, SERVER_COMMANDS, CLIPBOARD_SEND, CLIPBOARD_RECEIVE,
@@ -56,7 +56,7 @@ public final class StreamMenu {
                 case VIDEO_SCALING, DEVICE_FRAME_GENERATION, FRAME_GENERATION, GAME_FRAME_RATE,
                         PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, VIDEO_OUTPUT, SWITCH_DISPLAY,
                         BITRATE, RATE_CHANGE, AUTOMATIC_QUALITY,
-                        TOUCH_MODE, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, MIC_BUTTON, MENU_BUTTON, USB_DEVICES,
+                        TOUCH_MODE, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, COVER_CONTROLS, MIC_BUTTON, MENU_BUTTON, USB_DEVICES,
                         PARTY_MIX, AUDIO_HAPTICS, MIC_INPUT_DEVICE, WAVEFORM_HAPTICS, SPLIT_OUTPUT, SPLIT_MICROPHONE,
                         OVERLAY_OFF, OVERLAY_MICRO, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
                         OVERLAY_TOP_LEFT, OVERLAY_TOP_RIGHT, OVERLAY_BOTTOM_LEFT, OVERLAY_BOTTOM_RIGHT -> true;
@@ -175,6 +175,7 @@ public final class StreamMenu {
         public boolean mouseConnected, cursorVisible;
         /** A controller is connected, and whether it drives the mouse now. */
         public boolean controllerMouseAvailable, controllerMouseOn;
+        public boolean coverAvailable, coverEnabled;
         public boolean onscreenControls, gameControls, keyboardKeysShown;
         /** Name of the active saved touch layout preset, or null when using a custom/default layout (#302). */
         public String activePadPresetName;

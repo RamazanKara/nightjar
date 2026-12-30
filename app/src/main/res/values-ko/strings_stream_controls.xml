@@ -16,4 +16,7 @@
         <item>터치 끄기</item>
         <item>트랙패드(터치패드 제스처)</item>
     </string-array>
+    <string name="cover_controls">커버 화면 버튼</string>
+    <string name="cover_hint">내부 화면에서 게임을 할 때 커버 화면을 버튼 4개로 사용합니다. 배터리를 아끼려면 꺼 두세요.</string>
+    <string name="cover_unavailable">커버 화면 버튼을 사용할 수 없습니다. 휴대전화를 완전히 펼치고 다시 시도하세요.</string>
 </resources>

@@ -385,6 +385,10 @@ final class GameConnection {
     }
 
     private void endPlayback() {
+        if (game.coverControls != null) {
+            game.coverControls.stop();
+            game.coverControls = null;
+        }
         game.videoOutput.stopDecoderWarmup();
         launchCurtain.end();
     }
@@ -730,6 +734,14 @@ final class GameConnection {
             LimeLog.info("Stream connected");
             game.connecting = false;
             DualScreen.start(game);
+            if (android.os.Build.VERSION.SDK_INT >= 34 && !game.prefConfig.dualScreen &&
+                    game.conn.canSendInput() && game.app.getRole() != com.limelight.nvstream.http.NvApp.Role.INPUT_ONLY &&
+                    !DualScreen.isSecond(game.getIntent()) && !SplitScreen.isSide(game.getIntent()) &&
+                    game.externalPresentation == null && game.videoOutput.getVideoDisplay().getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
+                game.coverControls = new com.limelight.binding.input.pad.CoverControls(game, game.controllerHandler::reportCoverState,
+                        game.prefConfig, () -> game.grabbedInput && game.connected && game.conn != null && game.conn.canSendInput()
+                                && !game.isFinishing() && !game.isDestroyed());
+            }
             if (!game.streamRecovery.isRecoveryAttempt()) {
                 if (!game.prefConfig.disableWarnings) {
                     com.limelight.update.UpdateFlow.notifyForStream(game, game.conn.getHostDetails(),

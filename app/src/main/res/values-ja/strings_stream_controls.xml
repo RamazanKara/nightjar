@@ -16,4 +16,7 @@
         <item>タッチオフ</item>
         <item>トラックパッド（タッチパッド操作）</item>
     </string-array>
+    <string name="cover_controls">カバー画面の操作ボタン</string>
+    <string name="cover_hint">内側の画面でプレイ中にカバー画面を4つのボタンとして使えます。電池を節約するにはオフにしてください。</string>
+    <string name="cover_unavailable">カバー画面の操作ボタンを使えません。端末を完全に開いてからもう一度お試しください。</string>
 </resources>

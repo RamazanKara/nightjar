@@ -16,4 +16,7 @@
         <item>Touch off</item>
         <item>Trackpad (touchpad gestures)</item>
     </string-array>
+    <string name="cover_controls">Cover controls</string>
+    <string name="cover_hint">Use the cover as four buttons while playing on the inner screen. Leave it off to save power.</string>
+    <string name="cover_unavailable">Cover controls are unavailable. Open the phone fully and try again.</string>
 </resources>
