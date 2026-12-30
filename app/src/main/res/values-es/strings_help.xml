@@ -14,4 +14,5 @@
     <string name="help_problems_link">Guía de solución de problemas</string>
     <string name="help_report_body">Comparte un registro sin datos personales. No se envía nada hasta que eliges una aplicación con la que compartirlo.</string>
     <string name="help_report_link">Qué incluir</string>
+    <string name="tv_game_picture_mode">Para reducir al mínimo el retardo de entrada, elige el modo de imagen Juego en el televisor.</string>
 </resources>

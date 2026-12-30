@@ -24,6 +24,7 @@
     <Button android:id="@+id/help_profiles_link" style="@style/HelpTopic.Link" android:text="@string/help_profiles_link" />
 
     <TextView style="@style/HelpTopic.Heading" android:text="@string/help_problems_title" android:accessibilityHeading="true" tools:targetApi="p" />
+    <TextView android:id="@+id/help_game_mode" style="@style/HelpTopic.Body" android:text="@string/tv_game_picture_mode" android:visibility="gone" />
     <TextView style="@style/HelpTopic.Body" android:text="@string/help_problems_body" />
     <Button android:id="@+id/help_problems_link" style="@style/HelpTopic.Link" android:text="@string/help_problems_link" />
 

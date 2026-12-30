@@ -14,4 +14,5 @@
     <string name="help_problems_link">Guida alla risoluzione</string>
     <string name="help_report_body">Condividi un log senza dati personali. Non viene inviato nulla finché non scegli un’app con cui condividerlo.</string>
     <string name="help_report_link">Cosa includere</string>
+    <string name="tv_game_picture_mode">Per ridurre al minimo il ritardo dei comandi, scegli la modalità immagine Gioco sulla TV.</string>
 </resources>

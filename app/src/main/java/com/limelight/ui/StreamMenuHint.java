@@ -18,6 +18,7 @@ import java.util.List;
  */
 public final class StreamMenuHint {
     static final String PREFERENCES = "FirstRun";
+    private static final String GAME_MODE_SEEN = "tv_game_picture_mode_seen";
     static final String SEEN = "stream_menu_hint_seen";
     /** How long the hint stays before it counts as read and goes. */
     public static final long SHOW_MS = 10000;
@@ -30,6 +31,20 @@ public final class StreamMenuHint {
 
     public static boolean seen(Context context) {
         return preferences(context).getBoolean(SEEN, false);
+    }
+
+    /** On Android 9 the TV may need Game mode selected by hand (nightjar#487). */
+    public static boolean manualGameMode(Context context) {
+        return !context.getResources().getBoolean(R.bool.legacy_game_flag)
+                && (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
+                == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    public static void suggestGameMode(Context context, StreamMessages messages) {
+        if (manualGameMode(context) && !preferences(context).getBoolean(GAME_MODE_SEEN, false)) {
+            messages.follow(context.getString(R.string.tv_game_picture_mode),
+                    () -> preferences(context).edit().putBoolean(GAME_MODE_SEEN, true).apply());
+        }
     }
 
     public static void markSeen(Context context) {

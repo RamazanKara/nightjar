@@ -14,4 +14,5 @@
     <string name="help_problems_link">故障排除指南</string>
     <string name="help_report_body">分享已移除个人信息的日志。在你选择用于分享的应用之前，不会发送任何内容。</string>
     <string name="help_report_link">应包含的内容</string>
+    <string name="tv_game_picture_mode">要尽量降低输入延迟，请将电视的图像模式设为“游戏”。</string>
 </resources>

@@ -14,4 +14,5 @@
     <string name="help_problems_link">疑難排解指南</string>
     <string name="help_report_body">分享已移除個人資訊的記錄檔。在你選擇要分享的應用程式之前，不會傳送任何內容。</string>
     <string name="help_report_link">要包含的內容</string>
+    <string name="tv_game_picture_mode">如要將輸入延遲降到最低，請將電視的影像模式設為「遊戲」。</string>
 </resources>
