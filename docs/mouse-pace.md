@@ -121,9 +121,11 @@ average); it has not been measured.
 ### Moving a window on Windows
 
 Windows runs its own message loop during a drag, resize or system menu. While SDL is
-getting an event, Nightjar lets that loop send input through the usual filter, including
-the key releases SDL sends on entry. Its timer and size changes can draw a picture at
-most once every 10 ms. There is no second input pump. The outer loop handles close,
+getting an event, Nightjar lets that loop send keyboard, mouse and controller input
+through the usual filter, including the key releases SDL sends on entry. Its timer and size
+changes can draw a picture at most once every 10 ms. Statistics and notices stay visible
+at their last values. On release the newest picture starts the normal pacing again.
+There is no second input pump. The outer loop handles close,
 device recovery and dialogs. A curtain, interactive overlay, menu or split view keeps
 its last complete frame until the move ends.
 

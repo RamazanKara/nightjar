@@ -1525,7 +1525,26 @@ impl App {
     fn next_stream_event(&mut self, event: &mut SDL_Event, ms: i32) -> bool {
         #[cfg(target_os = "windows")]
         if let Some((stream, _)) = self.streaming.as_mut() {
-            return stream.next_window_event(self.window, self.renderer, event, ms);
+            // The same ownership rules as the ordinary present. Only a modal
+            // entry actually moves the controllers out of the application.
+            let pads = (!self.overlay.pc_keyboard.visible
+                && self.overlay.radial_wheel.phase() == nightjar_policy::radial_wheel::Phase::Idle
+                && self.pads.connected_count() != 0
+                && stream.split_view().is_none())
+            .then_some(&mut self.pads);
+            return stream.next_window_event(
+                self.window,
+                self.renderer,
+                event,
+                ms,
+                pads,
+                |s, renderer| {
+                    if self.gui.overlay_shown().is_some() {
+                        self.gui.set_window_state(s.ui_state(renderer));
+                        self.gui.overlay_repaint(renderer);
+                    }
+                },
+            );
         }
         // SAFETY: a live event on the window thread. A zero timeout is SDL_PollEvent.
         unsafe { SDL_WaitEventTimeout(event, ms) }

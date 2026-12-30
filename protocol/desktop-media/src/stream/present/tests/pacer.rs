@@ -4,6 +4,29 @@ use super::super::*;
 use super::decoded;
 
 #[test]
+fn moving_a_window_does_not_leave_a_backlog_or_a_late_slot() {
+    let mut pacer =
+        Pacer::new(PacingMode::Vsync, 8_333).with_frame_pacing(FramePacing::CapFps, 120);
+    pacer.accept(decoded(100));
+    let mut skipped = pacer.take_due(100).0;
+    assert!(skipped.is_some());
+    for at in 101..=105 {
+        pacer.accept(decoded(at));
+    }
+    assert_eq!(pacer.resume_after_move(&mut skipped), 5);
+    assert!(skipped.is_none());
+    let latest = pacer.take_due(105).0.unwrap();
+    assert_eq!(latest.decoded.ready_us, 105);
+    assert_eq!(latest.hold_us, 0);
+    assert_eq!(pacer.next_due(), None);
+    pacer.accept(decoded(106));
+    assert_eq!(pacer.next_due(), Some(106));
+    let mut kept = pacer.take_due(106).0;
+    assert_eq!(pacer.resume_after_move(&mut kept), 0);
+    assert_eq!(pacer.next_due(), Some(106));
+}
+
+#[test]
 fn bursts_release_discarded_surfaces_in_order_after_unlocking_the_decoder_queue() {
     for (mode, pacing, kms, due) in [
         (PacingMode::Immediate, FramePacing::Latency, false, 5),

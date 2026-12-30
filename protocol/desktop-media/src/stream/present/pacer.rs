@@ -841,6 +841,28 @@ impl Pacer {
         slot
     }
 
+    /// Rejoin the live stream after Windows' move timer, without carrying its
+    /// queue, synthetic lateness or old refresh grid into normal playback.
+    #[cfg(any(target_os = "windows", test))]
+    pub(in crate::stream) fn resume_after_move(&mut self, skipped: &mut Option<Pending>) -> u32 {
+        self.clock.reset();
+        self.grid = None;
+        self.next_balanced_ns = 0;
+        self.last_slot_us = None;
+        let mut queue = super::super::pipeline::lock(&self.pending);
+        if let Some(mut newest) = queue.pop_back().or_else(|| skipped.take()) {
+            self.discarded.extend(queue.drain(..));
+            newest.present_us = newest.decoded.ready_us;
+            newest.hold_us = 0;
+            newest.late = false;
+            queue.push_back(newest);
+        }
+        drop(queue);
+        let dropped = self.discarded.len() as u32 + u32::from(skipped.take().is_some());
+        self.discarded.clear();
+        dropped
+    }
+
     /// Takes newly decoded pictures, scheduling each once, in order.
     pub fn accept(&mut self, decoded: Decoded) {
         if self.host_grid() != self.clock_on_grid {
