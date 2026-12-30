@@ -144,6 +144,19 @@ pub fn fonts_for(ctx: &egui::Context, lang: Lang) {
 /// [`fonts_for`], plus system fallback faces for any non-Latin-1 scripts present in `scripts`
 /// (e.g. CJK or Cyrillic game titles shown in an English interface).
 pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
+    set_faces(ctx, lang, scripts, Call::InPass);
+}
+
+/// When the faces are chosen.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Call {
+    InPass,
+    /// Ahead of one, maybe the first: egui has no fonts to ask about yet, and takes new ones as it
+    /// begins.
+    BeforePass,
+}
+
+pub(super) fn set_faces(ctx: &egui::Context, lang: Lang, scripts: ScriptSet, call: Call) {
     let wanted = scripts.without_primary(lang);
     let applied_lang = ctx.data(|d| d.get_temp::<Lang>(fonts_key()));
     let applied_scripts = ctx.data(|d| d.get_temp::<ScriptSet>(extra_scripts_key()));
@@ -151,7 +164,12 @@ pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
         return;
     }
     let Some(system) = loaded(ctx, lang) else {
-        first_letters(ctx, lang, crate::platform_hooks::hooks().first_letters);
+        first_letters(
+            ctx,
+            lang,
+            crate::platform_hooks::hooks().first_letters,
+            call,
+        );
         // The loader requests a repaint too, but the launcher's loop sleeps until an SDL event.
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         return;
@@ -194,11 +212,11 @@ pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
 
 /// Draws `lang` with `letters`' small faces, once, while the whole ones load: the interface then
 /// opens without empty boxes. [`fonts_key`] stays unset, as the language is not loaded yet.
-/// Call it during a pass: egui has no fonts before the first.
 pub(super) fn first_letters(
     ctx: &egui::Context,
     lang: Lang,
     letters: fn(Lang) -> Option<SystemFonts>,
+    call: Call,
 ) {
     let key = first_letters_key();
     if ctx.data(|d| d.get_temp::<Lang>(key)) == Some(lang) {
@@ -210,7 +228,8 @@ pub(super) fn first_letters(
         // Fonts hold at once unless this pass has laid out text: then draw the frame again rather
         // than show its boxes. Not otherwise, as a second pass brings its first sound forward,
         // and opening the audio device holds up the frame.
-        if !ctx.fonts(|f| f.definitions().font_data.contains_key("system")) {
+        if call == Call::InPass && !ctx.fonts(|f| f.definitions().font_data.contains_key("system"))
+        {
             ctx.request_discard("first letters");
         }
     }

@@ -535,7 +535,8 @@ pub fn follow(ctx: &egui::Context, scripts: ScriptSet) {
         apply_style(ctx, now.0, now.1);
         ctx.data_mut(|d| d.insert_temp(key, now));
     }
-    fonts_for_scripts(ctx, crate::strings::current(), scripts);
+    let lang = crate::strings::current();
+    fonts::set_faces(ctx, lang, scripts, fonts::Call::BeforePass);
 }
 
 /// egui's style for `look`, which the roles already have.

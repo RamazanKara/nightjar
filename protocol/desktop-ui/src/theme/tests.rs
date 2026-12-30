@@ -973,7 +973,7 @@ fn a_languages_first_letters_draw_before_its_whole_faces_are_there() {
             if text {
                 ui.label("Nightjar");
             }
-            fonts::first_letters(&ctx, Lang::ZhHans, letters);
+            fonts::first_letters(&ctx, Lang::ZhHans, letters, fonts::Call::InPass);
             passes.push(has_face());
         })
         .textures_delta
@@ -988,8 +988,21 @@ fn a_languages_first_letters_draw_before_its_whole_faces_are_there() {
     assert_eq!(ASKED.load(Ordering::Relaxed), 2);
     // The language still counts as loading, so the whole faces replace these.
     assert_eq!(ctx.data(|d| d.get_temp::<Lang>(fonts_key())), None);
-    fonts::first_letters(&ctx, Lang::ZhHant, letters);
+    fonts::first_letters(&ctx, Lang::ZhHant, letters, fonts::Call::InPass);
     assert_eq!(ASKED.load(Ordering::Relaxed), 3);
+
+    // The Work toolbar chooses its fonts ahead of its first pass, when egui has none.
+    let ctx = egui::Context::default();
+    ctx.set_fonts(definitions(SystemFonts::default()));
+    fonts::first_letters(&ctx, Lang::ZhHans, letters, fonts::Call::BeforePass);
+    let mut passes = Vec::new();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.label("Nightjar");
+        passes.push(ctx.fonts(|f| f.definitions().font_data.contains_key("system")));
+    })
+    .textures_delta
+    .clear();
+    assert_eq!(passes, [true], "there from the first pass");
 }
 
 #[test]
