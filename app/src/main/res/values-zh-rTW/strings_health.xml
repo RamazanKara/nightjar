@@ -82,4 +82,5 @@
     <string name="doctor_packets_no">較小的封包未能改善。已恢復自動模式。</string>
     <string name="doctor_packets_short">資料不足，無法比較。已恢復自動模式。</string>
     <string name="doctor_packets_save_failed">無法儲存封包大小。</string>
+    <string name="stream_restore_low">位元速率仍為 2 Mbps。請在串流選單中調高。</string>
 </resources>

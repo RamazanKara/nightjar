@@ -84,4 +84,5 @@
     <string name="doctor_packets_no">Kleinere Pakete haben nicht geholfen. Automatik wieder aktiv.</string>
     <string name="doctor_packets_short">Zu wenige Daten für den Vergleich. Automatik wieder aktiv.</string>
     <string name="doctor_packets_save_failed">Die Paketgröße konnte nicht gespeichert werden.</string>
+    <string name="stream_restore_low">Die Bitrate liegt noch bei 2 Mbit/s. Erhöhe sie im Stream-Menü.</string>
 </resources>

@@ -140,14 +140,8 @@ final class GameAdaptation {
             game.streamHealthThread.execute(() -> {
                 int result = NightjarPolicyJni.packetOperation(generation, kbps, change);
                 if (result == 0) return;
-                game.runOnUiThread(() -> {
-                    if (game.isFinishing() || game.isDestroyed()
-                            || NightjarPolicyJni.packetGeneration() != generation) return;
-                    if ((result & 2) != 0) {
-                        game.messages.alert(R.string.doctor_packets_save_failed, Toast.LENGTH_LONG);
-                    }
-                    if ((result & 1) != 0) game.streamRecovery.reconnectStream(false, true);
-                });
+                game.runOnUiThread(() -> game.background.packetFinished(
+                        generation, result, NightjarPolicyJni::packetGeneration));
             });
         } catch (java.util.concurrent.RejectedExecutionException stopped) {
             // The session ended while its health worker was shutting down.
@@ -718,6 +712,7 @@ final class GameAdaptation {
 
     void setAdaptiveBitrateEnabled(boolean enabled, boolean remember) {
         // Automatic bitrate on again: a reconnect starts from the saved bitrate with it.
+        if (enabled && game.rateChanges != null) game.rateChanges.cancelRestore();
         if (enabled) game.sessionManualBitrate = 0;
         if (remember) {
             // This PC's Lower bitrate: Lower it sooner while on, The PC decides when turned off.

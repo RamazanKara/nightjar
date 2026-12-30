@@ -19,9 +19,9 @@ final class GameBackground {
     private final Runnable timeout = this::expire;
     private long deadline;
     private boolean stopped;
-    private int restoreKbps;
     private final Runnable lowerBitrate = this::lowerBitrate;
     private boolean detached;
+    private Runnable pendingPacket;
     private ActivityManager.AppTask shownTask;
 
     GameBackground(Game game) {
@@ -67,7 +67,6 @@ final class GameBackground {
                 && game.bitrateKept && game.adaptation.clientTookBitrate && !game.hostActionInProgress
                 && !game.adaptation.automaticBitrateOn() && game.adaptiveQuality == null
                 && game.rateChanges.lowerWhileAway(game.currentBitrate, SystemClock.uptimeMillis())) {
-            restoreKbps = game.currentBitrate;
             game.adaptation.scheduleRateChangeExpiry();
         }
     }
@@ -100,21 +99,44 @@ final class GameBackground {
         return true;
     }
 
+    // A worker can finish after Home, even before onStop starts the hold.
+    void packetFinished(long generation, int result, java.util.function.LongSupplier current) {
+        if (!game.connected || game.streamConnection.streamEnding() || game.isFinishing()
+                || game.isDestroyed() || current.getAsLong() != generation) return;
+        if (!game.foreground || held()) {
+            pendingPacket = () -> packetFinished(generation, result, current);
+            return;
+        }
+        if ((result & 2) != 0) {
+            game.messages.alert(R.string.doctor_packets_save_failed, android.widget.Toast.LENGTH_LONG);
+        }
+        if ((result & 1) != 0) game.streamRecovery.reconnectStream(false, true);
+    }
+
+    private void resumePacket() {
+        if (pendingPacket == null) return;
+        Runnable pending = pendingPacket;
+        pendingPacket = null;
+        pending.run();
+    }
+
     void resume() {
-        if (!held() || !game.foreground) return;
+        if (!game.foreground) return;
+        if (!held()) {
+            resumePacket();
+            return;
+        }
         if (SystemClock.elapsedRealtime() >= deadline || !game.connected || game.streamConnection.streamEnding()
                 || !game.isScreenInteractive() || game.isKeyguardLocked()) {
             expire();
         } else if (!detached) {
-            if (restoreKbps > 0 && game.rateChanges != null) {
-                if (game.rateChanges.sendTakeover(restoreKbps, SystemClock.uptimeMillis())) {
-                    game.adaptation.scheduleRateChangeExpiry();
-                } else {
-                    LimeLog.warning("Could not restore the stream bitrate after app switch");
-                }
+            if (game.rateChanges != null) {
+                game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
+                game.adaptation.scheduleRateChangeExpiry();
             }
             clear();
             game.lifecycle.restoreAfterAppSwitch();
+            resumePacket();
         }
     }
 
@@ -139,6 +161,7 @@ final class GameBackground {
     }
 
     void stopping() {
+        pendingPacket = null;
         if (!held()) return;
         clear();
         // onStop deferred these while the stream was alive. A return already took the gate again.
@@ -150,7 +173,6 @@ final class GameBackground {
 
     private void clear() {
         deadline = 0;
-        restoreKbps = 0;
         game.bitrateHandler.removeCallbacks(lowerBitrate);
         detached = false;
         game.bitrateHandler.removeCallbacks(timeout);

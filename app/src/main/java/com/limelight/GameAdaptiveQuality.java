@@ -88,6 +88,7 @@ final class GameAdaptiveQuality {
         HostNotices.reset(game, pcUuid, HostNotices.Notice.AUTOMATIC_QUALITY_UNAVAILABLE);
         game.healthOriginalBitrate = game.healthTrialBitrate = 0;
         int[] limits = game.decoderRenderer.getReconfigureLimits();
+        if (game.rateChanges != null) game.rateChanges.cancelRestore();
         game.adaptiveQuality = new AdaptiveQualityController(mode, game.qualityMaxWidth, game.qualityMaxHeight, game.qualityMaxFps,
                 game.prefConfig.qualityMinShortEdge, game.prefConfig.qualityMinFps, limits[2], limits[3], SystemClock.uptimeMillis());
         // After an automatic reconnect it returns to the step it had reached; the ladder may climb back.

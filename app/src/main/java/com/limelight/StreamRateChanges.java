@@ -60,6 +60,7 @@ final class StreamRateChanges {
         QUERY,
         // The query got no answer in ANSWER_MS: the stream goes on from the setting's bitrate.
         QUERY_NO_ANSWER,
+        RESTORE_PENDING, RESTORE_LOW, RESTORED,
     }
 
     // What became of one result.
@@ -123,6 +124,11 @@ final class StreamRateChanges {
     private long bitrateOrder;
     // The order of the newest request sent when the bitrate was last set another way (bitrateSet).
     private long setAfterOrder;
+    // Owned by this stream. A lost answer needs a query before repeating a write.
+    private static final int CUT_KBPS = 2000, MAX_RESTORES = 3;
+    private int restoreKbps, restoreSerial, restoreAttempts;
+    private boolean checkingRestore;
+    private long restoreDue;
     private int manualOutstanding;
     private int automaticSerial;
     private ClientHintBitrateController automatic;
@@ -146,19 +152,63 @@ final class StreamRateChanges {
     boolean sendManual(int bitrateKbps, int fpsMillihz, long nowMs) {
         int serial = nextSerial();
         if (!sender.send(serial, bitrateKbps, fpsMillihz)) return false;
+        if (bitrateKbps > 0) cancelRestore();
         outstanding.put(serial, new Request(true, nowMs, ++lastOrder));
         manualOutstanding++;
         return true;
     }
 
     boolean lowerWhileAway(int kbps, long nowMs) {
-        if (kbps <= 2000 || !outstanding.isEmpty() || automatic != null) return false;
+        if (kbps <= CUT_KBPS || restoreKbps != 0 || !outstanding.isEmpty() || automatic != null) return false;
         int serial = nextSerial();
-        if (!sender.send(serial, 2000, 0)) return false;
+        if (!sender.send(serial, CUT_KBPS, 0)) return false;
+        restoreKbps = kbps;
         Request cut = new Request(false, nowMs, ++lastOrder);
         cut.background = true;
         outstanding.put(serial, cut);
         return true;
+    }
+
+    void cancelRestore() {
+        restoreSerial = restoreAttempts = restoreKbps = 0;
+        restoreDue = 0;
+    }
+
+    void restoreAfterAway(long nowMs) {
+        if (restoreKbps > 0 && restoreDue == 0) {
+            restoreAttempts = 0;
+            sendRestore(nowMs, false);
+        }
+    }
+
+    private void sendRestore(long nowMs, boolean query) {
+        checkingRestore = query;
+        if (!query) restoreAttempts++;
+        int serial = nextSerial();
+        if (sender.send(serial, query ? 0 : restoreKbps, 0)) {
+            restoreSerial = serial;
+            restoreDue = nowMs + ANSWER_MS;
+        } else {
+            // A rejected local send never reached the PC. Back off before retrying.
+            restoreSerial = 0;
+            restoreDue = query && restoreAttempts >= MAX_RESTORES ? 0 : nowMs + 750;
+        }
+    }
+
+    private Outcome restoreResult(RateChangeResult result, long nowMs) {
+        restoreSerial = 0;
+        if (result.bitrateKbps == restoreKbps ||
+                (result.bitrateKbps > CUT_KBPS && (checkingRestore || result.bitrateChanged()))) {
+            cancelRestore();
+            return new Outcome(Answer.RESTORED, true);
+        }
+        // Never feed the temporary low rate back into the player's chosen bitrate.
+        if (restoreAttempts >= MAX_RESTORES) {
+            restoreDue = 0;
+            return new Outcome(result.bitrateKbps == CUT_KBPS ? Answer.RESTORE_LOW : Answer.RESTORE_PENDING, false);
+        }
+        restoreDue = nowMs + 750;
+        return new Outcome(Answer.RESTORE_PENDING, false);
     }
 
     // "Never: keep my bitrate": the stream's own bitrate as a bitrate change, so the PC's controllers stand
@@ -166,6 +216,7 @@ final class StreamRateChanges {
     boolean sendTakeover(int bitrateKbps, long nowMs) {
         int serial = nextSerial();
         if (!sender.send(serial, bitrateKbps, 0)) return false;
+        cancelRestore();
         outstanding.put(serial, new Request(false, true, nowMs, ++lastOrder));
         return true;
     }
@@ -195,6 +246,7 @@ final class StreamRateChanges {
     // limitKbps is this client's cap on the range (see clientLimitKbps), 0 for none.
     void startAutomatic(int initialKbps, int limitKbps, long nowMs) {
         closeAutomatic();
+        cancelRestore();
         automatic = new ClientHintBitrateController(initialKbps, limitKbps, nowMs);
         automaticSerial = 0;
     }
@@ -248,10 +300,12 @@ final class StreamRateChanges {
 
     // A bitrate the PC set without a request of this class (GameAdaptation.bitrateOverHttp).
     void bitrateSet() {
+        cancelRestore();
         setAfterOrder = lastOrder;
     }
 
     Outcome onResult(RateChangeResult result, long nowMs) {
+        if (restoreSerial != 0 && result.serial == restoreSerial) return restoreResult(result, nowMs);
         Request request = outstanding.remove(result.serial);
         if (request == null) return new Outcome(Answer.UNKNOWN, false);
         if (request.background) return new Outcome(Answer.STALE, false);
@@ -286,7 +340,7 @@ final class StreamRateChanges {
 
     // When the oldest outstanding request is given up on, in uptime; 0 when none is.
     long nextExpiryMs() {
-        long next = 0;
+        long next = restoreDue;
         for (Request request : outstanding.values()) {
             long at = request.sentMs + ANSWER_MS;
             if (next == 0 || at < next) next = at;
@@ -319,6 +373,14 @@ final class StreamRateChanges {
                 automatic.refused();
                 closeAutomatic();
                 expired.add(Answer.AUTOMATIC_NO_ANSWER);
+            }
+        }
+        if (restoreDue != 0 && nowMs >= restoreDue) {
+            boolean lostWrite = restoreSerial != 0 && !checkingRestore;
+            restoreSerial = 0;
+            restoreDue = 0;
+            if (restoreAttempts < MAX_RESTORES || !checkingRestore) {
+                sendRestore(nowMs, lostWrite || restoreAttempts >= MAX_RESTORES);
             }
         }
         return expired;

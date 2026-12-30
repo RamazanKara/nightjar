@@ -183,6 +183,14 @@ final class GameRateChangeControl {
         if (adaptation.quality.confirmRate(result)) return;
         StreamRateChanges.Outcome outcome = game.rateChanges.onResult(result, SystemClock.uptimeMillis());
         StreamRateChanges.Answer answer = outcome.answer;
+        if (answer == StreamRateChanges.Answer.RESTORE_PENDING || answer == StreamRateChanges.Answer.RESTORE_LOW
+                || answer == StreamRateChanges.Answer.RESTORED) {
+            scheduleRateChangeExpiry();
+            if (answer == StreamRateChanges.Answer.RESTORE_LOW && game.foreground) {
+                game.messages.alert(R.string.stream_restore_low, Toast.LENGTH_LONG);
+            }
+            if (!outcome.takesBitrate) return;
+        }
         if (answer == StreamRateChanges.Answer.UNKNOWN) {
             LimeLog.warning("Rate change: a result for no request of this stream, " + result);
             return;

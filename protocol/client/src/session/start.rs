@@ -184,7 +184,7 @@ pub(super) fn start(
         && config.stream.supported_video_formats & sdp::VIDEO_FORMAT_MASK_PYROWAVE == 0
         && let Some(path) = config.packet_path.take()
     {
-        *parts.packet_trial.get_mut().unwrap() =
+        *parts.shared.packet_trial.lock().unwrap() =
             super::packet_trial::Trial::start(path, &mut config.stream.packet_size);
     }
     if !config.input_only && config.stream.recv_buf_kib == 0 {

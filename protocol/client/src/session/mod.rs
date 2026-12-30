@@ -799,8 +799,8 @@ impl Session {
         } else {
             NetworkChange::CarriesOn
         };
-        if change != NetworkChange::CarriesOn {
-            self.packet_route_changed();
+        if change == NetworkChange::CannotContinue {
+            self.parts.shared.packet_route_changed();
         }
         change
     }
