@@ -110,7 +110,7 @@ A stream and the shared JSON models run on the Rust engine, `nightjar-core`, thr
 
 | Part | Start (`app/src/main/java/com/limelight/`) | Good to know |
 | --- | --- | --- |
-| Plugins and trials | `ui/PluginsActivity.java`, `ui/PluginSession.java`, `ui/PluginContext.java`, `ui/PluginTrial.java` | `console/PluginStage.java`, `PluginLibrary.java` and `PluginAbout.java` arrange the launcher. Android 11+ uses a per-page resource loader. Run `PluginLayoutTest` on a device with the debug test APK built with `-PpluginLayoutTest`. |
+| Plugins and trials | `ui/PluginsActivity.java`, `ui/PluginSession.java`, `ui/PluginContext.java`, `ui/PluginTrial.java` | `console/PluginStage.java`, `PluginLibrary.java` and `PluginAbout.java` arrange the launcher. Android 11+ uses a per-page resource loader. `PluginSessionTest` checks the startup guard across restores. Run `PluginLayoutTest` on a device with the debug test APK built with `-PpluginLayoutTest`. |
 | Stream | `Game.java` and the `Game*.java` files beside it | The connection is `nvstream/NvConnection.java`. |
 | App switches and rotation | `GameVideoOutput.java` (the PC’s virtual display default), `GameBackground.java`, `StreamRateChanges.java`, `GameVideoReconfigure.java`, `ui/StreamOrientation.java` | Tests `GameBackgroundTest`, `StreamRateChangesTest`, `GameRotateReconfigureTest`. |
 | Look (Stick) | `binding/input/pad/PadCameraStick.java` | `PadCameraStickTest` compares the same swipe at different speeds. |

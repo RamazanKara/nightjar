@@ -186,7 +186,8 @@ final class GameVideoReconfigure {
         }
         boolean resize = MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE);
         if (rotationPending && !game.decoderRenderer.reconfigureLimitsPending()
-                && takeRotationResume(resize && game.decoderRenderer.getReconfigureLimits() != null, windowLandscape())) {
+                && takeRotationResume(resize && game.decoderRenderer.canRotateInPlace(
+                        game.reconfigureRequester.height(), game.reconfigureRequester.width()), windowLandscape())) {
             game.streamRecovery.reconnectStream(false, true);
             return;
         }

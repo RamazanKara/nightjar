@@ -188,6 +188,20 @@ public class ReconfigureLimitsTest {
         return submit(frame, MoonBridge.BUFFER_TYPE_PICDATA);
     }
 
+    /** A running HEVC decoder for the activity's rotation test, without a real GPU or codec. */
+    public static MediaCodecDecoderRenderer tabletRenderer(Activity activity, PreferenceConfiguration prefs,
+                                                           boolean packed, boolean gles) throws Exception {
+        MediaCodecDecoderRenderer r = new MediaCodecDecoderRenderer(activity, prefs, null, 0, false, false, "", null);
+        r.maxDecodeWidth = r.reconfigure.streamWidth = prefs.width;
+        r.maxDecodeHeight = r.reconfigure.streamHeight = prefs.height;
+        MediaCodecInfo.VideoCapabilities caps = decoder("c2.acme.hevc.decoder", 4096, 4096)
+                .getCapabilitiesForType("video/hevc").getVideoCapabilities();
+        r.reconfigure.reconfigureLimits = new MediaCodecReconfigure.ReconfigureCaps(new int[]{4096, 4096, 2, 2}, caps);
+        if (packed) r.packing = new Packed444(1, prefs.width, prefs.height, 0, 0);
+        if (gles) r.upscaler = MediaCodecPhaseReportTest.unconstructed(GlesUpscaler.class);
+        return r;
+    }
+
     private static MediaCodecInfo decoder(String name, int width, int height) {
         MediaFormat capabilities = MediaFormat.createVideoFormat("video/hevc", width, height);
         capabilities.setFeatureEnabled(CodecCapabilities.FEATURE_AdaptivePlayback, true);

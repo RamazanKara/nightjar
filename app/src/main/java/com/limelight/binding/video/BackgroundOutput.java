@@ -45,7 +45,7 @@ final class BackgroundOutput {
     }
 
     // Never change a GL/Vulkan consumer or wait on codecRecoveryMonitor from SurfaceHolder callbacks.
-    private boolean direct() {
+    boolean direct() {
         return renderer.videoDecoder != null && !renderer.stopping && renderer.vulkanRenderer == null
                 && renderer.upscaler == null && renderer.packing == null
                 && renderer.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE;
