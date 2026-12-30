@@ -143,9 +143,12 @@ public class PadLookResponseTest extends ModernControllerHarness {
         float slow = swipeTurn(150, 400), fast = swipeTurn(150, 50);
         assertTrue("A 50 ms flick held the stick long enough to turn: " + fast, fast > 130);
         assertTrue("and turned a fair share of the slow swipe's " + slow + ": " + fast, fast > slow * .4f);
+        // The longest flick is close to the most a turn may owe already; a shorter one leaves sensitivity its room.
+        float shorter = swipeTurn(60, 50);
         look(PadTouchZone.Kind.LOOK_STICK, 400, PointerAcceleration.LINEAR);
-        float most = swipeTurn(150, 50);
-        assertTrue("At 400 % it turned further still: " + most + " after " + fast, most > fast * 1.1f);
+        float most = swipeTurn(150, 50), more = swipeTurn(60, 50);
+        assertTrue("At 400 % it turned further still: " + most + " after " + fast, most > fast);
+        assertTrue("and a shorter flick clearly so: " + more + " after " + shorter, more > shorter * 1.1f);
     }
 
     @Test public void aLongerFlickAndAHigherSensitivityTurnFurther() {

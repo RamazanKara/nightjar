@@ -1,5 +1,6 @@
 package com.limelight.binding.video;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.hardware.DataSpace;
@@ -17,6 +18,8 @@ import android.os.HandlerThread;
 import android.os.Process;
 import android.view.Choreographer;
 import android.view.Surface;
+
+import androidx.annotation.RequiresApi;
 
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
@@ -1046,6 +1049,14 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         }
     }
 
+    /** A buffer's data space is any mix of standard, transfer and range; lint knows only the named ones. */
+    @SuppressLint("WrongConstant")
+    @RequiresApi(33)
+    private static boolean isBt2020Pq(int space) {
+        return DataSpace.getStandard(space) == DataSpace.STANDARD_BT2020 &&
+                DataSpace.getTransfer(space) == DataSpace.TRANSFER_ST2084;
+    }
+
     private void drawFrame() {
         if (closed || paused) return;
         try {
@@ -1053,9 +1064,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             texture.updateTexImage();
             if (drawsPqWarp()) {
                 // Refuse a decoder that tone maps for SurfaceTexture before showing its first pixel.
-                int space = Build.VERSION.SDK_INT >= 33 ? texture.getDataSpace() : 0;
-                if (Build.VERSION.SDK_INT < 33 || DataSpace.getStandard(space) != DataSpace.STANDARD_BT2020 ||
-                        DataSpace.getTransfer(space) != DataSpace.TRANSFER_ST2084) {
+                if (Build.VERSION.SDK_INT < 33 || !isBt2020Pq(texture.getDataSpace())) {
                     policy.fail(UpscalingPolicy.Reason.HDR);
                     return;
                 }
