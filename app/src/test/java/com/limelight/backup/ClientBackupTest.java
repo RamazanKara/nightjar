@@ -82,6 +82,22 @@ public class ClientBackupTest {
         assertFalse(restored.has("trial"));
     }
 
+    @Test
+    public void pluginChoiceStaysLocalOnFolderSync() throws Exception {
+        AtomicReference<String> written = new AtomicReference<>();
+        ClientBackupManager sync = new ClientBackupManager(context, null, (uri, encrypted) -> {
+            written.set(encrypted);
+            return uri;
+        }, FAST_TEST_ITERATIONS);
+        sync.saveBackupFolder(Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ABackup"));
+        assertTrue(PluginStore.saveLibrary(context, "rows"));
+        char[] password = "test-sync".toCharArray();
+        sync.syncBackupToConfiguredFolder(password, false);
+        assertTrue(PluginStore.saveLibrary(context, "grid"));
+        sync.restoreEncrypted(written.get(), password, false);
+        assertEquals("grid", PluginStore.library(context));
+    }
+
     private void clearAllStores() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit();
         for (String store : ClientBackupManager.PROFILE_STORES) {
