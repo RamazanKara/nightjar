@@ -801,6 +801,11 @@ def main():
         action=argparse.BooleanOptionalAction,
         help="include the Top Shelf extension on Apple TV (default on, disable for single-profile builds)",
     )
+    parser.add_argument(
+        "--app-store",
+        action="store_true",
+        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz, an undocumented interface",
+    )
     args = parser.parse_args()
     if args.top_shelf is not None and not args.tvos:
         parser.error("--top-shelf is for the Apple TV app: add --tvos")
@@ -834,6 +839,8 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX)
 
     env = ios_build_env(os.environ, triple, deploy, spec["deploy_env"])
+    if args.app_store:
+        env["NIGHTJAR_APP_STORE"] = "1"
     log = target_root / f"ios-deps-{sdk}-{args.arch}.log"
     with log.open("w", encoding="utf-8") as stream:
         result = subprocess.run(

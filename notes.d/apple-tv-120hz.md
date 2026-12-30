@@ -1,2 +1,2 @@
 ## desktop
-- On compatible Apple TVs and displays, choose 1080p or 1440p at 120 fps in Video or Display & image. The HDMI setting returns to its previous mode when you leave the stream.
+- Apple TV can play at 120 Hz in 1080p or 1440p when your TV has that mode. Pick the new 1080p or 1440p preset for 120 fps under Settings › Video, or choose 120 fps yourself. The TV may go black for a moment as it switches, and gets its earlier mode back when you leave the stream. A future tvOS update can take 120 Hz away. Thanks to **Slowie** (@dwojc6, [#474](https://github.com/RamazanKara/Rubylight/pull/474)).

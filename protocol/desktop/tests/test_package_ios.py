@@ -253,6 +253,19 @@ class TopShelfTests(unittest.TestCase):
             self.assertTrue(check.call_args.kwargs["resigned"])
             self.assertEqual(check.call_args.kwargs["bundle_id"], "org.test.phone")
 
+    def test_a_build_for_the_app_store_has_no_undocumented_interface(self):
+        with_it, without = b"x\0CADisplay\0TVOut\0", b"x\0CADisplayLink\0displays\0"
+        verify_ios_bundle.check_undocumented(with_it, app_store=False)
+        verify_ios_bundle.check_undocumented(without, app_store=True)
+        for data, app_store in ((with_it, True), (b"\0TVOut\0", True), (without, False)):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                verify_ios_bundle.check_undocumented(data, app_store=app_store)
+        for flag, app_store in (([], False), (["--app-store"], True)):
+            argv = ["verify", "Nightjar.ipa", "--platform", "tvos", *flag]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(verify_ios_bundle, "verify_ipa") as check:
+                verify_ios_bundle.main()
+                self.assertEqual(check.call_args.kwargs["app_store"], app_store)
+
     def test_top_shelf_flags_need_apple_tv(self):
         for module, argv in ((package_ios, ["package-ios.py", "--top-shelf"]),
                              (verify_ios_bundle, ["verify", "Nightjar.app", "--top-shelf"])):
@@ -273,6 +286,8 @@ class TopShelfTests(unittest.TestCase):
                 (target / "nightjar").write_bytes(b"binary")
 
                 def run(command, **kwargs):
+                    if command[0] == "cargo":
+                        app_store.append(kwargs["env"].get("NIGHTJAR_APP_STORE"))
                     if command[0] == "bash":
                         kwargs["stdout"].write(f"{package_ios.IOS_PREFIX_TAG}{root}\n")
                     if command[0] == "ditto" and command[1] == "-c":
@@ -280,7 +295,8 @@ class TopShelfTests(unittest.TestCase):
                     message = {"reason": "build-script-executed", "env": [["NIGHTJAR_VERSION", "8.1.6"]]}
                     return mock.Mock(returncode=0, stdout=json.dumps(message))
 
-                argv = ["package-ios.py", "--tvos", "--ipa"] + ([] if top_shelf else ["--no-top-shelf"])
+                app_store = []
+                argv = ["package-ios.py", "--tvos", "--ipa"] + ([] if top_shelf else ["--no-top-shelf", "--app-store"])
                 metadata = json.dumps({"target_directory": str(root)})
                 sdk = mock.Mock()
                 with mock.patch.object(sys, "argv", argv), \
@@ -298,6 +314,7 @@ class TopShelfTests(unittest.TestCase):
                     warnings.simplefilter("ignore", ResourceWarning)
                     package_ios.main()
                 self.assertEqual(build.call_count, int(top_shelf))
+                self.assertEqual(app_store, [None if top_shelf else "1"])
                 self.assertEqual(sdk.stage.call_count, int(top_shelf))
                 if top_shelf:
                     sdk.Target.assert_called_once_with("appletvos", "arm64", "17.0")
@@ -378,6 +395,7 @@ class ProvisioningTests(unittest.TestCase):
                     "UILaunchStoryboardName": "Launch"}
             for bundle in (app, widget):
                 (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
+            (app / "nightjar").write_bytes(b"\0CADisplay\0TVOut\0")
             with (mock.patch.dict(sys.modules, {"apple_networks": mock.Mock()}),
                   mock.patch.object(verify_ios_bundle, "check_info_plist"),
                   mock.patch.object(verify_ios_bundle, "check_widget_info"),

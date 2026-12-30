@@ -192,6 +192,16 @@ def check_binary(binary, *, platform, arch, max_minos):
         check_weak_link(binary, "ActivityKit")
 
 
+def check_undocumented(data, *, app_store):
+    """The interface behind Apple TV's 120 Hz output (ios_bridge/tv_mode.m): in the downloads, in no build for
+    the App Store. Whole strings, as CADisplayLink is an interface of its own."""
+    found = [name for name in ("CADisplay", "TVOut") if f"\0{name}\0".encode() in data]
+    if app_store and found:
+        raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
+    if not app_store and len(found) != 2:
+        raise ValueError("The Apple TV app lacks its switch to 120 Hz: built with NIGHTJAR_APP_STORE=1?")
+
+
 def check_top_shelf_info(info, extension):
     expected = {
         "CFBundleIdentifier": info["CFBundleIdentifier"] + ".topshelf",
@@ -384,7 +394,8 @@ def check_shortcuts(app):
         raise ValueError("The Siri phrases are not trained")
 
 
-def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False):
+def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False,
+               app_store=False):
     if top_shelf and platform != "tvos":
         raise ValueError("The Top Shelf extension is only for Apple TV")
     app = Path(app_path)
@@ -411,6 +422,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
     check_binary(app / info["CFBundleExecutable"], platform=platform, arch=arch, max_minos=max_minos)
 
     if platform == "tvos":
+        check_undocumented((app / info["CFBundleExecutable"]).read_bytes(), app_store=app_store)
         bundle = check_tvos_extensions(app, info, top_shelf=top_shelf, platform=platform, arch=arch,
                                        max_minos=max_minos)
     else:
@@ -458,7 +470,8 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
     )
 
 
-def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False):
+def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False,
+               app_store=False):
     ipa = Path(ipa_path)
     if not ipa.is_file():
         raise ValueError(f"{ipa} does not exist")
@@ -474,7 +487,7 @@ def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
             platform=platform,
             arch=arch,
             max_minos=max_minos,
-            top_shelf=top_shelf, bundle_id=bundle_id, resigned=resigned,
+            top_shelf=top_shelf, bundle_id=bundle_id, resigned=resigned, app_store=app_store,
         )
 
 
@@ -498,6 +511,8 @@ def main():
         help="require the Top Shelf extension on Apple TV (default on, disable for single-profile builds)")
     parser.add_argument("--resigned", action="store_true",
                         help="check the new signing team and SDK inventory after re-signing a verified release")
+    parser.add_argument("--app-store", action="store_true",
+                        help="the build is for Apple's App Store, without undocumented interfaces")
     parser.add_argument("--bundle-id", help="expected app identifier after re-signing")
     args = parser.parse_args()
     if args.bundle_id and args.platform != "tvos" and not args.resigned:
@@ -510,10 +525,12 @@ def main():
     max_minos = parse_version_tuple(max_minos_raw)
     if args.target.suffix.lower() == ".ipa":
         verify_ipa(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos,
-                   top_shelf=args.top_shelf, bundle_id=args.bundle_id, resigned=args.resigned)
+                   top_shelf=args.top_shelf, bundle_id=args.bundle_id, resigned=args.resigned,
+                   app_store=args.app_store)
     else:
         verify_app(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos,
-                   top_shelf=args.top_shelf, bundle_id=args.bundle_id, resigned=args.resigned)
+                   top_shelf=args.top_shelf, bundle_id=args.bundle_id, resigned=args.resigned,
+                   app_store=args.app_store)
 
 
 if __name__ == "__main__":

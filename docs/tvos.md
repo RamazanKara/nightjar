@@ -39,6 +39,18 @@ If only **Match Frame Rate** is on, Nightjar may report HDR even when the TV sta
 
 In HDR calibration, adjust with the clickpad, press **Select** to advance or **Menu** to go back, and hold **Select** to reset the current step. The hints follow the remote or controller you use. On a controller, **A** advances and **X** resets the step.
 
+## 1080p and 1440p at 120 Hz
+
+If your TV takes 1080p or 1440p at 120 Hz from the Apple TV, a stream at 120 fps switches it to that mode. The TV may go black for a moment. When you leave the stream or Nightjar, the mode the TV had before comes back.
+
+- Under **Settings › Video** or **Display & image**, choose the **1080p at 120 fps** or **1440p at 120 fps** preset. They show up when the connected TV has the mode. They set HEVC in SDR, Low latency and automatic bitrate, and turn off V-Sync, VRR, 4:4:4, Frame generation and Frame Warp. You see every change before you select **Apply**, and **Undo** takes it back.
+- Or choose the resolution and 120 fps yourself, for all PCs, one PC or one game. Streams up to 1080p use the 1080p mode, larger ones up to 1440p the 1440p mode. **Match Frame Rate** does not have to be on. HDR works where the TV has the same mode in HDR10.
+- Choose 60 fps if you want the TV to stay in its usual mode.
+
+At 4K the Apple TV stays at 60 Hz. If the TV does not take the mode, the stream goes on in the usual one. The detailed statistics overlay shows the mode in its **HDMI** line.
+
+Apple does not document these modes. Nightjar switches to them through a tvOS interface (`CADisplay`) that Apple may change, so a tvOS update can take 120 Hz away. Streams then run as they do on a 60 Hz TV.
+
 ## Where settings are kept
 
 tvOS can clear `Library/Caches/Nightjar` when storage runs low. Nightjar keeps copies of the pairing identity, paired PC list and PIN lock in the Keychain and backs up small preference files in the app’s defaults. At startup it restores missing files, and removing the PIN deletes its Keychain copy too. **Anyone using Nightjar on the same Apple TV can use its paired PCs**, including after switching Apple TV profiles.
@@ -80,6 +92,17 @@ python3 desktop/tests/verify_ios_bundle.py --platform tvos --arch arm64 --max-mi
 
 The `aarch64-apple-tvos` target has no prebuilt standard library. The packager uses nightly Rust with `-Zbuild-std` and builds static media libraries for `appletvos` with `desktop-media/ios-deps.sh`. The [iOS workflow](../.github/workflows/ios.yml) and the [release workflow](../.github/workflows/release.yml) build and verify the ad-hoc-signed IPA in their `tvos` jobs. It requires re-signing before installation.
 
+### Without the undocumented display interface
+
+Apple's App Store refuses apps that use undocumented interfaces. Add `--app-store` to both commands to build and check an app without the 120 Hz switch:
+
+```sh
+python3 desktop/package-ios.py --tvos --ipa --app-store
+python3 desktop/tests/verify_ios_bundle.py --platform tvos --app-store target/aarch64-apple-tvos/release/Nightjar-*-tvos-arm64.ipa
+```
+
+It leaves `desktop-media/src/ios_bridge/tv_mode.m` out, the only file that names the interface. The presets for 120 fps don't show, and streams use Match Content alone. With plain Cargo, set `NIGHTJAR_APP_STORE=1`.
+
 ## Top Shelf
 
 Select Nightjar in the top row of the Home Screen to see up to 12 recently played games. Selecting a game opens its page. Press Play in Nightjar to start streaming. Games without a cover use a colored tile. The PC’s desktop and Steam Big Picture are left out.
@@ -118,36 +141,5 @@ With a signing tool, keep the app extension when it asks. By hand, put each prof
 - If the signing tool asks for an iPhone profile, check that `DTPlatformName` in the IPA’s `Info.plist` is `appletvos`.
 - If the Siri Remote stops responding while a Bluetooth keyboard is connected, use **Control+Option+Shift+Tab** on the keyboard to open the Control Center. Disconnect the keyboard to return to the remote.
 - If a 4K TV stays at 1080p after waking, reopen Nightjar once the TV is ready.
+- If the TV stays at 120 Hz after a stream, open Nightjar once: it puts the earlier mode back when it starts.
 - If the cards do not appear, move Nightjar to the top row of the Home Screen and focus it. If the static picture stays, check that the extension was kept and signed with its own tvOS profile. The verifier prints the signature, entitlement names and whether a profile is present for both bundles.
-
-## Experimental 120 Hz HDMI build
-
-Nightjar adapts [Moonlight 120Hz](https://github.com/lajoerkk/moonlight-120hz/tree/9397c4cb32b2d4619e8ce38739a5aaed34737852)
-to Nightjar's tvOS display bridge. It uses undocumented CADisplay APIs. A tvOS update may change or remove them.
-
-In **Video** or **Display & image**, open the **1080p at 120 fps** or **1440p at 120 fps**
-card in **Presets**. Review the changes and select **Apply**. The checkmark identifies the
-matching preset in both tabs. **Undo** restores the previous settings.
-Check the HDMI row during playback to confirm the actual refresh rate.
-
-Each preset uses a fixed resolution, 120 fps, HEVC 8-bit SDR 4:2:0, automatic bitrate,
-Bilinear scaling and low latency. It switches off reduced bitrate, adaptive quality, V-Sync,
-VRR, frame generation, Frame Warp and lost-frame smoothing. Game settings inherit the selected values.
-You can override individual settings for a game. Preset cards are hidden on game pages.
-
-For manual setup, choose 1920 × 1080 or 2560 × 1440 below the Native percentage choices in Video → Resolution.
-Percentage choices use the launch resolution for the session so an HDMI switch cannot apply the scale twice.
-Adaptive quality can still change the stream size independently.
-
-Choose 120 fps. Streams up to 1920 × 1080 (including 960 × 540) request 1080p output.
-Larger streams up to 2560 × 1440 request 1440p. Start with HEVC, Bilinear upscaling and HDR off.
-The negotiated stream mode triggers the request even when Match Frame Rate is off. Only an exact
-resolution and dynamic range match at 120 or 119.88 Hz qualifies. HDR10 requires Nightjar's existing
-HDR support. If no mode matches, standard display matching applies and the stream can still send 120 fps.
-Select 60 fps to disable the experiment.
-
-Check the debug overlay HDMI row for the target and tvOS readback status. Compare the TV's input
-information with Nightjar's Screen and shown-frame statistics separately.
-Verify that disconnecting and pressing Home return the display to its menu mode. Test resume as well.
-The single-profile build omits Top Shelf and the optional private network SDKs. For that variant,
-use the build and verification commands above with --no-top-shelf and leave RUBYLIGHT_NETWORK_SDKS unset.
