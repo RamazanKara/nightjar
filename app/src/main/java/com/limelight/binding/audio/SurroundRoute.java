@@ -173,9 +173,12 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         boolean defaultHdmi = automatic && pinned == 0 && hdmi && present && id != 0;
         if (defaultHdmi && direct >= 0) ineligibleHdmi = direct == 0 ? id : 0;
 
+        // An AVR can still be waking up. Delay the explicit request, but
+        // never let a negative direct-PCM probe cancel the player's choice.
+        boolean ask = direct != 0 || (remaining == 0 && AudioOutputSupport.OUTPUT_HDMI.equals(preference));
         int next = 0;
         String why = null;
-        if (!start && now - started >= 1000 && !present && replacement != 0 && (automatic || direct != 0) &&
+        if (!start && now - started >= 1000 && !present && replacement != 0 && (automatic || ask) &&
                 (automatic ? lastHdmi != 0 : AudioOutputSupport.OUTPUT_HDMI.equals(preference))) {
             if (requestReplacementOrKeepAuto(preference, automatic, false) && (hdmi || routed == null)) {
                 // Asking again for Android's default cannot invalidate an already unpinned track.
@@ -183,9 +186,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
                 why = "stale-hdmi";
             }
         } else if (replaced && !defaultHdmi) {
-            // The new route may appear before the receiver advertises PCM.
-            // Keep the request available until then. Older APIs report unknown.
-            if (direct != 0) requestReplacementOrKeepAuto(preference, automatic, true);
+            if (ask) requestReplacementOrKeepAuto(preference, automatic, true);
         } else if (replaced && direct == 1) {
             // Android's own choice has no request to renew, so the track opens again.
             next = id;

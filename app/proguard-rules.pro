@@ -3,6 +3,7 @@
     public static *** bridge*(...);
     public static int drSubmitRawDecodeUnit(long, int, int, int, int, char, long, long, long, long);
     public static void drSubmitChunksRaw(long, int, boolean);
+    public static int arSkipLostSample(int, int);
     public static int arPlaySampleDirect(long, int, int);
     public static void arPlaySamplePending(short[], int, int);
 }

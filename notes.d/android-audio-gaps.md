@@ -1,2 +1,2 @@
 ## en
-- On Android, stereo and surround sound cover brief network gaps and fade out smoothly during longer pauses.
+- On Android, stereo sound covers brief network gaps and fades out smoothly during longer pauses. Surround sound does this on Android 12L and newer.

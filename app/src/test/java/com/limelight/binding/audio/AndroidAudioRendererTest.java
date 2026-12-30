@@ -353,6 +353,20 @@ public class AndroidAudioRendererTest {
         return renderer;
     }
 
+    @Test public void onlyAnActiveAAudioOutputCanSkipAPreviouslyConcealedLoss() {
+        ScriptedRenderer renderer = disconnectedAAudio();
+        ReflectionHelpers.setField(renderer, "sampleRate", 48000);
+        renderer.late = true;
+        assertTrue(renderer.skipLostSample(240, 15));
+        renderer.late = false;
+        assertFalse(renderer.skipLostSample(240, 0));
+        ReflectionHelpers.setField(renderer, "nativeAudio", 0L);
+        renderer.late = true;
+        assertFalse(renderer.skipLostSample(240, 15));
+        assertEquals(List.of(240, 240), renderer.lateChecks);
+        assertEquals(List.of(720, 0), renderer.latePending);
+    }
+
     @Test public void partialWritesContinueAtTheUnwrittenSamples() {
         ScriptedRenderer renderer = new ScriptedRenderer(2, 1, 3);
         assertTrue(renderer.writeAudioTrackFully(new short[6], 6));

@@ -676,6 +676,15 @@ public class AndroidAudioOutputTest {
 
     @Test @Config(sdk = 30)
     public void explicitHdmiWaitsForAWakingReceiverBeforeRenewingTheRequest() {
+        explicitHdmiAfterSwitch(true);
+    }
+
+    @Test @Config(sdk = 30)
+    public void explicitHdmiStillAsksOnceWhenDirectPcmNeverAppears() {
+        explicitHdmiAfterSwitch(false);
+    }
+
+    private void explicitHdmiAfterSwitch(boolean wakes) {
         MultichannelProbeRenderer renderer = new MultichannelProbeRenderer(RuntimeEnvironment.getApplication(), "hdmi");
         AudioDeviceInfo first = output(AudioDeviceInfo.TYPE_HDMI, 12);
         renderer.output = renderer.routeAtPlay = first;
@@ -690,8 +699,16 @@ public class AndroidAudioOutputTest {
         renderer.eligibility = 0;
         renderer.playSecond();
         assertEquals(List.of(first), track.requests);
-        renderer.eligibility = 1;
-        renderer.playSecond();
+        if (wakes) {
+            renderer.eligibility = 1;
+            renderer.playSecond();
+        } else {
+            for (int i = 1; i < 6; i++) renderer.playSecond();
+            assertEquals(List.of(first), track.requests);
+            renderer.playSecond();
+        }
+        assertEquals(List.of(first, renderer.output), track.requests);
+        for (int i = 7; i < 12; i++) renderer.playSecond();
         assertEquals(List.of(first, renderer.output), track.requests);
         assertEquals(0, renderer.recreations);
         renderer.cleanup();

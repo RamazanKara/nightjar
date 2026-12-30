@@ -1474,10 +1474,44 @@ static void everyChannelFadesOutAndBack(void) {
             assert(pcm[96 * layout + ch] == 2000);
             assert(pcm[240 * layout + ch] == 2000);
         }
+
+        // Whole 5 ms callbacks leave no unplayed tail. The first real
+        // frame should continue from the last sample on every channel.
+        for (int j = 0; j < 4; j++) audioFill(&output, pcm, 240);
+        assert(output.concealCount == 0);
+        for (int ch = 0; ch < layout; ch++) assert(pcm[239 * layout + ch] == 961 * (ch + 1));
+        assert(audioQueueWrite(&output.queue, input, 480) == 480);
+        audioFill(&output, pcm, 240);
+        for (int ch = 0; ch < layout; ch++) {
+            assert(pcm[ch] == 961 * (ch + 1));
+            assert(pcm[120 * layout + ch] == (2000 + 961 * (ch + 1)) / 2);
+            assert(pcm[239 * layout + ch] == (2000 * 239 + 961 * (ch + 1)) / 240);
+        }
     }
 }
 
+static void lateLossIsSkippedBeforeDecodingOnlyWhenTheReserveWillRefill(void) {
+    static AudioOutput output;
+    static int16_t ring[1024 * 6], pcm[480 * 6];
+    audioQueueInitChannels(&output.queue, ring, 1024, 480, 6);
+    output.rate = 48000;
+    output.conceal = channelConceal;
+    output.played = true;
+    audioFill(&output, pcm, 480);
+    assert(atomic_load(&output.lateFrames) == 480);
+    // A negative preflight must not make the ensuing real submit look like a burst.
+    jlong handle = (jlong)(intptr_t)&output;
+    assert(!Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(
+            NULL, NULL, handle, 240, 240));
+    assert(output.lastPacketNs == 0);
+    assert(Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(
+            NULL, NULL, handle, 240, 480));
+    assert(atomic_load(&output.lateFrames) == 240);
+    assert(atomic_load(&output.skippedFrames) == 240);
+}
+
 int main(void) {
+    lateLossIsSkippedBeforeDecodingOnlyWhenTheReserveWillRefill();
     everyChannelFadesOutAndBack();
     directAttenuationRoundsLikeJavaAndPreservesInput();
     mutedDirectSurroundKeepsQueueTiming();

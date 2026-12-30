@@ -373,7 +373,10 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
                     int32_t inv = (int32_t)(fade - f);
                     for (uint32_t ch = 0; ch < channels; ch++) {
                         size_t idx = (size_t)f * channels + ch;
-                        int16_t prev = f < output->concealCount ? audioScaleSampleQ15(tail[idx], gainQ15) : 0;
+                        // A whole block leaves no tail. Continue from the
+                        // last emitted sample (already gain-adjusted) then.
+                        int16_t prev = output->concealCount ? audioScaleSampleQ15(tail[idx], gainQ15)
+                                : output->lastFrame[ch];
                         pcm[idx] = audioDivFade(pcm[idx] * step + prev * inv, recip);
                     }
                 }
@@ -481,9 +484,12 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
                 output->concealCount = 0;
             }
         }
-    } else if (concealed > 0 && channels <= AUDIO_MAX_CHANNELS) {
+    } else if (concealed == missing && channels <= AUDIO_MAX_CHANNELS) {
         uint32_t lastIdx = played + concealed - 1;
         memcpy(output->lastFrame, pcm + (size_t)lastIdx * channels, channels * sizeof(int16_t));
+    } else {
+        // This callback ended in silence (past the limit or partial PLC).
+        memset(output->lastFrame, 0, sizeof(output->lastFrame));
     }
     output->concealRun += missing;
     uint32_t lateLimit = output->rate / 1000 * MAX_LATE_MS;
@@ -1084,9 +1090,15 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(JNIEnv
     if (!output) return JNI_FALSE;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return audioSkipLate(output, (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec,
-                         frames > 0 ? (uint32_t)frames : 0, pendingFrames > 0 ? (uint32_t)pendingFrames : 0)
-            ? JNI_TRUE : JNI_FALSE;
+    uint64_t previous = output->lastPacketNs;
+    if (audioSkipLate(output, (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec,
+                      frames > 0 ? (uint32_t)frames : 0, pendingFrames > 0 ? (uint32_t)pendingFrames : 0)) {
+        return JNI_TRUE;
+    }
+    // This was only a pre-decode check. A packet that still needs to play
+    // will go through the ordinary submission path with the original gap.
+    output->lastPacketNs = previous;
+    return JNI_FALSE;
 }
 
 // Combined per-packet late-skip check and queued-frame count in one JNI crossing:
