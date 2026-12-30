@@ -332,6 +332,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void watchShownFrames(ShownFrameListener listener) { reconfigure.watchShownFrames(listener); }
     public int[] getStreamSize() { return reconfigure.getStreamSize(); }
     public int[] getReconfigureLimits() { return reconfigure.getReconfigureLimits(); }
+    public boolean hasEnded() { return reconfigure.hasEnded(); }
     public boolean canRotateInPlace(int width, int height) { return reconfigure.canRotateInPlace(width, height); }
     public boolean reconfigureLimitsPending() { return reconfigure.reconfigureLimitsPending(); }
     public boolean runUnlessRebuilding(Runnable action) { return reconfigure.runUnlessRebuilding(action); }

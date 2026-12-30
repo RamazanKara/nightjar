@@ -104,7 +104,19 @@ public class GameRotateReconfigureTest {
         assertFalse("already handled", check.takeRotationResume(false, true));
         game.prefConfig.resolutionFollowsScreen = false;
         check.noteRotationWithoutReconfigure();
-        assertFalse("fixed size", check.takeRotationResume(false, true));
+        assertTrue("a fixed size turns too", check.takeRotationResume(false, true));
+    }
+
+    @Test
+    public void aTurnBeforeTheStreamsSizeIsKnownIsKept() {
+        Game game = connectedRotateStream(1080, 1920);
+        game.foreground = true;
+        game.app = new com.limelight.nvstream.http.NvApp("Game", 42, false);
+        GameVideoReconfigure check = new GameVideoReconfigure(game, game.videoOutput);
+        check.noteRotationWithoutReconfigure();
+        assertFalse(check.takeRotationResume(false, true));
+        game.reconfigureRequester.start(1080, 1920, 60000, 1080, 1920, 60000);
+        assertTrue(check.takeRotationResume(false, true));
     }
 
     @Implements(value = GameRecovery.class, isInAndroidSdk = false)
@@ -118,38 +130,88 @@ public class GameRotateReconfigureTest {
         }
     }
 
-    private static void rotateOnce(int width, int height, boolean packed, boolean gles, boolean resume) throws Exception {
+    private static Game tablet(int width, int height, boolean packed, boolean gles, int maxWidth, int maxHeight) throws Exception {
+        ReconfigureBridge.requests.clear();
+        Resume.count = 0;
         Game game = connectedRotateStream(width, height);
         game.foreground = true;
         game.app = new com.limelight.nvstream.http.NvApp("Game", 42, false);
-        game.prefConfig.resolutionFollowsScreen = true;
-        game.reconfigureRequester.start(width, height, 60000, width, height, 60000);
-        game.decoderRenderer = ReconfigureLimitsTest.tabletRenderer(game, game.prefConfig, packed, gles);
-        Resume.count = 0;
+        game.decoderRenderer = ReconfigureLimitsTest.tabletRenderer(game, game.prefConfig, packed, gles, maxWidth, maxHeight);
+        int[] size = game.decoderRenderer.getStreamSize();
+        game.reconfigureRequester.start(size[0], size[1], 60000, size[0], size[1], 60000);
+        return game;
+    }
+
+    private static void turn(Game game, boolean resume, int... request) {
         GameVideoReconfigure check = new GameVideoReconfigure(game, game.videoOutput);
         check.noteRotationWithoutReconfigure();
         check.checkStreamReconfigure();
         assertEquals(resume ? 1 : 0, Resume.count);
         assertFalse(game.videoOutput.orientationNoticeShown);
-        assertEquals(resume ? 0 : 1, ReconfigureBridge.requests.size());
+        assertEquals(request.length == 0 ? 0 : 1, ReconfigureBridge.requests.size());
+        if (request.length > 0) assertArrayEquals(request, ReconfigureBridge.requests.get(0));
         assertFalse("a layout pass cannot reconnect again", check.takeRotationResume(false, true));
     }
 
-    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
-    public void rotationResumesPackedChroma() throws Exception { rotateOnce(1080, 1920, true, false, true); }
+    // With the screen's own size and with a fixed one: both turn on a PC that draws the stream's shape.
+    private static void rotateOnce(int width, int height, boolean packed, boolean gles, int... request) throws Exception {
+        for (boolean followsScreen : new boolean[] {true, false}) {
+            Game game = tablet(width, height, packed, gles, 4096, 4096);
+            game.prefConfig.resolutionFollowsScreen = followsScreen;
+            turn(game, request.length == 0, request);
+        }
+    }
 
     @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
-    public void rotationPreservesTheGlesPresenter() throws Exception { rotateOnce(1080, 1920, false, true, true); }
+    public void rotationResumesPackedChroma() throws Exception { rotateOnce(1080, 1920, true, false); }
+
+    /** Coded as 2560x3200, which is no portrait picture. */
+    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w800dp-h1280dp-port")
+    public void rotationToPortraitResumesPackedChroma() throws Exception { rotateOnce(2560, 1600, true, false); }
+
+    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
+    public void rotationPreservesTheGlesPresenter() throws Exception { rotateOnce(1080, 1920, false, true); }
 
     @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
     public void rotationResumesWhenTheCoveringSizeIsTooLarge() throws Exception {
         // HEVC level 5.1 accepts both shapes individually, but not a 3200-square maximum.
-        rotateOnce(2000, 3200, false, false, true);
+        rotateOnce(2000, 3200, false, false);
     }
 
     @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
     public void rotationStillResizesDirectOutputWhenBothShapesFit() throws Exception {
-        rotateOnce(1080, 1920, false, false, false);
+        rotateOnce(1080, 1920, false, false, 1920, 1080, 60000);
+    }
+
+    /** Automatic quality runs lower: the small turned size fits, the full one asked for does not. */
+    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
+    public void rotationJudgesTheOfferedSizeNotTheLoweredOne() throws Exception {
+        Game game = tablet(2000, 3200, false, false, 4096, 4096);
+        game.reconfigureRequester.start(1000, 1600, 60000, 2000, 3200, 60000);
+        turn(game, true);
+    }
+
+    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w800dp-h1280dp-port")
+    public void rotationResizesToThePortraitSizeTheDecoderTakes() throws Exception {
+        turn(tablet(2560, 1600, false, false, 3840, 2160), false, 1350, 2160, 60000);
+    }
+
+    @Test @Config(sdk = 34, shadows = Resume.class, qualifiers = "w1280dp-h800dp-land")
+    public void aTurnWhileTheStreamEndsOrItsDecoderFailedStartsNothing() throws Exception {
+        for (boolean packed : new boolean[] {false, true}) {
+            Game ended = tablet(1080, 1920, packed, false, 4096, 4096);
+            ended.streamTerminated = true;
+            GameVideoReconfigure check = new GameVideoReconfigure(ended, ended.videoOutput);
+            check.noteRotationWithoutReconfigure();
+            check.checkStreamReconfigure();
+            Game failed = tablet(1080, 1920, packed, false, 4096, 4096);
+            ReflectionHelpers.setField(failed.decoderRenderer, "decoderFailure", "hung");
+            check = new GameVideoReconfigure(failed, failed.videoOutput);
+            check.noteRotationWithoutReconfigure();
+            check.checkStreamReconfigure();
+            assertEquals(0, Resume.count);
+            assertTrue(ReconfigureBridge.requests.isEmpty());
+        }
     }
 
     private static class Renderer extends MediaCodecDecoderRenderer {
