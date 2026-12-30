@@ -456,6 +456,12 @@ pub mod json {
     #[derive(Deserialize)]
     #[serde(tag = "op", rename_all = "snake_case")]
     enum Request {
+        Favorites {
+            saved: String,
+            slot: Option<usize>,
+            id: Option<String>,
+            compact: Option<bool>,
+        },
         /// The built-ins not saved under a name of their own, given each saved shortcut's keys.
         BuiltIns {
             saved: Vec<Vec<String>>,
@@ -587,6 +593,22 @@ pub mod json {
             } => {
                 let editor = BitrateEditor::new(can_auto, automatic, kept);
                 json!({"selected": editor.selected, "choices": editor.choices().collect::<Vec<_>>()})
+            }
+            Request::Favorites {
+                saved,
+                slot,
+                id,
+                compact,
+            } => {
+                use crate::control_center::favorites::{Favorites, MAX, choices};
+                let mut row = Favorites::parse(&saved);
+                if let Some(value) = compact {
+                    row.compact = value;
+                }
+                if let (Some(slot), Some(id)) = (slot, id) {
+                    row.set(slot, &id);
+                }
+                json!({"row":row,"saved":row.encode(),"max":MAX,"choices":choices().collect::<Vec<_>>()})
             }
             Request::Labels => {
                 let ids = [CLOSE, ADD].into_iter().chain(TILES.iter().map(|t| t.id));

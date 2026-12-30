@@ -803,6 +803,10 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
+        fragment.findPreference(com.limelight.ui.ControlCenterFavorites.KEY).setOnPreferenceClickListener(preference -> {
+            com.limelight.ui.ControlCenterFavorites.show(fragment.getActivity());
+            return true;
+        });
         fragment.findPreference("radial_wheel_places").setOnPreferenceClickListener(preference -> {
             fragment.startActivity(new Intent(fragment.getActivity(), RadialWheelActivity.class));
             return true;

@@ -1,0 +1,68 @@
+/** A saved first page uses the live offers, including changes while the menu stays open. */
+package com.limelight.ui;
+
+import android.app.Activity;
+import android.app.Application;
+import android.preference.PreferenceManager;
+
+import com.limelight.R;
+import com.limelight.nvstream.http.NvApp;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.limelight.ui.StreamMenu.Item.*;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 29, application = Application.class, qualifiers = "w800dp-h600dp")
+public class ControlCenterFavoritesTest {
+    @Test public void swapsAndRemovesWithTheSharedModel() throws Exception {
+        ControlCenterFavorites row = new ControlCenterFavorites("row:keyboard,overlay,more,future", 1, "keyboard", true);
+        assertEquals(List.of("overlay", "keyboard"), row.pins);
+        assertTrue(row.compact);
+        assertFalse(row.automatic);
+        assertEquals(List.of("overlay"), new ControlCenterFavorites("row:overlay,keyboard", 1, "", null).pins);
+        assertTrue(new ControlCenterFavorites("", null, null, null).automatic);
+    }
+
+    @Test public void visibleActionsRunAndMissingOnesReturnWithoutAReset() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+            String saved = "compact:microphone,onscreen_controls,privacy_curtain";
+            prefs.edit().putString(ControlCenterFavorites.KEY, saved).commit();
+            try {
+                var state = StreamMenuTestSupport.options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+                state.canSendInput = true;
+                var chosen = new ArrayList<StreamMenu.Item>();
+                StreamMenu menu = new StreamMenu(activity, () -> state, chosen::add);
+                menu.show();
+                assertTrue(menu.sheet().compactFirstPage);
+                assertNull(menu.row(KEYBOARD));
+                assertNull(menu.row(PRIVACY_CURTAIN));
+                assertNull(menu.row(MICROPHONE));
+                assertNotNull(menu.row(DISCONNECT));
+                assertNotNull(menu.row(MORE));
+                menu.row(ONSCREEN_CONTROLS).performClick();
+                assertEquals(List.of(ONSCREEN_CONTROLS), chosen);
+                state.microphoneOffered = true;
+                state.privacyCurtainOffered = true;
+                menu.refresh();
+                assertNotNull(menu.row(MICROPHONE));
+                assertFalse(menu.row(PRIVACY_CURTAIN).isEnabled());
+                assertEquals(saved, prefs.getString(ControlCenterFavorites.KEY, ""));
+                menu.sheet().dismiss();
+            } finally {
+                prefs.edit().remove(ControlCenterFavorites.KEY).commit();
+            }
+        }
+    }
+}

@@ -437,6 +437,7 @@ public class SettingsCatalogGen {
             {"list_emulated_controller", "ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"},
             {"list_gamepad_menu_combo", "button combo"},
             {"controller_shortcut_combos", "button combo", "key combo", "windows key"},
+            {"control_center_favorites", "pins", "compact", "favorites"},
             {"list_guide_menu_hold", "button combo", "ps button"},
             {"seekbar_mouse_speed", "mouse sensitivity", "cursor speed", "pointer speed", "dpi"},
             {"checkbox_local_mouse_cursor", "mouse lag", "invisible cursor", "two cursors"},

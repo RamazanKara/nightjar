@@ -3687,3 +3687,5 @@
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "PC가 이 기기의 모니터 선택을 허용하지 않아 이 스트림은 PC가 고른 모니터를 표시합니다. 변경하려면 PC의 Rubylight에서 이 기기에 ‘키보드’를 허용하세요."]
 ["Monitors covered {}/{}", "가려진 모니터 {0}/{1}"]
 ["Coverage unconfirmed", "가림 여부 미확인"]
+["Edit Control Center", "제어 센터 편집"]
+["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다."]

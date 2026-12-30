@@ -83,6 +83,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private ControlCenterLine line;
     private ControlCenterFrame.Place linePlace = ControlCenterFrame.Place.ROW;
     private boolean compact, footInPage, overBoth;
+    boolean compactFirstPage;
     private int windowWidth, windowHeight, pictureWidth = 16, pictureHeight = 9;
     private MaterialButton primary;
     private CharSequence primaryLabel;
@@ -250,6 +251,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     // narrow for it two short ones.
     private ControlCenterFrame.Place lineFor(int width) {
         if (isSheet()) return ControlCenterFrame.Place.STACK;
+        if (compactFirstPage) return ControlCenterFrame.Place.CARD;
         boolean low = ControlCenterCards.isLowWindow(context, windowHeightDp);
         boolean rails = low && ControlCenterLine.railsFit(context, frame.lineWidth(ControlCenterFrame.Place.RAILS, width),
                 frame.lineHeight(ControlCenterFrame.Place.RAILS, windowHeight));

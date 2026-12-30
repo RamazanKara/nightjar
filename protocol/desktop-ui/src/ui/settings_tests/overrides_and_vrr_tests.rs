@@ -1027,6 +1027,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "gamepad_touchpad_as_mouse",
             "background_controllers",
             "disable_ui_gamepad",
+            "control_center_favorites",
             "control_center_scale",
             "controller_audio",
             "usb_forwarding",

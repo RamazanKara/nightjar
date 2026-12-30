@@ -533,7 +533,14 @@ fn row_of(available: &Available, disconnect_quits: bool) -> [Vec<Item<'static>>;
         screenshot: true,
         picture: Some("40 Mbps".into()),
     }));
-    let row = row(&ctx, &test_dock(available, 0), now, disconnect_quits, None);
+    let row = row(
+        &ctx,
+        &test_dock(available, 0),
+        now,
+        disconnect_quits,
+        None,
+        "",
+    );
     [row.left, row.right]
 }
 
@@ -568,7 +575,7 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
         let ctx = egui::Context::default();
         let bare = test_dock(&Available::default(), 0);
         let now = Now::default();
-        let row = row(&ctx, &bare, &now, false, None);
+        let row = row(&ctx, &bare, &now, false, None, "");
         [ids(&row.left), ids(&row.right)]
     };
     assert_eq!(left, ["overlay"]);
@@ -984,4 +991,61 @@ fn the_siri_remote_switch_is_offered_only_with_its_state() {
     assert!(ASSIGNABLE.iter().all(|(id, _)| *id != "remote_pointer"));
     let tile = remote_pointer_tile(true);
     assert_eq!((tile.id, tile.on), ("remote_pointer", Some(true)));
+}
+
+#[test]
+fn pins_follow_live_offers_without_moving_the_exits() {
+    let ctx = egui::Context::default();
+    let now = Now::default();
+    let saved = "compact:screenshot,overlay,microphone,privacy_curtain,pc_keyboard";
+    for mic in [Some(false), None, Some(true)] {
+        let dock = test_dock(
+            &Available {
+                microphone: mic,
+                pc_keyboard: true,
+                ..Default::default()
+            },
+            0,
+        );
+        let row = row(&ctx, &dock, &now, false, None, saved);
+        assert!(row.compact);
+        let mut tiles = ids(&row.left);
+        tiles.extend(ids(&row.right));
+        let mut expected = vec!["overlay"];
+        if mic.is_some() {
+            expected.push("microphone");
+        }
+        expected.extend(["pc_keyboard", MORE, "disconnect"]);
+        assert_eq!(tiles, expected);
+    }
+}
+
+#[test]
+fn editor_slots_are_named_and_reachable_at_both_target_sizes() {
+    for tv in [false, true] {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        ctx.enable_accesskit();
+        let mut saved = "compact:overlay,clipboard_receive".to_owned();
+        let mut nodes = vec![];
+        for _ in 0..3 {
+            nodes = frame(&ctx, |ui| {
+                assert!(!favorites::edit(ui, &mut saved, tv));
+            })
+            .0;
+        }
+        for name in [
+            format!("1. {}", tr("Overlay")),
+            format!("2. {}", tr("Get clipboard")),
+            tr("Add").to_owned(),
+            tr("Reset").to_owned(),
+        ] {
+            let (_, rect) = nodes.iter().find(|(n, _)| *n == name).expect(&name);
+            let target = if tv { 72.0 } else { 48.0 };
+            assert!(
+                rect.height() >= target && rect.width() >= target,
+                "{name} {rect:?}"
+            );
+        }
+    }
 }

@@ -3687,3 +3687,5 @@
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "電腦不允許此裝置選擇顯示器，因此此串流顯示電腦選擇的顯示器。若要變更，請在電腦上的 Rubylight 中為此裝置允許「鍵盤」。"]
 ["Monitors covered {}/{}", "已遮蔽的顯示器 {0}/{1}"]
 ["Coverage unconfirmed", "尚未確認遮蔽"]
+["Edit Control Center", "編輯控制中心"]
+["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "最多可選擇七項操作，還能啟用精簡配置。暫時無法使用的操作會保留到下次串流。"]

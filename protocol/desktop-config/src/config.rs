@@ -212,6 +212,8 @@ pub struct Settings {
     /// What sits in the wheel's 8 places (`nightjar_policy::wheel_slots::Wheel`), for every PC and
     /// game alike. Empty is the usual wheel.
     pub radial_wheel_slots: String,
+    /// First-page layout and ordered pins. Empty follows the automatic row.
+    pub control_center_favorites: String,
     pub analog_scrolling: AnalogScrolling,
     pub mouse_fixed_step: bool,
     /// Controller mouse sensitivity in percent (25 to 200; 100 is default).

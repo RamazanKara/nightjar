@@ -92,6 +92,7 @@ public class SettingsKeysTest {
             com.limelight.console.HomeSettings.PREF_KEY));
     // Stored settings that are read outside PreferenceConfiguration.
     private static final Set<String> READ_ELSEWHERE = new HashSet<>(Arrays.asList(
+            com.limelight.ui.ControlCenterFavorites.KEY,
             "performance_overlay_mode",
             // Picture position: StreamSafeAreaController reads it per screen.
             com.limelight.ui.PicturePosition.PREF,

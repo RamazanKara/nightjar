@@ -501,6 +501,14 @@ pub(super) fn save_stream_settings(
         discrete_changed = true;
     }
     discrete_changed |= streaming.keep_menu_changes(settings);
+    if streaming.menu_visible
+        && settings.control_center_favorites != streaming.settings.control_center_favorites
+    {
+        settings
+            .control_center_favorites
+            .clone_from(&streaming.settings.control_center_favorites);
+        discrete_changed = true;
+    }
     // Opened once, by whatever way: the connecting screen stops saying how.
     if streaming.menu_visible && !settings.control_center_opened {
         settings.control_center_opened = true;

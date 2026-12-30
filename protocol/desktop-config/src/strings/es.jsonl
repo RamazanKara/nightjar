@@ -3687,3 +3687,5 @@
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "El PC no permite que este dispositivo elija un monitor, así que esta transmisión muestra el que elige el PC. Para cambiarlo, permite «Teclado» para este dispositivo en Rubylight en el PC."]
 ["Monitors covered {}/{}", "Monitores cubiertos {0}/{1}"]
 ["Coverage unconfirmed", "Cobertura sin confirmar"]
+["Edit Control Center", "Editar centro de control"]
+["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "Elige hasta siete acciones y un diseño compacto. Las acciones no disponibles se guardan para la próxima transmisión."]

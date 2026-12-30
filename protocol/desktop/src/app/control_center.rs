@@ -539,6 +539,19 @@ pub(crate) fn show(
     let settings = tuning::settings(s, &overlay.frame_generation, &dock);
     let mut edits = std::mem::take(&mut overlay.menu.edits);
     let around = Around {
+        favorites: s.settings.control_center_favorites.clone(),
+        curtain: s
+            .settings
+            .control_center_favorites
+            .contains("privacy_curtain")
+            .then(|| {
+                pages::curtain_tile(
+                    overlay.privacy_curtain.status.as_ref(),
+                    overlay.privacy_curtain.loading,
+                    overlay.privacy_curtain.toggling,
+                    overlay.privacy_curtain.error.is_some(),
+                )
+            }),
         now: now(s),
         vitals: center::Vitals {
             health: s.overlay.compact.health,
@@ -724,6 +737,8 @@ fn notice(
 
 /// What the drawer shows around the pages, from the stream as it is now.
 struct Around<'a> {
+    favorites: String,
+    curtain: Option<stream_menu::AppTile<'static>>,
     now: stream_menu::Now,
     vitals: center::Vitals,
     notice: Option<String>,
@@ -835,7 +850,19 @@ fn drawer(
     let mut next = None;
     let shown = match menu.center.view() {
         center::View::Row if on_module => {
-            let mut row = stream_menu::row(ctx, dock, &around.now, quits, back);
+            let mut row = stream_menu::row(ctx, dock, &around.now, quits, back, &around.favorites);
+            if let Some(card) = around.curtain
+                && let Some(pin) = row
+                    .left
+                    .iter_mut()
+                    .chain(&mut row.right)
+                    .find(|pin| pin.id == card.id)
+            {
+                pin.label = card.label;
+                pin.enabled = card.enabled;
+                pin.state = card.state.map(Into::into);
+                pin.on = card.on;
+            }
             row.notice = around.notice.as_deref();
             row.vitals = around.vitals;
             center::row(ctx, &mut menu.center, frame, &row)

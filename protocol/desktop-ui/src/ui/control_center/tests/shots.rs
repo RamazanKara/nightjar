@@ -204,3 +204,45 @@ fn control_center_screenshots() {
         demo.sub_page = Some("Shortcuts");
     });
 }
+
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn favorite_screenshots() {
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap());
+    for (at, device) in [
+        (
+            "720p",
+            place(
+                (1280.0, 720.0, 1.0),
+                FormFactor::Desktop,
+                InputSource::Keyboard,
+            ),
+        ),
+        ("4k", place((1920.0, 1080.0, 2.0), FormFactor::Desktop, PAD)),
+        ("tv", TV),
+        ("phone", PHONE),
+        ("landscape", PHONE_ON_SIDE),
+    ] {
+        for view in ["default", "custom", "compact", "editor"] {
+            shoot(
+                &dir,
+                &format!("{at}-{view}"),
+                device,
+                Look::Night,
+                true,
+                |demo, ctx| {
+                    if view != "default" {
+                        let layout = if view == "compact" { "compact" } else { "row" };
+                        demo.favorites = format!(
+                            "{layout}:clipboard_receive,controller_mouse,screenshot,microphone,overlay"
+                        );
+                    }
+                    if view == "editor" {
+                        demo.on(ctx, Module::Quick);
+                        demo.editing_favorites = true;
+                    }
+                },
+            );
+        }
+    }
+}

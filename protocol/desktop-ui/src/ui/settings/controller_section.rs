@@ -801,6 +801,20 @@ fn controller_rows(
     // How the stream menu opens and what it holds, as Android's Stream menu group. Android's
     // floating menu button has no desktop row: a window has a pointer and keys to open the menu.
     rows.group(en("Control Center"));
+    let editor = ui.make_persistent_id("settings-control-center-editor");
+    let mut expanded = ui.data(|d| d.get_temp::<bool>(editor).unwrap_or_default());
+    if setting_row(ui, s, rows, &["control_center_favorites"], "Edit Control Center",
+        "Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.",
+        |ui,_| {
+            let response = quiet_button(ui, "Change");
+            if response.clicked() {
+                expanded = !expanded;
+                ui.data_mut(|d| d.insert_temp(editor, expanded));
+            }
+            response
+        }).is_some() && expanded {
+        crate::stream_menu::favorites::edit(ui, &mut s.control_center_favorites, tv);
+    }
     setting_row(
         ui,
         s,

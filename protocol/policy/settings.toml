@@ -3144,6 +3144,16 @@ scope = "global"
 advice = "Opens your keyboard shortcuts. Give one a **Controller combo** there, Select with X, B, A or a D-pad direction, and the PC gets the shortcut without the Control Center opening. The same editor is under Keyboard. See [custom keyboard shortcuts](controls.md#custom-keyboard-shortcuts)."
 
 [[android_setting]]
+key = "control_center_favorites"
+category = "category_stream_menu"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "control_center_favorites"
+search = ["pins", "compact", "favorites"]
+advice = "Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream."
+
+[[android_setting]]
 key = "list_control_center_scale"
 category = "category_stream_menu"
 tier = "more"
@@ -5222,6 +5232,14 @@ default_expr = "nightjar_policy::radial_wheel::HoldButton::Start"
 scope = "layer"
 override_allowed = true
 android_key = "list_gamepad_radial_wheel_button"
+
+[[desktop_setting]]
+key = "control_center_favorites"
+rust_type = "String"
+default_expr = "String::new()"
+scope = "global"
+override_allowed = false
+android_key = "control_center_favorites"
 
 [[desktop_setting]]
 key = "radial_wheel_slots"

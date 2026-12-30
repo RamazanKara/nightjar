@@ -774,11 +774,13 @@ public final class StreamMenu {
         String[] header = header(target, o);
         dock.setHeading(header[0]);
         dock.setSubtitle(header[1]);
+        ControlCenterFavorites favorites = target == Page.MAIN && at == At.ROW ? ControlCenterFavorites.read(activity) : null;
+        dock.compactFirstPage = favorites != null && favorites.compact;
         dock.setLevel(target != Page.MAIN || at != At.ROW ? this::back : null, target != Page.MAIN ? ControlCenterDock.Level.PAGE
                 : at == At.MODULES ? ControlCenterDock.Level.MODULES : at == At.MODULE || model == null ? ControlCenterDock.Level.MODULE
                 : ControlCenterDock.Level.LINE);
         if (target == Page.MAIN && model == null) renderWithoutModel(offered, o, refused);
-        else if (target == Page.MAIN && at == At.ROW) linePage.render(o, offered, model, labels, caps);
+        else if (target == Page.MAIN && at == At.ROW) linePage.render(o, offered, model, labels, caps, favorites);
         else if (target == Page.MAIN && at == At.SLIDER) linePage.renderPicture(o, offered, model, labels, caps);
         else if (target == Page.MAIN && at == At.MODULE) modulePage.render(pageOf(module), o, offered, labels, saved, caps);
         else if (target == Page.MAIN) dock.showModules();
@@ -787,6 +789,10 @@ public final class StreamMenu {
         else if (target == Page.OVERLAY) renderOverlay(o);
         else renderList(nativePage(o));
         if (target == Page.NATIVE) addNativeFacts(o);
+        if (target == Page.MAIN && at == At.MODULE && ControlCenterModel.QUICK.equals(module)) {
+            view.addAction(activity.getString(R.string.title_control_center_favorites))
+                    .setOnClickListener(v -> ControlCenterFavorites.show(activity));
+        }
         if (target == Page.MAIN && at == At.SLIDER) {
             // Undo and Done stand where the ways out do; Back returns to the row that has those.
             dock.setPrimary(null);
@@ -794,7 +800,7 @@ public final class StreamMenu {
             addFooter(offered, model == null ? FALLBACK_FOOTER : model.footer, labels, o.disconnectQuits);
         }
         dock.fitLine();
-        if (target == Page.MAIN && at == At.ROW && model != null && o.mediaStream()) rows.put(Item.OVERLAY_PAGE, dock.line().pill.facts);
+        if (target == Page.MAIN && at == At.ROW && model != null && o.mediaStream()) rows.putIfAbsent(Item.OVERLAY_PAGE, dock.line().pill.facts);
         dock.focusFirstAction();
         if (target == Page.MAIN && at == At.SLIDER) linePage.focusSlider();
         StepSlider slider = modulePage.bitrateSlider() != null ? modulePage.bitrateSlider() : modulePage.volumeSlider();
@@ -1218,6 +1224,10 @@ public final class StreamMenu {
      */
     public void refreshDvr(StreamMenuDvrSection dvr) {
         if (page != Page.MAIN || !dock.isShowing() || dvr == null) return;
+        if (at == At.ROW && rows.containsKey(Item.RECORD)) {
+            if (!linePage.matches(options.get())) refresh();
+            return;
+        }
         if (at != At.MODULE || !ControlCenterModel.CLIPS.equals(module)) return;
         if (modulePage.dvrStructureMatches(dvr)) {
             modulePage.showDvr(dvr);

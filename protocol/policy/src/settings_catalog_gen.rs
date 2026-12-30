@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 236;
+pub const ANDROID_SETTING_COUNT: usize = 237;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 202;
+pub const DESKTOP_SETTING_COUNT: usize = 203;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -531,6 +531,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "list_gamepad_menu_combo",
         desktop_key: "gamepad_menu_combo",
+        tier: "more",
+        scope: "global",
+    },
+    SharedSetting {
+        android_key: "control_center_favorites",
+        desktop_key: "control_center_favorites",
         tier: "more",
         scope: "global",
     },
@@ -1104,6 +1110,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ),
     ("list_gamepad_menu_combo", &["button combo"]),
     ("controller_shortcut_combos", &["button combo", "key combo", "windows key"]),
+    ("control_center_favorites", &["pins", "compact", "favorites"]),
     ("list_guide_menu_hold", &["button combo", "ps button"]),
     ("seekbar_mouse_speed", &["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]),
     ("checkbox_local_mouse_cursor", &["mouse lag", "invisible cursor", "two cursors"]),
@@ -1233,6 +1240,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ),
     ("gamepad_menu_combo", &["button combo"]),
     ("controller_mouse", &["controller as mouse", "mouse with stick", "virtual mouse"]),
+    ("control_center_favorites", &["pins", "compact", "favorites"]),
     ("gamepad_touchpad_as_mouse", &["controller as mouse", "ps5 touchpad"]),
     ("deadzone", &["stick drift", "deadzone", "joystick"]),
     ("rumble_feel", &["rumble", "haptics", "force feedback"]),

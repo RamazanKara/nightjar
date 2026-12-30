@@ -97,6 +97,7 @@ Tier: Main rows show when a section opens; More rows fold behind the section's l
 
 | Setting / preference key | Tier | Default | Choices and units | When to change or use |
 | --- | --- | --- | --- | --- |
+| Edit Control Center<br>`control_center_favorites` | More | No stored default | Action | Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream. |
 | Control Center size<br>`list_control_center_scale` | More | Automatic | Automatic; 75%; 85%; 100%; 115%; 130%; 150% | Auto follows Interface scale (with TV viewport scaling on TVs). Pick 75% to 150% to scale the in-stream Control Center independently without scaling the stream or the launcher. |
 | Floating menu button<br>`checkbox_floating_menu_button` | More | Off | On; Off | Off by default. Shows a round button over the stream that opens the Control Center with a tap; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. Android only: the desktop client opens the menu from the pointer and keys. See [the Control Center](controls.md#the-control-center). |
 

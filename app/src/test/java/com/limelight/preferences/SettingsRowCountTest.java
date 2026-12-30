@@ -46,7 +46,7 @@ public class SettingsRowCountTest {
     }
 
     /** Count a shared quick control once. The default HUD editor leaves with the rest of the overlay appearance controls. */
-    static final int ROWS_AT_DEFAULTS = 135;
+    static final int ROWS_AT_DEFAULTS = 136;
 
     @Test
     @Config(qualifiers = "en-television")
