@@ -1,2 +1,2 @@
 ## en
-- On Android, the stream is connected and ready for input a little sooner.
+- On Android, you can start using the controls a little sooner.
