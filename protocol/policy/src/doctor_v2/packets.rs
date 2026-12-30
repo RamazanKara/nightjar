@@ -1,5 +1,5 @@
 //! A short A/B test for paths which swallow full-size video datagrams.
-//! Compare network loss over moving video only, at similar rates and exposure.
+//! Compare moving video at similar exposure. A faster retry can still prove an improvement.
 use super::{Diagnosis, Finding, Report, RootCause, Stage};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -103,7 +103,7 @@ impl Evidence {
     pub fn compare(self, after: Self) -> Status {
         if !self.repeated_loss()
             || !similar(after.ms, self.ms, 15)
-            || !similar(after.kbps, self.kbps, 15)
+            || after.kbps * 100 < self.kbps * 85
             || !similar(after.sent, self.sent, 25)
         {
             Status::Inconclusive
@@ -111,8 +111,11 @@ impl Evidence {
             <= (self.lost as u128) * (after.sent as u128)
         {
             Status::Helped
-        } else {
+        } else if similar(after.kbps, self.kbps, 15) {
             Status::NoBetter
+        } else {
+            // The higher rate alone could account for the remaining loss.
+            Status::Inconclusive
         }
     }
 }
@@ -144,6 +147,19 @@ mod tests {
         assert_eq!(before.compare(run(0, 12000, 1000)), Status::Inconclusive);
         assert_eq!(before.compare(run(0, 20000, 700)), Status::Inconclusive);
     }
+    #[test]
+    fn a_faster_retry_can_prove_an_improvement_but_not_a_failure() {
+        for (low, high) in [(2_000, 60_000), (24_000, 48_000)] {
+            let lossy = run(12, low, 1000);
+            assert_eq!(lossy.compare(run(0, high, 1000)), Status::Helped);
+            assert_eq!(lossy.compare(run(12, high, 1000)), Status::Inconclusive);
+            assert_eq!(
+                run(12, high, 1000).compare(run(0, low, 1000)),
+                Status::Inconclusive
+            );
+        }
+    }
+
     #[test]
     fn one_burst_still_picture_or_local_drops_do_not_qualify() {
         let mut w = Window::default();
