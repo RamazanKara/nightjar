@@ -61,6 +61,33 @@ fn a_reconnect_takes_the_decoder_the_stream_before_kept() {
     assert!(second.setup.is_some());
 }
 
+/// The player may have changed the stream's rate since it began: V-Sync's holds and the decoder's
+/// time limits follow the shared one, which a decoder that is opened again must leave alone.
+#[test]
+fn a_decoder_opened_again_keeps_the_rate_the_stream_was_changed_to() {
+    let _serial = super::super::decoder_cache::serialize();
+    let setup = VideoSetup {
+        format: nightjar_core::sdp::VIDEO_FORMAT_H264,
+        width: 176,
+        height: 96,
+        fps: 60,
+        chroma_packing: 0,
+        logical_width: 176,
+        logical_height: 96,
+        color_space: 1,
+        color_range: 0,
+    };
+    let (mut decoder, shared) = decoder();
+    decoder.setup(&setup).unwrap();
+    assert_eq!(shared.fps_millihz.load(Ordering::Relaxed), 60_000);
+    shared.fps_millihz.store(120_000, Ordering::Relaxed);
+    decoder.rebuild(&setup);
+    assert!(decoder.decoder.is_some());
+    assert_eq!(shared.fps_millihz.load(Ordering::Relaxed), 120_000);
+    decoder.leave_native("a native decoder", "test");
+    assert_eq!(shared.fps_millihz.load(Ordering::Relaxed), 120_000);
+}
+
 /// A stream whose codec, format or size changed may not start on the decoder of the one before.
 #[test]
 fn a_changed_stream_opens_its_own_decoder() {

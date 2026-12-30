@@ -1143,9 +1143,6 @@ impl Decoder {
         #[cfg(target_os = "linux")]
         drop(self.clock_hold.take());
         self.generation = super::decoder_cache::generation();
-        self.shared
-            .fps_millihz
-            .store(setup.fps.max(1) as u32 * 1000, Ordering::Relaxed);
         self.pool_waiting = pool_waiting(
             self.shared.host_times.load(Ordering::Relaxed),
             self.shared.queue_limit,
@@ -1767,6 +1764,10 @@ impl Decoder {
 
 impl VideoDecoder for Decoder {
     fn setup(&mut self, setup: &VideoSetup) -> Result<(), i32> {
+        // Only here, once a session: a decoder opened again finds the rate the stream has by then.
+        self.shared
+            .fps_millihz
+            .store(setup.fps.max(1) as u32 * 1000, Ordering::Relaxed);
         self.setup_with_notice(setup, true)
     }
 
