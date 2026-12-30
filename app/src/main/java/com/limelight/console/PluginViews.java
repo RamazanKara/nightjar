@@ -46,7 +46,10 @@ public final class PluginViews {
             layout |= layoutChanged;
             group |= groupChanged;
         } else {
-            value.save(prefs(context, PluginSession.id()), layoutChanged, groupChanged);
+            String id = PluginSession.id();
+            SharedPreferences store = prefs(context, id);
+            if (id.isEmpty()) value.save(store);
+            else value.save(store, layoutChanged, groupChanged);
         }
     }
 
