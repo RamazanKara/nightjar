@@ -818,6 +818,9 @@ fn rate_check_requires_an_offer_and_keeps_the_network_name_private() {
         let (_, client) = server.recv_from(&mut buf).unwrap();
         let (token, hello) = wire::Message::decode(&buf).unwrap();
         assert_eq!(hello, wire::Message::Hello);
+        // Lose the first Hello. A second must arrive on the same socket.
+        assert_eq!(server.recv_from(&mut buf).unwrap().1, client);
+        assert_eq!(wire::Message::decode(&buf), Some((token, hello)));
         server
             .send_to(&wire::Message::Challenge(42).encode(token), client)
             .unwrap();

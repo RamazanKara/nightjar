@@ -212,8 +212,16 @@ impl HostClient {
             .set_write_timeout(Some(Duration::from_millis(2)))
             .ok()?;
         let send = |msg: Message| socket.send(&msg.encode(token)).ok();
-        send(Message::Hello)?;
         let mut sample = Observation::new(launch);
+        // A shared public address is not proof of the receiving UDP port.
+        // Allow one RTT for its challenge and another for the first packet.
+        // Never start sending a train we already know we cannot measure.
+        let last_packet_start = deadline - Duration::from_micros(sample.duration_us().into());
+        let hello = Instant::now();
+        let challenge_by = hello + last_packet_start.saturating_duration_since(hello) / 2;
+        send(Message::Hello)?;
+        let mut retried = false;
+        let mut started = false;
         let mut first = None;
         let mut buffer = [0; wire::WIRE as usize];
         let mut answer = None;
@@ -224,19 +232,29 @@ impl HostClient {
                 Err(_) => break,
             };
             let now = Instant::now();
+            if first.is_none() && (now >= last_packet_start || (!started && now >= challenge_by)) {
+                break;
+            }
             if let Some((id, msg)) = Message::decode(&buffer[..n])
                 && token == id
             {
                 match msg {
-                    Message::Challenge(nonce) if first.is_none() => {
+                    Message::Challenge(nonce) if !started && !self.is_cancelled() => {
                         send(Message::Start(nonce))?;
+                        started = true;
                     }
-                    Message::Packet { sequence, sent_us } if n == wire::payload(peer.ip()) => {
+                    Message::Packet { sequence, sent_us }
+                        if started && n == wire::payload(peer.ip()) =>
+                    {
                         let elapsed = now.duration_since(*first.get_or_insert(now));
                         sample.record(offer, sequence, sent_us, elapsed.as_micros() as u32);
                     }
                     _ => {}
                 }
+            }
+            if !started && !retried && now.duration_since(hello) >= Duration::from_millis(8) {
+                send(Message::Hello)?;
+                retried = true;
             }
             if first.is_some_and(|at| {
                 now.duration_since(at).as_micros() >= sample.duration_us() as u128
