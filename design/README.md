@@ -105,9 +105,9 @@ One surface per PC, corner 18, in a grid of at least 340 wide. A 56 square at th
 
 ## Control Center
 
-What opens over a stream: a dock at the end side on everything wide, a bottom sheet on an upright phone (`control_center::placement`). It floats 12 from the edges with corner 24, opaque `surface.controlCenter.fill`, night in every theme.
+What opens over a stream: one row along the bottom, and behind its More a dock at the end side on everything wide, a bottom sheet on an upright phone (`control_center::placement`). It floats 12 from the edges with corner 24, opaque `surface.controlCenter.fill`, night in every theme.
 
-On Android the first page is one row at the bottom, and the dock or sheet opens behind its More:
+The first page is one row at the bottom, and the dock or sheet opens behind its More:
 
 - **Row**: Return to stream (ruby) in the exact middle, quick switches before it, Picture, Clipboard, More and the ways out after it. Icon over a short name, state under it. An upright phone has it in two short rows under the 16:9 picture, a phone on its side as two rails beside it.
 - **Line over the row**: a mark, a word, frame rate, delay, codec and battery. The mark changes its shape with its color.
