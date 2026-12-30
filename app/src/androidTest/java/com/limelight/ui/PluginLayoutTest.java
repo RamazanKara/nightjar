@@ -95,6 +95,17 @@ public final class PluginLayoutTest extends Instrumentation {
             PluginSession.event(isolated, "start", null);
             PluginSession.event(isolated, "start", null); // Another early death after a clean departure.
             check(PluginSession.id().isEmpty(), "second crash did not disable");
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                android.preference.PreferenceManager.getDefaultSharedPreferences(isolated).edit()
+                        .putString("list_languages", "de").commit();
+                JSONObject request = new JSONObject().put("op", "resolve").put("options", PluginSession.options(isolated))
+                        .put("choice", new JSONObject().put("id", "pebble"));
+                JSONObject look = new JSONObject(NightjarPolicyJni.plugin(request.toString())).getJSONObject("look");
+                Context dock = PluginContext.controls(new ContextThemeWrapper(isolated, R.style.ControlCenterWindow), look);
+                check("de".equals(dock.getResources().getConfiguration().getLocales().get(0).getLanguage()), "dock locale");
+                Log.i("PluginLayout", "Dock language de, system " + getTargetContext().getResources()
+                        .getConfiguration().getLocales().get(0) + ", " + dock.getString(R.string.plugin_keep));
+            }
             com.limelight.console.PluginViewsProbe.verify(isolated);
             Log.i("PluginLayout", "Restore during trial, ten clean exits, two early deaths and scoped View passed");
         } catch (Throwable problem) {

@@ -58,7 +58,12 @@ public final class PluginContext extends ContextThemeWrapper {
         Configuration config = new Configuration();
         config.uiMode = Configuration.UI_MODE_NIGHT_YES
                 | (base.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK);
-        // Inherit display and locale changes. Only a deliberate dock scale fixes the density.
+        // Before Android 13 the game applies Nightjar's language after the dock has been prepared.
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            Context localized = com.limelight.utils.UiHelper.localeContext(base);
+            if (localized != base) config.setLocales(localized.getResources().getConfiguration().getLocales());
+        }
+        // Inherit display changes. Only a deliberate dock scale fixes the density.
         if (base instanceof ContextThemeWrapper && !(base instanceof android.app.Activity)) {
             config.densityDpi = base.getResources().getConfiguration().densityDpi;
         }
