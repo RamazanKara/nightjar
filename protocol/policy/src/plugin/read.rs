@@ -89,10 +89,22 @@ impl Plugin {
 
     pub fn card(&self, form: Form, language: &str) -> Card<'_> {
         let lang = language.to_ascii_lowercase().replace('-', "_");
+        let base = lang.split('_').next().unwrap_or_default();
+        let regional = match base {
+            "zh" if lang.starts_with("zh_hant")
+                || matches!(lang.as_str(), "zh_tw" | "zh_hk" | "zh_mo") =>
+            {
+                "zh_hant"
+            }
+            "zh" => "zh_hans",
+            "pt" => "pt_br",
+            _ => base,
+        };
         let text = self
             .texts
             .get(&lang)
-            .or_else(|| self.texts.get(lang.split('_').next()?));
+            .or_else(|| self.texts.get(regional))
+            .or_else(|| self.texts.get(base));
         let parts = self.parts(form);
         Card {
             id: &self.id,
@@ -335,4 +347,37 @@ fn unknown_list_entries_do_not_discard_known_neighbors() {
     );
     assert_eq!(p.parts(Form::Tv).home.rows, [Row::Recent, Row::Stores]);
     assert_eq!(p.parts(Form::Tv).game.blocks, [Block::Stream, Block::About]);
+}
+
+#[test]
+fn localized_cards_cover_each_shipped_palette_and_android_region_tags() {
+    for id in ["showcase", "almanac", "high-score", "pebble", "ledger"] {
+        let p = bundled(id).unwrap();
+        for locale in [
+            "de", "es", "fr", "it", "ja", "ko", "pl", "pt_br", "ru", "tr", "uk", "vi", "zh_hans",
+            "zh_hant",
+        ] {
+            let t = &p.texts[locale];
+            let card = p.card(Form::Desktop, locale);
+            assert_eq!(Some(card.summary), t.summary.as_deref());
+            assert_eq!(Some(card.description), t.description.as_deref());
+            for chip in card.palettes {
+                assert_eq!(chip.name, t.palettes[chip.id]);
+            }
+        }
+        for (locale, target) in [
+            ("de-DE", "de"),
+            ("pt-BR", "pt_br"),
+            ("pt", "pt_br"),
+            ("zh-CN", "zh_hans"),
+            ("zh-TW", "zh_hant"),
+            ("zh-Hant-HK", "zh_hant"),
+        ] {
+            assert_eq!(
+                p.card(Form::Phone, locale).description,
+                p.card(Form::Phone, target).description
+            );
+        }
+        assert_eq!(p.card(Form::Desktop, "xx").description, p.description);
+    }
 }
