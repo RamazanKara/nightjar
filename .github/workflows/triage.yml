@@ -1,0 +1,33 @@
+name: Triage
+
+# First look at a new Nightjar issue. Everything about it is in Rubylight's
+# .github/workflows/triage.yml, which this calls, because both apps' source is there.
+# Nothing is posted until this repository's variable TRIAGE_POST is `true`.
+
+run-name: "Triage: ${{ github.repository }}#${{ github.event.issue.number || inputs.issue }}"
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  triage:
+    permissions:
+      contents: read
+      issues: read
+    uses: RamazanKara/Rubylight/.github/workflows/triage.yml@main
+    with:
+      issue: ${{ inputs.issue }}
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      PRETRIAGE_APP_KEY: ${{ secrets.PRETRIAGE_APP_KEY }}

@@ -517,7 +517,10 @@ impl Streaming {
         let repeat = self
             .frame_warp
             .as_ref()
-            .filter(|_| seen)
+            .filter(|warp| {
+                let vsync = self.pacer.mode == PacingMode::Vsync;
+                seen && warp.allows_repeat(vsync, self.vrr_confirmed())
+            })
             .and_then(|warp| warp.repeat_due_us(refresh_period_us(self.active_refresh_hz())));
         let mut due = match (due, repeat) {
             (Some(due), Some(repeat)) => Some(due.min(repeat)),

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 mod bridge;
 pub mod facts;
 mod faster;
+mod history;
 mod paths;
 mod store;
 #[cfg(test)]
@@ -232,7 +233,7 @@ fn fresh(now: u64, at: u64, age: u64) -> bool {
     now.checked_sub(at).is_some_and(|a| a <= age)
 }
 
-fn choose(q: &Request) -> Option<Decision> {
+fn choose(q: &Request, paired: Option<(&[Sample], &[Sample])>) -> Option<Decision> {
     let r = &q.record;
     let k = &q.key;
     if !q.enabled
@@ -248,7 +249,7 @@ fn choose(q: &Request) -> Option<Decision> {
     {
         return None;
     }
-    rescue(q).or_else(|| faster::choose(q))
+    rescue(q).or_else(|| faster::choose(q, paired))
 }
 
 fn rescue(q: &Request) -> Option<Decision> {
@@ -329,7 +330,7 @@ fn rescue(q: &Request) -> Option<Decision> {
 }
 
 pub fn decide(q: &Request) -> Decision {
-    choose(q).unwrap_or(Decision {
+    choose(q, None).unwrap_or(Decision {
         confidence: Confidence::Unknown,
         stream: None,
         rows: vec![],

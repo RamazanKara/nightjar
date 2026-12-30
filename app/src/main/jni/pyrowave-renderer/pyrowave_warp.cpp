@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from joemossjr16/artemis-android-pyrowave 387d3a5c.
+// Modified 2026-12-30 for RamazanKara/Rubylight to avoid extra turns during shared-image scanout.
 // Modified 2026-12-28 for RamazanKara/Rubylight to latch residual motion and refresh scanline changes.
 // PyroWave Frame Warp HUD mask staging, shift uniforms, warp pipelines and redraws.
 
@@ -43,7 +44,8 @@ bool Renderer::warpRedraws() const {
 // the thread for pictures only.
 bool Renderer::warpWantsVsync() const {
     const FrameWarpApi *warp = warpApi.load(std::memory_order_acquire);
-    return warp != nullptr && warpDrawn.active && (warpLookAfterPicture || warpDrawn.mayMove(warp));
+    return warp != nullptr && warpDrawn.active && warpDrawn.allowsRedraw(frontBuffer) &&
+            (warpLookAfterPicture || warpDrawn.mayMove(warp));
 }
 
 // The first vsync after `now` as the present timing knows the display (from an earlier

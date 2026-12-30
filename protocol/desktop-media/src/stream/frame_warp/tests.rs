@@ -902,6 +902,7 @@ const TIMING: Timing = Timing {
     residual_shown: None,
     refresh_us: 10_000,
     vsync: false,
+    vrr: false,
     next_picture_us: None,
 };
 
@@ -942,6 +943,7 @@ fn a_repeat_never_takes_the_next_pictures_refresh() {
         residual_shown: None,
         refresh_us: 10_000,
         vsync: true,
+        vrr: false,
         next_picture_us: Some(next),
     };
     assert!(
@@ -1483,6 +1485,7 @@ fn repeat_tracks_homography_cross_terms_and_clears_stale_deferral_on_fresh_prese
         residual_shown: None,
         refresh_us: 10_000,
         vsync: true,
+        vrr: false,
         next_picture_us: Some(20_000),
     };
     repeat.presented(1_000, [0.0, 0.0]);
@@ -1708,7 +1711,10 @@ fn presenter_leads_follow_the_shared_frame_warp_rule() {
         ..FrameWarpV2Meta::default()
     });
     let presenter = Presenter::new(warp);
-    assert!(presenter.leads(), "the predictor shifts with the gyro alone");
+    assert!(
+        presenter.leads(),
+        "the predictor shifts with the gyro alone"
+    );
 }
 
 #[test]
@@ -1752,4 +1758,94 @@ fn a_lock_lost_between_two_pictures_fades_without_a_jump_and_still_leads() {
     let end = presenter.draw_at(end_at);
     assert!(!presenter.leads());
     assert!(end.is_identity());
+}
+
+#[test]
+fn an_async_turn_waits_for_a_real_picture_without_delaying_it() {
+    for vsync in [false, true] {
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        warp.note_mouse(2, 0);
+        assert_eq!(
+            presenter.repeat_now(
+                8_333,
+                Timing {
+                    refresh_us: 8_333,
+                    vsync,
+                    ..TIMING
+                },
+                16_667
+            ),
+            vsync
+        );
+    }
+}
+
+/// Turns between two pictures on a panel that refreshes on present: how many go out, and that each
+/// one's scan is over before the next picture, also when that comes a little early.
+#[test]
+fn a_vrr_turn_goes_out_only_where_its_scan_ends_before_the_next_picture() {
+    let turns = |fps: u64, hz: u64, vrr: bool, lost: bool| {
+        let (frame_us, refresh_us) = (1_000_000 / fps, 1_000_000 / hz);
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        let (from, until) = if lost {
+            (frame_us, 2 * frame_us)
+        } else {
+            (0, frame_us)
+        };
+        let mut sent = 0;
+        for now in (from..until).step_by(50) {
+            warp.note_mouse(1, 0);
+            let timing = Timing {
+                refresh_us,
+                vrr,
+                ..TIMING
+            };
+            if presenter.repeat_now(now, timing, frame_us) {
+                assert!(
+                    now + refresh_us + VRR_EARLY_US <= until,
+                    "{fps} fps at {hz} Hz: a turn at {now} still scans at {until}"
+                );
+                presenter.drawn = Shift::default();
+                presenter.presented(now);
+                sent += 1;
+            }
+        }
+        sent
+    };
+    for (fps, hz, sent) in [
+        (60, 60, 0),
+        (60, 120, 0),
+        (60, 144, 1),
+        (60, 165, 1),
+        (60, 240, 2),
+        (90, 144, 0),
+        (90, 165, 0),
+        (90, 240, 1),
+        (120, 240, 0),
+        (30, 120, 2),
+    ] {
+        assert_eq!(turns(fps, hz, true, false), sent, "{fps} fps at {hz} Hz");
+        assert_eq!(
+            turns(fps, hz, false, false),
+            0,
+            "unconfirmed: {fps} at {hz}"
+        );
+    }
+    // Half a frame late a picture counts as lost, and the one behind it keeps its room.
+    assert!(turns(60, 240, true, true) > 0);
+    assert_eq!(turns(60, 120, true, true), 0);
 }

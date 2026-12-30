@@ -81,6 +81,10 @@ struct FrameWarpDrawn {
     // clean link, and its camera moves are already fixed by the host.
     bool holdsPresentAhead() const { return active && leads; }
 
+    // A turn redrawn into a shared image can change the lower part of a scan
+    // already under way. Keep shifting real pictures, and leave cover alone.
+    bool allowsRedraw(bool frontBuffer) const { return !frontBuffer || !leads; }
+
     bool moved(bool enabled, const float *out) const {
         return frameWarpMoved(px[0], px[1], cross[0], cross[1],
                               enabled ? out[2] : 0.0f, enabled ? out[3] : 0.0f,

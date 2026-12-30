@@ -116,7 +116,13 @@ impl Store {
             .map(|i| self.entries.remove(i).1)
             .unwrap_or_default();
         if self.entries.len() >= 16 {
-            self.entries.remove(0);
+            // Evict ordinary evidence before an explicit Undo or ongoing trial.
+            let i = self
+                .entries
+                .iter()
+                .position(|(_, e)| !e.undone && !e.active && e.trial.blocked_until == 0)
+                .unwrap_or(0);
+            self.entries.remove(i);
         }
         self.entries.push((k.clone(), e));
         &mut self.entries.last_mut().unwrap().1
@@ -127,7 +133,7 @@ impl Store {
             d == &k.device && os == &k.system && app == &k.app && *path == p
         })
     }
-    fn samples(&self, now: u64, k: &Key) -> Vec<Sample> {
+    fn samples(&self, now: u64, k: &Key, wanted: Source) -> Vec<Sample> {
         let mut selected: Vec<&(u64, Sample, Source)> = vec![];
         for (key, e) in &self.entries {
             if !same_screen(key, k) {
@@ -135,12 +141,16 @@ impl Store {
             }
             for item in &e.samples {
                 let (at, s, source) = item;
-                if !fresh(now, *at, 30 * 86400) || self.failed(k, s.path) || !s.valid() {
+                if *source != wanted
+                    || !fresh(now, *at, 30 * 86400)
+                    || self.failed(k, s.path)
+                    || !s.valid()
+                {
                     continue;
                 }
-                let score = (*source == Source::Stream, *at);
+
                 if let Some(old) = selected.iter_mut().find(|x| x.1.path == s.path) {
-                    if score > (old.2 == Source::Stream, old.0) {
+                    if *at >= old.0 {
                         *old = item;
                     }
                 } else {
@@ -161,6 +171,12 @@ impl Store {
     ) -> Option<Probe> {
         if !self.enabled
             || spent_ms >= 4000
+            || self.get(k).is_some_and(|e| {
+                e.samples.len() >= 48
+                    && e.samples
+                        .iter()
+                        .all(|(at, _, _)| fresh(now, *at, 30 * 86400))
+            })
             || self.failed.len() >= 64
             || self.failed(k, b.path)
             || self
@@ -169,7 +185,7 @@ impl Store {
         {
             return None;
         }
-        let samples = self.samples(now, k);
+        let samples = self.samples(now, k, Source::Probe);
         let path = caps
             .paths(b, fixed)
             .into_iter()
@@ -182,18 +198,59 @@ impl Store {
         })
     }
     pub fn add_sample(&mut self, now: u64, k: &Key, s: Sample, source: Source) {
+        // A legacy stream report must cover two minutes at the negotiated rate.
+        // Sparse summaries use add_stream with the actual foreground duration.
+        if source == Source::Stream {
+            self.add_stream(
+                now,
+                k,
+                s.clone(),
+                s.frames.checked_div(s.path.mode.fps).unwrap_or_default(),
+            );
+        } else {
+            self.save_sample(now, k, s, source);
+        }
+    }
+    pub fn add_stream(&mut self, now: u64, k: &Key, s: Sample, seconds: u32) {
+        if seconds < 120 {
+            return;
+        }
+        self.save_sample(now, k, s, Source::Stream);
+    }
+    fn save_sample(&mut self, now: u64, k: &Key, s: Sample, source: Source) {
         if !self.enabled || !s.valid() || self.failed(k, s.path) {
             return;
         }
-        let e = self.entry(k);
-        if source == Source::Probe
-            && e.samples.iter().any(|(at, x, src)| {
-                x.path == s.path && *src == Source::Stream && fresh(now, *at, 30 * 86400)
-            })
+        if source == Source::Stream
+            && let Some(a) = self.get(k).and_then(|e| e.applied.as_ref())
+            && a.stream.path == s.path
+            && a.baseline.path != s.path
+            && matches!(a.reason, Reason::FrameBudget | Reason::FewerMisses)
         {
-            return;
+            let baseline = |source| {
+                self.samples(now, k, source)
+                    .into_iter()
+                    .find(|x| x.path == a.baseline.path)
+            };
+            if let Some(old) = baseline(Source::Stream).or_else(|| baseline(Source::Probe)) {
+                let no_gain = match a.reason {
+                    Reason::FewerMisses => s.missed_per_mille >= old.missed_per_mille,
+                    _ => {
+                        s.time() * u64::from(s.path.mode.fps)
+                            >= old.time() * u64::from(old.path.mode.fps)
+                    }
+                };
+                if no_gain || s.missed_per_mille > old.missed_per_mille {
+                    let e = self.entry(k);
+                    e.trial.observe(now, Outcome::Regression);
+                    e.active = false;
+                    e.applied = None;
+                }
+            }
         }
-        e.samples.retain(|(_, x, _)| x.path != s.path);
+        let e = self.entry(k);
+        e.samples
+            .retain(|(_, x, src)| x.path != s.path || *src != source);
         if e.samples.len() >= 48 {
             e.samples.remove(0);
         }
@@ -222,10 +279,18 @@ impl Store {
         if !self.enabled {
             return None;
         }
-        let samples: Vec<_> = self
-            .samples(now, k)
-            .into_iter()
+        let streams = self.samples(now, k, Source::Stream);
+        let probes = self.samples(now, k, Source::Probe);
+        // Rescue takes the real observation wherever available, independently per path.
+        let samples: Vec<_> = streams
+            .iter()
+            .chain(
+                probes
+                    .iter()
+                    .filter(|p| !streams.iter().any(|s| s.path == p.path)),
+            )
             .filter(|s| caps.legal(s.path))
+            .cloned()
             .collect();
         let e = self.entry(k);
         e.active = false;
@@ -259,7 +324,7 @@ impl Store {
             pc_at: e.pc.as_ref().map_or(0, |x| x.0),
             pc: e.pc.clone().map(|x| x.1),
         };
-        let d = decide(&Request {
+        let mut request = Request {
             now,
             key: k.clone(),
             baseline: b,
@@ -268,7 +333,19 @@ impl Store {
             record,
             enabled: true,
             blocked_until: e.trial.blocked_until,
+        };
+        // Keep a qualifying incumbent until the comparison is settled. A fresh
+        // alternative cannot reset the loss count on every launch.
+        let incumbent = prior
+            .as_ref()
+            .filter(|a| a.baseline == b && request.candidates.contains(&a.stream));
+        let decision = incumbent.and_then(|a| {
+            let all = std::mem::replace(&mut request.candidates, vec![a.stream]);
+            let current = super::choose(&request, Some((&streams, &probes)));
+            request.candidates = all;
+            current
         });
+        let d = decision.or_else(|| super::choose(&request, Some((&streams, &probes))))?;
         let a = Applied {
             baseline: b,
             stream: d.stream?,
@@ -289,9 +366,21 @@ impl Store {
         e.active = true;
         Some(a)
     }
+    pub fn ended_with_book(
+        &mut self,
+        now: u64,
+        k: &Key,
+        book: &rubylight_native_api::advice::Book,
+    ) {
+        let outcome = self
+            .get(k)
+            .and_then(|e| e.applied.as_ref())
+            .map_or(Outcome::Tie, |a| a.from_history(book, now));
+        self.ended(now, k, outcome);
+    }
     pub fn ended(&mut self, now: u64, k: &Key, outcome: Outcome) {
         let e = self.entry(k);
-        if e.active {
+        if e.active && now >= e.last {
             e.active = false;
             e.shown = e.shown.saturating_add(1);
             if e.trial.observe(now, outcome) == Action::Undo {
