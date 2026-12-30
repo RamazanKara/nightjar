@@ -75,6 +75,9 @@ pub struct HostRecord {
     /// What this PC's answers to full chroma left: its last offered modes and whether it refused
     /// the last stream that asked (Android's `HostPackedModes`).
     pub full_chroma: nightjar_policy::full_chroma::Memory,
+    /// What "Sound buffer: Automatic" settled on in this PC's streams, for the next one.
+    #[serde(skip_serializing_if = "nightjar_policy::audio_memory::Memory::is_empty")]
+    pub sound_memory: nightjar_policy::audio_memory::Memory,
     /// The PC's `/internet-play/v1` reply as it came, read on its network while paired: its
     /// rendezvous secret for this device, IPv6 addresses and forwarded ports, for reaching it
     /// from outside (`nightjar_core::internet`). None until a PC that offers it answered.

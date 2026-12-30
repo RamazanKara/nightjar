@@ -14,7 +14,12 @@ use crate::slab::Slab;
 
 static META_STORES: Slab<HostMetaStore> = Slab::new();
 
-fn jstr(env: &mut JNIEnv, value: &JString) -> Option<String> {
+/// The store behind a `metaStoreOpen` handle.
+pub(crate) fn meta_store(handle: jlong) -> Option<std::sync::Arc<HostMetaStore>> {
+    META_STORES.get(handle)
+}
+
+pub(crate) fn jstr(env: &mut JNIEnv, value: &JString) -> Option<String> {
     if value.is_null() {
         return None;
     }

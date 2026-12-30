@@ -548,6 +548,7 @@ impl Streaming {
             settings_after: None,
             settings_asked: false,
             closes_app: false,
+            sound_unsaved: false,
             statistics: VecDeque::new(),
             menu_visible: false,
             menu_turn: MenuTurn::default(),

@@ -836,6 +836,9 @@ impl App {
         if !local_video {
             self.keep_tip_stream(&mut streaming);
         }
+        if std::mem::take(&mut streaming.sound_unsaved) {
+            self.save_hosts();
+        }
         // Whatever Home said was about the streams before this one.
         self.launcher.tip = None;
         let http_port = streaming.http_port();
@@ -1612,6 +1615,9 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
+        if let Some(host) = self.hosts.get_mut(streaming.host_id) {
+            streaming.keep_sound_memory(&mut host.record);
+        }
         streaming.pump();
         if let Some(host) = self.hosts.get(streaming.host_id) {
             self.overlay.session_snapshot.update(host);

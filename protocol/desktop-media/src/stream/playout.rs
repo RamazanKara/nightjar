@@ -12,6 +12,7 @@
 //! the sound fades from it into the next one played.
 
 use super::pipeline::AudioDecoder;
+use nightjar_policy::audio_memory::Settled;
 use nightjar_policy::audio_reserve::{Reserve, Splice, Step};
 
 /// Silence led with on an empty queue at the start, in ms, or the device's own buffer when that
@@ -81,8 +82,6 @@ pub struct Playout {
     /// "Mute in background" while the window is not focused: what is put out is silence, while
     /// decoding, timing and concealment go on, so the sound comes back in step.
     muted: bool,
-    /// A "Sound buffer" was chosen: the stream starts at the reserve's level.
-    floored: bool,
     /// Audio is currently routed to an external sink (such as DualSense USB headphones) instead of
     /// the main SDL/WASAPI output: suppress `starve()` and empty-queue silence lead while
     /// preserving `self.run` so consecutive lost packets still fade smoothly to silence via PLC.
@@ -143,7 +142,6 @@ impl Playout {
             concealed: 0,
             splice: Splice::default(),
             muted: false,
-            floored: false,
             external_routed: false,
         }
     }
@@ -162,9 +160,19 @@ impl Playout {
     /// "Sound buffer": sound waits at least `floor_us`, from the first packet on, before the
     /// network asks for more.
     pub fn set_floor_us(&mut self, floor_us: u32) {
-        self.floored = floor_us > 0;
         self.reserve.set_floor_us(floor_us);
         self.logged_us = self.reserve.lateness_us();
+    }
+
+    /// The sound now comes out where it settled on `level_us` before (0: nothing is known).
+    pub fn start_at(&mut self, level_us: u32) {
+        self.reserve.start_at(level_us);
+        self.logged_us = self.reserve.lateness_us();
+    }
+
+    /// What the reserve settled on since the last call.
+    pub fn take_settled(&mut self) -> Option<Settled> {
+        self.reserve.take_settled()
     }
 
     /// Silences what is put out from the next call on, or stops silencing it.
@@ -213,7 +221,7 @@ impl Playout {
         } else if !self.primed {
             if queued > 0 {
                 0
-            } else if self.floored {
+            } else if self.reserve.starts_at_level() {
                 self.level_lead(now_us)
             } else {
                 ms_to_frames(self.sample_rate, LEAD_MS).max(self.device_frames)
@@ -470,6 +478,28 @@ mod external_route_tests {
             .collect();
         unsafe { opus_encoder_destroy(encoder) };
         packets
+    }
+
+    /// A stream that knows its network waits for the level from its first packet on. Unknown, or
+    /// with a chosen "Sound buffer", it starts as it always did.
+    #[test]
+    fn a_known_level_leads_the_first_packet() {
+        let lead = |floor_us: u32, level_us: u32| {
+            let mut playout = Playout::new(AudioDecoder::Pcm { channels: 2 }, 5, 480);
+            playout.set_floor_us(floor_us);
+            playout.start_at(level_us);
+            // What opening the output does to a playout that was told before.
+            playout.reserve.restart();
+            match playout.packet(Some(&[0; 960]), 0, 0) {
+                Fed::Play { lead, .. } => lead,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(lead(0, 0), 480);
+        assert_eq!(lead(0, 30_000), 480, "below the usual limit");
+        // 75 ms, the reserve's own 2.5 ms and the device's 10 ms, less the packet's 5 ms.
+        assert_eq!(lead(0, 75_000), 48 * 82 + 24);
+        assert_eq!(lead(20_000, 75_000), lead(20_000, 0));
     }
 
     #[test]

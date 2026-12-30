@@ -175,6 +175,54 @@ impl Memory {
     }
 }
 
+/// The way one stream's sound takes, and what is known about it: what each client asks when it
+/// opens an output, and tells when the stream settled.
+#[derive(Clone, Debug, Default)]
+pub struct Sound {
+    kept: Memory,
+    network: Option<Network>,
+    /// None while the output is not known.
+    way: Option<String>,
+}
+
+impl Sound {
+    /// `kept` with the PC, and the network toward it.
+    pub fn new(kept: Memory, network: Network) -> Self {
+        Self {
+            kept,
+            network: Some(network),
+            way: None,
+        }
+    }
+
+    /// The sound comes out of `output` now (empty when that is not known): the level to start at
+    /// there, in microseconds, 0 for none.
+    pub fn level_at(&mut self, output: &str, now_secs: u64) -> u32 {
+        self.way = self
+            .network
+            .filter(|_| !output.is_empty())
+            .map(|network| way(output, network));
+        self.way
+            .as_deref()
+            .map_or(0, |way| self.kept.start_us(way, now_secs))
+    }
+
+    /// Whether the sound came out of `output` the last time [`Self::level_at`] was asked.
+    pub fn is_at(&self, output: &str) -> bool {
+        self.network
+            .is_some_and(|network| self.way.as_deref() == Some(&*way(output, network)))
+    }
+
+    /// The stream settled: what to keep with the PC, if that is news and the output is known.
+    pub fn settled(&mut self, settled: Settled, now_secs: u64) -> Option<(String, Settled)> {
+        let way = self.way.clone()?;
+        // Also here, for an output the sound comes back to in this stream.
+        self.kept
+            .settled(&way, settled, now_secs)
+            .then_some((way, settled))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +320,29 @@ mod tests {
         memory.settled(&key, Settled::Long(75_000), NOW);
         let text = serde_json::to_string(&memory).unwrap();
         assert_eq!(serde_json::from_str::<Memory>(&text).unwrap(), memory);
+    }
+
+    #[test]
+    fn a_stream_asks_and_tells_for_the_output_its_sound_goes_to() {
+        let mut sound = Sound::new(Memory::default(), Network::Wifi);
+        assert_eq!(sound.settled(Settled::Long(75_000), NOW), None, "not known");
+        assert_eq!(sound.level_at("", NOW), 0);
+        assert_eq!(sound.settled(Settled::Long(75_000), NOW), None);
+
+        assert_eq!(sound.level_at("speakers", NOW), 0);
+        let (way, settled) = sound.settled(Settled::Long(75_000), NOW).unwrap();
+        assert_eq!(sound.settled(Settled::Long(75_000), NOW), None, "said once");
+        assert_eq!(sound.level_at("headphones", NOW), 0);
+        assert!(sound.is_at("headphones") && !sound.is_at("speakers"));
+        assert_eq!(sound.level_at("speakers", NOW), 75_000);
+
+        // The next stream, from what was kept with the PC.
+        let mut kept = Memory::default();
+        assert!(kept.settled(&way, settled, NOW));
+        for (network, level) in [(Network::Wifi, 75_000), (Network::Mobile, 0)] {
+            let mut next = Sound::new(kept.clone(), network);
+            assert_eq!(next.level_at("speakers", NOW), level);
+        }
+        assert_eq!(Sound::default().level_at("speakers", NOW), 0, "no PC");
     }
 }

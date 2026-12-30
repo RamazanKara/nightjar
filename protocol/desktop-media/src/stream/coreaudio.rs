@@ -300,6 +300,16 @@ pub(super) enum Route {
     OtherSpeakers,
 }
 
+/// The kind of output the sound comes out of now, as a name for `SoundMemory`.
+pub(super) fn output_kind() -> &'static str {
+    match Route::now() {
+        Route::Headphones => "headphones",
+        Route::Either => "bluetooth or usb",
+        Route::BuiltInSpeakers => "built-in speakers",
+        Route::OtherSpeakers => "other speakers",
+    }
+}
+
 impl Route {
     fn kind(self) -> Kind {
         match self {

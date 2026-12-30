@@ -306,6 +306,9 @@ pub struct Shared {
     /// Another sound output picked during the stream, by the name the pickers list it under (empty:
     /// the system's default), until the audio thread has moved the sound there.
     pub audio_output_picked: Mutex<Option<String>>,
+    /// What "Sound buffer: Automatic" settled on, and the way the sound takes
+    /// (`audio_memory::way`), until the app has kept it with the PC.
+    pub sound_settled: Mutex<Option<(String, nightjar_policy::audio_memory::Settled)>>,
     /// The output places the stream's surround around the player right now (Spatial sound).
     pub sound_placed: Arc<std::sync::atomic::AtomicBool>,
     /// SDL opened a microphone in this stream. On iOS SDL then owns the audio session and gives it
@@ -384,6 +387,7 @@ impl Shared {
             render_device_lost: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             audio_devices_changed: AtomicU64::new(0),
             audio_output_picked: Mutex::new(None),
+            sound_settled: Mutex::new(None),
             sound_placed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             sdl_microphone: std::sync::atomic::AtomicBool::new(false),
             keep_decoder: std::sync::atomic::AtomicBool::new(false),

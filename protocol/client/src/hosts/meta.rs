@@ -1,10 +1,12 @@
 //! Persistent `host_meta.json` store for per-host notices, packed 4:4:4 modes, capability
-//! caches (no-op when unchanged), aliases, pinned addresses, and one-time import tracking.
+//! caches (no-op when unchanged), aliases, pinned addresses, what the sound settled on, and
+//! one-time import tracking.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
+use nightjar_policy::audio_memory::{Memory as SoundMemory, Settled};
 use nightjar_policy::hosts::{
     EndpointSlot, HostCapabilitiesSnapshot, HostNames, HostNoticesState, HostPackedEntry,
     HostPackedModesState, PinnedAddress,
@@ -29,6 +31,9 @@ pub struct HostMetaEntry {
     pub alias: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned_address: Option<EndpointSlot>,
+    /// What "Sound buffer: Automatic" settled on (the desktop's `HostRecord::sound_memory`).
+    #[serde(default, skip_serializing_if = "SoundMemory::is_empty")]
+    pub sound_memory: SoundMemory,
 }
 
 impl HostMetaEntry {
@@ -38,6 +43,7 @@ impl HostMetaEntry {
             && self.capabilities.is_none()
             && self.alias.is_none()
             && self.pinned_address.is_none()
+            && self.sound_memory.is_empty()
     }
 }
 
@@ -336,7 +342,41 @@ impl HostMetaStore {
         Ok(true)
     }
 
-    /// Drops all metadata for `uuid` (notices, packed modes, capabilities, alias, pinned address).
+    /// What this PC's streams settled on.
+    pub fn sound_memory(&self, uuid: &str) -> SoundMemory {
+        if uuid.is_empty() {
+            return SoundMemory::default();
+        }
+        let _guard = self.file.lock();
+        let file = self.read_unlocked();
+        file.hosts
+            .get(uuid)
+            .map_or_else(SoundMemory::default, |e| e.sound_memory.clone())
+    }
+
+    /// Keeps what a stream settled on. `Ok(false)` when that changed nothing worth writing.
+    pub fn sound_settled(
+        &self,
+        uuid: &str,
+        way: &str,
+        settled: Settled,
+        now_secs: u64,
+    ) -> io::Result<bool> {
+        if uuid.is_empty() {
+            return Ok(false);
+        }
+        let _guard = self.file.lock();
+        let mut file = self.read_unlocked();
+        let entry = file.hosts.entry(uuid.to_owned()).or_default();
+        if !entry.sound_memory.settled(way, settled, now_secs) {
+            return Ok(false);
+        }
+        self.write_unlocked(&mut file)?;
+        Ok(true)
+    }
+
+    /// Drops all metadata for `uuid` (notices, packed modes, capabilities, alias, pinned address,
+    /// sound).
     pub fn forget(&self, uuid: &str) -> io::Result<bool> {
         if uuid.is_empty() {
             return Ok(false);

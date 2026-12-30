@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use super::super::playout::{Fed, Playout};
+use super::super::sound_memory::SoundMemory;
 use super::{Notice, Shared, lock};
 use crate::media;
 use nightjar_core::session::{self, AudioRenderer, AudioSetup, now_us};
@@ -407,6 +408,7 @@ pub fn audio_renderer(
     output_device: String,
     place: bool,
     floor_us: u32,
+    known: SoundMemory,
 ) -> Box<dyn AudioRenderer> {
     if mute {
         Box::new(session::SilentAudio)
@@ -414,7 +416,7 @@ pub fn audio_renderer(
         Box::new(
             Audio::new(shared, passthrough, output_device)
                 .placing(place)
-                .sound_buffer(floor_us),
+                .sound_buffer(floor_us, known),
         )
     }
 }
@@ -734,6 +736,8 @@ pub struct Audio {
     place: bool,
     /// "Sound buffer": the least sound waits before the network asks for more.
     floor_us: u32,
+    /// Where the network settled in this PC's earlier streams, per output.
+    known: SoundMemory,
     /// 7.1.4's output, and that of placed surround, instead of `stream`: SDL opens at most 8
     /// channels and places none.
     #[cfg(windows)]
@@ -787,6 +791,7 @@ impl Audio {
             last_device_gen,
             place: false,
             floor_us: 0,
+            known: SoundMemory::default(),
             #[cfg(windows)]
             wasapi: None,
             #[cfg(target_vendor = "apple")]
@@ -809,8 +814,9 @@ impl Audio {
         self
     }
 
-    fn sound_buffer(mut self, floor_us: u32) -> Self {
+    fn sound_buffer(mut self, floor_us: u32, known: SoundMemory) -> Self {
         self.floor_us = floor_us;
+        self.known = known;
         self
     }
 
@@ -920,10 +926,12 @@ impl Audio {
                 sdl_device_channels(SDL_GetAudioStreamDevice(self.stream)),
             );
             let device_frames = sdl_device_frames(self.stream, self.sample_rate);
+            let level_us = self.known.level_at(&self.opened_device_name);
             {
                 let mut guard = lock(&playout);
                 guard.set_device_frames(device_frames);
                 guard.stop();
+                guard.start_at(level_us);
             }
             self.callback = Arc::into_raw(playout);
             if !SDL_SetAudioStreamGetCallback(
@@ -1069,12 +1077,20 @@ impl Audio {
             // the device period without detaching the stream. It opens the new device with the
             // period every other stream asks for, so ours opens again for its shorter one.
             // SAFETY: `self.stream` is non-null and open until cleanup, which runs on this thread.
-            let moved = unsafe { sdl_device_name(self.stream) } != self.opened_device_name;
+            let device = unsafe { sdl_device_name(self.stream) };
+            let moved = device != self.opened_device_name;
             if moved && short_period(self.sample_rate).is_some() {
                 eprintln!("nightjar: audio: the output moved; opening it with a 5 ms period");
                 self.open_sdl_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
             } else {
                 self.refresh_device_frames();
+                if moved {
+                    self.opened_device_name = device;
+                    let level_us = self.known.level_at(&self.opened_device_name);
+                    if let Some(playout) = &self.playout {
+                        lock(playout).start_at(level_us);
+                    }
+                }
             }
             return;
         }
@@ -1165,7 +1181,14 @@ impl Audio {
         ) {
             Ok(output) => {
                 let period = output.period_frames();
-                lock(&playout).set_device_frames(period);
+                // Its thread follows the system's default output by itself: which one that is stays
+                // unknown here, so only a picked one has a level.
+                let level_us = self.known.level_at(self.output_device.trim());
+                {
+                    let mut playout = lock(&playout);
+                    playout.set_device_frames(period);
+                    playout.start_at(level_us);
+                }
                 {
                     let mut q = lock(&output.queue);
                     q.playout = Some(playout);
@@ -1218,10 +1241,12 @@ impl Audio {
         };
         match opened {
             Ok(output) => {
+                let level_us = self.known.level_at(super::super::coreaudio::output_kind());
                 {
                     let mut playout = lock(&playout);
                     playout.set_device_frames(output.period_frames());
                     playout.stop();
+                    playout.start_at(level_us);
                 }
                 {
                     let mut queue = output.queue();
@@ -1282,7 +1307,17 @@ impl Audio {
         }
         self.last_device_gen = generation;
         match next {
-            Direct::Keep => return true,
+            Direct::Keep => {
+                // On a Mac the output follows the system's default one by itself.
+                let kind = news.then(super::super::coreaudio::output_kind);
+                if let Some(kind) = kind.filter(|kind| !self.known.is_at(kind)) {
+                    let level_us = self.known.level_at(kind);
+                    if let Some(playout) = &self.playout {
+                        lock(playout).start_at(level_us);
+                    }
+                }
+                return true;
+            }
             Direct::Reopen if self.open_core_audio() => return true,
             Direct::Reopen | Direct::GiveUp => {}
         }
@@ -1347,6 +1382,7 @@ impl Audio {
         let mut headphone_s16le_scratch = std::mem::take(&mut self.headphone_s16le_scratch);
         let mut headphone_channels = 0usize;
         let mut log_note: Option<LogNote> = None;
+        let mut settled = None;
         let audio_haptics_enabled =
             self.shared.audio_haptics_enabled.load(Ordering::Relaxed) && local_gain > 0.0;
         if audio_haptics_enabled && self.haptics_mono_scratch.len() < 1920 {
@@ -1386,6 +1422,7 @@ impl Audio {
                 }
                 Fed::Passed | Fed::Failed => None,
             };
+            settled = playout.take_settled();
             if let Some(reserve_ms) = playout.take_reserve_change() {
                 log_note = Some(LogNote {
                     reserve_ms,
@@ -1410,6 +1447,10 @@ impl Audio {
                     sink.put(pcm);
                 }
             }
+        }
+        // Once a minute at most, and outside both locks too.
+        if let Some(settled) = settled.and_then(|settled| self.known.settled(settled)) {
+            *lock(&self.shared.sound_settled) = Some(settled);
         }
         // Downmix once and feed controller headphone sinks outside both SDL output and playout
         // locks (zero lock nesting, zero steady-state allocations).

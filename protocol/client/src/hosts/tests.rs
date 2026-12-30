@@ -183,6 +183,36 @@ fn host_store_upsert_preserves_all_desktop_shared_fields_and_pinned_endpoint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// nightjar#513: one PC's streams start where they settled; the others and a fine network do not.
+#[test]
+fn host_meta_store_keeps_what_the_sound_settled_on() {
+    use nightjar_policy::audio_memory::Settled;
+    let dir = temp_dir("sound");
+    let meta = HostMetaStore::open(&dir);
+    let now = 1_800_000_000;
+    assert!(
+        !meta
+            .sound_settled("pc", "wifi-1", Settled::Usual, now)
+            .unwrap()
+    );
+    assert!(!meta.path().exists(), "nothing to keep, nothing written");
+    let long = Settled::Long(75_000);
+    assert!(meta.sound_settled("pc", "wifi-1", long, now).unwrap());
+    assert!(!meta.sound_settled("pc", "wifi-1", long, now + 60).unwrap());
+    assert!(!meta.sound_settled("", "wifi-1", long, now).unwrap());
+
+    let again = HostMetaStore::open(&dir);
+    assert_eq!(again.sound_memory("pc").start_us("wifi-1", now), 75_000);
+    assert!(again.sound_memory("other").is_empty());
+    assert!(
+        again
+            .sound_settled("pc", "wifi-1", Settled::Usual, now)
+            .unwrap()
+    );
+    assert!(again.sound_memory("pc").is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn host_meta_store_dedups_capabilities_and_imports_once() {
     let dir = temp_dir("meta");

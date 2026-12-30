@@ -1274,6 +1274,7 @@ impl Hosts {
                         host.record.wake_macs.clear();
                         host.record.wake_broadcasts.clear();
                         host.record.full_chroma = Default::default();
+                        host.record.sound_memory = Default::default();
                     }
                     host.native = Native::default();
                     host.reset_hub_state();
