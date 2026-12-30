@@ -9,6 +9,7 @@
 //! unknown fields so typos fail loudly.
 pub mod advice;
 pub mod audio;
+pub mod auto_rate_check;
 pub mod capabilities;
 pub mod coop;
 pub mod curtain;

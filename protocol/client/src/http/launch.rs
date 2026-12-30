@@ -330,6 +330,17 @@ impl super::HostClient {
         }
         let route = request.route(verb, caps)?;
         let mut query = request.query(caps, nvidia);
+        let plan = request.auto_rate.as_ref().filter(|_| {
+            caps.has(Feature::AutoRateCheck)
+                && verb == "launch"
+                && !self.second_screen
+                && request.role == AppRole::Stream
+                && request.pause_and_play.is_none()
+                && !request.mic_only
+                && !request.speakers_only
+                && !request.small_stream_input_only
+        });
+        let requested = self.take_auto_rate(plan, &mut query);
         if let Some(generation) = &request.pause_and_play {
             query.push_str("&rlPauseAndPlay=");
             query.push_str(generation);
@@ -381,6 +392,9 @@ impl super::HostClient {
             .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
         let mut launched = parse_launch_for(raw, verb == "resume", caps.targeted_quit())?;
         if let Some(launch) = &mut launched {
+            if requested && let (Some(peer), Some(plan)) = (peer, plan) {
+                client.launch_check(peer, raw, plan);
+            }
             launch.stream_address = peer.map(|peer| match peer {
                 std::net::SocketAddr::V6(v6) if v6.scope_id() != 0 => {
                     format!("{}%{}", v6.ip(), v6.scope_id())

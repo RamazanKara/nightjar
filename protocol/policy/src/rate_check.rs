@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod observe;
+pub use observe::{Answer, Observation};
+
 /// A fresh Auto stream on this device. The caller excludes capped, manual,
 /// auxiliary and PyroWave streams and honors data-saving settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -726,7 +726,7 @@ pub(crate) fn probe_stream(
     )
 }
 
-fn send_inner(
+pub(super) fn send_inner(
     method: Option<&str>,
     request: &Request<'_>,
     cancel: &Cancel,
