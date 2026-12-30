@@ -936,6 +936,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private static boolean hostAnnouncesClockSync() { return MediaCodecSession.hostAnnouncesClockSync(); }
     private float maxDisplayRefreshRate() { return session.maxDisplayRefreshRate(); }
+    public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
     public void prepareForStop() { session.prepareForStop(); }

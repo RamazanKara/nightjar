@@ -37,6 +37,7 @@ public class GameBackgroundTest {
     private boolean announced;
     private boolean parked;
     private boolean prepared;
+    private boolean acceptHide = true;
     private boolean acceptReturn = true;
 
     @Before public void stream() {
@@ -353,6 +354,22 @@ public class GameBackgroundTest {
         assertNull(game.connectionStopThread);
     }
 
+    @Test @Config(sdk = 33)
+    public void aRendererThatCannotParkRefusesPicturesAndStopsOnHome() throws Exception {
+        ReflectionHelpers.setField(game.decoderRenderer, "videoDecoder", android.media.MediaCodec.createDecoderByType("video/avc"));
+        assertTrue(game.canPickPadPicture());
+        ReflectionHelpers.setField(game.decoderRenderer, "vulkanRenderer",
+                ReflectionHelpers.callConstructor(com.limelight.binding.video.VulkanRendererBridge.class,
+                        ReflectionHelpers.ClassParameter.from(long.class, 0L)));
+        assertFalse(game.canPickPadPicture());
+        assertFalse(game.background.canHoldForAppSwitch());
+        game.onPause();
+        game.onStop();
+        assertFalse(game.background.held());
+        assertFalse(game.connected);
+        assertFalse(LinkGate.held());
+    }
+
     @Test public void aSecondScreenMustNotLeaveAnotherConnectionBehind() {
         game.prefConfig.dualScreen = true;
         game.onPause();
@@ -365,7 +382,8 @@ public class GameBackgroundTest {
         game.decoderRenderer = new MediaCodecDecoderRenderer(game, game.prefConfig, null, 0, false, false, "", null) {
             @Override public boolean hasShownVideo() { return true; }
             @Override public void prepareForStop() { prepared = true; }
-            @Override public boolean hideOutput() { parked = true; return true; }
+            @Override public boolean canHideOutput() { return true; }
+            @Override public boolean hideOutput() { parked = acceptHide; return parked; }
             @Override public boolean showOutput(Surface target) { parked = false; return acceptReturn; }
         };
     }
@@ -421,6 +439,8 @@ public class GameBackgroundTest {
     }
 
     @Test @Config(sdk = 29) public void aDecoderWithoutATemporaryTargetStillStopsAndOffersResume() {
+        canRetarget();
+        acceptHide = false;
         away();
         loseSurface();
         assertFalse(game.background.held());
