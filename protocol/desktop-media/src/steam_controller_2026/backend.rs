@@ -117,6 +117,12 @@ impl HidBackend for SdlHidBackend {
         let Some(_guard) = crate::stream::direct_motion::try_enter_gamepad_subsystem() else {
             return Err("SDL gamepad subsystem suspended".to_owned());
         };
+        // IOHIDDeviceOpen can itself prompt. Wait for consent in the launcher, including
+        // when the first eligible device appears during a stream.
+        #[cfg(target_os = "macos")]
+        if self.input_monitoring_missing() {
+            return Err("Steam Controller needs Input Monitoring".to_owned());
+        }
         let c_path = CString::new(path).map_err(|_| "HID path contains NUL byte".to_owned())?;
         // SAFETY: `c_path` is a valid NUL-terminated C string, guarded against subsystem teardown.
         let handle = unsafe { SDL_hid_open_path(c_path.as_ptr()) };

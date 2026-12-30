@@ -892,6 +892,43 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.message(tr("No browser could open the page. Its address is below, to open on another device."), format!("{}\n\n{e}", ui::ABOUT_SOURCE));
                 }
             }
+            #[cfg(target_os = "macos")]
+            Command::ShowInputMonitoringHelp => {
+                use nightjar_desktop_media::steam_controller_2026::input_monitoring;
+                launcher::show_input_monitoring_help(
+                    &mut self.launcher,
+                    input_monitoring::open_manually(),
+                );
+            }
+            #[cfg(target_os = "macos")]
+            Command::RequestInputMonitoring => {
+                nightjar_desktop_media::steam_controller_2026::input_monitoring::request();
+            }
+            #[cfg(target_os = "macos")]
+            Command::OpenInputMonitoring => {
+                if let Err(e) = sdl::open_url(
+                    "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+                ) {
+                    eprintln!("nightjar: opening Input Monitoring failed: {e}");
+                    self.launcher.toast(tr(
+                        "Open System Settings › Privacy & Security › Input Monitoring.",
+                    ));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Command::RevealNightjar => {
+                let result = std::env::current_exe().and_then(|exe| {
+                    let path = crate::startup::app_bundle_for(&exe).unwrap_or(exe);
+                    std::process::Command::new("/usr/bin/open")
+                        .arg("-R")
+                        .arg(path)
+                        .status()
+                });
+                if !result.is_ok_and(|status| status.success()) {
+                    self.launcher
+                        .toast(tr("Could not show Nightjar in Finder."));
+                }
+            }
             // A Mac's Own Space is SDL's to decide at start (`sdl::fullscreen_spaces`).
             Command::RestartNightjar => {
                 #[cfg(target_os = "macos")]

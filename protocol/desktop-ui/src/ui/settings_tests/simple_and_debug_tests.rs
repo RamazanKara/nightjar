@@ -1103,13 +1103,11 @@ fn row_counts_at_defaults() {
 /// At defaults, including Quick settings' borrowed rows with every fold open.
 /// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
-/// renderer, display output and AMD low-latency decode, Windows the updates, and macOS three for
-/// its keyboard, wheel and mouse, but no Fractional V-Sync or Native decoders. Three came with
+/// renderer, display output and AMD low-latency decode, Windows the updates, and macOS rows for
+/// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set.
-const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    133
-} else if cfg!(windows) {
+const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
     134
 } else {
     136
@@ -1682,4 +1680,67 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
             wayland
         );
     }
+}
+
+/// Settings → Controller → More keeps the way to the Input Monitoring help, with controllers off
+/// and none connected, and asking for it turns the reminders back on. It asks macOS for nothing.
+#[cfg(target_os = "macos")]
+#[test]
+fn steam_controller_access_brings_the_help_and_its_reminders_back() {
+    const ROW: &str = "Steam Controller access";
+    for (hidden, label) in [(false, "Show help"), (true, "Show help and reminders")] {
+        let mut f = settings_with(Settings {
+            controllers: false,
+            input_monitoring_help_hidden: hidden,
+            ..Settings::default()
+        });
+        f.size = vec2(1280.0, 4000.0);
+        in_section(&mut f, "Controller");
+        assert!(!shows(&f, ROW), "behind the fold: {:?}", f.drawn);
+        open_folds(&mut f);
+        in_section(&mut f, "Controller");
+        assert!(shows(&f, ROW) && shows(&f, label), "{:?}", f.drawn);
+        let noted = f
+            .drawn
+            .iter()
+            .any(|t| t.contains("Automatic reminders are off."));
+        assert_eq!(noted, hidden, "{:?}", f.drawn);
+        let commands = click_text(&mut f, label);
+        if hidden {
+            assert!(matches!(
+                commands.as_slice(),
+                [Command::SaveSettings, Command::ShowInputMonitoringHelp]
+            ));
+        } else {
+            assert!(matches!(
+                commands.as_slice(),
+                [Command::ShowInputMonitoringHelp]
+            ));
+        }
+        assert!(!f.l.settings.input_monitoring_help_hidden);
+    }
+    let mut f = settings_with(Settings::default());
+    f.l.settings_view.query = "steam controller access".into();
+    f.settle();
+    assert!(shows(&f, ROW), "{:?}", f.drawn);
+}
+
+/// The access help is the main settings' alone.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_pcs_settings_have_no_steam_controller_access_row() {
+    let mut f = Frames::new(record("PC", true, false), Reach::Online);
+    f.size = vec2(1280.0, 4000.0);
+    let id = f.hosts.list[0].id;
+    f.l.open_host_settings(id, &f.hosts.list[0]);
+    f.l.settings_view.query = "steam controller access".into();
+    f.settle();
+    assert!(
+        f.l.settings_view
+            .drawn
+            .iter()
+            .all(|(id, _)| *id != "steam_controller_access"),
+        "{:?}",
+        f.l.settings_view.drawn
+    );
 }

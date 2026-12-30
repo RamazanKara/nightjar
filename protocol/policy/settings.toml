@@ -5875,6 +5875,13 @@ scope = "ui_state"
 override_allowed = false
 
 [[desktop_setting]]
+key = "input_monitoring_help_hidden"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
 key = "native_decoders_note"
 rust_type = "bool"
 default_expr = 'cfg!(target_os = "linux")'
