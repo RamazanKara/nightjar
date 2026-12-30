@@ -97,7 +97,7 @@ public class ThermalOverlayTextTest {
     // PyroWave gives up its forced clocks on a hot device with no controller at all: the once-a-second tick.
     @Test
     public void clocksEasedWithoutAControllerShowAsEasing() {
-        MediaCodecDecoderRenderer renderer = renderer(true);
+        MediaCodecDecoderRenderer renderer = renderer(false);
         Runnable tick = ReflectionHelpers.getField(renderer, "updateLatencyStats");
         ReflectionHelpers.setField(renderer, "latencyHandler", new Handler(Looper.getMainLooper()));
         ReflectionHelpers.setField(renderer, "videoFormat", MoonBridge.VIDEO_FORMAT_PYROWAVE);
@@ -117,9 +117,65 @@ public class ThermalOverlayTextTest {
         assertFalse(plain, plain.contains("easing"));
         tick.run();
         assertEquals(ThermalMonitor.HOT, renderer.getThermalLevel());
-        assertFalse("the tick gave them up", pyroWave.hasMaxClocks());
+        assertTrue("a single hot reading keeps the clocks", pyroWave.hasMaxClocks());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
+        tick.run();
+        assertFalse("sustained heat rests clocks even with protection off", pyroWave.hasMaxClocks());
         String easing = ReflectionHelpers.callInstanceMethod(renderer, "thermalStats");
         assertTrue(easing, easing.contains("hot, easing load"));
+    }
+
+    @Test
+    public void aForecastAloneNeedsProtectionButActualThrottlingAlwaysRests() {
+        for (boolean protection : new boolean[]{false, true}) {
+            assertRest(0.92f, PowerManager.THERMAL_STATUS_NONE, protection, protection);
+            assertRest(1f, PowerManager.THERMAL_STATUS_NONE, protection, true);
+            assertRest(Float.NaN, PowerManager.THERMAL_STATUS_SEVERE, protection, true);
+        }
+    }
+
+    private void assertRest(float forecast, int status, boolean protection, boolean expected) {
+        try (PowerMonitor monitor = new PowerMonitor(activity.get())) {
+            boolean throttled = ThermalMonitor.throttles(forecast, status);
+            int level = ThermalMonitor.levelFor(forecast, status);
+            monitor.tick(throttled, level, protection);
+            assertFalse(monitor.resting());
+            for (int i = 0; i < 60; i++) {
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
+                monitor.tick(throttled, level, protection);
+                assertEquals(expected, monitor.resting());
+            }
+        }
+    }
+
+    @Test
+    public void frameGenerationIgnoresBriefSpikesAndRestsWithoutBitrateProtection() {
+        MediaCodecDecoderRenderer renderer = renderer(false);
+        renderer.latencyHandler = new Handler(Looper.getMainLooper());
+        renderer.vulkanHelper.frameGeneration = new DeviceFrameGeneration();
+        PowerManager manager = activity.get().getSystemService(PowerManager.class);
+        java.util.List<Boolean> changes = new java.util.ArrayList<>();
+        Runnable tick = () -> {
+            renderer.updateLatencyStats.run();
+            renderer.vulkanHelper.pollFrameGeneration(numbers -> false, changes::add);
+        };
+        Shadows.shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE);
+        tick.run();
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9));
+        tick.run();
+        assertTrue(changes.isEmpty());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        tick.run();
+        assertEquals(java.util.Collections.singletonList(true), changes);
+        Shadows.shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE);
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2));
+        tick.run();
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(59));
+        tick.run();
+        assertEquals(1, changes.size());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        tick.run();
+        assertEquals(java.util.Arrays.asList(true, false), changes);
     }
 
     @Test

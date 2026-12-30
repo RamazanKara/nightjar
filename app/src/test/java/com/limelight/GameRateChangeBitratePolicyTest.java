@@ -49,6 +49,50 @@ public class GameRateChangeBitratePolicyTest {
     }
 
     @Test
+    public void onlyProtectedAutoOnACapablePcStepsDownOnHeatAndRecovers() {
+        h.startStream(h.recording());
+        MediaCodecDecoderRenderer renderer = h.game.decoderRenderer;
+        Object telemetry = ReflectionHelpers.getField(renderer, "telemetry");
+        Object monitor = ReflectionHelpers.getField(telemetry, "powerMonitor");
+        ReflectionHelpers.setField(monitor, "resting", true);
+        ReflectionHelpers.setField(renderer, "thermalLevel", 2);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        h.prefs.thermalProtection = true;
+        h.prefs.keepBitrate = true;
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        h.prefs.keepBitrate = false;
+        ReflectionHelpers.setField(renderer, "thermalLevel", 1);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        ReflectionHelpers.setField(renderer, "thermalLevel", 2);
+        h.game.adaptation.rateChange.checkHeat();
+        runFor(5);
+        assertEquals(1, h.sent.size());
+        assertEquals(45_000, h.sent.get(0)[1]);
+        h.game.rateChange(new RateChangeResult(h.sent.get(0)[0], 45_000, 0,
+                STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+        ReflectionHelpers.setField(renderer, "thermalLevel", 1);
+        runFor(12);
+        assertEquals(1, h.sent.size());
+        ReflectionHelpers.setField(renderer, "thermalLevel", 0);
+        int answered = 1;
+        for (int i = 0; i < 35; i++) {
+            runFor(1);
+            if (h.sent.size() > answered) {
+                int[] request = h.sent.get(answered++);
+                h.game.rateChange(new RateChangeResult(request[0], request[1], 0,
+                        STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+            }
+        }
+        assertEquals(50_000, h.sent.get(h.sent.size() - 1)[1]);
+        h.startStream(null);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+    }
+
+    @Test
     public void neverKeepMyBitrateSendsTheStreamsBitrateOnceAfterTheStartAndOnlyOnAPcThatTakesRateChanges() {
         h.prefs.keepBitrate = true;
         StreamRateChanges changes = h.recording();

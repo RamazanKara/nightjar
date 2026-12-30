@@ -33,6 +33,7 @@ final class PowerMonitor implements AutoCloseable {
             HandleReaper.register(this, handle, NightjarPolicyJni::powerDestroy);
     private long readAtMs = -READ_MS;
     private volatile boolean heatNotice;
+    private volatile boolean resting;
 
     PowerMonitor(Context context) {
         this.context = context.getApplicationContext() == null ? context : context.getApplicationContext();
@@ -40,9 +41,12 @@ final class PowerMonitor implements AutoCloseable {
     }
 
     /** Once a second. {@code throttled}: Android says that heat slows the device down. */
-    void tick(boolean throttled) {
+    void tick(boolean throttled, int level, boolean protection) {
         long nowMs = SystemClock.uptimeMillis();
-        if (NightjarPolicyJni.powerHeatNotice(handle, nowMs, throttled ? ThermalMonitor.HOT : ThermalMonitor.NORMAL)) {
+        // Some devices forecast a hot phone for hours without ever throttling.
+        int actual = throttled ? ThermalMonitor.HOT : ThermalMonitor.NORMAL;
+        resting = NightjarPolicyJni.powerHeatRest(handle, nowMs, protection ? level : actual);
+        if (NightjarPolicyJni.powerHeatNotice(handle, nowMs, actual)) {
             LimeLog.warning("This device slows itself down because of heat");
             heatNotice = true;
         }
@@ -59,6 +63,10 @@ final class PowerMonitor implements AutoCloseable {
         } catch (RuntimeException e) {
             LimeLog.warning("Battery reading failed: " + e);
         }
+    }
+
+    boolean resting() {
+        return resting;
     }
 
     /** True once after heat began to slow the device down. */

@@ -31,6 +31,7 @@ public final class PyroWaveDecoderRenderer {
     private DecoderPerformanceHints performanceHints;
     private Thread submissionThread;
     private Context maxClocksContext;
+    private Context clocksPausedForHeat;
     private Context driverContext;
     private GpuDriverStore.Driver customDriver;
     private String driverStatus = "";
@@ -809,9 +810,23 @@ public final class PyroWaveDecoderRenderer {
                 customDriver = null;
             }
             driverContext = null;
+            clocksPausedForHeat = null;
             restoreClocks();
         }
         return retiredHints;
+    }
+
+    /** Only resume a boost this very renderer had applied. Cleanup forgets it on replacement. */
+    synchronized boolean restClocks(boolean rest) {
+        if (rest && maxClocksContext != null) {
+            clocksPausedForHeat = maxClocksContext;
+            restoreClocks();
+        } else if (!rest && clocksPausedForHeat != null) {
+            Context context = clocksPausedForHeat;
+            clocksPausedForHeat = null;
+            if (handle != 0) setMaxClocks(context, true);
+        }
+        return clocksPausedForHeat != null;
     }
 
     /** Hands GPU clocks back to the driver if this stream forced them to maximum. */

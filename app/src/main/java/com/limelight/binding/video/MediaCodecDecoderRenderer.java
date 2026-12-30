@@ -288,6 +288,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     /** How late the latest frame of the last sample came, in milliseconds. */
     public long worstLateMs() { return lateFrames.worstMs(); }
     public LatencyProbe getLatencyProbe() { return frameLatencyStats.latencyProbe; }
+    public boolean restingForHeat() { return telemetry.powerMonitor != null && telemetry.powerMonitor.resting(); }
     public int getThermalLevel() { return thermalLevel; }
     /** True once after heat began to slow this device down. */
     public boolean takeHeatNotice() { return telemetry.powerMonitor != null && telemetry.powerMonitor.takeHeatNotice(); }

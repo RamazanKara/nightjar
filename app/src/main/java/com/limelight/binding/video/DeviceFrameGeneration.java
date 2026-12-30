@@ -132,7 +132,9 @@ final class DeviceFrameGeneration {
     /** @param fromPcFps the stream's frames shown a second, below 0 while unknown */
     synchronized String overlayLine(Context context, float fromPcFps) {
         if (switchedOff) return null;
-        if (state == OFF || paused) return context.getString(R.string.frame_generation_overlay_off);
+        if (paused && reason == 0) return context.getString(R.string.frame_generation_unavailable,
+                context.getString(R.string.frame_generation_reason_heat));
+        if (state == OFF) return context.getString(R.string.frame_generation_overlay_off);
         if (fits == 0) return context.getString(R.string.frame_generation_overlay_idle);
         if (state != ON || fromPcFps < 0) return null;
         Locale locale = context.getResources().getConfiguration().locale;

@@ -195,13 +195,13 @@ final class MediaCodecTelemetry {
         noteVideoReceiveBuffer(MoonBridge.getVideoReceiveBufferInfo());
         r.thermalLevel = thermalMonitor.level();
         r.hottestThermalLevel = Math.max(r.hottestThermalLevel, r.thermalLevel);
-        if (powerMonitor != null) powerMonitor.tick(thermalMonitor.throttled());
-        // Forced max clocks on a hot phone only bring on harder throttling (with Thermal protection on).
-        if (ThermalMonitor.forAdaptation(r.prefs.thermalProtection, r.thermalLevel) == ThermalMonitor.HOT &&
-                r.pyroWaveRenderer.hasMaxClocks()) {
-            r.pyroWaveRenderer.restoreClocks();
-            clocksEasedByHeat = true;
-            updateDecoderDiagnostics();
+        if (powerMonitor != null) powerMonitor.tick(thermalMonitor.throttled(), r.thermalLevel, r.prefs.thermalProtection);
+        if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
+            boolean resting = r.pyroWaveRenderer.restClocks(r.restingForHeat());
+            if (resting != clocksEasedByHeat) {
+                clocksEasedByHeat = resting;
+                updateDecoderDiagnostics();
+            }
         }
         r.pyroWaveRenderer.pollRenderedFrames(r.frameLatencyStats);
         if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {

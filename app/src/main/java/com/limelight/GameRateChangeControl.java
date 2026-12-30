@@ -29,6 +29,7 @@ final class GameRateChangeControl {
     // The query went out only on its second try, or the PC said it lowered the bitrate before its answer: the answer
     // may hold that cut, so it is not used (onRateChange).
     private boolean queryRetried, cutBeforeAnswer;
+    private boolean triedHeatControl;
     // The PC answered the query with the bitrate the stream started with (countsAsStart).
     private boolean countsAsStart;
     // An open bitrate dialog whose bitrate waits for the PC's answer: it shows the stream's number and is usable then.
@@ -271,6 +272,7 @@ final class GameRateChangeControl {
 
     void startStreamBitrate(StreamRateChanges changes) {
         game.rateChanges = changes;
+        triedHeatControl = false;
         adaptation.dropRestore();
         game.bitrateKept = false;
         game.linkNotice = null;
@@ -516,6 +518,19 @@ final class GameRateChangeControl {
     boolean isRateChangeBitrateOn() {
         return game.rateChanges != null && (game.rateChanges.automaticOn() ||
                 (automaticAfterAnswer && askingStream == game.rateChanges));
+    }
+
+    // A PC controlling the link cannot see phone heat. Once it accepts a bitrate change it
+    // hands over for the session, so keep the same controller for recovery and later loss.
+    void checkHeat() {
+        if (triedHeatControl || !game.prefConfig.thermalProtection || game.rateChanges == null ||
+                game.prefConfig.rateChangeBitrate || game.sessionManualBitrate > 0 || bitrateHeld() ||
+                adaptation.automaticBitrateOn() || adaptation.clientTookBitrate || bitrateWaiting() ||
+                game.rateChanges.menuBusy() || !game.foreground || game.hostActionInProgress ||
+                game.streamMenu != null || !game.decoderRenderer.restingForHeat() ||
+                adaptation.adaptationThermalLevel() != com.limelight.binding.video.ThermalMonitor.HOT) return;
+        triedHeatControl = true;
+        setRateChangeBitrateEnabled(true);
     }
 
     // Automatic bitrate on this device, for this stream; the host-side automatic bitrate stops,
