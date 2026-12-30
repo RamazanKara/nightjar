@@ -148,8 +148,15 @@ public final class PluginContext extends ContextThemeWrapper {
                     R.color.nj_play_fill_top, R.color.nj_play_fill_bottom);
             color(p.getInt("on_accent"), R.color.nj_color_on_moon);
             color(p.getInt("accent_ink"), R.color.nj_color_moon_ink, R.color.nj_day_color_moon_ink);
-            color(p.getInt("accent_soft"), R.color.nj_color_ruby_soft, R.color.nj_day_color_ruby_soft,
-                    R.color.nj_surface_control_center_card_fill_on);
+            color(p.getInt("accent_soft"), R.color.nj_color_ruby_soft, R.color.nj_day_color_ruby_soft);
+            // The tile's icon and On label share this accent. Darken its fill only as far as the label needs.
+            int accent = 0xff000000 | p.getInt("accent");
+            int fill = 0xff000000 | p.getInt("accent_soft");
+            for (int step = 0; step < 20 && androidx.core.graphics.ColorUtils.calculateContrast(accent, fill) < 4.5; step++) {
+                fill = androidx.core.graphics.ColorUtils.blendARGB(fill, android.graphics.Color.BLACK, .12f);
+            }
+            color(accent, R.color.nj_surface_control_center_card_rim_on);
+            color(fill, R.color.nj_surface_control_center_card_fill_on);
         }
 
         // All of these tokens have a single default configuration. Qualified roles (e.g. glass_canvas)
