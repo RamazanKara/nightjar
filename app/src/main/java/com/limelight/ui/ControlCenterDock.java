@@ -101,8 +101,13 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private final boolean[] triggerKey = new boolean[2];
     private final Boolean[] triggerAxis = new Boolean[2];
 
+    private static Context controls(Activity owner) {
+        Context prepared = owner instanceof StreamWindow ? ((StreamWindow) owner).preparedControls() : null;
+        return prepared == null ? AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow) : prepared;
+    }
+
     public ControlCenterDock(Activity owner, CharSequence title) {
-        super(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), R.style.ControlCenterWindow);
+        super(controls(owner), R.style.ControlCenterWindow);
         this.owner = owner;
         setOwnerActivity(owner);
         context = getContext();

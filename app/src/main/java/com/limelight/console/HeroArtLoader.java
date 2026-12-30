@@ -236,6 +236,16 @@ final class HeroArtLoader {
         });
     }
 
+    /** Card work reads local files only and never queues a full-size decode or a network lookup. */
+    File cachedFile(ComputerDetails pc, NvApp app, ConsoleSnapshot.Source source) {
+        if (released) return null;
+        if (pc != null && source != null && source.heroPath != null && !source.heroPath.isEmpty()) {
+            File cached = diskFile(pc, app, source);
+            if (cached.isFile()) return cached;
+        }
+        return GameInfo.coverWanted(context, app) ? GameInfo.get(context).cachedHero(GameInfo.Game.of(app)) : null;
+    }
+
     private File diskFile(ComputerDetails host, NvApp app, ConsoleSnapshot.Source source) {
         String hostDir = sanitize(host.uuid != null ? host.uuid : "host");
         String hash = sanitize(app.getAssetCacheKey() + "_" + Integer.toHexString(source.heroPath.hashCode()));

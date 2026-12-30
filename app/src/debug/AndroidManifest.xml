@@ -18,6 +18,7 @@
         <activity android:name="com.limelight.demo.DemoConnecting" android:exported="false" android:theme="@style/StreamTheme" />
         <activity android:name="com.limelight.demo.DemoAppView" android:exported="false" />
         <activity android:name="com.limelight.demo.DemoConsoleHome" android:exported="false" />
+        <activity android:name="com.limelight.demo.DemoPlugins" android:exported="false" />
         <activity android:name="com.limelight.demo.DemoGameDetail" android:exported="false" />
         <activity android:name="com.limelight.demo.DemoStreamSettings" android:exported="false" />
         <activity android:name="com.limelight.demo.DemoHostStreamSettings" android:exported="false"

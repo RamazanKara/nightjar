@@ -750,6 +750,12 @@ final class StreamSettingsRowBindings {
                     });
             return true;
         });
+        if (com.limelight.ui.PluginSession.supported()) {
+            fragment.findPreference("plugins").setOnPreferenceClickListener(preference -> {
+                com.limelight.ui.PluginsActivity.open(fragment.getActivity());
+                return true;
+            });
+        } else fragment.removeSetting("plugins");
         fragment.findPreference(AppTheme.THEME).setOnPreferenceClickListener(preference -> {
             SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
             showChoices(fragment.getActivity(), R.string.title_theme, R.array.theme_choice_names, ThemeChoice.read(prefs), 0, which -> {

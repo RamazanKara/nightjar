@@ -12,6 +12,52 @@ import android.widget.LinearLayout;
 public final class StageActions extends LinearLayout {
     private boolean under, fill;
     private int gap;
+    private int circle, icon, between;
+    private boolean separate;
+
+    void center(int circle, int icon, int between) {
+        this.circle = circle;
+        this.icon = icon;
+        this.between = between;
+    }
+
+    private void measureCenter(int width) {
+        int count = quiet();
+        separate = circle + count * (icon + between) > width;
+        int cell = makeExact(icon);
+        getChildAt(0).measure(makeExact(circle), makeExact(circle));
+        for (int i = 1; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button.getVisibility() != GONE) button.measure(cell, cell);
+        }
+        int per = Math.max(1, (width + between) / (icon + between));
+        int rows = separate ? (count + per - 1) / per : 0;
+        setMeasuredDimension(width, circle + rows * (icon + between));
+    }
+
+    private static int makeExact(int px) { return MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY); }
+
+    private void placeCenter(int width) {
+        int count = quiet(), step = icon + between, per = Math.max(1, (width + between) / step);
+        int before = count / 2;
+        int middle = (width - circle) / 2;
+        if (!separate && count > 0) middle = Math.min(middle, width - circle - (count - before) * step);
+        put(getChildAt(0), middle, 0, width);
+        int n = 0;
+        for (int i = 1; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button.getVisibility() == GONE) continue;
+            if (separate) {
+                int row = n / per;
+                int first = (width - Math.min(per, count - row * per) * step + between) / 2;
+                put(button, first + n % per * step, circle + between + row * step, width);
+            } else {
+                int x = n < before ? middle - (before - n) * step : middle + circle + between + (n - before) * step;
+                put(button, x, (circle - icon) / 2, width);
+            }
+            n++;
+        }
+    }
 
     public StageActions(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -34,6 +80,10 @@ public final class StageActions extends LinearLayout {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
+        if (circle != 0) {
+            measureCenter(MeasureSpec.getSize(widthSpec));
+            return;
+        }
         if (!under) {
             super.onMeasure(widthSpec, heightSpec);
             return;
@@ -54,6 +104,10 @@ public final class StageActions extends LinearLayout {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        if (circle != 0) {
+            placeCenter(r - l);
+            return;
+        }
         if (!under) {
             super.onLayout(changed, l, t, r, b);
             return;

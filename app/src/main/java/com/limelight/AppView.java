@@ -11,6 +11,7 @@ import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.GameAction;
 import com.limelight.computers.RelaySender;
 import com.limelight.console.HomeView;
+import com.limelight.console.PluginViews;
 import com.limelight.console.HomeWake;
 import com.limelight.console.HostWaker;
 import com.limelight.grid.AppGridAdapter;
@@ -189,7 +190,7 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
 
                     final AppGridAdapter adapter;
                     try {
-                        adapter = new AppGridAdapter(AppView.this,
+                        adapter = new AppGridAdapter(launcherContext(),
                                 pc, localBinder.getUniqueId(),
                                 showHiddenApps);
                     } catch (Exception e) {
@@ -267,7 +268,7 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
         // If not, it will pick it up when it initializes.
         if (appGridAdapter != null) {
             // Update the app grid adapter to create grid items with the correct layout
-            appGridAdapter.updateLayout(this);
+            appGridAdapter.updateLayout(launcherContext());
 
             UiHelper.notifyNewRootView(this);
         }
@@ -498,7 +499,7 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_app_view);
+        setLauncherContent(R.layout.activity_app_view);
         viewChrome.setUpChrome();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { viewChrome.navigateBack(); }
@@ -741,13 +742,12 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
 
     /** The sort chosen for Home, which this PC's list follows: one choice for Home, All games and every PC's list. */
     HomeView librarySort() {
-        return HomeView.read(android.preference.PreferenceManager.getDefaultSharedPreferences(this),
-                GlassForm.of(this) == GlassForm.TELEVISION);
+        return PluginViews.read(this, GlassForm.of(this) == GlassForm.TELEVISION);
     }
 
     /** Saves a sort chosen from this PC's list, for Home and All games too, and puts the list in it. */
     void setLibrarySort(HomeView chosen) {
-        chosen.save(android.preference.PreferenceManager.getDefaultSharedPreferences(this));
+        PluginViews.save(this, librarySort(), chosen);
         if (appGridAdapter != null) appGridAdapter.setSort(chosen.sort, chosen.order);
     }
 

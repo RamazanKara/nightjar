@@ -253,13 +253,14 @@ public class ConsoleHomeActivity extends LibraryActivity {
         // Once per phone and app version; a task brought back with Home in front never creates the PC list, which asks too.
         final android.content.Context app = getApplicationContext();
         AppStart.whenUsable(() -> DecoderBenchmark.runIfNeeded(app));
-        setContentView(R.layout.activity_console_home);
+        setLauncherContent(R.layout.activity_console_home);
         UiHelper.notifyNewRootView(this);
 
         TopAppBar.configure(this, R.id.console_toolbar, getString(R.string.console_title), 0);
         ShellBar.install(this, ShellBar.Destination.HOME);
         ShellBar.installBack(this, ShellBar.Destination.HOME);
         list = findViewById(R.id.console_list);
+        installTrialBack();
         ShellBar.installBackToTop(this, list);
         getOnBackPressedDispatcher().addCallback(this, unmarkBack);
 
@@ -295,7 +296,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         pairingWatch = new PairingWatch(hostActions.pairingReader(), HostMenu::mayApprovePairing,
                 task -> new Thread(task, "Devices waiting to pair").start(), handler::post, this::showWaitingToPair);
         ConsoleHomeAdapter.Listener listener = cardListener();
-        view = HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision());
+        view = PluginLibrary.view(list.getContext(),
+                PluginViews.read(this, isTelevision()));
         if (view.layout == HomeView.Layout.ROWS) {
             focus.setUpShelves(listener);
         } else {
@@ -539,7 +541,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     }
 
     private void setUpSearch(ConsoleHomeAdapter.Listener listener) {
-        searchEnv = new ShelfAdapter.Env(this, covers, feed::host, listener);
+        searchEnv = new ShelfAdapter.Env(list.getContext(), covers, feed::host, listener);
         search = focus.setUpSearch(this, searchEnv, () -> model, destinations);
     }
 

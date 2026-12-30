@@ -42,6 +42,14 @@ public final class ShellFrame extends GlassHost {
     private Shade shade;
     private int barHeight;
     private int windowTop;
+    private int trialFoot;
+
+    /** Keep focus rings and button hints above the trial, with phone navigation still below it. */
+    void trialFoot(int pixels) {
+        if (trialFoot == pixels) return;
+        trialFoot = pixels;
+        ViewCompat.requestApplyInsets(this);
+    }
 
     public ShellFrame(Context context) {
         this(context, null);
@@ -79,6 +87,7 @@ public final class ShellFrame extends GlassHost {
         barHeight = phone ? Math.max(bar.getLayoutParams().height, ShellItem.stackedHeight(getContext())) : bar.getLayoutParams().height;
         ((LayoutParams) bar.getLayoutParams()).gravity = phone ? Gravity.BOTTOM : Gravity.TOP;
         addView(bar);
+        if (overStage) PluginBackdrop.apply(this, bar, findViewById(R.id.detail_stage) != null, canvas);
         if (!phone && !overStage) bar.setBackgroundColor(canvas);
     }
 
@@ -132,7 +141,7 @@ public final class ShellFrame extends GlassHost {
             bar.setPadding(left, top, right, 0);
             params.height = barHeight + top;
             bar.setLayoutParams(params);
-            super.setSafeArea(left, top + barHeight, right, bottom);
+            super.setSafeArea(left, top + barHeight, right, Math.max(bottom, trialFoot));
             return;
         }
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
@@ -150,7 +159,7 @@ public final class ShellFrame extends GlassHost {
             phoneTop.setLayoutParams(row);
             foot = row.topMargin + getResources().getDimensionPixelSize(R.dimen.touch_target);
         }
-        super.setSafeArea(left, foot, right, typing ? bottom : bottom + barHeight);
+        super.setSafeArea(left, foot, right, Math.max(trialFoot, typing ? bottom : bottom + barHeight));
     }
 
     /** The canvas behind the bar while the page is scrolled under it; it fades out below. */

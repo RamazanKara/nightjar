@@ -1,4 +1,5 @@
 <resources>
+    <item name="plugin_scroll" type="id" />
     <item name="resolution_width" type="id" />
     <item name="resolution_height" type="id" />
     <item name="controller_mapping_capture" type="id" />

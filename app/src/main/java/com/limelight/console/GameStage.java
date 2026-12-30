@@ -51,6 +51,7 @@ public final class GameStage extends ViewGroup {
     private static final int PHONE_COVER = 148, PHONE_COVER_TOP = 12, COVER_UNDER_BAR = 8, STAGE_ACTION = 52;
     private static final float[] TITLE_STEPS = {1f, .85f, .7f, .6f};
 
+    final PluginStage plugin;
     private final PageMetrics metrics;
     /** Between two actions. */
     private final int actionGap;
@@ -120,6 +121,7 @@ public final class GameStage extends ViewGroup {
         com.limelight.ui.AppTheme.Look look = com.limelight.ui.AppTheme.look(context);
         wordsStrength = look == com.limelight.ui.AppTheme.Look.HIGH_CONTRAST ? .94f : look == com.limelight.ui.AppTheme.Look.DAY ? .84f : .74f;
         follow = metrics.phone() ? 20 : -4;
+        plugin = PluginStage.create(this, com.limelight.ui.PluginContext.of(context));
     }
 
     /** The size a stage's title starts from in each form; a page without games has its PC's name in it. */
@@ -163,7 +165,7 @@ public final class GameStage extends ViewGroup {
         button.setTag(R.id.stage_actions, word);
         ((LinearLayout.LayoutParams) button.getLayoutParams()).setMarginStart(actionGap);
         actions.addView(button);
-        word(button, metrics.phone() ? null : word);
+        word(button, metrics.phone() || plugin != null && plugin.center ? null : word);
         return button;
     }
 
@@ -188,7 +190,7 @@ public final class GameStage extends ViewGroup {
         button.setTag(R.id.stage_actions, word);
         button.setContentDescription(description);
         // A phone's has its word only where the row under Play gave it one.
-        if (!metrics.phone() || button.length() > 0) word(button, word);
+        if ((plugin == null || !plugin.center) && (!metrics.phone() || button.length() > 0)) word(button, word);
         requestLayout();
     }
 
@@ -198,6 +200,7 @@ public final class GameStage extends ViewGroup {
     }
 
     public void setFacts(CharSequence text, int dot) {
+        if (plugin != null && plugin.facts(text)) text = null;
         line(factsLine, facts, factsDot, text, dot);
     }
 
@@ -220,6 +223,7 @@ public final class GameStage extends ViewGroup {
 
     /** The sharp cover beside the words: for a game without wide art. */
     void showCover(boolean show) {
+        if (plugin != null && plugin.center) show = false;
         if (coverShown == show) return;
         coverShown = show;
         cover.setVisibility(show ? VISIBLE : GONE);
@@ -243,7 +247,7 @@ public final class GameStage extends ViewGroup {
 
     /** A TV's Home with large covers: the shelves under the stage need more of the screen. The art behind keeps its size. */
     void setLow(boolean low) {
-        if (this.low == low) return;
+        if (plugin != null || this.low == low) return;
         this.low = low;
         grown = 0;
         title.setMaxLines(low ? 1 : 2);
@@ -271,6 +275,11 @@ public final class GameStage extends ViewGroup {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
+        if (plugin != null) {
+            stageFoot = plugin.measure(width, insetLeft, insetRight, barFoot + over, follow);
+            setMeasuredDimension(width, stageFoot);
+            return;
+        }
         int content = Math.max(1, width - insetLeft - insetRight - 2 * side(width));
         boolean phone = metrics.phone();
         int gap = metrics.px(metrics.actionsTop);
@@ -309,7 +318,7 @@ public final class GameStage extends ViewGroup {
      * Where even their icons leave Play too little, they stand under it. Decided from the words themselves and not by trying them on: a
      * view that changes while it is measured would be measured for ever.
      */
-    private void fitActions(int room, boolean phone) {
+    void fitActions(int room, boolean phone) {
         int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         List<GlassButton> quiet = new ArrayList<>();
         for (int i = 1; i < actions.getChildCount(); i++) {
@@ -390,6 +399,10 @@ public final class GameStage extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int width = r - l;
+        if (plugin != null) {
+            plugin.layout(width);
+            return;
+        }
         art.layout(0, 0, width, art.getMeasuredHeight());
         int start = side(width) + (getLayoutDirection() == LAYOUT_DIRECTION_RTL ? insetRight : insetLeft);
         int end = side(width) + (getLayoutDirection() == LAYOUT_DIRECTION_RTL ? insetLeft : insetRight);
@@ -424,7 +437,12 @@ public final class GameStage extends ViewGroup {
         return coverShown;
     }
 
-    private void put(View view, int start, int top, int width) {
+    @Override protected void dispatchDraw(Canvas canvas) {
+        if (plugin != null) plugin.draw(canvas);
+        super.dispatchDraw(canvas);
+    }
+
+    void put(View view, int start, int top, int width) {
         int w = view.getMeasuredWidth();
         int left = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? width - start - w : start;
         view.layout(left, top, left + w, top + view.getMeasuredHeight());
@@ -437,7 +455,7 @@ public final class GameStage extends ViewGroup {
     /** On a phone the words bring their own scrim, so a title that wraps grows up over the art and stays readable. */
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (child == words && metrics.phone()) {
+        if (plugin == null && child == words && metrics.phone()) {
             canvas.drawRect(0, scrimTop, getWidth(), actionsFoot, scrim);
         }
         return super.drawChild(canvas, child, drawingTime);

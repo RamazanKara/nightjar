@@ -179,6 +179,43 @@ public class GameDetailShellTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    public void gamePageNamesTheLivePcEvenBeforeHomeHasRun() throws Exception {
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            page.render(running(), towerRunning());
+            assertEquals("Tower, " + page.getString(R.string.pc_status_online),
+                    page.findViewById(R.id.home_pc).getContentDescription());
+            assertTrue(page.findViewById(R.id.home_pc).performClick());
+            assertEquals("Tower", text(page, R.id.host_row_name));
+            assertFalse(page.isFinishing());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void pluginPcChoiceWithoutACopyLeavesHomeAlone() throws Exception {
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            HomeHostFilter.set(page, "tower");
+            HomeModel.HostCard picked = new HomeModel.HostCard("other", "Other PC", HomeModel.HostLine.GAMES, 0, true);
+            for (GameDetailModel model : new GameDetailModel[]{null, running()}) {
+                GamePcChoice.open(page, picked, model, null, java.util.Collections.emptyList(), Runnable::run);
+                Intent library = shadowOf(page).getNextStartedActivity();
+                assertEquals(com.limelight.AppView.class.getName(), library.getComponent().getClassName());
+                assertEquals("other", library.getStringExtra(com.limelight.AppView.UUID_EXTRA));
+                assertEquals("tower", HomeHostFilter.chosen(page));
+                assertFalse(page.isFinishing());
+            }
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     public void aRunningGameSaysSoOverItsTitleAndOffersResumeAndQuit() throws Exception {
         ActivityController<Detail> controller = detail();
         try {

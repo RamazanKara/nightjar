@@ -186,8 +186,12 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
             heroLead = hero.games.get(0).key;
             if (withStage) rows.add(new Row(STAGE, "stage", null, 0, shown, null));
         }
-        part("favourites", context.getString(R.string.console_section_favourites), model.favourites, COVER_GAME);
-        part("continue", context.getString(R.string.console_section_continue), model.continuePlaying, COVER_GAME);
+        com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(context);
+        part("favourites", context.getString(R.string.console_section_favourites), model.favourites,
+                plugin == null ? COVER_GAME : libraryType());
+        if (plugin == null || !PluginLibrary.has(plugin.home.optJSONArray("rows"), "library")) {
+            part("continue", context.getString(R.string.console_section_continue), model.continuePlaying, COVER_GAME);
+        }
         if (group != HomeView.Group.NONE) {
             for (HomeModel.Row part : model.rows(group)) {
                 part(part.key, ShelfAdapter.CardHolder.rowTitle(context, part).toString(), model.whole(part), libraryType());
@@ -337,7 +341,10 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
 
     @Override
     public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-        if (holder instanceof ShelfAdapter.CardHolder) ((ShelfAdapter.CardHolder) holder).clearMark();
+        if (holder instanceof ShelfAdapter.CardHolder) {
+            ((ShelfAdapter.CardHolder) holder).releaseTile();
+            ((ShelfAdapter.CardHolder) holder).clearMark();
+        }
         super.onViewRecycled(holder);
     }
 

@@ -1188,6 +1188,8 @@
         <!-- System, Dark or OLED black, stored under theme (ThemeChoice). -->
         <Preference android:key="theme"
             android:title="@string/title_theme" android:persistent="false" />
+        <Preference android:key="plugins" android:title="@string/plugin_title"
+            android:summary="@string/plugin_subtitle" android:persistent="false" />
         <com.limelight.preferences.LanguagePreference
             android:key="list_languages"
             android:title="@string/title_language_list"

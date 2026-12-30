@@ -132,6 +132,10 @@ public final class StageArt extends View {
     private int topInset;
     private boolean bar = true;
     private float topReach;
+    private boolean centered;
+
+    /** Words in the middle need the scrim across the entire picture. */
+    public void center() { centered = true; }
 
     public StageArt(Context context) {
         this(context, null);
@@ -357,7 +361,8 @@ public final class StageArt extends View {
     }
 
     private void drawScrims(Canvas canvas, int w, int h) {
-        if (!phone) canvas.drawRect(0, 0, w, h, startScrim);
+        if (centered) canvas.drawColor(veil(.62f));
+        else if (!phone) canvas.drawRect(0, 0, w, h, startScrim);
         if (bar || topInset > 0) canvas.drawRect(0, 0, w, Math.min(h, topReach), topScrim);
         canvas.drawRect(0, h * (phone ? .56f : .52f), w, h, bottomScrim);
     }
@@ -373,6 +378,13 @@ public final class StageArt extends View {
         canvas.drawBitmap(layer.ambient, from, to, bitmap);
         canvas.restoreToCount(saved);
         if (layer.picture == null || layer.picture.isRecycled()) return;
+        if (centered) {
+            float scale = Math.max((float) w / layer.picture.getWidth(), (float) h / layer.picture.getHeight());
+            float x = (w - layer.picture.getWidth() * scale) / 2, y = (h - layer.picture.getHeight() * scale) / 2;
+            to.set(x, y, w - x, h - y);
+            canvas.drawBitmap(layer.picture, null, to, bitmap);
+            return;
+        }
         if (layer.masked == null) layer.masked = masked(layer.picture, w, h);
         sharp.setShader(layer.masked);
         sharp.setAlpha(a);
@@ -381,7 +393,7 @@ public final class StageArt extends View {
 
     /** On a wide window the picture stands at the end side: 80% of the width, or twice its own height if that is more. */
     private float pictureWidth(int w, int h) {
-        return phone ? w : Math.min(w, Math.max(w * .8f, h * 2f));
+        return phone || centered ? w : Math.min(w, Math.max(w * .8f, h * 2f));
     }
 
     private float pictureLeft(int w, int h) {

@@ -119,6 +119,10 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     private boolean shown;
     boolean focusPending = true;
     GameDetailModel model;
+    private ConsoleSnapshot.Host similarHost;
+    private int similarRead;
+    private ExecutorService recommendations;
+    private java.util.concurrent.Future<?> pendingMatches;
     /** Waking an offline PC to play: the wait, and the Play that follows once the PC answers and the page is fresh. */
     private HostWaker waker;
     private boolean playWhenReady;
@@ -262,7 +266,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         }
         laidOutFor = getResources().getConfiguration().orientation;
         heldNow = laidOutFor;
-        setContentView(R.layout.activity_game_detail);
+        setLauncherContent(R.layout.activity_game_detail);
         UiHelper.notifyNewRootView(this);
         ShellBar.install(this, ShellBar.Destination.HOME);
         views.bind(this::onEnd, this::onFavourite, this::onUpdate);
@@ -424,6 +428,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     protected void onDestroy() {
         cancelShortcut();
         shortcuts.shutdownNow();
+        if (recommendations != null) recommendations.shutdownNow();
         views.destroy();
         com.limelight.utils.Dialog.closeDialogs(this);
         handler.removeCallbacksAndMessages(null);
@@ -655,6 +660,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             }
             if (model != null && !GameAction.sameApp(shortcutApp(model), shortcutApp(next))) cancelShortcut();
             model = next;
+            similarHost = snapshot.host(hostUuid);
             listedUuid = listed;
             listedApp = inList;
             com.limelight.preferences.AppStreamSettings.adoptIdOnly(this, hostUuid, listed, next.appId);
@@ -707,6 +713,8 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     @VisibleForTesting
     void render(GameDetailModel m, ComputerDetails computer) {
         this.model = m;
+        // A direct launch can have only the last PC's name in the shell, without a fresh status.
+        PcPicker.show(this, m.hostUuid, m.hostName, m.hostOnline);
         // A wake or a start that ended is drawn here: a turn it kept waiting is followed now.
         if (heldNow != laidOutFor) followTurnSoon();
         views.render(m, computer);
@@ -769,7 +777,35 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         return feed.hosts().size() > 1;
     }
 
+    List<ComputerDetails> pickerHosts() { return feed.hosts(); }
+
+    void choosePc(HomeModel.HostCard picked) {
+        GamePcChoice.open(this, picked, model, repository, feed.hosts(), worker);
+    }
+
     /** What IGDB knows of {@code game}, kept on disk or looked up; {@code show} runs on the main thread, or never. The debug demo has its own. */
+    void similarGames(PluginAbout block, GameInfoModel.Details details) {
+        int mine = ++similarRead;
+        if (pendingMatches != null) pendingMatches.cancel(true);
+        ConsoleSnapshot.Host host = similarHost;
+        if (host == null || details == null || details.genres.isEmpty() || quiet()) {
+            block.similar(this, Collections.emptyList());
+            return;
+        }
+        if (recommendations == null) {
+            recommendations = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                r.run();
+            }, "console-similar"));
+        }
+        pendingMatches = recommendations.submit(() -> {
+            List<ConsoleSnapshot.Source> list = PluginAbout.matches(GameInfo.get(this), host, appId, details.genres);
+            runOnUiThread(() -> {
+                if (mine == similarRead && !isDestroyed() && !isFinishing()) block.similar(this, list);
+            });
+        });
+    }
+
     protected void lookUpFacts(GameInfo.Game game, Consumer<JSONObject> show) {
         boolean online = GameInfo.factsWanted(this);
         Long steam = GameInfo.steamId(game);

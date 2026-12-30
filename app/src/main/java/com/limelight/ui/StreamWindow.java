@@ -8,6 +8,9 @@ public interface StreamWindow {
     /** True when the video should cover the whole panel, cutout included. */
     boolean usesFullDisplayForVideo();
 
+    /** If present this was built before connection, without changing the stream's own resources. */
+    default android.content.Context preparedControls() { return null; }
+
     /** True when Fit would use the full width, possibly leaving space above or below the picture. */
     default boolean fitsFullWidth(int width, int height) {
         return false;

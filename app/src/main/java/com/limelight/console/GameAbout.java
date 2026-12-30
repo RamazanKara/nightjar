@@ -41,6 +41,7 @@ final class GameAbout {
     private final LinearLayout facts;
     private final int lines;
     private boolean open;
+    final PluginAbout plugin;
 
     GameAbout(View view) {
         this.view = view;
@@ -59,6 +60,8 @@ final class GameAbout {
         members = view.findViewById(R.id.detail_rating_members);
         critics = view.findViewById(R.id.detail_rating_critics);
         facts = view.findViewById(R.id.detail_facts);
+        com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(context);
+        plugin = look == null ? null : new PluginAbout(look, (LinearLayout) view);
         lines = metrics.form == GlassForm.TELEVISION ? TV_LINES : LINES;
         synopsis.setOnClickListener(v -> {
             open = !open;
@@ -110,6 +113,7 @@ final class GameAbout {
         boolean rated = details != null && rate(members, details.rating, details.ratingCount, R.string.game_info_members, R.string.game_info_ratings_count);
         boolean reviewed = details != null && rate(critics, details.aggregatedRating, details.aggregatedRatingCount, R.string.game_info_critics, R.string.game_info_reviews_count);
         ratings.setVisibility(rated || reviewed ? View.VISIBLE : View.GONE);
+        if (plugin != null) plugin.splitTime(known, this);
         fill(known);
     }
 
@@ -171,6 +175,7 @@ final class GameAbout {
     private void fill(List<Fact> known) {
         facts.removeAllViews();
         facts.setVisibility(known.isEmpty() ? View.GONE : View.VISIBLE);
+        if (plugin != null && plugin.fill(facts, known, this)) return;
         int across = metrics.px(24), down = metrics.px(12);
         if (metrics.form == GlassForm.TELEVISION) {
             WrapRow line = new WrapRow(context);
@@ -196,12 +201,15 @@ final class GameAbout {
             LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             View cell = cell(known.get(i));
             // The gap is inside the first half, so an odd last fact is as wide as those above it.
-            if (first) cell.setPaddingRelative(0, 0, across, 0);
+            if (plugin != null) {
+                PluginChip.tile(cell, metrics);
+                if (first) half.setMarginEnd(down);
+            } else if (first) cell.setPaddingRelative(0, 0, across, 0);
             row.addView(cell, half);
         }
     }
 
-    private View cell(Fact fact) {
+    View cell(Fact fact) {
         LinearLayout cell = new LinearLayout(context);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.START);

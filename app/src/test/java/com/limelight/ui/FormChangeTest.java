@@ -51,6 +51,31 @@ public class FormChangeTest {
         }
     }
 
+    public static class SplitPage extends ShellPage {
+        @Override public boolean isInMultiWindowMode() { return true; }
+    }
+
+    @Test
+    public void pluginDividerDragWaitsForTheLastResize() {
+        Screen.created = 0;
+        ShellPage.held = false;
+        try (var controller = Robolectric.buildActivity(SplitPage.class).setup()) {
+            SplitPage page = controller.get();
+            android.content.res.Configuration config = page.getResources().getConfiguration();
+            android.content.res.Configuration initial = new android.content.res.Configuration(config);
+            initial.screenWidthDp -= 60;
+            ReflectionHelpers.setField(page, "pageSize", initial);
+            page.onConfigurationChanged(config);
+            ShadowLooper.idleMainLooper(180, java.util.concurrent.TimeUnit.MILLISECONDS);
+            page.onConfigurationChanged(config);
+            ShadowLooper.idleMainLooper(249, java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertFalse(page.recreatingForForm());
+            ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertTrue(page.recreatingForForm());
+            assertEquals(2, Screen.created);
+        }
+    }
+
     private static void toHandheld(NightjarActivity screen) {
         RuntimeEnvironment.setQualifiers("w900dp-h700dp-land");
         screen.onConfigurationChanged(screen.getResources().getConfiguration());

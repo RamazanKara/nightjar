@@ -335,6 +335,7 @@ final class GameDetailView {
         known = GameInfoModel.details(found);
         fromSteam = found != null && "steam".equals(found.optString("nightjar_source"));
         renderAbout(activity.model);
+        if (about.plugin != null && about.plugin.wantsSimilar()) activity.similarGames(about.plugin, known);
         if (activity.model != null && found != null && shownComputer != null) renderWords(activity.model);
     }
 

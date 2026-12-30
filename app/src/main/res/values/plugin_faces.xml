@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- These aliases are unqualified. The original font files stay available in every context. -->
+    <item type="font" name="nj_face">@font/figtree</item>
+    <item type="font" name="nj_face_strong">@font/figtree_600</item>
+    <item type="font" name="nj_face_bold">@font/figtree_700</item>
+    <item type="font" name="nj_face_title">@font/figtree_700</item>
+</resources>
