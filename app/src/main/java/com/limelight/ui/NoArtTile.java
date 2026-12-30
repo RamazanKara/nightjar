@@ -173,11 +173,13 @@ public class NoArtTile extends AppCompatTextView {
         return made;
     }
 
-    /** The PC's desktop and Big Picture show what they are; every other title is only its name. */
+    /** The PC's desktop and launchers show what they are; every other title is only its name. */
     static int glyphOf(String title) {
         switch (title.trim().toLowerCase(Locale.ROOT)) {
             case "desktop": return R.drawable.ic_glass_pcs;
             case "big picture": case "steam big picture": return R.drawable.ic_gamepad;
+            case "playnite (fullscreen)": case "playnite fullscreen": case "playnite big picture":
+                return R.drawable.ic_library;
             default: return 0;
         }
     }

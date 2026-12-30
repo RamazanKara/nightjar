@@ -150,6 +150,7 @@ fn page_screenshots() {
         named("Forza Horizon 5", 9),
         named("Desktop", 11),
         named("Steam Big Picture", 13),
+        named("Playnite (Fullscreen)", 15),
     ];
     for high in [false, true] {
         let look = if high { "high-contrast" } else { "normal" };
@@ -201,6 +202,12 @@ fn page_screenshots() {
         let id = f.hosts.list[0].id;
         f.l.go(Screen::Apps(id));
         shoot(&mut f, "library");
+        f.l.ask(Dialog::GameMenu {
+            host: id,
+            game: GameTarget::Classic { app: 15 },
+        });
+        shoot(&mut f, "launcher-menu");
+        f.l.dialog = Dialog::None;
         f.l.go(Screen::Settings);
         shoot(&mut f, "settings");
         let mut f = fresh();
