@@ -52,8 +52,7 @@ fn matched(settings: &Settings, fps_millihz: u32, hz: f32, using_vrr: bool) -> b
             FramePacing::Balanced | FramePacing::Latency | FramePacing::Ultra
         )
         && fps_millihz != 0
-        && fps_millihz <= display
-        && display - fps_millihz <= display / 100
+        && display.abs_diff(fps_millihz) <= display / 100
 }
 
 impl QueuedFlip {
@@ -106,6 +105,8 @@ impl QueuedFlip {
             {
                 if after + period * 2 / 3 > before {
                     self.failed(at);
+                } else {
+                    self.failures = 0;
                 }
                 eprintln!(
                     "nightjar: pacing: decode to screen {before} to {after} us after leaving one picture out"
@@ -216,11 +217,13 @@ mod tests {
             frame_pacing: FramePacing::Balanced,
             ..Settings::default()
         };
-        for fps in [0, 60_000, 90_000, 120_001, 144_000] {
+        for fps in [0, 60_000, 90_000, 121_201, 144_000] {
             assert!(!matched(&s, fps, 120.0, false));
         }
         assert!(matched(&s, 120_000, 120.0, false));
         assert!(matched(&s, 119_880, 120.0, false));
+        assert!(matched(&s, 120_000, 119.88, false));
+        assert!(matched(&s, 60_000, 59.94, false));
         for mode in [FramePacing::Smoothness, FramePacing::CapFps] {
             s.frame_pacing = mode;
             assert!(!matched(&s, 120_000, 120.0, false));
@@ -338,6 +341,19 @@ mod tests {
             assert!(!tell(&mut q, n, 25_000));
         }
         assert!((801..=806).any(|n| tell(&mut q, n, 25_000)));
+    }
+
+    #[test]
+    fn a_confirmed_saving_clears_earlier_failures() {
+        let mut q = QueuedFlip::default();
+        for n in 1..=1_480 {
+            let delay = if n > 1_210 { 15_000 } else { 25_000 };
+            tell(&mut q, n, delay);
+            if n == 1_200 {
+                assert_eq!(q.failures, 1);
+            }
+        }
+        assert_eq!(q.failures, 0);
     }
 
     #[test]

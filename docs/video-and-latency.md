@@ -182,8 +182,10 @@ With V-Sync on at the screen's own fixed rate, a picture can stay a refresh
 behind even after a brief slowdown ends. If Windows reports this for every
 picture for two seconds, Nightjar lets one newer picture take the older
 one's place. Nightjar checks whether that saved a refresh and stops trying
-after three unconfirmed attempts. This can also happen if VRR is on in
-settings but the display check finds a fixed refresh rate or a window.
+after three consecutive attempts without a confirmed saving. This can also
+happen if VRR is on in settings but the display check finds a fixed refresh
+rate or a window. In fullscreen at the screen's own rate, the check often
+cannot tell. In that case Nightjar leaves the queue alone.
 It applies to Balanced, Low latency and Ultra low latency. It leaves active
 VRR, frame generation and the modes that queue pictures alone.
 
