@@ -491,15 +491,6 @@ public class StreamRateChangesTest {
     }
 
     @Test
-    public void onlyAPcThatAnswersWithTheStartsBitrateCountsAsAStartDoes() {
-        assertTrue(StreamRateChanges.countsAsStart(20_000, 20_000));
-        assertTrue("rounding", StreamRateChanges.countsAsStart(19_990, 20_000));
-        assertFalse("Rubylight 6.0.1 names its encoder's", StreamRateChanges.countsAsStart(14_988, 20_000));
-        assertFalse("none named", StreamRateChanges.countsAsStart(0, 20_000));
-        assertTrue("PyroWave at its highest", StreamRateChanges.countsAsStart(8_000_000, 8_000_000));
-    }
-
-    @Test
     public void aLateResultOfAnEarlierStreamMatchesNoRequestOfTheNext() {
         assertTrue(changes.sendManual(30_000, 0, 0));
         int earlier = sent.get(0)[0];

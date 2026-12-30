@@ -30,14 +30,16 @@
 //! Request, little-endian: version u8, reserved u8, reserved u16, serial u32, bitrate_kbps
 //! u32, fps_millihz u32; 0 leaves that value unchanged. Result: version u8, reserved u8 x3,
 //! serial u32, bitrate_kbps u32, fps_millihz u32, then a status and a reason byte for the
-//! bitrate and for the rate.
+//! bitrate and for the rate, then own_kbps u32 (hosts from 8.3 on, [`RateChangeResult::own_kbps`]).
 
 /// Control-stream message type of both directions.
 pub const RATE_CHANGE_MESSAGE_TYPE: u16 = 0x553C;
 /// Encoded size of a [`RateChangeRequest`].
 pub const RATE_CHANGE_REQUEST_BYTES: usize = 16;
 /// Encoded size of a [`RateChangeResult`].
-pub const RATE_CHANGE_RESULT_BYTES: usize = 20;
+pub const RATE_CHANGE_RESULT_BYTES: usize = 24;
+/// The least a result has: a host before 8.3 names no [`RateChangeResult::own_kbps`].
+pub const RATE_CHANGE_RESULT_MIN_BYTES: usize = 20;
 /// Launch parameter a client sends with `1` to take rate changes; the host then lists 0x553C
 /// in DESCRIBE's `a=x-rl-control:` line.
 pub const LAUNCH_PARAMETER: &str = "rlRateChange";
@@ -210,17 +212,14 @@ pub struct RateChangeResult {
     pub fps_millihz: u32,
     pub bitrate: Outcome,
     pub fps: Outcome,
+    /// In the answer to the [query](RateChangeRequest::query): the stream's own bitrate, in the
+    /// same unit, which the host goes back to once the network allows. `bitrate_kbps` is lower
+    /// while the host starts carefully or has lowered it. A limit that stays (`max_bitrate`) is
+    /// in it. 0 in every other answer, and from a host before 8.3.
+    pub own_kbps: u32,
 }
 
 impl RateChangeResult {
-    /// Whether the PC counts a bitrate change as it counts a launch's bitrate: this answer to the
-    /// [query](RateChangeRequest::query) names the bitrate the stream was launched with, but for
-    /// rounding. An older PC names its encoder's own, which leaves out error correction, audio and
-    /// overhead: a number set there would give a launch a worse picture.
-    pub fn counts_as_start(&self, launched_kbps: u32) -> bool {
-        self.bitrate_kbps > 0 && u64::from(self.bitrate_kbps) * 20 >= u64::from(launched_kbps) * 19
-    }
-
     pub fn encode(&self) -> [u8; RATE_CHANGE_RESULT_BYTES] {
         let mut out = [0; RATE_CHANGE_RESULT_BYTES];
         out[0] = VERSION;
@@ -231,16 +230,17 @@ impl RateChangeResult {
         out[17] = self.bitrate.reason as u8;
         out[18] = self.fps.status as u8;
         out[19] = self.fps.reason as u8;
+        out[20..24].copy_from_slice(&self.own_kbps.to_le_bytes());
         out
     }
 
     /// Parses a result; version 0, a short payload and an unknown status reject it. An
     /// unknown reason is [`Reason::Other`]. Any non-zero version is read at
     /// these offsets: this message evolves by trailing bytes only, bytes past
-    /// the 20 are ignored, so a newer version's fields stay where this reader
+    /// the 24 are ignored, so a newer version's fields stay where this reader
     /// reads them (the `CursorState` precedent in `cursor_shape`).
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() < RATE_CHANGE_RESULT_BYTES || data[0] == 0 {
+        if data.len() < RATE_CHANGE_RESULT_MIN_BYTES || data[0] == 0 {
             return None;
         }
         let outcome = |at: usize| {
@@ -255,6 +255,11 @@ impl RateChangeResult {
             fps_millihz: u32_at(data, 12),
             bitrate: outcome(16)?,
             fps: outcome(18)?,
+            own_kbps: if data.len() < RATE_CHANGE_RESULT_BYTES {
+                0
+            } else {
+                u32_at(data, 20)
+            },
         })
     }
 }
@@ -278,7 +283,9 @@ mod tests {
         let wire = request.encode();
         assert_eq!(
             wire,
-            [1, 0, 0, 0, 7, 0, 0, 0, 0x40, 0x9C, 0, 0, 0xC0, 0xD4, 0x01, 0]
+            [
+                1, 0, 0, 0, 7, 0, 0, 0, 0x40, 0x9C, 0, 0, 0xC0, 0xD4, 0x01, 0
+            ]
         );
         assert_eq!(RateChangeRequest::decode(&wire), Some(request));
         assert!(request.valid());
@@ -349,15 +356,26 @@ mod tests {
             fps_millihz: 60_000,
             bitrate: Outcome::clamped(Reason::HostLimit),
             fps: Outcome::refused(Reason::Codec),
+            own_kbps: 200_000,
         };
         let wire = result.encode();
         assert_eq!(wire[..8], [1, 0, 0, 0, 0xD0, 0xC0, 0xB0, 0xA0]);
-        assert_eq!(wire[16..], [2, 4, 3, 3]);
+        assert_eq!(wire[16..], [2, 4, 3, 3, 0x40, 0x0D, 0x03, 0]);
         assert_eq!(RateChangeResult::decode(&wire), Some(result));
         let mut longer: Vec<u8> = wire.to_vec();
         longer[0] = 3;
         longer.push(1);
         assert_eq!(RateChangeResult::decode(&longer), Some(result));
+        // A host before 8.3 sends 20 bytes.
+        for short in [20, 23] {
+            assert_eq!(
+                RateChangeResult::decode(&wire[..short]),
+                Some(RateChangeResult {
+                    own_kbps: 0,
+                    ..result
+                })
+            );
+        }
         assert_eq!(RateChangeResult::decode(&wire[..19]), None);
         let mut zero = wire;
         zero[0] = 0;

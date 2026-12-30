@@ -9,7 +9,7 @@ use rubylight_protocol::control::{
     HOST_TIMING_RECORD_BYTES, HostTiming, HostTimingExtra, LINK_NOTICE_BYTES, LinkNotice,
 };
 use rubylight_protocol::pipeline_rates::{PIPELINE_RATES_REPORT_MIN_BYTES, PipelineRatesReport};
-use rubylight_protocol::rate_change::{RATE_CHANGE_RESULT_BYTES, RateChangeResult};
+use rubylight_protocol::rate_change::{RATE_CHANGE_RESULT_MIN_BYTES, RateChangeResult};
 use rubylight_protocol::steam_controller::{SteamError, SteamHaptic, SteamSettings};
 use rubylight_protocol::usb::UsbMessage;
 
@@ -597,10 +597,10 @@ pub(crate) fn screen_change(p: &[u8]) -> Option<ControlEvent> {
     rubylight_protocol::screen_change::Outcome::decode(p).map(ControlEvent::ScreenChange)
 }
 
-/// A rate change result: 20 bytes, and a newer host may append fields. Anything over 256
+/// A rate change result: at least 20 bytes, and a newer host may append fields. Anything over 256
 /// bytes, or with a status this version does not know, is not a result.
 pub(crate) fn rate_change(p: &[u8]) -> Option<ControlEvent> {
-    if !(RATE_CHANGE_RESULT_BYTES..=256).contains(&p.len()) {
+    if !(RATE_CHANGE_RESULT_MIN_BYTES..=256).contains(&p.len()) {
         return None;
     }
     RateChangeResult::decode(p).map(ControlEvent::RateChange)

@@ -6,6 +6,7 @@
 use nightjar_core::http::AppRole;
 use nightjar_policy::choices::LowerBitrate;
 use nightjar_policy::client_hint;
+use nightjar_policy::own_rate::own_rate;
 use nightjar_policy::stats::Stats;
 use rubylight_protocol::rate_change::{
     Outcome, RATE_CHANGE_MESSAGE_TYPE, RateChangeRequest, RateChangeResult, Reason, Status,
@@ -61,6 +62,8 @@ enum Origin {
     Keep,
     /// The query for the stream's bitrate as the PC counts it ([`RateChange::query_request`]).
     Query,
+    /// The client-hint controller's question before its first change ([`client_hint::ASK`]).
+    Ask,
 }
 
 /// What a result changed, for the stream to follow.
@@ -77,6 +80,8 @@ pub struct Answer {
     pub by_hand: Option<u32>,
     /// The PC applied or clamped a client bitrate change, so host link-rate/congestion stood back.
     pub took_bitrate: bool,
+    /// The client-hint controller's change, now that it knows what the PC runs at.
+    pub request: Option<RateChangeRequest>,
 }
 
 pub struct RateChange {
@@ -110,8 +115,11 @@ pub struct RateChange {
     /// The PC said it lowered the bitrate before the answer came ([`Self::pc_lowered`]).
     cut_before_answer: bool,
     /// The PC answered the query with the bitrate the stream started with
-    /// ([`RateChangeResult::counts_as_start`]).
+    /// ([`nightjar_policy::own_rate::OwnRate::counts_as_start`]).
     counts_as_start: bool,
+    /// The client-hint controller asks before its first change
+    /// ([`nightjar_policy::own_rate::OwnRate::ask_first`]).
+    ask_first: bool,
     /// This client's cap on the stream's bitrate, 0 for none.
     limit_kbps: u32,
     /// The client-hint controller's optional codec detail floor, and the cut a reconnect returns
@@ -155,6 +163,7 @@ impl RateChange {
             query_retried: false,
             cut_before_answer: false,
             counts_as_start: false,
+            ask_first: false,
             limit_kbps,
             floor_kbps: 0,
             resume_kbps: None,
@@ -376,6 +385,9 @@ impl RateChange {
         self.hint = (enabled && self.hint_available).then(|| {
             let mut hint = client_hint::Bitrate::new(self.bitrate_kbps, self.limit_kbps, now_ms);
             hint.set_floor_kbps(self.floor_kbps);
+            if self.ask_first {
+                hint.ask_first();
+            }
             hint
         });
         self.last_tick_ms = None;
@@ -496,7 +508,12 @@ impl RateChange {
         }
         self.last_tick_ms = Some(stats.now_ms);
         let kbps = hint.sample(stats)?;
-        Some(self.request(Origin::Hint, kbps, 0, stats.now_ms))
+        let origin = if kbps == client_hint::ASK {
+            Origin::Ask
+        } else {
+            Origin::Hint
+        };
+        Some(self.request(origin, kbps, 0, stats.now_ms))
     }
 
     /// Gives up on requests the host has not answered within [`ANSWER_MS`]: their toast. The
@@ -528,6 +545,12 @@ impl RateChange {
                     self.kept = false;
                     continue;
                 }
+                Origin::Ask => {
+                    if let Some(hint) = &mut self.hint {
+                        hint.host_runs_at(0);
+                    }
+                    continue;
+                }
                 Origin::Query => {
                     // Quietly, as before the query: the takeover and the controller start from the stream's own.
                     eprintln!(
@@ -549,7 +572,7 @@ impl RateChange {
         error: &dyn std::fmt::Display,
     ) -> String {
         let origin = self.take(request.serial);
-        if origin == Some(Origin::Hint) {
+        if matches!(origin, Some(Origin::Hint | Origin::Ask)) {
             if let Some(hint) = &mut self.hint {
                 hint.refused();
             }
@@ -591,7 +614,27 @@ impl RateChange {
             );
             return Answer::default();
         };
-        if origin == Origin::Query && (self.query_retried || self.cut_before_answer) {
+        if origin == Origin::Ask {
+            // The stream still shows its own bitrate: the change's answer says what it runs at.
+            let current = !self.menu_busy() && self.newest(result.serial);
+            let runs_at = if current { result.bitrate_kbps } else { 0 };
+            let change = self
+                .hint
+                .as_mut()
+                .and_then(|hint| hint.host_runs_at(runs_at));
+            return Answer {
+                request: change.map(|kbps| self.request(Origin::Hint, kbps, 0, now_ms)),
+                ..Answer::default()
+            };
+        }
+        let may_hold_cut = self.query_retried || self.cut_before_answer;
+        let own = own_rate(
+            result.bitrate_kbps,
+            result.own_kbps,
+            self.configured_kbps,
+            may_hold_cut,
+        );
+        if origin == Origin::Query && may_hold_cut && own.kbps == 0 {
             // Video ran before the PC handled it (a retried query), or the PC said it lowered the
             // bitrate first: the answer may be a cut, which would be kept for the whole stream.
             eprintln!(
@@ -608,6 +651,12 @@ impl RateChange {
             self.query_again_at = None;
             return Answer::default();
         }
+        let mut result = *result;
+        if origin == Origin::Query {
+            // What the PC runs at meanwhile, below the stream's own, is its matter.
+            result.bitrate_kbps = own.kbps;
+        }
+        let result = &result;
         let mut answer = Answer::default();
         let before_kbps = self.bitrate_kbps;
         // The host answers a request with a rate once its switch ran, with the bitrate it set
@@ -641,6 +690,8 @@ impl RateChange {
             answer.took_bitrate = true;
         }
         match origin {
+            // Answered above.
+            Origin::Ask => {}
             Origin::Menu => {
                 if changed && counts {
                     // A bitrate set by hand: the controller's range follows it.
@@ -678,7 +729,8 @@ impl RateChange {
             Origin::Query => {
                 self.asking = false;
                 self.query_again_at = None;
-                self.counts_as_start = result.counts_as_start(self.configured_kbps);
+                self.counts_as_start = own.counts_as_start;
+                self.ask_first = own.ask_first;
                 if result.bitrate_kbps > 0 {
                     eprintln!(
                         "nightjar: rate change: the PC counts this stream's bitrate as {} kbps; keep my bitrate and the client-hint controller start from it",
@@ -693,6 +745,9 @@ impl RateChange {
                             client_hint::Bitrate::new(result.bitrate_kbps, self.limit_kbps, now_ms);
                         if self.floor_kbps > 0 {
                             hint.set_floor_kbps(self.floor_kbps);
+                        }
+                        if self.ask_first {
+                            hint.ask_first();
                         }
                         if let Some(kbps) = self.resume_kbps {
                             hint.resume_from(kbps);
