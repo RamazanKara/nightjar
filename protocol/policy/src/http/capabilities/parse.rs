@@ -136,6 +136,7 @@ impl Evidence {
                 "Permission" => e.permission = unsigned(&text, 0xFFFF_FFFF) as i64,
                 "ServerCommand" => e.server_commands += 1,
                 "VirtualDisplayCapable" => e.virtual_display_capable = flag(&text),
+                "VirtualDisplayDefault" => e.virtual_display_default = flag(&text),
                 "VirtualDisplayDriverReady" => e.virtual_display_driver_ready = flag(&text),
                 "VirtualDisplayHDRCapable" => e.virtual_display_hdr_capable = flag(&text),
                 "FrameLimiterSupported" => e.frame_limiter = Some(flag(&text) == Some(true)),

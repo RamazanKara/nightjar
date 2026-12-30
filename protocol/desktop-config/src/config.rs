@@ -51,7 +51,8 @@ pub struct Settings {
     /// migration applied; 3 = one-time `hide_connection_warnings` false -> true default
     /// migration applied; 4 = on Windows, a Low latency saved while it was the default is asked
     /// about once, `balanced_pacing_notice`; 5 = one-time `wifi_keepawake` true -> false; 6 = on a
-    /// Mac with Apple silicon, one-time `pyrowave_decoder` Cpu -> Gpu).
+    /// Mac with Apple silicon, one-time `pyrowave_decoder` Cpu -> Gpu; 7 = Apple TV Top Shelf;
+    /// 8 = webOS display phase lock becomes an explicit choice).
     pub settings_version: u32,
     /// 0x0 is the display's native resolution.
     pub width: u32,

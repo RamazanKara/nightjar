@@ -108,7 +108,7 @@ install -Dm644 "$client_root/LICENSE.txt" "$stage/licenses-nightjar/Nightjar-GPL
 install -Dm644 "$client_root/CONTRIBUTORS.md" "$stage/licenses-nightjar/CONTRIBUTORS.md"
 install -Dm644 "$here/assets/Figtree-OFL.txt" "$stage/licenses-nightjar/Figtree-OFL.txt"
 install -Dm644 "$here/assets/NOTICE-DECODERS.txt" "$stage/licenses-nightjar/NOTICE-DECODERS.txt"
-for notice in pyrowave_notices.txt NOTICE-FSR1.txt NOTICE-SGSR1.txt; do
+for notice in pyrowave_notices.txt NOTICE-FSR1.txt NOTICE-SGSR1.txt PluginFonts-OFL.txt; do
 	install -Dm644 "$client_root/app/src/main/assets/$notice" "$stage/licenses-nightjar/$notice"
 done
 # The desktop entry, the icon in the hicolor sizes and the AppStream data, laid out as under

@@ -623,10 +623,8 @@ struct Shared<I = InputHandle> {
     /// the filter never forwards them directly to the remote PC or prematurely bumps
     /// `human_input_epoch`.
     banner_pointer_isolated: AtomicBool,
-    /// True while Hold-Start radial quick wheel is armed: keeps Start button presses/releases on
-    /// the main loop so the radial wheel timer and chord arbitration see every Start edge while
-    /// all other gamepad buttons/sticks still stream at full DirectMotion rate.
-    withhold_start_for_radial: AtomicBool,
+    /// SDL button owned by the quick wheel, or INVALID when the wheel is off.
+    radial_button: AtomicU32,
     remainder: Mutex<(f32, f32)>,
     /// The setting that sends the mouse's own motion (macOS).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -1394,14 +1392,12 @@ unsafe fn route_for_platform<I: InputSink>(
                         .last_pad_activity_us
                         .store(nightjar_core::session::now_us(), Ordering::Relaxed);
                 }
-                let withhold_start = shared.withhold_start_for_radial.load(Ordering::Acquire)
-                    && matches!(
-                        kind,
-                        SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
-                    )
-                    && SDL_GamepadButton(i32::from(event.gbutton.button))
-                        == SDL_GAMEPAD_BUTTON_START;
-                if withhold_start {
+                if matches!(
+                    kind,
+                    SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
+                ) && shared.radial_button.load(Ordering::Acquire)
+                    == u32::from(event.gbutton.button)
+                {
                     mark(event, QUEUED_PAD, Some(&shared.queued_pads));
                     return true;
                 }
@@ -2036,7 +2032,7 @@ impl DirectMotion {
             touch,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: raw_mouse,
             raw: AtomicBool::new(false),
@@ -2292,15 +2288,14 @@ impl DirectMotion {
         self.shared.dispatched(event);
     }
 
-    /// Lends the controllers until [`Loan::take_back`], around the main loop's present.
-    /// Arms or disarms queueing `SDL_GAMEPAD_BUTTON_START` edges to the main loop for the
-    /// Hold-Start radial quick wheel without disabling DirectMotion for sticks and other buttons.
-    pub fn set_withhold_start_for_radial(&self, withhold: bool) {
+    /// Leave both edges of just the selected button to the main loop's hold and chord timer.
+    pub fn set_radial_button(&self, button: Option<SDL_GamepadButton>) {
         self.shared
-            .withhold_start_for_radial
-            .store(withhold, Ordering::Release);
+            .radial_button
+            .store(button.map_or(u32::MAX, |b| b.0 as u32), Ordering::Release);
     }
 
+    /// Lends the controllers until [`Loan::take_back`], around the main loop's present.
     pub fn lend(&self, pads: Gamepads) -> Loan {
         lock(&self.shared.frozen).pads = Some(Lent(pads));
         Loan(self.shared.frozen.clone())
@@ -2631,7 +2626,7 @@ mod sc26_warp_echo_tests {
             touch: true,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: false,
             raw: AtomicBool::new(false),
@@ -2886,7 +2881,7 @@ mod split_screen_filter_tests {
             touch: false,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: false,
             raw: AtomicBool::new(false),

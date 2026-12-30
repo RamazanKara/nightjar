@@ -150,7 +150,8 @@ def main():
         files.append((f"{app_dir}/lib/{lib.name}", lib.read_bytes(), 0o755))
     if args.sdl:
         files.append((f"{app_dir}/lib/backports/libSDL2-2.0.so.0", args.sdl.read_bytes(), 0o755))
-    for notice in args.notice:
+    fonts = Path(__file__).resolve().parents[1] / "app/src/main/assets/PluginFonts-OFL.txt"
+    for notice in [*args.notice, fonts]:
         files.append((f"{app_dir}/licenses/{notice.name}", notice.read_bytes(), 0o644))
     packageinfo = {
         "app": app_id,

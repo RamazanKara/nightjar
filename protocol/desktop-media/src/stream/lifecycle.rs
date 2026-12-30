@@ -917,6 +917,10 @@ impl Streaming {
     /// Suspends stream input, mic/audio session, and device haptics/sensors when iOS enters the
     /// background so no keys, buttons, touches, or GPU/audio resources hang while suspended.
     pub fn suspend_for_background(&mut self, window: *mut SDL_Window, pads: &mut Gamepads) {
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if let Some(link) = &mut self.macos_display_link {
+            link.pause(true);
+        }
         self.remote_pointer.suspended = true;
         self.microphone = None;
         self.mobile.ios_audio_mic_state = None;
@@ -940,6 +944,10 @@ impl Streaming {
     /// Resumes stream sensors, audio session/playback and mic, and requests a fresh
     /// IDR keyframe when iOS returns to the foreground.
     pub fn resume_from_foreground(&mut self, window: *mut SDL_Window) {
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if let Some(link) = &mut self.macos_display_link {
+            link.pause(self.unseen.resting());
+        }
         self.remote_pointer.suspended = false;
         self.shared.background_muted.store(false, Ordering::Relaxed);
         self.mobile.resumed_at = Some(Instant::now());

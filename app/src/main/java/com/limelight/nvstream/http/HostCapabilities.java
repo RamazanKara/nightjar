@@ -233,6 +233,7 @@ public final class HostCapabilities {
     private final int nativeFeatures;
     private final boolean oneByteServerCommands;
     private final boolean supportsClientWirelessHint;
+    private final boolean virtualDisplayDefault;
     private final boolean mayProbeFoundationAbr;
     private final Map<Feature, Availability> availabilities;
 
@@ -249,6 +250,7 @@ public final class HostCapabilities {
         this.nativeFeatures = 0;
         this.oneByteServerCommands = false;
         this.supportsClientWirelessHint = false;
+        this.virtualDisplayDefault = false;
         this.mayProbeFoundationAbr = true;
         EnumMap<Feature, Availability> map = new EnumMap<>(Feature.class);
         for (Feature f : Feature.values()) {
@@ -270,6 +272,7 @@ public final class HostCapabilities {
         this.nativeFeatures = snap.getInt("native_features");
         this.oneByteServerCommands = snap.optBoolean("one_byte_server_commands", false);
         this.supportsClientWirelessHint = snap.optBoolean("supports_client_wireless_hint", false);
+        this.virtualDisplayDefault = snap.optBoolean("virtual_display_default", false);
         this.mayProbeFoundationAbr = snap.optBoolean("may_probe_foundation_abr", true);
         Json.Obj features = snap.getObject("features");
         EnumMap<Feature, Availability> map = new EnumMap<>(Feature.class);
@@ -359,6 +362,7 @@ public final class HostCapabilities {
     public int nativeFeatures() { return nativeFeatures; }
     public boolean oneByteServerCommands() { return oneByteServerCommands; }
     public boolean supportsClientWirelessHint() { return supportsClientWirelessHint; }
+    public boolean virtualDisplayDefault() { return virtualDisplayDefault; }
     public boolean mayProbeFoundationAbr() { return mayProbeFoundationAbr; }
     public int trustedCodecModeSupport(int serverCodecModeSupport) {
         return has(Feature.PYROWAVE) ? serverCodecModeSupport : serverCodecModeSupport & ~PYROWAVE_CODEC_BITS;

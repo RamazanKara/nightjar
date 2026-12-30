@@ -8,6 +8,19 @@ build can differ. Measurements of the host and of both together are in Rubylight
 [measurement record](https://github.com/RamazanKara/Rubylight/blob/main/rust/PERFORMANCE.md).
 The frame pacing **Low latency** was called Lowest latency up to 8.1.2; it is the same mode.
 
+## When the decoder repeats the time it was given
+
+On 30 December 2026 four one-minute Android runs used Ultra low latency, direct output,
+1080p120 HEVC and a 120 Hz screen. In the first and last runs the decoder repeated
+Nightjar’s request to the nanosecond. The stream summary counted 7,940 and 7,919
+pictures as shown. SurfaceFlinger showed only 100.29 and 97.72 pictures a second
+in the steady minute. In the two middle runs the new check recognized the echo
+on the first valid callback. It left all 7,864 and 7,931 such times unverified
+and omitted the on-screen hold counts. The callback totals cover the whole stream,
+including startup. The steady minutes showed 102.10 and 102.85 pictures a second.
+Median decoder-to-screen delay was 16.30 and 16.72 ms before, 16.65 and 16.47 ms
+with the check. The benefit is reliable reporting. Release times remain available.
+
 ## Android stream health sampling
 
 On 30 December 2026 a POCO Pad M1 running Android 16 timed the Java stage summary from

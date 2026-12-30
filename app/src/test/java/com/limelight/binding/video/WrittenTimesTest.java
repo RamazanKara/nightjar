@@ -89,6 +89,40 @@ public class WrittenTimesTest {
         system.answer(writtenAfterNs < 0 ? -1 : outNs + writtenAfterNs, outNs + takenAfterNs);
     }
 
+    @Test public void debugOverrideCanForceAnIneligibleStreamOrDisableAnEligibleOne() {
+        times.setView(new SurfaceView(org.robolectric.RuntimeEnvironment.getApplication()));
+        String key = "debug.nightjar.written_times";
+        try {
+            times.start(3 * MS, SCREEN, false);
+            assertEquals(0, times.lagNs());
+            org.robolectric.shadows.ShadowSystemProperties.override(key, "1");
+            times.start(3 * MS, SCREEN, false);
+            assertEquals(3 * MS, times.lagNs());
+            org.robolectric.shadows.ShadowSystemProperties.override(key, "0");
+            times.start(3 * MS, SCREEN, true);
+            assertEquals(0, times.lagNs());
+        } finally {
+            org.robolectric.shadows.ShadowSystemProperties.override(key, "");
+        }
+    }
+
+    @Test public void noSurfaceQuestionUntilTheScreenUsesTheAnswer() {
+        boolean[] used = {false};
+        times.start(0, system, new WrittenTimes.Screen() {
+            @Override public long intervalNs() { return INTERVAL; }
+            @Override public long deadlineNs() { return DEADLINE; }
+            @Override public boolean usesWriteLead() { return used[0]; }
+        });
+        times.tick(nowNs);
+        assertTrue(system.asked.isEmpty());
+        used[0] = true;
+        times.tick(nowNs += 100 * MS);
+        assertEquals(1, system.asked.size());
+        used[0] = false;
+        times.tick(nowNs += WrittenTimes.FORGET_NS);
+        assertEquals(1, system.asked.size());
+    }
+
     @Test public void theStreamsOwnMedianReplacesTheDecoderTests() {
         times.start(2 * MS, system, SCREEN);
         assertEquals(2 * MS, times.lagNs());
@@ -187,7 +221,7 @@ public class WrittenTimesTest {
         }
         assertEquals(3 * MS, times.lagNs());
         // A TextureView, or nobody said which view: the system doesn't take these pictures itself.
-        times.start(3 * MS, SCREEN);
+        times.start(3 * MS, SCREEN, true);
         assertEquals(0, times.lagNs());
         assertNull(times.describe());
     }

@@ -65,9 +65,10 @@ final class PadGyroAim implements TouchGyroSensor.Output {
             if (factor != 0 || deflected) stick.onStick(true, right * factor, up * factor);
             deflected = factor != 0;
         } else {
-            // Screen pixels per radian, before the existing pointer sink's viewport scaling.
+            // At 100% a radian turns by 1000 relative counts in a new layout.
             float pixels = scale * 1000 * (dt * 1e-9f);
-            int dx = x.scale(right, pixels), dy = y.scale(-up, pixels);
+            int dx = x.scale(right, pixels * mouse.gain(true));
+            int dy = y.scale(-up, pixels * mouse.gain(false));
             if ((dx | dy) != 0) mouse.move(dx, dy);
         }
     }

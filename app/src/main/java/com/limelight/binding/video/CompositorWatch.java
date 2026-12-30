@@ -62,9 +62,13 @@ public final class CompositorWatch implements AutoCloseable {
 
     /** Polls once per second for keepalive action ({@link #ACTION_NONE}..{@link #ACTION_STOP}). */
     public synchronized int poll(long nowNs, boolean overlayVisible, boolean manualKeepaliveOn) {
+        return poll(nowNs, overlayVisible, manualKeepaliveOn, false);
+    }
+
+    synchronized int poll(long nowNs, boolean overlayVisible, boolean manualKeepaliveOn, boolean aboveRefresh) {
         if (closed) return ACTION_NONE;
         return (int) NightjarPolicyJni.compositorWatchOp(
-                3, handle, nowNs, manualKeepaliveOn ? 1L : 0L, overlayVisible);
+                aboveRefresh ? 8 : 3, handle, nowNs, manualKeepaliveOn ? 1L : 0L, overlayVisible);
     }
 
     /** True once automatic keepalive has proven recovery and locked on for this stream. */

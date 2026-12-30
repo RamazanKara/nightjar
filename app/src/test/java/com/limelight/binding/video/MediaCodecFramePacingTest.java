@@ -157,6 +157,52 @@ public class MediaCodecFramePacingTest {
         }
     }
 
+    @Test @Config(sdk = 30)
+    public void echoedCodecCallbacksArmQueueRecoveryWithoutCountingAsShown() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(2));
+            MediaCodecDecoderRenderer r = renderer(activity.get(), FRAME_PACING_BALANCED);
+            r.setStreamFrameRateMilliHz(60_000);
+            r.activeDecoderName = "c2.vendor.avc.decoder";
+            r.vsyncIntervalNs = 16_666_667L;
+            r.hostPhaseLock = true;
+            ReflectionHelpers.setField(r, "outputVsyncAvailable", true);
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            QueuedCodec.renderer = r;
+            QueuedCodec.agesMs = new long[0];
+            QueuedCodec.result = new Result();
+            MediaCodec codec = MediaCodec.createDecoderByType("video/avc");
+            try {
+                r.videoDecoder = codec;
+                r.latencyHandler = new Handler(Looper.getMainLooper());
+                QueuedCodec.renderedListener = null;
+                ReflectionHelpers.callInstanceMethod(r, "setFrameRenderedListener");
+                FrameLatencyStats stats = r.frameLatencyStats;
+                long now = System.nanoTime();
+                for (int i = 1; i <= 3; i++) {
+                    long t = now - (4 - i) * 16_666_667L;
+                    stats.onDecoderInput(i, i, t - 3, t - 2, t - 1, (char) 0);
+                    stats.onDecoderOutput(0, i, t);
+                    stats.onOutputHandedOff(0, t, t, true);
+                    QueuedCodec.renderedListener.onFrameRendered(codec, i, t);
+                }
+                assertFalse(stats.displayTimesUsable());
+                assertEquals(-1, stats.getFrameRates(now)[FrameLatencyStats.PRESENTED_STAGE], 0);
+                assertTrue(r.framePresenter.cadenceGuard.hasValidatedDisplayCallbacks());
+                assertFalse(r.debt.watchesDisplay());
+                r.testClockNs = now;
+                stats.onDecoderInput(4, 4, now - 3, now - 2, now - 1, (char) 0);
+                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                info.presentationTimeUs = 4;
+                r.framePresenter.handleDecodedOutput(0, now, info, now);
+                assertTrue(r.debt.watchesDisplay());
+            } finally {
+                r.stop();
+                codec.release();
+            }
+        }
+    }
+
     @Test public void oldLastFrameIsRetainedWhenNoReplacementExists() throws Exception {
         Result result = runQueue(FRAME_PACING_CAP_FPS, new long[] {120}, false, false);
         assertTrue(result.dropped.isEmpty());

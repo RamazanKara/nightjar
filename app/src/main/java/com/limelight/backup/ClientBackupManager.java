@@ -2,6 +2,7 @@
  * Password-encrypted full-client configuration backup, pre-apply diff preview, restore, and
  * Storage Access Framework (SAF) folder sync manager for Nightjar Android.
  *
+ * 2026-12-30: Include the local plugin choice in manual backups only.
  * 2026-12-21: Share the SAF writer, bound full exports and reject incomplete or mixed restores.
  * Adapted in design from Moonlight V+ (https://github.com/qiin2333/moonlight-vplus,
  * BACKUP_AND_MIGRATION_EN.md, GPL-3.0).
@@ -25,6 +26,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.GamepadStickCalibration;
 import com.limelight.files.FileShareIntents;
+import com.limelight.ui.PluginStore;
 import com.limelight.preferences.BalancedPacingNotice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.AppTheme;
@@ -105,6 +107,7 @@ public final class ClientBackupManager {
             "ControllerAxisMaps",
             "ControllerMapLayers",
             "nightjar_gyro_mapping",
+            PluginStore.STORE,
             GamepadStickCalibration.PREFS_NAME
     ));
 
@@ -124,7 +127,8 @@ public final class ClientBackupManager {
             "AdaptiveQuality",
             "HostDisplayChoices",
             "open_play",
-            "ControllerMapLayers"
+            "ControllerMapLayers",
+            PluginStore.STORE
     )));
 
     /** Keys excluded from default SharedPreferences export (transient/device-only). */
@@ -153,6 +157,7 @@ public final class ClientBackupManager {
                 GamepadStickCalibration.PREFS_NAME}) {
             STORE_TYPES.put(store, "s");
         }
+        STORE_TYPES.put(PluginStore.STORE, "s");
         STORE_TYPES.put("AppQuitOnLeave", "ss");
     }
 
@@ -591,6 +596,7 @@ public final class ClientBackupManager {
         }
         try {
             JSONObject payload = buildPayload(includePairingIdentity);
+            payload.getJSONObject("sections").getJSONObject("profileStores").remove(PluginStore.STORE);
             String digest = includePairingIdentity ? null : settingsDigest(payload);
             // Repeating a backup pushes the previous generation out of the folder.
             if (automatic && digest != null && digest.equals(syncPrefs().getString(KEY_LAST_SYNC_DIGEST, null))) {
@@ -767,6 +773,7 @@ public final class ClientBackupManager {
 
     /** Keys of a named store that stay on this device: whether its last automatic start came to nothing. */
     private static Set<String> excludedKeys(String storeName) {
+        if (PluginStore.STORE.equals(storeName)) return Collections.singleton(PluginStore.GUARD);
         return "open_play".equals(storeName) ? Collections.singleton("armed") : Collections.emptySet();
     }
 

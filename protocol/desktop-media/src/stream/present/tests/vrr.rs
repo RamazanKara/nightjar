@@ -925,6 +925,40 @@ fn an_untrusted_monitor_starts_automatic_on_windows_v_sync_after_a_restart() {
 }
 
 #[test]
+fn returning_from_another_window_does_not_spend_the_fixed_display_retry() {
+    use crate::stream::scanline::{RaceCapability, Reason, Verdict};
+    let windowed = Verdict::Off(
+        Reason::Windowed,
+        RaceCapability {
+            tearing: true,
+            vrr: false,
+            flip_inferred: false,
+            scanline: false,
+        },
+    );
+    let follows = told_vrr_verdict(true, true);
+    let fixed = told_vrr_verdict(true, false);
+    let mut mode = PacingMode::HostTimes;
+    let mut vrr = VrrPacing::new(true, PacingMode::Vsync, VrrSync::Off, mode);
+    vrr.step(&mut mode, Some(&follows), 0);
+    vrr.step(&mut mode, Some(&windowed), 1);
+    assert_eq!(mode, PacingMode::Vsync);
+    vrr.step(&mut mode, Some(&follows), 2);
+    assert!(vrr.recovered);
+    assert_eq!(mode, PacingMode::HostTimes);
+    vrr.step(&mut mode, Some(&fixed), 3);
+    vrr.step(&mut mode, Some(&fixed), 4);
+    assert!(!vrr.recheck_due(4 + RECHECK_FIRST_US - 1));
+    assert!(vrr.recheck_due(4 + RECHECK_FIRST_US));
+    vrr.step(&mut mode, Some(&follows), 5 + RECHECK_FIRST_US);
+    assert_eq!(mode, PacingMode::HostTimes);
+    vrr.step(&mut mode, Some(&fixed), 6 + RECHECK_FIRST_US);
+    vrr.step(&mut mode, Some(&fixed), 7 + RECHECK_FIRST_US);
+    assert_eq!(mode, PacingMode::Vsync);
+    assert!(!vrr.recheck_due(u64::MAX));
+}
+
+#[test]
 fn windowed_vrr_falls_back_to_v_sync_and_rechecks_when_toggled_fullscreen() {
     use crate::stream::scanline::{Beam, RaceCapability, Reason, Verdict};
     let capability = RaceCapability {

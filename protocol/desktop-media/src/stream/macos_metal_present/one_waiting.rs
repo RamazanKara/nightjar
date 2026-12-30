@@ -11,6 +11,9 @@ use std::time::Duration;
 use super::depth::{Depth, Reserve};
 use super::lead::{Lead, Told};
 
+/// From the picture's arrival to its present, with some room.
+const DRAW_US: u64 = 1_500;
+
 /// Refreshes a present can be behind the next one at most: a layer has three drawables, and one of
 /// them is on the screen.
 const QUEUED_REFRESHES: i64 = 2;
@@ -38,6 +41,8 @@ pub struct Tally {
     /// The longest draw and present call, without that wait. One of them blocks while all drawables
     /// are in use: near a whole refresh, more pictures wait than `OneWaiting` knows of.
     pub longest_draw_us: u64,
+    /// From before drawing the stream and overlay until the flush returns.
+    pub longest_full_draw_us: u64,
 }
 
 /// The last present, and when the display shows it.
@@ -48,6 +53,8 @@ pub struct OneWaiting {
     /// The refresh the display takes the last present at, whole refreshes of `Lead` not counted.
     shown_at_us: Option<i64>,
     period_us: i64,
+    /// How long drawing took through the last flush, without the wait for V-Sync.
+    pub(in crate::stream) draw_us: u64,
     tally: Tally,
 }
 
@@ -65,6 +72,7 @@ impl OneWaiting {
             depth: Depth::default(),
             shown_at_us: None,
             period_us: 0,
+            draw_us: 0,
             tally: Tally::default(),
         }
     }
@@ -76,6 +84,28 @@ impl OneWaiting {
                 .ok()
                 .and_then(|us| us.parse().ok()),
         )
+    }
+
+    /// Keep close calls for the check after the flush: the hold can open during the draw.
+    /// A generated picture has its own deadline, checked again after drawing and waiting.
+    pub fn skip_draw(
+        &self,
+        now_us: u64,
+        hold: Option<Duration>,
+        fill: Option<super::Fill>,
+    ) -> bool {
+        fill.is_some_and(|fill| now_us > fill.latest_us)
+            || (hold.is_some()
+                // A long draw also holds off the next decode. Omitting it changed the cadence
+                // of a 120 fps stream on 60 Hz. Keep the old path until draws are short again.
+                && (1..=DRAW_US).contains(&self.draw_us)
+                && self.turn(now_us.saturating_add(DRAW_US), hold) == Turn::NextPicture)
+    }
+
+    /// A retry on a still desktop used to be scheduled from the end of the draw. Keep that
+    /// much room for a newer picture to take its place, without actually waiting here.
+    pub fn refused_at_us(&self, now_us: u64) -> u64 {
+        now_us.saturating_add(self.draw_us)
     }
 
     /// Whether to present at `now_us`. Before the display took the last picture, this one could at best
@@ -152,10 +182,9 @@ impl OneWaiting {
     /// (`Reserve::Earlier`). At most 9/10 of a refresh, 19/20 with the reserve: with 4/5 a display that
     /// needs 6 ms at 120 Hz had half a millisecond of room, and even a cable's pictures gave way.
     pub fn deadline_us(&self, usual_us: i64, refresh_hz: f32) -> i64 {
-        // From the picture's arrival to its present, with some room.
-        const DRAW_US: i64 = 1_500;
         let refresh_us = (1e6 / f64::from(refresh_hz.max(1.0))) as i64;
-        let needed_us = usual_us.max((self.lead.lead_us() + DRAW_US).min(refresh_us * 9 / 10));
+        let needed_us =
+            usual_us.max((self.lead.lead_us() + DRAW_US as i64).min(refresh_us * 9 / 10));
         if self.depth.reserve() == Reserve::Earlier {
             (needed_us + refresh_us / 4).min(refresh_us * 19 / 20)
         } else {
@@ -173,6 +202,7 @@ impl OneWaiting {
     /// present either.
     pub fn restart(&mut self) {
         self.shown_at_us = None;
+        self.draw_us = 0;
         self.lead.restart();
     }
 
@@ -185,7 +215,8 @@ impl OneWaiting {
         self.tally.gave_way += 1;
     }
 
-    pub fn drew(&mut self, us: u64) {
+    pub fn drew(&mut self, us: u64, full_draw_us: u64) {
+        self.tally.longest_full_draw_us = self.tally.longest_full_draw_us.max(full_draw_us);
         self.tally.longest_draw_us = self.tally.longest_draw_us.max(us);
     }
 

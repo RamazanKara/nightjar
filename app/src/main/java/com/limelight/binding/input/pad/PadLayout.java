@@ -331,11 +331,25 @@ public final class PadLayout {
         return "kbm_" + customButtons.size();
     }
 
+    // Only layouts saved before camera and desktop pointer movement were separated.
+    boolean legacyMouseAim;
+
+    boolean usesMouseAim() {
+        for (PadTouchZone zone : touchZones) {
+            if (zone.kind == PadTouchZone.Kind.LOOK_MOUSE) return true;
+        }
+        for (PadCustomButton button : customButtons) {
+            if (button.dragAim && button.bindingKind != PadCustomButton.BindingKind.GAMEPAD_BUTTON) return true;
+        }
+        return false;
+    }
+
     public PadLayout copy() {
         PadLayout copy = new PadLayout();
         for (int i = 0; i < specs.length; i++) copy.specs[i].copyFrom(specs[i]);
         for (PadTouchZone z : touchZones) copy.touchZones.add(z.copy());
         for (PadCustomButton b : customButtons) copy.customButtons.add(b.copy());
+        copy.legacyMouseAim = legacyMouseAim;
         copy.glyph = glyph;
         copy.pointerMode = pointerMode;
         copy.facesSwapped = facesSwapped;
@@ -348,6 +362,7 @@ public final class PadLayout {
         for (PadTouchZone z : other.touchZones) touchZones.add(z.copy());
         customButtons.clear();
         for (PadCustomButton b : other.customButtons) customButtons.add(b.copy());
+        legacyMouseAim = other.legacyMouseAim;
         glyph = other.glyph;
         pointerMode = other.pointerMode;
         facesSwapped = other.facesSwapped;
@@ -363,6 +378,7 @@ public final class PadLayout {
     }
 
     public void reset() {
+        legacyMouseAim = false;
         for (Spec spec : specs) spec.copyFrom(new Spec(spec.defaultHidden));
         touchZones.clear();
         customButtons.clear();
