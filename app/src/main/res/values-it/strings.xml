@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Rende più reattivi i movimenti della telecamera. L’immagine si muove con il mouse o lo stick prima che arrivi il fotogramma successivo del PC. Rubylight impara prima ogni gioco, quindi inizia a funzionare dopo un po’ di gioco. Può sostituire l’upscaling. Richiede un PC compatibile.</string>
     <string name="title_motion_cover">Compensa i fotogrammi persi</string>
-    <string name="summary_motion_cover">Per connessioni Wi-Fi o mobili deboli. Quando si perde un fotogramma, l’immagine continua a muoversi con la telecamera invece di bloccarsi. I bordi possono apparire sfocati. Non fa nulla con una connessione stabile. Richiede un PC compatibile.</string>
+    <string name="summary_motion_cover">Con un PC compatibile, la telecamera continua a muoversi nelle brevi interruzioni. Anche con una buona connessione, Vulkan o OpenGL ES possono aumentare ritardo e consumi e sostituire il ridimensionamento o Dolby Vision.</string>
     <string name="motion_cover_unavailable">“Compensa i fotogrammi persi” è disattivato per questo streaming: %1$s</string>
     <string name="motion_cover_replaces_upscaling">“Compensa i fotogrammi persi” disegna l’immagine senza upscaling.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: agganciato %1$s px/unità, ritardo %2$s ms, spostamento %3$s px (picco %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: non offerto dal PC</string>
     <string name="frame_warp_overlay_off">Frame Warp: disattivato per questo stream</string>
     <string name="frame_warp_unavailable">Frame Warp è disattivato per questo stream: %1$s</string>
-    <string name="frame_warp_reason_hdr">questo dispositivo mostra l’HDR solo direttamente dal decoder</string>
+    <string name="frame_warp_reason_hdr">questo formato colore richiede l’uscita diretta</string>
     <string name="frame_warp_reason_full_chroma">la crominanza completa è attiva</string>
     <string name="frame_warp_reason_renderer">il percorso GPU non è partito</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp disegna l’immagine senza upscaling.</string>

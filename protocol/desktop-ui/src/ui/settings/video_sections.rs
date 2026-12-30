@@ -606,7 +606,7 @@ pub(super) fn draw_video_sections(
         rows,
         &["motion_cover"],
         "Smooth over lost frames",
-        "For weak Wi-Fi or mobile connections. When a frame is lost, the picture keeps moving with the camera instead of freezing. Edges may blur. Does nothing on a clean connection. Needs a compatible PC.",
+        "Keeps the camera moving through brief gaps on a compatible PC. Edges may blur, and direct scanout and MetalFX stay off even on a clean link.",
         |ui, s| toggle(ui, &mut s.motion_cover),
     );
     setting_row(

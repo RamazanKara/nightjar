@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">讓轉動視角的反應更快。在 PC 的下一張影格到達前，畫面會隨滑鼠或搖桿移動。Rubylight 會先學習每款遊戲，因此玩一會兒後才會開始生效。可能取代放大功能。需要相容的 PC。</string>
     <string name="title_motion_cover">平滑銜接遺失的影格</string>
-    <string name="summary_motion_cover">適用於較弱的 Wi-Fi 或行動網路連線。遺失影格時，畫面會繼續隨視角移動，而不會停住。邊緣可能變模糊。連線穩定時沒有任何作用。需要相容的 PC。</string>
+    <string name="summary_motion_cover">使用相容的電腦時，短暫掉幀期間鏡頭會繼續移動。即使連線穩定，Vulkan 或 OpenGL ES 仍可能增加延遲與耗電量，並取代升頻或 Dolby Vision。</string>
     <string name="motion_cover_unavailable">此串流已關閉「平滑銜接遺失的影格」：%1$s</string>
     <string name="motion_cover_replaces_upscaling">「平滑銜接遺失的影格」繪製畫面時不進行放大。</string>
     <string name="frame_warp_overlay_mouse">Frame Warp：已鎖定 %1$s px/計數，延遲 %2$s ms，平移 %3$s px（峰值 %4$s）</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp：電腦未提供</string>
     <string name="frame_warp_overlay_off">Frame Warp：此串流中已關閉</string>
     <string name="frame_warp_unavailable">此串流中 Frame Warp 已關閉：%1$s</string>
-    <string name="frame_warp_reason_hdr">此裝置只能直接從解碼器顯示 HDR</string>
+    <string name="frame_warp_reason_hdr">需要直接輸出才能保留此色彩格式</string>
     <string name="frame_warp_reason_full_chroma">已開啟全色度</string>
     <string name="frame_warp_reason_renderer">GPU 算繪路徑未能啟動</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp 繪製畫面時不使用升頻。</string>

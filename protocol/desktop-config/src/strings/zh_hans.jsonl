@@ -3636,7 +3636,6 @@
 ["Select", "选择"]
 ["Buttons", "按键"]
 ["Makes camera turns feel quicker. The picture moves with your mouse or stick before the PC’s next frame arrives. Rubylight learns each game first, so it starts working after a little play. May replace upscaling. Needs a compatible PC.", "让转动视角的响应更快。在 PC 的下一帧到达之前，画面会随鼠标或摇杆移动。Rubylight 会先学习每款游戏，因此玩一会儿后才会开始生效。可能取代放大功能。需要兼容的 PC。"]
-["For weak Wi-Fi or mobile connections. When a frame is lost, the picture keeps moving with the camera instead of freezing. Edges may blur. Does nothing on a clean connection. Needs a compatible PC.", "适用于较弱的 Wi-Fi 或移动网络连接。丢帧时，画面会继续随视角移动，而不是停住。边缘可能变模糊。连接稳定时没有任何作用。需要兼容的 PC。"]
 ["Makes motion smoother when your screen is faster than the stream, such as 60 fps on 120 Hz. It doesn’t make controls respond sooner. With Frame Warp on, your own turns are smoothed by Frame Warp. Other camera movement, such as strafing or cutscenes, may look less smooth. Fast scenes may show small errors, and it uses more power. Needs Balanced frame pacing, which can add a little delay.", "当屏幕刷新率高于串流帧率时，例如在 120 Hz 屏幕上播放 60 fps，它能让运动更流畅。它不会让操作响应更快。 开启 Frame Warp 时，你自己的转动由 Frame Warp 平滑处理。其他镜头运动，例如横移或过场动画，可能看起来不那么流畅。快速场景可能出现小瑕疵，并且会消耗更多电量。需要“平衡”帧速调节，这可能会增加一点延迟。"]
 ["AMD low-latency decode", "AMD 低延迟解码"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "略微缩短 AMD 视频解码时间，但会增加 GPU 功耗并加快耗电。自动模式在带电池的设备上保持关闭、在台式机上开启；下次启动时生效。"]
@@ -3685,3 +3684,4 @@
 ["The PC picks the monitor.", "由电脑选择显示器。"]
 ["The monitor you picked is not available, so this stream shows the PC’s own choice.", "所选的显示器不可用，因此此串流显示电脑选择的显示器。"]
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "电脑不允许此设备选择显示器，因此此串流显示电脑选择的显示器。若要更改，请在电脑上的 Rubylight 中为此设备允许“键盘”。"]
+["Keeps the camera moving through brief gaps on a compatible PC. Edges may blur, and direct scanout and MetalFX stay off even on a clean link.", "使用兼容的电脑时，短暂丢帧期间镜头会继续移动。边缘可能模糊，即使连接稳定也会停用直接输出和 MetalFX。"]
