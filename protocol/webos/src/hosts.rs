@@ -166,6 +166,13 @@ struct Search {
 }
 
 impl Search {
+    fn stop(&mut self) {
+        self.asked = None;
+        if let Some(daemon) = self.daemon.take() {
+            let _ = daemon.shutdown();
+        }
+    }
+
     /// Whether to ask the network again at `now`, with the list of PCs `empty` or not.
     fn due(&mut self, empty: bool, now: Instant) -> bool {
         self.answered |= !empty;
@@ -230,6 +237,13 @@ impl CoverJob {
     }
 }
 
+// Explicit polls bypass the host manager's pause, even on a worker that was already running.
+fn refresh_if_visible(manager: &HostManager, uuid: &str) {
+    if !crate::app::in_background() {
+        manager.poll_host(uuid, true);
+    }
+}
+
 impl Hosts {
     pub fn open(events: Sender<Event>) -> Result<Self, String> {
         let dir = crate::paths::data_dir();
@@ -290,6 +304,9 @@ impl Hosts {
     /// not on the interface, which reads every PC when the app comes back to the foreground. A
     /// read asked for while one runs follows it once.
     pub fn refresh(&self, uuid: &str) {
+        if crate::app::in_background() {
+            return;
+        }
         {
             let mut busy = self.refreshing.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(again) = busy.get_mut(uuid) {
@@ -303,7 +320,7 @@ impl Hosts {
         let uuid = uuid.to_owned();
         std::thread::spawn(move || {
             loop {
-                manager.poll_host(&uuid, true);
+                refresh_if_visible(&manager, &uuid);
                 let mut busy = refreshing.lock().unwrap_or_else(|e| e.into_inner());
                 if busy.get(&uuid) == Some(&true) {
                     busy.insert(uuid.clone(), false);
@@ -313,6 +330,15 @@ impl Hosts {
                 break;
             }
         });
+    }
+
+    /// The mDNS daemon keeps browsing even when the main loop stops asking.
+    pub fn pause_search(&mut self, paused: bool) {
+        if paused {
+            self.search.stop();
+        } else {
+            self.ask_network();
+        }
     }
 
     /// Whether the network is being searched for PCs.
@@ -366,6 +392,9 @@ impl Hosts {
             .name("mdns".into())
             .spawn(move || {
                 while let Ok(event) = receiver.recv() {
+                    if crate::app::in_background() {
+                        break;
+                    }
                     let mdns_sd::ServiceEvent::ServiceResolved(service) = event else {
                         continue;
                     };
@@ -435,9 +464,7 @@ impl Hosts {
                     })
                 });
             match &result {
-                Ok(()) => {
-                    manager.poll_host(&uuid, true);
-                }
+                Ok(()) => refresh_if_visible(&manager, &uuid),
                 Err(e) => logf!("pairing failed: {e}"),
             }
             send_event(
@@ -643,7 +670,7 @@ impl Hosts {
             if let Err(e) = manager.forget_certificate(&uuid) {
                 save_failed(&events, "the unpaired PC", e);
             }
-            manager.poll_host(&uuid, true);
+            refresh_if_visible(&manager, &uuid);
             send_event(&events, Event::HostsChanged);
         });
     }
@@ -1304,6 +1331,8 @@ mod tests {
         search.asked(true, start);
         assert!(!search.due(true, early));
         assert!(search.due(true, due));
+        search.stop();
+        assert!(!search.due(true, due));
         // Asked again: the next one waits as long.
         search.asked(true, due);
         assert!(!search.due(true, due));

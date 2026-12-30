@@ -57,12 +57,13 @@ impl<'a> App<'a> {
     /// `repaint_at` deadline, or an active Controller Test — never redrawing an idle launcher at
     /// 60 FPS or static overlays at 10 Hz.
     pub fn needs_frame(&mut self) -> bool {
-        // Keep processing changes, but stop animating a launcher covered by another app.
-        if self.background && !self.dirty && self.input.is_empty() {
-            return false;
+        // There is no frame to consume pointer motion while another app covers us.
+        if self.background {
+            self.input.clear();
         }
         let in_controller_test = self.in_controller_test();
         should_draw_frame(
+            self.background,
             &mut self.dirty,
             !self.input.is_empty(),
             &mut self.repaint_at,
@@ -246,9 +247,6 @@ pub(super) struct WaitSchedule {
 
 impl WaitSchedule {
     pub(super) fn wait_ms(&self, now: Instant) -> i32 {
-        if self.dirty || self.has_input {
-            return 0;
-        }
         let mut wait = if self.has_waker {
             Duration::from_millis(200)
         } else {
@@ -256,6 +254,9 @@ impl WaitSchedule {
         };
         if self.background {
             return duration_to_wait_ms(wait);
+        }
+        if self.dirty || self.has_input {
+            return 0;
         }
         let mut cap = |d: Duration| wait = wait.min(d);
         if let Some(at) = self.repaint_at {
@@ -314,12 +315,16 @@ impl WaitSchedule {
 
 /// Decides whether the main loop should render a frame now, clearing `dirty` and `repaint_at`.
 pub(super) fn should_draw_frame(
+    background: bool,
     dirty: &mut bool,
     has_input: bool,
     repaint_at: &mut Option<Instant>,
     in_controller_test: bool,
     now: Instant,
 ) -> bool {
+    if background {
+        return false;
+    }
     let repaint_due = repaint_at.is_some_and(|at| now >= at);
     if *dirty || has_input || repaint_due || in_controller_test {
         *dirty = false;
