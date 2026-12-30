@@ -1258,6 +1258,8 @@ impl App {
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         self.lock_watch.stream_starts();
+        #[cfg(target_os = "ios")]
+        let plan = self.size_above_pad(plan);
         let connecting = Connecting::start(plan, self.waker.clone(), stopping);
         #[cfg(any(windows, target_os = "linux"))]
         self.recovery.watch_loss(connecting.loss_flag());
@@ -1989,6 +1991,7 @@ mod device_loss_tests {
             join: false,
             joined: false,
             small_stream_input_only: false,
+            above_pad: false,
             audio_only: None,
             settings,
             identity: Arc::new(ClientIdentity::generate().expect("identity")),

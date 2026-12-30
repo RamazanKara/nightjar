@@ -247,7 +247,8 @@ impl Streaming {
             return;
         }
         self.display_change = None;
-        let (width, height) = if self.settings.width == 0 || self.settings.height == 0 {
+        let automatic = self.settings.width == 0 || self.settings.height == 0;
+        let (width, height) = if automatic && !self.plan.above_pad {
             let (w, h, _, _) = crate::stream::negotiate::stream_mode(&self.settings, display);
             ((w.clamp(256, 8192) + 1) & !1, (h.clamp(256, 8192) + 1) & !1)
         } else {

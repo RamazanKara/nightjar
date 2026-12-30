@@ -70,6 +70,9 @@ pub struct LaunchPlan {
     /// A one-way audio session carries neither a picture nor input.
     pub audio_only: Option<AudioOnly>,
     pub settings: Settings,
+    /// iPhone and iPad: the automatic resolution is the space above the on-screen controls, and a
+    /// turn or fold scales the picture instead of asking for another size.
+    pub above_pad: bool,
     pub identity: Arc<ClientIdentity>,
     pub display: Display,
     pub hardware: Hardware,

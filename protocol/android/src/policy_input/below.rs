@@ -1,9 +1,9 @@
 //! Shared picture, pad and thumb geometry. Called only on window or layout changes.
 use jni::JNIEnv;
-use jni::objects::{JClass, JFloatArray};
+use jni::objects::{JClass, JFloatArray, JIntArray};
 use jni::sys::{jboolean, jfloat, jint};
 use nightjar_policy::onscreen_pad::{ControlId, below};
-use nightjar_policy::panel_follow::{Insets, Rect, controls_below};
+use nightjar_policy::panel_follow::{Insets, Rect, controls_below, controls_below_size};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_controlsBelow(
@@ -50,6 +50,37 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_controls
             video.x, video.y, video.w, video.h, pad.x, pad.y, pad.w, pad.h,
         ],
     );
+    super::jbool(true)
+}
+
+/// `sideways` is 1 or 0 for the way the window is about to turn, -1 when it stays.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_controlsBelowSize(
+    mut env: JNIEnv,
+    _: JClass,
+    width: jint,
+    height: jint,
+    left: jint,
+    top: jint,
+    right: jint,
+    bottom: jint,
+    sideways: jint,
+    per_mm: jfloat,
+    pixels: jfloat,
+    out: JIntArray,
+) -> jboolean {
+    let safe = Insets {
+        left: left as f32,
+        top: top as f32,
+        right: right as f32,
+        bottom: bottom as f32,
+    };
+    let sideways = (sideways >= 0).then_some(sideways == 1);
+    let window = (width as f32, height as f32);
+    let Some((w, h)) = controls_below_size(window, safe, None, sideways, per_mm, pixels) else {
+        return super::jbool(false);
+    };
+    super::write_ints(&mut env, &out, &[w as i32, h as i32]);
     super::jbool(true)
 }
 

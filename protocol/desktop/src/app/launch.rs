@@ -157,6 +157,73 @@ impl App {
         plan.vrr = vrr;
     }
 
+    /// Only the automatic start request uses the upper pane. The saved scale, the
+    /// launcher's display and the negotiated size all survive later turns and folds.
+    #[cfg(target_os = "ios")]
+    pub(crate) fn size_above_pad(&self, mut plan: LaunchPlan) -> LaunchPlan {
+        plan.above_pad = false;
+        let s = &plan.settings;
+        if !s.osc_below
+            || !s.controllers
+            || s.osc_only_l3_r3
+            || (s.width != 0 && s.height != 0)
+            || self.split.is_some()
+            || plan.audio_only.is_some()
+            || plan.app.role(plan.small_stream_input_only) != nightjar_core::http::AppRole::Stream
+            || !nightjar_policy::onscreen_pad::should_show_onscreen_pad(
+                s.show_onscreen_controls,
+                s.osc_auto_hide,
+                s.osc_only_l3_r3,
+                self.pads.connected_count() > 0,
+            )
+        {
+            return plan;
+        }
+        let ui = ios_bridge::uikit_window(self.window);
+        let Some(info) = ios_bridge::display_info(ui) else {
+            return plan;
+        };
+        if ios_bridge::monitor::for_next_stream(ui).is_some() {
+            return plan;
+        }
+        let (mut w, mut h) = (0, 0);
+        // SAFETY: the live launcher window, on the main thread.
+        let density = unsafe {
+            SDL_GetWindowSize(self.window, &mut w, &mut h);
+            SDL_GetWindowPixelDensity(self.window)
+        };
+        let safe = nightjar_policy::panel_follow::Insets {
+            top: info.safe_top.max(0.),
+            bottom: info.safe_bottom.max(0.),
+            left: info.safe_left.max(0.),
+            right: info.safe_right.max(0.),
+        };
+        let fold = ios_bridge::known_foldable()
+            .then(|| ios_bridge::fold_division(ui))
+            .flatten();
+        // The window turns only once the stream stands (`request_orientation`).
+        use nightjar_policy::touch_modes::StreamOrientation as Turn;
+        let sideways = match s.stream_orientation {
+            Turn::Portrait => Some(false),
+            Turn::Rotate => None,
+            // A Duo standing half open turns upright.
+            Turn::Auto if info.is_pad || fold.is_some_and(|fold| fold.w > fold.h) => None,
+            _ => Some(true),
+        };
+        if let Some(size) = nightjar_policy::panel_follow::controls_below_size(
+            (w as f32, h as f32),
+            safe,
+            fold,
+            sideways,
+            if info.is_pad { 132. } else { 160. } / 25.4,
+            density,
+        ) {
+            (plan.display.width, plan.display.height) = size;
+            plan.above_pad = true;
+        }
+        plan
+    }
+
     /// A plan made earlier, with this moment's display and controllers.
     pub(crate) fn refresh_plan(&mut self, plan: &mut LaunchPlan) {
         plan.display = stream_display_of(self.window);
@@ -1706,6 +1773,7 @@ impl App {
             join: kind == LaunchKind::JoinRunning,
             joined: kind == LaunchKind::JoinRunning,
             small_stream_input_only: small,
+            above_pad: false,
             audio_only,
             settings: settings.clone(),
             identity,

@@ -118,8 +118,8 @@ pub fn picture_above_fold(
 }
 
 /// Fit a whole picture and a two-handed pad inside the safe window. Widths under
-/// 114 mm need two rows of thumb controls. Keep at least 85% of the fitted picture's
-/// linear size on a flat screen. An active horizontal hinge fixes the two panes.
+/// 114 mm need two rows of thumb controls. Leave at least 25 mm for the picture.
+/// A hinge lying across the window fixes the two panes when both are large enough.
 /// All lengths use the same units (pixels on Android, points on iOS).
 pub fn controls_below(
     window: (f32, f32),
@@ -135,16 +135,16 @@ pub fn controls_below(
     }
     let minimum = if width >= 114. * per_mm { 32. } else { 65. } * per_mm;
     let full = width * picture.1 / picture.0;
-    let (h, pad_top) = if let Some(hinge) = fold {
-        let below = pane_below_fold(window, safe, hinge)?;
+    let panes = fold.and_then(|hinge| {
+        let below = pane_below_fold(window, safe, hinge)?.top;
         let room = hinge.y - safe.top;
-        if room < 25. * per_mm || window.1 - safe.bottom - below.top < minimum {
-            return None;
-        }
-        (full.min(room), below.top)
+        (room >= 25. * per_mm && window.1 - safe.bottom - below >= minimum).then_some((room, below))
+    });
+    let (h, pad_top) = if let Some((room, below)) = panes {
+        (full.min(room), below)
     } else {
         let room = height - minimum;
-        if room < 0.85 * full.min(height) || room <= 0. {
+        if room < 25. * per_mm {
             return None;
         }
         (full.min(room), safe.top + full.min(room))
@@ -164,6 +164,42 @@ pub fn controls_below(
             h: window.1 - safe.bottom - pad_top,
         },
     ))
+}
+
+/// The size a stream with an automatic resolution starts at: the space above the smallest pad, no
+/// wider than 21:9, in even pixels. `sideways` is the way the window is about to turn for the
+/// stream, `None` when it stays as it is. Only for the start; a later turn or fold scales the picture.
+pub fn controls_below_size(
+    mut window: (f32, f32),
+    mut safe: Insets,
+    mut fold: Option<Rect>,
+    sideways: Option<bool>,
+    per_mm: f32,
+    pixels_per_unit: f32,
+) -> Option<(u32, u32)> {
+    if sideways.is_some_and(|sideways| sideways != (window.0 > window.1)) {
+        window = (window.1, window.0);
+        // The camera moves from the top to a side, or back. The gesture bar stays at the bottom.
+        let camera = safe.top.max(safe.left).max(safe.right);
+        let side = if window.0 > window.1 { camera } else { 0. };
+        safe = Insets {
+            top: camera - side,
+            left: side,
+            right: side,
+            ..safe
+        };
+        fold = None;
+    }
+    let source = (
+        window.0 - safe.left - safe.right,
+        window.1 - safe.top - safe.bottom,
+    );
+    let (picture, pad) = controls_below(window, safe, fold, source, per_mm)?;
+    let pixels = |length: f32| (length * pixels_per_unit) as u32 & !1;
+    // A phone lying on its side leaves a strip above the pad that no game draws for.
+    let width = pad.w.min(picture.h * 64. / 27.);
+    let (width, height) = (pixels(width), pixels(picture.h));
+    (width >= 320 && height >= 240).then_some((width, height))
 }
 
 /// Long edge, short edge.

@@ -2,6 +2,7 @@
 package com.limelight.ui;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
@@ -156,8 +157,8 @@ public final class AdaptiveLayout {
     /** Keep controls clear of the gesture bar even when transient system bars are hidden. */
     public boolean controlsBelow(int videoWidth, int videoHeight, float perMm, float[] out) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) return false;
-        Rect hinge = streamHinge;
-        if (hinge != null && hinge.width() <= hinge.height()) return false;
+        // Held like a book the stream already has one side to itself, and the controls go below it there.
+        Rect hinge = streamHinge != null && streamHinge.width() > streamHinge.height() ? streamHinge : null;
         Insets gestures = windowInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
         Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
         int top = Math.max(root.getPaddingTop(), cutout.top);
@@ -167,8 +168,33 @@ public final class AdaptiveLayout {
             bottom = Math.max(cutout.bottom, gestures.bottom);
         }
         return com.limelight.nvstream.jni.NightjarInputJni.controlsBelow(root.getWidth(), root.getHeight(),
-                root.getPaddingLeft(), top, root.getPaddingRight(), bottom,
+                Math.max(root.getPaddingLeft(), cutout.left), top, Math.max(root.getPaddingRight(), cutout.right), bottom,
                 hinge == null ? -1 : hinge.top, hinge == null ? -1 : hinge.bottom, videoWidth, videoHeight, perMm, out);
+    }
+
+    /** The size to ask the PC for at the start, before the window's first layout and before it turns for the stream. */
+    public boolean controlsBelowSize(float perMm, float pixels, int[] out) {
+        int width, height;
+        WindowInsetsCompat insets = windowInsets;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowMetrics metrics = activity.getWindowManager().getCurrentWindowMetrics();
+            width = metrics.getBounds().width();
+            height = metrics.getBounds().height();
+            insets = WindowInsetsCompat.toWindowInsetsCompat(metrics.getWindowInsets());
+        } else {
+            width = root.getResources().getDisplayMetrics().widthPixels;
+            height = root.getResources().getDisplayMetrics().heightPixels;
+        }
+        int sideways = switch (activity.getRequestedOrientation()) {
+            case ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                 ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> 1;
+            case ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT -> 0;
+            default -> -1;
+        };
+        Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        int bottom = Math.max(cutout.bottom, insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom);
+        return com.limelight.nvstream.jni.NightjarInputJni.controlsBelowSize(width, height,
+                cutout.left, cutout.top, cutout.right, bottom, sideways, perMm, pixels, out);
     }
 
     private void update() {
