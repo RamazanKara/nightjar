@@ -85,6 +85,14 @@ impl Follows {
         };
     }
 
+    /// Only a judgement from presents can change on the same display. Forget its old
+    /// answers too, or the same hitch can end the new trial on its first look.
+    pub fn recheck(&mut self) {
+        if !self.unseen && matches!(self.fixed, Some(Fixed::Rounds(_) | Fixed::Untold)) {
+            self.asked(self.range_us, self.forced);
+        }
+    }
+
     /// Before each present: whether the stream is in fullscreen and can be seen. Covered, minimized or in
     /// another Space, its pictures are never shown, so they say nothing, and the judgement starts anew.
     pub fn seen(&mut self, seen: bool) {
@@ -97,6 +105,23 @@ impl Follows {
         self.last_shown = None;
         self.ways.clear();
         (self.since_look, self.rounded, self.untold) = (0, 0, 0);
+    }
+
+    /// On fallback the stream no longer calls `seen` before each present. Track actual
+    /// fullscreen transitions here. The probe also reports a loss of focus as windowed.
+    pub fn follows_verdict(
+        &mut self,
+        windowed: bool,
+        fullscreen: impl FnOnce() -> bool,
+    ) -> Option<bool> {
+        if matches!(self.fixed, Some(Fixed::Rounds(_) | Fixed::Untold)) {
+            let returned = self.unseen;
+            self.seen(fullscreen());
+            if returned && !self.unseen {
+                self.recheck();
+            }
+        }
+        if windowed { None } else { self.follows() }
     }
 
     /// Whether the display follows, as far as is known; None before it was asked.

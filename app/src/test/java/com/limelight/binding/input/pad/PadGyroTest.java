@@ -138,6 +138,25 @@ public class PadGyroTest {
         @Override public void tap(int button) { fail("Gyro generated a tap"); }
     }
 
+    @Test public void savedMouseGyroUsesItsOwnTwoGainsBeforeRounding() {
+        PadTouchZone zone = new PadTouchZone();
+        zone.gyro = PadGyroConfig.always();
+        Mouse mouse = new Mouse() {
+            @Override public float gain(boolean horizontal) {
+                return horizontal ? 1280f / 2400 : 720f / 1080;
+            }
+        };
+        PadGyroAim aim = new PadGyroAim(zone, mouse, null);
+        // 0.6 counts per sample. Rounding before applying the old gain would send 1 immediately.
+        aim.sample(1, 0, -.06f, -.06f);
+        aim.sample(10_000_001, 0, -.06f, -.06f);
+        assertEquals(0, mouse.x);
+        assertEquals(0, mouse.y);
+        for (int i = 2; i <= 100; i++) aim.sample(1 + i * 10_000_000L, 0, -.06f, -.06f);
+        assertEquals(32, mouse.x);
+        assertEquals(40, mouse.y);
+    }
+
     @Test public void rotationFractionalMouseIntegrationAndAccelerationAreRateIndependent() {
         int[][] expected = {{-40, -20}, {-20, 40}, {40, 20}, {20, -40}};
         for (int hz : new int[]{50, 100, 200}) {

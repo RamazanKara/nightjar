@@ -5,7 +5,7 @@
 //! 4.4 fork streams; the two clocks are independent there.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use nightjar_core::control::HdrMetadata;
 use nightjar_core::sdp::{
@@ -24,6 +24,7 @@ use crate::load_watch::{LoadWatch, Seen};
 use crate::logf;
 use crate::ndl::{self, HdrInfo};
 use crate::opus;
+use crate::phase::{PhaseAction, PhaseBridge, PhaseConfig, PhaseDriver};
 
 /// What a stretch of frames took on their way to the TV, for the statistics: each stage Nightjar
 /// can see, from the host's own report to NDL taking the frame.
@@ -179,6 +180,13 @@ pub struct MediaShared {
     render_now: AtomicI32,
     render_max: AtomicI32,
     timing: Mutex<Timing>,
+    /// Display phase lock (`0x5530`): armed when enabled by settings and offered by the host.
+    phase_config: Mutex<Option<PhaseConfig>>,
+    host_phase_lock: AtomicBool,
+    phase_driver: Mutex<Option<PhaseDriver>>,
+    phase_bridge: OnceLock<Arc<PhaseBridge>>,
+    phase_closed: AtomicBool,
+    release_due: AtomicBool,
 }
 
 impl MediaShared {
@@ -211,6 +219,12 @@ impl MediaShared {
             render_now: AtomicI32::new(-1),
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
+            phase_config: Mutex::new(None),
+            host_phase_lock: AtomicBool::new(false),
+            phase_driver: Mutex::new(None),
+            phase_bridge: OnceLock::new(),
+            phase_closed: AtomicBool::new(false),
+            release_due: AtomicBool::new(false),
         })
     }
 
@@ -536,13 +550,82 @@ impl MediaShared {
         self.apply_hdr_snapshot(ndl, generation, snapshot);
     }
 
+    /// Arms webOS display phase lock for this stream (starts once the host advertises `0x5530`
+    /// and NDL loads with `NDL_DirectVideoGetRenderBufferLength` support).
+    pub fn configure_phase_lock(&self, config: PhaseConfig) {
+        if self.legacy {
+            return;
+        }
+        *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) = Some(config);
+    }
+
+    /// Notes that the host announced `0x5530` Phase Lock reports during RTSP DESCRIBE.
+    pub fn enable_host_phase_lock(self: &Arc<Self>) {
+        if self.legacy {
+            return;
+        }
+        self.host_phase_lock.store(true, Ordering::Release);
+        if self.load_gen.load(Ordering::Acquire) != 0
+            && let Ok(ndl) = ndl::ndl()
+        {
+            self.maybe_start_phase_lock(ndl);
+        }
+    }
+
+    fn maybe_start_phase_lock(self: &Arc<Self>, ndl: &ndl::Ndl) {
+        if self.legacy || !self.host_phase_lock.load(Ordering::Acquire) || !ndl.has_render_buffer()
+        {
+            return;
+        }
+        let Some(config) = *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) else {
+            return;
+        };
+        let mut slot = self.phase_driver.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.is_some() || self.phase_closed.load(Ordering::Acquire) {
+            return;
+        }
+        let generation = self.load_gen.load(Ordering::Acquire);
+        let weak = Arc::downgrade(self);
+        if let Some(driver) = PhaseDriver::start(config, generation, move |depth, took_us| {
+            if let Some(shared) = weak.upgrade() {
+                shared.queried(took_us);
+                shared.render_now.store(depth, Ordering::Relaxed);
+                shared.render_max.fetch_max(depth, Ordering::Relaxed);
+            }
+        }) {
+            let _ = self.phase_bridge.set(driver.bridge().clone());
+            *slot = Some(driver);
+        }
+    }
+
+    pub fn flush_phase_actions(&self, send: impl FnMut(PhaseAction) -> bool) {
+        if let Some(bridge) = self.phase_bridge.get() {
+            bridge.flush_actions(send);
+        }
+    }
+
+    /// Decoder cleanup can precede the session owner. Keep its release for that owner.
+    fn close_phase_lock(&self) {
+        let mut slot = self.phase_driver.lock().unwrap_or_else(|p| p.into_inner());
+        self.phase_closed.store(true, Ordering::Release);
+        if slot.take().is_some_and(|driver| driver.stop()) {
+            self.release_due.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn stop_phase_lock(&self) -> bool {
+        self.close_phase_lock();
+        self.release_due.swap(false, Ordering::AcqRel)
+    }
+
     /// Publishes `generation` after `ndl.load()` succeeds and applies any HDR metadata that
     /// arrived earlier on the control stream.
-    fn on_ndl_loaded(&self, ndl: &ndl::Ndl, generation: u64) {
+    fn on_ndl_loaded(self: &Arc<Self>, ndl: &ndl::Ndl, generation: u64) {
         let snapshot = self.publish_ndl_generation(generation);
         if snapshot.info.is_some() {
             self.apply_hdr_snapshot(ndl, generation, snapshot);
         }
+        self.maybe_start_phase_lock(ndl);
     }
 
     /// Re-applies persisted HDR metadata after an NDL reload (such as `ensure_channels`).
@@ -598,6 +681,7 @@ impl MediaShared {
     }
 
     pub fn unload(&self) {
+        self.close_phase_lock();
         if self.legacy {
             // The legacy decoder closes its own plane in cleanup.
             return;
@@ -606,7 +690,7 @@ impl MediaShared {
         if generation != 0
             && let Ok(ndl) = ndl::ndl()
         {
-            ndl.unload_generation(generation);
+            ndl.unload_after_query(generation);
         }
     }
 }
@@ -754,11 +838,22 @@ impl NdlVideo {
                 let frame_count = self
                     .shared
                     .record_frame(frame, start, end, data.len() as u64);
-                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) instead of every frame
-                // to avoid per-frame uMediaServer IPC overhead on the video decode thread.
-                if frame_count.is_multiple_of(30) {
+                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) when Phase Lock's
+                // background Wayland VSync sampler is not already polling it.
+                let phase = self.shared.phase_bridge.get();
+                if phase.is_some_and(|bridge| bridge.on_frame()) {
+                    crate::sdl::wake();
+                }
+                if frame_count.is_multiple_of(30)
+                    && !phase.is_some_and(|bridge| bridge.is_polling_queue())
+                {
                     let asked = nightjar_core::session::now_us();
-                    if let Some(length) = ndl.render_buffer() {
+                    let depth = if phase.is_some() {
+                        ndl.render_buffer_for(self.shared.load_gen.load(Ordering::Acquire))
+                    } else {
+                        ndl.render_buffer()
+                    };
+                    if let Some(length) = depth {
                         let took = nightjar_core::session::now_us().saturating_sub(asked);
                         self.shared.queried(took);
                         self.shared.render_now.store(length, Ordering::Relaxed);
@@ -1821,6 +1916,28 @@ pub fn audio_renderer(shared: Arc<MediaShared>) -> Box<dyn AudioRenderer> {
 mod tests {
     use super::*;
     use crate::ndl::test_support::*;
+
+    #[test]
+    fn disabled_or_unadvertised_phase_lock_starts_no_workers() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let ndl = fake_ndl();
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        shared.enable_host_phase_lock();
+        shared.on_ndl_loaded(&ndl, 1);
+        assert!(shared.phase_bridge.get().is_none());
+        assert!(!shared.stop_phase_lock());
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        shared.configure_phase_lock(PhaseConfig {
+            stream_fps: 60,
+            screen_rate_x100: 6_000,
+        });
+        shared.on_ndl_loaded(&ndl, 1);
+        assert!(shared.phase_bridge.get().is_none());
+        assert!(!shared.stop_phase_lock());
+        shared.host_phase_lock.store(true, Ordering::Release);
+        shared.maybe_start_phase_lock(&ndl);
+        assert!(shared.phase_bridge.get().is_none());
+    }
 
     #[test]
     fn only_a_video_failure_requests_a_simpler_picture() {

@@ -682,7 +682,8 @@ final class GameVideoOutput {
         HostDisplayChoice display = game.prefConfig.hostDisplay == null || !caps.has(HostCapabilities.Feature.HOST_DISPLAY_MODES) ?
                 HostDisplayChoice.HOST_DEFAULT : game.prefConfig.hostDisplay.forRole(game.app.getRole());
         game.hostShapesStream = mediaStream && game.externalPresentation == null && game.app.getRole() == NvApp.Role.STREAM &&
-                caps.has(HostCapabilities.Feature.VIRTUAL_DISPLAY) && display.requestsVirtualDisplay(game.prefConfig.virtualDisplay);
+                caps.has(HostCapabilities.Feature.VIRTUAL_DISPLAY) && display.requestsVirtualDisplay(
+                        game.prefConfig.virtualDisplay || caps.virtualDisplayDefault());
         game.streamOrientation = StreamOrientation.forStream(game.streamOrientation, game.hostShapesStream,
                 game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow(),
                 game.getResources().getConfiguration().smallestScreenWidthDp >= 600,

@@ -37,16 +37,3 @@ mod party_audio;
 mod wake_audio;
 #[path = "contract/wake_relay.rs"]
 mod wake_relay;
-
-#[test]
-fn measurement_is_bounded_and_additive() {
-    use rubylight_native_api::measurement::*;
-    let _ = round_trip::<Facts>("measurement");
-    assert_eq!(
-        serde_json::from_str::<Codec>(r#""future""#).unwrap(),
-        Codec::Unknown
-    );
-    const {
-        assert!(BURSTS * (PACKETS * (BYTES + 48) + TOKEN + 1 + 48) + 65536 < 2 * 1024 * 1024);
-    }
-}

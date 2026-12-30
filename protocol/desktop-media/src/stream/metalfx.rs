@@ -162,6 +162,11 @@ impl Spatial {
         self.input == input && self.output == output
     }
 
+    /// The decoder replaced the picture without a draw. Keep the ring for the next pass.
+    pub fn invalidate(&mut self) {
+        self.current = None;
+    }
+
     /// The last scaled picture, which a present without a new picture draws again (`fresh` is
     /// false): the pass and its wait for the GPU would cost about five milliseconds and draw the
     /// same picture.

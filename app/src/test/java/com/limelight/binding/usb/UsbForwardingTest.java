@@ -540,6 +540,26 @@ public class UsbForwardingTest {
                 == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     }
 
+    @Test
+    public void controllerFiltersFollowDriverSettingsAcrossStreams() {
+        android.content.SharedPreferences settings = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        android.content.ComponentName xbox = new android.content.ComponentName(context, UsbAttachedActivity.class);
+        android.content.ComponentName switchPro = new android.content.ComponentName(context, UsbAttachedActivity.Switch.class);
+        android.content.ComponentName independent = new android.content.ComponentName(context, UsbAttachedActivity.Independent.class);
+        settings.edit().putBoolean("checkbox_usb_driver", false).putBoolean("checkbox_usb_switch_pro", true).commit();
+        UsbForwarding.syncPersistentPermission(context);
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(xbox));
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(switchPro));
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, pm.getComponentEnabledSetting(independent));
+        settings.edit().putBoolean("checkbox_usb_driver", true).putBoolean("checkbox_usb_switch_pro", false).commit();
+        UsbForwarding.syncPersistentPermission(context);
+        new UsbForwarding(context, usbManager, prefs, bridge, null, worker, text -> { }).stop();
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(xbox));
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(switchPro));
+        assertFalse(filterEnabled());
+    }
+
     /**
      * nightjar#7: Android offered no "Always allow" and asked again after every restart, since no activity was declared
      * for the device. The catch-all declaration follows forwarding: off by default, on once forwarding is.

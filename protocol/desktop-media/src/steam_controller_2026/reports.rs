@@ -24,7 +24,7 @@ use super::{sc26_arrival_spec, sc26_joystick_id, synth_removed_event};
 impl Sc26Manager {
     /// Drains non-blocking HID reports from all open SC26 controllers outside `InputQueue` locks.
     pub fn drain_reports(&mut self, motion: bool) -> Sc26Drained {
-        self.drain_reports_inner(motion, true, Instant::now())
+        self.drain_reports_inner(motion, true, Default::default(), Instant::now())
     }
 
     /// Drains non-blocking HID reports while controlling whether trackpad motion and pad clicks
@@ -34,18 +34,28 @@ impl Sc26Manager {
         motion: bool,
         emit_local_pointer: bool,
     ) -> Sc26Drained {
-        self.drain_reports_inner(motion, emit_local_pointer, Instant::now())
+        self.drain_for_stream(motion, emit_local_pointer, Default::default())
+    }
+
+    pub(crate) fn drain_for_stream(
+        &mut self,
+        motion: bool,
+        emit_local_pointer: bool,
+        wheel: crate::gamepad::WheelCapture,
+    ) -> Sc26Drained {
+        self.drain_reports_inner(motion, emit_local_pointer, wheel, Instant::now())
     }
 
     #[cfg(test)]
     pub(crate) fn drain_reports_at(&mut self, motion: bool, now: Instant) -> Sc26Drained {
-        self.drain_reports_inner(motion, true, now)
+        self.drain_reports_inner(motion, true, Default::default(), now)
     }
 
     fn drain_reports_inner(
         &mut self,
         motion: bool,
         emit_local_pointer: bool,
+        wheel: crate::gamepad::WheelCapture,
         now: Instant,
     ) -> Sc26Drained {
         if let Sc26Driver::Async {
@@ -98,7 +108,10 @@ impl Sc26Manager {
                 }
             }
             let mut reports = std::mem::take(pending_reports);
-            let mut drained = Sc26Drained::default();
+            let mut drained = Sc26Drained {
+                wheel,
+                ..Default::default()
+            };
             for report in reports.drain(..) {
                 match report {
                     WorkerReport::Linked {
@@ -177,7 +190,10 @@ impl Sc26Manager {
             return drained;
         }
 
-        let mut drained = Sc26Drained::default();
+        let mut drained = Sc26Drained {
+            wheel,
+            ..Default::default()
+        };
         let mut i = 0;
         while i < self.controllers.len() {
             match self.drain_sync_controller(i, motion, emit_local_pointer, now, &mut drained) {
@@ -288,6 +304,7 @@ impl Sc26Manager {
                     touches,
                     send_accel,
                     send_gyro,
+                    ..
                 } => {
                     let (kind, caps, allowed_buttons) =
                         sc26_arrival_spec(effective_connect_as(connect_as, forced_ctype), motion);
@@ -564,6 +581,7 @@ impl Sc26Manager {
     pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
         for c in &mut self.controllers {
             c.chord.sent = Report::default();
+            c.chord.radial_tap = None;
             c.chord.raw_buttons = 0;
             c.chord.back_waiting = false;
             c.chord.guide = Guide::Up;

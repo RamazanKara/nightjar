@@ -152,6 +152,8 @@ impl Streaming {
         let before = self.pacer.mode;
         let display_vrr = self.vrr.display_vrr();
         let now = session::now_us();
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let told_verdict = self.follows_verdict(renderer);
         let probe = self.race_probe.as_ref();
         if let Some(probe) = probe {
             Self::distrust_scan_line(&mut self.vrr, probe);
@@ -164,8 +166,6 @@ impl Streaming {
             .map(|kms_vrr| {
                 present::told_vrr_verdict(self.vrr.probe_tears(self.pacer.mode), kms_vrr)
             });
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-        let told_verdict = self.follows_verdict();
         #[cfg(windows)]
         let told_verdict: Option<scanline::Verdict> = None;
         let verdict = told_verdict
@@ -254,6 +254,8 @@ impl Streaming {
             && let Some(probe) = self.race_probe.as_mut()
         {
             probe.recheck();
+            #[cfg(target_os = "macos")]
+            self.follows.recheck();
         }
         if let Some(interval) = interval {
             if crate::render_device::event_pending() || self.plan.device.is_removed() {
@@ -768,6 +770,29 @@ impl Streaming {
         if let Some(flipped) = self.monitor_flip(renderer, draw_overlay, probe, fresh) {
             return flipped;
         }
+        let skips = probe
+            && self.skip_over_waiting
+            && !self.skipped.must_wait()
+            && self.vrr.sync != present::VrrSync::Blank
+            && self
+                .pacer
+                .skips_instead_of_waiting(self.plan.display.refresh_hz);
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let refresh = match self.prepare_one_waiting(renderer, skips) {
+            Ok(refresh) => refresh,
+            Err(now) => {
+                // The predicted end of a skipped draw anchors the retry on a still desktop.
+                return Flipped {
+                    kms_displayed: false,
+                    issued_us: now,
+                    returned_us: now,
+                    scan: None,
+                    refused: true,
+                    present_failed: false,
+                    device_lost: false,
+                };
+            }
+        };
         let draws = self.frame_gen_draws();
         // SAFETY: drawing on a live renderer.
         unsafe { self.draw_stream(renderer, probe, fresh) };
@@ -830,13 +855,6 @@ impl Streaming {
             .as_ref()
             .filter(|_| probe)
             .and_then(race_probe::RaceProbe::before);
-        let skips = probe
-            && self.skip_over_waiting
-            && !self.skipped.must_wait()
-            && self.vrr.sync != present::VrrSync::Blank
-            && self
-                .pacer
-                .skips_instead_of_waiting(self.plan.display.refresh_hz);
         #[cfg(target_os = "linux")]
         if probe {
             // SAFETY: a live renderer.
@@ -919,7 +937,7 @@ impl Streaming {
             } else if blank.is_some() {
                 present::NoWait::Failed
             } else {
-                self.present_one_waiting(renderer, skips)
+                self.present_one_waiting(renderer, skips, refresh)
             };
             #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
             let done = if late {
@@ -1220,7 +1238,6 @@ impl Streaming {
                 due_us: p.present_us,
                 begin_us: at.begin_us,
                 flip: at.flip,
-                glass: Default::default(),
             });
         }
         let host_us = self.rtp_clock.host_us(p.decoded.rtp);

@@ -40,6 +40,7 @@ function Get-ReleaseEntries([string]$Arch) {
         'licenses-ffmpeg/LICENSE.md', 'licenses-ffmpeg/SOURCE.txt',
         'licenses-libde265/COPYING', 'licenses-libde265/SOURCE.txt',
         'licenses-nightjar/CONTRIBUTORS.md', 'licenses-nightjar/Figtree-OFL.txt',
+        'licenses-nightjar/PluginFonts-OFL.txt',
         'licenses-nightjar/Nightjar-GPL-3.0.txt', 'licenses-nightjar/NOTICE-DECODERS.txt',
         'licenses-nightjar/NOTICE-FSR1.txt', 'licenses-nightjar/NOTICE-SGSR1.txt',
         'licenses-nightjar/pyrowave_notices.txt', 'licenses-sonora/NOTICE-SONORA.txt',

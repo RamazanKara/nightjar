@@ -248,17 +248,21 @@ public final class UsbForwarding {
     public static void syncPersistentPermission(Context context, boolean enabled) {
         PackageManager packages = context != null ? context.getPackageManager() : null;
         if (packages == null) return;
-        boolean effective = enabled && !isAndroidTv(context);
-        ComponentName component = new ComponentName(context, UsbAttachedActivity.Forwarding.class);
-        int wanted = effective ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        setFilter(context, UsbAttachedActivity.Forwarding.class, enabled && !isAndroidTv(context), false);
+    }
+
+    private static void setFilter(Context context, Class<?> activity, boolean enabled, boolean manifestDefault) {
+        PackageManager packages = context.getPackageManager();
+        ComponentName component = new ComponentName(context, activity);
         try {
-            // The manifest declares it disabled, so the default state counts as off.
-            boolean on = packages.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-            if (on == effective) return;
-            packages.setComponentEnabledSetting(component, wanted, PackageManager.DONT_KILL_APP);
+            int state = packages.getComponentEnabledSetting(component);
+            boolean on = state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ? manifestDefault :
+                    state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            if (on == enabled) return;
+            packages.setComponentEnabledSetting(component, enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
         } catch (RuntimeException e) {
-            // A device policy may forbid it; the permission is then asked for every time, as before.
-            LimeLog.warning("USB: cannot " + (effective ? "enable" : "disable") + " the forwarding filter: " + e);
+            LimeLog.warning("USB: cannot change " + activity.getSimpleName() + " filter: " + e);
         }
     }
 
@@ -267,9 +271,11 @@ public final class UsbForwarding {
         if (context == null) return;
         boolean auto = !context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE)
                 .getStringSet(AUTO_KEY, Collections.emptySet()).isEmpty();
-        boolean forwarding = android.preference.PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean("checkbox_usb_forwarding", false);
-        syncPersistentPermission(context, auto || forwarding);
+        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        // Keep matching at attach even between streams. Android grants a remembered choice at attach time.
+        setFilter(context, UsbAttachedActivity.class, prefs.getBoolean("checkbox_usb_driver", true), true);
+        setFilter(context, UsbAttachedActivity.Switch.class, prefs.getBoolean("checkbox_usb_switch_pro", false), false);
+        syncPersistentPermission(context, auto || prefs.getBoolean("checkbox_usb_forwarding", false));
     }
 
     /** True when any active forwarding session is started and currently handling or auto-forwarding {@code device}. */

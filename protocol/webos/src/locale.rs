@@ -90,7 +90,11 @@ pub fn ask_webos(uri: &str, request: &str) -> Option<Vec<u8>> {
         .map_err(|e| logf!("luna-send-pub could not start: {e}"))
         .ok()?;
     let answer = child.stdout.take()?;
-    let reader = std::thread::spawn(move || read_answer(answer));
+    let Ok(reader) = std::thread::Builder::new().spawn(move || read_answer(answer)) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
     let until = Instant::now() + ANSWER_WAIT;
     while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(20));

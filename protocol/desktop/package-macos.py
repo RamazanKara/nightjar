@@ -285,7 +285,7 @@ def main():
         shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
         shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)
         # The upscaling pass (metal/upscale.metal) carries AMD FSR 1 and Qualcomm SGSR 1 code.
-        for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt"):
+        for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "PluginFonts-OFL.txt"):
             shutil.copy2(ROOT / "app/src/main/assets" / notice, notices)
         build_icns(DESKTOP / "packaging/icons/macos", resources / "Nightjar.icns", work)
         shutil.copytree(prefix / "licenses", notices, dirs_exist_ok=True)

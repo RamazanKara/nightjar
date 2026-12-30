@@ -1,5 +1,6 @@
 package com.limelight;
 
+import android.content.SharedPreferences;
 import android.widget.FrameLayout;
 
 import com.limelight.binding.input.HeldInputState;
@@ -173,6 +174,43 @@ final class GameOnscreenControls {
         });
         // The pointer touchpad: the screen touchpad's host-pixel scaling, Trackpad speed, kept fraction and zoom.
         game.modernController.setPointerSink(new ModernController.PointerSink() {
+            private int orientation;
+            private float referenceX, referenceY;
+
+            @Override public float legacyAimGain(boolean horizontal) {
+                int width = game.streamView.getWidth(), height = game.streamView.getHeight();
+                if (width <= 0 || height <= 0) return 1;
+                // Fit can show a landscape picture in a portrait layout.
+                int current = game.modernController.isLandscape() ? 1 : 2;
+                if (orientation != current) {
+                    SharedPreferences store = PadNamedPresets.store(game);
+                    String key = "camera_reference_" + current + "_" + profile;
+                    referenceX = store.getFloat(key + "_x", 0);
+                    referenceY = store.getFloat(key + "_y", 0);
+                    if (referenceX <= 0 || referenceY <= 0) {
+                        if (game.prefConfig.width <= 0 || game.prefConfig.height <= 0
+                                || game.prefConfig.trackpadSpeed <= 0) return 1;
+                        float speed = game.prefConfig.trackpadSpeed / 100f;
+                        referenceX = game.prefConfig.width * speed;
+                        referenceY = game.prefConfig.height * speed;
+                        store.edit().putFloat(key + "_x", referenceX).putFloat(key + "_y", referenceY).apply();
+                    }
+                    orientation = current;
+                }
+                // A fold, window resize or backup restore changes the size of one swipe.
+                return horizontal ? referenceX / width : referenceY / height;
+            }
+
+            @Override public void aim(int dx, int dy) {
+                if (game.conn == null) return;
+                if (game.trackpadPointer != null) {
+                    game.trackpadPointer.stopMomentum();
+                    game.trackpadPointer.noteOtherPointer();
+                }
+                game.conn.sendMouseMove((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dx)),
+                        (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dy)));
+            }
+
             @Override public void move(int dx, int dy) {
                 if (game.conn == null || game.streamView.getWidth() <= 0 || game.streamView.getHeight() <= 0) return;
                 float zoom = game.trackpadPointer != null && game.trackpadPointer.isLocalCursor() ?

@@ -184,6 +184,32 @@
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_device_filter" />
         </activity>
+        <!-- These drivers work independently of the Xbox USB setting. -->
+        <activity
+            android:name=".binding.usb.UsbAttachedActivity$Independent"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_independent_controller_filter" />
+        </activity>
+        <activity
+            android:name=".binding.usb.UsbAttachedActivity$Switch"
+            android:enabled="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_switch_filter" />
+        </activity>
         <!-- Any device, while USB forwarding is on: UsbForwarding enables it. -->
         <activity
             android:name=".binding.usb.UsbAttachedActivity$Forwarding"
