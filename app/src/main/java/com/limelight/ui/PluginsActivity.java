@@ -40,6 +40,7 @@ public class PluginsActivity extends NightjarActivity {
     private LinearLayout body;
     private String palette;
     private boolean wide;
+    private View use;
     private final List<GlassButton> colors = new ArrayList<>();
 
     public static void open(Activity from) {
@@ -93,6 +94,7 @@ public class PluginsActivity extends NightjarActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(PALETTE, palette);
+        if (use != null && use.hasFocus()) state.putBoolean("focusedUse", true);
         for (GlassButton chip : colors) {
             if (chip.hasFocus()) state.putString(FOCUS, (String) chip.getTag());
         }
@@ -270,7 +272,7 @@ public class PluginsActivity extends NightjarActivity {
             finish();
         });
         add(right, tryIt, 14);
-        rows.toggle(rows.group(null), getString(R.string.plugin_use, name), null, active,
+        use = rows.toggle(rows.group(null), getString(R.string.plugin_use, name), null, active,
                 on -> PluginSession.choose(this, on ? "use" : "own", id, palette));
         if (!wide) text(right, card.getString("description"), 16, 14, false);
         if (AppTheme.isHighContrast(this)) text(right, getString(R.string.plugin_contrast), 14, 10, false);
@@ -315,6 +317,10 @@ public class PluginsActivity extends NightjarActivity {
         info(right, R.string.plugin_best, String.join(", ", devices));
         info(right, R.string.plugin_version, String.valueOf(card.getInt("version")));
         info(right, R.string.plugin_size, Formatter.formatShortFileSize(this, card.getLong("size")));
+        if (state != null && state.getBoolean("focusedUse")) {
+            use.post(use::requestFocus);
+            return;
+        }
         String focus = state == null ? null : state.getString(FOCUS);
         for (GlassButton chip : colors) {
             if (chip.getTag().equals(focus)) {

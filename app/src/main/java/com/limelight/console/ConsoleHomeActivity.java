@@ -259,8 +259,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         ShellBar.install(this, ShellBar.Destination.HOME);
         ShellBar.installBack(this, ShellBar.Destination.HOME);
         list = findViewById(R.id.console_list);
-        ShellBar.installBackToTop(this, list);
         installTrialBack();
+        ShellBar.installBackToTop(this, list);
         getOnBackPressedDispatcher().addCallback(this, unmarkBack);
 
         loading = findViewById(R.id.console_loading);
