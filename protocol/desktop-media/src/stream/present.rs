@@ -1062,6 +1062,16 @@ impl VideoTexture {
         }
     }
 
+    /// Lets the Metal presenter's pictures go, after this stream's wrappers of them. Split Screen
+    /// shares them: while the other side wraps pictures it would only get a second set, and its end
+    /// lets them go.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    pub(super) fn release_vt444_ring() {
+        if !upload::vt_wrapped() {
+            super::macos_vt::native::release_vt444_ring();
+        }
+    }
+
     pub fn destroy(&mut self) {
         // While the pass that reads it is still there: the set goes back behind its last draw.
         #[cfg(windows)]

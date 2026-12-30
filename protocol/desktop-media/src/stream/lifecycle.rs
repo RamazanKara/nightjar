@@ -728,7 +728,7 @@ impl Streaming {
         self.monitor.drop_canvas();
         self.texture.destroy();
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-        super::macos_vt::native::release_vt444_ring();
+        VideoTexture::release_vt444_ring();
         watch.next("reading the stream's last numbers");
         if let Some(warp) = &self.facts.frame_warp
             && let Some(summary) = warp.cover_summary()
@@ -927,7 +927,7 @@ impl Streaming {
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         {
             self.texture.drop_vt444_wrappers();
-            super::macos_vt::native::release_vt444_ring();
+            VideoTexture::release_vt444_ring();
         }
         self.remote_pointer.suspended = true;
         self.microphone = None;
