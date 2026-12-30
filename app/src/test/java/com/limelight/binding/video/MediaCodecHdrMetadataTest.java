@@ -502,6 +502,32 @@ public class MediaCodecHdrMetadataTest {
         }
     }
 
+    @Test @Config(sdk = 33)
+    public void metadataThatCameWhileThePqWarpWasSetUpReachesIt() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = streaming(activity.get());
+            renderer.videoDecoder = null;
+            renderer.upscalingPolicy = new UpscalingPolicy(60);
+            GlesUpscaler gl = MediaCodecPhaseReportTest.unconstructed(GlesUpscaler.class);
+            ReflectionHelpers.setField(gl, "frameWarp", true);
+            ReflectionHelpers.setField(gl, "tenBit", true);
+            // The GL thread stands still, so what was handed to it can be counted.
+            android.os.HandlerThread thread = new android.os.HandlerThread("gl");
+            thread.start();
+            org.robolectric.shadows.ShadowLooper queue = org.robolectric.Shadows.shadowOf(thread.getLooper());
+            queue.pause();
+            ReflectionHelpers.setField(gl, "handler", new android.os.Handler(thread.getLooper()));
+
+            renderer.setHdrMode(true, METADATA);
+            assertTrue(queue.isIdle());
+            assertTrue(renderer.vulkanHelper.publishUpscaler(gl));
+            assertFalse("the window gets the metadata", queue.isIdle());
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(renderer, true, renderer.currentHdrMetadata);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+            thread.quit();
+        }
+    }
+
     @Test
     public void vulkanHdrMetadataStateTracksRendererDeliveryAndIgnoresDecoderOutput() throws IOException {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {

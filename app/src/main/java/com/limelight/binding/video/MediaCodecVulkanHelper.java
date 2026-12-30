@@ -365,10 +365,14 @@ final class MediaCodecVulkanHelper {
     // built while the user leaves is never stranded on a stream nobody will clean up. The field
     // is volatile, so a publish that won the race against prepareForStop's stopping write is
     // visible to its unsynchronized read (the UI thread must not wait on this monitor).
-    private boolean publishUpscaler(GlesUpscaler candidate) {
+    boolean publishUpscaler(GlesUpscaler candidate) {
         synchronized (r.codecRecoveryMonitor) {
             if (r.stopping) return false;
             r.upscaler = candidate;
+            // The PC's HDR report may have come while this output was set up, with nothing to hand it to.
+            if (r.currentHdrMode != null && (r.packing != null || candidate.drawsPqWarp() && r.currentHdrMode)) {
+                candidate.setHdrMode(r.currentHdrMode, r.currentHdrMetadata);
+            }
         }
         r.magnifier.onPresenterReady();
         return true;
@@ -465,7 +469,6 @@ final class MediaCodecVulkanHelper {
             GlesUpscaler candidate = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR,
                     r.initialWidth, r.initialHeight, r.prefs.stretchVideo, 0, r.upscalingPolicy, r.packing,
                     (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, r.currentHdrMetadata);
-            if (r.currentHdrMode != null) candidate.setHdrMode(r.currentHdrMode, r.currentHdrMetadata);
             if (r.packedHdr10Plus) candidate.setHdr10Plus(PackedHdr10Plus.open(r.renderTarget));
             if (!publishUpscaler(candidate)) {
                 candidate.close();
