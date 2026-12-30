@@ -317,6 +317,10 @@ pub(in crate::ui) fn value_text_for(
                 format!("{}%", crate::config::nearest_zoom(s.ui_zoom))
             }
         }
+        "control_center_favorites" if s.control_center_favorites.is_empty() => {
+            tr("Default").to_owned()
+        }
+        "control_center_favorites" => tr("Custom").to_owned(),
         "control_center_scale" => {
             if s.control_center_scale == 0 {
                 tr("Auto (follows Interface scale)").to_owned()
@@ -531,6 +535,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
         "gamepad_touchpad_as_mouse",
         "checkbox_gamepad_touchpad_as_mouse",
     ),
+    ("control_center_favorites", "control_center_favorites"),
     ("control_center_scale", "list_control_center_scale"),
     ("controller_shortcuts_help", "controller_shortcuts_help"),
     ("controller_combos", "controller_shortcut_combos"),

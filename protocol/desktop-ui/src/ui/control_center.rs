@@ -824,3 +824,8 @@ fn keep_in_sight(ui: &Ui, page: Rect) {
 
 #[cfg(test)]
 mod tests;
+
+/// TV controls have a larger minimum target even on the first page.
+pub fn tv(ctx: &Context) -> bool {
+    geometry::room(ctx).tv()
+}

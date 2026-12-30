@@ -58,6 +58,8 @@ struct Picture {
 
 /// The Control Center as the app hosts it, with stand-ins for what the app draws and does.
 struct Demo {
+    favorites: String,
+    editing_favorites: bool,
     /// Seconds the next frame comes later than usual.
     later: f64,
     state: State,
@@ -135,6 +137,8 @@ impl Demo {
                 .unwrap();
         }
         Self {
+            favorites: String::new(),
+            editing_favorites: false,
             later: 0.0,
             state: State::default(),
             available: everything(),
@@ -346,7 +350,7 @@ impl Demo {
                 let tiles = Row {
                     notice: self.notice,
                     vitals: self.vitals,
-                    ..stream_menu::row(ctx, &dock, &now, false, back)
+                    ..stream_menu::row(ctx, &dock, &now, false, back, &self.favorites)
                 };
                 row(ctx, state, &frame, &tiles)
             }
@@ -377,7 +381,20 @@ impl Demo {
                 self.chosen = opened.map(|module| Chosen::Tile(module.key()));
             }),
             View::Module => page(ctx, state, &dock, &frame, back, |ui, tab| {
-                self.module(ui, &dock, tab);
+                if self.editing_favorites {
+                    let id = ui.make_persistent_id("edit-control-center");
+                    let mut disclosure =
+                        egui::collapsing_header::CollapsingState::load_with_default_open(
+                            ui.ctx(),
+                            id,
+                            true,
+                        );
+                    disclosure.set_open(true);
+                    disclosure.store(ui.ctx());
+                    stream_menu::favorites::quick_editor(ui, &mut self.favorites);
+                } else {
+                    self.module(ui, &dock, tab);
+                }
             }),
         }
     }

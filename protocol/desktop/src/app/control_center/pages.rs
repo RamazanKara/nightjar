@@ -401,6 +401,7 @@ impl Host<'_> {
         if on_module && tab == Module::Quick {
             self.news(ui);
             self.problems(ui);
+            stream_menu::favorites::quick_editor(ui, &mut self.s.settings.control_center_favorites);
         }
         if on_module
             && tab == Module::Picture
@@ -828,8 +829,29 @@ impl Host<'_> {
                         }
                     }
                 }
-                // Its card is the slider on Picture: a button given to it turns the page there.
-                "bitrate" => self.select = Some(Module::Picture),
+                "color_lut" => {
+                    if let Some((_, on)) = s.color_lut_toggle_available() {
+                        s.set_color_lut_session_enabled(!on);
+                    }
+                }
+                "controller_settings" => {
+                    s.settings_asked = true;
+                    self.select = Some(Module::Controller);
+                }
+                "bitrate" | "monitor_switch" | "frame_generation" => {
+                    self.select = Some(Module::Picture)
+                }
+                "stream_volume" | "night_mode" | "controller_audio" => {
+                    self.select = Some(Module::Audio)
+                }
+                "guests" => self.select = Some(Module::Guests),
+                "split_screen" => self.select = Some(Module::Split),
+                "help" => {
+                    s.shortcut_sheet = Some(stream::Sheet::FromMenu);
+                    self.ctx
+                        .memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
+                }
+                "usb_devices" => self.select = Some(Module::Controller),
                 "native_page" => *self.session_page_requested = true,
                 "reconnect" => reconnect(s),
                 // On Power, not beside Disconnect: it reads too much like it. Asked first.
@@ -1537,7 +1559,7 @@ fn mute_tile(muted: bool) -> AppTile<'static> {
 
 /// The PC's privacy curtain: off, blank or poster in turn. It takes a press once the PC said how it
 /// stands, or to ask again when it did not answer.
-fn curtain_tile(
+pub(super) fn curtain_tile(
     status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
     loading: bool,
     toggling: bool,
