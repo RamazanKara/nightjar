@@ -1,2 +1,2 @@
 ## en
-- Hide paired or discovered devices from **PCs** and your library on this device. **Show hidden** lets you bring them back without pairing again.
+- Hide PCs you never stream from, paired or just discovered. **Show hidden** brings them back without pairing again. Thanks to **donny110** (@donny110, https://github.com/RamazanKara/Rubylight/pull/451).
