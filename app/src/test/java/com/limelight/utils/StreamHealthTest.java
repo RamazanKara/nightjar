@@ -42,7 +42,7 @@ public class StreamHealthTest {
     }
     @Test public void identifiesSimultaneousEvidenceWithoutInventingRootCause() {
         StreamHealth health = new StreamHealth();
-        for (int n = 1; n <= 5; n++) health.add(sample(n * 1000, true, 4, 20, 25, 50, 60, 40, 2));
+        for (int n = 1; n <= 5; n++) health.add(sample(n * 1000, true, 4, 20, 25, 50, 50, 40, 2));
         StreamHealth.Report report = health.report(5000);
         assertEquals(5, report.findings.size());
         assertTrue(report.canSuggestBitrate());

@@ -46,6 +46,7 @@ public class SettingsCatalogGen {
     static final String RETIRED_OSC_STYLE_PREF_STRING = "list_osc_style";
     public static final String OSC_STICK_MODE_PREF_STRING = "list_osc_stick_mode";
     public static final String OSC_STICK_DEADZONE_PREF_STRING = "seekbar_osc_stick_deadzone";
+    public static final String OSC_BELOW_PREF_STRING = "checkbox_osc_below";
     public static final String OSC_AUTO_HIDE_PREF_STRING = "checkbox_osc_auto_hide";
     public static final String OSC_STICK_FLOATING = "floating";
     public static final String OSC_STICK_FIXED = "fixed";

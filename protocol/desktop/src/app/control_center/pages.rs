@@ -115,6 +115,7 @@ pub(crate) fn run_action(
             s.show_toast(trf("Touch input: {}", &[&label]));
         }
         "onscreen_controls" => s.toggle_onscreen_controls(pads),
+        "controls_below" => s.settings.osc_below = !s.settings.osc_below,
         "video_output" => s.settings.external_display = !s.on_monitor(),
         "clipboard_send" => s.clipboard(true),
         "clipboard_receive" => s.clipboard(false),
@@ -986,6 +987,18 @@ impl Host<'_> {
             }
             "zoom" => {
                 Some(menu_style::action(ui, Icon::Screen, tr("Reset zoom"), None).clicked())
+            }
+            "controls_below" => {
+                let mut on = self.s.settings.osc_below;
+                Some(
+                    menu_style::switch(
+                        ui,
+                        Icon::Controller,
+                        tr("Controls below the picture"),
+                        &mut on,
+                    )
+                    .changed(),
+                )
             }
             "controls_layout" => Some(
                 menu_style::action(ui, Icon::Controller, tr("Controls layout"), None).clicked(),

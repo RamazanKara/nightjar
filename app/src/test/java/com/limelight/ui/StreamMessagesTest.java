@@ -26,6 +26,55 @@ import static org.robolectric.Shadows.shadowOf;
 public class StreamMessagesTest {
     private final Context context = RuntimeEnvironment.getApplication();
 
+    @Test
+    public void messagesAboveTheControlsReplaceAndExpireWithoutAndroidToasts() {
+        StreamMessages messages = new StreamMessages(context);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(context);
+        messages.setTopNotices(root);
+        messages.alert("First", Toast.LENGTH_LONG);
+        messages.alert("Second", Toast.LENGTH_SHORT);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(0, ShadowToast.shownToastCount());
+        assertEquals(1, root.getChildCount());
+        assertEquals("Second", ((android.widget.TextView) root.getChildAt(0)).getText().toString());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(StreamMessages.LONG_MS));
+        assertEquals(0, root.getChildCount());
+        messages.setTopNotices(null);
+        messages.alert("Normal", Toast.LENGTH_SHORT);
+        assertEquals("Normal", ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void aFinalMessageOutlivesTheLowerControls() {
+        StreamMessages messages = new StreamMessages(context);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(context);
+        messages.setTopNotices(root);
+        messages.alert("Connection lost", Toast.LENGTH_SHORT);
+        messages.alertForce("Connection lost", Toast.LENGTH_LONG);
+        messages.dropWaiting();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(0, root.getChildCount());
+        assertEquals("Connection lost", ShadowToast.getTextOfLatestToast());
+        assertEquals("said once, not again for the same screen closing", 1, ShadowToast.shownToastCount());
+    }
+
+    /** Shown a moment before the stream closed, by code that did not know it was the last word. */
+    @Test
+    public void aMessageStillShowingAboveTheControlsStaysWhenTheStreamCloses() {
+        StreamMessages messages = new StreamMessages(context);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(context);
+        messages.setTopNotices(root);
+        messages.alert("Not sent, the stream ended", Toast.LENGTH_LONG);
+        messages.follow("Waits for its turn");
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(0, ShadowToast.shownToastCount());
+        messages.dropWaiting();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(0, root.getChildCount());
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals("Not sent, the stream ended", ShadowToast.getTextOfLatestToast());
+    }
+
     // What a stream start used to queue as one toast after another.
     private static void start(StreamMessages messages) {
         messages.notice("pc", HostNotices.Notice.HDR_UNAVAILABLE, "This screen can’t show HDR, so the stream is in SDR.");

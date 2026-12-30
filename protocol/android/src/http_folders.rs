@@ -11,11 +11,11 @@ use jni::JNIEnv;
 use jni::objects::{GlobalRef, JClass, JMethodID, JObject, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
 use jni::sys::{jint, jlong, jstring};
-use nightjar_core::http::{EntryKind, Error, FileError, FileRefusal, TransferCancel};
+use nightjar_core::http::{EntryKind, Error, FileError, FileRefusal};
 use serde_json::{Value, json};
 
 use crate::bridge::{byte_array, jbytes};
-use crate::http::{CANCELS, CLIENTS, error_json, new_jstring, ok_json};
+use crate::http::{CLIENTS, error_json, new_jstring, ok_json, transfer_cancel};
 use crate::native_api;
 
 fn refusal_name(refusal: FileRefusal) -> &'static str {
@@ -444,9 +444,7 @@ fn folder_download_impl<'local>(
     let folder = native_api::string(&mut env, &folder).unwrap_or_default();
     let path = native_api::string(&mut env, &path).unwrap_or_default();
     let listed_opt = u64::try_from(listed).ok();
-    let cancel = CANCELS
-        .get(cancel_handle)
-        .unwrap_or_else(|| std::sync::Arc::new(TransferCancel::new()));
+    let cancel = transfer_cancel(cancel_handle);
     let reply = match CLIENTS.get(handle) {
         Some(client) => {
             let vm = env.get_java_vm().ok();
@@ -529,9 +527,7 @@ fn folder_upload_impl<'local>(
             ))),
         );
     };
-    let cancel = CANCELS
-        .get(cancel_handle)
-        .unwrap_or_else(|| std::sync::Arc::new(TransferCancel::new()));
+    let cancel = transfer_cancel(cancel_handle);
     let reply = match CLIENTS.get(handle) {
         Some(client) => {
             let vm = env.get_java_vm().ok();

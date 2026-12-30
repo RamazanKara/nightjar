@@ -61,8 +61,12 @@ use overlay::Overlay;
 // Store calls its process-wide hook on reads and saves, including the save on leaving the app.
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn in_background() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 fn memberships_enabled(on: bool) -> bool {
-    on && !BACKGROUND.load(Ordering::Relaxed)
+    on && !in_background()
 }
 
 pub(crate) fn internet_play(on: bool) {
@@ -833,6 +837,10 @@ impl<'a> App<'a> {
         if self.model.list.len() != before {
             self.art_landed = true;
         }
+        // A final answer can arrive after the poll was cancelled. Defer follow-up reads.
+        if self.background {
+            return;
+        }
         // A paired PC that is online lists its games for Home at once, as on the desktop.
         let due: Vec<u64> = self
             .model
@@ -890,7 +898,9 @@ impl<'a> App<'a> {
     }
 
     fn load_apps(&mut self, id: u64) {
-        if let Some(uuid) = self.uuid_of(id) {
+        if !self.background
+            && let Some(uuid) = self.uuid_of(id)
+        {
             if let Some(host) = self.model.get_mut(id)
                 && !matches!(host.apps, Apps::Loaded(_))
             {

@@ -18,6 +18,64 @@ pub(crate) fn cli_stream_settled(
     !streaming && !connecting && !pending_reconnect && !pending_end
 }
 
+#[cfg(target_os = "linux")]
+fn refresh_linux_output(
+    plan: &mut LaunchPlan,
+    gpu: bool,
+    dmabuf: bool,
+    hdr: bool,
+    planes: impl Fn(&config::Settings) -> bool,
+) {
+    let lost_gpu = plan.gpu_renderer && !gpu;
+    plan.gpu_renderer = gpu;
+    plan.dmabuf = dmabuf;
+    if lost_gpu {
+        // Both PyroWave decoders and the packed formats need shader passes.
+        plan.packed_modes = 0;
+        plan.gpu_decoder = None;
+        if plan.settings.codec.is_pyrowave() {
+            plan.settings.codec = config::CodecPreference::Auto;
+        }
+        kms::without_gpu(&mut plan.settings, &planes);
+    }
+    plan.kms_planes = planes(&plan.settings);
+    // `hdr`: the swapchain takes it. A graphics renderer made again can still get an SDR one.
+    if !hdr && !plan.kms_planes {
+        plan.settings.hdr = false;
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_reconnect_forgets_the_old_renderers_formats() {
+    let mut plan = super::tests::launch_plan(config::Settings {
+        codec: config::CodecPreference::PyroWave444,
+        prefer_yuv444: true,
+        hdr: true,
+        ..Default::default()
+    });
+    plan.packed_modes = 3;
+    refresh_linux_output(&mut plan, true, false, true, |_| false);
+    assert!(plan.settings.hdr && plan.settings.codec.is_pyrowave());
+    assert_eq!(plan.packed_modes, 3);
+    refresh_linux_output(&mut plan, true, false, false, |_| false);
+    assert!(!plan.settings.hdr, "no HDR picture on an SDR swapchain");
+    assert!(plan.settings.codec.is_pyrowave());
+
+    plan.settings.hdr = true;
+    plan.dmabuf = true;
+    plan.kms_planes = true;
+    refresh_linux_output(&mut plan, false, false, false, |_| false);
+    assert!(!plan.gpu_renderer && !plan.dmabuf && !plan.kms_planes);
+    assert_eq!(plan.packed_modes, 0);
+    assert!(!plan.settings.prefer_yuv444 && !plan.settings.codec.is_pyrowave());
+    assert!(!plan.settings.hdr);
+    // EGL import and direct display planes can be available on OpenGL.
+    plan.settings.hdr = true;
+    refresh_linux_output(&mut plan, false, true, false, |_| true);
+    assert!(plan.dmabuf && plan.kms_planes && plan.settings.hdr);
+}
+
 impl App {
     /// From the initial check of who plays through the stream worker. While the launch
     /// scene owns the controls, another start or a launcher shortcut must not take over.
@@ -157,6 +215,73 @@ impl App {
         plan.vrr = vrr;
     }
 
+    /// Only the automatic start request uses the upper pane. The saved scale, the
+    /// launcher's display and the negotiated size all survive later turns and folds.
+    #[cfg(target_os = "ios")]
+    pub(crate) fn size_above_pad(&self, mut plan: LaunchPlan) -> LaunchPlan {
+        plan.above_pad = false;
+        let s = &plan.settings;
+        if !s.osc_below
+            || !s.controllers
+            || s.osc_only_l3_r3
+            || (s.width != 0 && s.height != 0)
+            || self.split.is_some()
+            || plan.audio_only.is_some()
+            || plan.app.role(plan.small_stream_input_only) != nightjar_core::http::AppRole::Stream
+            || !nightjar_policy::onscreen_pad::should_show_onscreen_pad(
+                s.show_onscreen_controls,
+                s.osc_auto_hide,
+                s.osc_only_l3_r3,
+                self.pads.connected_count() > 0,
+            )
+        {
+            return plan;
+        }
+        let ui = ios_bridge::uikit_window(self.window);
+        let Some(info) = ios_bridge::display_info(ui) else {
+            return plan;
+        };
+        if ios_bridge::monitor::for_next_stream(ui).is_some() {
+            return plan;
+        }
+        let (mut w, mut h) = (0, 0);
+        // SAFETY: the live launcher window, on the main thread.
+        let density = unsafe {
+            SDL_GetWindowSize(self.window, &mut w, &mut h);
+            SDL_GetWindowPixelDensity(self.window)
+        };
+        let safe = nightjar_policy::panel_follow::Insets {
+            top: info.safe_top.max(0.),
+            bottom: info.safe_bottom.max(0.),
+            left: info.safe_left.max(0.),
+            right: info.safe_right.max(0.),
+        };
+        let fold = ios_bridge::known_foldable()
+            .then(|| ios_bridge::fold_division(ui))
+            .flatten();
+        // The window turns only once the stream stands (`request_orientation`).
+        use nightjar_policy::touch_modes::StreamOrientation as Turn;
+        let sideways = match s.stream_orientation {
+            Turn::Portrait => Some(false),
+            Turn::Rotate => None,
+            // A Duo standing half open turns upright.
+            Turn::Auto if info.is_pad || fold.is_some_and(|fold| fold.w > fold.h) => None,
+            _ => Some(true),
+        };
+        if let Some(size) = nightjar_policy::panel_follow::controls_below_size(
+            (w as f32, h as f32),
+            safe,
+            fold,
+            sideways,
+            if info.is_pad { 132. } else { 160. } / 25.4,
+            density,
+        ) {
+            (plan.display.width, plan.display.height) = size;
+            plan.above_pad = true;
+        }
+        plan
+    }
+
     /// A plan made earlier, with this moment's display and controllers.
     pub(crate) fn refresh_plan(&mut self, plan: &mut LaunchPlan) {
         plan.display = stream_display_of(self.window);
@@ -168,6 +293,26 @@ impl App {
         crate::startup::refresh_linux_vrr_support(self.window, &mut self.launcher);
         #[cfg(target_os = "macos")]
         crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
+        #[cfg(target_os = "linux")]
+        {
+            let (pyrowave, hdr) = (plan.settings.codec.is_pyrowave(), plan.settings.hdr);
+            refresh_linux_output(
+                plan,
+                sdl::renderer_is(self.renderer, "gpu"),
+                self.dmabuf_import(),
+                sdl::swapchain_takes_hdr(self.renderer),
+                |settings| kms_planned(settings, self.renderer),
+            );
+            if pyrowave && !plan.settings.codec.is_pyrowave() {
+                self.pyrowave_note = Some(tr("PyroWave output unavailable").to_owned());
+            }
+            if hdr && !plan.settings.hdr {
+                self.hdr_note = Some(trf(
+                    "HDR is off for this stream. {}",
+                    &[&tr("HDR output unavailable")],
+                ));
+            }
+        }
         Self::apply_plan_vrr_pacing(plan, self.launcher.tearing_supported);
         let fullscreen_like = plan.settings.window_mode != config::WindowMode::Windowed
             || handheld::gamescope()
@@ -190,7 +335,10 @@ impl App {
         plan.hardware = self.hardware(&plan.settings);
         plan.gpu_decoder = plan.gpu_decoder.and(self.gpu_device());
         plan.metal_renderer = sdl::renderer_is(self.renderer, "metal");
-        plan.gpu_renderer = sdl::renderer_is(self.renderer, "gpu");
+        #[cfg(not(target_os = "linux"))]
+        {
+            plan.gpu_renderer = sdl::renderer_is(self.renderer, "gpu");
+        }
         plan.device = media::DeviceRef::of_device(self.renderer_device());
         plan.display_luminance = self
             .current_hdr_calibration()
@@ -1706,6 +1854,7 @@ impl App {
             join: kind == LaunchKind::JoinRunning,
             joined: kind == LaunchKind::JoinRunning,
             small_stream_input_only: small,
+            above_pad: false,
             audio_only,
             settings: settings.clone(),
             identity,

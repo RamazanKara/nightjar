@@ -230,7 +230,9 @@ public final class StreamHealth {
             if (valid(s.displayP95Ms)) display = Math.max(display, s.displayP95Ms);
             if (networkEvidence(s)) votes[Finding.NETWORK.ordinal()]++;
             if (valid(s.decodeMs) && s.decodeMs >= s.budgetMs) votes[Finding.DECODER.ordinal()]++;
-            if (valid(s.hostP95Ms) && s.hostP95Ms >= s.budgetMs * 1.25f) votes[Finding.HOST.ordinal()]++;
+            // The PC's steps overlap: a long way through them is delay. It falls behind only when pictures are missing too.
+            boolean keptUp = valid(s.receivedFps) && s.receivedFps * s.budgetMs >= 950;
+            if (!keptUp && valid(s.hostP95Ms) && s.hostP95Ms >= s.budgetMs * 1.25f) votes[Finding.HOST.ordinal()]++;
             // Compare observed stages, not requested FPS: a static/VRR desktop is not a dropped-frame fault.
             float waitP95Ms = valid(s.screenP95Ms) ? s.screenP95Ms : s.displayP95Ms;
             if (valid(s.shownFps) && valid(s.releasedFps) && valid(waitP95Ms) && s.releasedFps >= 10 &&

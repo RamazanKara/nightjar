@@ -165,6 +165,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["radial_wheel_slots"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
+        &["osc_below"],
         &["osc_auto_hide"],
         &["osc_only_l3_r3"],
         &["osc_opacity"],
@@ -182,6 +183,8 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["swap_face_buttons"],
         &["gamepad_touchpad_as_mouse"],
         &["background_controllers"],
+        &["local_steam_buttons"],
+        &["steam_controller_direct"],
         &["disable_ui_gamepad"],
         &["control_center_favorites"],
         &["control_center_scale"],
@@ -233,6 +236,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mute_on_focus_loss"],
         &["audio_passthrough"],
         &["sound_buffer"],
+        &["sound_period"],
     ],
     &[
         &["overlay", "overlay_mode"],
@@ -286,6 +290,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["native_decoding"],
         &["display_output"],
         &["amd_low_latency_decode"],
+        &["amd_stable_clocks"],
         &["steamos_dock_vrr_recovery"],
         &["mcp_troubleshooting_enabled"],
         &["mcp_computer_use_enabled"],
@@ -526,6 +531,8 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) taps_kept: bool,
     pub(super) wayland: bool,
     pub(super) layered: bool,
+    /// The profile the next stream uses, on the main settings.
+    pub(super) profile: Option<crate::config::Profile>,
     /// The live overlay follows the launcher's zoom even in a scoped editor.
     pub(super) ui_zoom: u32,
     /// The controller remaps of the PC or game the page is for.
@@ -1463,6 +1470,9 @@ impl Launcher {
             h.info.as_ref().is_some_and(|i| i.pyrowave_burst_probe) || h.record.pace.is_some()
         });
         let open_game = self.open_game.as_ref().map(|g| g.title.clone());
+        // As `active_profile`, beside the parts of self borrowed above.
+        let network = self.network.kind(&self.profiles.home_wifi);
+        let profile = self.profiles.profile(network).filter(|_| !layered).cloned();
         let (custom_size_on, custom_fps_on) = (&mut self.custom_size, &mut self.custom_fps);
         let confirm_reset = &mut self.settings_view.confirm_reset;
         let test_pc = &mut self.settings_view.test_pc;
@@ -1535,6 +1545,7 @@ impl Launcher {
                 taps_kept,
                 wayland,
                 layered,
+                profile,
                 ui_zoom,
                 layers: &layers,
                 open,

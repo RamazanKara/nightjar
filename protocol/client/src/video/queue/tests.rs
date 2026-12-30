@@ -166,7 +166,7 @@ fn a_seq_gap_past_32768_on_a_new_frame_is_not_rejected() {
     let jump_frame = 40_000u32;
     for pkt in av1_block_datagrams(jump_frame, 2, 0, 1, jump_seq, 2, 0) {
         assert!(!rx.queue.rejects_datagram(&pkt));
-        rx.receive(&pkt, 2000, &mut events);
+        rx.receive(&pkt, 80_000_000, &mut events);
     }
     assert_eq!(
         events
@@ -178,7 +178,7 @@ fn a_seq_gap_past_32768_on_a_new_frame_is_not_rejected() {
 
     // An already-contiguous packet in the active in-progress block is still rejected.
     let active = av1_block_datagrams(jump_frame + 1, 1, 0, 1, jump_seq + 10, 3, 0);
-    rx.receive(&active[0], 3000, &mut events);
+    rx.receive(&active[0], 80_001_000, &mut events);
     assert!(rx.queue.rejects_datagram(&active[0]));
 }
 

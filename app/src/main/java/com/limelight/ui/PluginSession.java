@@ -109,7 +109,9 @@ public final class PluginSession {
     }
 
     /** The restore worker replaces several stores. No outgoing event may overwrite a restored choice. */
-    public static void beginRestore() {
+    public static void beginRestore(Context c) {
+        // The next start rereads the device-local guard, even when the backup has no look.
+        leave(c);
         restoring = true;
         MAIN.removeCallbacks(DEADLINE);
     }

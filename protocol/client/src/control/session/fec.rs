@@ -231,9 +231,14 @@ impl ControlSession {
                 self.interval_total_frames = 0;
             }
         }
-        self.interval_total_frames = self
-            .interval_total_frames
-            .wrapping_add(frame.wrapping_sub(self.last_seen_frame));
+        self.interval_total_frames = if is_before32(frame, self.last_seen_frame) {
+            // Back from a wrong number: the pictures up to it were never sent.
+            self.interval_total_frames
+                .saturating_sub(self.last_seen_frame.wrapping_sub(frame))
+        } else {
+            self.interval_total_frames
+                .wrapping_add(frame.wrapping_sub(self.last_seen_frame))
+        };
         self.last_seen_frame = frame;
     }
 

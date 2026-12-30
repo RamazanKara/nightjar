@@ -38,6 +38,7 @@ import com.limelight.nvstream.http.LimelightCryptoProvider;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
+import com.limelight.nvstream.http.TransferCancel;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarSessionJni;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -888,8 +889,8 @@ public class NvConnection {
     public int setBitrate(int kbps) throws IOException, XmlPullParserException { return NvConnectionActions.setBitrate(this, kbps); }
     public void sendClipboard(String text) throws IOException, XmlPullParserException { NvConnectionActions.sendClipboard(this, text); }
     public void sendClipboardImage(File png) throws IOException, XmlPullParserException { NvConnectionActions.sendClipboardImage(this, png); }
-    public NvHTTP.ClipboardBlobRef uploadClipboardBlob(String mime, File file) throws IOException, XmlPullParserException { return NvConnectionActions.uploadClipboardBlob(this, mime, file); }
-    public String downloadClipboardBlob(String id, File dest) throws IOException, XmlPullParserException { return NvConnectionActions.downloadClipboardBlob(this, id, dest); }
+    public NvHTTP.ClipboardBlobRef uploadClipboardBlob(String mime, File file, TransferCancel cancel) throws IOException, XmlPullParserException { return NvConnectionActions.uploadClipboardBlob(this, mime, file, cancel); }
+    public String downloadClipboardBlob(String id, File dest, TransferCancel cancel) throws IOException, XmlPullParserException { return NvConnectionActions.downloadClipboardBlob(this, id, dest, cancel); }
     public boolean sendServerCommand(int index, String name) throws IOException, XmlPullParserException { return NvConnectionActions.sendServerCommand(this, index, name); }
 
     // --- Input Forwarding ---

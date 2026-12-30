@@ -196,6 +196,15 @@ impl SplitScreen {
         Some(*plan)
     }
 
+    /// The plan of the side that waits for the other's start to reconnect.
+    #[cfg(target_os = "linux")]
+    pub(super) fn waiting(&self) -> Option<&LaunchPlan> {
+        match &self.ended {
+            Some(EndedWhileStarting::Reconnects(plan)) => Some(plan),
+            None | Some(EndedWhileStarting::Gone) => None,
+        }
+    }
+
     /// The other side's stream, while it plays.
     pub(crate) fn other(&self) -> Option<&Streaming> {
         self.other.as_ref().map(|(s, _)| s)

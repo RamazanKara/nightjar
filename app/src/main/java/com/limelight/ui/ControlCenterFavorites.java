@@ -52,12 +52,18 @@ public final class ControlCenterFavorites {
     }
 
     public static void show(Activity activity) {
-        ActionSheet sheet = new ActionSheet(activity, activity.getString(R.string.title_control_center_favorites));
+        create(activity, activity).show();
+    }
+
+    public static ActionSheet create(Context context, Activity activity) {
+        ActionSheet sheet = new ActionSheet(context, activity.getString(R.string.title_control_center_favorites));
+        // Over a stream the context is only a theme: focus, the fold, a TV's edges and hidden bars ask the owner.
+        sheet.setOwnerActivity(activity);
         sheet.subtitle().setSingleLine(false);
         sheet.subtitle().setMaxLines(3);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         update(activity, sheet, prefs.getString(FAVORITES_KEY, ""), null, null, null);
-        sheet.show();
+        return sheet;
     }
 
     private static void update(Activity activity, ActionSheet sheet, String value, Integer slot, String id, Boolean layout) {
@@ -124,6 +130,7 @@ public final class ControlCenterFavorites {
             case "picture" -> R.string.control_center_picture;
             case "mouse_cursor" -> R.string.stream_cursor_show;
             case "keyboard_keys" -> R.string.pad_picker_keyboard;
+            case "controls_below" -> R.string.title_osc_below;
             case "controls_layout" -> R.string.stream_controls_layout;
             case "cover_controls" -> R.string.cover_controls;
             case "mic_button" -> R.string.title_checkbox_mic_button;

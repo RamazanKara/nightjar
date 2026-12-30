@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::gamepad_constants::button as btn;
 use crate::stick;
 
+pub mod below;
+
 /// How an on-screen analog stick anchors when touched (`list_osc_stick_mode` in `settings.toml`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,6 +155,16 @@ pub struct PadLayout {
 }
 
 impl PadLayout {
+    /// A negative centre follows the physical default on every resize until moved.
+    pub fn default_below() -> Self {
+        Self {
+            controls: ControlId::ALL
+                .into_iter()
+                .map(|id| (id, ControlPlacement::new(-1., -1.)))
+                .collect(),
+        }
+    }
+
     /// Ergonomic default layout for landscape streaming (iPhone and iPad).
     pub fn default_landscape() -> Self {
         use ControlId::*;
@@ -231,6 +243,8 @@ impl PadLayout {
 /// Safe-area-bounded rectangle in logical points where the on-screen gamepad is rendered.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PadBounds {
+    /// Logical points per millimetre in the lower pane, zero in the usual overlay.
+    pub below_mm: f32,
     pub x: f32,
     pub y: f32,
     pub w: f32,
@@ -249,6 +263,23 @@ impl PadBounds {
         placement: ControlPlacement,
         global_scale: f32,
     ) -> (f32, f32, f32, f32) {
+        if self.below_mm > 0. {
+            let b = below::button(id, self.w, self.h, self.below_mm);
+            let scale = placement.scale * global_scale;
+            let w = (b.w * scale).min(self.w);
+            let h = (b.h * scale).min(self.h);
+            let (x, y) = if placement.cx < 0. {
+                (b.x, b.y)
+            } else {
+                (placement.cx * self.w, placement.cy * self.h)
+            };
+            return (
+                self.x + x.clamp(w * 0.5, self.w - w * 0.5),
+                self.y + y.clamp(h * 0.5, self.h - h * 0.5),
+                w,
+                h,
+            );
+        }
         let cx = self.x + placement.cx * self.w;
         let cy = self.y + placement.cy * self.h;
         let base = self.short_side() * id.base_size_ratio() * placement.scale * global_scale;
@@ -579,6 +610,7 @@ mod tests {
     use super::*;
 
     const BOUNDS: PadBounds = PadBounds {
+        below_mm: 0.,
         x: 0.0,
         y: 0.0,
         w: 844.0,

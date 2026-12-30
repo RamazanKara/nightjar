@@ -14,6 +14,7 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.HostDisplayChoice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.StreamRate;
 import com.limelight.preferences.StreamScreen;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.PictureInPicturePolicy;
@@ -62,6 +63,10 @@ final class GameVideoOutput {
     }
 
     int launchWidth, launchHeight;
+    // The start size is the space above the on-screen controls: a turn or fold scales the picture.
+    boolean padLaunchSize;
+    // The shape the stream would have started in without them.
+    boolean fullSizeLandscape;
     // The screen's own resolution when the stream was asked for; null until then.
     String launchPanel;
 
@@ -267,19 +272,10 @@ final class GameVideoOutput {
     }
 
     void updateDisplayRefreshConfig(Display display) {
-        game.prefConfig.resolveVrrForDisplay(display, game.requestedFrameRate);
-        game.panelMaxRefreshRate = DisplayFrameRatePolicy.maxRefreshRate(display,
-                game.prefConfig.width, game.prefConfig.height);
-        boolean arrSupported = DisplayFrameRatePolicy.arrDisplay(display);
-        game.useArr = DisplayFrameRatePolicy.useAdaptiveRefreshRate(
-                Build.VERSION.SDK_INT, game.prefConfig.vrr, arrSupported);
-        game.vrrRefreshRate = DisplayFrameRatePolicy.vrrRefreshRate(game.prefConfig.vrr, game.useArr,
-                game.requestedFrameRate, game.panelMaxRefreshRate,
-                DisplayFrameRatePolicy.maxRefreshRate(display), game.prefConfig.unlockFps);
-        if (game.prefConfig.vrr) {
-            game.prefConfig.fps = DisplayFrameRatePolicy.streamFrameRate(game.vrrRefreshRate);
-            game.prefConfig.launchRefreshRateX100 = Math.max(100, Math.min(100000, Math.round(game.vrrRefreshRate * 100)));
-        }
+        StreamRate rate = StreamRate.apply(game.prefConfig, display, game.requestedFrameRate);
+        game.panelMaxRefreshRate = rate.panelMaxHz;
+        game.useArr = rate.adaptive;
+        game.vrrRefreshRate = rate.vrrHz;
         game.fpsFollowsDisplay = DisplayFrameRatePolicy.fpsFollowsDisplay(game.prefConfig.vrr,
                 game.prefConfig.fps, DisplayFrameRatePolicy.maxRefreshRate(display));
     }
@@ -697,6 +693,15 @@ final class GameVideoOutput {
                     size[0] + "x" + size[1]);
             game.prefConfig.width = size[0];
             game.prefConfig.height = size[1];
+        }
+        int[] abovePad = mediaStream ? game.onscreenControls.launchSize() : null;
+        padLaunchSize = abovePad != null;
+        reconfigure.controlsBelow = padLaunchSize;
+        if (padLaunchSize) {
+            fullSizeLandscape = game.prefConfig.width >= game.prefConfig.height;
+            game.prefConfig.width = abovePad[0];
+            game.prefConfig.height = abovePad[1];
+            LimeLog.info("Controls below the picture: stream request " + abovePad[0] + "x" + abovePad[1]);
         }
         launchWidth = game.prefConfig.width;
         launchHeight = game.prefConfig.height;

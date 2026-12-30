@@ -58,11 +58,21 @@ import static com.limelight.binding.input.ControllerPreparationTestSupport.*;
         shadows = {ControllerPreparationTestSupport.ControllerBridge.class, UsbPads.Connection.class},
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class ControllerOnscreenPlayerTest {
+    /** The on-screen pad is a controller for the PC, but not one that hides the on-screen pad. */
+    @Test public void theOnscreenPadIsNoAttachedController() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            onscreenOwnPlayerPrefs(activity.get());
+            assertEquals(1, ControllerHandler.getAttachedControllerMask(activity.get()));
+            assertFalse(ControllerHandler.hasAttachedController(activity.get()));
+        }
+    }
+
     @Test public void onscreenOwnPlayerPutsAttachedPadsAfterIt() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             addInputDevice(activity.get(), 2, true, JOYPAD);
             addInputDevice(activity.get(), 4, true, JOYPAD);
             PreferenceConfiguration prefs = onscreenOwnPlayerPrefs(activity.get());
+            assertTrue(ControllerHandler.hasAttachedController(activity.get()));
             // What the launch tells the host: controller 1 and the two pads behind it.
             assertEquals(7, ControllerHandler.getAttachedControllerMask(activity.get()));
             Connection connection = new Connection(73);

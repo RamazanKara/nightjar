@@ -38,6 +38,7 @@
         <item>touch_mode</item>
         <item>checkbox_absolute_mouse_mode</item>
         <item>checkbox_show_onscreen_controls</item>
+        <item>checkbox_osc_below</item>
     </string-array>
     <string-array name="settings_tier_audio" translatable="false">
         <item>list_audio_config</item>

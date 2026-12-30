@@ -217,8 +217,8 @@ public class UtilsMediumFixesTest {
             @Override public boolean isRecentHash(long hash) { return false; }
         };
         ClipboardSync.ImageTransport noOpTransport = new ClipboardSync.ImageTransport() {
-            @Override public NvHTTP.ClipboardBlobRef uploadBlob(String mime, java.io.File file) { return null; }
-            @Override public String downloadBlob(String id, java.io.File dest) { return null; }
+            @Override public NvHTTP.ClipboardBlobRef uploadBlob(String mime, java.io.File file, com.limelight.nvstream.http.TransferCancel cancel) { return null; }
+            @Override public String downloadBlob(String id, java.io.File dest, com.limelight.nvstream.http.TransferCancel cancel) { return null; }
         };
 
         ClipboardSync withImages = new ClipboardSync(

@@ -262,6 +262,11 @@ final class GameMouseInput {
         return false;
     }
 
+    /** A mouse or pen button the PC knows as held. */
+    boolean holdsButton() {
+        return lastButtonState != 0;
+    }
+
     static boolean isMouseOrNonFingerEvent(MotionEvent event, int eventSource) {
         // A touchpad's finger touches carry no action button; only its clicks do. Clicks are handled
         // below like a mouse, and the touches go to the trackpad gesture handling.

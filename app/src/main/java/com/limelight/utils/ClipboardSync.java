@@ -11,6 +11,7 @@ import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.nvstream.http.NvHTTP;
+import com.limelight.nvstream.http.TransferCancel;
 import com.limelight.nvstream.jni.MoonBridge;
 
 import java.io.File;
@@ -51,10 +52,10 @@ public final class ClipboardSync {
         default boolean isRecentHash(long hash) { return false; }
     }
 
-    /** Out-of-band paired HTTPS blob transport for PNGs larger than {@link #INLINE_PNG_LIMIT}. */
+    /** Out-of-band paired HTTPS blob transport for PNGs larger than {@link #INLINE_PNG_LIMIT}; a cancel ends it at once. */
     public interface ImageTransport {
-        NvHTTP.ClipboardBlobRef uploadBlob(String mime, File file) throws Exception;
-        String downloadBlob(String id, File dest) throws Exception;
+        NvHTTP.ClipboardBlobRef uploadBlob(String mime, File file, TransferCancel cancel) throws Exception;
+        String downloadBlob(String id, File dest, TransferCancel cancel) throws Exception;
     }
 
     /** Single-read snapshot combining text and clip handle to avoid double Binder IPCs. */
@@ -118,6 +119,8 @@ public final class ClipboardSync {
     private boolean running;
     private int told;
     private volatile long generation;
+    /** The transfer the worker runs now, for the copy it belongs to. */
+    private volatile TransferCancel transfer;
     private String observedPlainText;
     private String writtenText;
     private Uri lastSeenImageUri;
@@ -360,8 +363,32 @@ public final class ClipboardSync {
         return sent;
     }
 
+    /** All transfers share one thread: the newest copy must not wait for an older one. Returns the new generation. */
+    private long supersede() {
+        long copy = ++generation;
+        TransferCancel older = transfer;
+        if (older != null) older.cancel();
+        return copy;
+    }
+
+    private interface Transfer<T> {
+        T run(TransferCancel cancel) throws Exception;
+    }
+
+    /** On the worker: runs a transfer for {@code copy}, which any newer copy ends. */
+    private <T> T whileNewest(long copy, Transfer<T> work) throws Exception {
+        try (TransferCancel cancel = new TransferCancel()) {
+            transfer = cancel;
+            // A copy that came before the line above could not cancel this one.
+            if (generation != copy) throw new IOException("a newer copy came");
+            return work.run(cancel);
+        } finally {
+            transfer = null;
+        }
+    }
+
     private void newCopy() {
-        generation++;
+        supersede();
         lastSeenImageText = null;
         lastSeenImageUri = null;
         writtenText = null;
@@ -389,7 +416,9 @@ public final class ClipboardSync {
                     });
                     queued = true;
                 } else if (imageTransport != null && generation == copy) {
-                    NvHTTP.ClipboardBlobRef ref = imageTransport.uploadBlob(MIME_PNG, staged);
+                    File file = staged;
+                    NvHTTP.ClipboardBlobRef ref = whileNewest(
+                            copy, cancel -> imageTransport.uploadBlob(MIME_PNG, file, cancel));
                     uiExecutor.execute(() -> {
                         if (running && generation == copy && bridge.localBlobRef(ref.id, ref.mime, ref.size)
                                 == MoonBridge.CLIPBOARD_COPY_FAILED) lastSeenImageUri = null;
@@ -433,7 +462,7 @@ public final class ClipboardSync {
     /** An inline PNG image from the PC (KIND_PNG). */
     public void receivedImage(byte[] png, String companionText) {
         if (!running || visible == null || !imagesEnabled || png == null || png.length == 0) return;
-        long copy = ++generation;
+        long copy = supersede();
         worker.execute(() -> {
             if (generation != copy) return;
             File incoming = null;
@@ -462,14 +491,15 @@ public final class ClipboardSync {
     public void receivedBlobRef(String id, String mime, long size, String companionText) {
         if (!running || visible == null || !imagesEnabled || imageTransport == null) return;
         if (!MIME_PNG.equals(mime) || id == null || id.isEmpty()) return;
-        long copy = ++generation;
+        long copy = supersede();
         worker.execute(() -> {
             if (generation != copy) return;
             File incoming = null;
             try {
                 incoming = ClipboardImages.newIncoming(context);
                 stagedIncomingImages.add(incoming);
-                String gotMime = imageTransport.downloadBlob(id, incoming);
+                File dest = incoming;
+                String gotMime = whileNewest(copy, cancel -> imageTransport.downloadBlob(id, dest, cancel));
                 if (!MIME_PNG.equals(gotMime)) {
                     stagedIncomingImages.remove(incoming);
                     ClipboardImages.discard(incoming);

@@ -45,7 +45,7 @@ pub(crate) use helpers::{
     FolderPick, StickNav, TriggerNav, animations_seen, controllers_focused,
     effective_launcher_window_mode, launcher_focus_after_stream, launcher_gamepad_input_allowed,
     picture_seen, pointer_input, sc26_stream_local_routing_allowed, ui_gamepad_navigation_allowed,
-    window_shown,
+    track_visibility, window_shown,
 };
 use helpers::{
     decodes_on_device, launcher_button, synth_sc26_mouse_button, synth_sc26_mouse_motion,
@@ -933,7 +933,9 @@ impl App {
             return;
         }
         log_window_hdr(event);
-        self.track_visibility(event);
+        // SAFETY: a live window, read on the main thread.
+        let window = unsafe { SDL_GetWindowID(self.window) };
+        track_visibility(&mut self.launcher, event, window);
         // SAFETY: reading the event type.
         self.window_changed |= window_needs_a_frame(SDL_EventType(unsafe { event.r#type }));
         self.follow_steam_overlay();
@@ -960,20 +962,6 @@ impl App {
             } else {
                 self.launcher.input_source = source;
             }
-        }
-        if matches!(
-            kind,
-            SDL_EVENT_WINDOW_HIDDEN
-                | SDL_EVENT_WINDOW_MINIMIZED
-                | SDL_EVENT_WILL_ENTER_BACKGROUND
-                | SDL_EVENT_DID_ENTER_BACKGROUND
-        ) {
-            self.launcher.plugin_background(true);
-        } else if matches!(
-            kind,
-            SDL_EVENT_WINDOW_SHOWN | SDL_EVENT_WINDOW_RESTORED | SDL_EVENT_DID_ENTER_FOREGROUND
-        ) {
-            self.launcher.plugin_background(false);
         }
         // A pointer that only moves takes no ring from the keys.
         self.launcher.clicked |= kind == SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -1492,10 +1480,18 @@ impl App {
         self.screen_awake.apply(Instant::now(), transfer);
         ios_bridge::finish_in_background(transfer);
         // Before anything this frame launches or draws: SDL lost its device (`recover_renderer`).
+        // A Work window can be the only one drawing, and the first to notice.
+        #[cfg(windows)]
+        if self.work.take_present_failed() {
+            let device = self.renderer_device();
+            self.recovery.lost |= self.recovery.check_launcher_present_failure(true, device);
+        }
         #[cfg(any(windows, target_os = "linux"))]
         if self.is_renderer_lost() {
             state_changed = true;
             self.recover_renderer();
+        } else {
+            self.work.retry_renderers(Instant::now());
         }
         self.follow_steam_overlay();
         state_changed |= self.repeat_navigation();

@@ -1386,7 +1386,7 @@ public class MediaCodecPhaseReportTest {
                 long period = 1_000_000_000L / rates[1];
                 renderer.vsyncIntervalNs = period;
                 assertTrue(renderer.vsyncPacer.balancedPacesOnVsync());
-                renderer.onFrameTimeline(VSYNC_NS, VSYNC_NS + 2 * period, VSYNC_NS + period);
+                prove(renderer, period);
                 assertFalse(renderer.vsyncPacer.balancedPacesOnVsync());
                 long first = 0;
                 for (int i = 0; i < 30; i++) {
@@ -1459,7 +1459,7 @@ public class MediaCodecPhaseReportTest {
                 long period = 1_000_000_000L / hz;
                 r.setStreamFrameRateMilliHz(rate);
                 r.vsyncIntervalNs = period;
-                r.onFrameTimeline(VSYNC_NS, VSYNC_NS + 2 * period, VSYNC_NS + period);
+                prove(r, period);
                 assertEquals(FramePacingPolicy.balancedPacesOnVsync(true, true, rate, period),
                         r.vsyncPacer.balancedPacesOnVsync());
             }
@@ -1493,6 +1493,63 @@ public class MediaCodecPhaseReportTest {
             assertTrue(r.vsyncPacer.heldDisplayNs(release) > release);
             assertEquals(release, (long) ReflectionHelpers.callInstanceMethod(r.vsyncPacer,
                     "ultraDisplayNs", ReflectionHelpers.ClassParameter.from(long.class, release)));
+        }
+    }
+
+    /** Frame callbacks one refresh apart that prove the screen's rate, the last at VSYNC_NS. */
+    private static void prove(MediaCodecDecoderRenderer renderer, long period) {
+        for (int i = VsyncTimeline.Spacing.PROOF; i >= 0; i--) {
+            long tick = VSYNC_NS - i * period;
+            renderer.onFrameTimeline(tick, tick + 2 * period, tick + period);
+        }
+    }
+
+    /** A 120 Hz mode whose screen went down to 60 Hz names 120 Hz still. Half of its turns would not exist. */
+    @Test public void balancedPlansWholeTurnsOnlyAtTheRateTheCallbacksProve() {
+        long period = 1_000_000_000L / 120;
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer r = renderer(controller.get(), false);
+            r.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+            r.prefs.fractionalVsync = false;
+            r.refreshSlotsEnabled = true;
+            r.setStreamFrameRateMilliHz(60_000);
+            r.vsyncIntervalNs = period;
+            r.appVsyncOffsetNs = 0;
+            long tick = VSYNC_NS;
+            // From the start at 60 Hz: the deadline looks live, yet no picture gets a time ahead.
+            for (int i = 0; i < 20; i++, tick += 2 * period) {
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period / 2);
+                assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+                assertEquals(tick, r.vsyncPacer.planRefreshSlot(tick));
+                assertEquals(1, r.heldAnchorRefreshes);
+            }
+            // The screen goes up to its full rate, and one late callback there changes nothing.
+            for (int i = 0; i < VsyncTimeline.Spacing.PROOF; i++) {
+                assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+                tick += i == 0 ? -period : period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+            }
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            tick += 2 * period;
+            r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            assertTrue(r.vsyncPacer.planRefreshSlot(tick) > tick);
+            assertEquals(2, r.heldAnchorRefreshes);
+            // The rate holds.
+            for (int i = 1; i <= VsyncTimeline.Spacing.PROOF; i++) {
+                tick += period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+                assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            }
+            // Down to 60 Hz again: the third callback ends it, and nothing of the held turns is left.
+            for (int i = 1; i <= VsyncTimeline.Spacing.PROOF; i++) {
+                assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+                tick += 2 * period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period / 2);
+            }
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            assertEquals(1, r.heldAnchorRefreshes);
+            assertEquals(tick, r.vsyncPacer.planRefreshSlot(tick));
         }
     }
 

@@ -238,6 +238,7 @@ pub(in crate::ui) fn value_text_for(
         "graphics_card" => tr(s.graphics_card.label()).to_owned(),
         "display_output" => tr(s.display_output.label()).to_owned(),
         "amd_low_latency_decode" => tr(s.amd_low_latency_decode.label()).to_owned(),
+        "steam_controller_direct" => tr(s.steam_controller_direct.label()).to_owned(),
         "pyrowave_decoder" => tr(s.pyrowave_decoder.label()).to_owned(),
         "native_decoding" => tr(s.native_decoding.label()).to_owned(),
         "window_mode" => window_name(s.window_mode).to_owned(),
@@ -279,6 +280,7 @@ pub(in crate::ui) fn value_text_for(
         "guide_hold_ms" => guide_hold_name(s.guide_hold_ms),
         "audio" => audio_name(super::tv::audio_channels(tv, s.audio)).to_owned(),
         "sound_buffer" => sound_buffer_name(s.sound_buffer),
+        "sound_period" => tr(s.sound_period.label()).to_owned(),
         "audio_output_device" if s.audio_output_device.is_empty() => {
             tr("System default").to_owned()
         }

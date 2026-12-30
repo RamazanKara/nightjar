@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use super::super::playout::{Fed, Playout};
 use super::super::sound_memory::SoundMemory;
 use super::{Notice, Shared, lock};
+use crate::config::SoundPeriod;
 use crate::media;
 use nightjar_core::session::{self, AudioRenderer, AudioSetup, now_us};
 use sdl3_sys::everything::*;
@@ -404,19 +405,18 @@ pub fn resolve_playback_device(
 pub fn audio_renderer(
     shared: Arc<Shared>,
     passthrough: u8,
-    mute: bool,
-    output_device: String,
+    settings: &crate::config::Settings,
     place: bool,
-    floor_us: u32,
     known: SoundMemory,
 ) -> Box<dyn AudioRenderer> {
-    if mute {
+    if settings.mute_audio {
         Box::new(session::SilentAudio)
     } else {
         Box::new(
-            Audio::new(shared, passthrough, output_device)
+            Audio::new(shared, passthrough, settings.audio_output_device.clone())
                 .placing(place)
-                .sound_buffer(floor_us, known),
+                .sound_buffer(settings.sound_buffer.floor_us(), known)
+                .sound_period(settings.sound_period),
         )
     }
 }
@@ -426,38 +426,47 @@ pub fn audio_renderer(
 /// ahead of CoreAudio, 25 of these. A driver with a longer shortest period keeps that one.
 const SHORT_PERIOD: &std::ffi::CStr = c"240";
 
-/// `NIGHTJAR_AUDIO_LOW_PERIOD=0` keeps 10 ms on Linux, for a computer whose sound crackles.
+/// Wins over "Sound output delay" on Linux: `0` keeps 10 ms, `1` asks for 5 ms.
 #[cfg(target_os = "linux")]
 const LOW_PERIOD_ENV: &str = "NIGHTJAR_AUDIO_LOW_PERIOD";
 
 /// Whether SDL's Linux audio `driver` gets the short period: PipeWire only, which mixes on a
 /// real-time thread and asks Nightjar in time. On ALSA Nightjar's own thread refills the card, and
-/// for PulseAudio SDL makes the period the whole buffer, 5 ms with nothing behind it.
+/// for PulseAudio SDL makes the period the whole buffer, 5 ms with nothing behind it. So neither
+/// the setting nor the environment gets it there.
 #[cfg(any(target_os = "linux", test))]
-fn server_takes_short_period(driver: &str, set: Option<&str>) -> bool {
-    driver == "pipewire" && set.is_none_or(|value| value.trim() != "0")
+fn server_takes_short_period(driver: &str, set: Option<&str>, setting: SoundPeriod) -> bool {
+    driver == "pipewire" && setting.is_short(set, true)
+}
+
+/// Whether "Sound output delay" can do anything here, so the settings offer it.
+pub fn sound_period_offered() -> bool {
+    cfg!(windows) || cfg!(target_os = "linux") && sdl_audio_driver() == "pipewire"
 }
 
 /// Some WASAPI drivers accept a 5 ms period but crackle during playback (#475).
 /// Keep the SDL default unless requested. The native spatial path opens separately.
 #[cfg(any(windows, test))]
-fn windows_sdl_short_period(value: Option<&str>) -> bool {
-    value.is_some_and(|v| v.trim() == "1")
+fn windows_sdl_short_period(value: Option<&str>, setting: SoundPeriod) -> bool {
+    setting.is_short(value, false)
 }
 
 /// [`SHORT_PERIOD`] for a stream at `rate` where enabled. Hi-Res rates do
 /// without: 480 frames are 5 ms or less there.
-fn short_period(rate: u32) -> Option<&'static std::ffi::CStr> {
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
+fn short_period(rate: u32, setting: SoundPeriod) -> Option<&'static std::ffi::CStr> {
     #[cfg(windows)]
     let allowed = windows_sdl_short_period(
         std::env::var(super::super::wasapi::LOW_PERIOD_ENV)
             .ok()
             .as_deref(),
+        setting,
     );
     #[cfg(target_os = "linux")]
     let allowed = server_takes_short_period(
         &sdl_audio_driver(),
         std::env::var(LOW_PERIOD_ENV).ok().as_deref(),
+        setting,
     );
     #[cfg(not(any(windows, target_os = "linux")))]
     let allowed = true;
@@ -511,12 +520,16 @@ fn sdl_audio_driver() -> String {
 ///
 /// # Safety
 /// SDL's audio subsystem is active.
-unsafe fn open_output(device: SDL_AudioDeviceID, spec: &SDL_AudioSpec) -> *mut SDL_AudioStream {
+unsafe fn open_output(
+    device: SDL_AudioDeviceID,
+    spec: &SDL_AudioSpec,
+    period: SoundPeriod,
+) -> *mut SDL_AudioStream {
     crate::sdl::with_default_audio_category(|| {
         // SAFETY: the caller's; `spec` outlives the calls.
         let open =
             || unsafe { SDL_OpenAudioDeviceStream(device, spec, None, std::ptr::null_mut()) };
-        if let Some(period) = short_period(spec.freq.max(0) as u32) {
+        if let Some(period) = short_period(spec.freq.max(0) as u32, period) {
             crate::sdl::set_hint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, period);
             let stream = open();
             crate::sdl::set_hint(
@@ -788,6 +801,8 @@ pub struct Audio {
     place: bool,
     /// "Sound buffer": the least sound waits before the network asks for more.
     floor_us: u32,
+    /// "Sound output delay" in the settings.
+    period: SoundPeriod,
     /// Where the network settled in this PC's earlier streams, per output.
     known: SoundMemory,
     /// 7.1.4's output, and that of placed surround, instead of `stream`: SDL opens at most 8
@@ -845,6 +860,7 @@ impl Audio {
             last_device_gen,
             place: false,
             floor_us: 0,
+            period: SoundPeriod::Automatic,
             known: SoundMemory::default(),
             #[cfg(windows)]
             wasapi: None,
@@ -867,6 +883,11 @@ impl Audio {
 
     fn placing(mut self, place: bool) -> Self {
         self.place = place;
+        self
+    }
+
+    fn sound_period(mut self, period: SoundPeriod) -> Self {
+        self.period = period;
         self
     }
 
@@ -964,7 +985,7 @@ impl Audio {
         let own_channels = sdl_device_channels(device_id);
         // SAFETY: SDL audio subsystem is active; `spec` outlives the call.
         unsafe {
-            self.stream = open_output(device_id, &spec);
+            self.stream = open_output(device_id, &spec, self.period);
             if self.stream.is_null() {
                 self.note_no_output();
                 self.shared
@@ -1135,7 +1156,7 @@ impl Audio {
             // SAFETY: `self.stream` is non-null and open until cleanup, which runs on this thread.
             let device = unsafe { sdl_device_name(self.stream) };
             let moved = device != self.opened_device_name;
-            if moved && short_period(self.sample_rate).is_some() {
+            if moved && short_period(self.sample_rate, self.period).is_some() {
                 eprintln!("nightjar: audio: the output moved; opening it with a 5 ms period");
                 self.open_sdl_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
             } else {
@@ -1234,6 +1255,7 @@ impl Audio {
             &self.output_device,
             self.channels,
             self.place.then(|| self.shared.sound_placed.clone()),
+            self.period,
         ) {
             Ok(output) => {
                 let period = output.period_frames();
@@ -2056,30 +2078,57 @@ mod drop_tests {
 
     #[test]
     fn windows_sdl_short_period_is_opt_in() {
-        for setting in [None, Some(""), Some("0"), Some(" 0 "), Some("invalid")] {
-            assert!(!windows_sdl_short_period(setting), "{setting:?}");
+        use SoundPeriod::{Automatic, Normal, Short};
+        for env in [None, Some(""), Some("invalid")] {
+            assert!(!windows_sdl_short_period(env, Automatic), "{env:?}");
+            assert!(windows_sdl_short_period(env, Short), "{env:?}");
+            assert!(!windows_sdl_short_period(env, Normal), "{env:?}");
         }
-        assert!(windows_sdl_short_period(Some("1")));
-        assert!(windows_sdl_short_period(Some(" 1 ")));
+        for setting in SoundPeriod::ALL {
+            assert!(windows_sdl_short_period(Some(" 1 "), setting));
+            assert!(!windows_sdl_short_period(Some(" 0 "), setting));
+        }
     }
 
     #[test]
     fn pipewire_gets_5_ms_periods_and_the_others_keep_10() {
-        for (driver, set, short) in [
-            ("pipewire", None, true),
-            ("pipewire", Some(" 0 "), false),
-            ("pulseaudio", None, false),
-            ("pipewire", Some("1"), true),
-            ("alsa", None, false),
-            ("alsa", Some("1"), false),
-            ("unknown", None, false),
+        use SoundPeriod::{Automatic, Normal, Short};
+        for (set, setting, short) in [
+            (None, Automatic, true),
+            (None, Short, true),
+            (None, Normal, false),
+            (Some(" 0 "), Automatic, false),
+            (Some("0"), Short, false),
+            (Some("1"), Normal, true),
         ] {
             assert_eq!(
-                server_takes_short_period(driver, set),
+                server_takes_short_period("pipewire", set, setting),
                 short,
-                "{driver} {set:?}"
+                "{set:?} {setting:?}"
             );
+            // Asked for or not, the short period would starve these.
+            for driver in ["pulseaudio", "alsa", "unknown"] {
+                assert!(
+                    !server_takes_short_period(driver, set, setting),
+                    "{driver} {set:?} {setting:?}"
+                );
+            }
         }
+    }
+
+    /// The renderer of the next stream asks for what the settings hold then.
+    #[test]
+    fn a_stream_opens_its_output_with_the_chosen_period() {
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        let audio = Audio::new(shared, 0, String::new());
+        assert_eq!(audio.period, SoundPeriod::Automatic);
+        let audio = audio.sound_period(SoundPeriod::Normal);
+        assert_eq!(audio.period, SoundPeriod::Normal);
+        #[cfg(any(windows, target_os = "linux"))]
+        assert_eq!(short_period(48_000, audio.period), None);
+        assert_eq!(short_period(96_000, SoundPeriod::Short), None);
+        #[cfg(windows)]
+        assert_eq!(short_period(48_000, SoundPeriod::Short), Some(SHORT_PERIOD));
     }
 
     #[test]

@@ -10,6 +10,10 @@ package com.limelight.binding.input.pad;
 public final class PadLayoutKeys {
     /** The prefix of every stored modern layout, also the key of the oldest shared layout. */
     public static final String ROOT = "layout";
+    public static String below(boolean landscape) {
+        return ROOT + ":below:" + (landscape ? LANDSCAPE : PORTRAIT);
+    }
+
     public static final String PORTRAIT = "portrait", LANDSCAPE = "landscape";
 
     private PadLayoutKeys() {

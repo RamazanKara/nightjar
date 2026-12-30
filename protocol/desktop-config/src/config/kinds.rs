@@ -259,6 +259,24 @@ pub(super) static OSC_LANDSCAPE: Kind = Kind {
     check: None,
 };
 
+pub(super) static OSC_BELOW: Kind = Kind {
+    name: "osc_layout_below.json",
+    rule: OSC_LAYOUT,
+    tidy: None,
+    keep: None,
+    stored: None,
+    check: None,
+};
+
+pub(super) static OSC_BELOW_PORTRAIT: Kind = Kind {
+    name: "osc_layout_below_portrait.json",
+    rule: OSC_LAYOUT,
+    tidy: None,
+    keep: None,
+    stored: None,
+    check: None,
+};
+
 pub(super) static OSC_PORTRAIT: Kind = Kind {
     name: "osc_layout_portrait.json",
     rule: OSC_LAYOUT,

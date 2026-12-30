@@ -21,6 +21,10 @@ final class GameVideoReconfigure {
 
     private boolean rotationPending;
     private boolean streamStartedLandscape = true;
+    // For a stream that started in the space above the controls: whether they are still there, and its size then.
+    boolean controlsBelow;
+    private int[] padSize;
+    static final long CONTROLS_BACK_MS = 10_000;
     private int lastPaneWidth, lastPaneHeight;
 
     GameVideoReconfigure(Game game, GameVideoOutput output) {
@@ -46,12 +50,21 @@ final class GameVideoReconfigure {
         game.bitrateHandler.postDelayed(game.checkReconfigure, game.reconfigureRequester.onChange(SystemClock.uptimeMillis(), settleMs));
     }
 
+    // The controls below the picture left for good reason (a controller, the switch) or came back. The full
+    // size is asked for as after a turn; the smaller one only once they have stayed. A change in between
+    // extends the wait, so a controller that drops out again and again changes the size once each way at most.
+    void onControlsBelow(boolean there) {
+        if (!output.padLaunchSize || there == controlsBelow) return;
+        controlsBelow = there;
+        scheduleReconfigureCheck(there ? CONTROLS_BACK_MS : StreamReconfigureRequester.SETTLE_MS);
+    }
+
     // Arm only on a real configuration change. A resumed stream that still has the old shape
     // must never reconnect again just because its decoder starts or a pane is laid out.
     void noteRotationWithoutReconfigure() {
-        rotationPending = game.connected && game.foreground && game.hostShapesStream
+        rotationPending = !controlsBelow && game.connected && game.foreground && game.hostShapesStream
                 && game.streamOrientation == StreamOrientation.ROTATE && game.externalPresentation == null
-                && game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow()
+                && !game.prefConfig.dualScreen && !game.inWindow()
                 && game.app != null && !game.app.isControlAction()
                 && (game.recoveryAppId != 0 || game.app.getAppId() != 0);
         if (rotationPending) return;
@@ -65,10 +78,11 @@ final class GameVideoReconfigure {
     }
 
     boolean takeRotationResume(boolean canResize, boolean landscape) {
-        if (!rotationPending) return false;
-        rotationPending = false;
         int width = game.reconfigureRequester.width(), height = game.reconfigureRequester.height();
-        return !canResize && width > 0 && height > 0 && width != height && (width > height) != landscape
+        // Without a size the stream is not tracked yet; the check that follows its start takes the turn.
+        if (!rotationPending || width <= 0 || height <= 0) return false;
+        rotationPending = false;
+        return !canResize && width != height && (width > height) != landscape
                 && game.foreground && game.connected && !game.inWindow() && game.externalPresentation == null
                 && !game.outputSwitchPending && !game.hostActionInProgress && !game.displayedFailureDialog
                 && !game.recoveryHandoffInProgress && !game.isFinishing() && !game.isDestroyed();
@@ -137,7 +151,7 @@ final class GameVideoReconfigure {
         // Every stream: what a menu opened during a rebuild shows, also with automatic quality off.
         game.adaptation.supportsAdaptiveQuality();
         int[] size = game.decoderRenderer.getStreamSize();
-        streamStartedLandscape = size[0] >= size[1];
+        streamStartedLandscape = output.padLaunchSize ? output.fullSizeLandscape : size[0] >= size[1];
         int fpsMillihz = game.decoderRenderer.getStreamFrameRateMilliHz();
         if (fpsMillihz <= 0) fpsMillihz = game.streamFps * 1000;
         // What the phone offered when the stream was asked for, in the window shape and on the panel
@@ -149,6 +163,11 @@ final class GameVideoReconfigure {
                 output.launchPanel != null ? output.launchPanel : PreferenceConfiguration.nativeResolution(game));
         if (offered == null) {
             offered = new int[] {size[0], size[1], fpsMillihz};
+        }
+        if (output.padLaunchSize) {
+            // The controls may have left while the stream connected: the check below still asks.
+            padSize = size;
+            offered = new int[] {size[0], size[1], offered[2]};
         }
         game.reconfigureRequester.start(size[0], size[1], fpsMillihz, offered[0], offered[1], offered[2]);
         game.qualityMaxWidth = size[0];
@@ -167,7 +186,8 @@ final class GameVideoReconfigure {
     }
 
     void checkStreamReconfigure() {
-        if (!game.connected || game.isFinishing() || game.decoderRenderer == null || (!game.nativeResolutionStream && !game.fpsFollowsDisplay &&
+        if (!game.connected || game.isFinishing() || game.streamConnection.streamEnding()
+                || game.decoderRenderer == null || game.decoderRenderer.hasEnded() || (!game.nativeResolutionStream && !game.fpsFollowsDisplay &&
                 !StreamOrientation.followsRotation(game.streamOrientation, game.hostShapesStream))) {
             return;
         }
@@ -185,8 +205,13 @@ final class GameVideoReconfigure {
             return;
         }
         boolean resize = MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_RECONFIGURE);
+        int[] offered = resize ? offeredStream(game.adaptiveQuality == null ? game.reconfigureRequester.width() : game.qualityMaxWidth,
+                game.adaptiveQuality == null ? game.reconfigureRequester.height() : game.qualityMaxHeight,
+                game.adaptiveQuality == null ? game.reconfigureRequester.fpsMillihz() : game.adaptation.qualityCeilingFrameRateMilliHz()) : null;
+        // The full offered size decides, also while automatic quality runs below it: it climbs back there.
         if (rotationPending && !game.decoderRenderer.reconfigureLimitsPending()
-                && takeRotationResume(resize && game.decoderRenderer.getReconfigureLimits() != null, windowLandscape())) {
+                && takeRotationResume(offered != null && game.decoderRenderer.canRotateInPlace(offered[0], offered[1]),
+                        windowLandscape())) {
             game.streamRecovery.reconnectStream(false, true);
             return;
         }
@@ -197,9 +222,6 @@ final class GameVideoReconfigure {
             game.bitrateHandler.postDelayed(game.checkReconfigure, 1000);
             return;
         }
-        int[] offered = offeredStream(game.adaptiveQuality == null ? game.reconfigureRequester.width() : game.qualityMaxWidth,
-                game.adaptiveQuality == null ? game.reconfigureRequester.height() : game.qualityMaxHeight,
-                game.adaptiveQuality == null ? game.reconfigureRequester.fpsMillihz() : game.adaptation.qualityCeilingFrameRateMilliHz());
         if (game.adaptiveQuality != null && offered != null) {
             // The same window can report its layout again after a capped resize. Keep the coded
             // ceiling until the offered display size actually changes.
@@ -307,7 +329,7 @@ final class GameVideoReconfigure {
         if (limits == null) {
             return null;
         }
-        int[] size = game.nativeResolutionStream ? nativeStreamSize(limits, windowLandscape, nativeResolution) :
+        int[] size = controlsBelow ? padSize : game.nativeResolutionStream ? nativeStreamSize(limits, windowLandscape, nativeResolution) :
                 StreamOrientation.followsRotation(game.streamOrientation, game.hostShapesStream) && !game.isInMultiWindowMode() ?
                 StreamOrientation.turnedSize(output.launchWidth, output.launchHeight, windowLandscape, limits[0], limits[1],
                         limits[2], limits[3]) : null;

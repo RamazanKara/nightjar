@@ -889,6 +889,12 @@ type = "String"
 value = "seekbar_osc_stick_deadzone"
 
 [[android_const]]
+name = "OSC_BELOW_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_osc_below"
+
+[[android_const]]
 name = "OSC_AUTO_HIDE_PREF_STRING"
 vis = "public"
 type = "String"
@@ -2332,7 +2338,7 @@ category = "category_simple_main"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "This device's own resolution and refresh rate, which the simple layer always streams at. Lower the resolution under Video if the stream stutters; the row then shows Custom. Read-only."
+advice = "The resolution and frame rate the next stream asks for: this device's own until you change them under Video. Then it shows Custom with your values, and the profile's name where a profile sets them. A PC or game with its own values still uses those. Tap it to open Video."
 
 [[android_setting]]
 key = "simple_hdr"
@@ -2630,7 +2636,7 @@ xml_default = "balanced"
 scope = "layer"
 desktop_key = "frame_pacing"
 shown_while = { parent = "checkbox_vrr", on = false }
-advice = "Balanced by default; a main row of Display & image. An older install keeps its Low latency and is asked once whether to switch. Low latency for response; Ultra low latency for the lowest delay there is: it shows every frame at once, never holds one back for the frame before it, for a turn of refreshes or for an uneven game, and adds no reserve. The price is motion that can be less even: two frames that come close together share a refresh, so the first is not seen, above all at the screen's own frame rate over Wi-Fi. Balanced for cadence, showing the newest frame at each refresh, which can add up to about one refresh of delay; in the Android app, where the network keeps delivering frames in bunches, as a phone's hotspot can, a second one waits for the next refresh instead of being thrown away, so more frames are shown there, up to one frame later (on devices whose video decoder has a low-latency mode, and with a Rubylight PC only in a stream slower than the screen, such as 60 fps on 120 Hz); Balanced with FPS limit to cap pacing; Smoothest video to retain frames at the cost of delay: it keeps a refresh in reserve while late frames need it and for ten seconds after the last one that did, which adds about 10 ms on average at 60 Hz and 4 ms at 120 Hz where frames are often late, for example on a busy Wi-Fi, and up to one refresh (17 ms at 60 Hz) where they keep arriving just before the latest moment the screen takes them. On Android 13 and later, when the stream matches a fixed refresh rate, Low latency can delay a frame by one refresh so the previous frame stays visible. At about 120 Hz and above this can happen the first time two frames compete for the same refresh. Slower screens require repeated conflicts. Ultra low latency never does this. On a screen of up to about 60 Hz, a game that runs steadily at an even fraction of the refresh rate, such as 30 fps on 60 Hz, keeps its own rhythm in every mode but the two low latency ones, so its pictures mostly stay on the screen for the same time. A picture waits one refresh at most for that, usually a few milliseconds on average, but up to three quarters of a refresh for minutes where pictures keep coming right at the last moment for one. It is not used with an upscaler, Render through Vulkan, PC frame timing or a Bluetooth sound delay. On such a screen, with an upscaler or a Bluetooth sound delay, or after 10 seconds without such a rhythm, Rubylight 8.1 evens slower games out by sending their latest picture again in between. In all other cases it sends each picture once. With a PC that takes phase-lock reports (Rubylight), frames are timed to the screen (the overlay's and problem report's “Timed to your screen”) except with Balanced on the vsync queue, an upscaler, Render through Vulkan, Frame Warp or an adaptive refresh screen. Hidden while Variable refresh rate is on."
+advice = "Balanced by default; a main row of Display & image. An older install keeps its Low latency and is asked once whether to switch. Low latency for response; Ultra low latency for the lowest delay there is: it shows every frame at once, never holds one back for the frame before it, for a turn of refreshes or for an uneven game, and adds no reserve. The price is motion that can be less even: two frames that come close together share a refresh, so the first is not seen, above all at the screen's own frame rate over Wi-Fi. Balanced aims for even motion and shows the newest frame at each refresh, which can add up to about one refresh of delay. On Android 13 and later, a fixed local screen with reliable timing can give each picture its turn in advance when the screen runs at two, three or four times the stream rate, such as 60 fps on 120 Hz. The screen has to refresh at the rate it reports for that: while one drops to 60 Hz inside its 120 Hz mode to save power, Balanced waits for each refresh instead. It also waits with HDR, picture-in-picture, an upscaler, Render through Vulkan, Frame Warp, frame generation and a Bluetooth sound delay, and in Balanced with a frame rate limit. If two pictures finish decoding together, the older one may be skipped. Where Balanced waits for each refresh and the network keeps delivering frames in bunches, as a phone's hotspot can, a second one waits for the next refresh instead of being thrown away, so more frames are shown there, up to one frame later (on devices whose video decoder has a low-latency mode, and with a Rubylight PC only in a stream slower than the screen); Balanced with FPS limit to cap pacing; Smoothest video to retain frames at the cost of delay: it keeps a refresh in reserve while late frames need it and for ten seconds after the last one that did, which adds about 10 ms on average at 60 Hz and 4 ms at 120 Hz where frames are often late, for example on a busy Wi-Fi, and up to one refresh (17 ms at 60 Hz) where they keep arriving just before the latest moment the screen takes them. On Android 13 and later, when the stream matches a fixed refresh rate, Low latency can delay a frame by one refresh so the previous frame stays visible. At about 120 Hz and above this can happen the first time two frames compete for the same refresh. Slower screens require repeated conflicts. Ultra low latency never does this. On a screen of up to about 60 Hz, a game that runs steadily at an even fraction of the refresh rate, such as 30 fps on 60 Hz, keeps its own rhythm in every mode but the two low latency ones, so its pictures mostly stay on the screen for the same time. A picture waits one refresh at most for that, usually a few milliseconds on average, but up to three quarters of a refresh for minutes where pictures keep coming right at the last moment for one. It is not used with an upscaler, Render through Vulkan, PC frame timing or a Bluetooth sound delay. On such a screen, with an upscaler or a Bluetooth sound delay, or after 10 seconds without such a rhythm, Rubylight 8.1 evens slower games out by sending their latest picture again in between. In all other cases it sends each picture once. With a PC that takes phase-lock reports (Rubylight), frames are timed to the screen (the overlay's and problem report's “Timed to your screen”) except with Balanced on the vsync queue, an upscaler, Render through Vulkan, Frame Warp or an adaptive refresh screen. Hidden while Variable refresh rate is on."
 
 [[android_setting]]
 key = "more_display"
@@ -2824,6 +2830,17 @@ kind = "bool"
 xml_default = "false"
 scope = "layer"
 advice = "Enable a touchscreen gamepad. The group is hidden on devices without a touchscreen."
+
+[[android_setting]]
+key = "checkbox_osc_below"
+desktop_key = "osc_below"
+category = "category_input_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game."
 
 [[android_setting]]
 key = "checkbox_keyboard_follows_text_fields"
@@ -4897,6 +4914,14 @@ override_allowed = false
 android_key = "list_sound_buffer"
 
 [[desktop_setting]]
+key = "sound_period"
+search = ["crackle", "stutter", "audio delay", "audio latency"]
+rust_type = "SoundPeriod"
+default_expr = "SoundPeriod::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "window_mode"
 search = ["full screen", "borderless", "exclusive fullscreen", "windowed"]
 rust_type = "WindowMode"
@@ -5340,6 +5365,22 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "local_steam_buttons"
+search = ["steam button", "quick access", "steam menu", "guide button"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "steam_controller_direct"
+search = ["steam input", "back grips", "trackpads", "double input"]
+rust_type = "SteamControllerDirect"
+default_expr = "SteamControllerDirect::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "decoder"
 search = ["hardware decoding", "software decoding", "gpu decoding"]
 rust_type = "DecoderPreference"
@@ -5389,6 +5430,14 @@ key = "amd_low_latency_decode"
 search = ["amd", "battery", "power", "lowlatencydec", "vcn"]
 rust_type = "AmdLowLatencyDecode"
 default_expr = "AmdLowLatencyDecode::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "amd_stable_clocks"
+search = ["amd", "gpu clocks", "power profile", "decode time"]
+rust_type = "bool"
+default_expr = "false"
 scope = "global"
 override_allowed = false
 
@@ -6087,6 +6136,14 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "checkbox_show_onscreen_controls"
+
+[[desktop_setting]]
+key = "osc_below"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_osc_below"
 
 [[desktop_setting]]
 key = "osc_auto_hide"

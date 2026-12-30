@@ -439,10 +439,15 @@ pub(crate) fn get(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Er
 
 /// A GET whose answer may take as long as it needs, with or without a stated length: only a
 /// stall of the read timeout ends it. A host may pace a large clipboard image for minutes.
-pub(crate) fn get_while_moving(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Error> {
+/// `transfer` ends only this one, at once.
+pub(crate) fn get_while_moving(
+    request: &Request<'_>,
+    cancel: &Cancel,
+    transfer: &Cancel,
+) -> Result<Response, Error> {
     connection(
         request,
-        &[cancel],
+        &[cancel, transfer],
         Deadline::idle(request),
         Some(write_timeout(request)),
         &request_head(request, None),

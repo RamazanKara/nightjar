@@ -327,20 +327,6 @@ impl App {
         self.window_changed = true;
     }
 
-    /// Minimizing or hiding the window is leaving Nightjar for the PIN lock's grace time.
-    pub(crate) fn track_visibility(&mut self, event: &SDL_Event) {
-        // SAFETY: reading the event type.
-        let kind = SDL_EventType(unsafe { event.r#type });
-        let Some(pin) = self.launcher.pin.as_mut() else {
-            return;
-        };
-        match kind {
-            SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_HIDDEN => pin.left(),
-            SDL_EVENT_WINDOW_RESTORED | SDL_EVENT_WINDOW_SHOWN => pin.returned(),
-            _ => {}
-        }
-    }
-
     /// Cocoa / UIKit delivers a URL opened by Launch Services or Universal Links as an SDL drop event.
     /// Queue it for the same confirmation and certificate checks as a command-line link.
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
@@ -585,6 +571,43 @@ pub(crate) fn pointer_input(event: &SDL_Event) -> handheld::Input {
             SDL_EVENT_MOUSE_WHEEL if !synthetic(event.wheel.which) => handheld::Input::Mouse,
             _ => handheld::Input::Other,
         }
+    }
+}
+
+/// Both the launcher and a running stream receive window visibility events, also those of Work's
+/// windows, which say nothing of Nightjar's own (`window`).
+pub(crate) fn track_visibility(launcher: &mut Launcher, event: &SDL_Event, window: SDL_WindowID) {
+    // SAFETY: reading the event type.
+    let kind = SDL_EventType(unsafe { event.r#type });
+    let of_window = matches!(
+        kind,
+        SDL_EVENT_WINDOW_MINIMIZED
+            | SDL_EVENT_WINDOW_HIDDEN
+            | SDL_EVENT_WINDOW_RESTORED
+            | SDL_EVENT_WINDOW_SHOWN
+    );
+    // SAFETY: the window member of these events.
+    if of_window && unsafe { event.window.windowID } != window {
+        return;
+    }
+    match kind {
+        SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_HIDDEN => {
+            launcher.plugin_background(true);
+            if let Some(pin) = &mut launcher.pin {
+                pin.left();
+            }
+        }
+        SDL_EVENT_WINDOW_RESTORED | SDL_EVENT_WINDOW_SHOWN => {
+            launcher.plugin_background(false);
+            if let Some(pin) = &mut launcher.pin {
+                pin.returned();
+            }
+        }
+        SDL_EVENT_WILL_ENTER_BACKGROUND | SDL_EVENT_DID_ENTER_BACKGROUND => {
+            launcher.plugin_background(true);
+        }
+        SDL_EVENT_DID_ENTER_FOREGROUND => launcher.plugin_background(false),
+        _ => {}
     }
 }
 

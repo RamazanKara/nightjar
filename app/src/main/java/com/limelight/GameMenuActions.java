@@ -18,6 +18,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.AppQuitOnLeave;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.ControlCenterFavorites;
 import com.limelight.ui.NavigationDialogBuilder;
 
 import org.xmlpull.v1.XmlPullParserException;
@@ -545,11 +546,13 @@ final class GameMenuActions {
         options.coverAvailable = game.coverControls != null && game.coverControls.offered();
         options.coverEnabled = options.coverAvailable && game.coverControls.enabled();
         options.onscreenControls = game.prefConfig.onscreenController;
+        options.controlsBelow = game.prefConfig.oscBelow;
         boolean isTv = (game.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         options.systemKeys = !isTv && game.keyboardInput.hasHardwareKeyboard() ? game.sendsSystemKeys() : null;
         if (!isTv && options.onscreenControls && game.onscreenControlsShown()
+                && game.onscreenControls.lowerPad() == null
                 && com.limelight.binding.input.pad.PadNamedPresets.hasAny(game)) {
             options.activePadPresetName = game.modernController != null
                     ? game.modernController.activePresetName() : null;
@@ -676,6 +679,8 @@ final class GameMenuActions {
         Runnable action = null;
         ComputerDetails details = game.conn.getHostDetails();
         switch (item) {
+            case FIRST_ROW:
+                return () -> showStreamDialog(ControlCenterFavorites.create(streamMenuSheet.sheet().getContext(), game));
             case PC_KEYBOARD: {
                 boolean open = systemKeyboardAtMenu;
                 action = () -> game.keyboardInput.togglePcKeyboard(open);
@@ -691,6 +696,12 @@ final class GameMenuActions {
             case CONTROLLER_MOUSE: action = () -> { if (game.controllerHandler != null) game.controllerHandler.toggleMouseEmulationFromMenu(); }; break;
             case COVER_CONTROLS: action = () -> {
                 if (game.coverControls != null) game.coverControls.toggle();
+            }; break;
+            case CONTROLS_BELOW: action = () -> {
+                game.prefConfig.oscBelow = !game.prefConfig.oscBelow;
+                DualScreen.saveSettings(game, editor -> editor.putBoolean(
+                        com.limelight.preferences.PreferenceConfiguration.OSC_BELOW_PREF_STRING, game.prefConfig.oscBelow));
+                game.onscreenControls.updatePlacement();
             }; break;
             case ONSCREEN_CONTROLS: action = () -> game.touchInput.setOnscreenControlsEnabled(!game.prefConfig.onscreenController); break;
             case CONTROLS_LAYOUT: action = game.touchInput::showControllerLayoutDialog; break;

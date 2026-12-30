@@ -945,6 +945,7 @@ impl Gamepads {
             }
         };
 
+        let direct_allowed = primary.sc26_direct_allowed();
         let enumerated: Vec<(SDL_JoystickID, u16, u16, Option<String>)> = ids
             .into_iter()
             .filter_map(|id| {
@@ -955,8 +956,7 @@ impl Gamepads {
                         SDL_GetGamepadProductForID(id),
                     )
                 };
-                if nightjar_policy::sc26_hid::is_sc26(vid, pid) && super::sc26_direct_hid_allowed()
-                {
+                if nightjar_policy::sc26_hid::is_sc26(vid, pid) && direct_allowed {
                     return None;
                 }
                 let raw = pad_identity(id, 0);
@@ -1115,6 +1115,7 @@ impl Gamepads {
             }
         };
 
+        let direct_allowed = self.sc26_direct_allowed();
         let enumerated: Vec<(SDL_JoystickID, u16, u16, Option<String>)> = ids
             .into_iter()
             .filter_map(|id| {
@@ -1125,8 +1126,7 @@ impl Gamepads {
                         SDL_GetGamepadProductForID(id),
                     )
                 };
-                if nightjar_policy::sc26_hid::is_sc26(vid, pid) && super::sc26_direct_hid_allowed()
-                {
+                if nightjar_policy::sc26_hid::is_sc26(vid, pid) && direct_allowed {
                     return None;
                 }
                 let raw = pad_identity(id, 0);

@@ -290,6 +290,13 @@ impl<'a> App<'a> {
             self.background = background;
             self.launcher.plugin_background(background);
             super::network_background(background);
+            // Parking now also covers a hide and restore in the same event batch.
+            // Resuming polling requests one immediate pass over the saved PCs.
+            self.sync_host_polling();
+            self.hosts.pause_search(background);
+            if !background {
+                self.sync_model();
+            }
         }
         if !self.background && self.overlay.pointer.rehide(self.applied_input_mode, e) {
             let _ = self.sdl.hide_pointer();
@@ -304,9 +311,6 @@ impl<'a> App<'a> {
                 self.dirty = true;
                 // It may have changed in the TV's settings.
                 crate::locale::ask(&self.tx);
-                for uuid in self.ids.keys() {
-                    self.hosts.refresh(uuid);
-                }
             }
             sdl::WINDOWEVENT => match e.window_event() {
                 sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => self.went_to_background(),
