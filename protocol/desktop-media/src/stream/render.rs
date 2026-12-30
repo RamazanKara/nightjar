@@ -768,6 +768,29 @@ impl Streaming {
         if let Some(flipped) = self.monitor_flip(renderer, draw_overlay, probe, fresh) {
             return flipped;
         }
+        let skips = probe
+            && self.skip_over_waiting
+            && !self.skipped.must_wait()
+            && self.vrr.sync != present::VrrSync::Blank
+            && self
+                .pacer
+                .skips_instead_of_waiting(self.plan.display.refresh_hz);
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let refresh = match self.prepare_one_waiting(renderer, skips) {
+            Ok(refresh) => refresh,
+            Err(now) => {
+                // The predicted end of a skipped draw anchors the retry on a still desktop.
+                return Flipped {
+                    kms_displayed: false,
+                    issued_us: now,
+                    returned_us: now,
+                    scan: None,
+                    refused: true,
+                    present_failed: false,
+                    device_lost: false,
+                };
+            }
+        };
         let draws = self.frame_gen_draws();
         // SAFETY: drawing on a live renderer.
         unsafe { self.draw_stream(renderer, probe, fresh) };
@@ -830,13 +853,6 @@ impl Streaming {
             .as_ref()
             .filter(|_| probe)
             .and_then(race_probe::RaceProbe::before);
-        let skips = probe
-            && self.skip_over_waiting
-            && !self.skipped.must_wait()
-            && self.vrr.sync != present::VrrSync::Blank
-            && self
-                .pacer
-                .skips_instead_of_waiting(self.plan.display.refresh_hz);
         #[cfg(target_os = "linux")]
         if probe {
             // SAFETY: a live renderer.
@@ -919,7 +935,7 @@ impl Streaming {
             } else if blank.is_some() {
                 present::NoWait::Failed
             } else {
-                self.present_one_waiting(renderer, skips)
+                self.present_one_waiting(renderer, skips, refresh)
             };
             #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
             let done = if late {

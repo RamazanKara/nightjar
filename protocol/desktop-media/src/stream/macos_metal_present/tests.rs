@@ -24,6 +24,43 @@ const HOLD: Option<Duration> = Some(REFUSED_HOLD);
 const AT_60: (i64, i64) = (1_000_000, 16_666_667);
 
 #[test]
+fn the_flush_and_present_time_stays_comparable_across_builds() {
+    let mut one = OneWaiting::default();
+    one.drew(800, 1_900);
+    one.drew(950, 1_400);
+    let tally = one.take_tally();
+    assert_eq!(
+        (tally.longest_draw_us, tally.longest_full_draw_us),
+        (950, 1_900)
+    );
+}
+
+#[test]
+fn a_picture_too_early_even_after_drawing_can_skip_the_draw() {
+    let mut one = OneWaiting::default();
+    one.presented(1_001_000, AT_60, None);
+    one.draw_us = 700;
+    assert!(one.skip_draw(1_009_333, HOLD, None));
+    assert_eq!(one.refused_at_us(1_009_333), 1_010_033);
+    one.draw_us = 4_000;
+    assert!(!one.skip_draw(1_005_000, HOLD, None));
+    one.draw_us = 700;
+    // A picture near the edge of its hold can still make it by the end of the draw.
+    assert_eq!(one.turn(1_011_500, HOLD), Turn::NextPicture);
+    assert!(!one.skip_draw(1_011_500, HOLD, None));
+    assert_eq!(one.turn(1_011_800, HOLD), Turn::At(1_013_666));
+    // A kept picture retried after the desktop goes still waits its turn.
+    assert!(!one.skip_draw(1_009_333, None, None));
+    let fill = super::Fill {
+        begin_us: 1_025_000,
+        latest_us: 1_030_333,
+        shown_at_us: 1_033_333,
+    };
+    assert!(!one.skip_draw(fill.latest_us, None, Some(fill)));
+    assert!(one.skip_draw(fill.latest_us + 1, None, Some(fill)));
+}
+
+#[test]
 fn of_a_burst_within_one_refresh_only_the_first_picture_is_presented() {
     let mut one = OneWaiting::default();
     assert_eq!(one.turn(1_001_000, HOLD), Turn::Now, "nothing waits yet");
@@ -312,7 +349,6 @@ fn simulate_then(setup: Setup, change: Option<(u64, u64, u64)>) -> Outcome {
             // `nextDrawable` blocks until the last picture but one replaces the one before it.
             now_us = now_us.max(refresh(on_glass[presented - 2]));
         }
-        now_us += DRAW_US;
         if one_waits {
             while told.front().is_some_and(|&(at_us, ..)| at_us <= now_us) {
                 let (_, serial, glass_us) = told.pop_front().expect("just seen");
@@ -321,13 +357,23 @@ fn simulate_then(setup: Setup, change: Option<(u64, u64, u64)>) -> Outcome {
                 }
             }
             let hold = (skips && !skipped.must_wait()).then(|| skipped.hold());
+            let skipped_draw = one.skip_draw(now_us, hold, None);
+            if !skipped_draw {
+                one.draw_us = DRAW_US;
+                now_us += DRAW_US;
+            }
             match one.turn(now_us, hold) {
                 Turn::Now => {}
                 Turn::At(at_us) => now_us = at_us + 100,
                 Turn::NextPicture => {
                     kept = Some(picture);
-                    skipped.skipped(now_us, frame_us, refresh_us);
-                    one.depth.picture(now_us, true);
+                    let refused = if skipped_draw {
+                        one.refused_at_us(now_us)
+                    } else {
+                        now_us
+                    };
+                    skipped.skipped(refused, frame_us, refresh_us);
+                    one.depth.picture(refused, true);
                     continue;
                 }
             }
@@ -336,6 +382,8 @@ fn simulate_then(setup: Setup, change: Option<(u64, u64, u64)>) -> Outcome {
                 one.depth.picture(now_us, false);
             }
             skipped.shown();
+        } else {
+            now_us += DRAW_US;
         }
         let last = on_glass.last().map_or(0, |last| last + 1);
         let (lead_us, late) = display(now_us);

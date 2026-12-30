@@ -10,9 +10,11 @@ A `CAMetalLayer` queues up to three drawables. At a stream rate equal to the ref
 
 Nightjar works out which refresh takes a picture (`OneWaiting`). The refresh times come from the display link of the stream's window. Until the display has taken the last picture, the next one could at best queue up behind it:
 
-- With **Low latency** at the display's rate, the next picture waits for its turn if the last one is shown within 5 ms. Otherwise it gives way to the picture after it, as on Windows and X11.
+- With **Low latency** at or above the display's rate, the next picture waits for its turn if the last one is shown within 5 ms. Otherwise it gives way to the picture after it, as on Windows and X11.
 - Any other present waits its turn.
 - **Balanced** lets two pictures wait instead of one. **Smoothest video** and the FPS limit keep Metal's queue.
+
+Nightjar checks the turn after upload, before drawing the picture and the overlay. It allows 1.5 ms for drawing. If the last draw took longer or the picture could still make it, Nightjar decides after the Metal flush. If the desktop stops changing, the last skipped picture is still available to draw, including a fresh MetalFX pass. A generated picture past its deadline can also skip the draw.
 
 It does not use two drawables instead of three: that queue is shorter but never drains.
 
@@ -63,6 +65,8 @@ Compare this build with the one before it, with the same PC, game and settings: 
 | iPhone or iPad with ProMotion | 120 fps and 60 fps |
 | Apple TV or a 60 Hz iPhone | 60 fps |
 | Mac on macOS 13, if there is one | 60 on 60 Hz: it must behave as before |
+
+For a 120 fps stream on a 60 Hz screen, repeat with MetalFX on. Compare draws and presents in Metal System Trace. In the log, “longest draw and present” still measures only the flush and present calls. “Longest full draw” includes drawing the picture and the overlay through the flush. Fewer draws should reach the GPU while the same number of pictures reach the screen. Stop moving and check that the final desktop picture appears.
 
 **Start with the measurement log on**
 
