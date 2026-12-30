@@ -87,6 +87,12 @@ public final class HomeViewSheet {
         for (View part : sizeSection) {
             part.setVisibility(current.get().layout == HomeView.Layout.LIST ? View.GONE : View.VISIBLE);
         }
+        if (com.limelight.ui.PluginSession.supported()) {
+            sheet.addAction(R.drawable.ic_tune, activity.getString(R.string.plugin_title)).setOnClickListener(v -> {
+                sheet.dismiss();
+                com.limelight.ui.PluginsActivity.open(activity);
+            });
+        }
         sheet.setOnClosed(() -> {
             viewSheet = null;
             HomeView after = current.get();

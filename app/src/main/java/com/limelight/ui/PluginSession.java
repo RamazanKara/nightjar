@@ -115,14 +115,17 @@ public final class PluginSession {
                     .put("now_ms", SystemClock.elapsedRealtime()).put("screen_reader", reader(c));
             JSONObject response = call(request);
             JSONObject next = response.getJSONObject("state");
-            if (!state.optString("saved").equals(next.optString("saved"))
-                    || !state.optString("guard").equals(next.optString("guard"))) {
+            boolean choiceChanged = !state.optJSONObject("saved").optString("id")
+                    .equals(next.getJSONObject("saved").optString("id"));
+            boolean persistent = "start".equals(action) || "use".equals(action) || "keep".equals(action)
+                    || "own".equals(action) || "healthy".equals(action) || "exit".equals(action);
+            if (persistent && (!state.optString("saved").equals(next.optString("saved"))
+                    || !state.optString("guard").equals(next.optString("guard")))) {
                 if (!PluginStore.write(c, next)) throw new JSONException("plugin storage");
             }
-            boolean shortcut = !state.optString("saved").equals(next.optString("saved"));
             state = next;
             active = response.getJSONObject("active");
-            if (shortcut && c instanceof Activity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !"try".equals(action)) {
+            if (choiceChanged && c instanceof Activity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 PluginTrial.shortcut(c, !id().isEmpty());
             }
             JSONObject notice = response.optJSONObject("notice");
@@ -135,6 +138,7 @@ public final class PluginSession {
             if (trying != trial() || !previous.equals(id()) || !color.equals(palette())) changed();
             schedule();
         } catch (JSONException | RuntimeException | LinkageError e) {
+            android.util.Log.w("Plugins", "Plugin state unavailable", e);
             fail(c);
         }
     }
@@ -169,6 +173,7 @@ public final class PluginSession {
             }
             return new PluginContext(c, look);
         } catch (Exception | LinkageError e) {
+            android.util.Log.w("Plugins", "Cannot load look", e);
             fail(c);
             return c;
         }
