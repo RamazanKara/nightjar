@@ -691,6 +691,54 @@ mod live {
     const UPDATE_BURST: usize = 3;
     /// Delay between burst frames on load/update so NDL's appsrc accepts every frame cleanly.
     const BURST_SPACING: Duration = Duration::from_millis(16);
+    /// Some TVs' players take over half a second to get ready after the load, and may never show a
+    /// picture fed before (see `load_watch`). Until the player answers, at most this long, the
+    /// picture goes out again and a refused one is no failure.
+    const READY_WITHIN: Duration = Duration::from_secs(3);
+    const READY_SPACING: Duration = Duration::from_millis(100);
+
+    /// When the page's picture goes to the TV's player.
+    #[derive(Default)]
+    pub(super) struct Feed {
+        left: usize,
+        next_at: Option<Instant>,
+        ready_by: Option<Instant>,
+    }
+
+    impl Feed {
+        pub(super) fn loaded(now: Instant) -> Self {
+            Self {
+                ready_by: Some(now + READY_WITHIN),
+                ..Self::default()
+            }
+        }
+
+        pub(super) fn show(&mut self, now: Instant) {
+            self.left = UPDATE_BURST;
+            self.next_at = Some(now);
+        }
+
+        pub(super) fn next_at(&self) -> Option<Instant> {
+            self.next_at.filter(|_| self.left > 0)
+        }
+
+        /// The TV took a picture; `ready`: its player had answered the load before.
+        pub(super) fn taken(&mut self, ready: bool, now: Instant) {
+            self.left = self.left.saturating_sub(1);
+            let mut spacing = BURST_SPACING;
+            if self.left == 0 && !ready && self.ready_by.is_some_and(|by| now < by) {
+                self.left = 1;
+                spacing = READY_SPACING;
+            }
+            self.next_at = Some(now + spacing);
+        }
+
+        /// The TV refused a picture. Whether to try again.
+        pub(super) fn refused(&mut self, now: Instant) -> bool {
+            self.next_at = Some(now + READY_SPACING);
+            self.ready_by.is_some_and(|by| now < by)
+        }
+    }
 
     /// Whether this TV's NDL library can render 10-bit HDR10 calibration patterns (webOS 5+
     /// DirectMedia v2 with `NDL_DirectVideoSetHDRInfo`). Legacy webOS 4 NDL v1 lacks HEVC/HDR10.
@@ -747,8 +795,7 @@ mod live {
         load_gen: Option<u64>,
         last_key: Option<PatternKey>,
         cached_frame: Vec<u8>,
-        remaining_burst: usize,
-        next_burst_at: Option<Instant>,
+        feed: Feed,
         failed: bool,
     }
 
@@ -761,9 +808,12 @@ mod live {
 
         /// Next wake deadline if additional burst frames are still queued to flush the decoder.
         pub fn next_flush_at(&self) -> Option<Instant> {
-            (self.load_gen.is_some() && self.remaining_burst > 0)
-                .then_some(self.next_burst_at)
-                .flatten()
+            self.load_gen.and(self.feed.next_at())
+        }
+
+        /// Whether nothing is loaded yet and nothing has failed: the page still waits for the decoder.
+        pub fn waits(&self) -> bool {
+            self.load_gen.is_none() && !self.failed
         }
 
         /// Reconciles NDL calibration plane ownership with whether `Screen::HdrCalibration` is
@@ -787,8 +837,7 @@ mod live {
             if self.last_key != Some(key) {
                 self.cached_frame = encode_key_frame(key);
                 self.last_key = Some(key);
-                self.remaining_burst = UPDATE_BURST;
-                self.next_burst_at = Some(Instant::now());
+                self.feed.show(Instant::now());
             }
             self.flush_due(Instant::now());
             self.load_gen.is_some()
@@ -796,19 +845,14 @@ mod live {
 
         /// Sends any due burst frame without blocking the UI thread.
         pub fn flush_due(&mut self, now: Instant) {
-            if self.load_gen.is_none() || self.remaining_burst == 0 {
-                return;
-            }
-            if self.next_burst_at.is_some_and(|at| now < at) {
+            if self.next_flush_at().is_none_or(|at| now < at) {
                 return;
             }
             if let Ok(ndl) = ndl::ndl() {
+                let ready = ndl.load_confirmed();
                 match ndl.play_video_checked(&self.cached_frame, || true) {
-                    Ok(_) => {
-                        self.remaining_burst -= 1;
-                        self.next_burst_at =
-                            (self.remaining_burst > 0).then(|| now + BURST_SPACING);
-                    }
+                    Ok(_) => self.feed.taken(ready, now),
+                    Err(_) if self.feed.refused(now) => {}
                     Err(err) => {
                         logf!("hdr calibration: NDL video play failed: {err}");
                         self.close();
@@ -838,8 +882,7 @@ mod live {
             );
             self.load_gen = Some(generation);
             self.last_key = None;
-            self.remaining_burst = 0;
-            self.next_burst_at = None;
+            self.feed = Feed::loaded(Instant::now());
             Ok(())
         }
 
@@ -854,8 +897,7 @@ mod live {
             }
             self.last_key = None;
             self.cached_frame.clear();
-            self.remaining_burst = 0;
-            self.next_burst_at = None;
+            self.feed = Feed::default();
             self.failed = false;
         }
     }
@@ -1109,6 +1151,49 @@ mod tests {
         );
         assert_eq!(live::parse_product_id(r#"{"product_id": "  "}"#), None);
         assert_eq!(live::parse_product_id("not json"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_picture_goes_out_again_until_a_slow_player_is_ready() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let ms = |n| start + Duration::from_millis(n);
+
+        // Ready at once: three pictures, then rest.
+        let mut feed = live::Feed::loaded(start);
+        assert_eq!(feed.next_at(), None);
+        feed.show(start);
+        for at in [0, 16, 32] {
+            assert_eq!(feed.next_at(), Some(ms(at)));
+            feed.taken(true, ms(at));
+        }
+        assert_eq!(feed.next_at(), None);
+
+        // Ready only after 600 ms: the picture fed after the answer is the last.
+        let mut feed = live::Feed::loaded(start);
+        feed.show(start);
+        let mut last = start;
+        while let Some(at) = feed.next_at() {
+            last = at;
+            feed.taken(at >= ms(600), at);
+        }
+        assert!(last >= ms(600) && last < ms(750));
+
+        // A TV that never answers is not fed for ever.
+        let mut feed = live::Feed::loaded(start);
+        feed.show(start);
+        while let Some(at) = feed.next_at() {
+            assert!(at < ms(3200));
+            feed.taken(false, at);
+        }
+
+        // A refusal counts only once the player had time to get ready.
+        let mut feed = live::Feed::loaded(start);
+        feed.show(start);
+        assert!(feed.refused(ms(10)));
+        assert_eq!(feed.next_at(), Some(ms(110)));
+        assert!(!feed.refused(ms(3000)));
     }
 
     #[cfg(target_os = "linux")]

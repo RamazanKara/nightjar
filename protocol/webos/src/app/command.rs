@@ -685,22 +685,24 @@ impl<'a> App<'a> {
                     &self.launcher.current_display_name,
                     volume,
                 );
-                if let Err(e) = self
+                match self
                     .store
                     .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
                 {
-                    self.save_failed("HDR calibration", &e);
+                    Ok(()) => self.launcher.toast(tr("HDR calibration saved.")),
+                    Err(e) => self.save_failed("the calibration", &e),
                 }
             }
             Command::ClearHdrCalibration => {
                 self.launcher
                     .hdr_calibration_store
                     .remove(&self.launcher.current_display_id);
-                if let Err(e) = self
+                match self
                     .store
                     .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
                 {
-                    self.save_failed("HDR calibration", &e);
+                    Ok(()) => self.launcher.toast(tr("HDR calibration cleared.")),
+                    Err(e) => self.save_failed("the calibration", &e),
                 }
             }
             Command::SearchAgain => {

@@ -128,13 +128,29 @@ impl<'a> App<'a> {
         self.sync_search(Instant::now());
     }
 
+    /// Whether the calibration page shows and its test pictures can: a TV without HDR10 gets the
+    /// page's preview.
+    fn wants_hdr_calibration(&self) -> bool {
+        !self.background
+            && self.running.is_none()
+            && self.connecting.is_none()
+            && self.launcher.screen == Screen::HdrCalibration
+            && self.launcher.hdr_display
+    }
+
+    /// When the calibration page needs the next step without any input.
+    pub(super) fn hdr_calibration_due(&self) -> Option<Instant> {
+        self.hdr_cal.next_flush_at().or_else(|| {
+            (self.wants_hdr_calibration() && self.hdr_cal.waits())
+                .then(|| Instant::now() + Duration::from_millis(50))
+        })
+    }
+
     /// Reconciles NDL HDR10 calibration plane ownership with `Screen::HdrCalibration` and flushes
     /// any pending pattern burst frames.
     pub(super) fn sync_hdr_calibration(&mut self) {
-        let want_active = !self.background
-            && self.running.is_none()
-            && self.connecting.is_none()
-            && self.launcher.screen == Screen::HdrCalibration;
+        // A stream that just ended may still be giving the decoder back.
+        let want_active = self.wants_hdr_calibration() && crate::stream::decoder_free();
         let was_active = self.hdr_cal.active();
         let pattern = self.launcher.hdr_calibration.pattern();
         let output_hdr = self.hdr_cal.sync(want_active, &pattern);

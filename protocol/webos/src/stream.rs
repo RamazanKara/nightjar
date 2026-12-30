@@ -154,6 +154,13 @@ pub fn wait_for_stops(timeout: Duration) -> bool {
     connects_idle && stops_idle
 }
 
+/// Whether no stream starts or stops, so that the decoder is free for the calibration page.
+pub fn decoder_free() -> bool {
+    [connect_gate(), stop_gate()]
+        .iter()
+        .all(|gate| *gate.pending.lock().unwrap_or_else(|p| p.into_inner()) == 0)
+}
+
 /// How this launch should treat a session already running on the PC.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LaunchIntent {

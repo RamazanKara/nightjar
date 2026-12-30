@@ -43,7 +43,7 @@ impl<'a> App<'a> {
             }),
             overlay_sampling: self.stream_shows.overlay || self.overlay.open,
             overlay_sample_at: self.overlay.sample.map(|(at, ..)| at),
-            hdr_cal_flush_at: self.hdr_cal.next_flush_at(),
+            hdr_cal_flush_at: self.hdr_calibration_due(),
         }
     }
 
