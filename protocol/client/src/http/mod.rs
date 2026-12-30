@@ -22,7 +22,6 @@ pub(crate) mod identity;
 mod internet_play;
 mod launch;
 pub mod launch_warning;
-pub mod measurement;
 mod native;
 mod native_curtain;
 mod native_doctor;

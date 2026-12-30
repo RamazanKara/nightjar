@@ -31,8 +31,6 @@ Most features keep one name everywhere: `quick_suspend`, `dvr`, `party_audio`, `
 | Step | Where |
 | --- | --- |
 | Find and pair a PC, list apps, launch | `protocol/client/src/http/` and, shared by the apps, `protocol/client/src/connect/`; what the host offers is [`Feature`, `HostCapabilities`](../protocol/policy/src/http/capabilities.rs) |
-| PC and link observations | `protocol/client/src/http/measurement.rs` runs the idle calls. `protocol/policy/src/measurement/facts.rs` adapts evidence. Run `nightjar-core` and `nightjar-policy` tests matching `measurement`. |
-| Measured launch | `protocol/policy/src/measurement.rs` chooses a complete stream from local measurements. Android uses `protocol/android/src/measurement.rs`. Run `nightjar-policy` tests matching `measurement::`. |
 | RTSP | `protocol/client/src/rtsp/`, `protocol/client/src/sdp.rs` |
 | Control | `protocol/client/src/control/`: `session.rs` is the state machine without a socket, `driver.rs` runs it on ENet, `messages.rs` and `events.rs` are what is sent and received |
 | Start | `protocol/client/src/session/mod.rs`, which also defines the [`VideoDecoder`](../protocol/client/src/session/mod.rs) an app implements |

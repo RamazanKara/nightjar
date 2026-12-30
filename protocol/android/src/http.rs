@@ -537,29 +537,3 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_getHeroAr
         }
     }
 }
-
-// Measurement calls use JSON null for unavailable evidence, like measurementCall.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientPcFacts(
-    env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-) -> jstring {
-    new_jstring(
-        &env,
-        &json!(CLIENTS.get(handle).and_then(|c| c.pc_facts())).to_string(),
-    )
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_clientShortLinkCheck(
-    env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-    known_unmetered: jboolean,
-) -> jstring {
-    let link = CLIENTS
-        .get(handle)
-        .and_then(|c| c.short_link_check((known_unmetered == JNI_TRUE).then_some(false)));
-    new_jstring(&env, &json!(link).to_string())
-}

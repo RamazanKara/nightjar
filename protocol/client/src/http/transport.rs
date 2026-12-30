@@ -604,8 +604,7 @@ pub(crate) fn probe_server_certificate(
     result
 }
 
-pub(super) type HeaderHook<'a> =
-    dyn FnMut(u16, &[(String, String)], SocketAddr) -> Result<(), Error> + 'a;
+type HeaderHook<'a> = dyn FnMut(u16, &[(String, String)], SocketAddr) -> Result<(), Error> + 'a;
 
 pub(crate) fn probe(
     request: &Request<'_>,
