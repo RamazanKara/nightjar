@@ -120,7 +120,7 @@ final class StreamMenuCatalog {
             }
             if (o.onscreenControls) {
                 entries.add(entry(Section.INPUT, Item.CONTROLS_BELOW, R.string.title_osc_below,
-                        R.drawable.ic_gamepad, o.controlsBelow));
+                        R.drawable.ic_controls_below, o.controlsBelow));
                 entries.add(action(Section.INPUT, Item.CONTROLS_LAYOUT, R.string.stream_controls_layout, R.drawable.ic_edit));
             }
             if (o.microphoneOffered && o.micButtonAvailable) {
