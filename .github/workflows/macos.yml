@@ -7,6 +7,9 @@ on:
     paths:
       - 'protocol/**'
       - 'design/sounds/**'
+      - 'plugins/**'
+      - 'app/src/main/res/font/plugin_*'
+      - 'app/src/main/assets/PluginFonts-OFL.txt'
       - 'scripts/**'
       - 'packaging/homebrew/**'
       - 'app/build.gradle'

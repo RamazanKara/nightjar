@@ -25,7 +25,7 @@
     <string name="plugin_tablet">태블릿</string>
     <string name="plugin_handheld">휴대용 게임기</string>
     <string name="plugin_desktop">컴퓨터</string>
-    <string name="plugin_tv">텔레비전</string>
+    <string name="plugin_tv">TV</string>
     <string name="plugin_trial">%1$s 테마를 유지할까요?</string>
     <string name="plugin_look_around">먼저 둘러보셔도 됩니다.</string>
     <string name="plugin_keep">유지</string>

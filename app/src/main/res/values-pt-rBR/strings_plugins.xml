@@ -22,10 +22,10 @@
     <string name="plugin_center">Cores da Central de controle</string>
     <string name="plugin_sounds">Sons da interface</string>
     <string name="plugin_phone">Celular</string>
-    <string name="plugin_tablet">Tablets</string>
+    <string name="plugin_tablet">Tablet</string>
     <string name="plugin_handheld">Console portátil</string>
     <string name="plugin_desktop">Computador</string>
-    <string name="plugin_tv">Televisor</string>
+    <string name="plugin_tv">TV</string>
     <string name="plugin_trial">Manter %1$s?</string>
     <string name="plugin_look_around">Se quiser, dê uma olhada primeiro.</string>
     <string name="plugin_keep">Manter</string>
