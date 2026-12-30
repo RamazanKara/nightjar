@@ -2,6 +2,8 @@
 //! parity, and passes completed frames to the depacketizer in sequence order. Port of
 //! `RtpVideoQueue.c` and Nightjar's `android_rtp_video.c` (PyroWave records keep the data
 //! of incomplete blocks).
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) to start over at
+//! another picture.
 
 use super::depacketizer::Depacketizer;
 use super::{
@@ -222,6 +224,34 @@ impl RtpQueue {
         }
         (!self.pending.is_empty() || self.current_block != 0)
             && is_before32(self.current_frame, frame)
+    }
+
+    /// When the latest block began and how many of its packets came.
+    pub(super) fn progress(&self) -> (u64, u32) {
+        (
+            self.buffer_first_recv_time_us,
+            self.received_data_packets + self.received_parity_packets,
+        )
+    }
+
+    /// Goes on at `frame`, whatever was queued.
+    pub(super) fn restart_at<S: VideoSink>(
+        &mut self,
+        frame: u32,
+        depacketizer: &mut Depacketizer,
+        io: &mut Io<S>,
+    ) {
+        self.purge_pending(io);
+        self.purge_completed(depacketizer, io);
+        self.current_frame = frame;
+        self.current_block = 0;
+        self.rfi_retry_us = None;
+    }
+
+    /// Whether `pkt` is the first packet of its picture.
+    pub(super) fn starts_picture(pkt: &[u8]) -> bool {
+        let offset = rtp_data_offset(pkt[0]);
+        (pkt[offset + 11] >> 4) & 3 == 0 && le32(pkt, offset + 12) & 0x3F_F000 == 0
     }
 
     /// The previous behaviour, every block of a frame processed at its last, for comparison.

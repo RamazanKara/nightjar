@@ -441,6 +441,25 @@ fn termination_ends_the_session_once() {
 }
 
 #[test]
+fn a_wrong_picture_number_and_the_way_back_are_no_loss() {
+    let mut s = session(SessionOptions::default());
+    let t0 = Instant::now();
+    let ms = |n| t0 + Duration::from_millis(n);
+    s.frame_seen(1, t0);
+    s.frame_seen(2, ms(3100));
+    for frame in 3..=1_000u32 {
+        let at = 3100 + u64::from(frame) * 8;
+        if frame % 300 == 0 {
+            s.frame_seen(frame + 900, ms(at));
+        } else {
+            s.frame_complete(frame, false);
+            s.frame_seen(frame, ms(at));
+        }
+    }
+    assert_eq!(s.take_events(), []);
+}
+
+#[test]
 fn connection_status_follows_frame_loss() {
     let mut s = session(SessionOptions::default());
     let t0 = Instant::now();
