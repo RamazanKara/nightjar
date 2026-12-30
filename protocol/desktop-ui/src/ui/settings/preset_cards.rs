@@ -47,7 +47,7 @@ const LINES: [(&str, &str, bool); 8] = [
 const TV_LINES: [(&str, &str, bool); 6] = [
     ("codec", en("Video codec"), false),
     ("hdr", en("HDR"), false),
-    ("sdr_10bit", en("10-bit SDR"), false),
+    ("sdr_10bit", en("10-bit SDR color"), false),
     ("prefer_yuv444", en("4:4:4 full color"), false),
     ("frame_generation", en("Frame generation"), false),
     ("frame_warp", en("Frame Warp"), false),
