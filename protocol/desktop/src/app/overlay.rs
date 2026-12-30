@@ -1701,8 +1701,7 @@ pub(crate) fn draw_overlay(
     gui.set_over_video(true);
     let mut shortcuts_changed = false;
     // The closed Control Center fades out over the game, which has its input back already.
-    let leaving = (s.menu_visible || overlay.menu_was_visible || s.menu_turn.going())
-        && ui::transition::leaving(&gui.ctx, s.menu_leaves());
+    let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
     overlay.follow_menu(&mut s.menu_turn, s.menu_visible, leaving);
     // While the game is paused on the PC, its line shows where a toast does.
     overlay.cache_toast(
