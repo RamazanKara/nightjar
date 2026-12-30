@@ -121,6 +121,38 @@ struct SdlManagedWindow {
 }
 
 impl SdlManagedWindow {
+    fn create_renderer(win: *mut SDL_Window) -> *mut SDL_Renderer {
+        // SAFETY: the backend owns this live window on the SDL thread.
+        unsafe {
+            let mut r = SDL_CreateRenderer(win, std::ptr::null());
+            if r.is_null() {
+                r = SDL_CreateRenderer(win, c"software".as_ptr());
+            }
+            if r.is_null() {
+                return r;
+            }
+            // Disable per-window V-Sync on auxiliary Work surface renderers to avoid N×V-Sync stalls.
+            let _ = SDL_SetRenderVSync(r, 0);
+            // Present opaque black immediately so zero uninitialized pixels ever appear.
+            let _ = SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            let _ = SDL_RenderClear(r);
+            let _ = SDL_RenderPresent(r);
+            r
+        }
+    }
+
+    fn release_renderer(&mut self) {
+        if let Some(tex) = self.texture.take() {
+            // SAFETY: `tex.raw` belongs to `self.renderer`, destroyed before renderer.
+            unsafe { SDL_DestroyTexture(tex.raw) };
+        }
+        if !self.renderer.is_null() {
+            // SAFETY: destroy renderer before its owning `SDL_Window`.
+            unsafe { SDL_DestroyRenderer(self.renderer) };
+        }
+        self.renderer = std::ptr::null_mut();
+    }
+
     fn view_size(&self) -> Option<ViewSize> {
         let (mut w, mut h) = (0, 0);
         // SAFETY: a live main-thread `SDL_Window` owned by the backend.
@@ -288,6 +320,17 @@ impl SdlWindowBackend {
         unsafe { SDL_RenderPresent(managed.renderer) }
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn rebuild_renderers(&mut self) {
+        for managed in self.windows.values_mut() {
+            managed.release_renderer();
+            managed.renderer = SdlManagedWindow::create_renderer(managed.window);
+            if managed.renderer.is_null() {
+                eprintln!("nightjar: Work renderer: {}", nightjar_desktop_media::sdl::error());
+            }
+        }
+    }
+
     pub fn open_count(&self) -> usize {
         self.windows.len()
     }
@@ -386,6 +429,10 @@ impl SdlWindowBackend {
         let Some(managed) = self.windows.get_mut(&handle) else {
             return false;
         };
+        // The driver may still have been unavailable during recovery.
+        if managed.renderer.is_null() {
+            managed.renderer = SdlManagedWindow::create_renderer(managed.window);
+        }
         if managed.renderer.is_null() || frame.width == 0 || frame.height == 0 {
             return false;
         }
@@ -547,22 +594,12 @@ impl NativeWindowBackend for SdlWindowBackend {
                     let _ = SDL_SetWindowModal(win, true);
                 }
             }
-            let mut r = SDL_CreateRenderer(win, std::ptr::null());
+            let r = SdlManagedWindow::create_renderer(win);
             if r.is_null() {
-                r = SDL_CreateRenderer(win, c"software".as_ptr());
-            }
-            if r.is_null() {
-                // Nothing could ever show in it, not even why.
                 let why = nightjar_desktop_media::sdl::error();
                 SDL_DestroyWindow(win);
                 return Err(why);
             }
-            // Disable per-window V-Sync on auxiliary Work surface renderers to avoid N×V-Sync stalls.
-            let _ = SDL_SetRenderVSync(r, 0);
-            // Present opaque black immediately so zero uninitialized pixels ever appear.
-            let _ = SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-            let _ = SDL_RenderClear(r);
-            let _ = SDL_RenderPresent(r);
             (r, (place.w, place.h))
         };
         // SAFETY: `win` is a live main-thread `SDL_Window` just created above.
@@ -771,14 +808,7 @@ impl NativeWindowBackend for SdlWindowBackend {
             }
         }
         if let Some(mut managed) = self.windows.remove(&handle) {
-            if let Some(tex) = managed.texture.take() {
-                // SAFETY: `tex.raw` belongs to `managed.renderer`, destroyed before renderer.
-                unsafe { SDL_DestroyTexture(tex.raw) };
-            }
-            if !managed.renderer.is_null() {
-                // SAFETY: destroy renderer before its owning `SDL_Window`.
-                unsafe { SDL_DestroyRenderer(managed.renderer) };
-            }
+            managed.release_renderer();
             // SAFETY: live main-thread `SDL_Window` owned by this backend.
             let sdl_id = unsafe { SDL_GetWindowID(managed.window) }.0;
             self.sdl_id_to_handle.remove(&sdl_id);
@@ -2962,6 +2992,43 @@ mod tests {
                 .0
                 .is_none()
         );
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn both_work_windows_draw_new_pictures_after_device_loss() {
+        on_a_dummy_screen(|_| {
+            let (mut controller, stamp) = attached_controller();
+            let mut manager = MultiWindowManager::new(SdlWindowBackend::new());
+            manager.set_presentation_mode(PresentationMode::AppWindows);
+            next_list(&mut manager, &mut controller, stamp, 1, &[(10, EDITOR), (20, BROWSER)]);
+            let windows = [key(10, 1), key(20, 1)].map(|surface| {
+                let handle = manager.handle_for(surface).unwrap();
+                let window = manager.backend().raw_window(handle).unwrap();
+                let frame = from_the_pc(surface, size(640, 400));
+                assert!(manager.present_decoded_frame(surface, &frame));
+                (surface, handle, window, frame)
+            });
+            manager.open_new_windows(Instant::now(), false);
+            let recovery = nightjar_desktop_media::render_device::Recovery::default();
+            for kind in [SDL_EVENT_RENDER_DEVICE_LOST, SDL_EVENT_RENDER_DEVICE_RESET] {
+                // SAFETY: this test owns SDL video and its queue, and only sets the event type.
+                unsafe {
+                    let mut event: SDL_Event = std::mem::zeroed();
+                    event.r#type = kind.0;
+                    assert!(SDL_PushEvent(&mut event));
+                    assert!(recovery.is_lost());
+                    SDL_FlushEvent(kind.0);
+                }
+                manager.backend_mut().rebuild_renderers();
+                for (surface, handle, window, frame) in &windows {
+                    assert_eq!(manager.backend().raw_window(*handle), Some(*window));
+                    assert!(manager.backend().picture_window(*handle).is_none());
+                    assert!(manager.present_decoded_frame(*surface, frame));
+                    assert!(shown(&mut manager, *handle).contains(&QUARTERS[0]));
+                }
+            }
+        });
     }
 
     /// The desktop here may resize one that nobody uses, and its picture may stand still.

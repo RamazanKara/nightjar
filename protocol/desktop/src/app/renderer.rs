@@ -1516,6 +1516,7 @@ impl App {
                 }
             }
         }
+        self.work.recover_renderers();
         // SAFETY: the renderer just rebuilt; clear stale render-device events from the lost one.
         unsafe {
             SDL_FlushEvents(
@@ -1651,6 +1652,7 @@ impl App {
                 sdl::error()
             ));
         }
+        self.work.recover_renderers();
         // SAFETY: the renderer just made; flush stale render-device events from the old one now.
         unsafe {
             SDL_SetRenderVSync(made, 1);
