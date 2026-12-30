@@ -153,9 +153,9 @@ final class AllGamesFrame {
         int width = list.getWidth() - list.getPaddingLeft() - list.getPaddingRight();
         if (list.getWidth() <= 0 || width == fittedWidth) return;
         fittedWidth = width;
-        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(activity, 1f));
+        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(list.getContext(), PluginLibrary.width(list.getContext())));
         env.cardWidthPx = width / columns;
-        env.coverHeightPx = ShelfAdapter.coverHeight(activity, television, env.cardWidthPx);
+        env.coverHeightPx = ShelfAdapter.coverHeight(list.getContext(), television, env.cardWidthPx);
         grid.setSpanCount(columns);
         ShelfAdapter.keepRows(list, ShelfAdapter.COVER_GAME, columns);
         adapter.notifyDataSetChanged();

@@ -81,10 +81,19 @@ pub struct Meter {
     /// Draws while on the battery, oldest first.
     draws: VecDeque<(u64, u32)>,
     latest: Reading,
+    read_at: u64,
+    hot_since: Option<u64>,
 }
 
 impl Meter {
     pub fn add(&mut self, now_ms: u64, reading: Reading) {
+        if reading.heat != Heat::Hot || now_ms.saturating_sub(self.read_at) > HOT_FOR_MS {
+            self.hot_since = None;
+        }
+        if reading.heat == Heat::Hot {
+            self.hot_since.get_or_insert(now_ms);
+        }
+        self.read_at = now_ms;
         self.latest = reading;
         let draw = reading.draw_mw.filter(|mw| DRAW_MW.contains(mw));
         let Some(draw) = draw.filter(|_| reading.on_battery) else {
@@ -104,6 +113,18 @@ impl Meter {
 
     pub fn latest(&self) -> Reading {
         self.latest
+    }
+
+    /// The stream samples every second, the system only every five. A single hot reading
+    /// holds upward steps like a warm one. Only fresh readings ten seconds apart can cut.
+    pub fn adaptive_heat(&self, now_ms: u64) -> Heat {
+        if now_ms.saturating_sub(self.read_at) > HOT_FOR_MS {
+            return Heat::Normal;
+        }
+        match self.hot_since {
+            Some(since) if self.read_at.saturating_sub(since) < HOT_FOR_MS => Heat::Warm,
+            _ => self.latest.heat,
+        }
     }
 
     /// The mean draw from the battery, in milliwatts; `None` while plugged in or unknown.
@@ -258,6 +279,26 @@ impl HomeScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_hot_reading_cannot_cut_quality_even_when_stream_ticks_keep_coming() {
+        let mut power = Meter::default();
+        let hot = Reading {
+            heat: Heat::Hot,
+            ..Reading::default()
+        };
+        power.add(0, hot);
+        assert_eq!(power.latest().heat, Heat::Hot);
+        assert_eq!(power.adaptive_heat(10_000), Heat::Warm);
+        power.add(11_000, hot);
+        power.add(16_000, hot);
+        assert_eq!(power.adaptive_heat(20_000), Heat::Warm);
+        power.add(21_000, hot);
+        assert_eq!(power.adaptive_heat(21_000), Heat::Hot);
+        assert_eq!(power.adaptive_heat(32_000), Heat::Normal);
+        power.add(33_000, Reading::default());
+        assert_eq!(power.adaptive_heat(33_000), Heat::Normal);
+    }
 
     fn drawing(mw: u32) -> Reading {
         Reading {

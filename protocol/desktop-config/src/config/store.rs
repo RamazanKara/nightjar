@@ -3,6 +3,7 @@
 mod game_pads;
 pub(super) mod plugin;
 pub use game_pads::{GamePads, PadPreset};
+pub use plugin::PluginView;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -270,6 +271,11 @@ pub(super) fn put_in_place(from: &Path, to: &Path) -> std::io::Result<()> {
     unless_held(|| std::fs::rename(from, to))
 }
 
+#[cfg(test)]
+thread_local! {
+    static FILE_SYNCS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Writes `bytes` to `path` whole or not at all: a temporary file of its own name, synced to disk,
 /// then renamed over `path`, so neither a crash nor a second writer leaves half a file. On Unix only
 /// the user can read it (0600): the identity holds the client's private key, the PIN lock its hash.
@@ -297,6 +303,8 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         #[cfg(unix)]
         file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         file.write_all(bytes)?;
+        #[cfg(test)]
+        FILE_SYNCS.set(FILE_SYNCS.get() + 1);
         file.sync_all()?;
         drop(file);
         put_in_place(&temporary, path)

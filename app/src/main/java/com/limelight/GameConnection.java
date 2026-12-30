@@ -7,6 +7,7 @@ package com.limelight;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -393,14 +394,29 @@ final class GameConnection {
         launchCurtain.end();
     }
 
-    /** From here a crash of the app counts as one of the video decoder's, until {@link #clearVideoActive}. */
-    void markVideoActive() {
+    // The main thread owns the live set and starts each attempt. A cancelled worker
+    // must not put a cleared marker back or replace the next stream's host.
+    private static long nextAttempt;
+    private static long markedAttempt; // guarded by the shared DecoderTombstone preferences
+    private volatile long videoAttempt;
+
+    Runnable markVideoActive() {
         videoActive.add(this);
-        com.limelight.binding.video.CrashAccounting.markStreamActive(
-                game.tombstonePrefs, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), android.os.Process.myPid());
+        long attempt = videoAttempt = ++nextAttempt;
+        SharedPreferences tombstone = game.tombstonePrefs;
+        String host = game.getIntent().getStringExtra(Game.EXTRA_PC_UUID);
+        return () -> {
+            if (tombstone == null) return;
+            synchronized (tombstone) {
+                if (videoAttempt != attempt || markedAttempt >= attempt) return;
+                com.limelight.binding.video.CrashAccounting.markStreamActive(tombstone, host, android.os.Process.myPid());
+                markedAttempt = attempt;
+            }
+        };
     }
 
     void clearVideoActive() {
+        videoAttempt = 0;
         videoActive.remove(this);
         if (videoActive.isEmpty()) {
             com.limelight.binding.video.CrashAccounting.clearStreamActive(game.tombstonePrefs);
@@ -885,9 +901,6 @@ final class GameConnection {
             game.connecting = true;
             LimeLog.info("Stream starting");
             UiHelper.notifyStreamConnecting(game);
-            if (!game.app.isSmallStreamInputOnly()) {
-                markVideoActive();
-            }
             game.decoderRenderer.setRenderTarget(game.videoSurface, game.renderView.getWidth(), game.renderView.getHeight());
             game.decoderRenderer.setVideoView(game.renderView.getSurfaceView());
             Renderers renderers = renderers(game.app.isSmallStreamInputOnly(), game.prefConfig.muteAudio,
@@ -905,7 +918,8 @@ final class GameConnection {
             game.audioRenderer = androidAudio;
             wakeRelayStreaming(true);
             game.lifecycle.silenceControllerSpeaker();
-            game.conn.start(renderers.audio, renderers.video, game);
+            game.conn.start(renderers.audio, renderers.video, game,
+                    game.app.isSmallStreamInputOnly() ? null : markVideoActive());
         }
     }
 

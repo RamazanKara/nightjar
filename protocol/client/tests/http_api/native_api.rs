@@ -28,7 +28,8 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native-api/tests/fixtures");
-const NAMES: [&str; 43] = [
+const NAMES: [&str; 44] = [
+    "auto_rate_check",
     "capabilities",
     "library",
     "library_update",
@@ -92,6 +93,7 @@ fn round_trip<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(nam
 
 #[test]
 fn the_hosts_fixtures_parse_and_write_back() {
+    let _: rubylight_native_api::auto_rate_check::Offer = round_trip("auto_rate_check");
     let capabilities: Capabilities = round_trip("capabilities");
     assert_eq!(capabilities.api_version, 1);
     assert!(capabilities.permissions.launch && !capabilities.permissions.host_control);
@@ -758,3 +760,107 @@ mod dvr;
 mod session_controls;
 #[path = "native_api/workstation_workspaces.rs"]
 mod workstation_workspaces;
+
+#[test]
+fn rate_check_requires_an_offer_and_keeps_the_network_name_private() {
+    use nightjar_policy::rate_check::AutoRate;
+    use rubylight_native_api::auto_rate_check as wire;
+    use std::{net::UdpSocket, time::Duration};
+
+    let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+    server
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let port = server.local_addr().unwrap().port();
+    let host = serve(move |method, path, body| {
+        if path == "/launch" {
+            return (
+                200,
+                r#"<root status_code="200"><gamesession>1</gamesession></root>"#.into(),
+            );
+        }
+        assert_eq!(method, "POST");
+        assert_eq!(path, "/api/native/v1/session/auto-rate-check");
+        assert_eq!(
+            serde_json::from_slice::<Value>(body).unwrap(),
+            json!({"wanted_kbps":28284,"link_mbps":0})
+        );
+        let mut offer: wire::Offer = serde_json::from_str(&fixture("auto_rate_check")).unwrap();
+        offer.port = port;
+        (200, serde_json::to_string(&offer).unwrap())
+    });
+    let pc = paired_client(&host);
+    let server_info = |field: &str| {
+        ServerInfo::parse(&format!(
+        r#"<root status_code="200"><hostname>PC</hostname><appversion>7.1.431.-1</appversion><uniqueid>host</uniqueid><PairStatus>1</PairStatus><state>SUNSHINE_SERVER_FREE</state><currentgame>0</currentgame>{field}</root>"#
+    ), 47989).unwrap()
+    };
+    let legacy = server_info("");
+    let supported = server_info("<AutoRateCheckVersion>1</AutoRateCheckVersion>");
+    let plan = AutoRate {
+        wanted_kbps: 28284,
+        path: "private-network".into(),
+        ..Default::default()
+    };
+    assert!(!pc.check_auto_rate(&legacy.capabilities, &plan));
+    assert!(!pc.check_auto_rate(
+        &supported.capabilities,
+        &AutoRate {
+            mobile: true,
+            ..plan.clone()
+        }
+    ));
+    assert!(host.seen.lock().unwrap().is_empty());
+
+    let cancel = pc.canceller();
+    let worker = std::thread::spawn(move || {
+        let mut buf = [0; wire::HEADER];
+        let (_, client) = server.recv_from(&mut buf).unwrap();
+        let (token, hello) = wire::Message::decode(&buf).unwrap();
+        assert_eq!(hello, wire::Message::Hello);
+        // Lose the first Hello. A second must arrive on the same socket.
+        assert_eq!(server.recv_from(&mut buf).unwrap().1, client);
+        assert_eq!(wire::Message::decode(&buf), Some((token, hello)));
+        server
+            .send_to(&wire::Message::Challenge(42).encode(token), client)
+            .unwrap();
+        server.recv_from(&mut buf).unwrap();
+        assert_eq!(
+            wire::Message::decode(&buf),
+            Some((token, wire::Message::Start(42)))
+        );
+        cancel.cancel_nowait();
+        server.recv_from(&mut buf).unwrap();
+        assert_eq!(
+            wire::Message::decode(&buf),
+            Some((token, wire::Message::Cancel))
+        );
+    });
+    assert!(!pc.check_auto_rate(&supported.capabilities, &plan));
+    worker.join().unwrap();
+
+    let launcher = paired_client(&host);
+    let request = LaunchRequest {
+        app_id: 1,
+        auto_rate: Some(plan),
+        ..Default::default()
+    };
+    launcher.launch(&request, &legacy).unwrap();
+    launcher.launch(&request, &supported).unwrap();
+    launcher
+        .launch(
+            &LaunchRequest {
+                auto_rate: None,
+                ..request
+            },
+            &supported,
+        )
+        .unwrap();
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.len(), 4);
+    assert!(!seen[1].query.contains("rlAutoRate"));
+    assert!(seen[2].query.contains("rlAutoRateKbps=28284"));
+    assert!(!seen[2].query.contains("rlAutoRateTicket"));
+    assert!(!seen[2].query.contains("private-network"));
+    assert!(!seen[3].query.contains("rlAutoRate"));
+}

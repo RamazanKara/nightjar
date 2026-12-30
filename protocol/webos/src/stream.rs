@@ -172,6 +172,13 @@ pub struct LaunchIntent {
     pub control_tile: bool,
 }
 
+impl LaunchIntent {
+    fn fresh_game(self) -> bool {
+        !self.join_running && !self.resume_only && !self.confirm_replace && !self.continue_here
+            && !self.control_tile
+    }
+}
+
 /// What a stream needs to start.
 pub struct Request {
     pub session_id: u64,
@@ -329,6 +336,14 @@ fn webos_video_capabilities(legacy: bool) -> u32 {
 /// legacy webOS 4 SDL audio keeps its queued `AudioDec` thread.
 fn webos_audio_capabilities(legacy: bool) -> u32 {
     if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
+}
+
+fn wired_speed_log(mbps: i32) -> String {
+    if mbps > 0 {
+        format!("link {mbps} Mbps")
+    } else {
+        "wired speed unknown".into()
+    }
 }
 
 /// Host pacing hints (`pyrowaveLinkMbps` and `clientWireless`) derived from the TV's active
@@ -496,6 +511,10 @@ impl Listener for EventListener {
         if messages.contains(&rubylight_protocol::phase_lock::REPORT_MESSAGE_TYPE) {
             self.media.enable_host_phase_lock();
         }
+    }
+
+    fn capture_timing(&self, enabled: bool) {
+        self.media.telemetry.capture_timing(enabled);
     }
 
     fn stage_failed(&self, stage: Stage, error: i32) {
@@ -685,6 +704,22 @@ impl Listener for EventListener {
                         result,
                     },
                 );
+            }
+            ControlEvent::HostTiming(records) => {
+                self.media.telemetry.record_host_timing(&records);
+            }
+            ControlEvent::PipelineRates(report) => {
+                self.media.telemetry.set_pipeline_rates(report);
+            }
+            ControlEvent::ClockSync { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_clock_sync(&reply, receive_us);
+            }
+            ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(
@@ -1186,7 +1221,26 @@ fn connect(
         None
     };
     let video_capabilities = webos_video_capabilities(legacy_ndl);
+    // webOS exposes the medium and speed, but no reliable data cost or connection
+    // identity. Never probe a page there. A fresh launch can still use the paired offer.
+    let auto_rate = (request.auto_rate
+        && info.capabilities.has(Feature::AutoRateCheck)
+        && request.intent.fresh_game()
+        && !automatic
+        && request.pause.is_none()
+        && info.current_game == 0
+        && info.current_game_uuid.as_deref().is_none_or(str::is_empty)
+        && request.app.control == nightjar_core::http::AppControl::None)
+        .then(|| nightjar_policy::rate_check::AutoRate {
+            wanted_kbps: settings.bitrate_kbps,
+            remote: request.address.parse().ok().is_none_or(|ip| {
+                nightjar_core::internet::is_tunnel(ip) || !nightjar_core::session::is_private(ip)
+            }),
+            link_mbps: network.wired_link_mbps(),
+            ..Default::default()
+        });
     let launch = LaunchRequest {
+        auto_rate,
         // Without RFI the control stream never acknowledges long-term references.
         acked_ltr: decoder_supports_rfi(offer.formats, video_capabilities),
         app_id: request.app.id,
@@ -1396,11 +1450,12 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
         settings.bitrate_kbps,
+        wired_speed_log(pyrowave_link_mbps),
         settings.error_correction
     );
     let session = Session::start(
@@ -1633,6 +1688,22 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
 mod tests {
     use super::*;
     use nightjar_policy::http::AppControl;
+
+    #[test]
+    fn only_a_fresh_game_can_ask_for_an_auto_rate_check() {
+        let game = LaunchIntent { ask_first: true, ..Default::default() };
+        assert!(game.fresh_game());
+        assert!(LaunchIntent::default().fresh_game());
+        for excluded in [
+            LaunchIntent { join_running: true, ..game },
+            LaunchIntent { resume_only: true, ..game },
+            LaunchIntent { continue_here: true, ..game },
+            LaunchIntent { confirm_replace: true, ..game },
+            LaunchIntent { control_tile: true, ..game },
+        ] {
+            assert!(!excluded.fresh_game());
+        }
+    }
 
     #[test]
     fn the_end_of_a_stream_shows_what_the_pc_answered_without_asking_again() {
@@ -2262,6 +2333,8 @@ mod tests {
 
     #[test]
     fn webos_link_hints_and_gf16_match_network_and_ndl_generation() {
+        assert_eq!(wired_speed_log(0), "wired speed unknown");
+        assert_eq!(wired_speed_log(100), "link 100 Mbps");
         use nightjar_desktop_ui::network_types::Network;
 
         let wired = Network {

@@ -14,6 +14,7 @@ import com.limelight.ui.GlassForm;
 import com.limelight.ui.InputSource;
 import com.limelight.ui.KeyCaps;
 import com.limelight.ui.PageMetrics;
+import com.limelight.ui.PluginSession;
 
 /**
  * The button hints of Home on a phone and a handheld: a key cap and a word for Go and More on what has focus, for the device
@@ -39,23 +40,28 @@ public final class HomeHints {
         write();
     }
 
+    // A trial already has actions at the foot of the TV. Leave the full row to the focused game.
+    private static boolean trial(PageMetrics metrics) {
+        return metrics.form == GlassForm.TELEVISION && PluginSession.trial();
+    }
+
     private static int bottomDp(PageMetrics metrics) {
         return metrics.form == GlassForm.TELEVISION ? TV_BOTTOM_DP : BOTTOM_DP;
     }
 
     /** What a page that scrolls keeps free at its foot for the line and its fade, in pixels, over what the window takes. */
     public static int room(PageMetrics metrics) {
-        return metrics.px(FADE_DP + LINE_DP + bottomDp(metrics));
+        return trial(metrics) ? 0 : metrics.px(FADE_DP + LINE_DP + bottomDp(metrics));
     }
 
     /** What the line itself takes at the page's foot, in pixels. */
     public static int foot(PageMetrics metrics) {
-        return metrics.px(LINE_DP + bottomDp(metrics));
+        return trial(metrics) ? 0 : metrics.px(LINE_DP + bottomDp(metrics));
     }
 
     /** The same for this very line: large type makes it higher than the room every page keeps. */
     public static int foot(PageMetrics metrics, TextView line) {
-        return Math.max(foot(metrics), KeyCaps.lineHeight(line.getPaint()) + metrics.px(bottomDp(metrics)));
+        return trial(metrics) ? 0 : Math.max(foot(metrics), KeyCaps.lineHeight(line.getPaint()) + metrics.px(bottomDp(metrics)));
     }
 
     /** The line's place at the page's foot, between what the window and the page's margin take. */
@@ -116,6 +122,7 @@ public final class HomeHints {
 
     /** The line with its keys drawn as key caps; null when there is nothing to say on this source. */
     public static CharSequence line(Context context, InputSource source, int vendor, CharSequence go, CharSequence more) {
+        if (PluginSession.trial() && GlassForm.of(context) == GlassForm.TELEVISION) return null;
         return source == null ? null : KeyCaps.line(context, source.goKey(context, vendor), go, source.moreKey(context, vendor), more);
     }
 }

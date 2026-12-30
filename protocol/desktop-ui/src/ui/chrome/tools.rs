@@ -135,7 +135,7 @@ impl Launcher {
             return;
         };
         let ctx = ui.ctx().clone();
-        let r = t::RADIUS_CONTROL;
+        let r = crate::theme::plugin::control(t::RADIUS_CONTROL, rect.height());
         let response = ui
             .interact(rect, Id::unique("top-pc"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);

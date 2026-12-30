@@ -155,6 +155,15 @@ public class NvHTTP implements AutoCloseable {
         NightjarHttpJni.setSecondScreen(second);
     }
 
+    /** Signal only. A click must never wait for the other client's socket. */
+    public void cancelAutoRate() {
+        NightjarHttpJni.clientCancelAutoRate(handle);
+    }
+
+    public boolean checkAutoRate(HostCapabilities caps, Json.Obj plan) {
+        return NightjarHttpJni.clientCheckAutoRate(handle, caps.toJson(), plan.toString());
+    }
+
     public void cancelPendingRequests() {
         NightjarHttpJni.clientCancelPendingRequests(handle);
     }

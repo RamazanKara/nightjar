@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use nightjar_core::hosts::applist::{ApplistPollerHandle, ApplistUpdate};
 
 use crate::http::new_jstring;
@@ -110,6 +110,18 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistP
     if let Some(bridge) = APPLIST_POLLERS.get(handle) {
         bridge.handle.poll_now();
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistPollerBusy(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) -> jboolean {
+    APPLIST_POLLERS
+        .get(handle)
+        .is_none_or(|bridge| bridge.handle.busy())
+        .into()
 }
 
 #[unsafe(no_mangle)]

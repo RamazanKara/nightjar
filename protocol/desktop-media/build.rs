@@ -56,6 +56,7 @@ fn main() {
             ("macos_metal_present", "src/stream/macos_metal_present.m", true),
             ("frame_gen_metal", "src/stream/frame_gen_metal.m", true),
             ("frame_gen_vt", "src/stream/frame_gen_vt.m", true),
+            ("apple_network", "src/apple_network.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
             ("macos_system_keys", "src/stream/macos_system_keys.m", true),
             ("macos_raw_mouse", "src/stream/macos_raw_mouse.m", true),
@@ -114,6 +115,7 @@ fn main() {
         }
         for framework in [
             "AppKit",
+            "Network",
             "CoreGraphics",
             "AVFoundation",
             "CoreMedia",
@@ -182,6 +184,7 @@ fn main() {
             ("macos_metal_present", "src/stream/macos_metal_present.m", true),
             ("frame_gen_metal", "src/stream/frame_gen_metal.m", true),
             ("frame_gen_vt", "src/stream/frame_gen_vt.m", true),
+            ("apple_network", "src/apple_network.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
             ("vt444_presenter", "src/metal/vt444_presenter.m", false),
             ("ios_bridge", "src/ios_bridge.m", true),

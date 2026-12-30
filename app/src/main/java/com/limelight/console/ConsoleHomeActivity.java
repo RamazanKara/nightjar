@@ -31,6 +31,7 @@ import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.JniNativeApiTransport;
 import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeApiClient;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
@@ -252,13 +253,14 @@ public class ConsoleHomeActivity extends LibraryActivity {
         // Once per phone and app version; a task brought back with Home in front never creates the PC list, which asks too.
         final android.content.Context app = getApplicationContext();
         AppStart.whenUsable(() -> DecoderBenchmark.runIfNeeded(app));
-        setContentView(R.layout.activity_console_home);
+        setLauncherContent(R.layout.activity_console_home);
         UiHelper.notifyNewRootView(this);
 
         TopAppBar.configure(this, R.id.console_toolbar, getString(R.string.console_title), 0);
         ShellBar.install(this, ShellBar.Destination.HOME);
         ShellBar.installBack(this, ShellBar.Destination.HOME);
         list = findViewById(R.id.console_list);
+        installTrialBack();
         ShellBar.installBackToTop(this, list);
         getOnBackPressedDispatcher().addCallback(this, unmarkBack);
 
@@ -294,7 +296,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         pairingWatch = new PairingWatch(hostActions.pairingReader(), HostMenu::mayApprovePairing,
                 task -> new Thread(task, "Devices waiting to pair").start(), handler::post, this::showWaitingToPair);
         ConsoleHomeAdapter.Listener listener = cardListener();
-        view = HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision());
+        view = PluginLibrary.view(list.getContext(),
+                PluginViews.read(this, isTelevision()));
         if (view.layout == HomeView.Layout.ROWS) {
             focus.setUpShelves(listener);
         } else {
@@ -461,6 +464,21 @@ public class ConsoleHomeActivity extends LibraryActivity {
         return feed.host(selected.uuid);
     }
 
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        if (feed == null || !shown || destinations.showingWork() || list == null || !list.isShown()
+                || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || search != null && search.isOpen()) return false;
+        ShelfAdapter.Item item = null;
+        if (shelves != null) {
+            item = shelves.itemAt(shelves.focusedCard(list));
+            if (item == null) item = shelves.heroItem();
+        } else if (adapter != null) {
+            View focused = list.getFocusedChild();
+            if (focused != null) item = adapter.itemAt(list.getChildAdapterPosition(focused));
+            if (item == null && !list.canScrollVertically(-1)) item = adapter.heroItem();
+        }
+        return checkCard(candidate, model, item, loading.getVisibility() == View.VISIBLE);
+    }
+
     private void destinationChanged() {
         boolean work = destinations.showingWork();
         // Work names its own PC, Games the first that answers.
@@ -523,7 +541,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     }
 
     private void setUpSearch(ConsoleHomeAdapter.Listener listener) {
-        searchEnv = new ShelfAdapter.Env(this, covers, feed::host, listener);
+        searchEnv = new ShelfAdapter.Env(list.getContext(), covers, feed::host, listener);
         search = focus.setUpSearch(this, searchEnv, () -> model, destinations);
     }
 
@@ -562,6 +580,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             atStart = false;
             // The key that ends touch mode never gets here: focus stands, and this one moves it. A refresh must not take it back.
@@ -894,6 +913,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             shownSnapshot = snapshot;
             clips.offerRecent();
             this.model = model;
+            rateTargetReady();
             if (capsule != null) {
                 capsule.show(model);
                 capsule.showSplitScreen(findViewById(R.id.home_split));

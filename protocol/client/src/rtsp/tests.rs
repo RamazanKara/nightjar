@@ -746,3 +746,19 @@ fn pyrowave_withdrawn_at_describe_uses_the_standard_rate_in_announce() {
     assert_eq!(outcome.config.bitrate_kbps, 20_000);
     assert!(outcome.sdp.contains("x-ml-video.configuredBitrateKbps:20000"));
 }
+
+#[test]
+fn progress_ping_requires_wifi_and_an_explicit_offer() {
+    for wireless in [false, true] {
+        let mut p = params(None);
+        p.config.client_wireless = wireless;
+        for version in [
+            "",
+            "a=x-rl-video.progressPing:0\r\n",
+            "a=x-rl-video.progressPing:1\r\n",
+        ] {
+            let out = handshake_with(p.clone(), format!("{version}{DESCRIBE}"));
+            assert_eq!(out.progress_ping, wireless && version.ends_with(":1\r\n"));
+        }
+    }
+}

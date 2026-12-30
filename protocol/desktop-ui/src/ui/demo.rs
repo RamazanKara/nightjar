@@ -546,6 +546,30 @@ impl FileHost for DemoFiles {
 mod driver;
 pub use driver::{DemoDialog, DemoMenu, Page, Step, parse};
 
+/// Catalogue previews have a fixed, fictitious PC and only our own artwork. Space Sim
+/// is running, so the first action is Resume on every device. No real store or provider.
+#[cfg(test)]
+pub(super) fn preview_library(hosts: &mut Hosts, launcher: &mut Launcher, ctx: &egui::Context) {
+    let pc = &mut hosts.list[0];
+    let running = FIRST_APP + 3;
+    pc.record.name = "Living-room PC".into();
+    pc.info = Some(answer(true, running as i32));
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    for game in &mut library.games {
+        game.running = game.app_id == running;
+        game.store = None;
+        game.game_id = None;
+    }
+    let host = pc.id;
+    launcher.recents.retain(|entry| entry.app_id != running);
+    let sources = launcher.library_sources(hosts);
+    launcher.favourites = [2, 6, 8, 10, 12, 14]
+        .into_iter()
+        .filter_map(|n| crate::console::favourite_for(&sources, host, FIRST_APP + n))
+        .collect();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("catalogue-demo"), true));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,10 +627,10 @@ mod tests {
             manifest.lines().any(|line| line.trim() == "default = []"),
             "no default features"
         );
+        let feature = r#"demo-library = ["nightjar-desktop-config/demo-library", "image/bmp", "image/png", "image/jpeg"]"#;
         assert!(
-            manifest.lines().any(|line| line.trim()
-                == r#"demo-library = ["nightjar-desktop-config/demo-library", "dep:image"]"#),
-            "the feature adds only desktop-config's demo-library and image"
+            manifest.lines().any(|line| line.trim() == feature),
+            "the feature adds only desktop-config's demo-library and image formats"
         );
         let workflow = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../..")

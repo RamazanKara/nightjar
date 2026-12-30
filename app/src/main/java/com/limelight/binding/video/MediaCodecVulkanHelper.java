@@ -152,7 +152,7 @@ final class MediaCodecVulkanHelper {
         DeviceFrameGeneration generation = frameGeneration;
         if (generation == null) return;
         synchronized (generation) {  // with changeFrameGeneration(): the renderer keeps the last word
-            if (generation.heat(ThermalMonitor.forAdaptation(r.prefs.thermalProtection, r.thermalLevel))) {
+            if (generation.heat(r.restingForHeat() ? ThermalMonitor.HOT : ThermalMonitor.NORMAL)) {
                 pause.set(generation.rests());
             }
         }

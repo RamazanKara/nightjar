@@ -150,6 +150,9 @@ public abstract class SettingsRootFragment extends PreferenceFragment {
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        if (container != null && com.limelight.ui.PluginContext.of(container.getContext()) != null) {
+            inflater = inflater.cloneInContext(container.getContext());
+        }
         View view = super.onCreateView(inflater, container, savedInstanceState);
         StreamSettings activity = (StreamSettings) getActivity();
         StreamSettingsChrome.stylePreferenceList(view, activity, false);

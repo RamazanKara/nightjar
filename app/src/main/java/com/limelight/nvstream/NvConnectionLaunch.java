@@ -273,6 +273,13 @@ final class NvConnectionLaunch {
                 context.hostCaps.has(HostCapabilities.Feature.BANDWIDTH_PROBE), wiredMbps, jniProbe);
     }
 
+    static int startKbps(Context app, ConnectionContext context, NvConnection.LinkProbe probe) {
+        int kbps = firstBitrateKbps(context, true, probe);
+        if (!usesMeasuredStart(context)) return kbps;
+        String network = TipBook.network(app, context.serverAddress.address);
+        return TipBook.startKbps(app, context.streamConfig.hostKey, network, kbps);
+    }
+
     private static String targetJson(NvApp app) {
         return "{"
                 + "\"app_id\":" + app.getAppId() + ","
@@ -379,13 +386,10 @@ final class NvConnectionLaunch {
                 context.confirmReplace = confirmReplace;
                 rawError.set(null);
                 try {
+                    context.autoRate = null;
                     if (conn != null && "launch".equals(verb) && !confirmReplace) {
-                        context.startBitrateKbps = firstBitrateKbps(context, true, h::probeLinkMbps);
-                        if (usesMeasuredStart(context)) {
-                            String network = TipBook.network(conn.appContext, context.serverAddress.address);
-                            context.startBitrateKbps = TipBook.startKbps(conn.appContext,
-                                    context.streamConfig.hostKey, network, context.startBitrateKbps);
-                        }
+                        context.startBitrateKbps = startKbps(conn.appContext, context, h::probeLinkMbps);
+                        context.autoRate = AutoRateCheck.forLaunch(conn.appContext, context);
                         if (conn.stopRequested) return "{\"error\":{\"kind\":\"cancelled\",\"message\":\"stopped\"}}";
                     }
                     boolean started;

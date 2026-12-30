@@ -77,7 +77,7 @@ pub(super) fn is_narrow(ctx: &Context) -> bool {
 
 /// The colour every page stands on. A TV's is a step darker by night: its room is dark.
 pub(super) fn canvas(ctx: &Context) -> Color32 {
-    if safe_area::is_tv(ctx) && look() == Look::Night {
+    if safe_area::is_tv(ctx) && look() == Look::Night && crate::theme::plugin::palette().is_none() {
         t::COLOR_CANVAS_TV
     } else {
         *NIGHT
@@ -267,10 +267,34 @@ fn hints_foot(ctx: &Context) -> f32 {
     HINTS_H - HINTS_AT + safe_area::safe_area(ctx).bottom.max(HINTS_AT)
 }
 
+/// The anchored trial bar is measured after laying out its translated actions.
+/// Its height is independent of the normal tab bar, which never moves.
+pub(super) fn trial_room(ctx: &Context, room: f32) {
+    let key = Id::unique("look-footer");
+    let last = ctx
+        .data_mut(|d| d.remove_temp::<f32>(key))
+        .unwrap_or_default();
+    if room > 0. {
+        ctx.data_mut(|d| d.insert_temp(key, room));
+    }
+    if (room - last).abs() > 0.5 {
+        ctx.request_discard("trial bar height changed");
+    }
+}
+
+/// Bottom inset for scrolling pages and notices. A trial has its own measured
+/// height, separate from the permanent navigation used to size a grid.
+pub(crate) fn page_foot(ctx: &Context) -> f32 {
+    let room = ctx
+        .data(|d| d.get_temp::<f32>(Id::unique("look-footer")))
+        .unwrap_or_default();
+    foot(ctx).max(room)
+}
+
 /// The part of the window a page scrolls in: all of it but what is fixed at the foot.
 pub(super) fn page_rect(ctx: &Context) -> Rect {
     let full = ctx.content_rect();
-    full.with_max_y((full.bottom() - foot(ctx)).max(full.top() + 1.0))
+    full.with_max_y((full.bottom() - page_foot(ctx)).max(full.top() + 1.0))
 }
 
 #[cfg(test)]

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The Facet interface sounds from {@code client/design/sounds}, played through one six-voice
+ * The interface sounds from {@code client/design/sounds}, played through one six-voice
  * {@link SoundPool} loaded in the background when a non-stream UI screen becomes active in the main
  * process. Strictly silent whenever a stream is active ({@link #suspendForStream()}), during a call
  * or in silent mode, and follows {@link PreferenceConfiguration#UI_SOUNDS_PREF_STRING} (default on).
@@ -370,7 +370,7 @@ public final class UiSoundscape {
         }
     }
 
-    /** Plays the Facet sound for {@code event} unless streaming, opted out, in a call or silent, or not loaded yet. */
+    /** Plays the interface sound for {@code event} unless streaming, opted out, in a call or silent, or not loaded yet. */
     public static void play(Context context, Haptics.Event event) {
         if (context == null || event == null) return;
         ASKED.incrementAndGet();
@@ -444,8 +444,41 @@ public final class UiSoundscape {
                 .build();
     }
 
+    // Haptics.Event order. Only the chosen seven cues are loaded into the pool.
+    private static final int[] GLASS = {R.raw.glass_focus, R.raw.glass_confirm, R.raw.glass_back, R.raw.glass_toggle,
+            R.raw.glass_snap, R.raw.glass_reject, R.raw.glass_launch};
+    private static final int[] WOOD = {R.raw.wood_focus, R.raw.wood_confirm, R.raw.wood_back, R.raw.wood_toggle,
+            R.raw.wood_snap, R.raw.wood_reject, R.raw.wood_launch};
+    private static final int[] ARCADE = {R.raw.arcade_focus, R.raw.arcade_confirm, R.raw.arcade_back, R.raw.arcade_toggle,
+            R.raw.arcade_snap, R.raw.arcade_reject, R.raw.arcade_launch};
+    private static volatile int[] samples;
+
+    private static int[] samples(String name) {
+        switch (name) {
+            case "glass": return GLASS;
+            case "wood": return WOOD;
+            case "arcade": return ARCADE;
+            default: return null;
+        }
+    }
+
+    static void chooseSet(String name) {
+        int[] next = samples(name);
+        if (samples == next) return;
+        synchronized (POOL_LOCK) {
+            samples = next;
+            pendingLoadToken = 0;
+            if (pool == null) return;
+            poolReleasing = true;
+            int generation = poolGeneration;
+            SOUND.execute(() -> releasePoolIfGeneration(generation));
+        }
+    }
+
     /** The raw resource for {@code event}; the files are packed once from client/design/sounds. */
     static int resIdFor(Haptics.Event event) {
+        int[] chosen = samples;
+        if (chosen != null) return chosen[event.ordinal()];
         switch (event) {
             case FOCUS_TICK: return R.raw.focus;
             case SNAP_GRID: return R.raw.snap;

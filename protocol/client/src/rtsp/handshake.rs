@@ -188,6 +188,7 @@ impl Handshake {
                 host_control_messages: Vec::new(),
                 host_roaming: false,
                 host_direct_input: false,
+                progress_ping: false,
                 host_pen_barrel_roll: false,
                 ps_speaker_pcm: false,
                 microphone: mic,
@@ -724,6 +725,11 @@ impl Handshake {
         self.out.host_control_messages = info.control_messages.clone();
         self.out.host_roaming = info.roaming;
         self.out.host_direct_input = info.direct_input;
+        self.out.progress_ping = config.client_wireless
+            && !pyrowave
+            && text
+                .lines()
+                .any(|line| line == rubylight_protocol::control::PROGRESS_OFFER);
         self.out.host_pen_barrel_roll = info.pen_barrel_roll;
         // V+'s VideoFecControlSupported: a Sunshine host that offers fecControlVersion 1, off
         // PyroWave (which keeps its own FEC). A host that takes Rubylight's FEC reports keeps them.

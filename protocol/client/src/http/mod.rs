@@ -35,6 +35,7 @@ mod pairing;
 mod pc_power;
 mod power;
 mod probe;
+mod rate_check;
 mod remote_check;
 mod session_guests;
 pub mod transfers;

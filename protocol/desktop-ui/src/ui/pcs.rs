@@ -385,7 +385,7 @@ impl Launcher {
             self.show_hidden_devices = false;
         }
         if let Some(state) = first_run_of(view.hosts) {
-            self.first_run(ui, view, state, commands);
+            crate::theme::plugin::original(|| self.first_run(ui, view, state, commands));
             return;
         }
         if self.found_shown

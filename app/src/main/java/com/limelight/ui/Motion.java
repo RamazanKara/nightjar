@@ -47,6 +47,8 @@ public final class Motion {
     }
 
     public static boolean reduced(Context context) {
+        PluginContext look = PluginContext.of(context);
+        if (look != null && look.still) return true;
         String pref = setting(context);
         if (REDUCE.equals(pref)) return true;
         if (FULL.equals(pref)) return false;
@@ -65,6 +67,8 @@ public final class Motion {
 
     /** Even Full motion must not schedule custom transitions when the OS has stopped animators. */
     public static boolean canAnimate(Context context) {
+        PluginContext look = PluginContext.of(context);
+        if (look != null && look.still) return false;
         return !REDUCE.equals(setting(context)) && animatorsEnabled() && systemAnimatorScale(context) > 0f;
     }
 
@@ -102,6 +106,8 @@ public final class Motion {
         void move(View view, float target, float rest, boolean focused, boolean instant) {
             cancel();
             boolean enabled = canAnimate(view.getContext());
+            PluginContext look = PluginContext.of(view.getContext());
+            if (look != null && focused && !view.isPressed()) target = look.grow;
             float scale = enabled ? target : rest;
             float lift = enabled && focused && !view.isPressed()
                     ? 2f * view.getResources().getDisplayMetrics().density : 0f;
@@ -114,7 +120,7 @@ public final class Motion {
                 return;
             }
             animator = ValueAnimator.ofFloat(0f, 1f);
-            animator.setDuration(view.isPressed() ? 150 : 180);
+            animator.setDuration(look != null && look.quick ? 100 : view.isPressed() ? 150 : 180);
             animator.setInterpolator(new DecelerateInterpolator());
             animator.addUpdateListener(value -> {
                 float t = value.getAnimatedFraction();

@@ -125,6 +125,27 @@ public class RefreshSwitchMonitorTest {
         assertEquals(context.getString(R.string.refresh_diag_user_limit, "120", "60", "60"), settled(120f));
     }
 
+    @Test public void theLimitFollowsBothSettingsDuringAStreamAndRefreshesAfterRestart() {
+        RefreshSwitchMonitor monitor = new RefreshSwitchMonitor(context);
+        monitor.watchUserLimit();
+        assertEquals(0f, monitor.userLimitHz(), 0f);
+        try {
+            for (String key : new String[]{"peak_refresh_rate", "min_refresh_rate"}) {
+                float value = key.startsWith("peak") ? 60f : 90f;
+                Settings.System.putFloat(context.getContentResolver(), key, value);
+                context.getContentResolver().notifyChange(Settings.System.getUriFor(key), null);
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+                assertEquals(value, monitor.userLimitHz(), 0f);
+            }
+            monitor.stopWatchingUserLimit();
+            Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 120f);
+            monitor.watchUserLimit();
+            assertEquals(120f, monitor.userLimitHz(), 0f);
+        } finally {
+            monitor.stopWatchingUserLimit();
+        }
+    }
+
     @Test public void theLargerOfAndroidsTwoSettingsIsTheLimit() {
         Settings.System.putFloat(context.getContentResolver(), "min_refresh_rate", 120f);
         assertEquals("a lowest rate alone limits nothing", 0f, RefreshSwitchMonitor.userLimitHz(context), 0f);

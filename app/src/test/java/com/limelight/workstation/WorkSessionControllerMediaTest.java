@@ -534,6 +534,76 @@ public class WorkSessionControllerMediaTest {
     }
 
     @Test
+    public void idleWorkPostsNothingAndAKeyWakesTheVeryNextPicture() throws Exception {
+        Deque<Runnable> main = new ArrayDeque<>();
+        Fixture fixture = attachWithQueuedMain(main);
+        fixture.decoder.setSurface(7, surface());
+        class Clock implements WorkPollLoop.Timer {
+            long now, due;
+            java.util.concurrent.FutureTask<Void> pending;
+
+            public java.util.concurrent.Future<?> schedule(Runnable action, long delay) {
+                due = now + delay;
+                return pending = new java.util.concurrent.FutureTask<>(action, null);
+            }
+
+            void next() throws Exception {
+                now = due;
+                java.util.concurrent.FutureTask<Void> task = pending;
+                task.run();
+                task.get();
+            }
+        }
+        Clock clock = new Clock();
+        WorkPollLoop poll = new WorkPollLoop(clock, fixture.controller::pollTickOffMainForTest);
+        fixture.controller.inputRouter().onInputSent(poll::input);
+        poll.start();
+        try {
+            for (int i = 0; i < 80; i++) {
+                clock.next();
+                while (!main.isEmpty()) main.removeFirst().run();
+            }
+            int polls = 0;
+            long end = clock.now + 30_000;
+            while (clock.due <= end) {
+                // A fresh object with identical contents is still the same projection.
+                bridge.surfaces = new ArrayList<>(bridge.surfaces);
+                clock.next();
+                polls++;
+                assertTrue(main.isEmpty());
+            }
+            assertEquals("one fifth of active polling", 1500, polls);
+            // An unsolicited picture at any point in the idle interval reaches the decoder in 20 ms.
+            long arrived = clock.now;
+            bridge.nextTransportFrame = frame(true, 1, "remote");
+            clock.next();
+            assertTrue(clock.now - arrived <= 20);
+            assertEquals(Collections.singletonList("remote"), videoFactory.sinks.get(0).queued);
+            while (!main.isEmpty()) main.removeFirst().run();
+            while (clock.due - clock.now == 4) clock.next();
+            long pressed = ++clock.now;
+            java.util.concurrent.Future<?> idle = clock.pending;
+            assertTrue(fixture.controller.inputRouter().handleKeyEvent(
+                    new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), true));
+            assertTrue(idle.isCancelled());
+            assertEquals(pressed, clock.due);
+            clock.next(); // No picture yet.
+            bridge.nextTransportFrame = frame(false, 2, "key");
+            clock.next();
+            assertTrue("reply drained in one active interval", clock.now - pressed <= 4);
+            assertEquals(Arrays.asList("remote", "key"), videoFactory.sinks.get(0).queued);
+            assertEquals(2, bridge.videoPresentedCalls.size());
+            while (clock.now - pressed < 2000) {
+                assertEquals(4, clock.due - clock.now);
+                clock.next();
+            }
+        } finally {
+            poll.stop();
+        }
+        assertTrue(clock.pending.isCancelled());
+    }
+
+    @Test
     public void backgroundVideoRefusalDiscardsPendingOutputBeforeDelayedUiAndFreshBind() {
         Deque<Runnable> main = new ArrayDeque<>();
         Fixture fixture = attachWithQueuedMain(main);

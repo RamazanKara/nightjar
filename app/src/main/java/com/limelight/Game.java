@@ -498,9 +498,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.finish();
     }
 
+    private Context preparedControls;
+
+    @Override public Context preparedControls() { return preparedControls; }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         com.limelight.ui.AppTheme.apply(this);
+        com.limelight.nvstream.AutoRateCheck.streamOpened();
         super.onCreate(savedInstanceState);
         // A return notification that outlived its process has no authority to open a stream.
         if (ACTION_RETURN_TO_STREAM.equals(getIntent().getAction())) {
@@ -515,6 +520,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // One connection to a PC at a time: a stream ends Microphone only, whose close it then waits for.
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
+        preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
             lifecycle.registerScreenStateReceiver();
@@ -649,6 +655,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         com.limelight.ui.UiSoundscape.releaseForStream(this);
         com.limelight.ui.UiSoundscape.resumeAfterStream(this);
         com.limelight.binding.input.GyroDiagnosticOverlay.detach(this);
+        com.limelight.nvstream.AutoRateCheck.streamClosed();
         lifecycle.onDestroy();
         super.onDestroy();
     }

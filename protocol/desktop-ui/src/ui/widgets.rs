@@ -107,7 +107,12 @@ pub(crate) fn focus_ring_around(ui: &Ui, rect: Rect, radius: u8) {
 
 pub(crate) fn paint_focus_ring(painter: &egui::Painter, rect: Rect, radius: u8) {
     let mut shapes = Vec::new();
-    glass::focus(&mut shapes, painter.ctx(), rect, f32::from(radius), false);
+    let r = if radius == radius::CONTROL {
+        crate::theme::plugin::control(f32::from(radius), rect.height())
+    } else {
+        f32::from(radius)
+    };
+    glass::focus(&mut shapes, painter.ctx(), rect, r, false);
     painter.extend(shapes);
 }
 
@@ -120,7 +125,11 @@ pub(crate) fn focus_ring_inside(painter: &egui::Painter, rect: Rect, radius: u8)
         &mut shapes,
         painter.ctx(),
         rect.shrink(inset),
-        (f32::from(radius) - inset).max(4.0),
+        if crate::theme::plugin::active().is_some() {
+            (crate::theme::plugin::control(f32::from(radius), rect.height()) - inset).max(0.)
+        } else {
+            (f32::from(radius) - inset).max(4.0)
+        },
         false,
     );
     painter.extend(shapes);

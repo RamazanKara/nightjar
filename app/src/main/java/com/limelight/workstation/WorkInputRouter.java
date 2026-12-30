@@ -59,6 +59,9 @@ public final class WorkInputRouter {
     }
 
     private final WorkSessionBridge bridge;
+    private Runnable inputSent = () -> {};
+
+    void onInputSent(Runnable callback) { inputSent = callback; }
     @Nullable private final Listener listener;
     private final Rect content = new Rect();
     private final float[] pointScratch = new float[2];
@@ -215,6 +218,7 @@ public final class WorkInputRouter {
             if (penInRange && !penHeld && hasViewport()) {
                 bridge.sendPen(WorkSessionBridge.INPUT_UP, surfaceId, surfaceIncarnation,
                         lastStylusX, lastStylusY, 0f, 0, 0, 0, 0);
+                inputSent.run();
             }
             bridge.releasePen();
             penHeld = false;
@@ -239,6 +243,7 @@ public final class WorkInputRouter {
                 // Always end a stroke that began on the surface, even if the lift lands in a bar.
                 bridge.sendPen(action, surfaceId, surfaceIncarnation, lastStylusX, lastStylusY,
                         0f, 0, 0, 0, PEN_FLAG_IN_RANGE);
+                inputSent.run();
                 bridge.releasePen();
                 stylusActive = false;
                 penHeld = false;
@@ -281,6 +286,7 @@ public final class WorkInputRouter {
                 Math.atan2(sinTilt * Math.cos(orientation), cosTilt))), -90, 90);
         bridge.sendPen(action, surfaceId, surfaceIncarnation, point[0], point[1], pressure,
                 tiltX, tiltY, buttons, flags);
+        inputSent.run();
         if (contact) {
             stylusActive = true;
             penHeld = true;
@@ -447,6 +453,7 @@ public final class WorkInputRouter {
         boolean before = held && ends;
         bridge.sendPointer(action, before ? pressedSurface : surfaceId,
                 before ? pressedIncarnation : surfaceIncarnation, x, y, buttons, pressure);
+        inputSent.run();
     }
 
     private static int pointerIndex(MotionEvent event) {
@@ -511,6 +518,7 @@ public final class WorkInputRouter {
         int px = clampInt(Math.round(point[0]), 0, Math.max(0, surfaceWidth - 1));
         int py = clampInt(Math.round(point[1]), 0, Math.max(0, surfaceHeight - 1));
         bridge.sendWheel(surfaceId, surfaceIncarnation, px, py, dxTicks, dyTicks);
+        inputSent.run();
     }
 
     private float lastStylusX;
@@ -580,6 +588,7 @@ public final class WorkInputRouter {
         heldKeys.put(code, hid);
         updateModifiers(code, KeyEvent.ACTION_DOWN);
         bridge.sendKey(WorkSessionBridge.INPUT_DOWN, code, hid, meta | trackedMeta, time);
+        inputSent.run();
     }
 
     private void releaseKey(int code, long eventTime) {
@@ -587,6 +596,7 @@ public final class WorkInputRouter {
         int hidCode = heldKeys.remove(code);
         updateModifiers(code, KeyEvent.ACTION_UP);
         bridge.sendKey(WorkSessionBridge.INPUT_UP, code, hidCode, trackedMeta, eventTime);
+        inputSent.run();
     }
 
     /**
@@ -738,6 +748,7 @@ public final class WorkInputRouter {
         }
         updateModifiers(keyCode, action);
         bridge.sendKey(bridgeAction, keyCode, hidCode, meta | trackedMeta, event.getEventTime());
+        inputSent.run();
         if (action == KeyEvent.ACTION_UP && inferredMetaFor == keyCode) {
             releaseKey(KeyEvent.KEYCODE_META_LEFT, event.getEventTime());
         }

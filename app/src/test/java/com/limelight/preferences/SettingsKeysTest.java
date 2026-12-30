@@ -66,7 +66,7 @@ public class SettingsKeysTest {
             "gpu_driver", "color_lut", "reset_vendor_key_hangs", "keyboard_shortcuts_editor", "stream_hotkeys", "radial_wheel_places", "controller_button_mapping",
             "controller_test", "cover_controls", "controller_stick_calibration", "gyro_mapping_profiles", "stream_profiles", "performance_overlay_customize", "reset_osc", "check_updates_now", "help", "latency_benchmark", "report_problem", "about_app", "reset_all", "export_latency_csv",
             "pin_lock",
-            "backup_and_sync",
+            "backup_and_sync", "plugins",
             "game_info_steamgriddb", "game_info_igdb_client_id", "game_info_igdb_client_secret",
             "network_tests", "private_networks",
             StreamSettings.PACE_CALIBRATION_KEY,
@@ -171,6 +171,10 @@ public class SettingsKeysTest {
             for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 if (event == XmlPullParser.START_TAG && !"PreferenceCategory".equals(parser.getName())) {
                     String key = parser.getAttributeValue("http://schemas.android.com/apk/res/android", "key");
+                    if ("plugins".equals(key)) {
+                        // Only the navigation action. PluginStore reads the choice from NightjarLook.saved.
+                        assertFalse(parser.getAttributeBooleanValue("http://schemas.android.com/apk/res/android", "persistent", true));
+                    }
                     if (key != null) keys.put(key, parser.getName());
                 }
             }
@@ -511,7 +515,9 @@ public class SettingsKeysTest {
         };
         PreferenceConfiguration.readPreferences(context);
 
-        Set<String> stored = new HashSet<>(keysInXml().keySet());
+        Map<String, String> rows = keysInXml();
+        assertEquals("Preference", rows.get("plugins"));
+        Set<String> stored = new HashSet<>(rows.keySet());
         stored.removeAll(ACTIONS);
         stored.removeAll(READ_ELSEWHERE);
         Set<String> unread = new HashSet<>(stored);

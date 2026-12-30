@@ -778,7 +778,7 @@ pub(super) const SOURCES: [(&str, &str); 203] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 85] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
     ("plugin_text.rs", include_str!("../../plugin_text.rs")),
     (
         "sdl.rs",
@@ -1096,6 +1096,10 @@ pub(super) const MARKED_ONLY: [(&str, &str); 85] = [
     (
         "webos/stream.rs",
         include_str!("../../../../webos/src/stream.rs"),
+    ),
+    (
+        "webos/telemetry.rs",
+        include_str!("../../../../webos/src/telemetry.rs"),
     ),
     (
         "webos/trouble.rs",

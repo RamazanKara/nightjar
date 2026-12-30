@@ -122,7 +122,7 @@ impl Launcher {
             &library,
             &sources,
             view.hosts,
-            &self.settings,
+            self.home_sort(),
             &self.recents,
             &self.library_filter,
             &self.library_query,
@@ -174,7 +174,7 @@ impl Launcher {
                 label: own.unwrap_or_else(|| tr("Length")).to_owned(),
             });
         }
-        let sort = console::Sort::shown(&self.settings, listed.library.shown());
+        let sort = self.home_sort().available(listed.library.shown());
         tools.push(Tool {
             opens: LibraryPopover::Sort,
             key: "sort-popover",
@@ -455,7 +455,7 @@ impl Launcher {
                 .collect(),
             LibraryPopover::Sort => {
                 let entries = listed.library.shown();
-                let now = console::Sort::shown(&self.settings, entries);
+                let now = self.home_sort().available(entries);
                 let by = console::offered_sorts(entries).into_iter().map(|sort| {
                     let id = format!("sort-{}", sort.label());
                     plain(&id, tr(sort.label()), None, now.by == sort)
@@ -512,18 +512,19 @@ impl Launcher {
             }
             LibraryPopover::Sort => {
                 let entries = listed.library.shown();
-                let now = console::Sort::shown(&self.settings, entries);
+                let now = self.home_sort().available(entries);
+                let mut view = self.home_view();
                 if let Some(&by) = console::offered_sorts(entries).get(n) {
-                    self.settings.home_sort = by;
+                    view.sort = by;
                 } else {
-                    self.settings.home_sort = now.by;
-                    self.settings.home_order = if now.order == HomeOrder::Ascending {
+                    view.sort = now.by;
+                    view.order = if now.order == HomeOrder::Ascending {
                         HomeOrder::Descending
                     } else {
                         HomeOrder::Ascending
                     };
                 }
-                commands.push(Command::SaveSettings);
+                self.change_view(view, commands);
             }
         }
     }

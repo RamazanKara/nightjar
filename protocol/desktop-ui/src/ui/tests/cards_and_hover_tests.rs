@@ -1292,6 +1292,29 @@ fn the_hero_is_the_running_game_then_the_last_played_then_the_first_installed() 
 }
 
 #[test]
+fn rate_check_targets_only_the_shown_game_or_pc() {
+    let mut f = home_with_stores(&[("Alpha", "steam", true)]);
+    let host = f.hosts.list[0].id;
+    assert_eq!(f.l.rate_check_target(), Some((host, Some(1000))));
+    f.l.focused_key = Some("recent:2:17".into());
+    assert_eq!(f.l.rate_check_target(), Some((2, Some(17))));
+    f.l.focused_key = Some("all:game:merged".into());
+    assert_eq!(f.l.rate_check_target(), None);
+    f.l.screen = Screen::Apps(host);
+    assert_eq!(f.l.rate_check_target(), Some((host, None)));
+    f.l.focused_key = Some("app:42".into());
+    assert_eq!(f.l.rate_check_target(), Some((host, Some(42))));
+    f.l.work_host = Some(host);
+    assert_eq!(f.l.rate_check_target(), None);
+    f.l.screen = Screen::HostDetails(host);
+    assert_eq!(f.l.rate_check_target(), Some((host, None)));
+    f.l.screen = Screen::Game { host, app: 42 };
+    assert_eq!(f.l.rate_check_target(), Some((host, Some(42))));
+    f.l.screen = Screen::Settings;
+    assert_eq!(f.l.rate_check_target(), None);
+}
+
+#[test]
 fn identical_game_titles_on_two_pcs_do_not_share_cover_animation() {
     let art_a = egui::ColorImage::filled([4, 4], egui::Color32::from_rgb(120, 40, 40));
     let art_b = egui::ColorImage::filled([4, 4], egui::Color32::from_rgb(40, 40, 120));

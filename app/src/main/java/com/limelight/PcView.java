@@ -175,7 +175,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
     }
 
     private void initializeViews() {
-        setContentView(R.layout.activity_pc_view);
+        setLauncherContent(R.layout.activity_pc_view);
 
         UiHelper.notifyNewRootView(this);
 
@@ -344,7 +344,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
         managerServiceBound = bindService(new Intent(PcView.this, ComputerManagerService.class), serviceConnection,
                 Service.BIND_AUTO_CREATE);
 
-        pcGridAdapter = new PcGridAdapter(this, PreferenceConfiguration.readPreferences(this));
+        pcGridAdapter = new PcGridAdapter(launcherContext(), PreferenceConfiguration.readPreferences(this));
         // Whatever the list shows new, the frame's picker lists too. Until a PC is known it keeps the name it has.
         pcGridAdapter.registerDataSetObserver(new android.database.DataSetObserver() {
             @Override public void onChanged() {

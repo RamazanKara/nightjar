@@ -49,6 +49,8 @@ pub mod pc_keyboard;
 pub(crate) mod pcs;
 pub mod viewport_scale;
 pub use pcs::{DvrClipSource, DvrClips};
+mod plugins;
+pub use plugins::hold_settings_key;
 mod popover;
 pub mod radial_wheel;
 pub mod safe_area;
@@ -93,7 +95,7 @@ use covers::*;
 #[cfg(any(target_os = "ios", test))]
 pub use dialogs::MenuOutcome;
 use dialogs::*;
-pub(crate) use frame::foot as page_foot;
+pub(crate) use frame::page_foot;
 pub use from_moonlight::FromMoonlight;
 pub use hdr_calibration::{HdrCalibrationNotice, calibration_notice};
 pub use home::tip::{TipAction, TipSays, TipView};
@@ -131,6 +133,7 @@ pub use types::{
 };
 
 pub struct Launcher {
+    plugins: plugins::Plugins,
     pub screen: Screen,
     pub dialog: Dialog,
     /// The current connection attempt is recovering a stream that was already running.
@@ -630,6 +633,7 @@ impl Launcher {
             identity_error: None,
             power: Vec::new(),
             system_languages: Vec::new(),
+            plugins: plugins::Plugins::default(),
             title_scripts: (0, crate::theme::ScriptSet::default()),
             look: None,
             system_light: false,
@@ -772,7 +776,7 @@ impl Launcher {
         if self.zoom_keys(&ctx) {
             commands.push(Command::SaveSettings);
         }
-        self.sync_look(&ctx, view.hosts);
+        self.sync_look(ui, view.hosts);
         self.drop_presses_for_the_game(&ctx, &view);
         self.follow_controller_test(&ctx, &view);
         // What had focus before this frame: a TV's arrows go from it (`gui::tv_focus`).
@@ -839,7 +843,7 @@ impl Launcher {
             if pin.up() {
                 ui.painter().rect_filled(ctx.content_rect(), 0.0, *NIGHT);
             }
-            if pin.ui(ui, &pcs, &mut commands) {
+            if crate::theme::plugin::original(|| pin.ui(ui, &pcs, &mut commands)) {
                 return commands;
             }
         }
@@ -882,6 +886,15 @@ impl Launcher {
         } else {
             escape
         };
+        let escape = if view.waking.is_some() {
+            if escape && self.trial_active() {
+                commands.push(Command::CancelWake);
+            }
+            false
+        } else {
+            self.trial_keys(&ctx);
+            escape && !self.plugin_escape(&ctx)
+        };
         // On a settings page and on All games, Escape leaves the search before the page.
         if escape
             && view.connecting.is_none()
@@ -918,6 +931,16 @@ impl Launcher {
         frame::keep_hints(&ctx, self.wants_hints());
         frame::let_bar_slide(&ctx, self.lets_bar_slide());
         ui.painter().rect_filled(full, 0.0, frame::canvas(&ctx));
+        if matches!(self.screen, Screen::Home | Screen::Game { .. })
+            && let Some(image) = &self.plugins.background
+        {
+            ui.painter().image(
+                image.id(),
+                full,
+                self.plugins.background_uv(matches!(self.screen, Screen::Game { .. })),
+                Color32::WHITE,
+            );
+        }
         let (left, right) = frame::margins(&ctx);
         let content = Rect::from_min_max(
             Pos2::new(full.left() + left, full.top() + frame::page_top(&ctx)),
@@ -934,7 +957,8 @@ impl Launcher {
         let ui = &mut child;
         self.cards.clear();
         self.pressed_key = None;
-        let blocked = self.centered_dialog()
+        let blocked = self.plugin_modal()
+            || self.centered_dialog()
             || numpad_open
             || view.connecting.is_some()
             || view.waking.is_some();
@@ -1055,6 +1079,7 @@ impl Launcher {
                                 Screen::WheelPlaces => self.wheel_page(ui, &mut commands),
                                 Screen::Help => self.help_page(ui, &view, &mut commands),
                                 Screen::About => self.about_page(ui, &mut commands),
+                                Screen::Plugins | Screen::Plugin(_) => self.plugin_pages(ui),
                                 Screen::LatencyBenchmark => {
                                     self.latency_benchmark_page(ui, &view, &mut commands)
                                 }
@@ -1120,7 +1145,7 @@ impl Launcher {
         }
         // A page action may just have opened a dialog, after the input check above.
         let centered = self.centered_dialog();
-        self.dialogs(&ctx, &view, &mut commands);
+        crate::theme::plugin::original(|| self.dialogs(&ctx, &view, &mut commands));
         self.wake_again(&ctx, &commands);
         numpad::show(&ctx);
         // Disabled controls are still readable. Hide the page and its navigation together.
@@ -1151,6 +1176,8 @@ impl Launcher {
             commands.push(Command::OpenFiles(host));
         }
         self.back_leaves = self.back_goes_home
+            && !self.plugin_modal()
+            && !self.trial_active()
             && self.on_first_page()
             && !self.panel_is_up(&view)
             && !egui::Popup::is_any_open(&ctx)
@@ -1158,21 +1185,25 @@ impl Launcher {
             && self.split_pick.is_none()
             && !numpad::is_open(&ctx)
             && !self.controller_test.running();
-        // An Apple TV moves focus by row and column, past what egui's cone reaches. Menus,
-        // dialogs, the numpad and open lists keep their own keys.
-        if self.apple_tv
+        // On Apple TV and in every TV trial, navigate by row and column. The
+        // fixed trial prompt must never compete with the next row of games.
+        if (self.apple_tv || (self.tv && self.trial_active()))
             && !self.panel_is_up(&view)
             && !egui::Popup::is_any_open(&ctx)
             && self.library_popover.is_none()
             && self.split_pick.is_none()
             && !numpad::is_open(&ctx)
+            && let Some(last) = crate::gui::tv_focus(&ctx, focus_before)
         {
-            crate::gui::tv_focus(&ctx, focus_before);
+            self.trial_page_end(last);
         }
         if !self.panel_is_up(&view) && self.toast.is_none() {
             self.draw_pc_recheck(&ctx, view.hosts);
         }
         self.draw_toast(&ctx);
+        if view.connecting.is_none() && view.waking.is_none() && !numpad::is_open(&ctx) {
+            self.plugin_bar(&ctx);
+        }
         feedback_hook::report_taps(&ctx);
         commands
     }

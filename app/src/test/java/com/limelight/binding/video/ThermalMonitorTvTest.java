@@ -25,9 +25,27 @@ public class ThermalMonitorTvTest {
     /** What a TCL TV reports all day. */
     @Implements(PowerManager.class)
     public static class OverTheLimit extends ShadowPowerManager {
+        static int reads;
         @Implementation(minSdk = Build.VERSION_CODES.R)
         protected float getThermalHeadroom(int forecastSeconds) {
+            reads++;
             return 1.4f;
+        }
+    }
+
+    @Test public void statusDoesNotHaveToWaitTenSecondsForTheNextForecast() {
+        Application app = RuntimeEnvironment.getApplication();
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        OverTheLimit.reads = 0;
+        ThermalMonitor heat = new ThermalMonitor(app);
+        PowerManager manager = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE);
+        assertEquals(ThermalMonitor.NORMAL, heat.level());
+        shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE);
+        for (int i = 1; i <= 5; i++) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2));
+            assertEquals(ThermalMonitor.HOT, heat.level());
+            assertEquals(i < 5 ? 1 : 2, OverTheLimit.reads);
         }
     }
 

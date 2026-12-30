@@ -628,6 +628,7 @@ impl<'a> App<'a> {
             first_save = store.save_settings(&settings);
         }
         let mut launcher = Launcher::new(settings, store.profiles(), store.shortcuts(), display);
+        launcher.start_plugins(&store, false, None);
         // Settings leaves out what only the desktop app does with a stream.
         launcher.tv = true;
         // Interface scale's Auto, which Reset all settings goes back to, is the size of a first start.
@@ -894,6 +895,7 @@ impl<'a> App<'a> {
     }
 
     pub fn shutdown(&mut self) -> bool {
+        self.launcher.finish_plugins();
         self.save_open_page();
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {

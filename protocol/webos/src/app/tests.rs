@@ -461,6 +461,49 @@ fn webos_24_rehides_the_pointer_after_sdl_redraws_the_normal_cursor() {
 }
 
 #[test]
+fn lg_pointer_hide_follows_mode_change_focus_and_first_warp_in_each_motion_burst() {
+    use crate::sdl;
+    let mut pointer = super::input::PointerHide::default();
+    let menu = StreamInputMode::default();
+    let active = StreamInputMode::for_state(true, MouseMode::Capture, true, true);
+    let older = StreamInputMode::for_state(true, MouseMode::Capture, true, false);
+    let motion = |ms: u32| {
+        let mut event = sdl::Event::default();
+        event.bytes[..4].copy_from_slice(&sdl::MOUSEMOTION.to_ne_bytes());
+        event.bytes[4..8].copy_from_slice(&ms.to_ne_bytes());
+        event
+    };
+    assert!(!pointer.rehide(menu, &motion(0)));
+    use super::input::PointerAction::{Hide, Relative};
+    let mut actions = Vec::new();
+    active.apply_pointer(menu, |action| actions.push(action));
+    assert_eq!(actions, [Relative(true), Hide]);
+    actions.clear();
+    menu.apply_pointer(active, |action| actions.push(action));
+    active.apply_pointer(menu, |action| actions.push(action));
+    assert_eq!(actions, [Relative(false), Relative(true), Hide]);
+    assert!(pointer.rehide(active, &motion(u32::MAX - 4)));
+    for t in (3..1000).step_by(8) {
+        assert!(!pointer.rehide(active, &motion(t)));
+    }
+    assert!(pointer.rehide(active, &motion(1600)));
+    assert!(!pointer.rehide(older, &motion(2800)));
+    let mut focus = sdl::Event::default();
+    focus.bytes[..4].copy_from_slice(&sdl::WINDOWEVENT.to_ne_bytes());
+    for id in [
+        sdl::WINDOWEVENT_ENTER,
+        sdl::WINDOWEVENT_RESTORED,
+        sdl::WINDOWEVENT_FOCUS_GAINED,
+    ] {
+        focus.bytes[12] = id;
+        assert!(pointer.rehide(active, &focus));
+        assert!(!pointer.rehide(menu, &focus));
+    }
+    focus.bytes[..4].copy_from_slice(&sdl::APP_DID_ENTER_FOREGROUND.to_ne_bytes());
+    assert!(pointer.rehide(active, &focus));
+}
+
+#[test]
 fn duration_to_wait_ms_avoids_sub_ms_busy_spin() {
     assert_eq!(duration_to_wait_ms(Duration::ZERO), 0);
     assert_eq!(duration_to_wait_ms(Duration::from_micros(250)), 1);
@@ -758,6 +801,45 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
         now + Duration::from_millis(12)
     ));
     assert!(repaint_at.is_none());
+
+    // Controller mouse wakes on its exact 250 Hz deadline while streaming input is active,
+    // and stays asleep when inactive or when the Control Center owns input.
+    let streaming_mouse = WaitSchedule {
+        streaming: true,
+        streaming_input: true,
+        mouse_tick_in: Some(Duration::from_millis(3)),
+        ..idle
+    };
+    assert_eq!(streaming_mouse.wait_ms(now), 3);
+    let almost_four = WaitSchedule {
+        mouse_tick_in: Some(Duration::from_micros(3990)),
+        ..streaming_mouse
+    };
+    assert_eq!(almost_four.wait_ms(now), 4);
+    assert_eq!(
+        WaitSchedule {
+            mouse_tick_in: Some(Duration::ZERO),
+            ..streaming_mouse
+        }
+        .wait_ms(now),
+        0
+    );
+    assert_eq!(
+        WaitSchedule {
+            streaming_input: false,
+            ..streaming_mouse
+        }
+        .wait_ms(now),
+        200
+    );
+    assert_eq!(
+        WaitSchedule {
+            mouse_tick_in: None,
+            ..streaming_mouse
+        }
+        .wait_ms(now),
+        200
+    );
 }
 
 #[test]

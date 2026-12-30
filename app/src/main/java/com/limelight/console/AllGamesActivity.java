@@ -2,7 +2,6 @@ package com.limelight.console;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -19,6 +18,7 @@ import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.HostActions;
 import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.ConsoleSnapshot;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.GlassFilterPopover;
 import com.limelight.ui.GlassForm;
@@ -103,9 +103,9 @@ public class AllGamesActivity extends LibraryActivity {
         String requested = state != null ? state.getString(EXTRA_FILTER) : getIntent().getStringExtra(EXTRA_FILTER);
         if (requested != null) filter = requested;
         if (state != null) focusedKey = state.getString(STATE_FOCUSED);
-        setContentView(R.layout.activity_all_games);
+        setLauncherContent(R.layout.activity_all_games);
         UiHelper.notifyNewRootView(this);
-        view = HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision());
+        view = PluginLibrary.view(launcherContext(), PluginViews.read(this, isTelevision()));
 
         TopAppBar.configure(this, R.id.all_games_toolbar, getString(R.string.console_all_games_title), 0);
         // All games belongs to Home: Games in the bar is the page it came from, so it closes this one.
@@ -125,7 +125,7 @@ public class AllGamesActivity extends LibraryActivity {
         ShellBar.installBackToTop(this, list);
 
         feed = new HostFeed(this, this);
-        env = new ShelfAdapter.Env(this, null, feed::host, new ConsoleHomeAdapter.Listener() {
+        env = new ShelfAdapter.Env(list.getContext(), null, feed::host, new ConsoleHomeAdapter.Listener() {
             @Override public void onGame(HomeModel.GameCard card) { GameOpener.open(opener, worker, card); }
             @Override public void onGameMenu(HomeModel.GameCard card) { askFavourite(card); }
             @Override public void onGameToggleFavourite(HomeModel.GameCard card) { setFavourite(card, !card.favourite); }
@@ -204,6 +204,13 @@ public class AllGamesActivity extends LibraryActivity {
         hints.onInput(source, vendor);
     }
 
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        if (feed == null || list == null || !list.isShown() || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                || isSearching() || adapter == null || adapter.getItemCount() == 0) return false;
+        ShelfAdapter.Item item = list.hasFocus() ? adapter.item(adapter.positionOfKey(focusedKey)) : null;
+        return checkCard(candidate, model, item, loading.getVisibility() == View.VISIBLE);
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) onInput(InputSource.of(event), 0);
@@ -218,6 +225,7 @@ public class AllGamesActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) onInput(InputSource.of(event), InputSource.vendorOf(event));
         return super.dispatchKeyEvent(event);
     }
@@ -309,7 +317,7 @@ public class AllGamesActivity extends LibraryActivity {
                 unaddedSortOverride = next;
             } else {
                 view = next;
-                view.save(PreferenceManager.getDefaultSharedPreferences(this));
+                PluginViews.save(this, current, view);
                 model = unsortedModel.sorted(view);
             }
             updateDropdownLabels();
@@ -525,6 +533,7 @@ public class AllGamesActivity extends LibraryActivity {
 
     /** Shows the filter's cards; the focused card keeps focus across a refresh, a new filter starts at the top. */
     private void bindGrid(boolean newFilter) {
+        rateTargetReady();
         // By key, not by the focused view's position: a bind that comes before the grid laid out the last one has
         // no position for it (the cached library, then a refresh that answers at once).
         String before = list.hasFocus() ? focusedKey : null;

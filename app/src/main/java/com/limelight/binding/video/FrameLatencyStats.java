@@ -1066,6 +1066,26 @@ class FrameLatencyStats {
     // takes its own lock, and one value is plenty for the few hundred ms a flush covers.
     // Returns the number of characters written; the CSV is ASCII, so that is also its byte count.
     long writeCsv(Writer writer, ClockOffsetSource clockOffset) throws IOException {
+        CsvBatch batch = drainCsv(clockOffset, csvDrain, csvRows);
+        long written = batch.write(writer);
+        synchronized (this) {
+            for (int i = 0; i < csvDrain.size(); i++) recycle(csvDrain.get(i));
+        }
+        csvDrain.clear();
+        return written;
+    }
+
+    interface CsvBatch {
+        long write(Writer writer) throws IOException;
+    }
+
+    /** Detach the last frames and sample the native clock before the decoder is released.
+     * The writer owns these frames. They never return to the decoder's pool. */
+    CsvBatch takeFinalCsv(ClockOffsetSource clockOffset) {
+        return drainCsv(clockOffset, new ArrayList<>(), null);
+    }
+
+    private CsvBatch drainCsv(ClockOffsetSource clockOffset, ArrayList<Frame> frames, StringBuilder buffer) {
         long[] clock = new long[2];
         String clockColumns = clockOffset != null && clockOffset.read(clock) ?
                 clock[0] + "," + clock[1] : ",";
@@ -1073,29 +1093,26 @@ class FrameLatencyStats {
         long dropped;
         long sampleNs = System.nanoTime();
         float[] rates;
-        csvDrain.clear();
+        frames.clear();
         synchronized (this) {
-            store.drainCompleted(csvDrain);
+            store.drainCompleted(frames);
             lost = store.getCsvRowsLost();
             dropped = metrics.getPresentDrops();
             rates = metrics.getFrameRates(sampleNs);
         }
-        // Disk I/O and formatting must never hold the lock used by the decoder threads.
-        String frameRates = String.format(Locale.ROOT, "%.2f,%.2f,", rates[0], rates[1]) +
-                (rates[2] < 0 ? "" : String.format(Locale.ROOT, "%.2f", rates[2]));
-        // One buffer for all the rows of a flush: put together from pieces, a row made some fifty short strings.
-        StringBuilder rows = csvRows;
-        rows.setLength(0);
-        for (int i = 0; i < csvDrain.size(); i++) {
-            appendRow(rows, csvDrain.get(i), vrr, lost, dropped, sampleNs, frameRates, clockColumns);
-        }
-        long written = rows.length();
-        if (written > 0) writer.append(rows);
-        synchronized (this) {
-            for (int i = 0; i < csvDrain.size(); i++) recycle(csvDrain.get(i));
-        }
-        csvDrain.clear();
-        return written;
+        boolean variableRate = vrr;
+        // Only values and drained frames escape. No renderer or native calls on the writer thread.
+        return writer -> {
+            String frameRates = String.format(Locale.ROOT, "%.2f,%.2f,", rates[0], rates[1]) +
+                    (rates[2] < 0 ? "" : String.format(Locale.ROOT, "%.2f", rates[2]));
+            StringBuilder rows = buffer == null ? new StringBuilder(16 * 1024) : buffer;
+            rows.setLength(0);
+            for (int i = 0; i < frames.size(); i++) {
+                appendRow(rows, frames.get(i), variableRate, lost, dropped, sampleNs, frameRates, clockColumns);
+            }
+            if (rows.length() > 0) writer.append(rows);
+            return rows.length();
+        };
     }
 
     /** One frame's row with its line end. FrameLatencyCsvRowTest holds every character to what was written before. */

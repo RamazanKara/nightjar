@@ -11,7 +11,11 @@ public final class PluginStore {
     public static final String STORE = "NightjarLook";
     public static final String GUARD = "guard";
     private static final String SAVED = "saved";
-    private static final String LIBRARY = "library";
+    /** The bundled looks have independent device-local View preferences. */
+    public static final String VIEW_PREFIX = "NightjarView.";
+    public static final java.util.List<String> STORES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
+            STORE, VIEW_PREFIX + "showcase", VIEW_PREFIX + "pebble", VIEW_PREFIX + "high-score",
+            VIEW_PREFIX + "ledger", VIEW_PREFIX + "almanac"));
 
     private PluginStore() {}
 
@@ -44,23 +48,5 @@ public final class PluginStore {
         JSONObject guard = state.optJSONObject(GUARD);
         if (saved == null || guard == null) return false;
         return prefs(context).edit().putString(SAVED, saved.toString()).putString(GUARD, guard.toString()).commit();
-    }
-
-    public static String library(Context context) {
-        try {
-            String value = prefs(context).getString(LIBRARY, null);
-            return valid(value) ? value : null;
-        } catch (ClassCastException ignored) {
-            return null;
-        }
-    }
-
-    private static boolean valid(String value) {
-        return "rows".equals(value) || "grid".equals(value) || "list".equals(value);
-    }
-
-    public static boolean saveLibrary(Context context, String value) {
-        if (value != null && !valid(value)) return false;
-        return prefs(context).edit().putString(LIBRARY, value).commit();
     }
 }

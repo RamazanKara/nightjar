@@ -4296,6 +4296,14 @@ desktop_key = "theme"
 advice = "Choose System to follow the system theme, Light for the day palette even when the system is dark, Dark for the dark grey theme on app screens, menus and dialogs even when the system uses a light theme (as most TVs do), or OLED black for pure black backgrounds. A TV keeps the night palette with System and with Light. Applies immediately and stays separate from stream profiles. Stored as `theme` (system, light, dark or oled_black); the two switches older versions used, `checkbox_always_dark` and `checkbox_oled_black`, move there on the first read. High contrast keeps the app black whatever is chosen here."
 
 [[android_setting]]
+key = "plugins"
+category = "category_app_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "On Android 11 or newer, try another look for Nightjar without changing the streamed picture. Choose Keep to save it or Go back to return to the previous look."
+
+[[android_setting]]
 key = "list_languages"
 category = "category_app_main"
 tier = "main"

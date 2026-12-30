@@ -168,6 +168,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
 
     @Override
     public void onViewRecycled(@NonNull CardHolder holder) {
+        holder.releaseTile();
         holder.clearMark();
         super.onViewRecycled(holder);
     }
@@ -194,7 +195,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
     static int coverHeight(Context context, boolean television, int cardWidthPx) {
         int inset = context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
         int width = cardWidthPx - 2 * inset;
-        return Math.max(1, width * 3 / 2);
+        return PluginLibrary.height(context, width);
     }
 
     /** A card's width without its side margins, so the margins stay inside the slot it was given. */
@@ -233,6 +234,15 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         /** The host's three dots while the D-pad has marked them; the card keeps focus. */
         private boolean moreMarked;
 
+        private final boolean nameOver, banner;
+        private BannerTile tile;
+
+        void releaseTile() {
+            if (tile != null) tile.cancel();
+            tile = null;
+        }
+        private final boolean compact;
+
         CardHolder(Env env, View view, boolean cover) {
             super(view);
             this.env = env;
@@ -244,6 +254,14 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             subtitle = view.findViewById(R.id.console_subtitle);
             badge = view.findViewById(R.id.console_badge);
             more = view.findViewById(R.id.console_more);
+            nameOver = cover && PluginLibrary.decorate(view, frame, title, subtitle);
+            compact = cover && subtitle != null && frame.getVisibility() == View.GONE;
+            com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(view.getContext());
+            banner = cover && subtitle == null && plugin != null && ("wide".equals(plugin.home.optString("covers"))
+                    || "square".equals(plugin.home.optString("covers")));
+            if (banner && image instanceof com.limelight.ui.PosterImageView) {
+                ((com.limelight.ui.PosterImageView) image).cropBelowTitle();
+            }
             view.setOnHoverListener((card, event) -> {
                 card.setHovered(event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT);
                 return false;
@@ -313,7 +331,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         private void setLargeLines() {
             boolean grid = env.cardWidthPx > 0;
             title.setMinLines(grid ? 1 : 2);
-            title.setMaxLines(2);
+            // The TV stage already speaks and displays the full name above a cropped banner.
+            title.setMaxLines(!env.names && banner ? 1 : 2);
             badge.setMaxLines(grid ? 2 : 1);
         }
 
@@ -342,6 +361,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             image.setColorFilter(cover && card.notInstalled() ? NOT_INSTALLED : null);
             // A cover crops to fill its poster, whatever its shape (ArtFit).
             ArtFit.reset(image);
+            releaseTile();
             if (card.appId == 0) {
                 // A game not added has no app id, so no cover the host can send: its title on the poster's surface.
                 image.setTag(null);
@@ -349,19 +369,23 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 image.setImageDrawable(null);
                 imageText.setText(card.title);
                 imageText.setVisibility(View.VISIBLE);
-            } else if (env.covers != null) {
+            } else if (!compact && env.covers != null) {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
-                env.covers.bind(env.covers.coverHost(env.hosts.apply(card.hostUuid), app, card.source), app, image, imageText);
+                ComputerDetails pc = env.hosts.apply(card.hostUuid);
+                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
+                if (banner) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
+                        image, imageText, itemView.getLayoutParams().width, frame.getLayoutParams().height);
             }
             String where = whereOf(context, card);
             title.setText(card.title);
-            title.setVisibility(env.names ? View.VISIBLE : View.GONE);
+            // A TV's posters carry their own titles. A square or wide crop of the banner does not.
+            title.setVisibility((env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
             boolean away = OfflineLook.allAway(card.hostUuids, env.hosts);
             // The cached running flag cannot be verified while offline.
             CharSequence state = away ? null : stateOf(context, card);
             CharSequence line = lineOf(env, card);
             badge.setText(line);
-            badge.setVisibility(!env.names || line == null && !keepLine ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
+            badge.setVisibility(nameOver || !env.names || line == null && !keepLine ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
             badge.setActivated(state != null && card.badge == HomeModel.Badge.RUNNING);
             badge.setCompoundDrawablesRelativeWithIntrinsicBounds(away ? R.drawable.dot_off : state == null ? 0
                     : card.badge == HomeModel.Badge.RUNNING ? R.drawable.dot_ok : R.drawable.dot_warn, 0, 0, 0);
@@ -411,8 +435,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             bindGame(shelf, item, false);
             title.setVisibility(View.VISIBLE);
             String said = ConsoleHomeListAdapter.listLine(env.context, card.storeName(), card.lastPlayed, System.currentTimeMillis() / 1000);
-            subtitle.setText(said);
-            subtitle.setVisibility(said.isEmpty() ? View.GONE : View.VISIBLE);
+            subtitle.setText(compact ? HomeStage.join(said, HomeStage.playtime(env.context, card.playtimeMinutes())) : said);
+            subtitle.setVisibility(subtitle.length() == 0 ? View.GONE : View.VISIBLE);
             badge.setVisibility(badge.length() == 0 ? View.GONE : View.VISIBLE);
             if (!said.isEmpty()) itemView.setContentDescription(itemView.getContentDescription() + ", " + said);
         }

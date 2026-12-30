@@ -24,7 +24,10 @@ use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::nav_repeat;
 use nightjar_policy::controller::gyro_button::GyroButton;
 use nightjar_policy::controller::resolve_emulated_controller;
-use nightjar_policy::controller::state_machine::clamp_mouse_sensitivity_percent;
+use nightjar_policy::controller::state_machine::{
+    MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent,
+    mouse_tick_step,
+};
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::rumble::{self, RumbleFeel};
 
@@ -46,6 +49,49 @@ pub enum Action {
 const GUIDE_TAP: Duration = Duration::from_millis(50);
 /// How long Start is held to switch the controller mouse.
 const MOUSE_HOLD: Duration = Duration::from_millis(750);
+/// Nominal period of [`mouse_tick_step`] deltas in `nightjar-policy` (10 ms).
+const MOUSE_POLICY_PERIOD: Duration = Duration::from_millis(MOUSE_EMULATION_REPORT_PERIOD_MS as u64);
+/// Target period between controller mouse-emulation ticks (4 ms / 250 Hz), matching desktop so
+/// 120 Hz TV streams receive fresh cursor motion on every refresh without beat-frequency judder.
+const MOUSE_TICK_PERIOD: Duration = Duration::from_millis(4);
+
+/// Scales fractional mouse or scroll deltas into whole integer counts while carrying over the
+/// sub-pixel remainder between ticks (matching desktop's `DeltaAccumulator`).
+#[derive(Default)]
+struct DeltaAccumulator {
+    remainder: f32,
+}
+
+impl DeltaAccumulator {
+    fn scale(&mut self, delta: f32, factor: f32) -> i16 {
+        let scaled = delta * factor + self.remainder;
+        // Match Java's Math.round (floor(x + 0.5), ties toward +infinity) so a -0.5 remainder
+        // followed by zero input on a stationary axis stays at 0 instead of oscillating -1/+1.
+        let whole = (scaled + 0.5).floor();
+        self.remainder = scaled - whole;
+        whole.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
+    }
+
+    fn reset(&mut self) {
+        self.remainder = 0.0;
+    }
+}
+
+/// Scales one [`mouse_tick_step`] delta (defined per [`MOUSE_POLICY_PERIOD`]) by actual elapsed
+/// time since the previous tick, clamped to `[0.1, 5.0]` so travel speed stays constant across
+/// 250 Hz ticks and occasional wake jitter.
+fn dt_compensation(last_tick: Option<Instant>, now: Instant) -> f32 {
+    let nominal_ratio =
+        MOUSE_TICK_PERIOD.as_nanos() as f32 / MOUSE_POLICY_PERIOD.as_nanos() as f32;
+    let Some(last) = last_tick else {
+        return nominal_ratio;
+    };
+    let elapsed_ns = now.saturating_duration_since(last).as_nanos() as f32;
+    if elapsed_ns <= 0.0 {
+        return nominal_ratio;
+    }
+    (elapsed_ns / MOUSE_POLICY_PERIOD.as_nanos() as f32).clamp(0.1, 5.0)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Guide {
@@ -68,15 +114,12 @@ struct Mouse {
     from_menu: bool,
     start: Option<Instant>,
     last_tick: Option<Instant>,
+    move_accum_x: DeltaAccumulator,
+    move_accum_y: DeltaAccumulator,
+    scroll_accum_v: DeltaAccumulator,
+    scroll_accum_h: DeltaAccumulator,
     buttons: u32,
     step: u8,
-}
-
-/// How far a stick moves or scrolls in one tick, at `percent` of the usual speed.
-fn movement(stick: (i16, i16), percent: i32) -> (i16, i16) {
-    let (x, y) = (f32::from(stick.0) * 4.0 / 32766.0, f32::from(stick.1) * 4.0 / 32766.0);
-    let speed = (x * x + y * y) * percent as f32 / 100.0;
-    ((x * speed) as i16, (y * speed) as i16)
 }
 
 impl Mouse {
@@ -84,6 +127,10 @@ impl Mouse {
         self.buttons = 0;
         self.start = None;
         self.last_tick = None;
+        self.move_accum_x.reset();
+        self.move_accum_y.reset();
+        self.scroll_accum_v.reset();
+        self.scroll_accum_h.reset();
     }
 
     fn set(&mut self, on: bool) {
@@ -97,7 +144,7 @@ impl Mouse {
         if enabled {
             if report.buttons & button::PLAY != 0 {
                 self.start.get_or_insert(now);
-            } else if self.start.take().is_some_and(|at| now.duration_since(at) >= MOUSE_HOLD) {
+            } else if self.start.take().is_some_and(|at| now.saturating_duration_since(at) >= MOUSE_HOLD) {
                 self.release();
                 self.active = !self.active;
                 self.from_menu = false;
@@ -131,6 +178,17 @@ impl Mouse {
         changed
     }
 
+    /// Remaining time until the next 250 Hz controller-mouse tick, or `None` when inactive.
+    fn next_tick_in(&self, now: Instant) -> Option<Duration> {
+        if !self.active {
+            return None;
+        }
+        Some(match self.last_tick {
+            Some(at) => MOUSE_TICK_PERIOD.saturating_sub(now.saturating_duration_since(at)),
+            None => Duration::ZERO,
+        })
+    }
+
     fn tick(
         &mut self,
         report: Report,
@@ -140,40 +198,57 @@ impl Mouse {
         now: Instant,
         queue: &mut InputQueue,
     ) {
-        if !self.active || self.last_tick.is_some_and(|at| now.duration_since(at) < Duration::from_millis(50)) {
+        if !self.active
+            || self
+                .last_tick
+                .is_some_and(|at| now.saturating_duration_since(at) < MOUSE_TICK_PERIOD)
+        {
             return;
         }
+        let dt_scale = dt_compensation(self.last_tick, now);
         self.last_tick = Some(now);
-        let (pointer, scroll) = match scrolling {
-            AnalogScrolling::Right => (report.ls, Some(report.rs)),
-            AnalogScrolling::Left => (report.rs, Some(report.ls)),
-            AnalogScrolling::Off => (report.ls, None),
+        let scroll_stick = match scrolling {
+            AnalogScrolling::Right => ScrollStick::Right,
+            AnalogScrolling::Left => ScrollStick::Left,
+            AnalogScrolling::Off => ScrollStick::None,
         };
-        let step = if precision && self.buttons & button::X != 0 {
-            i16::from(self.step.max(1))
+        let fixed_step = if precision && self.buttons & button::X != 0 {
+            i32::from(self.step.max(1))
         } else {
             0
         };
-        for stick in [Some(pointer), (scrolling == AnalogScrolling::Off).then_some(report.rs)]
-            .into_iter()
-            .flatten()
+        let sensitivity = if sensitivity == 0 { 100 } else { sensitivity };
+        let plan = mouse_tick_step(
+            report.ls.0,
+            report.ls.1,
+            report.rs.0,
+            report.rs.1,
+            scroll_stick,
+            fixed_step,
+            sensitivity,
+            0,
+        );
+        for (x, y) in [
+            plan.has_move1.then_some((plan.move1_x, plan.move1_y)),
+            plan.has_move2.then_some((plan.move2_x, plan.move2_y)),
+        ]
+        .into_iter()
+        .flatten()
         {
-            let (mut x, mut y) = movement(stick, sensitivity);
-            if step != 0 {
-                x = x.signum() * step;
-                y = y.signum() * step;
-            }
-            if x != 0 || y != 0 {
-                let _ = queue.send_mouse_move(x, -y);
+            let dx = self.move_accum_x.scale(x, dt_scale);
+            let dy = self.move_accum_y.scale(y, dt_scale);
+            if dx != 0 || dy != 0 {
+                let _ = queue.send_mouse_move(dx, dy);
             }
         }
-        if let Some(stick) = scroll {
-            let (x, y) = movement(stick, 100);
-            if x != 0 {
-                let _ = queue.send_high_res_hscroll(x);
+        if plan.has_scroll {
+            let sv = self.scroll_accum_v.scale(plan.scroll_v, dt_scale);
+            let sh = self.scroll_accum_h.scale(plan.scroll_h, dt_scale);
+            if sh != 0 {
+                let _ = queue.send_high_res_hscroll(sh);
             }
-            if y != 0 {
-                let _ = queue.send_high_res_scroll(y);
+            if sv != 0 {
+                let _ = queue.send_high_res_scroll(sv);
             }
         }
     }
@@ -342,6 +417,14 @@ impl Pad {
             state.buttons
         };
         self.report = Report { buttons, ..state };
+        if self.mouse.active && !self.sticks_moving() {
+            // The first movement after a pause starts with one tick, never the idle time.
+            self.mouse.last_tick = None;
+        }
+    }
+
+    fn sticks_moving(&self) -> bool {
+        self.report.ls != (0, 0) || self.report.rs != (0, 0)
     }
 
     /// What it holds down for the PC as a controller: nothing while it is the mouse.
@@ -451,7 +534,11 @@ impl Pads {
         self.mouse_emulation = settings.controller_mouse;
         self.analog_scrolling = settings.analog_scrolling;
         self.precision = settings.mouse_fixed_step;
-        self.mouse_sensitivity = clamp_mouse_sensitivity_percent(settings.mouse_emulation_sensitivity as i32);
+        self.mouse_sensitivity = if settings.mouse_emulation_sensitivity == 0 {
+            100
+        } else {
+            clamp_mouse_sensitivity_percent(settings.mouse_emulation_sensitivity as i32)
+        };
         self.touchpad_as_mouse = settings.gamepad_touchpad_as_mouse;
         self.motion = settings.controller_motion;
         self.gyro_button = settings.gyro_button;
@@ -1083,6 +1170,18 @@ impl Pads {
         self.pads.values().any(|p| p.mouse.active)
     }
 
+    /// Remaining time until the next 250 Hz controller-mouse tick, or `None` when inactive.
+    pub fn mouse_next_tick_in(&self, now: Instant) -> Option<Duration> {
+        if !self.sends() {
+            return None;
+        }
+        self.pads
+            .values()
+            .filter(|pad| pad.mouse.active && pad.sticks_moving())
+            .filter_map(|pad| pad.mouse.next_tick_in(now))
+            .min()
+    }
+
     /// The Control Center's switch: the controller mouse off for all, or on for the first
     /// controller. The PC sees the controller let go first. Never on with Controllers Off.
     pub fn toggle_mouse(&mut self, queue: &mut InputQueue) -> bool {
@@ -1115,14 +1214,16 @@ impl Pads {
         self.sync_mouse_buttons(queue);
     }
 
-    /// Every 50 ms while the controller mouse is on: the sticks move and scroll.
+    /// Every 4 ms (250 Hz) while the controller mouse is on: the sticks move and scroll.
     pub fn mouse_tick(&mut self, queue: &mut InputQueue, now: Instant) {
         if !self.sends() {
             return;
         }
         let (scrolling, precision, sensitivity) = (self.analog_scrolling, self.precision, self.mouse_sensitivity);
         for pad in self.pads.values_mut() {
-            pad.mouse.tick(pad.report, scrolling, precision, sensitivity, now, queue);
+            if pad.sticks_moving() {
+                pad.mouse.tick(pad.report, scrolling, precision, sensitivity, now, queue);
+            }
         }
     }
 
@@ -1601,15 +1702,398 @@ mod tests {
         assert_eq!(press(&unset, &start_back), (None, 0));
     }
 
+    fn decode_mouse_moves(queue: &mut InputQueue, now: Instant) -> Vec<(i16, i16)> {
+        use nightjar_core::input::packets::magic;
+        let mut packets = Vec::new();
+        queue.drain(now, false, &mut packets);
+        packets
+            .into_iter()
+            .filter_map(|p| {
+                let data = p.data;
+                let magic = u32::from_le_bytes(data.get(4..8)?.try_into().ok()?);
+                if matches!(magic, magic::MOUSE_MOVE_REL | magic::MOUSE_MOVE_REL_LEGACY) {
+                    Some((
+                        i16::from_be_bytes(data.get(8..10)?.try_into().ok()?),
+                        i16::from_be_bytes(data.get(10..12)?.try_into().ok()?),
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     #[test]
-    fn controller_mouse_sensitivity_scales_the_pointer() {
-        let full = (32_766, 0);
-        assert_eq!(movement(full, 100), (64, 0));
-        assert_eq!(movement(full, 50), (32, 0));
-        assert_eq!(movement(full, 200), (128, 0));
+    fn controller_mouse_cadence_sensitivity_subpixel_and_dt_match_desktop() {
         let mut pads = Pads::default();
         pads.configure(&Settings { mouse_emulation_sensitivity: 150, ..Settings::default() });
         assert_eq!(pads.mouse_sensitivity, 150);
+        pads.configure(&Settings { mouse_emulation_sensitivity: 0, ..Settings::default() });
+        assert_eq!(pads.mouse_sensitivity, 100);
+
+        // 250 Hz (4 ms) ticks over 100 ms (25 ticks) preserve desktop/Android's exact total
+        // travel across sensitivities (2x the 50 ms base curve).
+        for (stick, sensitivity, expected_100ms) in [
+            ((0, 0), 100, (0, 0)),
+            ((16_383, 0), 100, (16, 0)),
+            ((32_766, -32_766), 100, (256, 256)),
+            ((32_766, -32_766), 50, (128, 128)),
+            ((32_766, -32_766), 200, (512, 512)),
+            ((32_766, -32_766), 0, (256, 256)),
+        ] {
+            let mut mouse = Mouse {
+                active: true,
+                ..Default::default()
+            };
+            let mut queue = InputQueue::new(&HostCapabilities::default());
+            let base = Instant::now();
+            let mut sum = (0i32, 0i32);
+            for i in 0..25u64 {
+                let t = base + Duration::from_millis(i * 4);
+                mouse.tick(
+                    Report {
+                        ls: stick,
+                        ..Default::default()
+                    },
+                    AnalogScrolling::Right,
+                    false,
+                    sensitivity,
+                    t,
+                    &mut queue,
+                );
+                for (dx, dy) in decode_mouse_moves(&mut queue, t + Duration::from_millis(2)) {
+                    sum.0 += i32::from(dx);
+                    sum.1 += i32::from(dy);
+                }
+            }
+            assert_eq!(sum, expected_100ms, "stick={stick:?} sensitivity={sensitivity}");
+        }
+
+        // Gentle stick deflection accumulates sub-pixel remainders instead of stalling at 0.
+        let mut slow = Mouse {
+            active: true,
+            ..Default::default()
+        };
+        let mut slow_q = InputQueue::new(&HostCapabilities::default());
+        let base = Instant::now();
+        let mut slow_total = 0i32;
+        for i in 0..50u64 {
+            let t = base + Duration::from_millis(i * 4);
+            slow.tick(
+                Report {
+                    ls: (7_000, 0),
+                    ..Default::default()
+                },
+                AnalogScrolling::Right,
+                false,
+                100,
+                t,
+                &mut slow_q,
+            );
+            for (dx, _) in decode_mouse_moves(&mut slow_q, t + Duration::from_millis(2)) {
+                slow_total += i32::from(dx);
+            }
+        }
+        assert!(
+            slow_total > 0,
+            "sub-pixel accumulation must emit movement on gentle deflection"
+        );
+
+        // 250 Hz cadence skips 3 ms, fires at 4 ms, and reports exact `next_tick_in`.
+        let mut mouse = Mouse {
+            active: true,
+            ..Default::default()
+        };
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let now = Instant::now();
+        assert_eq!(mouse.next_tick_in(now), Some(Duration::ZERO));
+        mouse.tick(
+            Report {
+                ls: (32_766, 0),
+                ..Default::default()
+            },
+            AnalogScrolling::Right,
+            false,
+            100,
+            now,
+            &mut queue,
+        );
+        assert_eq!(
+            mouse.next_tick_in(now + Duration::from_millis(1)),
+            Some(Duration::from_millis(3))
+        );
+        assert_eq!(
+            mouse.next_tick_in(now + Duration::from_millis(4)),
+            Some(Duration::ZERO)
+        );
+        let first = decode_mouse_moves(&mut queue, now + Duration::from_millis(2));
+        assert_eq!(first.len(), 1);
+        mouse.tick(
+            Report {
+                ls: (32_766, 0),
+                ..Default::default()
+            },
+            AnalogScrolling::Right,
+            false,
+            100,
+            now + Duration::from_millis(3),
+            &mut queue,
+        );
+        assert!(
+            decode_mouse_moves(&mut queue, now + Duration::from_millis(3)).is_empty(),
+            "must not fire before 4 ms period"
+        );
+        let after_4 = now + Duration::from_millis(4);
+        mouse.tick(
+            Report {
+                ls: (32_766, 0),
+                ..Default::default()
+            },
+            AnalogScrolling::Right,
+            false,
+            100,
+            after_4,
+            &mut queue,
+        );
+        assert!(
+            !decode_mouse_moves(&mut queue, after_4 + Duration::from_millis(2)).is_empty(),
+            "must fire once 4 ms period elapses"
+        );
+
+        // Late ticks (e.g. 8 ms) apply dt compensation so travel speed stays constant.
+        let mut dt_mouse = Mouse {
+            active: true,
+            ..Default::default()
+        };
+        let mut dt_q = InputQueue::new(&HostCapabilities::default());
+        dt_mouse.tick(
+            Report {
+                ls: (32_766, 0),
+                ..Default::default()
+            },
+            AnalogScrolling::Right,
+            false,
+            100,
+            now,
+            &mut dt_q,
+        );
+        let initial = decode_mouse_moves(&mut dt_q, now + Duration::from_millis(2));
+        dt_mouse.tick(
+            Report {
+                ls: (32_766, 0),
+                ..Default::default()
+            },
+            AnalogScrolling::Right,
+            false,
+            100,
+            now + Duration::from_millis(8),
+            &mut dt_q,
+        );
+        let doubled = decode_mouse_moves(&mut dt_q, now + Duration::from_millis(10));
+        assert!((i32::from(doubled[0].0) - i32::from(initial[0].0) * 2).abs() <= 1);
+
+        // A -0.5 remainder on a stationary axis must not oscillate -1/+1 on subsequent zero deltas.
+        let mut accum = DeltaAccumulator { remainder: -0.5 };
+        for _ in 0..8 {
+            assert_eq!(accum.scale(0.0, 1.0), 0);
+        }
+        assert_eq!(accum.scale(0.5, 1.0), 0);
+
+        // Release resets `last_tick` and accumulators so re-entering starts cleanly.
+        mouse.move_accum_x.remainder = 0.4;
+        mouse.release();
+        assert_eq!(mouse.next_tick_in(now + Duration::from_secs(1)), Some(Duration::ZERO));
+        assert_eq!(mouse.move_accum_x.remainder, 0.0);
+    }
+
+    #[test]
+    fn centered_sticks_sleep_and_resume_without_catching_up_idle_time() {
+        let mut pads = Pads::default();
+        let mut pad = test_pad(1, 0, 0);
+        pad.mouse.active = true;
+        pads.pads.insert(1, pad);
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let now = Instant::now();
+        for t in [now, now + Duration::from_secs(2)] {
+            assert_eq!(pads.mouse_next_tick_in(t), None);
+            pads.pads.get_mut(&1).unwrap().report.ls = (32_766, 0);
+            assert_eq!(pads.mouse_next_tick_in(t), Some(Duration::ZERO));
+            pads.mouse_tick(&mut queue, t);
+            assert_eq!(decode_mouse_moves(&mut queue, t + Duration::from_millis(2)), [(5, 0)]);
+            pads.axis(&mut queue, 1, pad::AXIS_LEFTX, 0);
+        }
+    }
+
+    #[test]
+    fn pads_mouse_next_tick_in_tracks_earliest_active_pad_and_respects_controllers_off() {
+        let mut pads = Pads::default();
+        let now = Instant::now();
+        assert_eq!(pads.mouse_next_tick_in(now), None);
+
+        let mut p1 = test_pad(1, 0, 0);
+        p1.mouse.active = true;
+        p1.report.ls = (16_383, 0);
+        p1.mouse.last_tick = Some(now - Duration::from_millis(1)); // 3 ms left
+        let mut p2 = test_pad(2, 1, 0);
+        p2.mouse.active = true;
+        p2.report.rs = (0, 16_383);
+        p2.mouse.last_tick = Some(now - Duration::from_millis(3)); // 1 ms left
+        pads.pads.insert(1, p1);
+        pads.pads.insert(2, p2);
+        assert_eq!(pads.mouse_next_tick_in(now), Some(Duration::from_millis(1)));
+
+        pads.configure(&Settings {
+            controllers: false,
+            ..Settings::default()
+        });
+        assert_eq!(pads.mouse_next_tick_in(now), None);
+    }
+
+    #[test]
+    fn controller_mouse_precision_steps_and_analog_scrolling_modes() {
+        use nightjar_core::input::packets::magic;
+
+        fn drain_scrolls(queue: &mut InputQueue, now: Instant) -> (Vec<i16>, Vec<i16>) {
+            let mut packets = Vec::new();
+            queue.drain(now, false, &mut packets);
+            let mut v = Vec::new();
+            let mut h = Vec::new();
+            for p in packets {
+                let Some(m) = p.data.get(4..8).and_then(|b| b.try_into().ok()) else {
+                    continue;
+                };
+                let Some(delta) = p.data.get(8..10).and_then(|b| b.try_into().ok()) else {
+                    continue;
+                };
+                match u32::from_le_bytes(m) {
+                    magic::SCROLL => v.push(i16::from_be_bytes(delta)),
+                    magic::HSCROLL => h.push(i16::from_be_bytes(delta)),
+                    _ => {}
+                }
+            }
+            (v, h)
+        }
+
+        // Precision mode cycles 2..128..1 on Y and applies fixed-step movement while X is held.
+        let mut mouse = Mouse {
+            active: true,
+            ..Default::default()
+        };
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let base = Instant::now();
+        for expected in [2, 4, 8, 16, 32, 64, 128, 1, 2] {
+            mouse.update(
+                Report {
+                    buttons: button::Y,
+                    ..Default::default()
+                },
+                true,
+                true,
+                base,
+                &mut queue,
+            );
+            assert_eq!(mouse.step, expected);
+            mouse.update(Report::default(), true, true, base, &mut queue);
+        }
+        // Step is now 2; press Y twice to reach step = 8, then hold X for 25 ticks (100 ms = 2 * 8 = 16 px).
+        for _ in 0..2 {
+            mouse.update(
+                Report {
+                    buttons: button::Y,
+                    ..Default::default()
+                },
+                true,
+                true,
+                base,
+                &mut queue,
+            );
+            mouse.update(Report::default(), true, true, base, &mut queue);
+        }
+        assert_eq!(mouse.step, 8);
+        mouse.update(
+            Report {
+                buttons: button::X,
+                ..Default::default()
+            },
+            true,
+            true,
+            base,
+            &mut queue,
+        );
+        let mut fixed_sum = (0i32, 0i32);
+        for i in 0..25u64 {
+            let t = base + Duration::from_millis(i * 4);
+            mouse.tick(
+                Report {
+                    buttons: button::X,
+                    ls: (32_766, -32_766),
+                    ..Default::default()
+                },
+                AnalogScrolling::Right,
+                true,
+                100,
+                t,
+                &mut queue,
+            );
+            for (dx, dy) in decode_mouse_moves(&mut queue, t + Duration::from_millis(2)) {
+                fixed_sum.0 += i32::from(dx);
+                fixed_sum.1 += i32::from(dy);
+            }
+        }
+        assert_eq!(fixed_sum, (16, 16));
+
+        // AnalogScrolling::Right scrolls with right stick; Left scrolls with left stick;
+        // Off moves the pointer with both sticks and emits no scroll.
+        for (mode, ls, rs, expect_move, expect_scroll) in [
+            (AnalogScrolling::Right, (0, 0), (32_766, 32_766), false, true),
+            (AnalogScrolling::Left, (32_766, 32_766), (0, 0), false, true),
+            (AnalogScrolling::Off, (0, 0), (32_766, 0), true, false),
+        ] {
+            let mut m = Mouse {
+                active: true,
+                ..Default::default()
+            };
+            let mut q = InputQueue::new(&HostCapabilities {
+                feature_flags: 1,
+                app_version: [7, 1, 431, -1],
+                ..Default::default()
+            });
+            let mut moved = false;
+            let mut scrolled_v = false;
+            let mut scrolled_h = false;
+            for i in 0..10u64 {
+                let t = base + Duration::from_millis(i * 4);
+                m.tick(
+                    Report {
+                        ls,
+                        rs,
+                        ..Default::default()
+                    },
+                    mode,
+                    false,
+                    100,
+                    t,
+                    &mut q,
+                );
+                let mut packets = Vec::new();
+                q.drain(t + Duration::from_millis(2), false, &mut packets);
+                for p in packets {
+                    let Some(mg) = p.data.get(4..8).and_then(|b| b.try_into().ok()) else {
+                        continue;
+                    };
+                    match u32::from_le_bytes(mg) {
+                        magic::MOUSE_MOVE_REL | magic::MOUSE_MOVE_REL_LEGACY => moved = true,
+                        magic::SCROLL => scrolled_v = true,
+                        magic::HSCROLL => scrolled_h = true,
+                        _ => {}
+                    }
+                }
+            }
+            assert_eq!(moved, expect_move, "mode={mode:?}");
+            assert_eq!(scrolled_v && scrolled_h, expect_scroll, "mode={mode:?}");
+            let (v, h) = drain_scrolls(&mut q, base + Duration::from_secs(1));
+            assert!(v.is_empty() && h.is_empty());
+        }
     }
 
     fn right_clicks(queue: &mut InputQueue) -> Vec<bool> {

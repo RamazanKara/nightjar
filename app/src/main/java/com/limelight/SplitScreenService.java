@@ -94,6 +94,7 @@ public class SplitScreenService extends Service implements InputManager.InputDev
     @Override
     public void onCreate() {
         super.onCreate();
+        com.limelight.nvstream.AutoRateCheck.streamOpened();
         inputManager = getSystemService(InputManager.class);
         if (inputManager != null) inputManager.registerInputDeviceListener(this, null);
     }
@@ -101,6 +102,7 @@ public class SplitScreenService extends Service implements InputManager.InputDev
     @Override
     public void onDestroy() {
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
+        com.limelight.nvstream.AutoRateCheck.streamClosed();
         super.onDestroy();
     }
 

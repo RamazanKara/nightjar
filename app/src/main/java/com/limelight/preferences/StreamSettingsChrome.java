@@ -198,6 +198,12 @@ final class StreamSettingsChrome {
     }
 
     void exportLatencyCsv() {
+        com.limelight.binding.video.LatencyRecording.afterPublication(() -> activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) exportCompletedLatencyCsv();
+        }));
+    }
+
+    private void exportCompletedLatencyCsv() {
         File csv = new File(activity.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
         if (!csv.isFile()) {
             Toast.makeText(activity, R.string.latency_csv_empty, Toast.LENGTH_LONG).show();

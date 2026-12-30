@@ -12,19 +12,47 @@ import android.view.View;
 import android.widget.TextView;
 
 import com.limelight.R;
+import com.limelight.ui.InputSource;
+import com.limelight.ui.PageMetrics;
+import com.limelight.ui.PluginSession;
 
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.util.ReflectionHelpers;
 
 /** The canvas behind the key hints: the page under it has gone where the words begin. */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 28, application = Application.class)
 public class HomeHintsFadeTest {
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    public void aTrialReleasesTheTvHintRowUntilTheTrialEnds() throws Exception {
+        ContextThemeWrapper context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme);
+        TextView line = new TextView(context);
+        PageMetrics metrics = PageMetrics.of(context);
+        HomeHints hints = new HomeHints(context, line, InputSource.REMOTE);
+        JSONObject previous = ReflectionHelpers.getStaticField(PluginSession.class, "state");
+        try {
+            ReflectionHelpers.setStaticField(PluginSession.class, "state", new JSONObject().put("trial", new JSONObject()));
+            hints.onFocus("Open", "Options");
+            assertEquals(View.GONE, line.getVisibility());
+            assertEquals(0, HomeHints.foot(metrics, line));
+            assertEquals(0, HomeHints.room(metrics));
+        } finally {
+            ReflectionHelpers.setStaticField(PluginSession.class, "state", previous);
+        }
+        hints.onFocus("Open", "Options");
+        assertEquals(View.VISIBLE, line.getVisibility());
+        assertTrue(HomeHints.foot(metrics, line) > 0);
+        assertTrue(HomeHints.room(metrics) > 0);
+    }
+
     /** A gesture bar makes the line higher. The fade grew with it, and a heading of the page stood behind the words. */
     @Test
     public void thePageIsGoneWhereTheWordsBeginHoweverMuchTheWindowTakes() {

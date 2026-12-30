@@ -225,6 +225,14 @@ impl Evidence {
             Value::from(self.launch_curtain_offered),
         );
         map.insert(
+            "autoRateCheckVersion".into(),
+            Value::from(self.auto_rate_check_version),
+        );
+        map.insert(
+            "autoRateCheckOffered".into(),
+            Value::from(self.auto_rate_check_offered),
+        );
+        map.insert(
             "headphoneSurroundOffered".into(),
             Value::from(self.headphone_surround_offered),
         );
@@ -462,6 +470,8 @@ impl Evidence {
             stream_doctor_offered: opt_bool("streamDoctorOffered")?,
             launch_curtain_version: opt_i32("launchCurtainVersion", -1)?,
             launch_curtain_offered: opt_bool("launchCurtainOffered")?,
+            auto_rate_check_version: opt_i32("autoRateCheckVersion", -1)?,
+            auto_rate_check_offered: opt_bool("autoRateCheckOffered")?,
             headphone_surround_offered: opt_bool("headphoneSurroundOffered")?,
             hub_sync_offered: opt_bool("hubSyncOffered")?,
             party_audio_version: opt_i32("partyAudioVersion", -1)?,

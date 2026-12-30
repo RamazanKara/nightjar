@@ -6,6 +6,7 @@
 
 use super::*;
 
+pub(crate) mod auto_rate;
 pub(crate) mod backup;
 mod command;
 mod control;
@@ -323,6 +324,7 @@ impl App {
     }
 
     pub(crate) fn shutdown(&mut self) {
+        self.launcher.finish_plugins();
         // Remove the tray icon, stop any active controller test rumble, and release the UI
         // feedback audio stream immediately before shutdown/SDL_Quit so no orphan icon, stuck
         // rumble motor, or dangling SDL audio stream stays behind.

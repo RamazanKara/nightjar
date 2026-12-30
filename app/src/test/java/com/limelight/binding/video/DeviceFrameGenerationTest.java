@@ -123,6 +123,7 @@ public class DeviceFrameGenerationTest {
         assertTrue(generation.heat(ThermalMonitor.HOT));
         assertTrue(generation.rests());
         assertEquals(R.string.frame_generation_reason_heat, generation.takeNotice());
+        assertTrue(generation.overlayLine(context, 60f).contains(context.getString(R.string.frame_generation_reason_heat)));
         assertFalse("still warm", generation.heat(ThermalMonitor.WARM));
         assertTrue(generation.rests());
         assertTrue(generation.heat(ThermalMonitor.NORMAL));

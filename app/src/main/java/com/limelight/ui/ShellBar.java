@@ -123,6 +123,7 @@ public final class ShellBar {
                 Haptics.perform(v, Haptics.Kind.NAVIGATION);
                 open(activity, currentOf(activity), destination);
             });
+            if (destination == Destination.SETTINGS) PluginTrial.rescue(activity, button);
             LinearLayout.LayoutParams params;
             if (stacked) {
                 button.setStacked();

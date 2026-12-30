@@ -548,7 +548,8 @@ mod tests {
     #[test]
     fn plugin_backup_restores_choice_and_view_without_trial_or_guard() {
         use crate::config::Store;
-        use nightjar_policy::plugin::{Choice, Event, Library};
+        use crate::config::{CardSize, HomeLayout, PluginView};
+        use nightjar_policy::plugin::{Choice, Event};
         let old = Folder::new("plugin-source");
         let new = Folder::new("plugin-target");
         let store = Store::at(old.0.clone()).unwrap();
@@ -566,14 +567,28 @@ mod tests {
             false,
         );
         store.save_plugin_state(&state).unwrap();
-        store.save_plugin_library(Some(Library::Rows)).unwrap();
+        old.put("plugin-view.json", r#"{"library":"rows"}"#);
+        assert!(store.plugin_view("ledger").is_none());
+        let ledger = PluginView {
+            layout: HomeLayout::Grid,
+            size: CardSize::Small,
+            ..PluginView::default()
+        };
+        let pebble = PluginView {
+            layout: HomeLayout::List,
+            ..PluginView::default()
+        };
+        store.save_plugin_view("ledger", ledger).unwrap();
+        store.save_plugin_view("pebble", pebble).unwrap();
         assert!(store.plugin_state().trial.is_none());
         assert_eq!(store.plugin_state().guard.started_ms, Some(5));
         backup(&old, false).stage(&new.0, false).unwrap();
         assert!(apply_pending(&new.0).unwrap());
         let target = Store::at(new.0.clone()).unwrap();
         assert_eq!(target.plugin_state().saved.id, "ledger");
-        assert_eq!(target.plugin_library(), Some(Library::Rows));
+        assert_eq!(target.plugin_view("ledger"), Some(ledger));
+        assert_eq!(target.plugin_view("pebble"), Some(pebble));
+        assert!(target.plugin_view("almanac").is_none());
         assert!(target.plugin_state().guard.started_ms.is_none());
     }
 

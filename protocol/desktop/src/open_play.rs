@@ -649,6 +649,12 @@ pub struct Started {
     pub after_setup: bool,
 }
 
+/// A countdown still paints Home. A frontend waiting for its PC and an unattended
+/// stream have no launcher start to count against a saved look.
+pub(crate) fn shows_launcher(command: bool, autostream: bool) -> bool {
+    !command && !autostream
+}
+
 /// Whether this start is the player opening Nightjar. A frontend's stream has its own game, and a
 /// pairing link is about pairing: neither starts the game chosen for opening.
 pub fn opened_by_player(frontend: bool, autostream: bool, link: bool) -> bool {
@@ -713,10 +719,14 @@ pub fn at_launch(
     store: &Store,
     launcher: &mut Launcher,
     hosts: &Hosts,
+    shows_launcher: bool,
     launcher_start: bool,
     started: Started,
 ) -> OpenPlay {
     let window = claim_window(store.dir());
+    if !cfg!(feature = "demo-library") {
+        load_plugins(launcher, store, shows_launcher, &window);
+    }
     let window_elsewhere = !matches!(window, Ok(Some(_)));
     // No way to know it is alone, and starting a game unasked is the worse mistake: the player hears why.
     let claim_notice = window.as_ref().err().and_then(|e| {
@@ -758,6 +768,26 @@ pub fn at_launch(
     launcher.open_game = store.open_play().game;
     launcher.sign_in = open_play.sign_in_now();
     open_play
+}
+
+/// Only a known secondary window can rely on another copy holding the guard.
+/// On a lock error leave the saved choice intact and use the built-in look for this run.
+fn load_plugins(
+    launcher: &mut Launcher,
+    store: &Store,
+    shows_launcher: bool,
+    window: &std::io::Result<Option<File>>,
+) {
+    let owner = match window {
+        Ok(owner) => owner,
+        Err(error) => {
+            eprintln!("nightjar: using Nightjar’s own look because the window lock failed");
+            launcher.plugin_lock_failed(error);
+            return;
+        }
+    };
+    let (own, folder) = crate::cli::appearance();
+    launcher.load_plugins(store, own, folder, owner.is_some(), !shows_launcher);
 }
 
 /// The one line for a claim that failed, which stops a start this copy would otherwise have made.

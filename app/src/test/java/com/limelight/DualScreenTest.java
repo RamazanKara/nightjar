@@ -253,7 +253,9 @@ public class DualScreenTest {
     @Test
     public void theStreamWritesSettingsOnlyThroughTheGuard() throws IOException {
         Path sources = Paths.get("src/main/java/com/limelight");
-        Pattern edit = Pattern.compile("(\\w+)\\s*\\)?\\s*\\.edit\\(\\)");
+        // Check the call itself so a receiver such as store() cannot escape the guard.
+        Pattern edit = Pattern.compile("\\.\\s*edit\\s*\\(\\s*\\)");
+        Pattern crashRecord = Pattern.compile("\\btombstonePrefs\\s*$");
         int files = 0;
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(sources, "Game*.java")) {
             for (Path file : stream) {
@@ -262,7 +264,8 @@ public class DualScreenTest {
                 Matcher m = edit.matcher(text);
                 while (m.find()) {
                     // The crash counter is the process's own bookkeeping, not a setting.
-                    assertEquals(file + " writes settings past DualScreen.saveSettings", "tombstonePrefs", m.group(1));
+                    assertTrue(file + " writes settings past DualScreen.saveSettings at " + m.start(),
+                            crashRecord.matcher(text).region(0, m.start()).find());
                 }
             }
         }

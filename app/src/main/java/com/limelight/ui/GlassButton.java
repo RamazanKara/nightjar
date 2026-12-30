@@ -53,7 +53,9 @@ public class GlassButton extends MaterialButton {
         restInk = moon ? MaterialColors.getColor(context, R.attr.nightjarFilledCtaText, Color.WHITE) : quietInk;
         hover = MaterialColors.getColor(context, R.attr.glassHover, 0);
         press = MaterialColors.getColor(context, R.attr.glassPress, 0);
-        rimWidth = AppTheme.isHighContrast(context) ? res.getDimensionPixelSize(R.dimen.nj_glass_chrome_solid_rim_width) : 0;
+        PluginContext plugin = PluginContext.of(context);
+        rimWidth = AppTheme.isHighContrast(context) ? res.getDimensionPixelSize(R.dimen.nj_glass_chrome_solid_rim_width)
+                : plugin == null ? 0 : Math.round(plugin.line * res.getDisplayMetrics().density);
         setBackgroundTintList(null);
         setBackground(shape);
         setStateListAnimator(null);

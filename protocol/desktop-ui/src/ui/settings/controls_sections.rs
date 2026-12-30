@@ -1229,6 +1229,23 @@ pub(super) fn draw_controls_sections(
                 })
             },
         );
+        rows.action("plugins");
+        setting_row(
+            ui,
+            s,
+            rows,
+            &[],
+            crate::ui::plugins::TITLE,
+            nightjar_desktop_config::plugin_text::SUBTITLE,
+            |ui, _| {
+                let button = quiet_button(ui, "Open");
+                if button.clicked() {
+                    open_page = Some(Screen::Plugins);
+                }
+                links.push(("plugins-link", button.clone()));
+                button
+            },
+        );
         setting_row(
             ui,
             s,

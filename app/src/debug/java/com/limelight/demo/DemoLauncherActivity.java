@@ -49,6 +49,12 @@ public final class DemoLauncherActivity extends Activity {
                 .putString(com.limelight.ui.Motion.REDUCE_MOTION, getIntent().getBooleanExtra("reduced", false)
                         ? com.limelight.ui.Motion.REDUCE : com.limelight.ui.Motion.FOLLOW_SYSTEM)
                 .apply();
+        // Exercise the same policy with the demo's own preferences. Leave the normal startup path alone.
+        String plugin = getIntent().getStringExtra("plugin");
+        if (plugin != null && com.limelight.ui.PluginSession.supported()) {
+            com.limelight.ui.PluginSession.choose(this, getIntent().getBooleanExtra("trial", false) ? "try" : "use",
+                    plugin.equals("own") ? "" : plugin, getIntent().getStringExtra("palette"));
+        }
         String view = getIntent().getStringExtra("view");
         if (view != null) {
             String[] parts = view.split(",");
@@ -144,6 +150,7 @@ public final class DemoLauncherActivity extends Activity {
         // "--es state allgames --es filter store:steam": All games under a filter (with --es host native).
         else if ("allgames".equals(screen)) target = DemoAllGames.class;
         else if ("detail".equals(screen)) target = DemoGameDetail.class;
+        else if ("plugins".equals(screen)) target = DemoPlugins.class;
         else if ("split".equals(screen) || "split-top".equals(screen)) target = com.limelight.DemoTvSplit.class;
         else if ("connecting".equals(screen) || "starting".equals(screen) || "conn-error".equals(screen)) target = DemoConnecting.class;
         else if ("library".equals(screen)) target = DemoAppView.class;
@@ -159,6 +166,7 @@ public final class DemoLauncherActivity extends Activity {
         Intent intent = new Intent(this, target).putExtra("state", screen).putExtra("fit", getIntent().getStringExtra("fit"))
                 .putExtra("dlg", getIntent().getStringExtra("dlg"))
                 .putExtra("facts", getIntent().getBooleanExtra("facts", false))
+                .putExtra("checkShelf", getIntent().getBooleanExtra("checkShelf", false))
                 .putExtra("align", getIntent().getStringExtra("align"))
                 .putExtra("pairwait", getIntent().getBooleanExtra("pairwait", false))
                 .putExtra("setupcard", getIntent().getBooleanExtra("setupcard", false))
@@ -184,6 +192,10 @@ public final class DemoLauncherActivity extends Activity {
                 .putExtra(GameDetailActivity.EXTRA_HOST_NAME, "Living-room PC")
                 .putExtra(GameDetailActivity.EXTRA_APP_ID, getIntent().getIntExtra("app", 2))
                 .putExtra(GameDetailActivity.EXTRA_TITLE, DemoConsole.titleOf(getIntent().getIntExtra("app", 2)));
+        if (target == DemoPlugins.class) {
+            intent.putExtra("return", new ComponentName(this, DemoConsoleHome.class));
+            intent.putExtra("detail", getIntent().getStringExtra("detail"));
+        }
         if (asleep && "detail".equals(screen)) {
             // The Laptop's own game, so the page offers Wake PC and play.
             intent.putExtra(GameDetailActivity.EXTRA_HOST_UUID, DemoAsleep.LAPTOP_UUID)

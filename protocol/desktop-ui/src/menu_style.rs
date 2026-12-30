@@ -115,7 +115,13 @@ pub(crate) fn card(shapes: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect, r: 
         glass::solid(shapes, ctx, rect, r, ob::GLASS_SOLID_FILL);
         glass::rim(shapes, ctx, rect, r, 2.0, &|_| ob::GLASS_SOLID_RIM);
     } else {
-        glass::solid(shapes, ctx, rect, r, ob::DRAWER_CARD_FILL);
+        glass::solid(
+            shapes,
+            ctx,
+            rect,
+            crate::theme::plugin::corner(r),
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+        );
     }
 }
 
@@ -622,7 +628,13 @@ pub fn primary(ui: &mut Ui, label: &str, keys: Option<&str>) -> Response {
         } else if high_contrast() {
             glass::rim(&mut shapes, ui.ctx(), cap, r, 1.5, &|_| ink);
         } else {
-            glass::solid(&mut shapes, ui.ctx(), cap, r, ob::RUBY_FILL_STRONG);
+            glass::solid(
+                &mut shapes,
+                ui.ctx(),
+                cap,
+                r,
+                crate::theme::plugin::ink(ob::RUBY_FILL_STRONG, crate::theme::MOON),
+            );
         }
         painter.extend(shapes);
         painter.galley(glyphs::centred_on_ink(&keys, cap.center()), keys, ink);

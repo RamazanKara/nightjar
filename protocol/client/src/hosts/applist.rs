@@ -57,6 +57,7 @@ pub struct ApplistPollerHandle {
 struct PollerSignal {
     stop: bool,
     poll_now: bool,
+    waiting: bool,
 }
 
 impl ApplistPollerHandle {
@@ -206,12 +207,15 @@ impl ApplistPollerHandle {
                         guard.poll_now = false;
                         continue;
                     }
+                    let mut guard = guard;
+                    guard.waiting = true;
                     let (mut guard, _) = cvar
                         .wait_timeout_while(guard, delay, |s| !s.stop && !s.poll_now)
                         .unwrap_or_else(|e| e.into_inner());
                     if guard.stop || stopped_bg.load(Ordering::Acquire) {
                         break;
                     }
+                    guard.waiting = false;
                     guard.poll_now = false;
                 }
             })
@@ -228,6 +232,15 @@ impl ApplistPollerHandle {
             done,
             thread: Mutex::new(handle),
         }
+    }
+
+    /// Initial read, queued refresh or active transfer. The UI never waits for a poll.
+    pub fn busy(&self) -> bool {
+        !self
+            .state
+            .0
+            .try_lock()
+            .is_ok_and(|s| s.waiting && !s.poll_now)
     }
 
     /// Wakes the poller to run immediately.
@@ -266,5 +279,41 @@ impl ApplistPollerHandle {
 impl Drop for ApplistPollerHandle {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn applist_poller_busy_includes_initial_and_explicit_reads_but_not_its_sleep() {
+        let (entered, calls) = mpsc::channel();
+        let (allow, gate) = mpsc::channel();
+        let poller = ApplistPollerHandle::spawn(
+            PollCancel::new(),
+            move || {
+                entered.send(()).unwrap();
+                gate.recv().unwrap();
+                Err(Error::Cancelled)
+            },
+            Box::new(|_| {}),
+        );
+        let timeout = Duration::from_secs(2);
+        calls.recv_timeout(timeout).unwrap();
+        assert!(poller.busy());
+        allow.send(()).unwrap();
+        let deadline = std::time::Instant::now() + timeout;
+        while poller.busy() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        poller.poll_now();
+        assert!(poller.busy());
+        calls.recv_timeout(timeout).unwrap();
+        assert!(poller.busy());
+        allow.send(()).unwrap();
+        poller.stop();
     }
 }

@@ -22,6 +22,8 @@ import java.io.File;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
@@ -64,15 +66,58 @@ public class MediaCodecDiagnosticsTest {
             MediaCodecDecoderRenderer second = new MediaCodecDecoderRenderer(activity.get(), new PreferenceConfiguration(),
                     null, 0, false, false, "", null);
             File out = new File(activity.get().getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
-            first.telemetry.openLatencyCsv();
-            first.latencyCsv.write("first\n");
-            second.telemetry.openLatencyCsv();
-            second.latencyCsv.write("second\n");
-            first.telemetry.publishLatencyCsv();
+            first.telemetry.recording.open(false);
+            first.telemetry.recording.writer.write("first\n");
+            second.telemetry.recording.open(false);
+            second.telemetry.recording.writer.write("second\n");
+            first.telemetry.recording.publish();
             assertEquals(FrameLatencyStats.CSV_HEADER + "first\n", new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8));
-            second.latencyCsv.write("last\n");
-            second.telemetry.publishLatencyCsv();
+            second.telemetry.recording.writer.write("last\n");
+            second.telemetry.recording.publish();
             assertEquals(FrameLatencyStats.CSV_HEADER + "second\nlast\n", new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    public void endingDoesNotWaitForFlashAndAnImmediateExportSeesTheFinishedRecording() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
+            MediaCodecDecoderRenderer renderer = new MediaCodecDecoderRenderer(activity.get(), new PreferenceConfiguration(),
+                    null, 0, false, false, "", null);
+            CountDownLatch blocked = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            CountDownLatch exported = new CountDownLatch(1);
+            LatencyRecording earlier = new LatencyRecording(activity.get());
+            earlier.finish(writer -> {
+                blocked.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+                return 0;
+            });
+            try {
+                assertTrue(blocked.await(5, TimeUnit.SECONDS));
+                renderer.frameLatencyStats.onDecoderInput(1, 123, 1000000, 1500000, 2000000, (char) 0);
+                renderer.frameLatencyStats.discard(123, "stream_ended");
+                LatencyRecording first = renderer.telemetry.recording;
+                renderer.telemetry.finishRecording();
+                assertNotSame(first, renderer.telemetry.recording);
+                assertFalse(first.recordingFile(".tmp").exists());
+                renderer.frameLatencyStats.onDecoderInput(2, 456, 3000000, 3500000, 4000000, (char) 0);
+                renderer.frameLatencyStats.discard(456, "next_stream");
+                LatencyRecording.afterPublication(exported::countDown);
+                assertEquals(1, exported.getCount());
+            } finally {
+                release.countDown();
+            }
+            assertTrue(exported.await(5, TimeUnit.SECONDS));
+            File out = new File(activity.get().getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
+            String csv = new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8);
+            assertTrue(csv.contains(",stream_ended,"));
+            assertFalse(csv.contains("next_stream"));
+            assertTrue(renderer.frameLatencyStats.hasCompletedFrames());
         }
     }
 
@@ -85,29 +130,29 @@ public class MediaCodecDiagnosticsTest {
             prefs.videoFormat = PreferenceConfiguration.FormatOption.AUTO;
             MediaCodecDecoderRenderer renderer = new MediaCodecDecoderRenderer(activity.get(), prefs,
                     null, 0, false, false, "", null);
-            File capture = renderer.telemetry.recordingFile(".tmp");
-            ReflectionHelpers.callInstanceMethod(renderer, "openLatencyCsv");
-            BufferedWriter writer = ReflectionHelpers.getField(renderer, "latencyCsv");
+            File capture = renderer.telemetry.recording.recordingFile(".tmp");
+            renderer.telemetry.recording.open(false);
+            BufferedWriter writer = renderer.telemetry.recording.writer;
             writer.flush();
             try {
                 try (RandomAccessFile file = new RandomAccessFile(capture, "rw")) {
-                    file.setLength(MediaCodecTelemetry.MAX_LATENCY_CSV_BYTES);
+                    file.setLength(LatencyRecording.MAX_BYTES);
                 }
                 // The renderer counts what it writes rather than asking the file system.
-                ReflectionHelpers.setField(renderer, "latencyCsvBytes", MediaCodecTelemetry.MAX_LATENCY_CSV_BYTES);
-                ReflectionHelpers.callInstanceMethod(renderer, "flushLatencyCsv");
-                assertEquals(MediaCodecTelemetry.MAX_LATENCY_CSV_BYTES, capture.length());
+                renderer.telemetry.recording.bytes = LatencyRecording.MAX_BYTES;
+                renderer.telemetry.flushLatencyCsv();
+                assertEquals(LatencyRecording.MAX_BYTES, capture.length());
 
                 FrameLatencyStats stats = ReflectionHelpers.getField(renderer, "frameLatencyStats");
                 stats.onDecoderInput(1, 123, 1000000, 1500000, 2000000, (char) 0);
                 stats.discard(123, "stream_ended");
-                ReflectionHelpers.callInstanceMethod(renderer, "flushLatencyCsv");
+                renderer.telemetry.flushLatencyCsv();
                 String csv = new String(Files.readAllBytes(capture.toPath()), StandardCharsets.UTF_8);
                 assertTrue(csv.startsWith(FrameLatencyStats.CSV_HEADER));
                 assertTrue(csv.contains(",stream_ended,"));
                 assertTrue(capture.length() < 4096);
             } finally {
-                ReflectionHelpers.callInstanceMethod(renderer, "closeLatencyCsv");
+                renderer.telemetry.recording.close();
             }
         }
     }
@@ -157,15 +202,15 @@ public class MediaCodecDiagnosticsTest {
 
             // a rollover right before stream end with empty .tmp must preserve .prev as the final CSV.
             java.io.File files = activity.get().getFilesDir();
-            java.io.File prev = renderer.telemetry.recordingFile(".prev");
+            java.io.File prev = renderer.telemetry.recording.recordingFile(".prev");
             java.io.File out = new java.io.File(files, MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
             prev.delete();
             out.delete();
-            renderer.telemetry.openLatencyCsv();
+            renderer.telemetry.recording.open(false);
             java.nio.file.Files.write(prev.toPath(),
                     (FrameLatencyStats.CSV_HEADER + "1,2,3\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            ReflectionHelpers.setField(renderer, "latencyCsvBytes", FrameLatencyStats.CSV_HEADER.length());
-            renderer.telemetry.publishLatencyCsv();
+            renderer.telemetry.recording.bytes = FrameLatencyStats.CSV_HEADER.length();
+            renderer.telemetry.recording.publish();
             String finalCsv = new String(java.nio.file.Files.readAllBytes(out.toPath()),
                     java.nio.charset.StandardCharsets.UTF_8);
             assertTrue(finalCsv.contains("1,2,3"));
@@ -269,7 +314,7 @@ public class MediaCodecDiagnosticsTest {
 
                 prefs.enablePerfOverlay = true;
                 renderer.telemetry.updateLatencyCsvAndOverlay();
-                assertNotNull(renderer.latencyCsv);
+                assertNotNull(renderer.telemetry.recording.writer);
                 assertEquals("opening live CSV mid-stream must clear pre-enable ring eviction count",
                         0L, renderer.frameLatencyStats.getCsvRowsLost());
                 assertFalse("overlay must not show false CSV backlog warning: " + renderer.telemetry.latencyOverlay,
@@ -286,7 +331,7 @@ public class MediaCodecDiagnosticsTest {
                         renderer.frameLatencyStats.getCsvRowsLost() > 0L);
             } finally {
                 renderer.latencyHandler.removeCallbacksAndMessages(null);
-                renderer.telemetry.closeLatencyCsv();
+                renderer.telemetry.recording.close();
             }
         }
     }
@@ -302,10 +347,10 @@ public class MediaCodecDiagnosticsTest {
                     null, 0, false, false, "", overlay);
             renderer.telemetry.thermalMonitor = new ThermalMonitor(activity.get());
             renderer.latencyHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-            File capture = renderer.telemetry.recordingFile(".tmp");
+            File capture = renderer.telemetry.recording.recordingFile(".tmp");
             try {
                 renderer.telemetry.updateLatencyCsvAndOverlay();
-                assertNull("an overlay to glance at writes no file", renderer.latencyCsv);
+                assertNull("an overlay to glance at writes no file", renderer.telemetry.recording.writer);
                 assertFalse(capture.exists());
                 assertFalse("and that is no failure: " + renderer.telemetry.latencyOverlay,
                         renderer.telemetry.latencyOverlay.contains(activity.get().getString(
@@ -313,11 +358,11 @@ public class MediaCodecDiagnosticsTest {
 
                 overlay.debug = true;
                 renderer.telemetry.updateLatencyCsvAndOverlay();
-                assertNotNull(renderer.latencyCsv);
+                assertNotNull(renderer.telemetry.recording.writer);
                 assertTrue(capture.exists());
             } finally {
                 renderer.latencyHandler.removeCallbacksAndMessages(null);
-                renderer.telemetry.closeLatencyCsv();
+                renderer.telemetry.recording.close();
             }
         }
     }

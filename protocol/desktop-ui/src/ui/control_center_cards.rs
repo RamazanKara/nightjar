@@ -40,7 +40,10 @@ pub fn inks() -> (Color32, Color32) {
     if high_contrast() {
         (ob::HC_ON_SURFACE, ob::HC_ON_SURFACE)
     } else {
-        (ob::DRAWER_LABEL, ob::DRAWER_LABEL_SECONDARY)
+        (
+            crate::theme::plugin::ink(ob::DRAWER_LABEL, crate::theme::ON_SURFACE),
+            crate::theme::plugin::ink(ob::DRAWER_LABEL_SECONDARY, crate::theme::ON_SURFACE_VARIANT),
+        )
     }
 }
 
@@ -49,7 +52,7 @@ pub fn ruby_ink() -> Color32 {
     if high_contrast() {
         ob::HC_RUBY_TEXT
     } else {
-        ob::DRAWER_CARD_ACTIVE_INK
+        crate::theme::plugin::ink(ob::DRAWER_CARD_ACTIVE_INK, crate::theme::ACCENT_TEXT)
     }
 }
 
@@ -81,7 +84,7 @@ pub fn lines(
 
 /// The surface under a tile: its fill, the pointer's lift and the focus ring.
 pub(crate) fn surface(ui: &Ui, rect: Rect, on: bool, response: &Response) {
-    let (ctx, r) = (ui.ctx(), f32::from(RADIUS));
+    let (ctx, r) = (ui.ctx(), crate::theme::plugin::corner(f32::from(RADIUS)));
     let mut shapes = Vec::new();
     if high_contrast() {
         glass::solid(&mut shapes, ctx, rect, r, ob::GLASS_SOLID_FILL);
@@ -93,9 +96,9 @@ pub(crate) fn surface(ui: &Ui, rect: Rect, on: bool, response: &Response) {
         glass::rim(&mut shapes, ctx, rect, r, width, &|_| edge);
     } else {
         let fill = if on {
-            ob::DRAWER_CARD_ACTIVE_FILL
+            crate::theme::plugin::ink(ob::DRAWER_CARD_ACTIVE_FILL, crate::theme::MOON_CONTAINER)
         } else {
-            ob::DRAWER_CARD_FILL
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH)
         };
         glass::solid(&mut shapes, ctx, rect, r, fill);
     }
@@ -136,7 +139,13 @@ pub(crate) fn cap(ui: &Ui, right: egui::Pos2, name: &str) -> f32 {
             ob::GLASS_SOLID_RIM
         });
     } else {
-        glass::solid(&mut shapes, ui.ctx(), rect, r, ob::DRAWER_RAIL_FILL);
+        glass::solid(
+            &mut shapes,
+            ui.ctx(),
+            rect,
+            r,
+            crate::theme::plugin::ink(ob::DRAWER_RAIL_FILL, crate::theme::SURFACE_HIGHEST),
+        );
     }
     ui.painter().extend(shapes);
     ui.painter()
@@ -336,7 +345,12 @@ pub fn notice_row(ui: &mut Ui, text_: &str) -> Rect {
     let height = words.size().y + 2.0 * space::M;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let mut shapes = Vec::new();
-    menu_style::card(&mut shapes, ui.ctx(), rect, f32::from(RADIUS));
+    menu_style::card(
+        &mut shapes,
+        ui.ctx(),
+        rect,
+        crate::theme::plugin::corner(f32::from(RADIUS)),
+    );
     ui.painter().extend(shapes);
     let at = Rect::from_center_size(
         pos2(rect.left() + PAD_X + ICON / 2.0, rect.center().y),

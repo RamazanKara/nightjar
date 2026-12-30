@@ -39,11 +39,13 @@ pub struct NetworkInfo {
     pub wired: bool,
     pub expensive: bool,
     pub constrained: bool,
+    pub generation: u64,
+    pub adapter: [u8; 16],
 }
 
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod ffi {
-    use super::{DisplayInfo, NetworkInfo};
+    use super::DisplayInfo;
     use std::ffi::{c_char, c_void};
 
     #[cfg(target_os = "ios")]
@@ -120,8 +122,6 @@ mod ffi {
             az: *mut f32,
             rotation: *mut i32,
         ) -> bool;
-        pub fn nj_ios_network_start();
-        pub fn nj_ios_network_read(out: *mut NetworkInfo) -> bool;
         pub fn nj_ios_pasteboard_change_count() -> i64;
         pub fn nj_ios_pasteboard_has_strings() -> bool;
         pub fn nj_ios_pasteboard_has_image() -> bool;
@@ -805,25 +805,31 @@ pub fn read_device_motion() -> Option<DeviceMotion> {
     }
 }
 
+#[cfg(target_vendor = "apple")]
+unsafe extern "C" {
+    fn nj_ios_network_start();
+    fn nj_ios_network_read(out: *mut NetworkInfo) -> bool;
+}
+
 /// Starts the background `NWPathMonitor` watcher.
 pub fn start_network_monitor() {
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(target_vendor = "apple")]
     // SAFETY: Idempotent `NWPathMonitor` startup.
     unsafe {
-        ffi::nj_ios_network_start();
+        nj_ios_network_start();
     }
 }
 
 /// Reads the latest `NWPathMonitor` status.
 pub fn read_network_info() -> Option<NetworkInfo> {
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(target_vendor = "apple")]
     {
         let mut info = NetworkInfo::default();
         // SAFETY: `info` is a valid stack struct.
-        let ok = unsafe { ffi::nj_ios_network_read(&mut info) };
+        let ok = unsafe { nj_ios_network_read(&mut info) };
         ok.then_some(info)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(target_vendor = "apple"))]
     {
         None
     }

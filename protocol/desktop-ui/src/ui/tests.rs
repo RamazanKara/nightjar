@@ -40,6 +40,7 @@ mod pad_links_and_pin_tests;
 mod pairing_panel_tests;
 mod pc_capsule_and_focus_tests;
 mod picture_tests;
+mod plugin_tests;
 mod polish_and_override_tests;
 mod queue_and_navigation_tests;
 mod responsive_and_a11y_tests;

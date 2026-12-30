@@ -81,7 +81,7 @@ impl Launcher {
                         vec2(word.size().x.max(PILL.x), height),
                     );
                     focus_ring(ui, shown, &response, radius::CONTROL);
-                    if response.clicked() {
+                    if self.activate_place(*place_here, &response) {
                         self.go_place(ui, *place_here, commands);
                     }
                 }
@@ -151,7 +151,7 @@ impl Launcher {
                     if response.has_focus() {
                         focus_ring_inside(ui.painter(), tab, radius::CONTROL);
                     }
-                    if response.clicked() {
+                    if self.activate_place(*place_here, &response) {
                         self.go_place(ui, *place_here, commands);
                     }
                 }

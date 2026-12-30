@@ -53,6 +53,7 @@
     </string-array>
     <string-array name="settings_tier_app" translatable="false">
         <item>theme</item>
+        <item>plugins</item>
         <item>list_languages</item>
         <item>list_open_on_start</item>
         <item>help</item>

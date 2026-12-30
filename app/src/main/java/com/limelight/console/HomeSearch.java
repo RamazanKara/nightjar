@@ -282,13 +282,13 @@ final class HomeSearch {
     private void fitColumns() {
         int width = results.getWidth() > 0 ? results.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
         width -= results.getPaddingLeft() + results.getPaddingRight();
-        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(activity, 1f));
+        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(results.getContext(), PluginLibrary.width(results.getContext())));
         int slot = width / columns;
         if (grid.getSpanCount() == columns && env.cardWidthPx == slot) return;
         grid.setSpanCount(columns);
         ShelfAdapter.keepRows(results, ShelfAdapter.COVER_GAME, columns);
         env.cardWidthPx = slot;
-        env.coverHeightPx = ShelfAdapter.coverHeight(activity, false, slot);
+        env.coverHeightPx = ShelfAdapter.coverHeight(results.getContext(), false, slot);
         adapter.notifyDataSetChanged();
     }
 

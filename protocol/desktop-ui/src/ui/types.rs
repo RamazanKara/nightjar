@@ -476,6 +476,8 @@ pub enum Screen {
     Help,
     /// Settings → App → About: the version, the licence and the credits (`about`).
     About,
+    Plugins,
+    Plugin(usize),
     /// Settings → Advanced → Latency benchmark: this device's display, input, timer and decoder
     /// timing without a PC (`latency_bench`).
     LatencyBenchmark,
@@ -503,6 +505,8 @@ impl Screen {
             | Self::Shortcuts
             | Self::StreamHotkeys
             | Self::WheelPlaces
+            | Self::Plugins
+            | Self::Plugin(_)
             | Self::About
             | Self::LatencyBenchmark
             | Self::HdrCalibration => Self::Settings,
@@ -532,6 +536,8 @@ impl Screen {
             | Self::StreamHotkeys
             | Self::WheelPlaces
             | Self::Help
+            | Self::Plugins
+            | Self::Plugin(_)
             | Self::About
             | Self::LatencyBenchmark
             | Self::HdrCalibration => crate::network::Pace::Idle,

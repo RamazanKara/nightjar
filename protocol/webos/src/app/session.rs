@@ -367,6 +367,10 @@ impl<'a> App<'a> {
         let Some(running) = self.running.take() else {
             return;
         };
+        if let Some(mut display) = self.overlay.telemetry.take() {
+            display.sample(&running.media.telemetry, true);
+            self.overlay.stats.clear();
+        }
         self.close_stream_keyboard();
         self.keep_tip_stream(&running);
         // A stream that failed has its own card, which says what to do.
@@ -627,6 +631,7 @@ impl<'a> App<'a> {
             Chosen::Tile("keyboard") => self.open_stream_keyboard(),
             Chosen::Tile("overlay") => {
                 self.stream_shows.overlay = !self.stream_shows.overlay;
+                self.sync_telemetry();
                 self.launcher.settings.overlay = self.stream_shows.overlay;
                 self.save_settings();
             }

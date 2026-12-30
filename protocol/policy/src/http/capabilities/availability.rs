@@ -467,6 +467,10 @@ impl Evidence {
             // Read before a launch, from serverinfo; the native feature says the same.
             Feature::LaunchCurtain if self.launch_curtain_offered => Availability::Supported,
             Feature::LaunchCurtain => self.serverinfo_version(self.launch_curtain_version),
+            Feature::AutoRateCheck if self.auto_rate_check_offered => Availability::Supported,
+            Feature::AutoRateCheck => {
+                self.serverinfo_version_known(self.auto_rate_check_version, 1)
+            }
             Feature::HeadphoneSurround => {
                 self.native_feature(self.headphone_surround_offered, None)
             }

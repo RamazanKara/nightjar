@@ -581,6 +581,7 @@ public class NvConnectionRecoveryTest {
         static boolean lastHdr;
         // The query the last launch or resume would send.
         static String lastQuery;
+        static com.limelight.nvstream.jni.Json.Obj lastAutoRate;
         static int probes;
         static int appLookups;
         static final List<String> requests = new ArrayList<>();
@@ -609,6 +610,7 @@ public class NvConnectionRecoveryTest {
                 throws IOException {
             requests.add(verb);
             lastHdr = hdr;
+            lastAutoRate = context.autoRate;
             try {
                 java.lang.reflect.Method query = NvHTTP.class.getDeclaredMethod("getLaunchQuery",
                         ConnectionContext.class, int.class, boolean.class);

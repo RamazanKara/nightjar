@@ -9,6 +9,7 @@
 //! unknown fields so typos fail loudly.
 pub mod advice;
 pub mod audio;
+pub mod auto_rate_check;
 pub mod capabilities;
 pub mod coop;
 pub mod curtain;
@@ -146,6 +147,8 @@ pub mod feature {
     /// [`crate::curtain`]: `GET /session/curtain` and `POST /session/curtain/dismiss` answer,
     /// while the host follows a game's start for a launch curtain (`launch_curtain`).
     pub const LAUNCH_CURTAIN: &str = "session.launch_curtain";
+    /// A paired client may check its stream budget before launching.
+    pub const AUTO_RATE_CHECK: &str = "session.auto_rate_check";
     /// [`crate::workstation_workspaces`] is available to an attached Work controller.
     pub const WORKSTATION_WORKSPACES: &str = "workstation.workspaces.v1";
     /// [`crate::workstation`]: the seven `/workstation/*` routes answer, only

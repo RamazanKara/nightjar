@@ -402,6 +402,15 @@ public class StreamSettings extends NightjarActivity {
         return true;
     }
 
+    // Framework Preference rows always get their inflater from the host activity, even when
+    // the fragment's list used its own context. Dialogs clone it into their own window theme.
+    private android.view.LayoutInflater preferenceInflater;
+
+    @Override public Object getSystemService(String service) {
+        if (preferenceInflater != null && LAYOUT_INFLATER_SERVICE.equals(service)) return preferenceInflater;
+        return super.getSystemService(service);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // The decoder scan the Recommended rows compare against runs on a worker, not here.
@@ -451,7 +460,8 @@ public class StreamSettings extends NightjarActivity {
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_stream_settings);
+        setLauncherContent(R.layout.activity_stream_settings);
+        if (launcherContext() != this) preferenceInflater = getLayoutInflater().cloneInContext(launcherContext());
         twoPane = findViewById(R.id.settings_sections) != null;
         if (twoPane) {
             getWindow().getDecorView().getViewTreeObserver().addOnTouchModeChangeListener(inTouchMode -> {

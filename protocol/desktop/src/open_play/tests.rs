@@ -934,6 +934,86 @@ fn store(name: &str) -> (Store, std::path::PathBuf) {
     (Store::at(dir.clone()).unwrap(), dir)
 }
 
+#[test]
+fn plugin_start_guards_home_during_countdown_but_skips_direct_streams() {
+    use nightjar_desktop_ui::stream_types::Display;
+    let (store, dir) = store("plugin-starts");
+    let mut choice = store.plugin_state().saved;
+    choice.id = "ledger".into();
+    store.save_plugin_choice(&choice).unwrap();
+    let window = claim_window(&dir);
+    assert!(matches!(window, Ok(Some(_))));
+    let start = |cli, auto, lock: &std::io::Result<Option<File>>| {
+        let mut launcher = Launcher::new(
+            store.settings(),
+            store.profiles(),
+            store.shortcuts(),
+            Display {
+                width: 1280,
+                height: 720,
+                refresh_hz: 60.,
+                refresh_reported: true,
+            },
+        );
+        load_plugins(&mut launcher, &store, shows_launcher(cli, auto), lock);
+        launcher
+    };
+    for (cli, auto) in [(true, false), (false, true)] {
+        let mut direct = start(cli, auto, &window);
+        if shows_launcher(cli, auto) {
+            direct.returned_to_launcher();
+        }
+        assert!(store.plugin_state().guard.started_ms.is_none());
+        direct.returned_to_launcher();
+        assert!(store.plugin_state().guard.started_ms.is_some());
+        direct.finish_plugins();
+    }
+    // A held lock loads the saved green palette. A lock error must instead
+    // draw the built-in palette even though both cases leave no new marker.
+    use nightjar_desktop_ui::{hosts_model, pads_view::PadsView, theme, ui::View};
+    let painted_accent = |mut launcher: Launcher| {
+        theme::own_palette();
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let hosts = hosts_model::Hosts::without_discovery(Vec::new(), Arc::new(|| {}));
+        let pads = PadsView::default();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            launcher.ui(
+                ui,
+                View {
+                    hosts: &hosts,
+                    pads: &pads,
+                    connecting: None,
+                    waking: None,
+                },
+            );
+        });
+        output.textures_delta.clear();
+        *theme::MOON
+    };
+    theme::own_palette();
+    let own = *theme::MOON;
+    assert_ne!(painted_accent(start(false, false, &Ok(None))), own);
+    assert_eq!(
+        painted_accent(start(false, false, &Err(std::io::Error::other("no locks")))),
+        own
+    );
+    assert!(store.plugin_state().guard.started_ms.is_none());
+    assert_eq!(store.plugin_state().saved.id, "ledger");
+    // The automatic-start countdown is still on Home. Crash before its own launch is armed.
+    for failed in 0..2 {
+        let countdown = start(false, false, &window);
+        let guard = store.plugin_state().guard;
+        drop(countdown);
+        assert!(guard.started_ms.is_some());
+        assert_eq!(guard.failures, failed);
+    }
+    drop(start(false, false, &window));
+    assert!(store.plugin_state().saved.id.is_empty());
+    drop(window);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn recent() -> Recent {
     Recent {
         host: "uid".into(),

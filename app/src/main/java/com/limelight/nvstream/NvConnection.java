@@ -255,11 +255,19 @@ public class NvConnection {
         prefetch = null;
     }
 
-    public synchronized void start(final AudioRenderer audioRenderer,
-            final VideoDecoderRenderer videoDecoderRenderer, final NvConnectionListener connectionListener) {
+    public void start(AudioRenderer audioRenderer, VideoDecoderRenderer videoDecoderRenderer,
+                      NvConnectionListener connectionListener) {
+        start(audioRenderer, videoDecoderRenderer, connectionListener, null);
+    }
+
+    public synchronized void start(AudioRenderer audioRenderer, VideoDecoderRenderer videoDecoderRenderer,
+                                   NvConnectionListener connectionListener, Runnable beforeConnect) {
         if (connectionThread != null || stopRequested) return;
-        connectionThread = new Thread(() -> NvConnectionPreflight.runConnection(
-                this, audioRenderer, videoDecoderRenderer, connectionListener));
+        connectionThread = new Thread(() -> {
+            // Complete the durable crash marker before preflight can open a decoder.
+            if (beforeConnect != null) beforeConnect.run();
+            NvConnectionPreflight.runConnection(this, audioRenderer, videoDecoderRenderer, connectionListener);
+        });
         connectionThread.start();
     }
 

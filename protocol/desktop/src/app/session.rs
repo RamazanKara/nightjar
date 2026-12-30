@@ -108,8 +108,8 @@ impl App {
         self.gui.cancel_launcher_nav();
         self.launcher.stream_takes_controllers();
         // SAFETY: SDL_GetSystemRAM has no preconditions and returns MiB.
-        if cfg!(target_os = "tvos")
-            || (!cfg!(target_os = "ios") && hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() }))
+        if cfg!(any(target_os = "ios", target_os = "tvos"))
+            || hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() })
         {
             self.hosts
                 .trim_for_stream(&self.gui.ctx, connecting.host_id, connecting.plan().app.id);
@@ -579,6 +579,9 @@ impl App {
         // A shortcut held behind a launch dialog must not change the return page after play.
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         self.links.discard_if(crate::apple_page_link::is_page_link);
+        // Keep a saved look guarded until the stream's controls are prepared.
+        self.gui.set_over_video(true);
+        self.launcher.finish_plugins();
         self.streaming = Some((streaming, TimerResolution::begin()));
         self.start_second_screen(&settings);
         self.split_began();

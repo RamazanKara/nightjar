@@ -333,8 +333,10 @@ impl Hosts {
         };
         let sender = self.sender.clone();
         let waker = self.waker.clone();
+        let covers = host.library_jobs.clone();
         // Behind every cover the launcher asks for.
         self.art_pool.run(0, move || {
+            let _covers = covers;
             let mut current = job;
             let mut guard = ActiveCoverGuard::new(key);
             loop {

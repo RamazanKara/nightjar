@@ -141,10 +141,10 @@ final class GameMagnifier implements MagnifierView.Host {
 
     @Override
     public void settled() {
-        float[] saved = model.saved();
-        SharedPreferences.Editor editor = store().edit();
-        for (int i = 0; i < KEYS.length; i++) editor.putFloat(KEYS[i], saved[i]);
-        editor.apply();
+        DualScreen.saveSettings(store(), game.getIntent(), editor -> {
+            float[] saved = model.saved();
+            for (int i = 0; i < KEYS.length; i++) editor.putFloat(KEYS[i], saved[i]);
+        });
     }
 
     @Override
