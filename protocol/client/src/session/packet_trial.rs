@@ -11,7 +11,10 @@ use nightjar_policy::health::Report;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -57,6 +60,7 @@ pub struct PacketWrite {
     file: GuardedJsonFile,
     key: Key,
     keep: bool,
+    moved: Arc<AtomicBool>,
     generation: u64,
 }
 
@@ -71,7 +75,7 @@ pub(super) struct Trial {
     before: Option<Evidence>,
     status: Option<Status>,
     offered: bool,
-    moved: bool,
+    moved: Arc<AtomicBool>,
 }
 
 impl Trial {
@@ -109,7 +113,7 @@ impl Trial {
             before,
             status,
             offered: false,
-            moved: false,
+            moved: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -118,6 +122,7 @@ impl Trial {
             file: self.file.clone(),
             key: self.key.clone(),
             keep,
+            moved: self.moved.clone(),
             generation: self.generation,
         }
     }
@@ -129,6 +134,9 @@ impl PacketWrite {
         let _guard = self.file.lock();
         let mut keys: BTreeSet<Key> = self.file.read_json_or_default();
         if self.keep {
+            if self.moved.load(Ordering::Acquire) {
+                return false;
+            }
             keys.insert(self.key.clone());
         } else {
             keys.remove(&self.key);
@@ -146,7 +154,7 @@ impl Trial {
     }
 
     fn tick(&mut self, stats: VideoStats, kbps: u32, now: u64) -> PacketAction {
-        if self.moved {
+        if self.moved.load(Ordering::Acquire) {
             // A successful roam may leave the stream running. Restore Auto exactly once,
             // without attaching a result to the next network.
             if self.status == Some(Status::Watching) {
@@ -202,21 +210,27 @@ impl Trial {
     }
 }
 
-impl Session {
+impl super::shared::Shared {
     pub(super) fn packet_route_changed(&self) {
-        if let Some(t) = self.parts.packet_trial.lock().unwrap().as_mut() {
+        if let Some(t) = self.packet_trial.lock().unwrap().as_mut() {
+            if t.moved.swap(true, Ordering::AcqRel) {
+                return;
+            }
             t.generation = generation();
             t.window = Window::default();
             t.last = None;
             t.before = None;
             t.offered = false;
-            t.moved = true;
+            HANDOFF.lock().unwrap().remove(&t.key);
         }
     }
+}
 
+impl Session {
     /// The size before encryption overhead, for the desktop's statistics and reconnect.
     pub fn uses_small_packets(&self) -> bool {
         self.parts
+            .shared
             .packet_trial
             .lock()
             .unwrap()
@@ -231,6 +245,7 @@ impl Session {
 
     pub fn packet_generation(&self) -> u64 {
         self.parts
+            .shared
             .packet_trial
             .lock()
             .unwrap()
@@ -250,6 +265,7 @@ impl Session {
 
     fn packet_sample(&self, stats: VideoStats, kbps: u32, now_ms: u64) -> PacketAction {
         self.parts
+            .shared
             .packet_trial
             .lock()
             .unwrap()
@@ -259,7 +275,7 @@ impl Session {
 
     /// Ignore stale completions, including a write started before a roam.
     pub fn packet_written(&self, write: PacketWrite, ok: bool) -> bool {
-        let mut trial = self.parts.packet_trial.lock().unwrap();
+        let mut trial = self.parts.shared.packet_trial.lock().unwrap();
         let Some(t) = trial.as_mut().filter(|t| t.generation == write.generation) else {
             return false;
         };
@@ -290,7 +306,7 @@ impl Session {
     }
 
     pub fn packet_diagnosis(&self, d: &mut Diagnosis, report: &Report, wireless: bool) {
-        let mut trial = self.parts.packet_trial.lock().unwrap();
+        let mut trial = self.parts.shared.packet_trial.lock().unwrap();
         let Some(t) = trial.as_mut() else {
             return;
         };
@@ -308,7 +324,7 @@ impl Session {
     }
 
     pub fn packet_change(&self) -> PacketAction {
-        let trial = self.parts.packet_trial.lock().unwrap();
+        let trial = self.parts.shared.packet_trial.lock().unwrap();
         let Some(t) = trial.as_ref() else {
             return PacketAction::Idle;
         };
@@ -377,17 +393,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("packet-write-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let open = || {
-            let mut parts =
-                super::super::shared::Parts::new(std::sync::Arc::new(Quiet), false, false);
+            let parts = super::super::shared::Parts::new(std::sync::Arc::new(Quiet), false, false);
             let mut t = Trial::start(path(&dir, "write", "a"), &mut 1392).unwrap();
             t.status = Some(Status::Watching);
-            *parts.packet_trial.get_mut().unwrap() = Some(t);
+            *parts.shared.packet_trial.lock().unwrap() = Some(t);
             Session { parts }
         };
         let original = open();
         let write = || {
             original
                 .parts
+                .shared
                 .packet_trial
                 .lock()
                 .unwrap()
@@ -413,6 +429,32 @@ mod tests {
                 .status,
             Some(Status::Inconclusive)
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pending_route_poll_discards_the_comparison_and_its_write_once() {
+        struct Quiet;
+        impl super::super::Listener for Quiet {}
+        let dir = std::env::temp_dir().join(format!("packet-poll-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let parts = super::super::shared::Parts::new(Arc::new(Quiet), false, false);
+        let mut t = Trial::start(path(&dir, "poll", "a"), &mut 1392).unwrap();
+        assert!(!play(&mut t, true, 20000));
+        t.before = t.window.evidence();
+        t.status = Some(Status::Watching);
+        let delayed = t.write(true);
+        *parts.shared.packet_trial.lock().unwrap() = Some(t);
+        let session = Session { parts };
+        let initial = session.packet_generation();
+        super::super::roam::pending_poll_move(&session.parts.shared, || {
+            assert_eq!(session.packet_generation(), initial);
+        });
+        assert_ne!(session.packet_generation(), initial);
+        assert!(!delayed.save());
+        assert!(session.packet_tick(Default::default(), 20000, 0));
+        assert!(!session.packet_tick(Default::default(), 20000, 1000));
+        assert!(!dir.join("video_packets.json").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
