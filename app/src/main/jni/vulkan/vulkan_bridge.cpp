@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 // Modified 2026-12-30 for RamazanKara/Rubylight to report HDR dataspace mismatches and remove duplicate latency counters.
 #include <jni.h>
 #include <android/native_window_jni.h>
@@ -153,6 +154,12 @@ Java_com_limelight_binding_video_VulkanRendererBridge_nativeSetAdaptiveRefresh(J
     if (renderer) {
         renderer->setAdaptiveRefresh(adaptive);
     }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_limelight_binding_video_VulkanRendererBridge_nativeSetPerformanceHints(JNIEnv*, jclass, jlong handle,
+                                                                                jlong targetNs) {
+    if (auto* renderer = fromHandle(handle)) renderer->setPerformanceHints(targetNs);
 }
 
 extern "C" JNIEXPORT void JNICALL

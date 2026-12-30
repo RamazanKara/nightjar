@@ -342,6 +342,13 @@ impl Streaming {
                 }
             }
         }
+        self.pump_pictures();
+        self.check_mode_and_clock();
+    }
+
+    /// Just the decoder handoff, safe even inside a window move. All device changes,
+    /// notifications and microphone work stay on the ordinary loop.
+    pub(in crate::stream) fn pump_pictures(&mut self) {
         let mut frames = std::mem::take(&mut self.taken_frames);
         std::mem::swap(&mut *lock(&self.shared.frames), &mut frames);
         if !frames.is_empty()
@@ -425,6 +432,9 @@ impl Streaming {
             self.pacer.accept(decoded);
         }
         self.taken_frames = frames;
+    }
+
+    fn check_mode_and_clock(&mut self) {
         if self
             .pending_mode
             .is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(5))

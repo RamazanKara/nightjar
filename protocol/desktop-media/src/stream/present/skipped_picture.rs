@@ -129,6 +129,15 @@ impl SkippedPicture {
         self
     }
 
+    /// The kept picture went back into the pacer. Its old retry must neither
+    /// force a blocking present nor wake the stream a second time.
+    #[cfg(any(target_os = "windows", test))]
+    pub(in crate::stream) fn resume_after_move(&mut self) {
+        self.due_us = None;
+        self.in_a_row = 0;
+        self.restart();
+    }
+
     /// Another display or stream rate: what the hold grew to says nothing about its deadline.
     pub fn restart(&mut self) {
         self.hold_us = self.base_us;

@@ -801,6 +801,18 @@ fn a_stream_faster_than_the_display_never_waits_for_its_misses() {
     assert_eq!(skipped.hold(), REFUSED_HOLD);
 }
 
+#[test]
+fn moving_a_window_cancels_the_old_present_retry() {
+    let mut skipped = SkippedPicture::new(REFUSED_HOLD);
+    skipped.skipped(0, 8_333, 8_333);
+    assert!(skipped.take_due(20_000));
+    skipped.draw_at(21_000);
+    assert!(skipped.must_wait());
+    skipped.resume_after_move();
+    assert_eq!(skipped.due_us(), None);
+    assert!(!skipped.must_wait());
+}
+
 /// 17 ms grown at 60 Hz would be a queue at 120 Hz.
 #[test]
 fn another_display_starts_from_the_first_hold() {

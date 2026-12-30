@@ -118,6 +118,17 @@ DXGI's own wait and the log says so.
 By calculation such a key or click waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms on
 average); it has not been measured.
 
+### Moving a window on Windows
+
+Windows runs its own message loop during a drag, resize or system menu. While SDL is
+getting an event, Nightjar lets that loop send keyboard, mouse and controller input
+through the usual filter, including the key releases SDL sends on entry. Its timer and size
+changes can draw a picture at most once every 10 ms. Statistics and notices stay visible
+at their last values. On release the newest picture starts the normal pacing again.
+There is no second input pump. The outer loop handles close,
+device recovery and dialogs. A curtain, interactive overlay, menu or split view keeps
+its last complete frame until the move ends.
+
 ### Linux: reading the devices during the present
 
 SDL reads the keyboard and the mouse only in `SDL_PumpEvents`, on the main thread. Nightjar builds
@@ -138,6 +149,13 @@ that keys, clicks and motion wait out V-Sync, and nothing else changes.
 
 By calculation a key, click or move waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms on
 average); it has not been measured on a device.
+
+When a new picture is waiting for the Wayland desktop to confirm the previous one,
+the main thread waits for the display socket or a worker's wake signal. The input
+thread has already handed the devices back. Reading the socket queues input for
+SDL and the answer for Nightjar, each on its usual queue. A controller poll or a
+missing answer still has a deadline. An interrupted wait cancels the prepared
+read before SDL takes over again.
 
 ### macOS: reading the application's queue before Metal's present
 

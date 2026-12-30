@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 // Modified 2026-12-30 for RamazanKara/Rubylight to load HDR dataspace queries at runtime.
 #include "ndk_api.h"
 
@@ -90,15 +91,14 @@ namespace {
                    api.AChoreographer_unregisterRefreshRateCallback, false);
 
         // All or none of the API 33 ones
-        loadSymbol("APerformanceHint_getManager", api.APerformanceHint_getManager, false);
-        loadSymbol("APerformanceHint_createSession", api.APerformanceHint_createSession, false);
-        loadSymbol("APerformanceHint_reportActualWorkDuration", api.APerformanceHint_reportActualWorkDuration, false);
-        loadSymbol("APerformanceHint_closeSession", api.APerformanceHint_closeSession, false);
-        if (!api.APerformanceHint_createSession || !api.APerformanceHint_reportActualWorkDuration ||
-                !api.APerformanceHint_closeSession) {
-            api.APerformanceHint_getManager = nullptr;
+        loadSymbol("APerformanceHint_getManager", api.hints.getManager, false);
+        loadSymbol("APerformanceHint_createSession", api.hints.createSession, false);
+        loadSymbol("APerformanceHint_reportActualWorkDuration", api.hints.reportActualWorkDuration, false);
+        loadSymbol("APerformanceHint_closeSession", api.hints.closeSession, false);
+        if (!api.hints.createSession || !api.hints.reportActualWorkDuration ||
+                !api.hints.closeSession) {
+            api.hints.getManager = nullptr;
         }
-        loadSymbol("APerformanceHint_setThreads", api.APerformanceHint_setThreads, false);
 
         // The libraries stay loaded for the life of the process
         apiLoaded = ok;

@@ -1,87 +1,87 @@
+// Adapted from MoreOrLessSoftware/moonlight-android (SOURCE), modified 2026-12-30 for RamazanKara/Rubylight.
 #include "perf_hint.h"
 
 #include <algorithm>
-#include <android/log.h>
+#include <time.h>
 #include <unistd.h>
-
-#define LOG_TAG "VulkanRenderer"
-#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-#define ALOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
 namespace vkr {
 
-void PerfHint::start(const NdkApi* ndk, int64_t targetNs) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    ndk_ = ndk;
-    targetNs_ = targetNs;
-    if (targetNs <= 0) {
-        ALOGI("Performance hints off");
-    }
-    else if (!ndk || !ndk->APerformanceHint_getManager) {
-        ALOGI("No performance hints before Android 13");
-        failed_ = true;
-    }
-}
-
 PerfHint::~PerfHint() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (session_) {
-        ndk_->APerformanceHint_closeSession(session_);
-        session_ = nullptr;
+    if (!owner_.joinable()) return;
+    {
+        std::lock_guard lock(mutex_);
+        stop_ = true;
+        ready_.notify_one();
     }
+    owner_.join();
 }
 
 void PerfHint::addThread() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (targetNs_ <= 0 || failed_) {
-        return;
-    }
-    const pid_t tid = gettid();
-    if (std::find(threads_.begin(), threads_.end(), tid) != threads_.end()) {
-        return;
-    }
+    std::lock_guard lock(mutex_);
+    const int32_t tid = gettid();
+    if (std::find(threads_.begin(), threads_.end(), tid) != threads_.end()) return;
     threads_.push_back(tid);
-    applyThreads();
+    changed_ = true;
+    ready_.notify_one();
 }
 
-void PerfHint::applyThreads() {
-    if (session_ && ndk_->APerformanceHint_setThreads) {
-        const int error = ndk_->APerformanceHint_setThreads(session_, threads_.data(), threads_.size());
-        if (error == 0) {
-            ALOGI("Performance hint session now has %zu threads", threads_.size());
-            return;
-        }
-        ALOGW("Could not change the performance hint session's threads: %d", error);
-    }
+void PerfHint::configure(HintApi api, int64_t targetNs) {
+    if (!api.getManager) return;
+    std::lock_guard lock(mutex_);
+    if (targetNs_ == targetNs) return;
+    targetNs_ = targetNs;
+    active_ = false;
+    pendingNs_ = 0;
+    changed_ = true;
+    if (!owner_.joinable()) owner_ = std::thread(&PerfHint::run, this, api);
+    ready_.notify_one();
+}
 
-    // Before Android 14, a session's threads are fixed, so a new thread means a new session
-    if (session_) {
-        ndk_->APerformanceHint_closeSession(session_);
-        session_ = nullptr;
-    }
-    APerformanceHintManager* manager = ndk_->APerformanceHint_getManager();
-    if (manager) {
-        session_ = ndk_->APerformanceHint_createSession(manager, threads_.data(), threads_.size(), targetNs_);
-    }
-    if (!session_) {
-        ALOGI("No performance hint session on this device");
-        failed_ = true;
-        return;
-    }
-    ALOGI("Performance hint session for %zu threads, target %lld us", threads_.size(),
-          static_cast<long long>(targetNs_ / 1000));
+int64_t PerfHint::cpuTimeNs() {
+    timespec t;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0) return 0;
+    return t.tv_sec * 1'000'000'000LL + t.tv_nsec;
 }
 
 void PerfHint::reportWork(int64_t workNs) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (session_ && workNs > 0) {
-        ndk_->APerformanceHint_reportActualWorkDuration(session_, workNs);
-    }
+    if (workNs <= 0) return;
+    std::lock_guard lock(mutex_);
+    if (!active()) return;
+    pendingNs_ = workNs;
+    ready_.notify_one();
 }
 
-bool PerfHint::active() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return session_ != nullptr;
+void PerfHint::run(HintApi api) {
+    APerformanceHintSession* session = nullptr;
+    for (;;) {
+        std::unique_lock lock(mutex_);
+        ready_.wait(lock, [this] { return stop_ || changed_ || pendingNs_; });
+        if (stop_) break;
+        if (changed_) {
+            // Thread sets are immutable on API 33. Reopen on a rate or thread change,
+            // and release the session altogether when the phone gets warm.
+            changed_ = false;
+            pendingNs_ = 0;
+            const auto threads = threads_;
+            const auto target = targetNs_;
+            lock.unlock();
+            if (session) api.closeSession(session);
+            session = nullptr;
+            if (target && !threads.empty()) {
+                auto* manager = api.getManager();
+                if (manager) session = api.createSession(manager, threads.data(), threads.size(), target);
+            }
+            lock.lock();
+            active_ = session && !changed_;
+        } else {
+            const auto ns = pendingNs_;
+            pendingNs_ = 0;
+            lock.unlock();
+            if (session) api.reportActualWorkDuration(session, ns);
+        }
+    }
+    if (session) api.closeSession(session);
 }
 
 }  // namespace vkr

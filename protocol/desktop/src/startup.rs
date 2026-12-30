@@ -1365,6 +1365,8 @@ pub(crate) fn open_window_and_renderer(
     if let Ok(icon) = image::load_from_memory(include_bytes!("../packaging/icons/64.png")) {
         sdl::set_icon(window, &icon.to_rgba8(), 64);
     }
+    #[cfg(target_os = "windows")]
+    Streaming::watch_moves(window);
     sdl::exclude_from_capture_if_asked(window);
     // Before the window shows, so its first frame already has the dark bar; again when the palette changes.
     blend_title_bar(window, *theme::NIGHT, *theme::ON_SURFACE);

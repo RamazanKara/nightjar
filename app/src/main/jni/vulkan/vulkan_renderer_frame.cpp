@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
 // and presentation feedback for FrameLatencyStats.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
@@ -26,6 +27,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         return false;
     }
     const int64_t startNs = nowNs();
+    const int64_t cpuStartNs = perfHint_.active() ? PerfHint::cpuTimeNs() : 0;
     // HDR10+ updates travel on a queued buffer. Keep them attached to the
     // right picture even if the stream first starts sending them mid-session.
     if (!below && hasSharedPresentExt_ && hdrActive_ && frame->hdr10Plus) {
@@ -545,10 +547,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         result = vk_.vkQueuePresentKHR(queue_, &present);
     }
     const int64_t afterPresentNs = nowNs();
-    // The render's CPU time for the performance hint session, without waiting for the GPU or a
-    // swapchain image
-    perfHint_.reportWork(afterPresentNs - startNs - (acquiredNs - releasedNs) -
-                         (fenceWaited ? fencedNs - fenceWaitNs : 0));
+    if (cpuStartNs) perfHint_.reportWork(PerfHint::cpuTimeNs() - cpuStartNs);
 
     const bool shown = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
     if (shown && !below && outputHdr_ && !frame->presentQueued && hdrDataspaces_.due(frame->timing.arrivalNs)) {

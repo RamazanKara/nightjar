@@ -420,6 +420,21 @@ fn controller_input_goes_to_the_lent_controllers_and_devices_stay_on_the_main_lo
     }
 }
 
+#[test]
+fn removing_one_pad_during_a_move_does_not_queue_the_other_pads_input() {
+    let shared = test_shared(true);
+    lock(&shared.frozen).pads = Some(Lent(Gamepads::default()));
+    let loan = Loan(shared.frozen.clone()).for_move();
+    let mut unplug = event(SDL_EVENT_GAMEPAD_REMOVED);
+    assert_eq!(through(&shared, &mut unplug), 0);
+    assert_eq!(shared.queued_pads.load(Ordering::Acquire), 0);
+    let mut arrival = event(SDL_EVENT_GAMEPAD_ADDED);
+    assert_eq!(through(&shared, &mut arrival), QUEUED_PAD);
+    assert_eq!(shared.queued_pads.load(Ordering::Acquire), 1);
+    let _pads = loan.take_back();
+    assert_eq!(through(&shared, &mut unplug), QUEUED_PAD);
+}
+
 /// The controllers go to the filter for the present and come back unchanged; the loop draws
 /// with them meanwhile, and nothing is read without a controller or once the present returns.
 #[test]
