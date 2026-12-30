@@ -90,7 +90,7 @@ public class NvConnectionFirstBitrateTest {
                         .putInt("seekbar_bitrate_kbps", PreferenceConfiguration.getDefaultBitrate("1920x1080", "60"))
                         .putBoolean("bitrate_user_set", false).putBoolean("checkbox_vulkan_render", false).commit();
             }
-            int wanted = AutoRateCheck.wanted(app, pc, game, null, new WiredLink.Hints(0, true));
+            int wanted = AutoRateCheck.wanted(app, pc, game, new WiredLink.Hints(0, true));
             PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(
                     app, pc.uuid, pc.caps, game.getAppUuid(), game.getStableId(), game.getAppId(), null, null);
             assertTrue(wanted > 0);
@@ -106,7 +106,7 @@ public class NvConnectionFirstBitrateTest {
         HostStreamProfile own = new HostStreamProfile();
         own.bitrate = 17300;
         AppStreamSettings.save(app, pc.uuid, game.getAppUuid(), game.getAppId(), own);
-        assertEquals(0, AutoRateCheck.wanted(app, pc, game, null, new WiredLink.Hints(0, true)));
+        assertEquals(0, AutoRateCheck.wanted(app, pc, game, new WiredLink.Hints(0, true)));
     }
 
     @Test public void aNewCheckNeverOverridesThePortOrOptsInAnIneligibleStart() throws Exception {

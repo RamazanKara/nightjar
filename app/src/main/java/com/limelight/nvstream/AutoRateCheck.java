@@ -1,11 +1,13 @@
 /** A single cancellable check on an idle paired page. Only the engine keeps the answer. */
 package com.limelight.nvstream;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.PowerManager;
+import android.view.Display;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.InternetPlay;
@@ -18,7 +20,6 @@ import com.limelight.nvstream.jni.Json;
 import com.limelight.preferences.AppStreamSettings;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamLayers;
-import com.limelight.preferences.StreamScreen;
 import com.limelight.utils.NumericAddress;
 import com.limelight.utils.WiredLink;
 
@@ -85,7 +86,7 @@ public final class AutoRateCheck {
                 context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_REMOTE, false);
     }
 
-    public boolean start(Context page, ComputerDetails pc, Supplier<String> identity, NvApp game) {
+    public boolean start(Activity page, ComputerDetails pc, Supplier<String> identity, NvApp game) {
         if (pc == null || pc.state != ComputerDetails.State.ONLINE || pc.pairState != PairingManager.PairState.PAIRED
                 || pc.serverCert == null || pc.httpsPort <= 0 || pc.activeAddress == null || pc.uuid == null
                 || !pc.caps.has(HostCapabilities.Feature.AUTO_RATE_CHECK) || pc.hasRunningGame()
@@ -93,11 +94,13 @@ public final class AutoRateCheck {
                 || game != null && (game.getControl() != NvApp.Control.NONE || game.getRole() != NvApp.Role.STREAM)
                 || streams != 0) return false;
         ComputerDetails copy = new ComputerDetails(pc);
-        StreamScreen screen = StreamScreen.of(page);
+        // Capture the screen without retaining the activity. Resolve the display mode on the worker.
+        Display display = page.getWindow().getDecorView().getDisplay();
+        if (display == null) return false;
         Context app = page.getApplicationContext();
         if (!ACTIVE.compareAndSet(null, this)) return false;
         try {
-            new Thread(() -> run(app, copy, identity, game, screen), "Auto bitrate").start();
+            new Thread(() -> run(app, copy, identity, game, display), "Auto bitrate").start();
             return true;
         } catch (RuntimeException unavailable) {
             ACTIVE.compareAndSet(this, null);
@@ -105,11 +108,11 @@ public final class AutoRateCheck {
         }
     }
 
-    static int wanted(Context app, ComputerDetails pc, NvApp game, StreamScreen screen, WiredLink.Hints link) {
+    static int wanted(Context app, ComputerDetails pc, NvApp game, WiredLink.Hints link) {
         PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(app, pc.uuid, pc.caps,
                 game == null ? null : AppStreamSettings.profileUuid(game),
                 game == null ? null : AppStreamSettings.profileStableId(game),
-                game == null ? 0 : AppStreamSettings.profileId(game), null, screen);
+                game == null ? 0 : AppStreamSettings.profileId(game), null, null);
         if (prefs.pyroWaveUnavailable
                 || prefs.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE
                 || prefs.layers.network == StreamLayers.Network.MOBILE) return 0;
@@ -126,7 +129,7 @@ public final class AutoRateCheck {
                 ? NvConnectionLaunch.startKbps(app, next, () -> 0) : 0;
     }
 
-    private void run(Context app, ComputerDetails pc, Supplier<String> identity, NvApp game, StreamScreen screen) {
+    private void run(Context app, ComputerDetails pc, Supplier<String> identity, NvApp game, Display display) {
         ConnectivityManager cm = null;
         ConnectivityManager.NetworkCallback watch = null;
         try {
@@ -135,7 +138,7 @@ public final class AutoRateCheck {
             if (cancelled || NumericAddress.parse(address) == null || !dataSaverOff(app)) return;
             WiredLink.Hints link = WiredLink.hintsToward(app, address);
             if (!link.allowsIdleCheck() || cancelled) return;
-            int kbps = wanted(app, pc, game, screen, link);
+            int kbps = wanted(app.createDisplayContext(display), pc, game, link);
             if (kbps <= 0 || cancelled) return;
             Json.Obj plan = plan(pc.uuid, pc.activeAddress, link, kbps, false, true);
             if (plan == null) return;

@@ -75,7 +75,6 @@ final class PreferenceReader {
         StreamLayers.Input input = layerInput(context, config, hostUuid, appUuid, stableId, appId, startProfile);
         if (network == null) {
             StreamNetwork.fill(context, input);
-            if (screen != null) input.screen = screen;
         } else {
             // A restart or a second stream picks as its stream did when it started.
             input.network = network;
