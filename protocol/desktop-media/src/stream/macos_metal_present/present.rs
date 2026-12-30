@@ -29,6 +29,7 @@ pub struct Said {
     /// Too few pictures reached the display: Metal's queue until the display changes.
     off: bool,
     watch: Watch,
+    drawing_us: u64,
     /// Whether the last present went by refresh times, None before the first line.
     timed: Option<bool>,
     untold: u32,
@@ -91,6 +92,10 @@ impl Streaming {
         &mut self,
         renderer: *mut SDL_Renderer,
     ) -> Option<(i64, i64)> {
+        // A display change can drop the link while the window is still hidden.
+        if self.unseen.resting() {
+            return None;
+        }
         if !self.macos_display_link_probed {
             self.macos_display_link_probed = true;
             let native_window = self.native_window(renderer);
@@ -103,18 +108,15 @@ impl Streaming {
         PromotionPacer::phase_timing(latch, now_media, now_us)
     }
 
-    /// A V-Sync present that lets no second picture wait in front of the display, or no third while
-    /// pictures come unevenly. One that `skips` gives way to the next picture rather than wait longer
-    /// than its hold (`SkippedPicture`), any other waits its turn. The frame pacings that show every
-    /// picture keep their queue. `Failed`, with nothing presented, where the display's refreshes are
-    /// not known: SDL's own present, and Metal's queue, take over.
-    pub(in crate::stream) fn present_one_waiting(
+    /// Take the display's answers once, before drawing. A refused picture returns the time it
+    /// gave way. Otherwise carry the same refresh through the draw, or None for SDL or Real VRR.
+    pub(in crate::stream) fn prepare_one_waiting(
         &mut self,
         renderer: *mut SDL_Renderer,
         skips: bool,
-    ) -> NoWait {
+    ) -> Result<Option<(i64, i64)>, u64> {
         if self.plan.vrr && self.pacer.mode == PacingMode::HostTimes {
-            return self.present_to_follow(renderer);
+            return Ok(None);
         }
         let wanted = self.pacer.mode == PacingMode::Vsync && self.skip_over_waiting;
         let refresh = if wanted && !self.one_waiting_said.off {
@@ -130,16 +132,56 @@ impl Streaming {
             self.one_waiting.restart();
             // SDL's present would wait for its turn, which a generated picture never does.
             return if fill.is_some() {
-                NoWait::Refused
+                Err(session::now_us())
             } else {
-                NoWait::Failed
+                Ok(None)
             };
         };
         self.learn_from_shown();
         self.one_waiting
             .depth
             .set_whole(self.settings.frame_pacing == FramePacing::Balanced);
-        let drawing_us = session::now_us();
+        let now_us = session::now_us();
+        self.one_waiting_said.drawing_us = now_us;
+        if self
+            .one_waiting
+            .skip_draw(now_us, skips.then(|| self.skipped.hold()), fill)
+        {
+            if skips {
+                self.one_waiting.gave_way();
+                let refused_us = self.one_waiting.refused_at_us(now_us);
+                self.count_present(refused_us, true, refresh);
+                self.no_wait_present = true;
+                // The upload replaced the source. A retry or redraw must scale it first.
+                if let Some(pass) = &mut self.metalfx {
+                    pass.invalidate();
+                }
+                return Err(refused_us);
+            }
+            return Err(now_us);
+        }
+        Ok(Some(refresh))
+    }
+
+    /// A V-Sync present that lets no second picture wait in front of the display, or no third while
+    /// pictures come unevenly. One that `skips` gives way to the next picture rather than wait longer
+    /// than its hold (`SkippedPicture`), any other waits its turn. The frame pacings that show every
+    /// picture keep their queue. `Failed`, with nothing presented, where the display's refreshes are
+    /// not known: SDL's own present, and Metal's queue, take over.
+    pub(in crate::stream) fn present_one_waiting(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+        skips: bool,
+        refresh: Option<(i64, i64)>,
+    ) -> NoWait {
+        if self.plan.vrr && self.pacer.mode == PacingMode::HostTimes {
+            return self.present_to_follow(renderer);
+        }
+        let Some(refresh) = refresh else {
+            return NoWait::Failed;
+        };
+        let fill = self.refresh_to_fill();
+        let flush_us = session::now_us();
         // Draws into the next drawable, so that only the present is left after the wait.
         // SAFETY: the live renderer of this thread.
         if !unsafe { SDL_FlushRenderer(renderer) } {
@@ -147,7 +189,11 @@ impl Streaming {
             return NoWait::Failed;
         }
         let mut issued_us = session::now_us();
-        let drew_us = issued_us - drawing_us;
+        let drew_us = issued_us - flush_us;
+        let full_draw_us = issued_us - self.one_waiting_said.drawing_us;
+        if skips {
+            self.one_waiting.draw_us = full_draw_us;
+        }
         if !self.pacer.keeps_every_picture() {
             let hold = skips.then(|| self.skipped.hold());
             let begun_us = issued_us;
@@ -186,7 +232,7 @@ impl Streaming {
         self.refreshed(refresh);
         // SDL's Metal renderer takes the drawable in the draw, its GPU renderer in the present.
         self.one_waiting
-            .drew(drew_us + (session::now_us() - issued_us));
+            .drew(drew_us + (session::now_us() - issued_us), full_draw_us);
         if skips {
             self.count_present(issued_us, false, refresh);
         }
@@ -294,16 +340,27 @@ impl Streaming {
 
     /// Whether the display follows a Real VRR stream, for the display check. None while the stream's
     /// window is not fullscreen, which the check says itself, and before the display was asked.
-    pub(in crate::stream) fn follows_verdict(&self) -> Option<Verdict> {
+    pub(in crate::stream) fn follows_verdict(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+    ) -> Option<Verdict> {
+        if !self.plan.vrr {
+            return None;
+        }
         let windowed = self
             .race_probe
             .as_ref()
             .is_none_or(|probe| matches!(probe.verdict(), Verdict::Off(Reason::Windowed, _)));
-        if !self.plan.vrr || windowed {
-            return None;
-        }
+        // A probe calls a fullscreen window without focus windowed, too. Only SDL's
+        // actual fullscreen flag can start a new trial after a fixed verdict.
+        let fullscreen = || {
+            // SAFETY: the live renderer's window on the presenting thread.
+            unsafe {
+                SDL_GetWindowFlags(SDL_GetRenderWindow(renderer)) & SDL_WINDOW_FULLSCREEN != 0
+            }
+        };
         self.follows
-            .follows()
+            .follows_verdict(windowed, fullscreen)
             .map(|follows| told_vrr_verdict(self.vrr.probe_tears(self.pacer.mode), follows))
     }
 
@@ -412,7 +469,7 @@ impl Streaming {
         self.one_waiting_logged_us = now_us;
         let tally = self.one_waiting.take_tally();
         eprintln!(
-            "nightjar: pacing: {} presents, {} waited for the last picture (longest {:.1} ms), {} gave way, longest draw and present {:.1} ms, reserve {:?}, {} refreshes and {:.1} ms to the screen ({} times told)",
+            "nightjar: pacing: {} presents, {} waited for the last picture (longest {:.1} ms), {} gave way, longest draw and present {:.1} ms, reserve {:?}, {} refreshes and {:.1} ms to the screen ({} times told), longest full draw {:.1} ms",
             tally.presents,
             tally.waited,
             tally.longest_wait_us as f64 / 1000.0,
@@ -422,6 +479,7 @@ impl Streaming {
             self.one_waiting.lead.refreshes(),
             self.one_waiting.lead.lead_us() as f64 / 1000.0,
             self.one_waiting.lead.told(),
+            tally.longest_full_draw_us as f64 / 1000.0,
         );
     }
 }
