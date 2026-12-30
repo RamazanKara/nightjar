@@ -11,6 +11,33 @@ const SMOOTHNESS: [simple::Smoothness; 4] = [
     simple::Smoothness::Smoothest,
 ];
 
+/// What the Screen row says: the size and rate the next stream asks for, read as a stream start reads
+/// them (`stream_mode`) with the profile it uses. Custom where they are not this display's own (NJ#522).
+fn next_stream(
+    main: &Settings,
+    profile: Option<&crate::config::Profile>,
+    display: Display,
+) -> String {
+    let settings = profile.map_or_else(|| main.clone(), |p| p.apply(main));
+    let (w, h, fps, _) = stream_mode(&settings, display);
+    let own = Settings {
+        width: 0,
+        height: 0,
+        native_scale: 100,
+        fps: 0,
+        ..settings
+    };
+    let (own_w, own_h, own_fps, _) = stream_mode(&own, display);
+    if (w, h, fps) == (own_w, own_h, own_fps) {
+        return trf("{0} × {1} at {2} Hz", &[&w, &h, &fps]);
+    }
+    format!(
+        "{} \u{b7} {}",
+        tr("Custom"),
+        trf("{} × {} at {} fps", &[&w, &h, &fps])
+    )
+}
+
 pub(super) fn draw_video_sections(
     ui: &mut Ui,
     view: &View<'_>,
@@ -134,7 +161,7 @@ pub(super) fn draw_video_sections(
             choices.picture = simple::Picture::Auto;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Picture);
         }
-        // The screen the simple layer streams at: shows native mode and offers a direct jump to Video.
+        // The size and rate the next stream asks for, with a direct jump to Video, where they change.
         const SCREEN: &str = "simple_screen";
         rows.action(SCREEN);
         let mut jump_video = false;
@@ -144,21 +171,14 @@ pub(super) fn draw_video_sections(
             rows,
             &[],
             "Screen",
-            "Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.",
-            |ui, _| {
+            "Use this screen’s size and refresh rate or choose your own.",
+            |ui, s| {
                 let button = button(ui, None, tr("Details"), Tone::Quiet, Size::COMPACT);
                 ctx.links.push((SCREEN, button.clone()));
                 jump_video = button.clicked();
                 ui.label(
-                    RichText::new(trf(
-                        "{0} × {1} at {2} Hz",
-                        &[
-                            &display.width,
-                            &display.height,
-                            &(display.refresh_hz.round() as u32),
-                        ],
-                    ))
-                    .color(*ON_SURFACE_VARIANT),
+                    RichText::new(next_stream(s, ctx.profile.as_ref(), display))
+                        .color(*ON_SURFACE_VARIANT),
                 );
                 button
             },

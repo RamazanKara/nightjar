@@ -744,27 +744,26 @@ pub(crate) fn connect(
         ));
     }
     config.timeline = timeline;
+    let decoder = pipeline::Decoder::new(shared.clone(), plan.hardware)
+        .with_early_decode(early)
+        .with_native_decoding(plan.settings.native_decoding)
+        .with_gpu_decoder(plan.gpu_decoder)
+        .with_dmabuf(plan.dmabuf)
+        .with_kms_planes(plan.kms_planes)
+        .with_metal_renderer(plan.metal_renderer)
+        .with_gpu_renderer(plan.gpu_renderer)
+        .with_device(plan.device.clone());
+    #[cfg(target_os = "linux")]
+    let decoder = decoder.with_stable_clocks(plan.settings.amd_stable_clocks);
     let session = Session::start(
         &host,
         config,
-        Box::new(
-            pipeline::Decoder::new(shared.clone(), plan.hardware)
-                .with_early_decode(early)
-                .with_native_decoding(plan.settings.native_decoding)
-                .with_gpu_decoder(plan.gpu_decoder)
-                .with_dmabuf(plan.dmabuf)
-                .with_kms_planes(plan.kms_planes)
-                .with_metal_renderer(plan.metal_renderer)
-                .with_gpu_renderer(plan.gpu_renderer)
-                .with_device(plan.device.clone()),
-        ),
+        Box::new(decoder),
         pipeline::audio_renderer(
             shared.clone(),
             passthrough,
-            settings.mute_audio,
-            settings.audio_output_device.clone(),
+            &settings,
             spatial_sound.on_device(),
-            settings.sound_buffer.floor_us(),
             sound_memory::SoundMemory::new(plan.record.sound_memory.clone(), &network),
         ),
         Arc::new(pipeline::Events::new(shared.clone())),

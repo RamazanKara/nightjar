@@ -89,6 +89,12 @@ fn the_section_key_table_is_what_the_page_draws() {
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
         "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "renderer" | "display_output" | "amd_low_latency_decode" => cfg!(target_os = "linux"),
+        "local_steam_buttons" => cfg!(target_os = "linux"),
+        "sound_period" => (crate::platform_hooks::hooks().sound_period)(),
+        "steam_controller_direct" => {
+            cfg!(any(target_os = "linux", windows, target_os = "macos"))
+        }
+        "amd_stable_clocks" => (crate::platform_hooks::hooks().amd_stable_clocks)(),
         "native_decoding" => !cfg!(target_os = "macos"),
         "swap_macos_modifiers" => cfg!(any(
             target_os = "macos",
@@ -1026,6 +1032,8 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "swap_face_buttons",
             "gamepad_touchpad_as_mouse",
             "background_controllers",
+            "local_steam_buttons",
+            "steam_controller_direct",
             "disable_ui_gamepad",
             "control_center_favorites",
             "control_center_scale",
@@ -1780,4 +1788,96 @@ fn inactive_reset_returns_focus_to_the_link_then_navigation_leaves_the_row() {
     f.press(Key::ArrowUp);
     assert!(!focus_shows(&f, "USB forwarding"));
     assert!(f.ctx.memory(|m| m.focused()).is_some());
+}
+
+/// The Steam controller rows and "AMD stable clocks": where each is offered, off or automatic by
+/// default, and saved under its own name.
+#[test]
+fn steam_button_and_amd_clock_rows_show_only_where_they_work() {
+    use crate::config::SteamControllerDirect;
+    let linux = cfg!(target_os = "linux");
+    let desktop = cfg!(any(target_os = "linux", windows, target_os = "macos"));
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (screen, tv, amd) in [
+        (Screen::Settings, false, false),
+        (Screen::Settings, false, true),
+        (Screen::HostSettings(id), false, true),
+        (Screen::Settings, true, true),
+    ] {
+        crate::platform_hooks::offer_amd_stable_clocks_for_test(amd);
+        f.l.tv = tv;
+        f.l.go(screen);
+        let main = screen == Screen::Settings;
+        for (section, key, expected) in [
+            ("Controller", "local_steam_buttons", linux && !tv),
+            (
+                "Controller",
+                "steam_controller_direct",
+                desktop && main && !tv,
+            ),
+            ("Expert", "amd_stable_clocks", linux && amd && main && !tv),
+        ] {
+            f.l.settings_view.section = section;
+            f.settle();
+            assert_eq!(
+                setting_keys(&f).contains(&key),
+                expected,
+                "{key} on {screen:?}, TV {tv}, AMD {amd}"
+            );
+        }
+    }
+    crate::platform_hooks::offer_amd_stable_clocks_for_test(false);
+
+    let d = Settings::default();
+    assert!(!d.local_steam_buttons && !d.amd_stable_clocks);
+    assert_eq!(d.steam_controller_direct, SteamControllerDirect::Automatic);
+    let saved = serde_json::json!({
+        "local_steam_buttons": true,
+        "steam_controller_direct": "Off",
+        "amd_stable_clocks": true,
+    });
+    let s: Settings = serde_json::from_value(saved.clone()).unwrap();
+    let back = serde_json::to_value(&s).unwrap();
+    for (key, value) in saved.as_object().unwrap() {
+        assert_eq!(&back[key], value, "{key}");
+    }
+}
+
+/// "Sound output delay" is offered where the sound system takes it, on a computer only, and is saved
+/// under its own name.
+#[test]
+fn sound_output_delay_shows_only_where_it_does_something() {
+    use crate::config::SoundPeriod;
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (screen, tv, offered, muted) in [
+        (Screen::Settings, false, true, false),
+        (Screen::Settings, false, false, false),
+        (Screen::Settings, false, true, true),
+        (Screen::Settings, true, true, false),
+        (Screen::HostSettings(id), false, true, false),
+    ] {
+        crate::platform_hooks::offer_sound_period_for_test(offered);
+        f.l.settings.mute_audio = muted;
+        f.l.tv = tv;
+        f.l.go(screen);
+        f.l.settings_view.section = "Audio";
+        f.settle();
+        assert_eq!(
+            setting_keys(&f).contains(&"sound_period"),
+            offered && !tv && !muted && screen == Screen::Settings,
+            "{screen:?}, TV {tv}, offered {offered}, muted {muted}"
+        );
+    }
+    assert_eq!(Settings::default().sound_period, SoundPeriod::Automatic);
+    let saved: Settings =
+        serde_json::from_value(serde_json::json!({"sound_period": "Short"})).unwrap();
+    assert_eq!(saved.sound_period, SoundPeriod::Short);
+    assert_eq!(
+        serde_json::to_value(&saved).unwrap()["sound_period"],
+        "Short"
+    );
 }

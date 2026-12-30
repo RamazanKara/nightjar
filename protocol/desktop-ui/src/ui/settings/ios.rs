@@ -16,6 +16,8 @@ const HIDDEN: &[&str] = &[
     "window_mode",
     // Controller: USB forwarding, wired DualSense HID audio, and background window input are desktop-only.
     "background_controllers",
+    "local_steam_buttons",
+    "steam_controller_direct",
     "controller_audio",
     "usb_forwarding",
     "usb_auto_forwarding",
@@ -29,6 +31,7 @@ const HIDDEN: &[&str] = &[
     "audio_output_device",
     "mic_input_device",
     "mute_on_focus_loss",
+    "sound_period",
     // Streaming: desktop second-screen child process and Wake Relay background daemon.
     "dual_screen",
     "second_screen_width",
@@ -49,6 +52,7 @@ const HIDDEN: &[&str] = &[
     "renderer",
     "display_output",
     "amd_low_latency_decode",
+    "amd_stable_clocks",
     "steamos_dock_vrr_recovery",
     // An agent's program would run on this device beside Nightjar, where no app can reach another's.
     "mcp_troubleshooting_enabled",

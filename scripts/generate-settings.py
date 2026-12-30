@@ -328,7 +328,7 @@ def render_desktop_defaults_rs(cat):
         "    GamepadMenuCombo, GamepadQuitCombo, GraphicsCard, HomeGroup, HomeLayout, HomeOrder,",
         "    HomeSort, HostDisplay, Language, MicEcho, MouseMode, NativeDecoding, OpenOnStart,",
         "    OverlayCorner, OverlayMode, PyroWaveDecoder, QualityMode, ReduceMotion, Renderer, Settings,",
-        "    Theme, Upscaling, VideoScaling, WindowMode,",
+        "    SoundPeriod, SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,",
         "};",
         "",
         "pub use nightjar_policy::settings_catalog_gen::{",

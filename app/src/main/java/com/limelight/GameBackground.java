@@ -3,6 +3,7 @@ package com.limelight;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.Surface;
 
@@ -33,6 +34,7 @@ final class GameBackground {
     boolean canHoldForAppSwitch() {
         return game.connected && game.conn != null && !game.streamConnection.streamEnding()
                 && game.surfaceCreated && game.videoSurface != null && game.decoderRenderer != null
+                && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE || game.decoderRenderer.canHideOutput())
                 && game.decoderRenderer.hasShownVideo() && !game.isInPictureInPictureMode()
                 && !game.isFinishing() && !game.isDestroyed() && !game.isChangingConfigurations()
                 && !game.displayedFailureDialog && !game.recoveryHandoffInProgress && !game.recoveryCancelledOnPause

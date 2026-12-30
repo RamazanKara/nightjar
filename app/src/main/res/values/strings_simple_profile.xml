@@ -3,8 +3,8 @@
     The simple settings layer (SimpleProfile): what the stream should favour, how much picture quality it may
     spend, the screen it uses, HDR, console mode and Reset stream settings. The choices are mapped onto the
     existing settings by nightjar-policy's simple_profile, so they change the same values the sections below do;
-    a value changed there shows here as Custom (settings_custom). "Screen" is a read-only line: the profile
-    always streams at this device's own size and refresh rate.
+    a value changed there shows here as Custom (settings_custom). "Screen" is a read-only line with
+    the size and rate the next stream asks for (ScreenRow).
 -->
 <resources>
     <string name="settings_section_simple">Recommended</string>

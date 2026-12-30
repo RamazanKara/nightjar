@@ -583,6 +583,7 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "Controller",
     "Details",
     "Standard",
+    "Normal",
     "Genre",
     "Genres",
     "{} h",

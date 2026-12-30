@@ -109,6 +109,10 @@ pub struct PlatformHooks {
     pub fullscreen_spaces: fn() -> bool,
     /// `(power_saving_name, high_performance_name)` on Windows multi-GPU systems.
     pub gpu_pair: fn() -> Option<(String, String)>,
+    /// Windows, or Linux with PipeWire: "Sound output delay" can change something.
+    pub sound_period: fn() -> bool,
+    /// Linux: an AMD graphics chip and no system battery, so "AMD stable clocks" can work.
+    pub amd_stable_clocks: fn() -> bool,
     pub video_driver: fn() -> String,
     pub local_day: fn(u64) -> i64,
     /// Puts text on the system clipboard; false when this session has none (a tty, KMSDRM, webOS).
@@ -153,6 +157,14 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     fills_screen: || false,
     fullscreen_spaces: || false,
     gpu_pair: || None,
+    #[cfg(test)]
+    sound_period: || SOUND_PERIOD_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    sound_period: || cfg!(windows),
+    #[cfg(test)]
+    amd_stable_clocks: || AMD_STABLE_CLOCKS_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    amd_stable_clocks: || false,
     video_driver: String::new,
     local_day: |secs| (secs / 86_400) as i64,
     #[cfg(test)]
@@ -192,7 +204,22 @@ static HOOKS: OnceLock<PlatformHooks> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
     static PYROWAVE_PROBE_STARTED_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+    static SOUND_PERIOD_FOR_TEST: Cell<bool> =
+        const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
+    static AMD_STABLE_CLOCKS_FOR_TEST: Cell<bool> = const { Cell::new(false) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
+}
+
+/// Gives this test's thread a sound system that takes "Sound output delay", or one that doesn't.
+#[cfg(test)]
+pub(crate) fn offer_sound_period_for_test(offered: bool) {
+    SOUND_PERIOD_FOR_TEST.with(|cell| cell.set(offered));
+}
+
+/// Lets this test's thread have the hardware "AMD stable clocks" is for.
+#[cfg(test)]
+pub(crate) fn offer_amd_stable_clocks_for_test(offered: bool) {
+    AMD_STABLE_CLOCKS_FOR_TEST.with(|cell| cell.set(offered));
 }
 
 /// Shows the game menus of this test's thread with `show`, in place of the shared popover.

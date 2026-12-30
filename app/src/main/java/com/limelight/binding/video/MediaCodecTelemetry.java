@@ -438,6 +438,17 @@ final class MediaCodecTelemetry {
         return (float) total;
     }
 
+    // The full input queue's drops up to the last health sample. Only the sampler reads and writes it.
+    private long sampledQueueDrops;
+
+    /**
+     * What a picture cost at the decoder. When its input queue ran full and dropped pictures, the wait in front of it
+     * counts too: the decoder's own time stays short while it takes fewer pictures than the stream brings.
+     */
+    static float decoderMs(float ownMs, double[] wait, boolean queueDropped) {
+        return queueDropped && ownMs >= 0 && wait[0] > 0 ? ownMs + (float) wait[1] : ownMs;
+    }
+
     com.limelight.utils.StreamHealth.Sample healthSample(long nowMs, int fps, float jitterMs) {
         r.vulkanHelper.drainVulkanPresentReports(r.vulkanRenderer);
         long nowNs = System.nanoTime();
@@ -446,9 +457,13 @@ final class MediaCodecTelemetry {
         boolean hostReports = timing[FrameLatencyStats.HOST_SENT_STAGE][0] > 0;
         int hostStage = hostReports ? FrameLatencyStats.HOST_SENT_STAGE : 4;
         float hostP95Ms = timing[hostStage][0] > 0 ? (float) timing[hostStage][2] : -1;
+        SubmitHandoff<?> handoff = r.submitHandoff;
+        long queueDrops = handoff == null ? 0 : handoff.drops();
+        float decoderMs = decoderMs(r.getDecodeTimeMs(), timing[0], queueDrops > sampledQueueDrops);
+        sampledQueueDrops = queueDrops;
         return new com.limelight.utils.StreamHealth.Sample(nowMs, r.hasRecentVideoFrames(nowMs), fps,
                 (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0 ? r.getPyroWaveLossPercent() : r.getNetworkFrameLossPercent(),
-                jitterMs, r.getDecodeTimeMs(), hostP95Ms,
+                jitterMs, decoderMs, hostP95Ms,
                 timing[2][0] > 0 ? (float) timing[2][2] : -1, rates[0], rates[1], rates[2], r.getThermalLevel(),
                 hostReports, r.lateFrames.tick(lateFramesNowUs(nowNs)),
                 timing[FrameLatencyStats.SCREEN_STAGE][0] > 0 ? (float) timing[FrameLatencyStats.SCREEN_STAGE][2] : -1,

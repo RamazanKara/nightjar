@@ -813,6 +813,17 @@ pub(crate) fn register_hooks() {
                 None
             }
         },
+        sound_period: stream::sound_period_offered,
+        amd_stable_clocks: || {
+            #[cfg(target_os = "linux")]
+            {
+                stream::amd_stable_clocks_offered()
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                false
+            }
+        },
         video_driver: || {
             #[cfg(target_os = "linux")]
             {
@@ -1125,7 +1136,10 @@ pub(crate) fn init_sdl() -> Result<(), String> {
     // Keep individual Nintendo Joy-Con (L)/(R) halves in vertical orientation so R/ZR/L/ZL,
     // SL/SR, stick axes, and gyro/accel orientation pass through unrotated to the host (#325).
     sdl::set_hint(SDL_HINT_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS, c"1");
-    if gamepad::should_disable_sdl_steam_hidapi() {
+    let steam_controller = Store::open()
+        .map(|store| store.read_only().settings().steam_controller_direct)
+        .unwrap_or_default();
+    if gamepad::should_disable_sdl_steam_hidapi(steam_controller) {
         sdl::set_hint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"0");
     }
     sdl::set_hint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, c"0"); // Adaptive polling via PadPoll.

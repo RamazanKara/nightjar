@@ -106,6 +106,9 @@ pub struct Settings {
     pub audio_passthrough: bool,
     /// "Sound buffer": the least sound waits for late packets (`audio_reserve::SoundBuffer`).
     pub sound_buffer: nightjar_policy::audio_reserve::SoundBuffer,
+    /// Windows, and Linux with PipeWire: how much sound the output takes at a time
+    /// ([`SoundPeriod`]). `NIGHTJAR_WASAPI_LOW_PERIOD` and `NIGHTJAR_AUDIO_LOW_PERIOD` win over it.
+    pub sound_period: SoundPeriod,
     pub window_mode: WindowMode,
     /// Keep the desktop launcher in an ordinary window even when `window_mode` is Fullscreen or
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
@@ -233,6 +236,12 @@ pub struct Settings {
     pub rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// Keep sending controller input while the window is in the background.
     pub background_controllers: bool,
+    /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
+    /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
+    pub local_steam_buttons: bool,
+    /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
+    /// whole app. `NIGHTJAR_SC26_HID` wins over it.
+    pub steam_controller_direct: SteamControllerDirect,
     pub decoder: DecoderPreference,
     /// PyroWave: reconstruct on the GPU with the PyroWave library (the default, where it measured
     /// better on every leg, docs/pyrowave-decode.md) or on the CPU.
@@ -246,6 +255,9 @@ pub struct Settings {
     /// Whether Nightjar asks AMD's Linux Mesa drivers for low-latency VCN decoding
     /// (`lowlatencydec`); for the whole app, read at start before Mesa loads.
     pub amd_low_latency_decode: AmdLowLatencyDecode,
+    /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
+    /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
+    pub amd_stable_clocks: bool,
     /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
     /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
     pub steamos_dock_vrr_recovery: bool,
@@ -709,6 +721,8 @@ pub(super) mod labels {
     pub const POWER_SAVING: &str = en("Power saving");
     pub const HIGH_PERFORMANCE: &str = en("High performance");
     pub const STANDARD: &str = en("Standard");
+    pub const SHORT: &str = en("Short");
+    pub const NORMAL: &str = en("Normal");
     pub const STRONG: &str = en("Strong");
     pub const SUBTLE: &str = en("Subtle");
     pub const ULTRA_LOW_LATENCY: &str = en("Ultra low latency");

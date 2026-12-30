@@ -124,6 +124,8 @@ fn cached_device_list(
     guard.1.clone()
 }
 
+pub use pipeline::sound_period_offered;
+
 pub fn audio_playback_devices() -> Vec<String> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<(u64, Vec<String>)>> =
         std::sync::OnceLock::new();
@@ -206,6 +208,9 @@ pub(crate) mod direct_planes;
 #[cfg(any(target_os = "linux", test))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod gpu_clocks;
+/// Whether "AMD stable clocks" can do anything on this computer.
+#[cfg(target_os = "linux")]
+pub use gpu_clocks::hold::offered as amd_stable_clocks_offered;
 pub mod gpu_planes;
 #[cfg(any(windows, target_vendor = "apple", test))]
 mod pull_queue;

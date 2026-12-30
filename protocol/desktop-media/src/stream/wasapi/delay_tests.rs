@@ -11,7 +11,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::System::Com::CoTaskMemFree;
 
-use super::{Com, Output, client_for, lock, probe};
+use super::{Com, Output, SoundPeriod, client_for, lock, probe};
 
 const CLICKS: usize = 40;
 const CLICK: f32 = 0.004;
@@ -111,7 +111,13 @@ impl Drop for Loopback {
 /// spread of the middle eight tenths. None when `place` was asked for and Windows doesn't.
 fn delay_ms(channels: usize, place: bool) -> Option<(f64, f64, f64)> {
     let placed = Arc::new(AtomicBool::new(false));
-    let output = Output::open_named("", channels, place.then(|| placed.clone())).unwrap();
+    let output = Output::open_named(
+        "",
+        channels,
+        place.then(|| placed.clone()),
+        SoundPeriod::Automatic,
+    )
+    .unwrap();
     std::thread::sleep(Duration::from_millis(700));
     if place && !placed.load(Ordering::Acquire) {
         return None;
