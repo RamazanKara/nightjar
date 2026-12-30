@@ -353,6 +353,8 @@ fn sequence_and_frame_wraparound() {
             session.send_clean(FRAME_IDR, 3);
             for jump in [20_000u32, 30_000, 25_000, 32_000, 1, 1] {
                 session.host.frame = session.host.frame.wrapping_add(jump - 1);
+                // The gap lasted as long as the host takes for so many pictures.
+                session.now += u64::from(jump) * 1_000;
                 session.send_clean(FRAME_P, 2);
                 session.send_clean(FRAME_IDR, 2);
                 session.send_clean(FRAME_P, 2);

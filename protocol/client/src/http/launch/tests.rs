@@ -1125,3 +1125,26 @@ fn a_paused_launch_never_falls_through_to_an_ordinary_launch() {
     launch.pause_and_play = Some("".to_owned());
     assert!(launch.route("launch", &offered).is_err());
 }
+
+#[test]
+fn guests_changed_requires_an_offered_version_and_a_full_stream() {
+    for version in ["", "0", "1", "2"] {
+        let field = format!("<GuestsChangedVersion>{version}</GuestsChangedVersion></root>");
+        let caps = ServerInfo::parse(&RUBYLIGHT.replace("</root>", &field), 47989)
+            .unwrap()
+            .capabilities;
+        let caps = HostCapabilities::from_versioned_json(&caps.to_versioned_json().unwrap());
+        for role in [AppRole::Stream, AppRole::InputOnly, AppRole::RemoteMonitor] {
+            let launch = LaunchRequest { role, ..request() };
+            assert_eq!(
+                launch.query(&caps, false).contains("&rlGuestsChanged=1&"),
+                role == AppRole::Stream && version == "1"
+            );
+        }
+    }
+    assert!(
+        !request()
+            .query(&rubylight(), false)
+            .contains("rlGuestsChanged")
+    );
+}

@@ -277,7 +277,7 @@ impl Launcher {
                 ))
                 .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         }
         for clip in clips {
             let duration = format_clip_duration(clip.duration_ms);

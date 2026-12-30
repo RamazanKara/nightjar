@@ -6,7 +6,7 @@ use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong};
 use nightjar_policy::metered;
-use nightjar_policy::power::{Heat, HeatWatch, Meter, Reading};
+use nightjar_policy::power::{Heat, HeatRest, HeatWatch, Meter, Reading};
 
 use crate::policy::{jbool, non_neg_u32, non_neg_u64};
 use crate::slab::MutexSlab;
@@ -15,6 +15,7 @@ use crate::slab::MutexSlab;
 struct Power {
     meter: Meter,
     heat: HeatWatch,
+    rest: HeatRest,
 }
 
 static POWER_SLAB: MutexSlab<Power> = MutexSlab::new();
@@ -102,6 +103,26 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_powerHe
     jbool(
         POWER_SLAB
             .with(handle, |power| power.heat.tick(non_neg_u64(now_ms), heat))
+            .unwrap_or(false),
+    )
+}
+
+/// Optional rendering work rests only after sustained heat, even with bitrate protection off.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_powerHeatRest(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    now_ms: jlong,
+    thermal_level: jint,
+) -> jboolean {
+    let heat = Heat::from_level(non_neg_u32(thermal_level));
+    jbool(
+        POWER_SLAB
+            .with(handle, |power| {
+                power.rest.tick(non_neg_u64(now_ms), heat);
+                power.rest.resting()
+            })
             .unwrap_or(false),
     )
 }

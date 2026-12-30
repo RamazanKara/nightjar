@@ -118,8 +118,9 @@ public final class NightjarHostsJni {
             long handle, String dtoJson, String state, String activeAddress, int activePort);
 
     public static native long applistPollerStart(
-            long hostManagerHandle, String address, int httpPort, int httpsPort, byte[] certDer);
+            long hostManagerHandle, String uuid, String address, int httpPort, int httpsPort, byte[] certDer);
     public static native void applistPollerPollNow(long handle);
+    public static native boolean applistPollerBusy(long handle);
     public static native String applistPollerNextUpdate(long handle);
     public static native void applistPollerStop(long handle);
 

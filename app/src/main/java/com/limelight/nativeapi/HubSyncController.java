@@ -137,6 +137,10 @@ public final class HubSyncController {
 
     private HubSyncController() {}
 
+    public static boolean syncPending(String uuid) {
+        return uuid != null && SYNC_INFLIGHT.containsKey(uuid);
+    }
+
     /** Native JNI-backed implementation delegating to {@link NativeApiClient} and {@link NightjarJni}. */
     public static HubBackend nativeBackend(NativeApiClient client) {
         return new HubBackend() {
@@ -324,6 +328,7 @@ public final class HubSyncController {
         if (last != null && (now - last) < cooldownMs) return;
         final Object token = new Object();
         if (SYNC_INFLIGHT.putIfAbsent(uuid, token) != null) return;
+        com.limelight.nvstream.AutoRateCheck.libraryRequest(uuid);
         LAST_SYNC_MS.put(uuid, now);
         final ComputerDetails snapshot = new ComputerDetails(details);
         EXECUTOR.execute(() -> {

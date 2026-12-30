@@ -1375,6 +1375,184 @@ public class MediaCodecPhaseReportTest {
         return ReflectionHelpers.callInstanceMethod(renderer, "heldRefreshes");
     }
 
+    @Test public void balancedUsesTheDecoderOnlyWithALiveLocalSubRefreshGrid() {
+        for (int[] rates : new int[][] {{60, 120}, {30, 60}, {40, 120}}) {
+            try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+                MediaCodecDecoderRenderer renderer = renderer(controller.get(), false);
+                renderer.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+                renderer.prefs.fractionalVsync = false;
+                renderer.refreshSlotsEnabled = true;
+                renderer.setStreamFrameRateMilliHz(rates[0] * 1000);
+                long period = 1_000_000_000L / rates[1];
+                renderer.vsyncIntervalNs = period;
+                assertTrue(renderer.vsyncPacer.balancedPacesOnVsync());
+                prove(renderer, period);
+                assertFalse(renderer.vsyncPacer.balancedPacesOnVsync());
+                long first = 0;
+                for (int i = 0; i < 30; i++) {
+                    long release = VSYNC_NS + i * 1_000_000_000L / rates[0] + period / 5;
+                    long stamp = renderer.vsyncPacer.planRefreshSlot(release);
+                    if (i == 0) first = stamp;
+                    assertTrue(stamp > release);
+                    long drift = stamp - first - i * 1_000_000_000L / rates[0];
+                    assertTrue("rate " + rates[0] + "/" + rates[1] + ", picture " + i + " drift " + drift,
+                            Math.abs(drift) <= period / 2 + 100);
+                }
+                renderer.prefs.vrr = true;
+                assertTrue(renderer.vsyncPacer.balancedPacesOnVsync());
+                renderer.prefs.vrr = false;
+                renderer.prefs.enableHdr = true;
+                assertTrue(renderer.vsyncPacer.balancedPacesOnVsync());
+                renderer.prefs.enableHdr = false;
+                renderer.onFrameTimeline(VSYNC_NS, 0, 0);
+                assertTrue(renderer.vsyncPacer.balancedPacesOnVsync());
+            }
+        }
+    }
+
+    @Test public void latePicturesOnUnevenScreensRestartOnTheDisplayCallback() throws Exception {
+        for (int[] rates : new int[][] {{60, 90}, {60, 144}, {60, 165}, {50, 60}}) {
+            try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+                MediaCodecDecoderRenderer r = renderer(controller.get(), false);
+                r.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+                r.refreshSlotsEnabled = true;
+                r.setStreamFrameRateMilliHz(rates[0] * 1000);
+                long period = 1_000_000_000L / rates[1];
+                r.vsyncIntervalNs = period;
+                r.appVsyncOffsetNs = 0;
+                MediaCodec codec = MediaCodec.createDecoderByType("video/avc");
+                try {
+                    r.videoDecoder = codec;
+                    // Three empty turns guarantee a missed deadline even at 165 Hz.
+                    for (int i = 0; i < 12; i++) {
+                        long tick = VSYNC_NS + i * period;
+                        boolean late = i % 4 == 3;
+                        if (late) {
+                            r.frameLatencyStats.onDecoderInput(i, i, tick - 3, tick - 2, tick - 1, (char) 0);
+                            r.frameLatencyStats.onDecoderOutput(i, i, tick);
+                            r.outputBufferQueue.add(i);
+                        }
+                        r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+                        assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+                        if (late) {
+                            assertTrue(r.outputBufferQueue.isEmpty());
+                            assertEquals(tick + 1_000_000_000L / rates[0],
+                                    (long) ReflectionHelpers.getField(r.vsyncPacer, "nextFrameTimeNanos"));
+                        }
+                    }
+                } finally {
+                    r.stopping = true;
+                    codec.release();
+                }
+            }
+        }
+    }
+
+    @Test public void balancedHoldFollowsModeChangesWithoutChangingOtherOutputs() {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer r = renderer(controller.get(), false);
+            r.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+            r.prefs.fractionalVsync = false;
+            r.refreshSlotsEnabled = true;
+            for (int hz : new int[] {60, 120}) {
+                int rate = hz * 1000;
+                long period = 1_000_000_000L / hz;
+                r.setStreamFrameRateMilliHz(rate);
+                r.vsyncIntervalNs = period;
+                prove(r, period);
+                assertEquals(FramePacingPolicy.balancedPacesOnVsync(true, true, rate, period),
+                        r.vsyncPacer.balancedPacesOnVsync());
+            }
+            r.setStreamFrameRateMilliHz(59_940);
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            long release = VSYNC_NS + 1_000_000L;
+            assertTrue(r.vsyncPacer.planRefreshSlot(release) > release);
+            assertEquals(2, r.heldAnchorRefreshes);
+            r.vsyncPacer.resetPacingOnRecovery();
+            assertEquals(1, r.heldAnchorRefreshes);
+            r.prefs.frameWarp = true;
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            r.prefs.frameWarp = false;
+            r.prefs.frameGeneration = com.limelight.preferences.FrameGenerationChoice.OWN;
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            r.prefs.frameGeneration = com.limelight.preferences.FrameGenerationChoice.OFF;
+            r.hostFrameTimes = true;
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            r.hostFrameTimes = false;
+            ReflectionHelpers.setField(r, "outputVsyncAvailable", false);
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            ReflectionHelpers.setField(r, "outputVsyncAvailable", true);
+            r.prefs.fractionalVsync = true;
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            controller.get().enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build());
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            r.prefs.fractionalVsync = false;
+            r.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
+            assertEquals(release, r.vsyncPacer.heldDisplayNs(release));
+            r.prefs.fractionalVsync = true;
+            assertTrue(r.vsyncPacer.heldDisplayNs(release) > release);
+            assertEquals(release, (long) ReflectionHelpers.callInstanceMethod(r.vsyncPacer,
+                    "ultraDisplayNs", ReflectionHelpers.ClassParameter.from(long.class, release)));
+        }
+    }
+
+    /** Frame callbacks one refresh apart that prove the screen's rate, the last at VSYNC_NS. */
+    private static void prove(MediaCodecDecoderRenderer renderer, long period) {
+        for (int i = VsyncTimeline.Spacing.PROOF; i >= 0; i--) {
+            long tick = VSYNC_NS - i * period;
+            renderer.onFrameTimeline(tick, tick + 2 * period, tick + period);
+        }
+    }
+
+    /** A 120 Hz mode whose screen went down to 60 Hz names 120 Hz still. Half of its turns would not exist. */
+    @Test public void balancedPlansWholeTurnsOnlyAtTheRateTheCallbacksProve() {
+        long period = 1_000_000_000L / 120;
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer r = renderer(controller.get(), false);
+            r.prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+            r.prefs.fractionalVsync = false;
+            r.refreshSlotsEnabled = true;
+            r.setStreamFrameRateMilliHz(60_000);
+            r.vsyncIntervalNs = period;
+            r.appVsyncOffsetNs = 0;
+            long tick = VSYNC_NS;
+            // From the start at 60 Hz: the deadline looks live, yet no picture gets a time ahead.
+            for (int i = 0; i < 20; i++, tick += 2 * period) {
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period / 2);
+                assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+                assertEquals(tick, r.vsyncPacer.planRefreshSlot(tick));
+                assertEquals(1, r.heldAnchorRefreshes);
+            }
+            // The screen goes up to its full rate, and one late callback there changes nothing.
+            for (int i = 0; i < VsyncTimeline.Spacing.PROOF; i++) {
+                assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+                tick += i == 0 ? -period : period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+            }
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            tick += 2 * period;
+            r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+            assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            assertTrue(r.vsyncPacer.planRefreshSlot(tick) > tick);
+            assertEquals(2, r.heldAnchorRefreshes);
+            // The rate holds.
+            for (int i = 1; i <= VsyncTimeline.Spacing.PROOF; i++) {
+                tick += period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period);
+                assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+            }
+            // Down to 60 Hz again: the third callback ends it, and nothing of the held turns is left.
+            for (int i = 1; i <= VsyncTimeline.Spacing.PROOF; i++) {
+                assertFalse(r.vsyncPacer.balancedPacesOnVsync());
+                tick += 2 * period;
+                r.onFrameTimeline(tick, tick + 2 * period, tick + period / 2);
+            }
+            assertTrue(r.vsyncPacer.balancedPacesOnVsync());
+            assertEquals(1, r.heldAnchorRefreshes);
+            assertEquals(tick, r.vsyncPacer.planRefreshSlot(tick));
+        }
+    }
+
     private static MediaCodecDecoderRenderer renderer(Activity activity, boolean hostFrameTimes) {
         ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
         PreferenceConfiguration prefs = new PreferenceConfiguration();

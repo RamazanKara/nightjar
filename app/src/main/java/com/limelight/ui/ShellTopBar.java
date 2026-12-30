@@ -36,6 +36,8 @@ public final class ShellTopBar extends ViewGroup {
         super.onFinishInflate();
         mark = findViewById(R.id.shell_mark);
         name = findViewById(R.id.shell_name);
+        PluginContext look = PluginContext.of(getContext());
+        if (look != null) ((android.widget.TextView) name).setTypeface(AppTheme.boldFace(look.getBaseContext()));
         tabs = findViewById(R.id.shell_bar);
         search = findViewById(R.id.home_search);
         split = findViewById(R.id.home_split);

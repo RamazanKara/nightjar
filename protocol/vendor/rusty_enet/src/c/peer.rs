@@ -98,6 +98,8 @@ pub(crate) struct ENetPeer<S: Socket> {
     pub(crate) unsequenced_window: [u32; 32],
     pub(crate) event_data: u32,
     pub(crate) total_waiting_data: usize,
+    // Rubylight: channel whose reliable commands leave room for the others.
+    pub(crate) bulk_channel: u8,
     // Rubylight: see enet_protocol_resend_after_silence.
     pub(crate) last_datagram_time: u32,
     pub(crate) resend_after_silence: bool,
@@ -489,6 +491,7 @@ pub(crate) unsafe fn enet_peer_reset<S: Socket>(peer: *mut ENetPeer<S>) {
     (*peer).event_data = 0_i32 as u32;
     (*peer).total_waiting_data = 0_i32 as usize;
     (*peer).last_datagram_time = 0;
+    (*peer).bulk_channel = u8::MAX;
     (*peer).resend_after_silence = false;
     (*peer).resent_since_acknowledge = false;
     (*peer).resend_cap_multiple = 0;

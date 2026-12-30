@@ -31,6 +31,8 @@ public class ConnectionContext {
     public int serverCodecModeSupport;
     // What the host can do, from this connection's serverinfo reply
     public HostCapabilities hostCaps = HostCapabilities.UNKNOWN;
+    // Omit an unverified library number from the launch, keeping the tile intact for recovery.
+    boolean launchByUuidOnly;
     // This device's "Display on the PC" choice for this host, read once the host is known
     public HostDisplayChoice hostDisplay = HostDisplayChoice.HOST_DEFAULT;
 
@@ -56,6 +58,8 @@ public class ConnectionContext {
     public String gameRunningMessage;
     // The bitrate the stream starts at: the configured one, lower after a link test, or PyroWave's own
     public int startBitrateKbps;
+    // Only on a fresh /launch. The route key stays inside Nightjar.
+    public com.limelight.nvstream.jni.Json.Obj autoRate;
     // This device's route toward the host, looked up once at launch: PyroWave's default stays within
     // its link, and the pacing hints tell the host about it
     public WiredLink.Hints linkHints;

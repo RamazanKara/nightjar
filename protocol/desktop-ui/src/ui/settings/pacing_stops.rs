@@ -214,7 +214,9 @@ impl Stops<'_> {
         responses: &[Response],
         current: Option<usize>,
     ) {
-        let r = f32::from(radius::CONTROL);
+        // A stop's words fill it from side to side: a round look has no room for them in its corners.
+        let corner = crate::theme::plugin_metrics::control_u8(radius::CONTROL).min(radius::CONTROL);
+        let r = f32::from(corner);
         let mut shapes = Vec::new();
         for (slot, response) in slots.iter().zip(responses) {
             let feel = glass::feel(ui.ctx(), response, 1.0, 1.0);
@@ -271,7 +273,7 @@ impl Stops<'_> {
         }
         ui.painter().extend(shapes);
         for (slot, response) in slots.iter().zip(responses) {
-            focus_ring(ui, slot.shrink(2.0), response, radius::CONTROL);
+            focus_ring(ui, slot.shrink(2.0), response, corner);
         }
     }
 }

@@ -35,6 +35,46 @@ pub(in crate::ui) fn preset_key(preset: Preset) -> &'static str {
     }
 }
 
+/// A preset's card: one every device has, or one of the Apple TV's ([`presets::TvPreset`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum PresetCard {
+    Shared(Preset),
+    Tv(TvPreset),
+}
+
+impl PresetCard {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Shared(preset) => preset_label(preset),
+            Self::Tv(TvPreset::FullHd) => en("1080p at 120 fps"),
+            Self::Tv(TvPreset::QuadHd) => en("1440p at 120 fps"),
+        }
+    }
+
+    /// As the row's one-line value says it.
+    pub(super) fn value(self) -> String {
+        match self {
+            Self::Shared(preset) => preset_value(preset),
+            Self::Tv(_) => tr(self.label()).to_owned(),
+        }
+    }
+
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Self::Shared(preset) => preset_key(preset),
+            Self::Tv(TvPreset::FullHd) => "preset-1080p-120",
+            Self::Tv(TvPreset::QuadHd) => "preset-1440p-120",
+        }
+    }
+
+    pub(super) fn apply(self, s: &mut Settings, screen_hz: Option<f32>) {
+        match self {
+            Self::Shared(preset) => apply_preset(s, preset, screen_hz),
+            Self::Tv(preset) => apply_tv_preset(s, preset),
+        }
+    }
+}
+
 /// None for Ultra low latency, which no preset sets.
 fn preset_pacing(pacing: FramePacing) -> Option<presets::Pacing> {
     match pacing {
@@ -134,21 +174,57 @@ pub(in crate::ui) fn apply_preset(s: &mut Settings, preset: Preset, screen_hz: O
     s.vsync = !preset.ultra_low_latency();
     s.fractional_vsync = !preset.ultra_low_latency();
     s.upscaling = defaults.upscaling;
-    s.frame_pacing = match preset.pacing() {
+    s.frame_pacing = frame_pacing(preset.pacing());
+}
+
+fn frame_pacing(pacing: presets::Pacing) -> FramePacing {
+    match pacing {
         presets::Pacing::Latency => FramePacing::Latency,
         presets::Pacing::CapFps => FramePacing::CapFps,
         presets::Pacing::Balanced => FramePacing::Balanced,
         presets::Pacing::Smoothness => FramePacing::Smoothness,
-    };
+    }
+}
+
+/// The keys [`apply_tv_preset`] sets.
+pub(super) const TV_PRESET_KEYS: [&str; 14] = [
+    "width",
+    "height",
+    "native_scale",
+    "fps",
+    "bitrate_kbps",
+    "codec",
+    "hdr",
+    "sdr_10bit",
+    "prefer_yuv444",
+    "vsync",
+    "upscaling",
+    "frame_pacing",
+    "frame_generation",
+    "frame_warp",
+];
+
+/// What one of the Apple TV's presets sets ([`presets::TvPreset`]). Not VRR, which it has no row for.
+pub(in crate::ui) fn apply_tv_preset(s: &mut Settings, preset: TvPreset) {
+    let defaults = Settings::default();
+    (s.width, s.height) = preset.size();
+    (s.native_scale, s.fps, s.bitrate_kbps) = (100, preset.fps(), 0);
+    s.codec = crate::config::CodecPreference::Hevc;
+    (s.hdr, s.sdr_10bit, s.prefer_yuv444) = (false, false, false);
+    s.vsync = true;
+    s.upscaling = defaults.upscaling;
+    s.frame_pacing = frame_pacing(preset.pacing());
+    s.frame_generation = crate::config::FrameGeneration::Off;
+    s.frame_warp = false;
 }
 
 /// Every setting the page shows back at its default, but the language: Android's Reset all
 /// settings keeps it too. Settings with no row (beam racing, early decode) stay as they are.
-pub(in crate::ui) fn reset_to_defaults(settings: &Settings) -> Settings {
+pub(in crate::ui) fn reset_to_defaults(settings: &Settings, webos: bool) -> Settings {
     let mut defaults = Overrides::default();
     for keys in SECTION_KEYS.iter().flat_map(|keys| keys.iter()) {
         if keys[0] != "language" {
-            defaults.capture(&Settings::default(), keys);
+            defaults.capture(super::default_settings(webos), keys);
         }
     }
     defaults.apply(settings)
@@ -166,20 +242,20 @@ pub(super) enum NoResults {
 /// The search found nothing: say so, and offer the pages that answer most questions and the way
 /// back. The one clicked.
 pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
-    ui.add_space(space::XXL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XXL));
     ui.vertical_centered(|ui| {
         ui.label(
             RichText::new(trf("No settings match “{}”", &[&query]))
                 .font(semibold(text::CARD_TITLE))
                 .color(ON_SURFACE),
         );
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         ui.label(
             RichText::new(tr("Try another word, or pick a section."))
                 .font(regular(text::LABEL))
                 .color(ON_SURFACE_VARIANT),
         );
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
         let mut chosen = None;
         for (page, name) in [
             (NoResults::ConnectionTest, en("Connection test")),
@@ -190,7 +266,7 @@ pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
             if quiet_button(ui, name).clicked() {
                 chosen = Some(page);
             }
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         }
         chosen
     })
@@ -200,7 +276,7 @@ pub(super) fn no_results(ui: &mut Ui, query: &str) -> Option<NoResults> {
 /// What "Customized only" says with nothing to list. A PC's, game's or profile's page says above
 /// that it uses the main settings.
 pub(super) fn nothing_customized(ui: &mut Ui, layered: bool) {
-    ui.add_space(space::XXL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XXL));
     ui.vertical_centered(|ui| {
         if !layered {
             ui.label(
@@ -208,7 +284,7 @@ pub(super) fn nothing_customized(ui: &mut Ui, layered: bool) {
                     .font(semibold(text::CARD_TITLE))
                     .color(ON_SURFACE),
             );
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         }
         ui.label(
             RichText::new(if layered {

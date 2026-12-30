@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Attiva «Mantieni il Wi-Fi attivo» nelle Impostazioni se il risparmio energetico Wi-Fi continua a raggruppare i fotogrammi.</string>
     <string name="doctor_advice_router_scan">Circa ogni %1$d s il Wi-Fi si ferma più volte, per circa %2$d ms ogni volta. Di solito è il router che controlla altri canali. Un canale Wi-Fi fisso nelle sue impostazioni può evitarlo.</string>
     <string name="doctor_advice_stop_scans">Su questo dispositivo: in Impostazioni → Posizione → Servizi di localizzazione, disattiva Ricerca di reti Wi-Fi e Ricerca di dispositivi Bluetooth.</string>
+    <string name="doctor_packets_try">Prova pacchetti più piccoli e riconnettiti</string>
+    <string name="doctor_packets_watch">Confronto delle perdite di rete in corso. Continua a giocare.</string>
+    <string name="doctor_packets_saved">I pacchetti più piccoli hanno aiutato. Scelta salvata per questo PC su questa rete.</string>
+    <string name="doctor_packets_undo">Ripristina la modalità automatica e riconnettiti</string>
+    <string name="doctor_packets_no">I pacchetti più piccoli non hanno aiutato. Modalità automatica ripristinata.</string>
+    <string name="doctor_packets_short">Dati insufficienti per il confronto. Modalità automatica ripristinata.</string>
+    <string name="doctor_packets_save_failed">Impossibile salvare la dimensione dei pacchetti.</string>
+    <string name="stream_restore_low">Il bitrate è ancora a 2 Mbps. Aumentalo nel menu dello streaming.</string>
 </resources>

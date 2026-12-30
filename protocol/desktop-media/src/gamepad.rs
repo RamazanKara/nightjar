@@ -8,6 +8,7 @@
 //! combos and the stream menu's controller mouse switch are ported from Moonlight V+ PC
 //! (qiin2333/moonlight-qt).
 
+use crate::config::SteamControllerDirect;
 use crate::controller_layers::MappingLayers;
 use crate::pads_view::{PadEntry, PadsView};
 use crate::strings::{en, trf};
@@ -102,6 +103,17 @@ pub enum Action {
     Shortcut(Combo),
 }
 
+/// Time a short wheel tap stays down for games polling at 30–60 Hz.
+pub const RADIAL_START_TAP_HOLD: std::time::Duration = std::time::Duration::from_millis(55);
+
+/// A HID batch can include several controllers before the main loop sees the first press.
+#[derive(Default)]
+pub(crate) struct WheelCapture {
+    pub(crate) local_only: bool,
+    pub(crate) button: u32,
+    pub(crate) owner: Option<u32>,
+}
+
 #[derive(Default)]
 pub struct Gamepads {
     pub pads: Vec<Pad>,
@@ -137,6 +149,12 @@ pub struct Gamepads {
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
+    /// Split Screen routes the other side straight to its gamepads, outside the wheel.
+    parked: bool,
+    /// "Keep Steam buttons on this device": Steam and Quick Access stay with Game Mode, even with
+    /// direct HID forced ([`local_steam_buttons_for`]).
+    #[cfg(target_os = "linux")]
+    local_steam_buttons: bool,
     /// "Back button as Guide" (never with `back_opens_menu`, [`PadSettings`]).
     back_as_guide: bool,
     /// The settings' dead zones, for a mapping without its own.
@@ -168,6 +186,9 @@ pub struct Gamepads {
     /// When `true` (`settings.controllers == false`), SC26 HID is never opened so Lizard Mode
     /// stays untouched.
     sc26_disabled: bool,
+    /// "Read Steam Controller (2026) directly" as last applied; None before the first
+    /// [`Self::configure`], which finds SDL set up for it.
+    sc26_direct: Option<SteamControllerDirect>,
     /// Force a scan on the next poll, where a duplicate Steam virtual pad can be released.
     sc26_rescan: bool,
     #[cfg(target_os = "macos")]
@@ -178,6 +199,8 @@ pub struct Gamepads {
     /// Synthetic SDL gamepad events emitted from physical SC26 button/stick/trigger transitions
     /// (and unplugs) for Launcher, Control Center, and Launch Curtain routing.
     sc26_events: Vec<SDL_Event>,
+    /// Quick wheel capture for the next live HID poll.
+    sc26_radial: WheelCapture,
     /// Local menu pointer deltas and pad clicks produced by physical SC26 trackpads outside live
     /// stream input (`nightjar#418`).
     sc26_pointer_events: Vec<crate::steam_controller_2026::Sc26PointerEvent>,
@@ -210,9 +233,21 @@ pub(crate) fn waits_for(held: u32, combo: u32) -> bool {
     combo != 0 && held & !combo == 0
 }
 
-/// Environment override (`=1`) to force direct SC26 raw-HID claiming inside Gamescope or Steam,
-/// or (`=0`) to disable it anywhere (`nightjar#236`, `nightjar#298`).
+/// Environment override of Settings > Controller > "Read Steam Controller (2026) directly": `=1`
+/// forces direct SC26 raw-HID claiming inside Gamescope or Steam, `=0` disables it anywhere
+/// (`nightjar#236`, `nightjar#298`).
 pub const SC26_HID_ENV: &str = "NIGHTJAR_SC26_HID";
+
+/// Whether the Steam and Quick Access buttons stay on this device: the environment's `1` or `0`,
+/// else the player's setting.
+#[cfg(target_os = "linux")]
+pub(crate) fn local_steam_buttons_for(env_value: Option<&str>, setting: bool) -> bool {
+    match env_value.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => setting,
+    }
+}
 
 /// Pure check for Steam-launch environment variables indicating that local Steam Input owns
 /// connected controllers (`SteamAppId`, `SteamGameId`, or `ENABLE_STEAM_INPUT`).
@@ -238,20 +273,23 @@ pub(crate) fn launched_in_steam() -> bool {
 /// Steam (`SteamAppId` / `SteamGameId` / `ENABLE_STEAM_INPUT`), local Steam Input already owns the
 /// physical controller and translates it into gamepad/mouse/overlay events; opening raw HID
 /// alongside Steam Input causes double inputs and bypasses the Steam Overlay (`nightjar#236`,
-/// `nightjar#298`).
+/// `nightjar#298`). The environment wins over the player's `setting`.
 pub(crate) fn sc26_direct_hid_allowed_for(
     gamescope: bool,
     in_steam: bool,
     env_value: Option<&str>,
+    setting: SteamControllerDirect,
 ) -> bool {
-    match env_value.map(str::trim) {
-        Some("1") => true,
-        Some("0") => false,
-        _ => !gamescope && !in_steam,
+    match (env_value.map(str::trim), setting) {
+        (Some("1"), _) => true,
+        (Some("0"), _) => false,
+        (_, SteamControllerDirect::On) => true,
+        (_, SteamControllerDirect::Off) => false,
+        (_, SteamControllerDirect::Automatic) => !gamescope && !in_steam,
     }
 }
 
-pub(crate) fn sc26_direct_hid_allowed() -> bool {
+pub(crate) fn sc26_direct_hid_allowed(setting: SteamControllerDirect) -> bool {
     #[cfg(target_os = "linux")]
     let gamescope = crate::handheld::gamescope();
     #[cfg(not(target_os = "linux"))]
@@ -260,6 +298,7 @@ pub(crate) fn sc26_direct_hid_allowed() -> bool {
         gamescope,
         launched_in_steam(),
         std::env::var(SC26_HID_ENV).ok().as_deref(),
+        setting,
     )
 }
 
@@ -289,12 +328,12 @@ pub(crate) fn should_disable_sdl_steam_hidapi_for(
 }
 
 /// Returns whether Nightjar should set `SDL_HINT_JOYSTICK_HIDAPI_STEAM=0` before `SDL_Init`.
-pub fn should_disable_sdl_steam_hidapi() -> bool {
+pub fn should_disable_sdl_steam_hidapi(setting: SteamControllerDirect) -> bool {
     #[cfg(target_os = "linux")]
     let gamescope = crate::handheld::gamescope();
     #[cfg(not(target_os = "linux"))]
     let gamescope = false;
-    let direct_allowed = sc26_direct_hid_allowed();
+    let direct_allowed = sc26_direct_hid_allowed(setting);
     let in_steam = launched_in_steam();
     let env_hidapi_steam = std::env::var("SDL_JOYSTICK_HIDAPI_STEAM").ok();
     let env_allow_virtual = std::env::var("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD").ok();
@@ -458,6 +497,7 @@ impl Gamepads {
     /// lets those controllers wake the launcher too.
     pub fn for_second_side(&self, settings: &crate::config::Settings) -> Self {
         let mut pads = Self {
+            parked: true,
             mappings: self.mappings.clone(),
             #[cfg(target_os = "macos")]
             apple_puck: self.apple_puck.for_second_side(),
@@ -494,18 +534,32 @@ impl Gamepads {
         for id in std::mem::take(&mut others.apple_puck.held) {
             self.hold_apple_puck(id);
         }
+        self.parked = false;
         self.leave_sc26(false);
     }
 
     pub fn configure(&mut self, settings: &crate::config::Settings) {
-        let direct_allowed = sc26_direct_hid_allowed();
+        let direct_before = self
+            .sc26_direct
+            .replace(settings.steam_controller_direct)
+            .map(sc26_direct_hid_allowed);
+        let direct_allowed = self.sc26_direct_allowed();
         if !direct_allowed && settings.controllers {
             static LOGGED: std::sync::Once = std::sync::Once::new();
             LOGGED.call_once(|| {
                 eprintln!(
-                    "nightjar: Steam Controller direct HID skipped (Steam Input manages it; set {SC26_HID_ENV}=1 to force)"
+                    "nightjar: Steam Controller direct HID skipped (Settings > Controller > Read Steam Controller (2026) directly, or {SC26_HID_ENV}, decides; Automatic leaves it to Steam Input)"
                 );
             });
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.local_steam_buttons = local_steam_buttons_for(
+                std::env::var("NIGHTJAR_LOCAL_STEAM_BUTTONS")
+                    .ok()
+                    .as_deref(),
+                settings.local_steam_buttons,
+            );
         }
         self.sc26_disabled = !settings.controllers || !direct_allowed || self.sc26_elsewhere;
         if self.sc26_disabled {
@@ -539,12 +593,88 @@ impl Gamepads {
         self.forced_ctype = forced_ctype;
         self.sc26.set_forced_ctype(forced_ctype);
         self.assign_slots();
-        self.guide_hold = (settings.guide_hold_ms > 0
-            && !nightjar_policy::radial_wheel::suppresses_guide_menu_hold(
-                settings.gamepad_radial_wheel,
-                settings.gamepad_radial_wheel_button,
-            ))
-            .then(|| std::time::Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.configure_guide(settings);
+        if direct_before.is_some_and(|before| before != direct_allowed) {
+            self.sc26_direct_changed(direct_allowed);
+        }
+    }
+
+    /// Whether Nightjar may read a Steam Controller (2026) itself, by the settings last applied.
+    pub(crate) fn sc26_direct_allowed(&self) -> bool {
+        sc26_direct_hid_allowed(self.sc26_direct.unwrap_or_default())
+    }
+
+    /// The player switched direct reading while Nightjar runs: SDL's own Steam driver gets or gives
+    /// up the controller as at a start, and the gamepads that stand for it close or open, as SDL
+    /// announces a connected one only once.
+    fn sc26_direct_changed(&mut self, allowed: bool) {
+        let setting = self.sc26_direct.unwrap_or_default();
+        if should_disable_sdl_steam_hidapi(setting) {
+            crate::sdl::set_hint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"0");
+        } else {
+            // SAFETY: a static hint name; back to SDL's default or the user's own variable.
+            unsafe { SDL_ResetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAM) };
+        }
+        let is_sc26 = |(vid, pid): (u16, u16)| nightjar_policy::sc26_hid::is_sc26(vid, pid);
+        if allowed {
+            // A Steam virtual gamepad stays until the controller itself is linked.
+            let read_twice: Vec<SDL_JoystickID> = (self.pads.iter())
+                .filter(|pad| !pad.is_steam_virtual() && is_sc26(pad.usb_id))
+                .map(|pad| pad.id)
+                .collect();
+            for id in read_twice {
+                self.removed(id);
+            }
+            self.sc26_rescan = true;
+            return;
+        }
+        // SAFETY: SDL allocates the list, which is copied and freed here.
+        let connected: Vec<SDL_JoystickID> = unsafe {
+            let mut count = 0i32;
+            let list = SDL_GetGamepads(&mut count);
+            if list.is_null() {
+                return;
+            }
+            let ids = std::slice::from_raw_parts(list, count.max(0) as usize).to_vec();
+            SDL_free(list.cast());
+            ids
+        };
+        for id in connected {
+            // SAFETY: read-only SDL query by joystick instance id.
+            let usb_id = unsafe {
+                (
+                    SDL_GetGamepadVendorForID(id),
+                    SDL_GetGamepadProductForID(id),
+                )
+            };
+            if is_sc26(usb_id) || is_steam_virtual_gamepad_id(id) {
+                // `added` logs a failure and knows the ones already open.
+                let _ = self.added(id);
+            }
+        }
+    }
+
+    /// The presenting side has the quick wheel. The other keeps Hold Guide
+    /// for its Control Center, even when the wheel took over that shortcut.
+    pub fn set_split_parked(&mut self, parked: bool, settings: &crate::config::Settings) {
+        self.parked = parked;
+        if parked {
+            self.set_sc26_radial_button(None, None);
+        }
+        self.configure_guide(settings);
+    }
+
+    fn configure_guide(&mut self, settings: &crate::config::Settings) {
+        use nightjar_policy::radial_wheel::{HOLD_DELAY_MS, suppresses_guide_menu_hold};
+        let wheel = suppresses_guide_menu_hold(
+            settings.gamepad_radial_wheel,
+            settings.gamepad_radial_wheel_button,
+        );
+        self.guide_hold = match (wheel, self.parked, settings.guide_hold_ms) {
+            (true, false, _) | (false, _, 0) => None,
+            (true, true, 0) => Some(std::time::Duration::from_millis(HOLD_DELAY_MS)),
+            (_, _, ms) => Some(std::time::Duration::from_millis(ms.into())),
+        };
         if self.guide_hold.is_none() {
             // Turned off mid-press: the held Guide is forgotten (the PC never had it), a tap still goes up on the tick.
             for pad in &mut self.pads {
@@ -667,7 +797,7 @@ impl Gamepads {
             is_steam_virtual_gamepad(pre_vid, pre_pid) || is_steam_virtual_gamepad_id(id);
         if !steam_virtual
             && nightjar_policy::sc26_hid::is_sc26(pre_vid, pre_pid)
-            && sc26_direct_hid_allowed()
+            && self.sc26_direct_allowed()
         {
             // Claimed directly by the SC26 HID driver so SDL does not open a duplicate handle.
             // Keep Lizard Mode untouched when controllers are disabled.
@@ -1169,8 +1299,19 @@ impl Gamepads {
             match kind {
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                     let b = event.gbutton;
+                    #[cfg(target_os = "linux")]
+                    let system_button = self.local_steam_buttons
+                        && (i32::from(b.button) == SDL_GAMEPAD_BUTTON_GUIDE.0
+                            || i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC1.0);
                     let peers = self.peers(b.which, queue.controller_identity());
                     let pad = self.find(b.which)?;
+                    #[cfg(target_os = "linux")]
+                    if system_button
+                        && (pad.is_steam_virtual()
+                            || steam_deck_imu::is_steam_deck_pad(pad.usb_id, &pad.name))
+                    {
+                        return None;
+                    }
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_button(b.button, b.down, b.timestamp);
                     }

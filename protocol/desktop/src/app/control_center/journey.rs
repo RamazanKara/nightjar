@@ -113,6 +113,8 @@ impl Menu {
                 &[]
             };
             let around = Around {
+                favorites: String::new(),
+                curtain: None,
                 now: stream_menu::Now::default(),
                 vitals: center::Vitals::default(),
                 notice: None,

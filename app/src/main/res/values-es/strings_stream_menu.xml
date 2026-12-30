@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Generación de fotogramas</string>
     <string name="frame_generation_source_device">Este dispositivo</string>
     <string name="frame_generation_source_pc">El PC</string>
+    <string name="stream_privacy_curtain_count">Monitores cubiertos %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Editar centro de control</string>
+    <string name="summary_control_center_favorites">Elige hasta siete acciones y un diseño compacto. Las acciones no disponibles se guardan para la próxima transmisión.</string>
+    <string name="stream_privacy_curtain_dismissed">Desactivada desde el PC.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Cobertura sin confirmar</string>
 </resources>

@@ -13,6 +13,9 @@ public final class NightjarPolicyJni {
     private NightjarPolicyJni() {
     }
 
+    /** Offline plugin cards, look or lifecycle event as JSON. */
+    public static native String plugin(String request);
+
     // One choice for the starting target and adjustments. Zero means a computed target.
     public static native String bitrateMode(int targetKbps, String lower);
     public static native String bitrateAdjustment(String mode, int manualKbps);
@@ -41,6 +44,7 @@ public final class NightjarPolicyJni {
     public static native void powerAdd(long handle, long nowMs, boolean onBattery, int drawMw, int leftMwh);
     public static native int powerDrawMw(long handle);
     public static native int powerMinutesLeft(long handle);
+    public static native boolean powerHeatRest(long handle, long nowMs, int thermalLevel);
     public static native boolean powerHeatNotice(long handle, long nowMs, int thermalLevel);
 
     // The word about a network that may charge for data (nightjar_policy::metered): 0 none, 1 plain, 2 naming the limit,
@@ -64,6 +68,10 @@ public final class NightjarPolicyJni {
     public static native void clientHintResumeFrom(long handle, int kbps);
     public static native void clientHintSetThermalLevel(long handle, int thermalLevel);
     public static native void clientHintSyncHostLink(long handle, int hostCurrentKbps, int hostCeilingKbps);
+    public static native void clientHintAskFirst(long handle);
+    public static native int clientHintHostRunsAt(long handle, int kbps);
+    /** {kbps, countsAsStart, askFirst}; see {@code nightjar_policy::own_rate}. */
+    public static native int[] ownRate(int runningKbps, int ownKbps, int launchedKbps, boolean mayHoldCut);
     public static native int clientHintSample(long handle, long nowMs, boolean recentVideo,
                                               float lossPercent, float queueMs);
     public static native void clientHintApplied(long handle, int kbps, long nowMs);
@@ -455,7 +463,7 @@ public final class NightjarPolicyJni {
     public static native int videoRendererChooseWithLut(
             boolean vulkanPreferred, boolean pyroWave, int sdkInt, boolean vulkanSupported,
             boolean packed444, boolean upscalingOn, boolean frameWarp, boolean hdrOrTenBit,
-            boolean colorLut);
+            boolean colorLut, boolean glesPq);
 
     public static native int sdr10Refusal(
             boolean mediaStream, boolean enabled, boolean hdrGranted, boolean hevcMain10,
@@ -589,6 +597,11 @@ public final class NightjarPolicyJni {
      * {@code {"report", "host", "stream", "device", "abilities"}} answers {@code {"ok": <Diagnosis>}} or
      * {@code {"error": "invalid", "detail"}}.
      */
+    public static native void packetPath(String dir, String pc, String network, int linkMbps, boolean enabled);
+    public static native long packetGeneration();
+    public static native boolean acceptPacketResult(long generation);
+    /** Worker only. Bit 0 requests reconnect, bit 1 reports a failed save. */
+    public static native int packetOperation(long generation, int kbps, boolean change);
     public static native String doctorDiagnose(String request);
 
     /**

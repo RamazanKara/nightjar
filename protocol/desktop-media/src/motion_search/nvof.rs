@@ -3,8 +3,8 @@
 //!
 //! The types and the order of calls follow NVIDIA's public interface, version 5.0 (Windows driver 528.24
 //! and later): `nvOpticalFlowCommon.h` and `nvOpticalFlowD3D11.h` in their MIT edition, and the
-//! NVOFA Programming Guide. Nobody has run this on an NVIDIA card yet: what is known of it comes
-//! from there and from [`fake`], a driver that refuses what the documents forbid.
+//! NVOFA Programming Guide. What is known of it comes from there and from [`fake`], a driver that
+//! refuses what the documents forbid.
 //!
 //! The engine is asked how the *newest* picture's content moves to the one before (forward flow
 //! from the input to the reference), one vector per 4x4 pixels, which every generation can do.

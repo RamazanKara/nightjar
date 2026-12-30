@@ -44,6 +44,9 @@ pub struct Host {
     pub reach: Reach,
     pub info: Option<ServerInfo>,
     pub apps: Apps,
+    pub(crate) library_reads: nightjar_core::hosts::library::Library,
+    /// Each queued or running library or cover job holds a clone until it finishes or is dropped.
+    pub(super) library_jobs: Arc<()>,
     pub art: Arc<HashMap<i32, Art>>,
     /// Wide hero key art fetched when `artwork.hero.is_some()` (or cached from SteamGridDB).
     pub hero_art: Arc<HashMap<i32, Art>>,
@@ -134,9 +137,14 @@ pub struct Host {
 }
 
 impl Host {
+    pub(crate) fn library_busy(&self) -> bool {
+        matches!(self.apps, Apps::Loading) || self.hub_inflight || Arc::strong_count(&self.library_jobs) > 1
+    }
+
     pub(super) fn invalidate_identity(&mut self) {
         self.paired_poll_seq = 0;
         self.native_epoch += 1;
+        self.library_reads.cancel();
         std::mem::take(&mut self.internet_polls).cancel();
         nightjar_core::internet::end_beside(&self.record.unique_id);
     }

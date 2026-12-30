@@ -81,4 +81,12 @@
     <string name="doctor_advice_wifi_keepawake">Włącz „Utrzymuj Wi-Fi aktywne” w Ustawieniach, jeśli oszczędzanie energii Wi-Fi nadal grupuje klatki.</string>
     <string name="doctor_advice_router_scan">Mniej więcej co %1$d s Wi-Fi zatrzymuje się kilka razy, za każdym razem na około %2$d ms. Zwykle to router sprawdza inne kanały. Stały kanał Wi-Fi w jego ustawieniach może to usunąć.</string>
     <string name="doctor_advice_stop_scans">Na tym urządzeniu: w Ustawienia → Lokalizacja → Usługi lokalizacyjne wyłącz Skanowanie Wi-Fi i Skanowanie Bluetooth.</string>
+    <string name="doctor_packets_try">Wypróbuj mniejsze pakiety i połącz ponownie</string>
+    <string name="doctor_packets_watch">Trwa porównywanie strat w sieci. Graj dalej.</string>
+    <string name="doctor_packets_saved">Mniejsze pakiety pomogły. Zapisano wybór dla tego komputera w tej sieci.</string>
+    <string name="doctor_packets_undo">Przywróć tryb automatyczny i połącz ponownie</string>
+    <string name="doctor_packets_no">Mniejsze pakiety nie pomogły. Przywrócono tryb automatyczny.</string>
+    <string name="doctor_packets_short">Za mało danych do porównania. Przywrócono tryb automatyczny.</string>
+    <string name="doctor_packets_save_failed">Nie udało się zapisać rozmiaru pakietów.</string>
+    <string name="stream_restore_low">Przepływność nadal wynosi 2 Mb/s. Zwiększ ją w menu transmisji.</string>
 </resources>

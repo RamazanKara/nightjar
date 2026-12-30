@@ -16,4 +16,7 @@
         <item>Tắt cảm ứng</item>
         <item>Bàn di chuột (cử chỉ như touchpad)</item>
     </string-array>
+    <string name="cover_controls">Nút trên màn hình ngoài</string>
+    <string name="cover_hint">Dùng màn hình ngoài làm bốn nút khi chơi trên màn hình trong. Hãy tắt để tiết kiệm pin.</string>
+    <string name="cover_unavailable">Không dùng được nút trên màn hình ngoài. Hãy mở hẳn điện thoại rồi thử lại.</string>
 </resources>

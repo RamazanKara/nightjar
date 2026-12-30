@@ -83,6 +83,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private ControlCenterLine line;
     private ControlCenterFrame.Place linePlace = ControlCenterFrame.Place.ROW;
     private boolean compact, footInPage, overBoth;
+    boolean compactFirstPage;
     private int windowWidth, windowHeight, pictureWidth = 16, pictureHeight = 9;
     private MaterialButton primary;
     private CharSequence primaryLabel;
@@ -100,8 +101,13 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private final boolean[] triggerKey = new boolean[2];
     private final Boolean[] triggerAxis = new Boolean[2];
 
+    private static Context controls(Activity owner) {
+        Context prepared = owner instanceof StreamWindow ? ((StreamWindow) owner).preparedControls() : null;
+        return prepared == null ? AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow) : prepared;
+    }
+
     public ControlCenterDock(Activity owner, CharSequence title) {
-        super(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), R.style.ControlCenterWindow);
+        super(controls(owner), R.style.ControlCenterWindow);
         this.owner = owner;
         setOwnerActivity(owner);
         context = getContext();
@@ -250,6 +256,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     // narrow for it two short ones.
     private ControlCenterFrame.Place lineFor(int width) {
         if (isSheet()) return ControlCenterFrame.Place.STACK;
+        if (compactFirstPage) return ControlCenterFrame.Place.CARD;
         boolean low = ControlCenterCards.isLowWindow(context, windowHeightDp);
         boolean rails = low && ControlCenterLine.railsFit(context, frame.lineWidth(ControlCenterFrame.Place.RAILS, width),
                 frame.lineHeight(ControlCenterFrame.Place.RAILS, windowHeight));

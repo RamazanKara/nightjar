@@ -8,6 +8,8 @@
 //! Modified 2026-12-27 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to check for a drained socket after a block of live audio.
 //! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) to probe for drained Dolby bursts.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
 pub mod passthrough;
 mod queue;
@@ -172,25 +174,48 @@ impl AudioReceiver {
     /// Processes one datagram received at `now_us` (monotonic microseconds) and passes the
     /// packets now due to `out`.
     pub fn receive(&mut self, datagram: &[u8], now_us: u64, out: &mut impl FnMut(AudioOutput<'_>)) {
+        self.process(Some(datagram), now_us, out);
+    }
+
+    pub(crate) fn deadline_us(&self) -> Option<u64> {
+        self.queue.deadline_us()
+    }
+
+    pub(crate) fn expire(&mut self, now_us: u64, out: &mut impl FnMut(AudioOutput<'_>)) {
+        self.process(None, now_us, out);
+    }
+
+    // Timed releases must pass through the same decryption and Dolby assembly as arrivals.
+    fn process(
+        &mut self,
+        packet: Option<&[u8]>,
+        now_us: u64,
+        out: &mut impl FnMut(AudioOutput<'_>),
+    ) {
         match self.frames.take() {
             Some(Frames::Chunks(mut frames)) => {
-                self.receive_packets(datagram, now_us, &mut |output| frames.push(output, out));
+                self.receive_packets(packet, now_us, &mut |output| frames.push(output, out));
                 self.frames = Some(Frames::Chunks(frames));
             }
             Some(Frames::Unchunked(mut frames)) => {
-                self.receive_packets(datagram, now_us, &mut |output| frames.push(output, out));
+                self.receive_packets(packet, now_us, &mut |output| frames.push(output, out));
                 self.frames = Some(Frames::Unchunked(frames));
             }
-            None => self.receive_packets(datagram, now_us, out),
+            None => self.receive_packets(packet, now_us, out),
         }
     }
 
     fn receive_packets(
         &mut self,
-        datagram: &[u8],
+        datagram: Option<&[u8]>,
         now_us: u64,
         out: &mut impl FnMut(AudioOutput<'_>),
     ) {
+        let Some(datagram) = datagram else {
+            self.queue.expire(now_us);
+            self.drain_ready(out);
+            return;
+        };
         let datagram = &datagram[..datagram.len().min(self.max_packet)];
         if datagram.len() < 12 {
             return;
@@ -278,11 +303,8 @@ impl AudioReceiver {
         });
     }
 
-    /// A chunk is only part of a frame, so its count cannot measure elapsed audio.
+    /// Remaining startup drop budget. Only data packets count, never parity.
     pub(crate) fn startup_packets(&self) -> u32 {
-        if matches!(self.frames, Some(Frames::Chunks(_))) {
-            return 0;
-        }
         self.packets_to_drop
     }
 
@@ -295,6 +317,12 @@ impl AudioReceiver {
         let left = self.packets_to_drop;
         if left == 0 || left >= before {
             return left != 0 && probing;
+        }
+        // Dolby chunks come in bursts. A chunk count cannot tell us the cadence,
+        // but the first accepted chunk is enough to probe for an empty socket.
+        // Keep dropping subsequent reads (including trailing parity) until then.
+        if matches!(self.frames, Some(Frames::Chunks(_))) {
+            return true;
         }
         let (start, first) = *self.paced_since.get_or_insert((read_us, left));
         let elapsed = read_us.saturating_sub(start);

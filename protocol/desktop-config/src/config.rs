@@ -51,7 +51,8 @@ pub struct Settings {
     /// migration applied; 3 = one-time `hide_connection_warnings` false -> true default
     /// migration applied; 4 = on Windows, a Low latency saved while it was the default is asked
     /// about once, `balanced_pacing_notice`; 5 = one-time `wifi_keepawake` true -> false; 6 = on a
-    /// Mac with Apple silicon, one-time `pyrowave_decoder` Cpu -> Gpu).
+    /// Mac with Apple silicon, one-time `pyrowave_decoder` Cpu -> Gpu; 7 = Apple TV Top Shelf;
+    /// 8 = webOS display phase lock becomes an explicit choice).
     pub settings_version: u32,
     /// 0x0 is the display's native resolution.
     pub width: u32,
@@ -105,6 +106,9 @@ pub struct Settings {
     pub audio_passthrough: bool,
     /// "Sound buffer": the least sound waits for late packets (`audio_reserve::SoundBuffer`).
     pub sound_buffer: nightjar_policy::audio_reserve::SoundBuffer,
+    /// Windows, and Linux with PipeWire: how much sound the output takes at a time
+    /// ([`SoundPeriod`]). `NIGHTJAR_WASAPI_LOW_PERIOD` and `NIGHTJAR_AUDIO_LOW_PERIOD` win over it.
+    pub sound_period: SoundPeriod,
     pub window_mode: WindowMode,
     /// Keep the desktop launcher in an ordinary window even when `window_mode` is Fullscreen or
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
@@ -212,6 +216,8 @@ pub struct Settings {
     /// What sits in the wheel's 8 places (`nightjar_policy::wheel_slots::Wheel`), for every PC and
     /// game alike. Empty is the usual wheel.
     pub radial_wheel_slots: String,
+    /// First-page layout and ordered pins. Empty follows the automatic row.
+    pub control_center_favorites: String,
     pub analog_scrolling: AnalogScrolling,
     pub mouse_fixed_step: bool,
     /// Controller mouse sensitivity in percent (25 to 200; 100 is default).
@@ -230,6 +236,12 @@ pub struct Settings {
     pub rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// Keep sending controller input while the window is in the background.
     pub background_controllers: bool,
+    /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
+    /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
+    pub local_steam_buttons: bool,
+    /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
+    /// whole app. `NIGHTJAR_SC26_HID` wins over it.
+    pub steam_controller_direct: SteamControllerDirect,
     pub decoder: DecoderPreference,
     /// PyroWave: reconstruct on the GPU with the PyroWave library (the default, where it measured
     /// better on every leg, docs/pyrowave-decode.md) or on the CPU.
@@ -243,6 +255,9 @@ pub struct Settings {
     /// Whether Nightjar asks AMD's Linux Mesa drivers for low-latency VCN decoding
     /// (`lowlatencydec`); for the whole app, read at start before Mesa loads.
     pub amd_low_latency_decode: AmdLowLatencyDecode,
+    /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
+    /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
+    pub amd_stable_clocks: bool,
     /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
     /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
     pub steamos_dock_vrr_recovery: bool,
@@ -424,6 +439,10 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// macOS: "Don't show this again" was chosen on the Steam Controller's Input Monitoring help, so
+    /// it no longer opens by itself. Settings → Controller still shows it and turns it back on. No
+    /// setting, as `settings_more_open`.
+    pub input_monitoring_help_hidden: bool,
     /// Offer a one-click return to FFmpeg on the first stream decoded natively.
     pub native_decoders_note: bool,
     /// Frame pacing was Low latency when Balanced became the default (Windows), and nothing says
@@ -478,6 +497,8 @@ pub struct Settings {
     pub pinch_to_zoom: bool,
     /// Show the virtual on-screen touch gamepad during a stream (Android's `checkbox_show_onscreen_controls`).
     pub show_onscreen_controls: bool,
+    /// Keep a separate touch layout below the picture where it fits.
+    pub osc_below: bool,
     /// Automatically hide on-screen controls while a physical gamepad is connected.
     pub osc_auto_hide: bool,
     /// Show only L3 and R3 touch buttons (for mobile grips lacking clickable sticks).
@@ -702,6 +723,8 @@ pub(super) mod labels {
     pub const POWER_SAVING: &str = en("Power saving");
     pub const HIGH_PERFORMANCE: &str = en("High performance");
     pub const STANDARD: &str = en("Standard");
+    pub const SHORT: &str = en("Short");
+    pub const NORMAL: &str = en("Normal");
     pub const STRONG: &str = en("Strong");
     pub const SUBTLE: &str = en("Subtle");
     pub const ULTRA_LOW_LATENCY: &str = en("Ultra low latency");

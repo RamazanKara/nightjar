@@ -53,7 +53,10 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
     private final VsyncTimeline.LatchConflicts latchConflicts = new VsyncTimeline.LatchConflicts();
     private long previousFastReleaseNs;
     private long timelineSampleNs;
-    private boolean liveDeadline;
+    private volatile boolean liveDeadline;
+    private final VsyncTimeline.Spacing callbackSpacing = new VsyncTimeline.Spacing();
+    /** {@link #callbackSpacing} for the threads that do not hold the monitor. */
+    private volatile boolean spacingVerified;
     private volatile boolean slotPlateauLogged;
     private volatile boolean slotSharedLogged;
     volatile HandlerThread choreographerHandlerThread;
@@ -319,6 +322,11 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
     }
 
     void resetPacingOnRecovery() {
+        if (r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED) {
+            synchronized (r.vsyncMonitor) {
+                invalidateHeldTimingLocked();
+            }
+        }
         nextFrameTimeNanos = 0;
         pacingFrameRateMilliHz = 0;
         pacingIntervalNs = 0;
@@ -519,6 +527,9 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                 }
                 slackNs = latchSlackNs(readyNs, r.vsyncTimeNs, intervalNs, r.vsyncPresentationDeadlineNs + roomNs);
             } else {
+                if (r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED && liveDeadline) {
+                    roomNs = Math.max(roomNs, BEAT_HANDOFF_NS);
+                }
                 FramePacingPolicy.heldReportGrid(r.vsyncTimeNs, r.vsyncIntervalNs, anchorNs, refreshes, heldReportGridOut);
                 intervalNs = heldReportGridOut[1];
                 slackNs = latchSlackNs(readyNs, heldReportGridOut[0], intervalNs, r.vsyncPresentationDeadlineNs + roomNs);
@@ -609,6 +620,9 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
             invalidateHeldTimingLocked();
             r.vsyncTimeNs = 0;
             liveDeadline = false;
+            // Another change of the same mode, such as its brightness, says nothing against the spacing.
+            if (oldIntervalNs != intervalNs) callbackSpacing.reset();
+            spacingVerified = callbackSpacing.verified();
             resetLatencySamples();
             if (refreshSlotsActive) {
                 r.refreshSlots.reset();
@@ -653,6 +667,13 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         long callbackVsyncNs, reportedNs;
         int callbackGen;
         synchronized (r.vsyncMonitor) {
+            boolean slowed = callbackSpacing.ends(frameTimeNanos, r.vsyncIntervalNs);
+            spacingVerified = callbackSpacing.verified();
+            if (slowed && r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED) {
+                // The held turns were planned on refreshes that no longer come.
+                invalidateHeldTimingLocked();
+                turnRestart = true;
+            }
             callbackGen = displayTimingGen;
             // Keep Choreographer cadence monotonic even when VsyncTimeline.anchorNs steps by a refresh.
             callbackVsyncNs = frameTimeNanos - r.appVsyncOffsetNs;
@@ -728,8 +749,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                         long displayAtNs = planRefreshSlot(releaseNs, vsyncRefreshSlot, false);
                         long handoffAtNs = vsyncRefreshSlot.vsyncNs != 0 ?
                                 releaseNs + vsyncRefreshSlot.holdNs : displayAtNs;
-                        r.framePresenter.countRenderRelease(nextOutputBuffer, releaseNs, handoffAtNs, displayAtNs);
-                        r.framePresenter.releaseOutputFrame(nextOutputBuffer, displayAtNs);
+                        r.framePresenter.releaseOutputFrame(nextOutputBuffer, releaseNs, handoffAtNs, displayAtNs);
                         r.noteFrameRendered();
                     }
                     nextFrameTimeNanos = FramePacingPolicy.nextFrameTimeNsMilliHz(
@@ -967,6 +987,14 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         }
     }
 
+    void forgetBypassedTurn() {
+        synchronized (r.vsyncMonitor) {
+            forgetDecoderSlot();
+            invalidateHeldTimingLocked();
+            r.sourceBeat.reset();
+        }
+    }
+
     private void forgetDecoderSlot() {
         previousTargetStamped = false;
         if (refreshSlot.vsyncNs != 0 || refreshSlotsActive) {
@@ -1146,11 +1174,13 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         long vsyncNs, intervalNs, deadlineNs;
         int gen;
         boolean canHold;
+        boolean balanced = r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED;
         synchronized (r.vsyncMonitor) {
             vsyncNs = r.vsyncTimeNs;
             intervalNs = r.vsyncIntervalNs;
             deadlineNs = r.vsyncPresentationDeadlineNs;
             gen = displayTimingGen;
+            if (balanced && liveDeadline) deadlineNs += BEAT_HANDOFF_NS;
             canHold = refreshes > 1 && vsyncNs != 0 && intervalNs > 0 && r.outputVsyncAvailable;
             if (!canHold && !holdStampActive) {
                 heldAnchorNs = 0;
@@ -1166,7 +1196,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
             // invalidateHeldTimingLocked already cleared the anchor for this generation.
             if (!canHold) return 0;
         }
-        if (everyFrame && canHold && refreshes != smoothHoldLogged) {
+        if (everyFrame && !balanced && canHold && refreshes != smoothHoldLogged) {
             smoothHoldLogged = refreshes;
             LimeLog.info(String.format(Locale.US,
                     "Smooth pacing: each frame waits for its turn, %d refreshes of %.2f ms", refreshes, intervalNs / 1e6));
@@ -1250,6 +1280,10 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
             slot.vsyncNs = 0;
             slot.shared = false;
             slot.holdNs = 0;
+            if (allowHold && stampBalancedOutput(fpsMilliHz, intervalNs)) {
+                long target = holdStampNs(releaseNs, heldRefreshes(true), true);
+                return target != 0 ? target : releaseNs;
+            }
             return allowHold ? heldDisplayNs(releaseNs) : releaseNs;
         }
         if (allowHold && holdStampActive) {
@@ -1307,6 +1341,11 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         return Math.min(r.writtenTimes.leadNs(heldNs, r.vsyncPresentationDeadlineNs), r.vsyncIntervalNs / 2);
     }
 
+    @Override public boolean usesWriteLead() {
+        return r.vsyncIntervalNs > 0 && !streamExceedsDisplayRefresh() && !adaptiveInUse() &&
+                (r.hostPhaseLock || beatFits());
+    }
+
     @Override public long intervalNs() {
         return r.vsyncIntervalNs;
     }
@@ -1350,6 +1389,20 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         return exceeds;
     }
 
+    // A real local FrameTimeline lets MediaCodec queue each picture in advance. A codec
+    // echo is neither evidence for nor against the display honoring the requested time.
+    // The callbacks have to come at the mode's own rate, or half of the planned turns do not exist.
+    private boolean stampBalancedOutput(int fpsMilliHz, long intervalNs) {
+        return liveDeadline && spacingVerified && r.refreshSlotsEnabled && r.outputVsyncAvailable && intervalNs > 0 &&
+                fpsMilliHz >= 1000 && fpsMilliHz <= 1_000_000 &&
+                cachedFrameIntervalNs(fpsMilliHz) * 20 > intervalNs * 21 &&
+                r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED &&
+                !r.hostFrameTimes && !r.prefs.vrr && r.upscaler == null && r.vulkanRenderer == null &&
+                !r.prefs.enableHdr && !r.prefs.frameWarp && !r.prefs.frameGeneration.on() &&
+                AvSyncOffset.appliedOffsetMs() == 0 && !r.activity.isInPictureInPictureMode() &&
+                heldRefreshes(true) > 1;
+    }
+
     /** Balanced, see FramePacingPolicy.balancedPacesOnVsync. Host frame times keep the vsync callback. */
     boolean balancedPacesOnVsync() {
         long intervalNs = r.vsyncIntervalNs;
@@ -1357,6 +1410,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         if (streamExceedsDisplayRefresh(fpsMilliHz, intervalNs)) return false;
         if (r.hostFrameTimes) return true;
         if (!r.outputVsyncAvailable) return true;
+        if (stampBalancedOutput(fpsMilliHz, intervalNs)) return false;
         boolean phaseLock = r.hostPhaseLock;
         boolean dropLate = true;
         BalancedPacesCache cache = balancedPacesCache;
@@ -1431,6 +1485,14 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                                       int inFlightCount) {
             long nowNs = System.nanoTime();
             long outputNs = r.frameLatencyStats.getOutputNs(r.heldIndex);
+            long stampNs = r.framePresenter.prepareStamp(nowNs, releaseNs);
+            if (stampNs == MediaCodecFramePresenter.BYPASS) {
+                r.inFlight.onRendered(heldPtsUs);
+                r.presentScheduler.reset();
+                planned = false;
+                holdNs = 0;
+                releaseNs = nowNs;
+            }
             if (r.upscaler == null) {
                 r.frameLatencyStats.onScheduledHandedOff(r.heldIndex, planned ? dueNs : 0, holdNs, late, inFlightCount,
                         nowNs, releaseNs, r.framePresenter.reportsRenderTimes());
@@ -1438,7 +1500,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
                 r.frameLatencyStats.onScheduled(r.heldIndex, planned ? dueNs : 0, holdNs, late, inFlightCount);
                 r.framePresenter.countRenderRelease(r.heldIndex, nowNs, releaseNs);
             }
-            r.framePresenter.releaseOutputFrame(r.heldIndex, releaseNs);
+            r.framePresenter.releasePrepared(r.heldIndex, nowNs, stampNs);
             // Sample the final output after any scheduler replacement and before codec handoff.
             // Never report 60 Hz phase slack when the stream runs above the reported display rate.
             if (!streamExceedsDisplayRefresh()) reportPhaseSlack(nowNs, outputNs > 0 ? nowNs - outputNs : 0);

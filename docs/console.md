@@ -27,6 +27,8 @@ If nothing is running, Home offers a recently played game or one from the librar
 - **Library.** The games of every paired PC, with cover art. A game installed on several PCs appears once, marked with the number of PCs.
 - **PCs.** Select the PC name at the top of Home to switch PCs or open its options. An offline PC keeps its last known games and offers **Wake up**. On Android, **Wake up** on Home's large game also starts that game once the PC answers.
 
+To go straight to your game library on a Windows PC, open the menu for **Playnite (Fullscreen)** and select **Open when Nightjar starts**. You can choose a game or Steam Big Picture the same way. On startup, press **Back** during the three-second countdown to cancel. Nightjar can wake the PC, resumes the same game if it is already running and leaves another game alone.
+
 **Settings → App → Startup screen** defaults to **Home**. Choose **Show my PCs** to start with the PC list. **Continue my last game** and **A chosen game** start a game after a three-second countdown. These explicit choices take priority over the last Games or Work view. Switching views on its own never starts a stream. See the [settings reference](settings.md#app).
 
 ### View

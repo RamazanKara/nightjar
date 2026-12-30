@@ -200,6 +200,13 @@ public class MoonBridge implements MoonBridgeConstants {
         if (renderer != null) renderer.cleanup();
     }
 
+    // A loss already played by AAudio can leave the decoder alone.
+    public static int arSkipLostSample(int frames, int pendingMs) {
+        AudioRenderer renderer = audioRenderer;
+        return renderer instanceof AndroidAudioRenderer
+                && ((AndroidAudioRenderer) renderer).skipLostSample(frames, pendingMs) ? 1 : 0;
+    }
+
     // Direct native-memory stereo AAudio fast path (zero short[] copy, zero getPendingAudioDuration JNI).
     public static int arPlaySampleDirect(long pcmPtr, int length, int pendingMs) {
         AudioRenderer renderer = audioRenderer;
@@ -393,11 +400,11 @@ public class MoonBridge implements MoonBridgeConstants {
     }
 
     public static void bridgeClRateChange(int serial, int bitrateKbps, int fpsMillihz, int bitrateStatus,
-                                          int bitrateReason, int fpsStatus, int fpsReason) {
+                                          int bitrateReason, int fpsStatus, int fpsReason, int ownKbps) {
         NvConnectionListener listener = connectionListener;
         if (listener != null) {
             listener.rateChange(new RateChangeResult(serial, bitrateKbps, fpsMillihz, bitrateStatus,
-                    bitrateReason, fpsStatus, fpsReason));
+                    bitrateReason, fpsStatus, fpsReason, ownKbps));
         }
     }
 
@@ -458,6 +465,11 @@ public class MoonBridge implements MoonBridgeConstants {
     public static void bridgeClClipboardSyncRefused(int reason) {
         NvConnectionListener listener = connectionListener;
         if (listener != null) listener.clipboardSyncRefused(reason);
+    }
+
+    public static void bridgeClGuestsChanged() {
+        NvConnectionListener listener = connectionListener;
+        if (listener != null) listener.guestsChanged();
     }
 
     // The launch curtain changed: CurtainBridge.state() says how.
@@ -869,8 +881,8 @@ public class MoonBridge implements MoonBridgeConstants {
         if (NightjarJni.isAvailable()) NightjarJni.frameWarpNoteFrame(ptsUs, frame);
     }
 
-    public static int frameWarpForPts(long ptsUs, float[] out) {
-        return NightjarJni.isAvailable() ? NightjarJni.frameWarpForPts(ptsUs, out) : FRAME_WARP_INACTIVE;
+    public static long frameWarpForPts(long ptsUs, float[] out) {
+        return NightjarJni.isAvailable() ? NightjarJni.frameWarpForPts(ptsUs, out) : Integer.toUnsignedLong(FRAME_WARP_INACTIVE);
     }
 
     public static int frameWarpPeekForPts(long ptsUs, float[] out) {

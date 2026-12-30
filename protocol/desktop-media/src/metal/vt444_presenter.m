@@ -57,8 +57,8 @@
 // Parameters are the conversion constants `vt444_kernel_parameters` computes (luma and
 // chroma offset/scale, then the matrix coefficients), followed by a third float4 whose x
 // component flags BT.2020 SDR (inverting the BT.2020 10-bit OETF, converting BT.2020
-// primaries to BT.709, and encoding sRGB for the BGRA8 sRGB output); 10-bit samples sit in
-// the high ten bits of the 16-bit plane textures, as P010's do.
+// primaries to BT.709, and encoding sRGB for the BGRA8 sRGB output). Its y component
+// enables dithering for ten-bit input, after that color conversion.
 static MTLSize nj_vt444_threadgroup_size(id<MTLComputePipelineState> pipeline) {
     NSUInteger width = pipeline.threadExecutionWidth;
     if (width == 0) {
@@ -80,6 +80,11 @@ static MTLSize nj_vt444_threadgroup_size(id<MTLComputePipelineState> pipeline) {
 
 static id<MTLComputePipelineState> nj_vt444_pipeline(id<MTLDevice> device) {
     NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
+    // Same 4x4 pattern as pyrowave.hlsl, at the final BGRA8 write.
+    "constant uchar bayer[16]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};"
+    "float3 dither8(float3 rgb,uint2 xy) {"
+    "float phase=(float(bayer[(xy.y&3u)*4u+(xy.x&3u)])+0.5f)/16.0f;"
+    "return saturate(rgb+(phase-0.5f)/255.0f);}"
     "kernel void vt444_yuv(texture2d<float, access::read> y [[texture(0)]], texture2d<float, access::read> cbcr [[texture(1)]], texture2d<float, access::write> rgb [[texture(2)]], constant float4 *p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {"
     "if (xy.x >= rgb.get_width() || xy.y >= rgb.get_height()) return;"
     "float l=(y.read(xy).r-p[0].x)*p[0].y; float2 c=(cbcr.read(xy).rg-p[0].z)*p[0].w;"
@@ -88,6 +93,7 @@ static id<MTLComputePipelineState> nj_vt444_pipeline(id<MTLDevice> device) {
     "float3 lin=select(pow((v+0.0992968268f)/1.0992968268f,float3(1.0f/0.45f)),v/4.5f,v<=0.081242858f);"
     "float3 r709=float3(dot(lin,float3(1.660491f,-0.587641f,-0.072850f)),dot(lin,float3(-0.124550f,1.132900f,-0.008349f)),dot(lin,float3(-0.018151f,-0.100579f,1.118730f)));"
     "v=saturate(select(1.055f*pow(max(r709,float3(0.0f)),float3(1.0f/2.4f))-0.055f,r709*12.92f,r709<=0.0031308f));}"
+    "if (p[2].y != 0.0f) v=dither8(v,xy);"
     "rgb.write(float4(v,1.0f),xy);}";
     NSError *error = nil;
     id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
@@ -116,6 +122,33 @@ static void nj_vt444_drain(NJVt444Presenter *s) {
         s->inFlight[i] = nil;
         if (cb) {
             [cb waitUntilCompleted];
+        }
+    }
+}
+
+// Called on the presenting thread, between draws. Keep the queue and compiled shader.
+static void nj_vt444_clear_ring(NJVt444Presenter *s) {
+    nj_vt444_drain(s);
+    for (int i = 0; i < NJ_RING; i++) {
+        s->targets[i] = nil;
+        if (s->ring[i]) {
+            CFRelease(s->ring[i]);
+            s->ring[i] = NULL;
+        }
+    }
+    s->next = s->outWidth = s->outHeight = 0;
+    s->frames = 0;
+    CVMetalTextureCacheFlush(s.cache, 0);
+}
+
+void nj_vt444_release_ring(void) {
+    @autoreleasepool {
+        NSMutableDictionary *contexts = nj_vt444_contexts();
+        [nj_vt444_lock lock];
+        NSArray *presenters = contexts.allValues;
+        [nj_vt444_lock unlock];
+        for (NJVt444Presenter *s in presenters) {
+            nj_vt444_clear_ring(s);
         }
     }
 }
@@ -222,15 +255,7 @@ int nj_vt444_draw(void *metal_layer, void *shared_queue, void *pixel_buffer, con
         }
         // A new size retires the ring behind its queued conversions.
         if ((s->outWidth != 0 || s->outHeight != 0) && (s->outWidth != width || s->outHeight != height)) {
-            nj_vt444_drain(s);
-            for (int i = 0; i < NJ_RING; i++) {
-                if (s->ring[i]) {
-                    CFRelease(s->ring[i]);
-                    s->ring[i] = NULL;
-                }
-                s->targets[i] = nil;
-            }
-            CVMetalTextureCacheFlush(s.cache, 0);
+            nj_vt444_clear_ring(s);
         }
         s->outWidth = width;
         s->outHeight = height;
@@ -271,7 +296,7 @@ int nj_vt444_draw(void *metal_layer, void *shared_queue, void *pixel_buffer, con
             float params[12] = {
                 parameters[0], parameters[1], parameters[2], parameters[3],
                 parameters[4], parameters[5], parameters[6], parameters[7],
-                bt2020 ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f
+                bt2020 ? 1.0f : 0.0f, ten ? 1.0f : 0.0f, 0.0f, 0.0f
             };
             [e setBytes:params length:sizeof(params) atIndex:0];
             [e dispatchThreads:MTLSizeMake(width, height, 1)

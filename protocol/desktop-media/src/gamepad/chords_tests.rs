@@ -1128,3 +1128,58 @@ fn a_steam_overlay_lets_go_of_what_is_held_and_keeps_its_own_presses() {
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     }
 }
+
+#[test]
+fn split_guide_hold_stays_local_on_the_side_without_a_wheel() {
+    use std::time::{Duration, Instant};
+    let _sdl = crate::sdl::TEST_LOCK.lock().unwrap();
+    // SAFETY: all SDL calls on this thread, only a virtual pad.
+    unsafe {
+        assert!(SDL_Init(SDL_INIT_GAMEPAD), "{}", crate::sdl::error());
+        let desc = pad_desc();
+        let id = SDL_AttachVirtualJoystick(&desc);
+        assert_ne!(id.0, 0);
+        let settings = crate::config::Settings {
+            guide_hold_ms: 450,
+            gamepad_radial_wheel: true,
+            gamepad_radial_wheel_button: nightjar_policy::radial_wheel::HoldButton::Guide,
+            ..Default::default()
+        };
+        let mut first = Gamepads::default();
+        first.configure(&settings);
+        assert!(first.guide_hold.is_none());
+        let mut other = first.for_second_side(&settings);
+        other.added(id).unwrap();
+        let mut queue = input_queue();
+        other.announce_all(&mut queue);
+        let before = queue.len();
+        press_button(&mut other, &mut queue, id, SDL_GAMEPAD_BUTTON_GUIDE.0, true);
+        let opens = other.guide_tick(Instant::now() + Duration::from_millis(500), &mut queue);
+        press_button(
+            &mut other,
+            &mut queue,
+            id,
+            SDL_GAMEPAD_BUTTON_GUIDE.0,
+            false,
+        );
+        other.set_split_parked(false, &settings);
+        assert!(other.guide_hold.is_none());
+        let mut settings = settings;
+        settings.guide_hold_ms = 0;
+        first.set_split_parked(true, &settings);
+        first.configure(&settings);
+        assert_eq!(
+            first.guide_hold,
+            Some(Duration::from_millis(
+                nightjar_policy::radial_wheel::HOLD_DELAY_MS
+            ))
+        );
+        first.set_split_parked(false, &settings);
+        assert!(first.guide_hold.is_none());
+        other.close_all();
+        SDL_DetachVirtualJoystick(id);
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        assert!(opens);
+        assert_eq!(queue.len(), before, "neither edge reaches the PC");
+    }
+}

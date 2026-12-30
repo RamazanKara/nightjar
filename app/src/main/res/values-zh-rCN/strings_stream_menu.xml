@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">帧生成</string>
     <string name="frame_generation_source_device">此设备</string>
     <string name="frame_generation_source_pc">电脑</string>
+    <string name="stream_privacy_curtain_count">已遮挡的显示器 %1$d/%2$d</string>
+    <string name="title_control_center_favorites">编辑控制中心</string>
+    <string name="summary_control_center_favorites">最多可选择七项操作，还能启用紧凑布局。暂时不可用的操作会保留到下次串流。</string>
+    <string name="stream_privacy_curtain_dismissed">已在电脑上关闭。</string>
+    <string name="stream_privacy_curtain_unconfirmed">遮挡未确认</string>
 </resources>

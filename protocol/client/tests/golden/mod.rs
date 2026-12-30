@@ -5,11 +5,12 @@
 //! engine bugs: draining contiguous reordered audio packets, requiring an incompatible-packet
 //! streak before disabling audio FEC, omitting stale FEC status on multi-block block-0 loss,
 //! using 32-bit frame order before 16-bit sequence checks, and emitting `AudioOutput::Lost` on
-//! audio decrypt failure for Opus PLC, recovering audio when data follows parity, validating
+//! audio decrypt failure for Opus PLC, excluding repeated originals from the audio reorder count, recovering audio when data follows parity, validating
 //! GF8 repair widths, draining reordered shards across multiple video blocks and frames
 //! before committing a loss, delaying further requests only after an unnecessary request,
 //! rejecting audio packets with no payload, and releasing damaged PyroWave frames after
-//! a short wait for late packets instead of waiting for the next frame).
+//! a short wait for late packets instead of waiting for the next frame, and leaving out video
+//! and audio packets whose number is too far ahead to belong to the stream).
 //! The fixture is keyed by a digest of each run's inputs.
 //!
 //! The test hosts follow the Rubylight host's packetizers (`rust/core/src/packet.rs`).

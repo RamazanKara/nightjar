@@ -81,7 +81,7 @@ impl Tv {
             };
             let dock = stream_menu::dock(&available, 0, &Default::default(), &Gates::default());
             let now = stream_menu::Now::default();
-            let row = stream_menu::row(ctx, &dock, &now, false, None);
+            let row = stream_menu::row(ctx, &dock, &now, false, None, "");
             center::row(ctx, &mut overlay.center, &frame, &row);
         });
         output.textures_delta.clear();

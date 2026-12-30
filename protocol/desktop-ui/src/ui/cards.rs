@@ -164,6 +164,9 @@ pub(super) fn push_pinned_row(pinned: &mut Vec<usize>, row: Option<usize>) {
 
 /// The height of a line of Home's List layout.
 pub(super) const LIST_ROW_H: f32 = 88.0;
+pub(super) fn list_height() -> f32 {
+    crate::theme::plugin::active().map_or(LIST_ROW_H, |p| p.row_height.max(54.))
+}
 
 /// A game as a line of Home's List layout: a small cover, the title, and under it `line` (its store and
 /// when it was last played) or how it stands on its PC. Lines that follow each other share one surface.
@@ -180,23 +183,27 @@ pub(super) fn list_row(
     const PAD: f32 = 12.0;
     const DOT: f32 = 8.0;
     let cover = {
-        let height = LIST_ROW_H - 2.0 * PAD;
+        let height = list_height() - 2.0 * PAD;
         vec2((height * t::COVER_ASPECT).round(), height)
     };
-    let left = PAD + cover.x + space::L;
-    let rect = surface_row(ui, LIST_ROW_H, left);
+    let left = PAD + cover.x + crate::theme::plugin_metrics::gap(space::L);
+    let rect = surface_row(ui, list_height(), left);
     let id = ui.scope_id().with(("list-slot", key));
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let said = format!("{}, {line}", badge.said(name));
+    let said = if line.is_empty() {
+        badge.said(name)
+    } else {
+        format!("{}, {line}", badge.said(name))
+    };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said.clone()));
     if !ui.is_rect_visible(rect) {
         return response;
     }
     let ctx = ui.ctx().clone();
     let feel = glass::feel(&ctx, &response, 1.0, 1.0);
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let inner = rect.shrink(4.0);
     let mut out = Vec::new();
     paint_lift(&mut out, &ctx, inner, r, feel.lift);
@@ -205,7 +212,7 @@ pub(super) fn list_row(
     paint_cover(ui, image, cover_id, name, art, false);
     if badge == Badge::NotInstalled {
         let mut veil = Vec::new();
-        let r = t::RADIUS_COVER.min(image.width() / 5.0);
+        let r = crate::theme::plugin_metrics::cover(t::RADIUS_COVER).min(image.width() / 5.0);
         glass::solid(&mut veil, &ctx, image, r, NIGHT.gamma_multiply(0.55));
         ui.painter().extend(veil);
     }
@@ -224,13 +231,19 @@ pub(super) fn list_row(
     );
     let dot = badge.dot();
     let below = match badge.words() {
+        Some(word) if line.is_empty() => word.into_owned(),
         Some(word) => format!("{word} \u{b7} {line}"),
         None => line.to_owned(),
     };
     let indent = if dot.is_some() { DOT + 6.0 } else { 0.0 };
     let quiet = *ON_SURFACE_VARIANT;
     let lower = set(below, regular(text::LABEL), quiet, end - left - indent);
-    let top = rect.center().y - (t::TYPE_BODY_LINE + t::TYPE_SUB_LINE) / 2.0;
+    let lines = if lower.text().is_empty() && crate::theme::plugin::active().is_some() {
+        t::TYPE_BODY_LINE
+    } else {
+        t::TYPE_BODY_LINE + t::TYPE_SUB_LINE
+    };
+    let top = rect.center().y - lines / 2.0;
     let line = top + t::TYPE_BODY_LINE;
     if let Some(dot) = dot {
         let center = pos2(left + DOT / 2.0, line + t::TYPE_SUB_LINE / 2.0);

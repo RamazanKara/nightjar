@@ -11,6 +11,7 @@ use super::*;
 use egui::Shape;
 
 mod about;
+mod blocks;
 pub(super) mod monitor;
 mod rows;
 
@@ -191,7 +192,13 @@ impl Launcher {
             lines,
             over: self.over_stage(ui.ctx()),
         }
-        .show(ui);
+        .on_page(
+            ui,
+            None,
+            self.plugins.look.as_deref(),
+            true,
+            view.hosts.facts(&facts_key),
+        );
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
         self.way_back(ui, view, placed.stage.top());
@@ -216,15 +223,34 @@ impl Launcher {
 
         let form = Form::of(ui.ctx());
         ui.add_space(match form {
-            _ if placed.upright => space::XXL,
-            Form::Desktop => space::L,
-            _ => space::XS,
+            _ if placed.upright => crate::theme::plugin_metrics::gap(space::XXL),
+            Form::Desktop => crate::theme::plugin_metrics::gap(space::L),
+            _ => crate::theme::plugin_metrics::gap(space::XS),
         });
         let facts = view
             .hosts
             .facts(&facts_key)
             .filter(|f| about::says_something(f));
+        use nightjar_policy::plugin::{Block, Facts as Style};
+        let minutes = minutes.or(game.playtime_minutes);
         let personal = about::personal(source, game, steam);
+        let recipe = self.plugins.look.as_ref().map(|l| &l.parts.game);
+        let blocks = recipe
+            .map(|p| p.blocks.as_slice())
+            .filter(|b| !b.is_empty());
+        let alike = blocks.is_some_and(|b| b.contains(&Block::Alike));
+        let style = recipe.map_or(Style::Line, |p| p.facts);
+        let blocks = blocks.map(|b| [b.contains(&Block::Ratings), b.contains(&Block::Time)]);
+        let floor =
+            self.plugins.look.as_ref().is_some_and(|l| {
+                l.parts.background.kind == nightjar_policy::plugin::Background::Floor
+            });
+        if style == Style::Tiles
+            && let Some(l) = &self.plugins.look
+            && l.parts.game.stage != nightjar_policy::plugin::Stage::Center
+        {
+            blocks::tiles(ui, facts, minutes, l.parts.shape.surface);
+        }
         let store = if facts.is_none_or(|f| f.steam_id.is_none())
             && host.paired()
             && library::has_list_access(host)
@@ -235,9 +261,9 @@ impl Launcher {
         };
         let page = ui.available_rect_before_wrap();
         let gap = if form == Form::Desktop {
-            space::XXXL
+            crate::theme::plugin_metrics::gap(space::XXXL)
         } else {
-            space::XXL
+            crate::theme::plugin_metrics::gap(space::XXL)
         };
         let clips = self.dvr_clips.state_for(host_id).is_some_and(|open| {
             open.clips.iter().any(|clip| {
@@ -272,23 +298,33 @@ impl Launcher {
         if about {
             ui.scope_builder(room(left), |ui| {
                 ui.set_max_width(left.width().min(ROWS_MOST));
+                let panel = floor.then(|| ui.painter().add(Shape::Noop));
                 if clips {
                     column_heading(ui, tr("Clips"));
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
-                    ui.add_space(space::XL);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
                 }
                 if info {
-                    about::show(ui, facts, personal, self.tv);
+                    about::show(ui, facts, personal, self.tv, blocks, style, minutes);
+                }
+                if alike {
+                    self.alike(ui, view, &sources, &facts_key, commands);
                 }
                 if let Some(store) = store {
                     self.paint_rows(ui, &[store], host, commands);
                     flush_group_run(ui.ctx());
                 }
+                if let Some(slot) = panel {
+                    ui.painter().set(
+                        slot,
+                        Shape::rect_filled(ui.min_rect().expand(10.), 0., *SURFACE),
+                    );
+                }
                 bottom = ui.cursor().top();
             });
         }
         let controls = if about && !beside {
-            right.with_min_y(bottom + space::XXL)
+            right.with_min_y(bottom + crate::theme::plugin_metrics::gap(space::XXL))
         } else {
             right
         };
@@ -360,7 +396,7 @@ impl Launcher {
     /// What the way back takes of a stage under the bar.
     pub(super) fn over_stage(&self, ctx: &egui::Context) -> f32 {
         if self.back_takes_a_line(ctx) {
-            t::SIZE_TOUCH_MIN + space::XS
+            t::SIZE_TOUCH_MIN + crate::theme::plugin_metrics::gap(space::XS)
         } else {
             0.0
         }
@@ -382,6 +418,11 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let room = placed.actions;
+        let gap = if self.plugins.look.is_some() {
+            18.
+        } else {
+            ACTION_GAP
+        };
         let height = Size::STAGE.height;
         let star = console::favourite_of(source, game);
         let starred = console::is_starred(source, game, &self.favourites);
@@ -393,11 +434,7 @@ impl Launcher {
         let star_said = tr(star_does);
         let star_icon = if starred { Icon::StarOn } else { Icon::Star };
         let retry = quiet(Icon::Refresh, tr("Try again"), tr("Try again"), placed);
-        let retry_w = if problem {
-            retry.width(ui) + ACTION_GAP
-        } else {
-            0.0
-        };
+        let retry_w = if problem { retry.width(ui) + gap } else { 0.0 };
         let target = GameTarget::Library {
             app: game.app_id,
             favourite: false,
@@ -430,26 +467,38 @@ impl Launcher {
         for (worded, rest) in [(true, words), (true, icons), (false, icons)] {
             ways.push(monitor_face(worded).into_iter().chain(rest).collect());
         }
+        let center = room.height() > height && !problem && monitor.is_none();
         let count = ways[0].len() as f32;
         let phone = Form::of(ui.ctx()) == Form::Phone;
         let whole = room.width() - retry_w;
-        let beside_icons = whole - count * (height + ACTION_GAP);
+        let beside_icons = whole - count * (height + gap);
         let most = if phone { whole } else { beside_icons };
         let main: MainAction = self.main_action(ui, host, game, state, most);
         let main_w = main.face().width(ui);
-        let under = phone && MainAction::least_width(ui, main.label) > beside_icons;
-        let share = (room.width() - (count - 1.0) * ACTION_GAP) / count;
+        let under = !center && phone && MainAction::least_width(ui, main.label) > beside_icons;
+        if under
+            && self
+                .plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.game.stage != nightjar_policy::plugin::Stage::Side)
+        {
+            // The alternate stage reserves one row. At large text sizes a
+            // phone can need the secondary controls on their own line.
+            ui.add_space(height + gap);
+        }
+        let share = (room.width() - (count - 1.0) * gap) / count;
         let fits = |faces: &[Face<'_>]| {
             let mut widths = faces.iter().map(|face| face.width(ui));
             if under {
                 widths.all(|width| width <= share)
             } else {
-                !phone && main_w + widths.sum::<f32>() + count * ACTION_GAP <= whole
+                !phone && main_w + widths.sum::<f32>() + count * gap <= whole
             }
         };
         let faces = ways
             .iter()
-            .find(|faces| fits(faces))
+            .find(|faces| !center && fits(faces))
             .unwrap_or_else(|| ways.last().expect("the icons"));
         let widths: Vec<f32> = faces
             .iter()
@@ -458,16 +507,27 @@ impl Launcher {
         let width = if under {
             whole
         } else {
-            let left = (whole - widths.iter().sum::<f32>() - count * ACTION_GAP).max(height);
+            let left = (whole - widths.iter().sum::<f32>() - count * gap).max(height);
             if phone { left } else { main_w.min(left) }
         };
         let mut next = room.min;
+        let mut index = 0;
         let mut place = |width: f32, on_next_row: bool| {
+            if center {
+                let x = 0.5 * (room.height() + height) + gap;
+                let (offset, edge) = match index {
+                    0 => (0., room.height()),
+                    1 => (-x, height),
+                    _ => (x, height),
+                };
+                index += 1;
+                return Rect::from_center_size(room.center() + vec2(offset, 0.), Vec2::splat(edge));
+            }
             if on_next_row {
-                next = pos2(room.left(), room.top() + height + ACTION_GAP);
+                next = pos2(room.left(), room.top() + height + gap);
             }
             let rect = Rect::from_min_size(next, vec2(width, height));
-            next.x = rect.right() + ACTION_GAP;
+            next.x = rect.right() + gap;
             rect
         };
 
@@ -476,9 +536,13 @@ impl Launcher {
             ui,
             play_rect,
             Id::unique("game-play"),
-            main.face().on_art(placed.over_art),
+            main.stage_face(ui, placed, center),
             main.enabled,
         );
+        if !main.enabled && self.restore_key.as_deref() == Some("play") {
+            self.restore_key = None;
+            self.focus_screen = true;
+        }
         self.focus_item(&play, "play", main.enabled);
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
@@ -493,7 +557,7 @@ impl Launcher {
         // start.
         let mut first = !main.enabled;
         if problem {
-            let rect = place(retry_w - ACTION_GAP, false);
+            let rect = place(retry_w - gap, false);
             let r = button_in(ui, rect, Id::unique("game-retry"), retry, true);
             self.focus_item(&r, "game-retry", std::mem::take(&mut first));
             if r.clicked() {
@@ -567,18 +631,23 @@ fn options_of(host: u64, app: u32) -> Dialog {
 
 /// The heading of one of the page's columns, 12 over what it names, and 8 where the screen is low.
 fn column_heading(ui: &mut Ui, words: &str) -> Rect {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(words.to_owned(), bold(t::TYPE_SECTION_SIZE), *ON_SURFACE);
+    let font = if crate::theme::plugin::active().is_some() {
+        semibold(t::TYPE_SECTION_SIZE)
+    } else {
+        bold(t::TYPE_SECTION_SIZE)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(words.to_owned(), font, *ON_SURFACE);
     let size = vec2(ui.available_width(), t::TYPE_SECTION_LINE);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, words));
     let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, *ON_SURFACE);
     ui.add_space(if Form::of(ui.ctx()).is_low() {
-        space::S
+        crate::theme::plugin_metrics::gap(space::S)
     } else {
-        space::M
+        crate::theme::plugin_metrics::gap(space::M)
     });
     rect
 }

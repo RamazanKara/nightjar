@@ -22,6 +22,7 @@
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
 //! `monitors=<n>` is how many monitors the PC offers a stream to start on.
+//! `plugin=<id>` gives the launcher the look of one of the bundled plugins.
 //! `pad=xbox`, `pad=playstation` or `pad=nintendo` connects a controller, and the step `play` holds some of its buttons.
 //! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second;
 //! `wait <frames>` lets time pass in it.
@@ -62,6 +63,8 @@ struct Scene {
     input: Option<InputSource>,
     /// The controller that is connected.
     pad: Option<PadBrand>,
+    /// The bundled plugin whose look the launcher has; None for Nightjar's own.
+    plugin: Option<String>,
     /// How many monitors the PC offers; None from a PC that offers no choice.
     monitors: Option<usize>,
     steps: Vec<Do>,
@@ -118,6 +121,7 @@ fn scene(line: &str) -> Result<Scene, String> {
         safe: (0.0, 0.0),
         input: None,
         pad: None,
+        plugin: None,
         monitors: None,
         steps: Vec::new(),
     };
@@ -159,6 +163,12 @@ fn scene(line: &str) -> Result<Scene, String> {
             }
             Some(("monitors", count)) => {
                 scene.monitors = Some((number(count)? as usize).min(MONITORS.len()));
+            }
+            Some(("plugin", id)) => {
+                if nightjar_policy::plugin::bundled(id).is_err() {
+                    return Err(format!("{line:?}: no plugin is called {id:?}"));
+                }
+                scene.plugin = Some(id.into());
             }
             Some(("pad", brand)) => {
                 scene.pad = Some(match brand {
@@ -400,6 +410,13 @@ fn dressed(scene: &Scene) -> Frames {
             | Language::ChineseTraditional
     ) {
         load_cjk_font(&f.ctx);
+    }
+    if let Some(id) = &scene.plugin {
+        let choice = nightjar_policy::plugin::Choice {
+            id: id.clone(),
+            ..Default::default()
+        };
+        f.l.select_plugin(&f.ctx, nightjar_policy::plugin::Event::Use { choice });
     }
     let Some(pc) = f.hosts.list.first_mut() else {
         return f;
@@ -705,6 +722,7 @@ fn a_scene_says_its_window_its_look_and_what_happens_in_it() {
         "name 1280x800 dusk",
         "name 1280x800 night neon",
         "name 1280x800 night monitors=two",
+        "name 1280x800 night plugin=neon",
     ] {
         assert!(super::scene_shots::scene(wrong).is_err(), "{wrong}");
     }

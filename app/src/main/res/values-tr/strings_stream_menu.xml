@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Kare oluşturma</string>
     <string name="frame_generation_source_device">Bu cihaz</string>
     <string name="frame_generation_source_pc">Bilgisayar</string>
+    <string name="stream_privacy_curtain_count">Örtülen monitörler %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Denetim Merkezi’ni düzenle</string>
+    <string name="summary_control_center_favorites">En fazla yedi eylem ve kompakt düzen seçin. Kullanılamayan eylemler sonraki yayın için kayıtlı kalır.</string>
+    <string name="stream_privacy_curtain_dismissed">Bilgisayarda kapatıldı.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Örtü doğrulanamadı</string>
 </resources>

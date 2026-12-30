@@ -43,8 +43,8 @@ pub fn gpu_priority_from_env() -> bool {
     parse_gpu_priority(std::env::var(GPU_PRIORITY_ENV).ok().as_deref())
 }
 
-/// Configures DXGI max frame latency and GPU thread priority on a newly created Windows D3D11
-/// renderer (`IDXGIDevice1` and waitable `IDXGISwapChain2`), best-effort.
+/// SDL creates an ordinary D3D11 flip chain. DXGI controls its queue depth on
+/// the device. Per-chain latency calls require a flag absent at creation.
 pub fn apply_d3d11_latency(renderer: *mut SDL_Renderer) {
     #[cfg(windows)]
     apply_d3d11_latency_win(renderer);
@@ -58,9 +58,7 @@ fn apply_d3d11_latency_win(renderer: *mut SDL_Renderer) {
     use windows::core::Interface;
     use windows::Win32::Foundation::E_ACCESSDENIED;
     use windows::Win32::Graphics::Direct3D11::ID3D11Device;
-    use windows::Win32::Graphics::Dxgi::{
-        IDXGIDevice1, IDXGISwapChain, IDXGISwapChain2, DXGI_ERROR_INVALID_CALL,
-    };
+    use windows::Win32::Graphics::Dxgi::IDXGIDevice1;
 
     if renderer.is_null() {
         return;
@@ -87,32 +85,6 @@ fn apply_d3d11_latency_win(renderer: *mut SDL_Renderer) {
             );
         });
     }
-    if max_latency > 0 {
-        let swapchain =
-            super::renderer_pointer(renderer, SDL_PROP_RENDERER_D3D11_SWAPCHAIN_POINTER);
-        if !swapchain.is_null() {
-            // SAFETY: `swapchain` is SDL's `IDXGISwapChain` pointer borrowed here.
-            if let Some(chain2) = unsafe { IDXGISwapChain::from_raw_borrowed(&swapchain) }
-                .and_then(|chain| chain.cast::<IDXGISwapChain2>().ok())
-            {
-                // SAFETY: `chain2` is a live `IDXGISwapChain2`; non-waitable swapchains return
-                // `DXGI_ERROR_INVALID_CALL`, which we ignore silently.
-                if let Err(err) = unsafe { chain2.SetMaximumFrameLatency(max_latency) } {
-                    match err.code() {
-                        DXGI_ERROR_INVALID_CALL => {}
-                        _ => {
-                            static LOGGED_CHAIN_LATENCY: Once = Once::new();
-                            LOGGED_CHAIN_LATENCY.call_once(|| {
-                                eprintln!(
-                                    "nightjar: IDXGISwapChain2::SetMaximumFrameLatency({max_latency}) failed: {err}"
-                                );
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     if gpu_priority_from_env() {
         // SAFETY: `dxgi_device` is a live `IDXGIDevice1` COM interface.
@@ -132,6 +104,19 @@ fn apply_d3d11_latency_win(renderer: *mut SDL_Renderer) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sdl_d3d11_applies_latency_once_on_the_device_outside_the_frame_loop() {
+        let setup = include_str!("latency.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        assert_eq!(setup.matches(".SetMaximumFrameLatency(").count(), 1);
+        assert!(setup.contains("dxgi_device.SetMaximumFrameLatency(max_latency)"));
+        let draw = include_str!("../stream/render.rs");
+        assert!(!draw.contains("SetMaximumFrameLatency"));
+        assert!(!draw.contains("waitable_swapchain"));
+    }
 
     #[test]
     fn max_latency_defaults_resets_on_zero_and_clamps_valid_values() {

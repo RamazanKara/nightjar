@@ -24,8 +24,10 @@
     <string name="guest_removed">Тот, кто играет, удалил вас из игры. Спросите его, прежде чем присоединяться снова.</string>
     <string name="guest_time_ended">Ваше гостевое время истекло. Попросите того, кто играет, впустить вас снова.</string>
     <string name="guest_nothing_to_join">Вы можете присоединиться только к игре, в которую кто-то играет на этом ПК. Попросите запустить игру, затем выберите её здесь.</string>
+    <string name="guest_leave_first">Вы играете на этом ПК как гость. Сначала выйдите из игры.</string>
     <string name="guest_waiting">Ожидание, пока тот, кто играет, впустит вас…</string>
     <string name="session_error_permission">Этому устройству это не разрешено. Его права указаны в веб-интерфейсе ПК на странице «Устройства».</string>
+    <string name="session_error_guest_action">Это действие недоступно, пока вы играете в качестве гостя.</string>
     <string name="session_error_no_session">На ПК больше не запущена ни одна игра.</string>
     <string name="session_error_not_owner">Это может только устройство, на котором идёт игра, или устройство с управлением хостом.</string>
     <string name="session_error_guests_watching">Трансляцию на другом устройстве смотрят гости. Сначала завершите её там или дождитесь, пока они выйдут.</string>

@@ -37,6 +37,8 @@ a=x-rl-control:0x5540
 
 ## Messages
 
+The host sends shapes and clipboard transfers on ENet channel 6 when the peer has opened it. They share that channel in send order and leave up to 1 KiB of the reliable window for the other channels. Pointer mode changes and controller feedback can go ahead on channel zero. Peers that opened fewer channels keep the original channel zero for all three. No message format changes.
+
 Both messages travel on the encrypted control stream (`SS_ENC_CONTROL_V2`) as reliable ENet packets, so they arrive once and in order. All multi-byte fields are little-endian. A receiver drops a message that breaks any rule below, logs why, and draws its default pointer.
 
 ### `0x5540` request, client to host (4 bytes v1, or 5 bytes v2)

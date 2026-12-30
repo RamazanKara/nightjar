@@ -68,6 +68,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="8.3.0" date="2026-12-30">
+      <url type="details">https://github.com/RamazanKara/nightjar/releases/tag/v8.3.0</url>
+    </release>
     <release version="8.2.1" date="2026-12-30">
       <url type="details">https://github.com/RamazanKara/nightjar/releases/tag/v8.2.1</url>
     </release>

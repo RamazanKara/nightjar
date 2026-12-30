@@ -24,8 +24,10 @@
     <string name="guest_removed">Osoba, która gra, usunęła cię z gry. Zapytaj ją, zanim dołączysz ponownie.</string>
     <string name="guest_time_ended">Twój czas jako gościa minął. Poproś osobę, która gra, żeby wpuściła cię ponownie.</string>
     <string name="guest_nothing_to_join">Możesz dołączyć tylko do gry, w którą ktoś gra na tym komputerze. Poproś o uruchomienie gry, a potem wybierz ją tutaj.</string>
+    <string name="guest_leave_first">Grasz jako gość na tym komputerze. Najpierw opuść grę.</string>
     <string name="guest_waiting">Oczekiwanie, aż osoba, która gra, cię wpuści…</string>
     <string name="session_error_permission">To urządzenie nie ma na to pozwolenia. Jego uprawnienia są w interfejsie WWW komputera, na stronie Urządzenia.</string>
+    <string name="session_error_guest_action">Ta czynność jest niedostępna, gdy grasz jako gość.</string>
     <string name="session_error_no_session">Na komputerze nie działa już żadna gra.</string>
     <string name="session_error_not_owner">Może to zrobić tylko urządzenie, na którym trwa gra, albo urządzenie z kontrolą hosta.</string>
     <string name="session_error_guests_watching">Goście oglądają strumień na drugim urządzeniu. Najpierw zakończ go tam albo poczekaj, aż wyjdą.</string>

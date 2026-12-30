@@ -1,6 +1,8 @@
+/** Lays out Nightjar windows around system bars, cutouts and hinges. */
 package com.limelight.ui;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
@@ -150,7 +152,53 @@ public final class AdaptiveLayout {
         tracker.removeWindowLayoutInfoListener(listener);
     }
 
+    private Rect streamHinge;
+
+    /** Keep controls clear of the gesture bar even when transient system bars are hidden. */
+    public boolean controlsBelow(int videoWidth, int videoHeight, float perMm, float[] out) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) return false;
+        // Held like a book the stream already has one side to itself, and the controls go below it there.
+        Rect hinge = streamHinge != null && streamHinge.width() > streamHinge.height() ? streamHinge : null;
+        Insets gestures = windowInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
+        Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        int top = Math.max(root.getPaddingTop(), cutout.top);
+        int bottom = Math.max(root.getPaddingBottom(), Math.max(cutout.bottom, gestures.bottom));
+        if (hinge != null) {
+            top = cutout.top;
+            bottom = Math.max(cutout.bottom, gestures.bottom);
+        }
+        return com.limelight.nvstream.jni.NightjarInputJni.controlsBelow(root.getWidth(), root.getHeight(),
+                Math.max(root.getPaddingLeft(), cutout.left), top, Math.max(root.getPaddingRight(), cutout.right), bottom,
+                hinge == null ? -1 : hinge.top, hinge == null ? -1 : hinge.bottom, videoWidth, videoHeight, perMm, out);
+    }
+
+    /** The size to ask the PC for at the start, before the window's first layout and before it turns for the stream. */
+    public boolean controlsBelowSize(float perMm, float pixels, int[] out) {
+        int width, height;
+        WindowInsetsCompat insets = windowInsets;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowMetrics metrics = activity.getWindowManager().getCurrentWindowMetrics();
+            width = metrics.getBounds().width();
+            height = metrics.getBounds().height();
+            insets = WindowInsetsCompat.toWindowInsetsCompat(metrics.getWindowInsets());
+        } else {
+            width = root.getResources().getDisplayMetrics().widthPixels;
+            height = root.getResources().getDisplayMetrics().heightPixels;
+        }
+        int sideways = switch (activity.getRequestedOrientation()) {
+            case ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                 ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> 1;
+            case ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT -> 0;
+            default -> -1;
+        };
+        Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        int bottom = Math.max(cutout.bottom, insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom);
+        return com.limelight.nvstream.jni.NightjarInputJni.controlsBelowSize(width, height,
+                cutout.left, cutout.top, cutout.right, bottom, sideways, perMm, pixels, out);
+    }
+
     private void update() {
+        streamHinge = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) {
             setRootPadding(0, 0, 0, 0);
             return;
@@ -174,8 +222,15 @@ public final class AdaptiveLayout {
             types = ((StreamWindow) activity).usesFullDisplayForVideo() ? 0 : WindowInsetsCompat.Type.displayCutout();
         }
         Insets insets = windowInsets.getInsets(types);
-        if (types == WindowInsetsCompat.Type.displayCutout() && ((StreamWindow) activity).keepsCornersClear()) {
-            insets = safeFitArea(insets);
+        if (types == WindowInsetsCompat.Type.displayCutout()) {
+            StreamWindow stream = (StreamWindow) activity;
+            if (stream.keepsCornersClear()) {
+                insets = safeFitArea(insets);
+            } else if (fold == null && (insets.left > 0 || insets.right > 0) && fitsFullWidth(stream, insets)) {
+                // A widescreen picture on an unfolded phone already has room above and below.
+                // Reserving a strip beside the camera would shrink it and shift it off centre.
+                insets = Insets.of(0, insets.top, 0, insets.bottom);
+            }
         }
         if (!handleSystemInsets) {
             // Material accounts for system bars, but a landscape camera cutout may extend farther.
@@ -214,9 +269,22 @@ public final class AdaptiveLayout {
         activity.getWindow().getDecorView().getLocationOnScreen(windowOrigin);
         Rect hinge = new Rect(fold.getBounds());
         hinge.offset(windowOrigin[0] - origin[0], windowOrigin[1] - origin[1]);
+        if (streaming) streamHinge = hinge;
         Rect pane = usablePane(available, hinge, fold.getOrientation() == FoldingFeature.Orientation.VERTICAL,
                 ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
         setRootPadding(pane.left, pane.top, width - pane.right, height - pane.bottom);
+    }
+
+    private boolean fitsFullWidth(StreamWindow stream, Insets cutout) {
+        int width = root.getWidth(), height = root.getHeight();
+        if (width == 0 || height == 0) {
+            // The first inset dispatch precedes measurement. Size that very first frame correctly.
+            android.graphics.Point size = new android.graphics.Point();
+            activity.getWindowManager().getDefaultDisplay().getRealSize(size);
+            width = size.x;
+            height = size.y;
+        }
+        return stream.fitsFullWidth(width, height - cutout.top - cutout.bottom);
     }
 
     private void setRootPadding(int left, int top, int right, int bottom) {

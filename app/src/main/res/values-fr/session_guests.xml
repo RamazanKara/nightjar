@@ -24,8 +24,10 @@
     <string name="guest_removed">La personne qui joue vous a retiré du jeu. Demandez-lui avant de le rejoindre à nouveau.</string>
     <string name="guest_time_ended">Votre temps en tant qu’invité est écoulé. Demandez à la personne qui joue de vous laisser entrer à nouveau.</string>
     <string name="guest_nothing_to_join">Vous ne pouvez rejoindre qu’un jeu auquel quelqu’un joue sur ce PC. Demandez qu’on en lance un, puis sélectionnez-le ici.</string>
+    <string name="guest_leave_first">Vous jouez en tant qu’invité sur ce PC. Quittez d’abord la partie.</string>
     <string name="guest_waiting">En attente que la personne qui joue vous laisse entrer…</string>
     <string name="session_error_permission">Cet appareil n’y est pas autorisé. Ses droits se trouvent dans l’interface web du PC, à la page Appareils.</string>
+    <string name="session_error_guest_action">Cette action est indisponible quand vous jouez en tant qu’invité.</string>
     <string name="session_error_no_session">Plus aucun jeu n’est en cours sur le PC.</string>
     <string name="session_error_not_owner">Seul l’appareil qui joue, ou un appareil avec le contrôle de l’hôte, peut le faire.</string>
     <string name="session_error_guests_watching">Des invités regardent le stream sur l’autre appareil. Arrêtez-le d’abord là-bas ou attendez qu’ils partent.</string>

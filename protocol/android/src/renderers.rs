@@ -834,27 +834,44 @@ fn shared_decoder() -> MutexGuard<'static, Option<(opus::Decoder, usize)>> {
     DECODER.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Opus packet loss concealment of `frames` stereo frames into `pcm`, for the AAudio callback
-/// when the network stalls: the frames concealed, or 0 when there is no stereo decoder or the
+/// Opus packet loss concealment of `frames` interleaved frames into `pcm`, for the AAudio callback
+/// when the network stalls: the frames concealed, or 0 when the layout changed or the
 /// decode thread holds it (the callback must not wait). `frames` is a multiple of 2.5 ms.
 ///
 /// # Safety
-/// `pcm` holds `frames * 2` samples.
-pub unsafe extern "C" fn conceal(pcm: *mut i16, frames: i32) -> i32 {
+/// `pcm` holds `frames * channels` samples.
+pub unsafe extern "C" fn conceal(pcm: *mut i16, frames: i32, channels: i32) -> i32 {
     let mut guard = match DECODER.try_lock() {
         Ok(guard) => guard,
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
         Err(TryLockError::WouldBlock) => return 0,
     };
-    let Some((decoder, 2)) = guard.as_mut() else {
+    let Some((decoder, layout)) = guard.as_mut() else {
         return 0;
     };
-    if pcm.is_null() || frames <= 0 {
+    // SAFETY: the callback owns the interleaved buffer described above.
+    unsafe {
+        conceal_interleaved(pcm, frames, channels, *layout, |samples| {
+            decoder.decode(None, samples, frames as usize)
+        })
+    }
+}
+
+/// # Safety
+/// `pcm` must hold `frames * channels` writable samples when non-null.
+unsafe fn conceal_interleaved(
+    pcm: *mut i16,
+    frames: i32,
+    channels: i32,
+    layout: usize,
+    decode: impl FnOnce(&mut [i16]) -> i32,
+) -> i32 {
+    if pcm.is_null() || frames <= 0 || channels <= 0 || channels as usize != layout {
         return 0;
     }
-    // SAFETY: caller guarantees `pcm` holds `frames * 2` writable samples.
-    let pcm = unsafe { std::slice::from_raw_parts_mut(pcm, frames as usize * 2) };
-    let concealed = decoder.decode(None, pcm, frames as usize).max(0);
+    // SAFETY: the negotiated decoder layout matches the supplied buffer.
+    let pcm = unsafe { std::slice::from_raw_parts_mut(pcm, frames as usize * layout) };
+    let concealed = decode(pcm).max(0);
     if background_muted() {
         pcm.fill(0);
     }
@@ -974,6 +991,10 @@ pub fn pcm_s24le(packet: Option<&[u8]>, pcm: &mut [i16]) -> usize {
 }
 
 impl AudioRenderer for Audio {
+    fn independent_init(&self) -> bool {
+        true
+    }
+
     fn init(&mut self, setup: &AudioSetup) -> Result<(), i32> {
         use rubylight_protocol::audio_ext::{CODEC_AC3, CODEC_EAC3, CODEC_OPUS, CODEC_PCM};
         let b = Arc::clone(&self.bridge);
@@ -1116,6 +1137,21 @@ impl AudioRenderer for Audio {
             AudioMode::Pcm { bits: 24 } => pcm_s24le(packet, pcm_buf),
             AudioMode::Pcm { .. } => pcm_s16le(packet, pcm_buf),
             AudioMode::Opus => {
+                // AAudio can already have played this loss. Ask before
+                // advancing Opus a second time, never while holding its lock.
+                // Real packets still have to update the decoder even if late.
+                if packet.is_none() && *try_direct_audio {
+                    let pending = pending_audio_ms(gauges) as i32;
+                    if b.with_attached(|env| {
+                        b.int(
+                            env,
+                            b.m.ar_skip_lost,
+                            &[bridge::int(*samples_per_frame as i32), bridge::int(pending)],
+                        ) == Some(1)
+                    }) {
+                        return;
+                    }
+                }
                 let decoded = match shared_decoder().as_mut() {
                     Some((decoder, _)) => decoder.decode(packet, pcm_buf, *samples_per_frame),
                     None => return,
@@ -1223,6 +1259,30 @@ mod tests;
 #[cfg(test)]
 mod pcm_tests {
     use super::*;
+
+    #[test]
+    fn concealment_writes_only_the_matching_interleaved_layout() {
+        for channels in [2, 6, 8, 12] {
+            let count = 240 * channels as usize;
+            let mut pcm = vec![-1; count + 2];
+            // SAFETY: guards surround the advertised 240 interleaved frames.
+            unsafe {
+                let dst = pcm.as_mut_ptr().add(1);
+                let made = conceal_interleaved(dst, 240, channels, channels as usize, |block| {
+                    assert_eq!(block.len(), count);
+                    block.fill(1000);
+                    240
+                });
+                assert_eq!(made, 240);
+                assert!(pcm[1..=count].iter().all(|&s| s == 1000 || s == 0));
+                assert_eq!((pcm[0], pcm[count + 1]), (-1, -1));
+                assert_eq!(
+                    conceal_interleaved(dst, 240, channels, 1, |_| panic!("layout changed")),
+                    0
+                );
+            }
+        }
+    }
 
     #[test]
     fn pcm_s24le_unpacks_packed_24bit_signed_samples_and_handles_loss() {

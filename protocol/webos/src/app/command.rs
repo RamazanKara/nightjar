@@ -449,6 +449,9 @@ impl<'a> App<'a> {
             }
             Command::Remove(host) => {
                 if let Some(uuid) = self.uuid_of(host) {
+                    if !uuid.is_empty() {
+                        self.forget_start(host, &uuid);
+                    }
                     self.hosts.remove(&uuid);
                     self.ids.remove(&uuid);
                     // Added again it must be in sight, not only behind Show hidden.
@@ -676,6 +679,32 @@ impl<'a> App<'a> {
             Command::SaveShortcuts => {
                 self.save_shortcuts();
             }
+            Command::SaveHdrCalibration(volume) => {
+                self.launcher.hdr_calibration_store.set(
+                    &self.launcher.current_display_id,
+                    &self.launcher.current_display_name,
+                    volume,
+                );
+                match self
+                    .store
+                    .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
+                {
+                    Ok(()) => self.launcher.toast(tr("HDR calibration saved.")),
+                    Err(e) => self.save_failed("the calibration", &e),
+                }
+            }
+            Command::ClearHdrCalibration => {
+                self.launcher
+                    .hdr_calibration_store
+                    .remove(&self.launcher.current_display_id);
+                match self
+                    .store
+                    .save_hdr_calibrations(&self.launcher.hdr_calibration_store)
+                {
+                    Ok(()) => self.launcher.toast(tr("HDR calibration cleared.")),
+                    Err(e) => self.save_failed("the calibration", &e),
+                }
+            }
             Command::SearchAgain => {
                 if !self.hosts.search_again() {
                     self.launcher
@@ -683,9 +712,15 @@ impl<'a> App<'a> {
                 }
             }
             Command::Quit => self.quit = true,
-            // Game facts, sign-in and the start screen are the desktop's: nothing to do here.
-            Command::OpenOnStart(_)
-            | Command::SetSignIn(_)
+            Command::OpenOnStart(game) => {
+                if let Err(error) =
+                    nightjar_desktop_ui::open_play::choose(&mut self.launcher, &self.store, game)
+                {
+                    self.save_failed("settings", &error);
+                }
+            }
+            // Game facts and sign-in are the desktop's.
+            Command::SetSignIn(_)
             | Command::SetGameInfoKeys(_)
             | Command::WantFacts(_)
             | Command::StoreFacts { .. }
@@ -1115,12 +1150,21 @@ impl<'a> App<'a> {
             http_port: endpoint.port,
             app,
             options,
+            hdr_calibration: self
+                .launcher
+                .hdr_calibration_store
+                .get(&self.launcher.current_display_id),
             gamepad_mask: self.pads.launch_mask(),
             intent,
             pause,
             names_other_device,
             recovery: recovery.map(|r| r.backoff),
         };
+        self.hdr_cal.close();
+        if self.launcher.screen == Screen::HdrCalibration {
+            // It draws over the connecting screen.
+            self.launcher.leave_subpage();
+        }
         stream::start(
             self.hosts.selected_client(&uuid),
             request,

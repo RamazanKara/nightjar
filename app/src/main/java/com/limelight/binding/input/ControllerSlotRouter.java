@@ -275,11 +275,7 @@ final class ControllerSlotRouter {
                     // A surviving Joy-Con sends its held state just after its new arrival.
                     if (!reannouncePeer) handler.gamepad.sendInputLeftOnSlot(context);
                 } else {
-                    handler.conn.sendControllerInput(context.controllerNumber, activeControllerMask,
-                            (short) 0,
-                            (byte) 0, (byte) 0,
-                            (short) 0, (short) 0,
-                            (short) 0, (short) 0);
+                    handler.gamepad.sendNeutral(context.controllerNumber, activeControllerMask);
                 }
             }
             if ((released & (1 << 17)) != 0) {

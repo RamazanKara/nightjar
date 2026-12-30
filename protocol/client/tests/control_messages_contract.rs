@@ -5,8 +5,8 @@
 
 use rubylight_protocol::ids::{ADOPTED_CONTROL_IDS, CONTROL_IDS, RUBYLIGHT_3_CONTROL_IDS};
 use rubylight_protocol::{
-    clipboard_sync, cursor_shape, fec_report, keyboard_layout, party_audio, pipeline_rates,
-    rate_change, screen_change, stream_dvr, text_input, usb,
+    clipboard_sync, cursor_shape, fec_report, guests_changed, keyboard_layout, party_audio,
+    pipeline_rates, rate_change, screen_change, stream_dvr, text_input, usb,
 };
 use std::collections::BTreeMap;
 
@@ -82,6 +82,10 @@ fn moonbridge_names_the_3_0_control_messages_as_rubylight_protocol_defines_them(
                 "CONTROL_MESSAGE_SCREEN_CHANGE",
                 screen_change::SCREEN_CHANGE_MESSAGE_TYPE
             ),
+            (
+                "CONTROL_MESSAGE_GUESTS_CHANGED",
+                guests_changed::GUESTS_CHANGED_MESSAGE_TYPE
+            ),
         ])
     );
     // Every 3.0 and adopted type has a Java name but the host's cursor image and Frame Warp's
@@ -102,6 +106,7 @@ fn moonbridge_names_the_3_0_control_messages_as_rubylight_protocol_defines_them(
                 || *id == stream_dvr::DVR_STATE_MESSAGE_TYPE
                 || *id == party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE
                 || *id == screen_change::SCREEN_CHANGE_MESSAGE_TYPE
+                || *id == guests_changed::GUESTS_CHANGED_MESSAGE_TYPE
         })
         .collect();
     defined.sort_unstable();

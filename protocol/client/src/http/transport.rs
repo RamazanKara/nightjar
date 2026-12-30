@@ -10,7 +10,7 @@ pub(crate) use tls::{io_tls_error, tls_config, tls_config_observe_server_cert, t
 use transfer::{CONTINUE_WAIT, ContinueBy, continue_elapsed};
 #[cfg(test)]
 use transfer::{PROGRESS_BYTES, Throttle, is_continue_elapsed, send_upload};
-pub(crate) use transfer::{Upload, download, download_optional, upload};
+pub(crate) use transfer::{Upload, download, download_checked, download_optional, upload};
 
 use super::Error;
 use super::wire::{Reader, read_response_with_headers};
@@ -306,7 +306,14 @@ impl HostClientCanceller {
         self.0.cancel();
     }
 
-    /// Whether [`Self::cancel`] or [`super::HostClient::cancel_pending_requests`] was triggered.
+    /// Signal a short-lived worker to stop without blocking on socket
+    /// shutdown. Outstanding I/O keeps its deadline. Use [`Self::cancel`]
+    /// when the caller must interrupt a blocking read.
+    pub fn cancel_nowait(&self) {
+        self.0.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether [`Self::cancel`], [`Self::cancel_nowait`] or [`super::HostClient::cancel_pending_requests`] was triggered.
     pub fn is_cancelled(&self) -> bool {
         self.0.is_cancelled()
     }
@@ -428,6 +435,28 @@ pub(crate) struct Request<'a> {
 
 pub(crate) fn get(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Error> {
     send(request, cancel, None)
+}
+
+/// A GET whose answer may take as long as it needs, with or without a stated length: only a
+/// stall of the read timeout ends it. A host may pace a large clipboard image for minutes.
+/// `transfer` ends only this one, at once.
+pub(crate) fn get_while_moving(
+    request: &Request<'_>,
+    cancel: &Cancel,
+    transfer: &Cancel,
+) -> Result<Response, Error> {
+    connection(
+        request,
+        &[cancel, transfer],
+        Deadline::idle(request),
+        Some(write_timeout(request)),
+        &request_head(request, None),
+        None,
+        |stream, _| {
+            stream.flush().map_err(io_tls_error)?;
+            read_response_with_headers(stream, request.body_limit, &mut |_, _| Ok(()))
+        },
+    )
 }
 
 /// A POST body and its media type.
@@ -615,14 +644,19 @@ pub(crate) fn probe(
     send_inner(None, request, cancel, &[], None, Some(timeout), headers)
 }
 
+/// Hands the body over as it arrives, with or without a stated length. `timeout` bounds the
+/// whole answer; without one it fails only once nothing moved for the read timeout.
 pub(crate) fn probe_stream(
     request: &Request<'_>,
     cancel: &Cancel,
-    timeout: Duration,
+    timeout: Option<Duration>,
     headers: &mut HeaderHook<'_>,
     on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
 ) -> Result<u64, Error> {
-    let deadline = Deadline::At(std::time::Instant::now() + timeout);
+    let deadline = timeout.map_or_else(
+        || Deadline::idle(request),
+        |timeout| Deadline::At(std::time::Instant::now() + timeout),
+    );
     let head_str = request_head(request, None);
     let too_large = || {
         Error::Malformed(format!(
@@ -719,7 +753,7 @@ pub(crate) fn probe_stream(
     )
 }
 
-fn send_inner(
+pub(super) fn send_inner(
     method: Option<&str>,
     request: &Request<'_>,
     cancel: &Cancel,

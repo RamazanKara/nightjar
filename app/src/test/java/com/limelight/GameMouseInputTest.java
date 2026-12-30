@@ -335,6 +335,11 @@ public class GameMouseInputTest {
 
     private static MotionEvent touchpadMotion(int action, int actionIndex, long time,
                                                int[] ids, float[][] points) {
+        return touchpadMotion(action, actionIndex, time, ids, points, 0);
+    }
+
+    private static MotionEvent touchpadMotion(int action, int actionIndex, long time,
+                                               int[] ids, float[][] points, int buttons) {
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[points.length];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[points.length];
         for (int i = 0; i < points.length; i++) {
@@ -347,7 +352,7 @@ public class GameMouseInputTest {
         }
         int masked = action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP
                 ? action | (actionIndex << MotionEvent.ACTION_POINTER_INDEX_SHIFT) : action;
-        return MotionEvent.obtain(1000, time, masked, points.length, props, coords, 0, 0, 1, 1,
+        return MotionEvent.obtain(1000, time, masked, points.length, props, coords, 0, buttons, 1, 1,
                 0, 0, InputDevice.SOURCE_TOUCHPAD, 0);
     }
 
@@ -357,6 +362,164 @@ public class GameMouseInputTest {
         } finally {
             event.recycle();
         }
+    }
+
+    @Test
+    public void onlyAndroid17RawPadClicksBypassTheMouse() {
+        for (int action : new int[]{MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE}) {
+            assertFalse(GamePhysicalTouchpad.isCapturedClick(36, action, MotionEvent.BUTTON_PRIMARY));
+            assertTrue(GamePhysicalTouchpad.isCapturedClick(37, action, MotionEvent.BUTTON_PRIMARY));
+            assertTrue(GamePhysicalTouchpad.isCapturedClick(37, action, MotionEvent.BUTTON_SECONDARY));
+            assertTrue(GamePhysicalTouchpad.isCapturedClick(37, action, MotionEvent.BUTTON_TERTIARY));
+            assertFalse(GamePhysicalTouchpad.isCapturedClick(37, action, MotionEvent.BUTTON_BACK));
+        }
+        assertFalse(GamePhysicalTouchpad.isCapturedClick(37, MotionEvent.ACTION_MOVE, 0));
+        assertTrue(GamePhysicalTouchpad.inRightButtonArea(.9f, .9f));
+        assertFalse(GamePhysicalTouchpad.inRightButtonArea(.9f, .5f));
+        assertFalse(GamePhysicalTouchpad.inRightButtonArea(.3f, .9f));
+    }
+
+    @Test
+    public void capturedClickDoesNotAlsoTapAndReleasesOnCaptureLoss() {
+        for (int fingers : new int[]{1, 2}) {
+            for (int button : new int[]{MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_SECONDARY}) {
+                RecordingConnection connection = new RecordingConnection();
+                Game game = game(connection);
+                game.inputCaptureProvider.enableCapture();
+                GamePhysicalTouchpad pad = new GamePhysicalTouchpad(game);
+                pad.initializeContexts();
+                int[] one = {0}, ids = fingers == 2 ? new int[]{0, 1} : one;
+                float[][] first = {{50, 50}}, points = fingers == 2 ? new float[][]{{50, 50}, {80, 50}} : first;
+                sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_DOWN, 0, 1000, one, first));
+                if (fingers == 2) {
+                    sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_POINTER_DOWN, 1, 1010, ids, points));
+                }
+                MotionEvent press = touchpadMotion(MotionEvent.ACTION_BUTTON_PRESS, 0, 1020, ids, points, button);
+                MotionEvent release = touchpadMotion(MotionEvent.ACTION_BUTTON_RELEASE, 0, 1030, ids, points);
+                try {
+                    pad.handleCapturedClick(press);
+                    pad.handleCapturedClick(release);
+                    if (fingers == 2) {
+                        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_POINTER_UP, 1, 1040, ids, points));
+                    }
+                    sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_UP, 0, 1050, one, first));
+                    String expected = fingers == 2 || button == MotionEvent.BUTTON_SECONDARY ? "3" : "1";
+                    assertEquals(Arrays.asList(expected + ":down", expected + ":up"), connection.mouseButtons);
+                    connection.mouseButtons.clear();
+                    pad.handleCapturedClick(press);
+                    pad.cancelTouchpad();
+                    pad.handleCapturedClick(release);
+                    assertEquals(Arrays.asList(expected + ":down", expected + ":up"), connection.mouseButtons);
+                } finally {
+                    press.recycle();
+                    release.recycle();
+                }
+            }
+        }
+    }
+
+    private static class PadConnection extends RecordingConnection {
+        final List<Integer> contacts = new ArrayList<>();
+        @Override public int touchpadTransport() { return 1; }
+        @Override public int sendTouchpadFrame(int dev, int[] ids, float[] xs, float[] ys, float[] ps,
+                                               int count, boolean click, short w, short h) {
+            assertFalse(click);
+            contacts.add(count);
+            return 0;
+        }
+        @Override public int cancelTouchpad() { contacts.add(0); return 0; }
+    }
+
+    @Test
+    public void explicitPadButtonsReleaseOnceOnUpCancelDisconnectOrFocusLoss() {
+        for (boolean nativeMode : new boolean[]{false, true}) {
+            for (int button : new int[]{MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_TERTIARY}) {
+                for (String end : new String[]{"up", "cancel", "disconnect", "focus"}) {
+                    PadConnection connection = new PadConnection();
+                    Game game = game(connection);
+                    game.prefConfig.nativeTouchpad = nativeMode;
+                    game.inputCaptureProvider.enableCapture();
+                    GamePhysicalTouchpad pad = ReflectionHelpers.getField(game.touchInput, "physicalTouchpad");
+                    pad.initializeContexts();
+                    int[] ids = {0};
+                    float[][] points = {{50, 50}};
+                    MotionEvent press = touchpadMotion(MotionEvent.ACTION_BUTTON_PRESS, 0, 1000, ids, points, button);
+                    MotionEvent release = touchpadMotion(MotionEvent.ACTION_BUTTON_RELEASE, 0, 1010, ids, points);
+                    try {
+                        pad.handleCapturedClick(press);
+                        String expected = button == MotionEvent.BUTTON_SECONDARY ? "3" : "2";
+                        assertEquals(Arrays.asList(expected + ":down"), connection.mouseButtons);
+                        switch (end) {
+                            case "up": pad.handleCapturedClick(release); break;
+                            case "cancel": sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_CANCEL, 0, 1010, ids, points)); break;
+                            case "disconnect": pad.cancelIfDisconnected(); break;
+                            case "focus": game.touchInput.cancelTouchInput(); break;
+                        }
+                        assertEquals(end, Arrays.asList(expected + ":down", expected + ":up"), connection.mouseButtons);
+                        if (nativeMode) assertEquals(Arrays.asList(1, end.equals("up") ? 1 : 0), connection.contacts);
+                        pad.cancelTouchpad();
+                        pad.handleCapturedClick(release);
+                        assertEquals(2, connection.mouseButtons.size());
+                        if (nativeMode) assertEquals(Integer.valueOf(0), connection.contacts.get(connection.contacts.size() - 1));
+                    } finally {
+                        press.recycle();
+                        release.recycle();
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void nativeTwoFingerTapLeavesTheRightClickToWindows() {
+        PadConnection connection = new PadConnection();
+        Game game = game(connection);
+        game.prefConfig.nativeTouchpad = true;
+        game.inputCaptureProvider.enableCapture();
+        GamePhysicalTouchpad pad = new GamePhysicalTouchpad(game);
+        int[] one = {0}, two = {0, 1};
+        float[][] first = {{20, 50}}, both = {{20, 50}, {80, 50}};
+        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_DOWN, 0, 1000, one, first));
+        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_POINTER_DOWN, 1, 1010, two, both));
+        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_POINTER_UP, 1, 1020, two, both));
+        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_UP, 0, 1030, one, first));
+        assertEquals(Arrays.asList(1, 2, 1, 0), connection.contacts);
+        assertTrue(connection.mouseButtons.isEmpty());
+    }
+
+    @Test
+    public void nativePadSendsPinchAndClickTogetherAndCancelsHeldContacts() {
+        List<String> frames = new ArrayList<>();
+        RecordingConnection connection = new RecordingConnection() {
+            @Override public int touchpadTransport() { return 1; }
+            @Override public int sendTouchpadFrame(int dev, int[] ids, float[] xs, float[] ys, float[] ps,
+                                                   int count, boolean click, short w, short h) {
+                frames.add(count + ":" + Math.round(100 * (xs[1] - xs[0])) + ":" + click);
+                return 0;
+            }
+            @Override public int cancelTouchpad() { frames.add("cancel"); return 0; }
+        };
+        Game game = game(connection);
+        game.inputCaptureProvider.enableCapture();
+        game.prefConfig.nativeTouchpad = true;
+        GamePhysicalTouchpad pad = new GamePhysicalTouchpad(game);
+        ReflectionHelpers.setField(pad, "nativeRangeDeviceId", 0);
+        ReflectionHelpers.setField(pad, "nativeXMax", 100f);
+        ReflectionHelpers.setField(pad, "nativeYMax", 100f);
+        int[] ids = {3, 5};
+        float[][] apart = {{10, 50}, {90, 50}};
+        sendPhysicalTouchpad(pad, touchpadMotion(MotionEvent.ACTION_MOVE, 0, 1000, ids,
+                new float[][]{{40, 50}, {60, 50}}));
+        MotionEvent press = touchpadMotion(MotionEvent.ACTION_BUTTON_PRESS, 0, 1010, ids, apart, MotionEvent.BUTTON_PRIMARY);
+        try {
+            pad.handleCapturedClick(press);
+        } finally {
+            press.recycle();
+        }
+        pad.cancelTouchpad();
+        pad.cancelTouchpad();
+        assertEquals(Arrays.asList("2:20:false", "2:80:true", "cancel"), frames);
+        assertTrue(connection.mouseButtons.isEmpty());
     }
 
     @Test

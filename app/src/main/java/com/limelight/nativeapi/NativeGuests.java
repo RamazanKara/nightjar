@@ -23,6 +23,7 @@ public final class NativeGuests {
 
     /** Whether this device may answer joins and manage guests: the device playing, or one with Host control. */
     public final boolean manage;
+    public final boolean quiet;
     /** This device's own guest id, or -1 when it is no guest. */
     public final int you;
     /** This device's own join request while it waits for an answer, or -1; a PC older than 8.0.2 never says it. */
@@ -65,6 +66,12 @@ public final class NativeGuests {
 
     public NativeGuests(boolean manage, int you, int asking, String owner, String defaultPermission, int maxGuests,
             long version, int keyboardMouse, List<Guest> guests, List<Request> waiting) {
+        this(manage, you, asking, owner, defaultPermission, maxGuests, version, keyboardMouse, guests, waiting, false);
+    }
+
+    public NativeGuests(boolean manage, int you, int asking, String owner, String defaultPermission, int maxGuests,
+            long version, int keyboardMouse, List<Guest> guests, List<Request> waiting, boolean quiet) {
+        this.quiet = quiet;
         this.manage = manage;
         this.you = you;
         this.asking = asking;
@@ -94,7 +101,7 @@ public final class NativeGuests {
         return new NativeGuests(json.optBoolean("manage"), optId(json, "you"), optId(json, "asking"),
                 json.isNull("owner") ? null : json.optString("owner", null),
                 json.optString("default_permission", CONTROLLER), json.optInt("max_guests", 0), json.optLong("version"),
-                optId(json, "keyboard_mouse"), guests, waiting);
+                optId(json, "keyboard_mouse"), guests, waiting, json.optBoolean("quiet"));
     }
 
     private static int optId(Json.Obj json, String key) {
@@ -130,6 +137,7 @@ public final class NativeGuests {
             case 5: return R.string.guest_removed;
             case 6: return R.string.guest_time_ended;
             case 7: return R.string.guest_nothing_to_join;
+            case 8: return R.string.guest_leave_first;
             default: return 0;
         }
     }

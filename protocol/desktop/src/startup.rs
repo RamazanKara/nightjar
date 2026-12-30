@@ -21,7 +21,10 @@ pub(crate) fn display_of(window: *mut SDL_Window) -> Display {
     let ios_info = ios_bridge::display_info(ios_bridge::uikit_window(window));
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     let ios_info = None;
-    display_of_with_info(window, ios_info)
+    let display = display_of_with_info(window, ios_info);
+    #[cfg(target_os = "tvos")]
+    let display = sdl::tv_display(display);
+    display
 }
 
 /// Like [`display_of`], reusing an already-fetched [`ios_bridge::DisplayInfo`] to avoid redundant
@@ -827,6 +830,27 @@ pub(crate) fn register_hooks() {
                 None
             }
         },
+        sound_period: stream::sound_period_offered,
+        amd_graphics: || {
+            #[cfg(target_os = "linux")]
+            {
+                stream::amd_graphics()
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                false
+            }
+        },
+        amd_stable_clocks: || {
+            #[cfg(target_os = "linux")]
+            {
+                stream::amd_stable_clocks_offered()
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                false
+            }
+        },
         video_driver: || {
             #[cfg(target_os = "linux")]
             {
@@ -859,6 +883,8 @@ pub(crate) fn register_hooks() {
         first_letters: font_loader::first_letters,
         #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
         first_letters: |_| None,
+        // Without HDR the page shows its preview and says so.
+        hdr_calibration_supported: || true,
     });
 }
 
@@ -1139,7 +1165,10 @@ pub(crate) fn init_sdl() -> Result<(), String> {
     // Keep individual Nintendo Joy-Con (L)/(R) halves in vertical orientation so R/ZR/L/ZL,
     // SL/SR, stick axes, and gyro/accel orientation pass through unrotated to the host (#325).
     sdl::set_hint(SDL_HINT_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS, c"1");
-    if gamepad::should_disable_sdl_steam_hidapi() {
+    let steam_controller = Store::open()
+        .map(|store| store.read_only().settings().steam_controller_direct)
+        .unwrap_or_default();
+    if gamepad::should_disable_sdl_steam_hidapi(steam_controller) {
         sdl::set_hint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"0");
     }
     sdl::set_hint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, c"0"); // Adaptive polling via PadPoll.
@@ -1382,6 +1411,8 @@ pub(crate) fn open_window_and_renderer(
     if let Ok(icon) = image::load_from_memory(include_bytes!("../packaging/icons/64.png")) {
         sdl::set_icon(window, &icon.to_rgba8(), 64);
     }
+    #[cfg(target_os = "windows")]
+    Streaming::watch_moves(window);
     sdl::exclude_from_capture_if_asked(window);
     // Before the window shows, so its first frame already has the dark bar; again when the palette changes.
     blend_title_bar(window, *theme::NIGHT, *theme::ON_SURFACE);

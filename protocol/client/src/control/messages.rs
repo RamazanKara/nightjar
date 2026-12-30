@@ -1,5 +1,6 @@
 //! Client-to-host control messages: payloads, channels and delivery, as
 //! moonlight-common-c's `ControlStream.c` and Nightjar's `android_control.c` send them.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for clipboard delivery.
 
 use rubylight_protocol::capture_latency::CaptureClockRequest;
 use rubylight_protocol::control::{
@@ -298,6 +299,7 @@ impl ClientMessage {
             | Self::ControllerMicrophone(_)
             | Self::ControllerAudioStatus { .. }
             | Self::Usb(_) => channel::EXTENSION,
+            Self::ClipboardSync(_) => rubylight_protocol::control::BULK_CHANNEL,
             _ => channel::GENERIC,
         }
     }

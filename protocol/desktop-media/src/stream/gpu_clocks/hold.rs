@@ -19,9 +19,40 @@ fn eligible(setup: &VideoSetup) -> bool {
         && matches!((setup.width, setup.height), (2560, 1440) | (3840, 2160))
 }
 
+/// The environment's switch, else "AMD stable clocks" in the settings.
+fn wanted(env: Option<bool>, setting: bool) -> bool {
+    env.unwrap_or(setting)
+}
+
+/// Whether this computer has an AMD graphics chip, so the settings offer what only its driver does.
+/// Read once, as it does not change while Nightjar runs.
+pub fn amd_graphics() -> bool {
+    static AMD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AMD.get_or_init(|| amd_graphics_in(Path::new("/sys/class/drm")))
+}
+
+/// Whether this computer can hold its clocks at all, so the settings offer it: an AMD graphics chip
+/// and no system battery.
+pub fn offered() -> bool {
+    static MAINS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    amd_graphics()
+        && *MAINS.get_or_init(|| check_power(Path::new("/sys/class/power_supply")).is_ok())
+}
+
+/// An amdgpu render node in `drm`.
+fn amd_graphics_in(drm: &Path) -> bool {
+    let amdgpu = |node: fs::DirEntry| {
+        node.file_name().to_string_lossy().starts_with("renderD")
+            && fs::read_link(node.path().join("device/driver"))
+                .is_ok_and(|driver| driver.ends_with("amdgpu"))
+    };
+    fs::read_dir(drm).is_ok_and(|nodes| nodes.flatten().any(amdgpu))
+}
+
 /// Keep this on the session, never on a decoder the next connection can reuse.
-pub(crate) fn start(setup: &VideoSetup, hardware: Hardware) -> Option<File> {
-    if !eligible(setup) || crate::stream::env_flag("NIGHTJAR_AMD_STABLE_CLOCKS") != Some(true) {
+pub(crate) fn start(setup: &VideoSetup, hardware: Hardware, setting: bool) -> Option<File> {
+    let env = crate::stream::env_flag("NIGHTJAR_AMD_STABLE_CLOCKS");
+    if !eligible(setup) || !wanted(env, setting) {
         return None;
     }
     let VaapiNode::Mapped(minor) = vaapi_node(hardware) else {
@@ -128,6 +159,34 @@ mod tests {
         s.chroma_packing = 0;
         s.format = nightjar_core::sdp::VIDEO_FORMAT_H264;
         assert!(!eligible(&s));
+    }
+
+    #[test]
+    fn the_variable_wins_over_the_setting() {
+        assert!(!wanted(None, false) && wanted(None, true));
+        assert!(wanted(Some(true), false) && !wanted(Some(false), true));
+    }
+
+    #[test]
+    fn only_an_amdgpu_render_node_counts_as_amd_graphics() {
+        let drm = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("nightjar-amd-graphics-{}", std::process::id()));
+        assert!(!amd_graphics_in(&drm), "no graphics chip");
+        let link = |node: &str, driver: &str| {
+            let device = drm.join(node).join("device");
+            fs::create_dir_all(&device).unwrap();
+            std::os::unix::fs::symlink(driver, device.join("driver")).unwrap();
+        };
+        for (n, driver) in ["nvidia", "i915", "xe", "nouveau"].iter().enumerate() {
+            link(&format!("renderD{}", 128 + n), driver);
+        }
+        link("card1", "amdgpu");
+        assert!(!amd_graphics_in(&drm), "another driver");
+        link("renderD140", "amdgpu");
+        assert!(amd_graphics_in(&drm), "beside another maker's");
+        fs::remove_dir_all(drm).unwrap();
     }
 
     #[test]

@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">讓轉動視角的反應更快。在 PC 的下一張影格到達前，畫面會隨滑鼠或搖桿移動。Rubylight 會先學習每款遊戲，因此玩一會兒後才會開始生效。可能取代放大功能。需要相容的 PC。</string>
     <string name="title_motion_cover">平滑銜接遺失的影格</string>
-    <string name="summary_motion_cover">適用於較弱的 Wi-Fi 或行動網路連線。遺失影格時，畫面會繼續隨視角移動，而不會停住。邊緣可能變模糊。連線穩定時沒有任何作用。需要相容的 PC。</string>
+    <string name="summary_motion_cover">使用相容的電腦時，短暫掉幀期間鏡頭會繼續移動。即使連線穩定，Vulkan 或 OpenGL ES 仍可能增加延遲與耗電量，並取代升頻或 Dolby Vision。</string>
     <string name="motion_cover_unavailable">此串流已關閉「平滑銜接遺失的影格」：%1$s</string>
     <string name="motion_cover_replaces_upscaling">「平滑銜接遺失的影格」繪製畫面時不進行放大。</string>
     <string name="frame_warp_overlay_mouse">Frame Warp：已鎖定 %1$s px/計數，延遲 %2$s ms，平移 %3$s px（峰值 %4$s）</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp：電腦未提供</string>
     <string name="frame_warp_overlay_off">Frame Warp：此串流中已關閉</string>
     <string name="frame_warp_unavailable">此串流中 Frame Warp 已關閉：%1$s</string>
-    <string name="frame_warp_reason_hdr">此裝置只能直接從解碼器顯示 HDR</string>
+    <string name="frame_warp_reason_hdr">需要直接輸出才能保留此色彩格式</string>
     <string name="frame_warp_reason_full_chroma">已開啟全色度</string>
     <string name="frame_warp_reason_renderer">GPU 算繪路徑未能啟動</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp 繪製畫面時不使用升頻。</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">無法儲存延遲 CSV。</string>
     <string name="latency_csv_lost">因積壓而遺失的 CSV 列數：%1$d</string>
     <string name="title_phone_performance_hints">手機效能提示</string>
-    <string name="summary_phone_performance_hints">向 Android 回報解碼時間，以便在解碼落後時提高 CPU 時脈。預設為關閉；若解碼落後，可開啟試試。</string>
+    <string name="summary_phone_performance_hints">向 Android 回報解碼時間。將 Vulkan 的繪製目標時間從 2 毫秒改為影格間隔。</string>
     <string name="title_fractional_vsync">分數 V-Sync</string>
     <string name="summary_fractional_vsync">在更新率為串流 fps 2 至 4 倍的固定更新率顯示器上（例如在 120 Hz 上顯示 60 fps），讓每個影格停留相同時間以減少卡頓，延遲略增。在 1:1、非整數倍或 VRR 顯示器上沒有作用，也不會增加延遲。</string>
     <string name="stream_menu">串流</string>

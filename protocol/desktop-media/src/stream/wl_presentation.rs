@@ -4,7 +4,7 @@
 //! moonlight-qt fork (`waylandfeedback/wayland.cpp`): SDL's wl_display and wl_surface, a private
 //! event queue whose objects are created through a display wrapper (so SDL's event thread never
 //! dispatches them), one request before each present (the swap's own commit carries it), and a
-//! non-blocking read polled from the render loop. libwayland-client is the one SDL loaded.
+//! bounded socket wait while a picture is due. libwayland-client is the one SDL loaded.
 //! X11, and compositors without the protocol, get a clean "not offered" and nothing else.
 
 use super::stage_times::percentile;
@@ -178,6 +178,33 @@ impl Stats {
             share(self.vsync),
             self.presented
         )
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod wait;
+#[cfg(target_os = "linux")]
+pub use wait::wake;
+
+#[cfg(target_os = "linux")]
+impl super::Streaming {
+    /// An answer can arrive before any SDL event. Read into the display's queues,
+    /// then leave SDL and the presenter to dispatch their own callbacks as usual.
+    pub fn wait_for_presentation(&self, limit: std::time::Duration) -> bool {
+        if !self.turns {
+            return false;
+        }
+        let now = nightjar_core::session::now_us();
+        let Some(until) = self.glass_turn_us(now) else {
+            return false;
+        };
+        let Some(Ok(feedback)) = &self.glass.feedback else {
+            return false;
+        };
+        feedback.read(Some(
+            limit.min(std::time::Duration::from_micros(until - now)),
+        ));
+        true
     }
 }
 
@@ -1235,23 +1262,39 @@ pub(crate) mod wayland {
             &self.out
         }
 
-        pub(super) fn pump(&mut self, now_us: u64) {
-            // SAFETY: SDL's live display and our queue; the read protocol shared with SDL's thread.
+        pub(super) fn read(&self, timeout: Option<std::time::Duration>) {
+            // SAFETY: every successful prepare ends with exactly one read or cancel.
+            // If SDL has already read our answer, prepare fails and we dispatch at once.
             unsafe {
                 let api = self.api();
-                if (api.prepare_read_queue)(self.display, self.queue) == 0 {
-                    (api.flush)(self.display);
+                if (api.prepare_read_queue)(self.display, self.queue) != 0 {
+                    return;
+                }
+                (api.flush)(self.display);
+                let fd = (api.get_fd)(self.display);
+                let ready = if let Some(timeout) = timeout {
+                    super::wait::readable(fd, timeout)
+                } else {
                     let mut fd = libc::pollfd {
-                        fd: (api.get_fd)(self.display),
+                        fd,
                         events: libc::POLLIN,
                         revents: 0,
                     };
-                    if libc::poll(&mut fd, 1, 0) > 0 && fd.revents & libc::POLLIN != 0 {
-                        (api.read_events)(self.display);
-                    } else {
-                        (api.cancel_read)(self.display);
-                    }
+                    libc::poll(&mut fd, 1, 0) > 0 && fd.revents & libc::POLLIN != 0
+                };
+                if ready {
+                    (api.read_events)(self.display);
+                } else {
+                    (api.cancel_read)(self.display);
                 }
+            }
+        }
+
+        pub(super) fn pump(&mut self, now_us: u64) {
+            self.read(None);
+            // SAFETY: the presenting thread owns this queue. No read is prepared now.
+            unsafe {
+                let api = self.api();
                 (api.dispatch_queue_pending)(self.display, self.queue);
             }
             if !matches!(self.setup, SetupState::Ready | SetupState::Failed) {

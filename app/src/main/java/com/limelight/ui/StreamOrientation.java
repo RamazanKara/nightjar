@@ -110,6 +110,12 @@ public final class StreamOrientation {
         return turn ? new int[] {height, width} : new int[] {width, height};
     }
 
+    /** Automatic already lets tablets turn. Follow only a screen-sized, dedicated virtual display.
+     * A foldable has its own pair of negotiated panel sizes. */
+    public static int forStream(int mode, boolean virtual, boolean screenSize, boolean tablet, boolean foldable) {
+        return mode == AUTO && virtual && screenSize && tablet && !foldable ? ROTATE : mode;
+    }
+
     /** Whether a turned window asks the host for a turned stream. */
     public static boolean followsRotation(int mode, boolean hostShapesStream) {
         return mode == ROTATE && hostShapesStream;

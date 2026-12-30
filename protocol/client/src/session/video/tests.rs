@@ -205,6 +205,30 @@ fn next_item_wait(queue: &FrameQueue, returned: &mut Vec<ChunkBatch>) -> Waited 
 }
 
 #[test]
+fn the_opening_queue_fits_a_full_idr_then_returns_to_the_playback_limit() {
+    const MIB: usize = 1024 * 1024;
+    assert_eq!(queue::opening_size(0, 0, 32 * MIB), Some(32 * MIB));
+    assert!(queue::opening_size(1, 32 * MIB, 4092 * 8192).is_some());
+    assert_eq!(queue::opening_size(2, 64 * MIB, 1), None);
+    assert_eq!(queue::opening_size(256, 0, 1), None);
+
+    let queue = FrameQueue::with_bound(1);
+    queue.opening();
+    for _ in 0..20 {
+        queue.offer(Frame::default()).unwrap();
+    }
+    queue.started();
+    for _ in 0..20 {
+        assert!(matches!(
+            next_item_wait(&queue, &mut Vec::new()),
+            Waited::Frame(..)
+        ));
+    }
+    queue.offer(Frame::default()).unwrap();
+    assert!(queue.offer(Frame::default()).is_err());
+}
+
+#[test]
 fn the_queue_is_bounded_and_shuts_down() {
     let queue = FrameQueue::default();
     for _ in 0..DECODE_UNIT_QUEUE_BOUND {
@@ -760,4 +784,36 @@ fn partial_video_stream_abandonment_latches_on_shared_for_parts_teardown() {
         "Parts::teardown must still report abandoned rollback when parts.video was never set"
     );
     let _ = release.send(());
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+#[test]
+fn progress_ping_uses_the_oldest_video_in_a_batch_and_skips_keepalives() {
+    let _ = now_us();
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
+    let mut batch = net::BatchReceiver::new(&socket, 1500, false);
+    assert_eq!(batch.receive(&socket).unwrap(), 0); // Enable kernel timestamps.
+    let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let to = socket.local_addr().unwrap();
+    let mut reader = sink::Progress::new(60);
+    for held in [true, false] {
+        sender
+            .send_to(&rubylight_protocol::wifi_keepawake::DATAGRAM, to)
+            .unwrap();
+        if held {
+            for picture in 1..=5 {
+                sender.send_to(&[picture; 100], to).unwrap();
+            }
+        }
+        // Either the decoder holds up the reader or no video has arrived yet.
+        std::thread::sleep(Duration::from_millis(120));
+        sender.send_to(&[6; 100], to).unwrap();
+        let count = batch.receive(&socket).unwrap();
+        let (first, bytes) = video_datagrams(&batch, count);
+        assert_eq!((first, bytes), (1, if held { 600 } else { 100 }));
+        assert_eq!(reader.received(batch.queued_us(first)), Some(held));
+    }
 }

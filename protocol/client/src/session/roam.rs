@@ -148,6 +148,15 @@ struct State {
 }
 
 impl State {
+    // Common to immediate moves, deferred route polls and media following control.
+    fn moved(&mut self, local: SocketAddr, shared: &Shared) {
+        if !stays_on(self.local, local) {
+            shared.packet_route_changed();
+        }
+        self.local = local;
+        self.route = local;
+    }
+
     fn new(local: SocketAddr) -> Self {
         Self {
             local,
@@ -407,8 +416,8 @@ impl Roamer {
     /// network changes from Public to Private) lets the new ones through, and the host moves
     /// the session to them. Only while video or audio still arrive: in a dropout nothing does,
     /// the host goes on sending to the old ports, and those are the quickest way back, while a
-    /// move needs its answer first and counts as a new network on the host. After a move that
-    /// fails the attempt runs on; sockets it left behind move again ([`Roamer::move_all`]).
+    /// move needs its answer first. After a failed move the attempt runs on and sockets it
+    /// left behind move again ([`Roamer::move_all`]).
     fn rebind(&self) {
         let mut state = lock(&self.state);
         if state.held {
@@ -563,15 +572,14 @@ impl Roamer {
                 next.set(receive);
             }
             if let Some(ping) = &path.ping {
-                ping.rebind(socket);
+                ping.rebind(socket, !same_address(state.local, local));
             }
         }
         if let (Some(mic), Some(socket)) = (microphone.as_mut(), mic_socket) {
             mic.socket = socket;
         }
         drop(microphone);
-        state.local = local;
-        state.route = local;
+        state.moved(local, &self.shared);
         match control_socket {
             // The media moved already: the control stream is the one left behind.
             Some(socket) => self
@@ -611,6 +619,19 @@ enum MoveFailed {
     Retry,
     /// The retry failed too: the session ends rather than keep streams on two addresses.
     End,
+}
+
+#[cfg(test)]
+pub(super) fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
+    let now = Instant::now();
+    let mut state = State::new("127.0.0.1:2000".parse().unwrap());
+    state.moved("127.0.0.1:3000".parse().unwrap(), shared);
+    state.arm(now);
+    state.route_pending = Some(now);
+    same_path();
+    let next = "127.0.0.2:3000".parse().unwrap();
+    assert!(state.route_moves(next, true, now + HINT_WINDOW + Duration::from_secs(1)));
+    state.moved(next, shared);
 }
 
 #[cfg(test)]

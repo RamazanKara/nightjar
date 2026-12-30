@@ -150,6 +150,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     final float triggerDeadzone;
     final InputDeviceContext defaultContext = new InputDeviceContext();
     volatile boolean layoutGamepadUsed;
+    volatile long coverState;
     int layoutInputMap;
     short layoutLeftStickX, layoutLeftStickY, layoutRightStickX, layoutRightStickY;
     byte layoutLeftTrigger, layoutRightTrigger;
@@ -703,13 +704,26 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         conn.sendControllerTouchEvent((byte) defaultContext.controllerNumber, eventType, pointerId, x, y, pressure);
     }
 
-    public void reportLayoutGamepadState(int buttonFlags, short leftStickX, short leftStickY,
-                                         short rightStickX, short rightStickY, byte leftTrigger, byte rightTrigger) {
-        if (stopped) return;
+    /** Publish one complete rear report to the same fusion pass as the layout and physical pad. */
+    public void reportCoverState(int buttons, int lt, int rt) {
+        long state = (buttons & 0xffffffffL) | ((long) lt << 32) | ((long) rt << 40);
+        if (stopped || state == coverState || (!inputEnabled && state != 0)) return;
+        coverState = state;
+        markLayoutUsed();
+        sendControllerInputPacket(defaultContext);
+    }
+
+    private void markLayoutUsed() {
         if (!layoutGamepadUsed) {
             layoutGamepadUsed = true;
             slots.invalidateActiveMask();
         }
+    }
+
+    public void reportLayoutGamepadState(int buttonFlags, short leftStickX, short leftStickY,
+                                         short rightStickX, short rightStickY, byte leftTrigger, byte rightTrigger) {
+        if (stopped) return;
+        markLayoutUsed();
         layoutInputMap = buttonFlags;
         layoutLeftStickX = leftStickX;
         layoutLeftStickY = leftStickY;
@@ -794,6 +808,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
     public static boolean isGameControllerDevice(InputDevice device) { return ControllerDeviceClassifier.isGameControllerDevice(device); }
     public static short getAttachedControllerMask(Context context) { return ControllerDeviceClassifier.getAttachedControllerMask(context); }
+    public static boolean hasAttachedController(Context context) { return ControllerDeviceClassifier.hasAttachedController(context); }
     public static short getAttachedPlayStationMask(Context context) { return ControllerDeviceClassifier.getAttachedPlayStationMask(context); }
 
     static boolean onscreenOwnsPlayerOne(PreferenceConfiguration config) {

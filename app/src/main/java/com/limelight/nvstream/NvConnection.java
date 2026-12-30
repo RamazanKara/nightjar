@@ -38,6 +38,7 @@ import com.limelight.nvstream.http.LimelightCryptoProvider;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
+import com.limelight.nvstream.http.TransferCancel;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarSessionJni;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -77,6 +78,7 @@ public class NvConnection {
 
     NativeApiTransport nativeApiTransport = new JniNativeApiTransport();
     volatile boolean nativeHostControl, nativeRestorePc, nativeCouchMenu, nativeUsbForwarding;
+    volatile boolean nativeMayInvite;
     volatile boolean nativeImageClipboard, nativeSessionGuests, nativeNightMode, nativeHeadphoneSurround;
     volatile boolean nativeQuickSuspend;
 
@@ -255,11 +257,19 @@ public class NvConnection {
         prefetch = null;
     }
 
-    public synchronized void start(final AudioRenderer audioRenderer,
-            final VideoDecoderRenderer videoDecoderRenderer, final NvConnectionListener connectionListener) {
+    public void start(AudioRenderer audioRenderer, VideoDecoderRenderer videoDecoderRenderer,
+                      NvConnectionListener connectionListener) {
+        start(audioRenderer, videoDecoderRenderer, connectionListener, null);
+    }
+
+    public synchronized void start(AudioRenderer audioRenderer, VideoDecoderRenderer videoDecoderRenderer,
+                                   NvConnectionListener connectionListener, Runnable beforeConnect) {
         if (connectionThread != null || stopRequested) return;
-        connectionThread = new Thread(() -> NvConnectionPreflight.runConnection(
-                this, audioRenderer, videoDecoderRenderer, connectionListener));
+        connectionThread = new Thread(() -> {
+            // Complete the durable crash marker before preflight can open a decoder.
+            if (beforeConnect != null) beforeConnect.run();
+            NvConnectionPreflight.runConnection(this, audioRenderer, videoDecoderRenderer, connectionListener);
+        });
         connectionThread.start();
     }
 
@@ -369,6 +379,16 @@ public class NvConnection {
     /** Whether this stream's route toward the PC was detected as Wi-Fi (not Ethernet or cellular-only). */
     public boolean isWifiRoute() { return context.linkHints != null && context.linkHints.wifi; }
     public int getStartBitrateKbps() { return context.startBitrateKbps; }
+
+    /** DESCRIBE can withdraw PyroWave after preflight. Match the bitrate sent in ANNOUNCE. */
+    public void noteActiveFormat(int format) {
+        if (format != 0 && (format & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) == 0 &&
+                (context.negotiatedVideoFormats & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
+            context.startBitrateKbps = NightjarSessionJni.pyroWaveStartKbps(
+                    true, format, context.startBitrateKbps, false, context.negotiatedWidth,
+                    context.negotiatedHeight, context.streamConfig.getRefreshRate(), 0, 0);
+        }
+    }
     public String getLaunchWarningCode() { return context.launchWarningCode; }
     public String getLaunchWarningMessage() { return context.launchWarningMessage; }
 
@@ -573,6 +593,7 @@ public class NvConnection {
 
     static int pyroWaveStartKbps(ConnectionContext context, int linkMbps) {
         return NightjarSessionJni.pyroWaveStartKbps(
+                context.streamConfig.isPyroWaveChosen(),
                 context.negotiatedVideoFormats, context.streamConfig.getBitrate(),
                 context.streamConfig.isAutomaticBitrate(), context.negotiatedWidth,
                 context.negotiatedHeight, context.streamConfig.getRefreshRate(), linkMbps,
@@ -831,6 +852,7 @@ public class NvConnection {
     public boolean askedForClipboardSync() { return context.hostCaps != null && NvHTTP.asksClipboardSync(context); }
     public boolean hasImageClipboard() { return nativeImageClipboard; }
     public boolean offersSessionGuests() { return nativeSessionGuests; }
+    public boolean mayInviteGuests() { return nativeMayInvite; }
     public boolean offersQuickSuspend() { return nativeQuickSuspend; }
     public void openHostMenu() throws IOException { NvConnectionActions.openHostMenu(this); }
     public NativeAudio hostAudio() throws IOException { return NvConnectionActions.hostAudio(this); }
@@ -867,8 +889,8 @@ public class NvConnection {
     public int setBitrate(int kbps) throws IOException, XmlPullParserException { return NvConnectionActions.setBitrate(this, kbps); }
     public void sendClipboard(String text) throws IOException, XmlPullParserException { NvConnectionActions.sendClipboard(this, text); }
     public void sendClipboardImage(File png) throws IOException, XmlPullParserException { NvConnectionActions.sendClipboardImage(this, png); }
-    public NvHTTP.ClipboardBlobRef uploadClipboardBlob(String mime, File file) throws IOException, XmlPullParserException { return NvConnectionActions.uploadClipboardBlob(this, mime, file); }
-    public String downloadClipboardBlob(String id, File dest) throws IOException, XmlPullParserException { return NvConnectionActions.downloadClipboardBlob(this, id, dest); }
+    public NvHTTP.ClipboardBlobRef uploadClipboardBlob(String mime, File file, TransferCancel cancel) throws IOException, XmlPullParserException { return NvConnectionActions.uploadClipboardBlob(this, mime, file, cancel); }
+    public String downloadClipboardBlob(String id, File dest, TransferCancel cancel) throws IOException, XmlPullParserException { return NvConnectionActions.downloadClipboardBlob(this, id, dest, cancel); }
     public boolean sendServerCommand(int index, String name) throws IOException, XmlPullParserException { return NvConnectionActions.sendServerCommand(this, index, name); }
 
     // --- Input Forwarding ---

@@ -18,6 +18,8 @@
 mod audio;
 mod gauges;
 mod net;
+mod packet_trial;
+pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
 mod roam;
 mod shared;
 mod start;
@@ -205,6 +207,8 @@ pub struct SessionConfig {
     /// The path the packet size was picked for: how the stream ends decides whether the next start
     /// there needs a jumbo packet test.
     pub jumbo_path: Option<JumboPath>,
+    /// Auto packet sizing on a path the doctor can identify.
+    pub packet_path: Option<PacketPath>,
     /// The launch this session belongs to, begun by the app; logged with the first frame.
     pub timeline: Arc<Timeline>,
 }
@@ -332,6 +336,11 @@ pub struct AudioSetup {
 /// decoder thread, or from the receive thread with `CAPABILITY_DIRECT_SUBMIT` in the
 /// stream's audio capabilities.
 pub trait AudioRenderer: Send {
+    /// May init run alongside video setup? Shared media engines such as
+    /// webOS NDL need the video load to finish before reading its audio mode.
+    fn independent_init(&self) -> bool {
+        false
+    }
     fn init(&mut self, setup: &AudioSetup) -> Result<(), i32>;
     fn start(&mut self) {}
     /// A packet in [`AudioSetup::codec`] in order, or `None` for a lost one (run packet loss
@@ -788,13 +797,17 @@ impl Session {
     /// roaming on both sides it does while the route toward the host leaves from the address
     /// the session started on, or there is no route yet.
     pub fn network_changed(&self, hint: NetworkHint) -> NetworkChange {
-        if let Some(roamer) = &self.parts.roamer {
-            return roamer.network_changed(hint);
+        let change = if let Some(roamer) = &self.parts.roamer {
+            roamer.network_changed(hint)
+        } else if let Some(remote) = self.parts.remote {
+            self.network_changed_on(net::local_address_toward(remote))
+        } else {
+            NetworkChange::CarriesOn
+        };
+        if change == NetworkChange::CannotContinue {
+            self.parts.shared.packet_route_changed();
         }
-        match self.parts.remote {
-            Some(remote) => self.network_changed_on(net::local_address_toward(remote)),
-            None => NetworkChange::CarriesOn,
-        }
+        change
     }
 
     /// [`Session::network_changed`] without roaming, with the route toward the host given:

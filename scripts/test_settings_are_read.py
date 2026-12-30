@@ -30,7 +30,7 @@ WEBOS_READ_IN = {
     "reduce_motion": "desktop-ui/src/ui/navigation.rs",
     "language": "desktop-ui/src/ui/navigation.rs",
     "quick_resume": "desktop-ui/src/ui/pcs.rs",
-    "home_card_size": "desktop-ui/src/ui/home.rs",
+    "home_card_size": "desktop-ui/src/ui/plugins.rs",
     "home_artwork": "desktop-ui/src/ui/home/hero.rs",
     "deadzone": "desktop-config/src/gamepad_types.rs",
     "stick_outer_deadzone": "desktop-config/src/gamepad_types.rs",

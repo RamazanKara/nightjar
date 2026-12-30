@@ -1,11 +1,6 @@
 package com.limelight.binding.video;
 
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,8 +27,7 @@ import com.limelight.utils.ProblemReport;
  * statistics window flips, and failure reporting for {@link MediaCodecDecoderRenderer}.
  */
 final class MediaCodecTelemetry {
-    // 32 MiB holds ~20-25 minutes of per-frame 60 fps diagnostics before rotating (nightjar#7).
-    static final long MAX_LATENCY_CSV_BYTES = 32 * 1024 * 1024;
+    LatencyRecording recording;
     /** A picture of so many packets that its own length says how fast the network brings it. */
     static final int LARGE_PICTURE_BYTES = 48 * 1024;
 
@@ -150,15 +144,15 @@ final class MediaCodecTelemetry {
     }
 
     private void ensureLatencyCsvOpen(boolean resetPrev) {
-        if (r.latencyCsv != null || latencyCsvFailed) return;
+        if (recording.writer != null || latencyCsvFailed) return;
         try {
-            openLatencyCsv(resetPrev);
+            recording.open(resetPrev);
             // Ring evictions that happened while live CSV capture was disabled are not backlog loss.
             r.frameLatencyStats.resetCsvRowsLost();
         } catch (IOException e) {
             LimeLog.warning("Unable to open latency CSV: " + e);
             latencyCsvFailed = true;
-            closeLatencyCsv();
+            recording.close();
         }
     }
 
@@ -195,13 +189,14 @@ final class MediaCodecTelemetry {
         noteVideoReceiveBuffer(MoonBridge.getVideoReceiveBufferInfo());
         r.thermalLevel = thermalMonitor.level();
         r.hottestThermalLevel = Math.max(r.hottestThermalLevel, r.thermalLevel);
-        if (powerMonitor != null) powerMonitor.tick(thermalMonitor.throttled());
-        // Forced max clocks on a hot phone only bring on harder throttling (with Thermal protection on).
-        if (ThermalMonitor.forAdaptation(r.prefs.thermalProtection, r.thermalLevel) == ThermalMonitor.HOT &&
-                r.pyroWaveRenderer.hasMaxClocks()) {
-            r.pyroWaveRenderer.restoreClocks();
-            clocksEasedByHeat = true;
-            updateDecoderDiagnostics();
+        if (powerMonitor != null) powerMonitor.tick(thermalMonitor.throttled(), r.thermalLevel,
+                r.prefs.thermalProtection, r.prefs.enablePerfOverlay);
+        if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
+            boolean resting = r.pyroWaveRenderer.restClocks(r.restingForHeat());
+            if (resting != clocksEasedByHeat) {
+                clocksEasedByHeat = resting;
+                updateDecoderDiagnostics();
+            }
         }
         r.pyroWaveRenderer.pollRenderedFrames(r.frameLatencyStats);
         if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
@@ -235,7 +230,7 @@ final class MediaCodecTelemetry {
             recentLatencySummary = r.frameLatencyStats.summarizeForStatistics(System.nanoTime());
             StringBuilder text = new StringBuilder(formatLatencyOverlay(r.context, latencySummary, shownDecodeTimeMs,
                     (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0));
-            if (liveCsv && r.latencyCsv == null) {
+            if (liveCsv && recording.writer == null) {
                 text.append('\n').append(r.context.getString(R.string.latency_csv_failed));
             } else if (r.frameLatencyStats.getCsvRowsLost() != 0) {
                 text.append('\n').append(r.context.getString(R.string.latency_csv_lost, r.frameLatencyStats.getCsvRowsLost()));
@@ -291,11 +286,7 @@ final class MediaCodecTelemetry {
                     r.latencyHandler.removeCallbacks(r.updateLatencyStats);
                     r.frameLatencyStats.discardPending("stream_ended");
                     r.writtenTimes.stop();
-                    if (r.latencyCsv == null && r.frameLatencyStats.hasCompletedFrames()) {
-                        ensureLatencyCsvOpen(true);
-                    }
-                    flushLatencyCsv();
-                    publishLatencyCsv();
+                    finishRecording();
                     latencyThread.quitSafely();
                 }
             });
@@ -314,86 +305,19 @@ final class MediaCodecTelemetry {
         }
     }
 
-    // Split streams share filesDir across processes. Only the last completed recording has a shared name.
-    private final String recording = MediaCodecDecoderRenderer.LATENCY_CSV_NAME + "." + java.util.UUID.randomUUID();
-
-    File recordingFile(String suffix) {
-        // Process death can skip publication. Keep abandoned rotations reclaimable.
-        return new File(r.context.getCacheDir(), recording + suffix);
-    }
-
-    void publishLatencyCsv() {
-        File tmp = recordingFile(".tmp");
-        File prev = recordingFile(".prev");
-        if (closeLatencyCsv()) {
-            File source = r.latencyCsvBytes <= FrameLatencyStats.CSV_HEADER.length() && prev.isFile() ? prev : tmp;
-            File target = new File(r.context.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
-            // File.renameTo need not replace an existing file on every platform.
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    java.nio.file.Files.move(source.toPath(), target.toPath(),
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } else if (!source.renameTo(target)) {
-                    throw new IOException("Unable to replace the previous recording");
-                }
-            } catch (IOException e) {
-                LimeLog.warning("Unable to save completed latency CSV: " + e);
-            }
-        }
-        tmp.delete();
-        prev.delete();
-    }
-
-    void openLatencyCsv() throws IOException {
-        openLatencyCsv(false);
-    }
-
-    private void openLatencyCsv(boolean resetPrev) throws IOException {
-        if (resetPrev) {
-            recordingFile(".prev").delete();
-        }
-        r.latencyCsv = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(
-                recordingFile(".tmp")), StandardCharsets.UTF_8));
-        r.latencyCsv.write(FrameLatencyStats.CSV_HEADER);
-        r.latencyCsvBytes = FrameLatencyStats.CSV_HEADER.length();
+    void finishRecording() {
+        LatencyRecording ended = recording;
+        recording = new LatencyRecording(r.context);
+        boolean rows = r.frameLatencyStats.hasCompletedFrames() && !latencyCsvFailed;
+        latencyCsvFailed = false;
+        if (ended.writer == null && !rows) return;
+        if (ended.writer == null) r.frameLatencyStats.resetCsvRowsLost();
+        ended.finish(rows ? r.frameLatencyStats.takeFinalCsv(r.hostFrameClock::clockOffset) : null);
     }
 
     void flushLatencyCsv() {
-        if (r.latencyCsv != null) {
-            try {
-                if (r.frameLatencyStats.hasCompletedFrames() && r.latencyCsvBytes >= MAX_LATENCY_CSV_BYTES) {
-                    closeLatencyCsv();
-                    File tmp = recordingFile(".tmp");
-                    File prev = recordingFile(".prev");
-                    if (prev.exists()) prev.delete();
-                    if (!tmp.renameTo(prev)) {
-                        LimeLog.warning("Unable to rotate previous latency CSV");
-                    }
-                    openLatencyCsv(false);
-                }
-                r.latencyCsvBytes += r.frameLatencyStats.writeCsv(r.latencyCsv, r.hostFrameClock::clockOffset);
-                r.latencyCsv.flush();
-            } catch (IOException e) {
-                LimeLog.warning("Unable to write latency CSV: " + e);
-                closeLatencyCsv();
-            }
-        }
-    }
-
-    boolean closeLatencyCsv() {
-        if (r.latencyCsv != null) {
-            try {
-                r.latencyCsv.close();
-            } catch (IOException e) {
-                LimeLog.warning("Unable to close latency CSV: " + e);
-                return false;
-            } finally {
-                r.latencyCsv = null;
-            }
-            return true;
-        }
-        return false;
+        recording.flush(r.frameLatencyStats.hasCompletedFrames(),
+                writer -> r.frameLatencyStats.writeCsv(writer, r.hostFrameClock::clockOffset));
     }
 
     void failDecoder(String reason, Exception cause) {
@@ -514,6 +438,17 @@ final class MediaCodecTelemetry {
         return (float) total;
     }
 
+    // The full input queue's drops up to the last health sample. Only the sampler reads and writes it.
+    private long sampledQueueDrops;
+
+    /**
+     * What a picture cost at the decoder. When its input queue ran full and dropped pictures, the wait in front of it
+     * counts too: the decoder's own time stays short while it takes fewer pictures than the stream brings.
+     */
+    static float decoderMs(float ownMs, double[] wait, boolean queueDropped) {
+        return queueDropped && ownMs >= 0 && wait[0] > 0 ? ownMs + (float) wait[1] : ownMs;
+    }
+
     com.limelight.utils.StreamHealth.Sample healthSample(long nowMs, int fps, float jitterMs) {
         r.vulkanHelper.drainVulkanPresentReports(r.vulkanRenderer);
         long nowNs = System.nanoTime();
@@ -522,9 +457,13 @@ final class MediaCodecTelemetry {
         boolean hostReports = timing[FrameLatencyStats.HOST_SENT_STAGE][0] > 0;
         int hostStage = hostReports ? FrameLatencyStats.HOST_SENT_STAGE : 4;
         float hostP95Ms = timing[hostStage][0] > 0 ? (float) timing[hostStage][2] : -1;
+        SubmitHandoff<?> handoff = r.submitHandoff;
+        long queueDrops = handoff == null ? 0 : handoff.drops();
+        float decoderMs = decoderMs(r.getDecodeTimeMs(), timing[0], queueDrops > sampledQueueDrops);
+        sampledQueueDrops = queueDrops;
         return new com.limelight.utils.StreamHealth.Sample(nowMs, r.hasRecentVideoFrames(nowMs), fps,
                 (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0 ? r.getPyroWaveLossPercent() : r.getNetworkFrameLossPercent(),
-                jitterMs, r.getDecodeTimeMs(), hostP95Ms,
+                jitterMs, decoderMs, hostP95Ms,
                 timing[2][0] > 0 ? (float) timing[2][2] : -1, rates[0], rates[1], rates[2], r.getThermalLevel(),
                 hostReports, r.lateFrames.tick(lateFramesNowUs(nowNs)),
                 timing[FrameLatencyStats.SCREEN_STAGE][0] > 0 ? (float) timing[FrameLatencyStats.SCREEN_STAGE][2] : -1,

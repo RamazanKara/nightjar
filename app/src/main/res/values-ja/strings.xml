@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">カメラの向きを変える反応を速くします。PC から次のフレームが届く前に、マウスやスティックに合わせて画面が動きます。Rubylight が最初に各ゲームを学習するため、少しプレイすると動作し始めます。アップスケーリングを置き換えることがあります。対応する PC が必要です。</string>
     <string name="title_motion_cover">失われたフレームを補う</string>
-    <string name="summary_motion_cover">弱い Wi-Fi やモバイル回線向けです。フレームが失われたとき、最後のフレームが止まらずカメラに合わせて動き続けます。画面の端がぼやけることがあります。安定した回線では何もしません。対応する PC が必要です。</string>
+    <string name="summary_motion_cover">対応 PC では短い通信の途切れでもカメラの動きが続きます。通信が安定していても Vulkan または OpenGL ES により遅延や消費電力が増え、アップスケーリングや Dolby Vision が無効になる場合があります。</string>
     <string name="motion_cover_unavailable">このストリームでは「失われたフレームを補う」はオフです: %1$s</string>
     <string name="motion_cover_replaces_upscaling">「失われたフレームを補う」ではアップスケーリングなしで映像を描画します。</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: 確定 %1$s px/カウント、遅延 %2$s ms、シフト %3$s px（最大 %4$s）</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: PC が対応していません</string>
     <string name="frame_warp_overlay_off">Frame Warp: このストリームではオフ</string>
     <string name="frame_warp_unavailable">このストリームでは Frame Warp はオフです: %1$s</string>
-    <string name="frame_warp_reason_hdr">このデバイスは HDR をデコーダーから直接しか表示できません</string>
+    <string name="frame_warp_reason_hdr">この色形式を維持するには直接出力が必要です</string>
     <string name="frame_warp_reason_full_chroma">フルクロマがオンです</string>
     <string name="frame_warp_reason_renderer">GPU による描画を開始できませんでした</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp はアップスケーリングなしで映像を描画します。</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">遅延の CSV を保存できませんでした。</string>
     <string name="latency_csv_lost">処理の遅れで失われた CSV の行: %1$d</string>
     <string name="title_phone_performance_hints">スマートフォンのパフォーマンス ヒント</string>
-    <string name="summary_phone_performance_hints">デコードが追いつかないときに CPU クロックが上がるよう、デコード時間を Android に通知します。デフォルトではオフです。デコードが遅れる場合に、オンにして試してください。</string>
+    <string name="summary_phone_performance_hints">デコード時間を Android に伝えます。Vulkan の描画目標時間を 2 ミリ秒からフレーム間隔に変更します。</string>
     <string name="title_fractional_vsync">分数V-Sync</string>
     <string name="summary_fractional_vsync">ストリーム fps の2〜4倍の固定リフレッシュ画面（120 Hz で 60 fps など）で、各フレームを均等に保持してわずかな遅延でカクつきを抑えます。1:1、非整数倍、または VRR 画面では効果も遅延もありません。</string>
     <string name="stream_menu">ストリーム</string>

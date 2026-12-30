@@ -40,7 +40,11 @@ final class ControllerGamepadRouter {
     private int[] fuseScratch = new int[ControllerHandler.MAX_GAMEPADS * 6];
     private final int[] fuseOut = new int[7];
 
+    private final ControllerDispatch[] dispatch = new ControllerDispatch[ControllerHandler.MAX_GAMEPADS];
+    private long sequence; // guarded by handler.fuseLock
+
     ControllerGamepadRouter(ControllerHandler handler) {
+        for (int i = 0; i < dispatch.length; i++) dispatch[i] = new ControllerDispatch();
         this.handler = handler;
     }
 
@@ -61,6 +65,7 @@ final class ControllerGamepadRouter {
                 releaseUsbInput(context);
             }
         }
+        handler.coverState = 0;
         handler.layoutInputMap = 0;
         handler.layoutLeftTrigger = handler.layoutRightTrigger = 0;
         handler.layoutLeftStickX = handler.layoutLeftStickY = handler.layoutRightStickX = handler.layoutRightStickY = 0;
@@ -167,9 +172,17 @@ final class ControllerGamepadRouter {
             // Only a slot the host has seen input on can hold anything: a neutral report for
             // any other slot makes the host create a default pad there, which then ignores
             // the real controller's arrival (type, touchpad and motion) for the session.
-            handler.conn.sendControllerInput(context.controllerNumber, handler.getActiveControllerMask(),
-                    0, (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
+            sendNeutral(context.controllerNumber, handler.getActiveControllerMask());
         }
+    }
+
+    void sendNeutral(short slot, short mask) {
+        long order;
+        synchronized (handler.fuseLock) {
+            order = ++sequence;
+        }
+        dispatch[slot].send(handler.conn, order, slot, mask, 0,
+                (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
     }
 
     boolean hasPendingControllerArrival(short controllerNumber) {
@@ -344,8 +357,10 @@ final class ControllerGamepadRouter {
         short leftStickY;
         short rightStickX;
         short rightStickY;
+        long order;
 
         synchronized (handler.fuseLock) {
+            order = ++sequence;
             int count = 0;
             ControllerHandler.InputDeviceContext[] inputContexts = physical
                     ? handler.inputDeviceContexts.valuesSnapshot() : EMPTY_INPUT_CONTEXTS;
@@ -374,6 +389,9 @@ final class ControllerGamepadRouter {
             if (handler.defaultContext.controllerNumber == controllerNumber) {
                 count = packFusionContext(count, handler.defaultContext.inputMap, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
                         handler.defaultContext.leftStickX, handler.defaultContext.leftStickY, handler.defaultContext.rightStickX, handler.defaultContext.rightStickY);
+                long rear = handler.coverState;
+                if (rear != 0) count = packFusionContext(count, (int) rear, (byte) (rear >>> 32),
+                        (byte) (rear >>> 40), (short) 0, (short) 0, (short) 0, (short) 0);
                 count = packFusionContext(count, handler.layoutInputMap, handler.layoutLeftTrigger, handler.layoutRightTrigger,
                         handler.layoutLeftStickX, handler.layoutLeftStickY, handler.layoutRightStickX, handler.layoutRightStickY);
             }
@@ -428,11 +446,11 @@ final class ControllerGamepadRouter {
             if ((flags & (1 << 4)) != 0) handler.conn.sendMouseHScroll((byte) 1);
             if ((flags & (1 << 5)) != 0) handler.conn.sendMouseHScroll((byte) -1);
 
-            handler.conn.sendControllerInput(controllerNumber, activeControllerMask,
+            dispatch[controllerNumber].send(handler.conn, order, controllerNumber, activeControllerMask,
                     (short) 0, (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
         }
         else {
-            handler.conn.sendControllerInput(controllerNumber, activeControllerMask,
+            dispatch[controllerNumber].send(handler.conn, order, controllerNumber, activeControllerMask,
                     inputMap,
                     leftTrigger, rightTrigger,
                     leftStickX, leftStickY,

@@ -277,6 +277,7 @@ fn rate_changes_are_asked_and_answered_only_where_announced() {
         fps_millihz: 60_000,
         bitrate: Outcome::clamped(Reason::HostLimit),
         fps: Outcome::UNCHANGED,
+        own_kbps: 0,
     };
     let mut seq = 0;
     let mut feed = |s: &mut ControlSession, payload: &[u8]| {
@@ -532,10 +533,16 @@ fn clipboard_frames_go_both_ways_only_once_announced() {
     s.send(copy).unwrap();
     let sent = host_reads(&mut s);
     assert_eq!(sent.len(), 2);
-    assert_eq!(
-        (sent[0].0, sent[0].1, sent[0].2),
-        (0, Delivery::Reliable, 0x5508)
-    );
+    for message in &sent {
+        assert_eq!(
+            (message.0, message.1, message.2),
+            (
+                rubylight_protocol::control::BULK_CHANNEL,
+                Delivery::Reliable,
+                0x5508
+            )
+        );
+    }
     assert!(Frame::decode(&sent[0].3).unwrap().is_hello());
     let frame = Frame::decode(&sent[1].3).unwrap();
     assert_eq!(
@@ -1085,4 +1092,35 @@ fn motion_cover_is_asked_of_a_host_that_announced_it_and_heard_after_that() {
         .handle_datagram(Instant::now(), &from_host(1, 0x5559, &moves(6)))
         .unwrap();
     assert_eq!(warp.status().cover.unwrap().heard, 1);
+}
+
+#[test]
+fn guests_changed_only_on_the_stream_that_negotiated_it() {
+    let now = Instant::now();
+    for offered in [false, true] {
+        let mut s = ControlSession::new(
+            HostCapabilities {
+                control_messages: if offered {
+                    vec![0x5530, 0x555F]
+                } else {
+                    vec![0x5530]
+                },
+                ..rubylight()
+            },
+            &KEY,
+            SessionOptions::default(),
+        );
+        s.start(now);
+        host_reads(&mut s);
+        for (i, body) in [&[][..], &[2], &[1, 0]].into_iter().enumerate() {
+            s.handle_datagram(now, &from_host(i as u32 + 1, 0x555F, body))
+                .unwrap();
+        }
+        let expected = if offered {
+            vec![ControlEvent::GuestsChanged]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(s.take_events(), expected);
+    }
 }

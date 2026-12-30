@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 // VulkanRenderer device probing, Vulkan instance/device/resource initialization and shaders.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
@@ -377,22 +378,6 @@ bool VulkanRenderer::init(ANativeWindow* output) {
     }
     createFrameGen();
 
-    // Performance hints for the render threads (PerfHint), set up before any of them start. On
-    // unless turned off with adb shell setprop debug.moonlight.perf_hint 0; the target each
-    // render's CPU time is held to can be changed with
-    // adb shell setprop debug.moonlight.perf_hint_target_us 2000.
-    int64_t perfHintTargetNs = PerfHint::kDefaultTargetNs;
-    {
-        char value[PROP_VALUE_MAX] = {};
-        if (__system_property_get("debug.moonlight.perf_hint", value) > 0 && atoi(value) == 0) {
-            perfHintTargetNs = 0;
-        }
-        else if (__system_property_get("debug.moonlight.perf_hint_target_us", value) > 0 && atoi(value) > 0) {
-            perfHintTargetNs = static_cast<int64_t>(std::clamp(atoi(value), 100, 100000)) * 1000;
-        }
-    }
-    perfHint_.start(ndk_, perfHintTargetNs);
-
     // Keep-alive presents while the host sends nothing (keepAlive()): off unless switched on
     // with adb shell setprop debug.moonlight.keep_alive_ms <ms> (16 was the original default,
     // at the cost of waking the GPU while the picture is still)
@@ -440,10 +425,10 @@ bool VulkanRenderer::init(ANativeWindow* output) {
     char configuration[512];
     snprintf(configuration, sizeof(configuration),
              "mode=%d,jitterBuffer=%d,presentAhead=%d,streamFps=%d,width=%d,height=%d,periodNs=%lld,refreshHz=%.3f,tenBit=%d,dither=%d,"
-             "perfHintUs=%lld,gpuPriority=%s,keepAliveMs=%lld,codec=%s,decoder=%s",
+             "gpuPriority=%s,keepAliveMs=%lld,codec=%s,decoder=%s",
              config_.framePacing, config_.jitterBuffer, presentAhead_ ? 1 : 0, config_.streamFps, config_.streamWidth, config_.streamHeight,
              static_cast<long long>(pacer_.vsyncPeriodNs()), config_.displayRefreshHz, config_.tenBit ? 1 : 0,
-             config_.ditherMode, static_cast<long long>(perfHintTargetNs / 1000), highPriorityQueue_ ? "high" : "default",
+             config_.ditherMode, highPriorityQueue_ ? "high" : "default",
              static_cast<long long>(keepAliveNs_ / 1'000'000), config_.codec.c_str(), config_.decoderName.c_str());
     trace_.start(config_.traceDirectory, configuration);
     traceRecording_ = trace_.recording();

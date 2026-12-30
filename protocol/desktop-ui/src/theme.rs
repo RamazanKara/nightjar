@@ -13,6 +13,9 @@ use crate::strings::Lang;
 use crate::ui::design_tokens as t;
 
 pub mod obsidian_ruby;
+pub(crate) mod plugin;
+pub(crate) mod plugin_metrics;
+pub use plugin::sound_set;
 
 /// A colour role. The palette behind it is the one of the [`Look`] in use (night, day, OLED black
 /// or high contrast), so drawing code names a role and never a colour. It derefs to the current
@@ -151,6 +154,11 @@ pub mod radius {
 pub const CONTROL_HEIGHT: f32 = t::SIZE_TOUCH_MIN;
 
 fn palette(look: Look) -> &'static [Color32; COUNT] {
+    if look != Look::HighContrast
+        && let Some(p) = plugin::palette()
+    {
+        return p;
+    }
     match look {
         Look::Night => &NORMAL,
         Look::Day => &DAY,
@@ -294,6 +302,7 @@ fn swap_over_video(over_video: bool) -> bool {
 /// video at first.
 #[cfg(any(test, feature = "test-support"))]
 pub fn own_palette() {
+    plugin::set(None);
     TEST_HIGH.with(|h| h.set(Some(false)));
     TEST_BASE.with(|b| b.set(Some(Look::Night)));
     TEST_OVER.with(|o| o.set(Some(false)));
@@ -312,8 +321,12 @@ pub fn own_look(look: Look) {
 /// with is set again only when the colours change.
 pub fn set_over_video(ctx: &egui::Context, over_video: bool) {
     let before = look();
-    if swap_over_video(over_video) != over_video && look() != before {
-        apply_style(ctx, look(), STILL.load(Ordering::Relaxed));
+    if swap_over_video(over_video) != over_video {
+        let custom = plugin::active().is_some();
+        plugin::video(over_video);
+        if custom || plugin::active().is_some() || look() != before {
+            apply_style(ctx, look(), STILL.load(Ordering::Relaxed));
+        }
     }
 }
 
@@ -343,7 +356,7 @@ impl Shade {
     }
 
     pub fn get(self) -> Color32 {
-        self.of(look())
+        plugin::shade(self).unwrap_or_else(|| self.of(look()))
     }
 
     pub const fn of(self, look: Look) -> Color32 {
@@ -555,8 +568,11 @@ fn apply_style(ctx: &egui::Context, look: Look, still: bool) {
     ]
     .into();
     // Within a group; pages put `space::XXL` between groups.
-    style.spacing.item_spacing = egui::vec2(space::S, space::S);
-    style.spacing.button_padding = egui::vec2(space::L, 9.0);
+    style.spacing.item_spacing = egui::vec2(
+        crate::theme::plugin_metrics::gap(space::S),
+        crate::theme::plugin_metrics::gap(space::S),
+    );
+    style.spacing.button_padding = egui::vec2(crate::theme::plugin_metrics::gap(space::L), 9.0);
     style.spacing.interact_size.y = 36.0;
     style.spacing.combo_width = 220.0;
     // The scroll bar is a quiet neutral, and an area that wants soft edges draws them itself.
@@ -609,11 +625,12 @@ fn apply_style(ctx: &egui::Context, look: Look, still: bool) {
         *MOON_CONTAINER
     };
     v.selection.stroke = Stroke::new(1.0, *ON_SURFACE);
-    v.window_corner_radius = radius::SHEET.into();
-    v.menu_corner_radius = radius::PANEL.into();
+    v.window_corner_radius = crate::theme::plugin_metrics::surface_u8(radius::SHEET).into();
+    v.menu_corner_radius = crate::theme::plugin_metrics::surface_u8(radius::PANEL).into();
     v.window_shadow = egui::Shadow::NONE;
     v.popup_shadow = egui::Shadow::NONE;
-    let radius = egui::CornerRadius::same(radius::CONTROL);
+    let radius =
+        egui::CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let control = if high {
         *SURFACE_LOWEST
     } else {
@@ -665,8 +682,8 @@ pub use controls::{
 };
 pub use fonts::{
     FontLoaderFn, FontValidateFn, LOADED, LOADING, Loading, ScriptSet, SystemFonts, apply, bold,
-    definitions, fallback_ahead, fonts_before_pass, fonts_for, fonts_for_scripts, fonts_key, needs_fallback, regular,
-    scripts_for_text, semibold,
+    definitions, fallback_ahead, fonts_before_pass, fonts_for, fonts_for_scripts, fonts_key,
+    needs_fallback, regular, scripts_for_text, semibold,
 };
 
 #[cfg(test)]

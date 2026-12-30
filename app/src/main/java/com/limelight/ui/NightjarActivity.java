@@ -48,12 +48,21 @@ public abstract class NightjarActivity extends AppCompatActivity {
      * must not change size between its tabs. Without the compact size, the screen itself.
      */
     public android.content.Context fullSizeContext() {
-        if (fullSize == null) return this;
+        if (fullSize == null) return pageContext == null ? this : pageContext;
         // The screen's theme, overlays included, on the full-size resources. Only a TV's screen is compact.
         android.view.ContextThemeWrapper wrapper = new android.view.ContextThemeWrapper(this, AppTheme.televisionTheme(this));
         wrapper.applyOverrideConfiguration(fullSize);
         AppTheme.applyOverlays(this, wrapper.getTheme());
-        return wrapper;
+        return PluginSession.wrap(wrapper);
+    }
+
+    /** Use this context for launcher content, including adapters and fragment rows. */
+    public final android.content.Context launcherContext() {
+        return pageContext == null ? this : pageContext;
+    }
+
+    public static android.content.Context launcherContext(android.app.Activity activity) {
+        return activity instanceof NightjarActivity ? ((NightjarActivity) activity).launcherContext() : activity;
     }
 
     /** What the screen was themed with; see {@link AppTheme#appearance}. */
@@ -71,6 +80,8 @@ public abstract class NightjarActivity extends AppCompatActivity {
         super.onCreate(state);
         InterfaceSounds.follow(getWindow());
         form = GlassForm.of(this);
+        PluginSession.start(this);
+        pluginRevision = PluginSession.revision();
     }
 
     /** From Android 14 on the pages get Back here and never as a key. */
@@ -83,6 +94,68 @@ public abstract class NightjarActivity extends AppCompatActivity {
     }
 
     private BackSounds backSounds;
+
+    private int pluginRevision;
+    private android.content.Context pageContext;
+    private PluginTrial trial;
+    private android.content.res.Configuration pageSize;
+
+    /** Installed on Home below search, selection, wake and connection handlers. */
+    protected final void installTrialBack() {
+        if (!PluginSession.trial()) return;
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (trial != null && PluginSession.trial()) trial.back();
+                else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+    }
+
+    /** Only the views of launcher pages use the wrapper. Dialogs and setup receive this activity. */
+    protected final void setLauncherContent(int layout) {
+        pageContext = PluginSession.wrap(this);
+        if (pageContext == this) {
+            setContentView(layout);
+        } else {
+            android.view.ViewGroup root = findViewById(android.R.id.content);
+            android.view.View page;
+            try {
+                page = getLayoutInflater().cloneInContext(pageContext).inflate(layout, root, false);
+            } catch (android.view.InflateException | LinkageError failure) {
+                android.util.Log.w("Plugins", "Cannot inflate plugin page", failure);
+                pageContext = this;
+                PluginSession.fail(this);
+                pluginRevision = PluginSession.revision();
+                setContentView(layout);
+                return;
+            }
+            pageSize = new android.content.res.Configuration(getResources().getConfiguration());
+            setContentView(page);
+        }
+    }
+
+    @Override protected void onPostCreate(Bundle state) {
+        super.onPostCreate(state);
+        if (shellDestination != null && PluginSession.trial()) trial = new PluginTrial(this);
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (trial != null) PluginSession.event(this, "input", null);
+    }
+
+    public final boolean trialFocused() { return trial != null && trial.focused(); }
+
+    void refreshPlugin() {
+        if (pluginRevision != PluginSession.revision() && !recreatingForTheme && !recreatingForForm
+                && !isDestroyed() && !isFinishing() && !(this instanceof OwnLookActivity)) {
+            recreatingForTheme = true;
+            recreate();
+        }
+    }
 
     /** What Android calls for a Back that nothing on the page took. */
     @Override
@@ -101,7 +174,13 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        followForm();
+        formHandler.removeCallbacks(resize);
+        if (pageSize != null && isInMultiWindowMode()) {
+            // Keep the filled page under a moving divider. Rebuild once after the drag settles.
+            formHandler.postDelayed(resize, 250);
+        } else {
+            followForm();
+        }
     }
 
     /**
@@ -125,7 +204,12 @@ public abstract class NightjarActivity extends AppCompatActivity {
         // A new theme lays the screen out again anyway, for the form it then has.
         if (!followsForm() || form == null || recreatingForForm || recreatingForTheme || isFinishing() || isDestroyed()) return;
         GlassForm now = GlassForm.of(this);
-        if (now == form || holdsForm()) return;
+        android.content.res.Configuration size = getResources().getConfiguration();
+        boolean resized = pageSize != null && (pageSize.screenWidthDp != size.screenWidthDp
+                || pageSize.screenHeightDp != size.screenHeightDp || pageSize.densityDpi != size.densityDpi
+                || pageSize.orientation != size.orientation || pageSize.fontScale != size.fontScale
+                || pageSize.getLayoutDirection() != size.getLayoutDirection());
+        if ((!resized && now == form) || holdsForm()) return;
         form = now;
         recreatingForForm = true;
         recreate();
@@ -140,6 +224,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     }
 
     private final android.os.Handler formHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable resize = this::followForm;
     private boolean recreatingForForm;
 
     /** This screen is being laid out again for a new form: a subclass's own handling of the change has nothing left to do. */
@@ -150,12 +235,15 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        PluginSession.start(this);
         PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(appearanceListener);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        PluginSession.resume(this);
+        refreshPlugin();
         // Back on this screen: L1/R1 and L2/R2 may step again.
         shoulderStepping = false;
         resetTriggers();
@@ -181,6 +269,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        PluginSession.pause(this);
         UpdateInstallReceiver.screenPaused();
         if (rumblePermission != null) rumblePermission.pause();
         dpadEchoes.reset();
@@ -191,6 +280,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         PreferenceManager.getDefaultSharedPreferences(this).unregisterOnSharedPreferenceChangeListener(appearanceListener);
+        PluginSession.stop(this);
         super.onStop();
     }
 
@@ -228,6 +318,10 @@ public abstract class NightjarActivity extends AppCompatActivity {
         resetTriggers();
     }
 
+    final boolean hasBlockingOverlay() {
+        return blockingOverlays != 0;
+    }
+
     /** Marks a modal in-window popover (such as {@link GlassFilterPopover}) open or closed for tab-switch gating. */
     void setBlockingOverlay(boolean open) {
         blockingOverlays = Math.max(0, blockingOverlays + (open ? 1 : -1));
@@ -249,6 +343,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     /** A pad that reports its D-pad as keys and as a hat must not move the focus twice. */
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (trial != null && trial.key(event)) return true;
         return dpadEchoes.drop(event) || shoulderStep(event) || super.dispatchKeyEvent(event);
     }
 

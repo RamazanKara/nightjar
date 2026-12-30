@@ -154,8 +154,13 @@ impl Streaming {
         MenuSettings::of(&self.settings).apply(&mut plan.settings);
         // The packets the running session negotiated: a resume of it asks for the same size and
         // probes nothing while the old one may still be live.
-        plan.negotiated_packet_size =
-            carried_packet_size(self.facts.packet_size, self.network_moved);
+        plan.negotiated_packet_size = if self.settings.packet_size == 0
+            && self.facts.packet_size == nightjar_policy::doctor_v2::packets::SMALL
+        {
+            0 // The new route checks its own packet memory, including an undo.
+        } else {
+            carried_packet_size(self.facts.packet_size, self.network_moved)
+        };
         // Automatic bitrate and the client-hint controller never run together; whichever owned the
         // rate leaves its cut. A Foundation PC's own controller cannot be told where to start
         // (`AbrRequest` has no starting rate), so its cut is not carried.
@@ -331,6 +336,10 @@ impl Streaming {
             if self.mobile.ios_audio_mic_state != Some(target) {
                 let enabling =
                     want_mic && !self.mobile.ios_audio_mic_state.is_some_and(|(was, _)| was);
+                #[cfg(target_os = "ios")]
+                if want_mic || self.mobile.ios_audio_mic_state.is_some_and(|(was, _)| was) {
+                    self.shared.changing_microphone();
+                }
                 if enabling {
                     crate::ios_bridge::request_mic_permission();
                 }
@@ -949,6 +958,13 @@ impl Streaming {
             fps_millihz,
             self.hdr_output.is_some(),
         )
+    }
+
+    /// The size and rate (millihertz) the stream was set to, which automatic quality may be below
+    /// for a while.
+    pub fn chosen_video_mode(&self) -> (i32, i32, u32) {
+        let mode = self.quality_ceiling;
+        (mode.width.into(), mode.height.into(), mode.fps_millihz)
     }
 
     /// Current lock-free physical human-input preemption epoch.

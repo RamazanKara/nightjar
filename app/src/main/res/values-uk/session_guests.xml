@@ -24,8 +24,10 @@
     <string name="guest_removed">Той, хто грає, вигнав вас із гри. Запитайте його, перш ніж приєднуватися знову.</string>
     <string name="guest_time_ended">Ваш гостьовий час минув. Попросіть того, хто грає, впустити вас знову.</string>
     <string name="guest_nothing_to_join">Ви можете приєднатися лише до гри, у яку хтось грає на цьому ПК. Попросіть запустити гру, а потім виберіть її тут.</string>
+    <string name="guest_leave_first">Ви граєте на цьому ПК як гість. Спочатку вийдіть із гри.</string>
     <string name="guest_waiting">Очікування, доки той, хто грає, впустить вас…</string>
     <string name="session_error_permission">Цьому пристрою це не дозволено. Його права вказано у вебінтерфейсі ПК на сторінці «Пристрої».</string>
+    <string name="session_error_guest_action">Ця дія недоступна, поки ви граєте як гість.</string>
     <string name="session_error_no_session">На ПК більше не запущено жодної гри.</string>
     <string name="session_error_not_owner">Це може лише пристрій, на якому грають, або пристрій із керуванням хостом.</string>
     <string name="session_error_guests_watching">Трансляцію на іншому пристрої дивляться гості. Спершу завершіть її там або дочекайтеся, поки вони вийдуть.</string>

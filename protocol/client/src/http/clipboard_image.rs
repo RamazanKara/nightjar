@@ -7,9 +7,10 @@
 //! route answers with the status alone; each one the host documents has its own error.
 
 use super::transport::{self, Request, Timeouts, Upload};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT};
+use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, TransferCancel};
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The most bytes an image may have: the top of the host's `clipboard_image_max_mb` (1 to 64,
@@ -22,8 +23,6 @@ pub const MAX_IMAGE_PIXELS: u64 = 1 << 25;
 pub const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// 64 MiB over a slow link takes a while; the host answers within this once it has the body.
 const IMAGE_READ_TIMEOUT: Duration = Duration::from_secs(30);
-/// Overall streaming deadline for up to 64 MiB PNG transfers; stalled reads still fail in 30 s.
-const IMAGE_TOTAL_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Why the image clipboard gave no image or took none.
 #[derive(Debug)]
@@ -160,6 +159,22 @@ fn validate_clipboard_blob_id(id: &str) -> Result<(), ImageClipboardError> {
     Ok(())
 }
 
+/// Runs one transfer that `stop` ends at once with [`Error::Cancelled`]: a newer copy never
+/// waits behind an older one.
+fn stoppable<T>(
+    stop: &TransferCancel,
+    transfer: impl FnOnce(&transport::Cancel) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let cancel = Arc::new(transport::Cancel::default());
+    let hook = stop.register_hook(Arc::new({
+        let cancel = cancel.clone();
+        move || cancel.cancel()
+    }))?;
+    let result = transfer(&cancel);
+    stop.unregister_hook(hook);
+    result
+}
+
 impl HostClient {
     fn clipboard_image_request(&self, png: Option<&[u8]>) -> Result<transport::Response, Error> {
         let target = self.url_target("actions/clipboard", Some("type=png"));
@@ -175,7 +190,7 @@ impl HostClient {
             body_limit: MAX_CLIPBOARD_IMAGE_BYTES + 1,
         };
         let Some(png) = png else {
-            return transport::get(&request, &self.cancel);
+            return transport::get_while_moving(&request, &self.cancel, &Default::default());
         };
         // Streamed like a file: a host that refuses the image (413, 403) before reading it
         // closes the connection, and its answer, not the failed write, is what comes back.
@@ -206,11 +221,13 @@ impl HostClient {
     }
 
     /// Uploads an out-of-band clipboard blob (`POST /api/v1/clipboard/blob`) and returns its
-    /// [`rubylight_protocol::clipboard_sync::BlobRef`] for `KIND_REF = 3`.
+    /// [`rubylight_protocol::clipboard_sync::BlobRef`] for `KIND_REF = 3`. `stop` ends it at
+    /// once, as it does the other transfers of clipboard sync.
     pub fn upload_clipboard_blob(
         &self,
         mime: &'static str,
         data: &[u8],
+        stop: &TransferCancel,
     ) -> Result<rubylight_protocol::clipboard_sync::BlobRef, ImageClipboardError> {
         if mime == rubylight_protocol::clipboard_sync::MIME_PNG {
             png_size(data)?;
@@ -233,13 +250,9 @@ impl HostClient {
             content_type: mime,
             method: "POST",
         };
-        let resp = transport::upload(
-            &request,
-            &self.cancel,
-            upload,
-            &mut |_, _| {},
-            &Default::default(),
-        )?;
+        let resp = stoppable(stop, |cancel| {
+            transport::upload(&request, &self.cancel, upload, &mut |_, _| {}, cancel)
+        })?;
         if resp.status != 200 {
             return Err(refused(resp.status, resp.reason));
         }
@@ -251,6 +264,7 @@ impl HostClient {
     pub fn download_clipboard_blob(
         &self,
         id: &str,
+        stop: &TransferCancel,
     ) -> Result<(String, Vec<u8>), ImageClipboardError> {
         validate_clipboard_blob_id(id)?;
         let path = format!("api/v1/clipboard/blob/{id}");
@@ -266,7 +280,9 @@ impl HostClient {
             },
             body_limit: MAX_CLIPBOARD_IMAGE_BYTES + 1,
         };
-        let resp = transport::get(&request, &self.cancel)?;
+        let resp = stoppable(stop, |cancel| {
+            transport::get_while_moving(&request, &self.cancel, cancel)
+        })?;
         if resp.status != 200 {
             return Err(refused(resp.status, resp.reason));
         }
@@ -292,6 +308,7 @@ impl HostClient {
         index: usize,
         expected_size: u64,
         sink: &mut dyn Write,
+        stop: &TransferCancel,
     ) -> Result<u64, ImageClipboardError> {
         const CHUNK: usize = 4 * 1024 * 1024;
         if !rubylight_protocol::clipboard_sync::is_hex_id(offer_id, 16, 128) {
@@ -319,7 +336,9 @@ impl HostClient {
                 },
                 body_limit: 1024,
             };
-            let resp = transport::get(&request, &self.cancel)?;
+            let resp = stoppable(stop, |cancel| {
+                transport::get_while_moving(&request, &self.cancel, cancel)
+            })?;
             if resp.status != 200 && resp.status != 206 {
                 return Err(refused(resp.status, resp.reason));
             }
@@ -346,36 +365,40 @@ impl HostClient {
                 },
                 body_limit: CHUNK + 1,
             };
-            let resp = transport::send_request(
-                "GET",
-                &request,
-                &self.cancel,
-                &[("Range", range.as_str())],
-                None,
-            )?;
-            if resp.status != 206 && !(resp.status == 200 && offset == 0) {
-                return Err(refused(resp.status, resp.reason));
+            let mut received = 0;
+            let response = stoppable(stop, |cancel| {
+                transport::download_checked(
+                    &request,
+                    &self.cancel,
+                    &[("Range", &range)],
+                    cancel,
+                    &mut |_, _| {},
+                    |head, length| {
+                        if length == 0 || length > end - offset + 1 {
+                            return Err(Error::Malformed("unexpected range chunk length".into()));
+                        }
+                        match head.status {
+                            206 if head.header("Content-Range").is_some_and(|value| {
+                                validate_content_range(value, offset, length, expected_size)
+                            }) =>
+                            {
+                                Ok(())
+                            }
+                            200 if offset == 0 && length == expected_size => Ok(()),
+                            _ => Err(Error::Malformed("mismatched clipboard file range".into())),
+                        }
+                    },
+                    |chunk| {
+                        sink.write_all(chunk)?;
+                        received += chunk.len() as u64;
+                        Ok(())
+                    },
+                )
+            })?;
+            if !matches!(response.status, 200 | 206) {
+                return Err(refused(response.status, response.reason));
             }
-            let expected_chunk = (end - offset + 1) as usize;
-            if resp.body.is_empty() || resp.body.len() > expected_chunk {
-                return Err(Error::Malformed("unexpected range chunk length".into()).into());
-            }
-            if resp.status == 206 {
-                let header = resp
-                    .header("Content-Range")
-                    .ok_or_else(|| Error::Malformed("missing Content-Range on 206 chunk".into()))?;
-                if !validate_content_range(header, offset, resp.body.len() as u64, expected_size) {
-                    return Err(
-                        Error::Malformed("mismatched Content-Range on 206 chunk".into()).into(),
-                    );
-                }
-            } else if resp.body.len() as u64 != expected_size {
-                return Err(
-                    Error::Malformed("truncated 200 body for clipboard file".into()).into(),
-                );
-            }
-            sink.write_all(&resp.body).map_err(Error::Io)?;
-            offset += resp.body.len() as u64;
+            offset += received;
         }
         Ok(offset)
     }
@@ -432,6 +455,7 @@ impl HostClient {
         &self,
         ticket: &str,
         data: &[u8],
+        stop: &TransferCancel,
     ) -> Result<(), ImageClipboardError> {
         if !rubylight_protocol::clipboard_sync::is_hex_id(ticket, 16, 128) {
             return Err(Error::Malformed("invalid file chunk ticket".into()).into());
@@ -455,13 +479,9 @@ impl HostClient {
             content_type: "application/octet-stream",
             method: "POST",
         };
-        let resp = transport::upload(
-            &request,
-            &self.cancel,
-            upload,
-            &mut |_, _| {},
-            &Default::default(),
-        )?;
+        let resp = stoppable(stop, |cancel| {
+            transport::upload(&request, &self.cancel, upload, &mut |_, _| {}, cancel)
+        })?;
         if resp.status != 200 {
             return Err(refused(resp.status, resp.reason));
         }
@@ -491,7 +511,7 @@ impl HostClient {
         let result = transport::probe_stream(
             &request,
             &self.cancel,
-            IMAGE_TOTAL_TIMEOUT,
+            None,
             &mut |status, headers, _| {
                 if status == 404 {
                     return Err(Error::NotFound("/actions/clipboard".into()));
@@ -696,6 +716,62 @@ mod content_range_tests {
         assert!(!validate_content_range("bytes 4-7/9", 4, 4, 8));
         assert!(!validate_content_range("items 0-3/8", 0, 4, 8));
         assert!(!validate_content_range("bytes 0-3/8", u64::MAX, 4, 8));
+    }
+
+    #[test]
+    fn a_newer_copy_ends_an_upload_and_a_download_the_host_holds_back() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // Accepts both and never reads or answers.
+        let held = std::thread::spawn(move || [0; 2].map(|_| listener.accept().unwrap()));
+        let host = transport::Host::parse("127.0.0.1").unwrap();
+        let request = Request {
+            host: &host,
+            port,
+            target: "clipboard",
+            tls: None,
+            timeouts: Timeouts {
+                connect: Duration::from_secs(5),
+                read: Some(IMAGE_READ_TIMEOUT),
+            },
+            body_limit: 64,
+        };
+        let data = vec![7; 32 << 20];
+        for upload in [true, false] {
+            let stop = TransferCancel::new();
+            std::thread::scope(|scope| {
+                let transfer = scope.spawn(|| {
+                    stoppable(&stop, |cancel| {
+                        if !upload {
+                            return transport::get_while_moving(
+                                &request,
+                                &Default::default(),
+                                cancel,
+                            );
+                        }
+                        let body = Upload {
+                            reader: &mut &data[..],
+                            length: data.len() as u64,
+                            content_type: "image/png",
+                            method: "POST",
+                        };
+                        let progress = &mut |_, _| {};
+                        transport::upload(&request, &Default::default(), body, progress, cancel)
+                    })
+                });
+                // Past the wait for `100 Continue`, so the upload is in its body.
+                std::thread::sleep(Duration::from_millis(if upload { 1300 } else { 100 }));
+                assert!(!transfer.is_finished());
+                let newer = std::time::Instant::now();
+                stop.cancel();
+                assert!(matches!(transfer.join().unwrap(), Err(Error::Cancelled)));
+                assert!(newer.elapsed() < Duration::from_secs(1));
+            });
+            // One that waited its turn behind it never starts.
+            let late = stoppable(&stop, |_| -> Result<(), Error> { panic!("it started") });
+            assert!(matches!(late, Err(Error::Cancelled)));
+        }
+        held.join().unwrap();
     }
 
     #[test]

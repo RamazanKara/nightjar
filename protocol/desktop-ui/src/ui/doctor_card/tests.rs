@@ -44,6 +44,7 @@ fn diagnosis(cause: RootCause, stage: Stage, key: KeyNumber) -> Diagnosis {
         remedies: Vec::new(),
         advice: Vec::new(),
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: false,
     }
 }
@@ -154,7 +155,7 @@ fn verdicts() -> Vec<UpscalerVerdict> {
     verdicts
 }
 
-const PROBLEMS: [HostProblem; 15] = [
+const PROBLEMS: [HostProblem; 17] = [
     HostProblem::PictureStopped,
     HostProblem::DisplayLost,
     HostProblem::WindowLost,
@@ -163,6 +164,8 @@ const PROBLEMS: [HostProblem; 15] = [
     HostProblem::AppSoundMissing,
     HostProblem::SoundNotConnected,
     HostProblem::ControllerDriver,
+    HostProblem::ControllerAdmin,
+    HostProblem::ControllerRepair,
     HostProblem::InputNotReady,
     HostProblem::InputBlocked,
     HostProblem::InputNotAllowed,
@@ -472,6 +475,7 @@ fn overload() -> Diagnosis {
             Advice::EaseThePc,
         ],
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: true,
         ..diagnosis(RootCause::HostOverload, Stage::HostEncode, keys()[4])
     }

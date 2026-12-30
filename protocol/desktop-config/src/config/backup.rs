@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use nightjar_policy::hosts::IdentityFile;
 
 use super::files::{LAST_WAIT, turn};
+use super::store::plugin;
 use super::store::{
     HOTKEYS_FILE, PAD_SHORTCUTS_FILE, back_up, back_up_copy, keep_readable_controller_mappings,
     keep_readable_hosts, keep_readable_profiles, keep_readable_settings, parse_favourites,
@@ -21,7 +22,7 @@ use super::{Profiles, Settings};
 /// The files a backup takes along. Caches, the window's place and the last games stay behind, and so
 /// does the PIN lock: a restore must not lift it. The keys for game facts, wake relays and links to
 /// other services have files of their own and stay behind too.
-const FILES: [&str; 9] = [
+const FILES: [&str; 11] = [
     HOSTS,
     SETTINGS,
     "profiles.json",
@@ -31,6 +32,8 @@ const FILES: [&str; 9] = [
     HOTKEYS_FILE,
     "favourites.json",
     "hidden-games.json",
+    plugin::CHOICE,
+    plugin::VIEW,
 ];
 const HOSTS: &str = "hosts.json";
 const SETTINGS: &str = "settings.json";
@@ -168,6 +171,10 @@ fn usable(name: &str, value: &Value) -> bool {
             value.is_array() && (entries(value) == 0 || !parse_favourites(&text()).0.is_empty())
         }
         _ if !value.is_object() => false,
+        plugin::CHOICE => {
+            serde_json::from_value::<nightjar_policy::plugin::Choice>(value.clone()).is_ok()
+        }
+        plugin::VIEW => serde_json::from_value::<plugin::View>(value.clone()).is_ok(),
         SETTINGS => kept(keep_readable_settings)
             .is_some_and(|kept| serde_json::from_value::<Settings>(kept).is_ok()),
         "profiles.json" => kept(keep_readable_profiles)
@@ -536,6 +543,53 @@ mod tests {
     fn backup(of: &Folder, with_pairings: bool) -> Contents {
         let bytes = collect(&of.0, with_pairings, "8.0.2", 1).unwrap();
         Contents::parse(&bytes, |_| true).unwrap()
+    }
+
+    #[test]
+    fn plugin_backup_restores_choice_and_view_without_trial_or_guard() {
+        use crate::config::Store;
+        use crate::config::{CardSize, HomeLayout, PluginView};
+        use nightjar_policy::plugin::{Choice, Event};
+        let old = Folder::new("plugin-source");
+        let new = Folder::new("plugin-target");
+        let store = Store::at(old.0.clone()).unwrap();
+        let mut state = store.plugin_state();
+        let choice = Choice {
+            id: "ledger".into(),
+            ..Choice::default()
+        };
+        state.apply(Event::Use { choice }, 5, false);
+        state.apply(
+            Event::Try {
+                choice: Choice::default(),
+            },
+            7,
+            false,
+        );
+        store.save_plugin_state(&state).unwrap();
+        old.put("plugin-view.json", r#"{"library":"rows"}"#);
+        assert!(store.plugin_view("ledger").is_none());
+        let ledger = PluginView {
+            layout: HomeLayout::Grid,
+            size: CardSize::Small,
+            ..PluginView::default()
+        };
+        let pebble = PluginView {
+            layout: HomeLayout::List,
+            ..PluginView::default()
+        };
+        store.save_plugin_view("ledger", ledger).unwrap();
+        store.save_plugin_view("pebble", pebble).unwrap();
+        assert!(store.plugin_state().trial.is_none());
+        assert_eq!(store.plugin_state().guard.started_ms, Some(5));
+        backup(&old, false).stage(&new.0, false).unwrap();
+        assert!(apply_pending(&new.0).unwrap());
+        let target = Store::at(new.0.clone()).unwrap();
+        assert_eq!(target.plugin_state().saved.id, "ledger");
+        assert_eq!(target.plugin_view("ledger"), Some(ledger));
+        assert_eq!(target.plugin_view("pebble"), Some(pebble));
+        assert!(target.plugin_view("almanac").is_none());
+        assert!(target.plugin_state().guard.started_ms.is_none());
     }
 
     #[test]

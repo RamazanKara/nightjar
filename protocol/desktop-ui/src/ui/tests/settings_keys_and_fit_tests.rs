@@ -177,6 +177,18 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
                 version: "3.4.0".into(),
             },
             Dialog::ConfirmUsbGiveBack { count: 2 },
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Request,
+            },
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Settings,
+            },
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Granted,
+            },
             Dialog::BalancedPacing,
             Dialog::PairRequests { only: Some(id) },
             approving("A long name for a television set", false),
@@ -812,7 +824,7 @@ fn auto_is_the_size_a_tvs_app_names() {
     f.l.settings.ui_zoom = 115;
     f.settle();
     assert_eq!(f.ctx.zoom_factor(), 1.15);
-    f.l.settings = crate::ui::settings::reset_to_defaults(&f.l.settings);
+    f.l.settings = crate::ui::settings::reset_to_defaults(&f.l.settings, false);
     f.settle();
     assert_eq!(f.ctx.zoom_factor(), 1.5);
 }

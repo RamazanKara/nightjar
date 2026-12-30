@@ -1182,3 +1182,51 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
     assert_eq!(launch.stream_address.as_deref(), Some("127.0.0.1"));
     server.join().unwrap();
 }
+
+/// Slow pieces of a picture, once with its length stated and once chunked.
+#[test]
+fn clipboard_download_keeps_receiving_past_the_normal_request_deadline() {
+    let host_name = Host::parse("127.0.0.1").unwrap();
+    let body = [
+        b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".as_slice(),
+        &1u32.to_be_bytes(),
+        &1u32.to_be_bytes(),
+    ]
+    .concat();
+    for chunked in [false, true] {
+        let pieces = body.clone();
+        let (port, server) = host(move |mut socket| {
+            read_head_of(&mut socket);
+            let length = if chunked {
+                "Transfer-Encoding: chunked"
+            } else {
+                "Content-Length: 24"
+            };
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n{length}\r\n\r\n"
+            )
+            .unwrap();
+            for piece in pieces.chunks(2) {
+                std::thread::sleep(Duration::from_millis(100));
+                let piece = if chunked {
+                    [b"2\r\n", piece, b"\r\n"].concat()
+                } else {
+                    piece.to_vec()
+                };
+                if socket.write_all(&piece).is_err() {
+                    return;
+                }
+            }
+            if chunked {
+                let _ = socket.write_all(b"0\r\n\r\n");
+            }
+        });
+        let mut request = transfer(&host_name, port, "api/v1/clipboard/blob/id");
+        request.timeouts.connect = Duration::from_millis(250);
+        request.timeouts.read = Some(Duration::from_millis(650));
+        let image = get_while_moving(&request, &Cancel::default(), &Cancel::default()).unwrap();
+        assert_eq!(image.body, body, "chunked: {chunked}");
+        server.join().unwrap();
+    }
+}

@@ -146,32 +146,30 @@ impl<'a> App<'a> {
         if desired == current {
             return;
         }
-        // Leave relative mode before restoring the cursor surface so SDL redraws the normal cursor.
-        if !desired.relative_mouse && current.relative_mouse {
-            let _ = self.sdl.set_relative_mouse_mode(false);
-        }
-        if !desired.cursor_hidden && current.cursor_hidden {
-            self.sdl.show_cursor(true);
-        }
-        if desired.cursor_hidden && !current.cursor_hidden {
-            self.sdl.show_cursor(false);
-        }
-        if desired.relative_mouse && !current.relative_mouse {
-            if self.avoid_sdl_cursor_hide {
-                self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+        desired.apply_pointer(current, |action| match action {
+            PointerAction::Show(show) => self.sdl.show_cursor(show),
+            PointerAction::Relative(relative) => {
+                if relative && self.avoid_sdl_cursor_hide {
+                    self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+                }
+                if !self.sdl.set_relative_mouse_mode(relative) && relative {
+                    logf!("SDL_SetRelativeMouseMode(true) failed: {}", self.sdl.error());
+                }
             }
-            if !self.sdl.set_relative_mouse_mode(true) {
-                logf!(
-                    "SDL_SetRelativeMouseMode(true) failed: {}",
-                    self.sdl.error()
-                );
+            PointerAction::Hide => {
+                self.overlay.pointer.last_motion_ms = None;
+                let result = self.sdl.hide_pointer();
+                if !self.overlay.pointer.logged {
+                    self.overlay.pointer.logged = true;
+                    logf!(
+                        "LG pointer: SDL_webOSCursorVisibility present={}, hide result={result:?}, relative requested={}, relative active={:?}",
+                        result.is_some(),
+                        desired.relative_mouse,
+                        self.sdl.relative_mouse_active(),
+                    );
+                }
             }
-        }
-        // SDL_SetRelativeMouseMode redraws the cursor and can warp it to the centre.
-        // Send webOS's set_cursor_visibility request after those operations.
-        if desired.needs_pointer_hide(current) {
-            self.sdl.hide_pointer();
-        }
+        });
         if desired.capture_meta != current.capture_meta {
             self.sdl.hint(
                 "SDL_WEBOS_ACCESS_POLICY_KEYS_META",
@@ -290,7 +288,18 @@ impl<'a> App<'a> {
         let background = background_after(self.background, e);
         if self.background != background {
             self.background = background;
+            self.launcher.plugin_background(background);
             super::network_background(background);
+            // Parking now also covers a hide and restore in the same event batch.
+            // Resuming polling requests one immediate pass over the saved PCs.
+            self.sync_host_polling();
+            self.hosts.pause_search(background);
+            if !background {
+                self.sync_model();
+            }
+        }
+        if !self.background && self.overlay.pointer.rehide(self.applied_input_mode, e) {
+            let _ = self.sdl.hide_pointer();
         }
         match e.kind() {
             sdl::USEREVENT => {}
@@ -302,22 +311,11 @@ impl<'a> App<'a> {
                 self.dirty = true;
                 // It may have changed in the TV's settings.
                 crate::locale::ask(&self.tx);
-                for uuid in self.ids.keys() {
-                    self.hosts.refresh(uuid);
-                }
             }
             sdl::WINDOWEVENT => match e.window_event() {
                 sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => self.went_to_background(),
                 sdl::WINDOWEVENT_CLOSE => self.quit = true,
                 sdl::WINDOWEVENT_SIZE_CHANGED => self.dirty = true,
-                sdl::WINDOWEVENT_ENTER => {
-                    // SDL-webOS 2.30.12 pointer_handle_enter calls SDL_SetCursor(NULL)
-                    // again after SDL_SetMouseFocus queues this event.
-                    if !self.background && self.applied_input_mode.rehide_on_enter() {
-                        self.sdl.hide_pointer();
-                    }
-                    self.dirty = true;
-                }
                 _ => self.dirty = true,
             },
             sdl::KEYDOWN => {
@@ -483,6 +481,14 @@ impl<'a> App<'a> {
                 } else {
                     // The Controller test page shows what the controller sends.
                     self.pads.observe_button(which, button, down);
+                    if !self.streaming()
+                        && input::nav_for_button(button, self.launcher.settings.swap_face_buttons)
+                            == Some(Nav::Ok)
+                        && nightjar_desktop_ui::ui::hold_settings_key(&self.egui, down)
+                    {
+                        self.egui_key(Key::Enter, down, false);
+                        return;
+                    }
                     let tuning = self.overlay.open
                         && self.overlay.page == MenuPage::Grid
                         && self.overlay.center.view() == View::Tune;
@@ -501,13 +507,25 @@ impl<'a> App<'a> {
                                 && self.connecting.is_none()
                                 && self.waking.host().is_none()
                             {
-                                let mut commands = Vec::new();
-                                self.launcher
-                                    .step_destination(&self.egui, forward, &mut commands);
-                                for command in commands {
-                                    self.command(command);
+                                if self.launcher.screen == Screen::HdrCalibration {
+                                    self.nav(if forward { Key::PageUp } else { Key::PageDown });
+                                } else {
+                                    let mut commands = Vec::new();
+                                    self.launcher.step_destination(
+                                        &self.egui,
+                                        forward,
+                                        &mut commands,
+                                    );
+                                    for command in commands {
+                                        self.command(command);
+                                    }
                                 }
                             }
+                        } else if !self.streaming()
+                            && self.launcher.screen == Screen::HdrCalibration
+                            && button == sdl::pad::X
+                        {
+                            self.nav(Key::R);
                         } else {
                             let swap = if self.streaming() {
                                 self.pads.swap_face_buttons()
@@ -677,6 +695,24 @@ impl<'a> App<'a> {
             return;
         };
         self.note_input(source);
+        if down
+            && !self.streaming()
+            && self.launcher.screen == Screen::HdrCalibration
+            && let Some((cal_key, shift)) = hdr_calibration_keyboard_key(&key)
+        {
+            self.input.push(egui::Event::Key {
+                key: cal_key,
+                physical_key: None,
+                pressed: true,
+                repeat: key.repeat,
+                modifiers: Modifiers {
+                    shift,
+                    ..Modifiers::NONE
+                },
+            });
+            self.dirty = true;
+            return;
+        }
         match nav {
             Some(Nav::Digit(d)) => {
                 if down {
@@ -693,7 +729,7 @@ impl<'a> App<'a> {
                     return;
                 };
                 if matches!(nav, Nav::Up | Nav::Down | Nav::Left | Nav::Right) {
-                    self.sdl.hide_pointer();
+                    let _ = self.sdl.hide_pointer();
                     self.keyboard.arrowed();
                 }
                 if nav == Nav::Ok {
@@ -703,6 +739,12 @@ impl<'a> App<'a> {
                         return;
                     }
                     if !down && self.keyboard.take_ok_release() {
+                        return;
+                    }
+                    if !self.streaming()
+                        && nightjar_desktop_ui::ui::hold_settings_key(&self.egui, down)
+                    {
+                        self.egui_key(Key::Enter, down, key.repeat);
                         return;
                     }
                     // Hold OK opens what the coloured keys do, which many remotes no longer have.
@@ -822,12 +864,14 @@ impl<'a> App<'a> {
         self.stream_keyboard
     }
 
-    /// Whether an OK pressed now waits to see if it is held: a remote's, on something with options.
+    /// Whether an OK pressed now waits to see if it is held: a remote's, on something with options
+    /// or on the HDR calibration screen (where Hold OK resets the current step).
     fn ok_may_hold(&self) -> bool {
         self.input_source == InputSource::Remote
             && !self.streaming()
             && self.connecting.is_none()
-            && nightjar_desktop_ui::ui::focus_has_options(&self.egui)
+            && (self.launcher.screen == Screen::HdrCalibration
+                || nightjar_desktop_ui::ui::focus_has_options(&self.egui))
     }
 
     /// Opens the options of what has focus once OK was held long enough.
@@ -887,6 +931,22 @@ impl<'a> App<'a> {
     }
 }
 
+/// Extra USB-keyboard keys used on `Screen::HdrCalibration` (PageUp/PageDown, R, -, +, =, and
+/// Shift+ArrowLeft/ArrowRight) that `Nav` does not map directly.
+pub(super) fn hdr_calibration_keyboard_key(key: &sdl::Key) -> Option<(Key, bool)> {
+    let shift = key.modifiers & sdl::KMOD_SHIFT != 0;
+    match key.scancode {
+        75 => Some((Key::PageUp, shift)),
+        78 => Some((Key::PageDown, shift)),
+        21 => Some((Key::R, shift)),
+        45 => Some((Key::Minus, shift)),
+        46 => Some((if shift { Key::Plus } else { Key::Equals }, shift)),
+        80 if shift => Some((Key::ArrowLeft, true)),
+        79 if shift => Some((Key::ArrowRight, true)),
+        _ => None,
+    }
+}
+
 /// What a controller that went says. The `last` one in a stream leaves the player with the remote in
 /// a running game, most often for an empty battery.
 pub(super) fn controller_lost(last: bool) -> &'static str {
@@ -916,6 +976,47 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
     }
 }
 
+/// SDL-webOS redraws the cursor on pointer enter and recenters it on relative motion.
+/// Its Wayland visibility callback does not forward visibility changes to the app.
+#[derive(Default)]
+pub(super) struct PointerHide {
+    logged: bool,
+    last_motion_ms: Option<u32>,
+}
+
+impl PointerHide {
+    pub(super) fn rehide(&mut self, mode: StreamInputMode, event: &SdlEvent) -> bool {
+        if !mode.rehide_on_enter() {
+            return false;
+        }
+        match event.kind() {
+            sdl::APP_DID_ENTER_FOREGROUND => true,
+            sdl::WINDOWEVENT => matches!(
+                event.window_event(),
+                sdl::WINDOWEVENT_ENTER
+                    | sdl::WINDOWEVENT_SHOWN
+                    | sdl::WINDOWEVENT_RESTORED
+                    | sdl::WINDOWEVENT_FOCUS_GAINED
+            ),
+            sdl::MOUSEMOTION => {
+                // Retry after the first warp in a burst, never for every 120 Hz remote event.
+                let now = event.timestamp_ms();
+                self.last_motion_ms
+                    .replace(now)
+                    .is_none_or(|last| now.wrapping_sub(last) >= 500)
+            }
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PointerAction {
+    Show(bool),
+    Relative(bool),
+    Hide,
+}
+
 /// SDL pointer, relative-mouse, and Meta-key state applied during streaming input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct StreamInputMode {
@@ -926,6 +1027,23 @@ pub(super) struct StreamInputMode {
 }
 
 impl StreamInputMode {
+    pub(super) fn apply_pointer(self, previous: Self, mut apply: impl FnMut(PointerAction)) {
+        // Leave relative mode before restoring the normal cursor surface.
+        if !self.relative_mouse && previous.relative_mouse {
+            apply(PointerAction::Relative(false));
+        }
+        if self.cursor_hidden != previous.cursor_hidden {
+            apply(PointerAction::Show(!self.cursor_hidden));
+        }
+        if self.relative_mouse && !previous.relative_mouse {
+            apply(PointerAction::Relative(true));
+        }
+        // SDL can warp to the centre and redraw when it changes modes. Hide last.
+        if self.needs_pointer_hide(previous) {
+            apply(PointerAction::Hide);
+        }
+    }
+
     /// On webOS 24+ SDL redraws the normal cursor on mouse focus and mode changes.
     /// Older TVs retain their transparent cursor across those redraws.
     pub(super) fn rehide_on_enter(self) -> bool {

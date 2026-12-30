@@ -802,6 +802,20 @@ impl Gui {
         });
     }
 
+    pub(crate) fn settings_select(&mut self, down: bool) -> bool {
+        if !crate::ui::hold_settings_key(&self.ctx, down) {
+            return false;
+        }
+        self.events.push(Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: down,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        true
+    }
+
     /// A press and release of `key`, as a key the launcher binds would send them.
     fn push_key(&mut self, key: Key) {
         for pressed in [true, false] {
@@ -1098,6 +1112,9 @@ impl Gui {
                     }
                     // tvOS: the remote's select is Go when let go of, More once held (Hold Select).
                     if cfg!(target_os = "tvos") && remote && key_of(k.key) == Some(Key::Enter) {
+                        if self.settings_select(k.down) {
+                            return true;
+                        }
                         if k.down {
                             if !k.repeat {
                                 self.text_field.held = Some(std::time::Instant::now());
@@ -1397,6 +1414,12 @@ impl Gui {
         unsafe { SDL_GetCurrentRenderOutputSize(renderer, &mut w, &mut h) };
         let scale = Scale::of(window).for_output(w);
         ((w, h), scale * self.ctx.zoom_factor())
+    }
+
+    /// A frame without an overlay supersedes even a cached toast or menu.
+    #[cfg(target_os = "windows")]
+    pub fn overlay_hidden(&mut self) {
+        self.overlay.digest = None;
     }
 
     /// The digest of the overlay pass that drew last, if any.

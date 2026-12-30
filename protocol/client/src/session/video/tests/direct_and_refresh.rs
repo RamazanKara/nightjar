@@ -706,7 +706,7 @@ fn a_recovery_anchor_arriving_at_the_backstop_does_not_request_another_idr() {
         );
         assert!(routed.contains(&VideoSignal::FrameSeen { frame: 5 }));
         assert!(
-            !routed.contains(&VideoSignal::RequestIdr),
+            !routed.contains(&VideoSignal::RequestIdr) && !routed.contains(&VideoSignal::RetryIdr),
             "{kind}: {routed:?}"
         );
         assert!(shared.reanchor_active.load(Ordering::Acquire));
@@ -746,7 +746,7 @@ fn another_confirmed_loss_requests_an_idr_without_a_second_backstop_request() {
             |signals| {
                 requests += signals
                     .drain(..)
-                    .filter(|s| matches!(s, VideoSignal::RequestIdr))
+                    .filter(|s| matches!(s, VideoSignal::RequestIdr | VideoSignal::RetryIdr))
                     .count();
             },
         );
@@ -778,8 +778,18 @@ fn a_recovery_anchor_rejected_by_the_queue_cannot_cancel_the_backstop() {
     assert_eq!(shared.queue.len(), 0);
     assert!(shared.reanchor_active.load(Ordering::Acquire));
     lock(&shared.reanchor).gate.hasten(0);
-    let drops = lock(&shared.stats).frame_drops;
-    assert!(shared.reanchor_poll(drops, false, None, None));
+    let mut routed = Vec::new();
+    receive_batch(
+        &shared,
+        None,
+        &mut Vec::new(),
+        0,
+        |_| unreachable!(),
+        &mut None,
+        &mut staged,
+        |signals| routed.append(signals),
+    );
+    assert_eq!(routed, [VideoSignal::RetryIdr]);
 }
 
 #[test]
@@ -811,6 +821,44 @@ fn reanchor_gate_holds_concealed_p_frames_until_idr_or_ltr_recovery_anchor() {
     // Disabled (PyroWave intra-only or non-Sunshine host) never arms.
     assert!(!shared.reanchor_poll(4, true, None, Some(8)));
     assert!(!shared.reanchor_active.load(Ordering::Acquire));
+}
+
+#[test]
+fn a_key_frame_below_a_wrong_number_ends_the_wait() {
+    let shared = VideoShared::new(records(false));
+    // The receiver followed a wrong number to 900, lost pictures there and came back to 30.
+    assert!(!shared.reanchor_poll(1, false, None, Some(900)));
+    assert!(!shared.reanchor_poll(2, false, None, Some(30)));
+    assert!(!shared.reanchor_admit(&numbered(31, FrameType::P)));
+    assert!(shared.reanchor_admit(&numbered(32, FrameType::Idr)));
+    assert!(!shared.reanchor_active.load(Ordering::Acquire));
+    assert!(shared.reanchor_admit(&numbered(33, FrameType::P)));
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn the_newest_picture_follows_the_receiver_back_from_a_wrong_number() {
+    use crate::video::VideoSink;
+
+    let shared = VideoShared::new(records(false));
+    let mut signals = Vec::new();
+    let mut sink = Sink {
+        shared: &shared,
+        direct: None,
+        staged: None,
+        signals: &mut signals,
+        recovery_anchor: None,
+        frame_completed: false,
+    };
+    let mut seen = |frame| {
+        sink.incoming_frame(frame, frame * 10);
+        shared.incoming_video_timestamp()
+    };
+    assert_eq!(seen(20), Some((20, 200)));
+    // A late packet of an earlier picture.
+    assert_eq!(seen(19), Some((20, 200)));
+    assert_eq!(seen(900), Some((900, 9_000)));
+    assert_eq!(seen(30), Some((30, 300)));
 }
 
 #[test]
@@ -1290,4 +1338,88 @@ fn ltr_ack_is_emitted_only_after_reanchor_and_decode_ok_on_direct_and_queue_path
         vec![true],
         "receive_batch + decode_loop must emit FrameReceived exactly once per LTR frame: {e2e_all:?}"
     );
+}
+
+#[test]
+fn direct_opening_keeps_the_first_picture_without_feeding_a_stale_reference_chain() {
+    // First two keyframes in each Android TV host trace with a second
+    // keyframe (frame 1 to frame N, elapsed µs). Interpolate the P frames:
+    // there are no client timestamps. Attach just before and just after N.
+    let recorded = [
+        (51, 1_182_988),
+        (67, 1_759_732),
+        (57, 1_784_944),
+        (30, 955_902),
+        (59, 1_852_932),
+        (59, 2_072_581),
+    ]
+    .into_iter()
+    .flat_map(|(next, span)| {
+        let period = span / u64::from(next - 1);
+        [
+            (15, next - 1, next, period, 1, true),
+            (15, next, next, period, 1, false),
+        ]
+    });
+    // Model a 120 Hz feed with webOS's bound of two, plus the 60 Hz
+    // tablet and short chains which must never induce a refresh.
+    for (bound, count, next_key, period_us, submitted, refresh) in recorded.chain([
+        (2, 4, 0, 150_000, 1, true),
+        (2, 2, 0, 500_000, 2, false),
+        (2, 56, 0, 8_333, 1, true),
+        (2, 55, 0, 8_333, 55, false),
+        (2, 19, 0, 8_333, 19, false),
+        (2, 19, 18, 8_333, 2, false),
+        (2, 3, 0, 8_333, 3, false),
+        (2, 1, 0, 8_333, 1, false),
+        (15, 9, 0, 16_666, 9, false),
+    ]) {
+        let shared = Arc::new(VideoShared::with_queue_bound(records(false), bound));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut decoder = Direct::new(
+            Box::new(DirectFake {
+                shared: shared.clone(),
+                log: log.clone(),
+                status: DecodeStatus::Ok,
+            }),
+            KeyFrameRequests::new(120),
+        );
+        shared.queue.opening();
+        for n in 1..=count {
+            let is_key = n == 1 || n == next_key;
+            let mut f = numbered(n, if is_key { FrameType::Idr } else { FrameType::P });
+            f.ltr = true;
+            f.receive_time_us = u64::from(n - 1) * period_us;
+            shared.queue.offer(f).unwrap();
+        }
+        let mut signals = Vec::new();
+        decoder.submit_opening(&shared, &mut StagedChunks::default(), &mut signals);
+        assert_eq!(lock(&log).len(), submitted, "count={count}");
+        let acks: Vec<_> = signals
+            .iter()
+            .filter_map(|s| match s {
+                VideoSignal::FrameReceived { frame, ltr: true } => Some(*frame),
+                _ => None,
+            })
+            .collect();
+        let start = if next_key > 0 && next_key <= count {
+            next_key
+        } else {
+            1
+        };
+        assert_eq!(acks, (start..start + submitted as u32).collect::<Vec<_>>());
+        assert_eq!(
+            signals
+                .iter()
+                .filter(|s| matches!(s, VideoSignal::RequestIdr))
+                .count(),
+            usize::from(refresh)
+        );
+        assert_eq!(
+            shared.counters.frames_skipped.load(Ordering::Relaxed),
+            u64::from(count) - submitted as u64
+        );
+        assert_eq!(shared.counters.need_idr.load(Ordering::Relaxed), 0);
+        assert_eq!(shared.queue.len(), 0);
+    }
 }

@@ -94,6 +94,22 @@ public class ShortcutTrampolineLifecycleTest {
     }
 
     @Test
+    @Config(qualifiers = "notnight")
+    public void shortcutProgressUsesReadableTextOnADarkPanelInDayMode() {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication())
+                .edit().putString(com.limelight.ui.AppTheme.THEME, com.limelight.ui.AppTheme.THEME_DARK).commit();
+        ActivityController<Trampoline> controller = Robolectric.buildActivity(Trampoline.class, intent()).create();
+        try {
+            TextView message = ShadowDialog.getLatestDialog().findViewById(android.R.id.message);
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(message.getCurrentTextColor(),
+                    controller.get().getColor(R.color.night_surface)) >= 4.5);
+        } finally {
+            controller.get().finish();
+            controller.destroy();
+        }
+    }
+
+    @Test
     public void uuidShortcutDoesNotOpenAnUnusedDatabase() {
         ActivityController<Trampoline> controller = Robolectric.buildActivity(Trampoline.class, intent()).create();
         assertEquals(0, controller.get().databaseOpens);

@@ -608,3 +608,26 @@ fn video_renderer_choice_with_color_lut_routes_cleanly() {
         false
     ));
 }
+
+#[test]
+fn motion_cover_keeps_vulkan_and_only_falls_back_to_verifiable_pq() {
+    let pick = |sdk, vulkan, pq, cover| {
+        renderer::choose_resolved_with_lut(
+            false, false, sdk, vulkan, false, false, cover, true, true, pq,
+        )
+    };
+    for pq in [false, true] {
+        let vk = pick(33, true, pq, true);
+        assert_eq!(vk.renderer, Renderer::Vulkan);
+        assert!(vk.frame_warp && vk.color_lut);
+    }
+    let gles = pick(33, false, true, true);
+    assert_eq!(gles.renderer, Renderer::Gles);
+    assert!(gles.frame_warp && gles.color_lut);
+    for unavailable in [pick(32, false, true, true), pick(33, false, false, true)] {
+        assert_eq!(unavailable.renderer, Renderer::Direct);
+        assert_eq!(unavailable.frame_warp_reason, FrameWarpReason::Hdr);
+        assert!(!unavailable.frame_warp && !unavailable.color_lut);
+    }
+    assert_eq!(pick(33, false, true, false).renderer, Renderer::Direct);
+}

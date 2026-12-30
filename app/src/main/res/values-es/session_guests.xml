@@ -24,8 +24,10 @@
     <string name="guest_removed">La persona que está jugando te ha sacado del juego. Pregúntale antes de volver a unirte.</string>
     <string name="guest_time_ended">Tu tiempo como invitado ha terminado. Pide a la persona que está jugando que te deje entrar de nuevo.</string>
     <string name="guest_nothing_to_join">Solo puedes unirte a un juego que alguien esté jugando en este PC. Pide que inicien uno y selecciónalo aquí.</string>
+    <string name="guest_leave_first">Estás jugando como invitado en este PC. Sal primero de la partida.</string>
     <string name="guest_waiting">Esperando a que la persona que está jugando te deje entrar…</string>
     <string name="session_error_permission">Este dispositivo no tiene permiso para eso. Sus permisos están en la interfaz web del PC, en la página Dispositivos.</string>
+    <string name="session_error_guest_action">Esta acción no está disponible mientras juegas como invitado.</string>
     <string name="session_error_no_session">Ya no hay ningún juego en marcha en el PC.</string>
     <string name="session_error_not_owner">Solo puede hacerlo el dispositivo que está jugando o uno con Control del host.</string>
     <string name="session_error_guests_watching">Hay invitados viendo la transmisión en el otro dispositivo. Termínala allí primero o espera a que se vayan.</string>

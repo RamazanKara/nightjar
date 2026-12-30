@@ -309,6 +309,7 @@ final class GameVideoRefresh {
         if (refreshSwitchMonitor == null) {
             refreshSwitchMonitor = new RefreshSwitchMonitor(game);
         }
+        refreshSwitchMonitor.watchUserLimit();
         if (game.videoSurface != null && game.videoSurface.isValid()) {
             // Re-apply the surface frame-rate vote after Vulkan/PyroWave swapchain creation binds the ANativeWindow (nightjar#168).
             voteSurfaceFrameRate(game.videoSurface);
@@ -339,7 +340,11 @@ final class GameVideoRefresh {
         output.clearAutoCompositorKeepalive();
         stopRefreshHeartbeat();
         resetRefreshRecovery();
-        if (refreshSwitchMonitor != null) refreshSwitchMonitor.poll(0, null, null, false, 0f);
+        if (refreshSwitchMonitor != null) {
+            refreshSwitchMonitor.stopWatchingUserLimit();
+            refreshSwitchMonitor.poll(0, null, null, false, 0f);
+            refreshSwitchMonitor = null;
+        }
         output.arrHalfRate.reset();
         invalidateHdrCapabilitiesCache(Display.INVALID_DISPLAY);
         game.messages.status("refresh", null);
@@ -393,7 +398,8 @@ final class GameVideoRefresh {
         if (display == null) return;
         // Newer Android doesn't hold external screens to the user's limit.
         boolean external = game.externalPresentation != null || display.getDisplayId() != Display.DEFAULT_DISPLAY;
-        userLimitProof.note(nowMs, external, RefreshSwitchMonitor.userLimitHz(game), display.getMode().getRefreshRate());
+        float limit = refreshSwitchMonitor == null ? RefreshSwitchMonitor.userLimitHz(game) : refreshSwitchMonitor.userLimitHz();
+        userLimitProof.note(nowMs, external, limit, display.getMode().getRefreshRate());
     }
 
     /** Votes again when the limit is new, or was changed while the stream runs. */

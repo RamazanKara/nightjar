@@ -155,6 +155,15 @@ public class NvHTTP implements AutoCloseable {
         NightjarHttpJni.setSecondScreen(second);
     }
 
+    /** Signal only. A click must never wait for the other client's socket. */
+    public void cancelAutoRate() {
+        NightjarHttpJni.clientCancelAutoRate(handle);
+    }
+
+    public boolean checkAutoRate(HostCapabilities caps, Json.Obj plan) {
+        return NightjarHttpJni.clientCheckAutoRate(handle, caps.toJson(), plan.toString());
+    }
+
     public void cancelPendingRequests() {
         NightjarHttpJni.clientCancelPendingRequests(handle);
     }
@@ -617,19 +626,22 @@ public class NvHTTP implements AutoCloseable {
         }
     }
 
-    public ClipboardBlobRef uploadClipboardBlob(String mime, File file) throws IOException {
+    /** {@code cancel} ends it at once, like the download. */
+    public ClipboardBlobRef uploadClipboardBlob(String mime, File file, TransferCancel cancel) throws IOException {
         try {
             Json.Obj reply = NvHttpJson.unwrapClipboard(
-                    NightjarHttpJni.uploadClipboardBlobFile(handle, mime, file.getAbsolutePath()), null);
+                    NightjarHttpJni.uploadClipboardBlobFile(
+                            handle, mime, file.getAbsolutePath(), cancel.handle()), null);
             Json.Obj ok = reply.getObject("ok");
             return new ClipboardBlobRef(ok.getString("id"), ok.getString("mime"), ok.getLong("size"));
         } catch (Json.SyntaxException e) { throw new IOException(e); }
     }
 
-    public String downloadClipboardBlob(String id, File dest) throws IOException {
+    public String downloadClipboardBlob(String id, File dest, TransferCancel cancel) throws IOException {
         try {
             Json.Obj reply = NvHttpJson.unwrapClipboard(
-                    NightjarHttpJni.downloadClipboardBlobToFile(handle, id, dest.getAbsolutePath()), null);
+                    NightjarHttpJni.downloadClipboardBlobToFile(
+                            handle, id, dest.getAbsolutePath(), cancel.handle()), null);
             return reply.getString("ok");
         } catch (Json.SyntaxException e) { throw new IOException(e); }
     }

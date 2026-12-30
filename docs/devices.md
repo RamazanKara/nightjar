@@ -18,6 +18,14 @@ On Nightjar Desktop, **Copy results** on the same page puts the text on the clip
 
 Run the latency test before **Share results**; otherwise the text contains only the decoder benchmark. If the decoder benchmark has not run yet, stream once, return to the home screen, wait a minute and open the latency benchmark again.
 
+## Compare HEVC on Xiaomi XRing
+
+1. Leave **Custom decoder flags** empty and **HEVC low-latency flags** on Auto. Record the HEVC time under **Video codec**. In the shared results, check for `c2.xring.hevc.decoder`.
+2. Enter `nightjar.xring-hevc=1` in **Custom decoder flags** and reopen the home screen. Once the benchmark finishes, look for **HEVC XRing** under **Video codec**. That label means the benchmark ran with the extra options. Plain **HEVC** means it used the regular decoder or a fallback.
+3. Compare several runs under the same conditions by clearing and reapplying the flag. Try a stream at your usual resolution and frame rate. Keep the flag only if decoding is consistently faster and the picture, pacing and battery use are acceptable. The benchmark checks frame delivery and timing. It cannot judge image quality.
+
+Nightjar already asks for Android low latency and real-time priority. This comparison adds a high operating rate and only the integer options the decoder declares for boost, immediate keyframe output and disabling post-processing. If the decoder refuses to configure or start, Nightjar retries at the stream frame rate without these extra vendor options, then uses its normal fallback. The choice has no effect on other decoders or with HEVC low-latency flags off.
+
 ## Read the results
 
 The text is JSON with these parts:

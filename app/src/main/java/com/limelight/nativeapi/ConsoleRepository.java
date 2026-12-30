@@ -415,6 +415,7 @@ public final class ConsoleRepository {
             if (c != null && c.uuid != null) {
                 byUuid.put(c.uuid, c);
                 if (c.state == ComputerDetails.State.ONLINE && c.caps.has(HostCapabilities.Feature.NATIVE_API)) {
+                    com.limelight.nvstream.AutoRateCheck.libraryRequest(c.uuid);
                     endpointMap.put(c.uuid, endpoints.endpoint(c));
                 }
             }

@@ -4,6 +4,7 @@ import com.limelight.binding.video.LinkNoticeStatus;
 import com.limelight.nvstream.RateChangeResult;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.preferences.AutoBitrateChoice;
 import com.limelight.ui.BitrateSlider;
 import com.limelight.ui.NavigationDialogBuilder;
@@ -29,6 +30,7 @@ final class GameRateChangeControl {
     // The query went out only on its second try, or the PC said it lowered the bitrate before its answer: the answer
     // may hold that cut, so it is not used (onRateChange).
     private boolean queryRetried, cutBeforeAnswer;
+    private boolean triedHeatControl;
     // The PC answered the query with the bitrate the stream started with (countsAsStart).
     private boolean countsAsStart;
     // An open bitrate dialog whose bitrate waits for the PC's answer: it shows the stream's number and is usable then.
@@ -183,17 +185,30 @@ final class GameRateChangeControl {
         if (adaptation.quality.confirmRate(result)) return;
         StreamRateChanges.Outcome outcome = game.rateChanges.onResult(result, SystemClock.uptimeMillis());
         StreamRateChanges.Answer answer = outcome.answer;
+        if (answer == StreamRateChanges.Answer.RESTORE_PENDING || answer == StreamRateChanges.Answer.RESTORE_LOW
+                || answer == StreamRateChanges.Answer.RESTORED) {
+            scheduleRateChangeExpiry();
+            if (answer == StreamRateChanges.Answer.RESTORE_LOW && game.foreground) {
+                game.messages.alert(R.string.stream_restore_low, Toast.LENGTH_LONG);
+            }
+            if (!outcome.takesBitrate) return;
+        }
         if (answer == StreamRateChanges.Answer.UNKNOWN) {
             LimeLog.warning("Rate change: a result for no request of this stream, " + result);
             return;
         }
         LimeLog.info("Rate change: " + result + " (" + answer + (outcome.takesBitrate ? ")" : ", older bitrate)"));
-        boolean tainted = answer == StreamRateChanges.Answer.QUERY && (queryRetried || cutBeforeAnswer);
+        // The stream's own bitrate as the PC counts it, 0 when the answer has none to use.
+        int[] own = answer != StreamRateChanges.Answer.QUERY ? null : NightjarPolicyJni.ownRate(result.bitrateKbps,
+                result.ownKbps, game.streamStartBitrateKbps, queryRetried || cutBeforeAnswer);
+        boolean tainted = own != null && own[0] == 0 && (queryRetried || cutBeforeAnswer);
         if (answer == StreamRateChanges.Answer.AUTOMATIC && outcome.takesBitrate && result.bitrateChanged()) {
             adaptation.noteSmootherRate(game.currentBitrate, result.bitrateKbps);
         }
         // An answer that came after a later request's keeps that one's bitrate.
-        if (outcome.takesBitrate && !tainted) game.currentBitrate = result.bitrateKbps;
+        // What the PC runs at below the stream's own (a careful start, which it climbs back from without a word) is not
+        // the stream's: the app would keep it.
+        if (outcome.takesBitrate && !tainted) game.currentBitrate = own != null ? own[0] : result.bitrateKbps;
         if (tainted) {
             // Video ran before the PC handled it (a retried query), or the PC said it lowered the bitrate first: the
             // answer may be a cut, which would be kept for the whole stream.
@@ -202,15 +217,16 @@ final class GameRateChangeControl {
                     "; the stream goes on from " + game.streamStartBitrateKbps + " kbps");
             streamBitrateKnown(game.rateChanges, 0);
         } else if (answer == StreamRateChanges.Answer.QUERY) {
-            if (result.bitrateKbps > 0) {
-                LimeLog.info("Rate change: the PC counts this stream's bitrate as " + result.bitrateKbps +
+            if (own[0] > 0) {
+                LimeLog.info("Rate change: the PC counts this stream's bitrate as " + own[0] +
                         " kbps; Keep my bitrate and automatic bitrate start from it");
             } else {
                 LimeLog.warning("Rate change: the PC's answer to the bitrate query named no bitrate; " +
                         "the stream goes on from " + game.streamStartBitrateKbps + " kbps");
             }
-            countsAsStart = StreamRateChanges.countsAsStart(result.bitrateKbps, game.streamStartBitrateKbps);
-            streamBitrateKnown(game.rateChanges, result.bitrateKbps);
+            countsAsStart = own[1] != 0;
+            game.rateChanges.asksFirst = own[2] != 0;
+            streamBitrateKnown(game.rateChanges, own[0]);
         }
         if (answer != StreamRateChanges.Answer.QUERY && GameAdaptation.takeoverHeld(result.bitrateStatus)) {
             adaptation.clientTookBitrate = true;
@@ -239,7 +255,13 @@ final class GameRateChangeControl {
             adaptation.finishRestore();
             game.menuActions.refreshBitrate();
         }
-        if (answer == StreamRateChanges.Answer.AUTOMATIC_STOPPED) {
+        if (answer == StreamRateChanges.Answer.ASKED) {
+            scheduleRateChangeExpiry();
+        } else if (answer == StreamRateChanges.Answer.AUTOMATIC_NOT_SENT) {
+            game.bitrateHandler.removeCallbacks(game.updateRateChangeBitrate);
+            LimeLog.warning("Automatic bitrate: a rate change could not be sent; off for this stream");
+            game.messages.alert(R.string.stream_rate_change_auto_not_sent, Toast.LENGTH_LONG);
+        } else if (answer == StreamRateChanges.Answer.AUTOMATIC_STOPPED) {
             game.bitrateHandler.removeCallbacks(game.updateRateChangeBitrate);
             LimeLog.warning("Automatic bitrate: the host refused a rate change; off for this stream");
             game.messages.alert(game.getString(R.string.stream_rate_change_auto_stopped,
@@ -263,6 +285,7 @@ final class GameRateChangeControl {
 
     void startStreamBitrate(StreamRateChanges changes) {
         game.rateChanges = changes;
+        triedHeatControl = false;
         adaptation.dropRestore();
         game.bitrateKept = false;
         game.linkNotice = null;
@@ -508,6 +531,19 @@ final class GameRateChangeControl {
     boolean isRateChangeBitrateOn() {
         return game.rateChanges != null && (game.rateChanges.automaticOn() ||
                 (automaticAfterAnswer && askingStream == game.rateChanges));
+    }
+
+    // A PC controlling the link cannot see phone heat. Once it accepts a bitrate change it
+    // hands over for the session, so keep the same controller for recovery and later loss.
+    void checkHeat() {
+        if (triedHeatControl || !game.prefConfig.thermalProtection || game.rateChanges == null ||
+                game.prefConfig.rateChangeBitrate || game.sessionManualBitrate > 0 || bitrateHeld() ||
+                adaptation.automaticBitrateOn() || adaptation.clientTookBitrate || bitrateWaiting() ||
+                game.rateChanges.menuBusy() || !game.foreground || game.hostActionInProgress ||
+                game.streamMenu != null || !game.decoderRenderer.restingForHeat() ||
+                adaptation.adaptationThermalLevel() != com.limelight.binding.video.ThermalMonitor.HOT) return;
+        triedHeatControl = true;
+        setRateChangeBitrateEnabled(true);
     }
 
     // Automatic bitrate on this device, for this stream; the host-side automatic bitrate stops,

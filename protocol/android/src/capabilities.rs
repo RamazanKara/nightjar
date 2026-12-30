@@ -95,6 +95,7 @@ fn feature_key(feature: Feature) -> &'static str {
         Feature::StreamDvr => "stream_dvr",
         Feature::StreamDoctorV2 => "stream_doctor_v2",
         Feature::LaunchCurtain => "launch_curtain",
+        Feature::AutoRateCheck => "auto_rate_check",
         Feature::HeadphoneSurround => "headphone_surround",
         Feature::HubSync => "hub_sync",
         Feature::PartyAudio => "party_audio",
@@ -119,7 +120,9 @@ fn feature_key(feature: Feature) -> &'static str {
         Feature::DvrDownload => "dvr_download",
         Feature::WorkstationAgent => "workstation_agent",
         Feature::GameUpdates => "game_updates",
+        Feature::GuestLaunch => "guest_launch",
         Feature::ScreenChange => "screen_change",
+        Feature::GuestsChanged => "guests_changed",
     }
 }
 
@@ -174,6 +177,7 @@ pub(crate) fn snapshot(caps: &HostCapabilities) -> Value {
         "offers_rtx_video": caps.offers_enhancement(RTX_VIDEO),
         "one_byte_server_commands": caps.one_byte_server_commands(),
         "supports_client_wireless_hint": caps.supports_client_wireless_hint(),
+        "virtual_display_default": caps.virtual_display_default(),
         "may_probe_foundation_abr": caps.may_probe_foundation_abr(),
         "enhancements": caps.enhancement_parameters(None, None),
         "features": Value::Object(features),

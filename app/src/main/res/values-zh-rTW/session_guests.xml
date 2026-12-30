@@ -24,8 +24,10 @@
     <string name="guest_removed">正在玩的人已將你移出遊戲。再次加入前請先問問對方。</string>
     <string name="guest_time_ended">你的訪客時間已結束。請讓正在玩的人再次允許你加入。</string>
     <string name="guest_nothing_to_join">你只能加入有人正在這部電腦上玩的遊戲。請讓對方啟動遊戲，然後在此處選取它。</string>
+    <string name="guest_leave_first">你正以訪客身分在這台電腦上玩遊戲。請先離開遊戲。</string>
     <string name="guest_waiting">正在等待正在玩的人允許你加入…</string>
     <string name="session_error_permission">此裝置沒有執行該操作的權限。它的權限在電腦網頁介面的「裝置」頁面中。</string>
+    <string name="session_error_guest_action">以訪客身分玩遊戲時無法執行此操作。</string>
     <string name="session_error_no_session">電腦上已沒有正在執行的遊戲。</string>
     <string name="session_error_not_owner">只有正在遊玩的裝置或擁有主機控制權限的裝置才能執行此操作。</string>
     <string name="session_error_guests_watching">有訪客正在觀看另一部裝置上的串流。請先在那部裝置上結束，或等他們離開。</string>

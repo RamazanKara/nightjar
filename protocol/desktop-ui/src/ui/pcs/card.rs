@@ -164,7 +164,12 @@ fn lead(out: &mut Vec<Shape>, at: Pos2, line: &PcLine) {
 /// A PC without a game to show: its mark on a control's fill, brighter the closer it is to a game, so the PC
 /// to pick stands out before a word is read.
 fn mark(out: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect, line: &PcLine) {
-    glass::control(out, ctx, rect, t::RADIUS_CONTROL);
+    glass::control(
+        out,
+        ctx,
+        rect,
+        crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+    );
     let at = Rect::from_center_size(rect.center(), Vec2::splat(GLYPH));
     let ink = match line {
         PcLine::Running(_) | PcLine::Online | PcLine::Away(_) => *ON_SURFACE,
@@ -190,7 +195,7 @@ fn picture_of(ui: &Ui, out: &mut Vec<Shape>, rect: Rect, host: &Host, app: i32) 
                 out,
                 rect,
                 PICTURE,
-                t::RADIUS_COVER,
+                crate::theme::plugin_metrics::cover(t::RADIUS_COVER),
                 id,
                 &name,
                 cover,
@@ -209,12 +214,17 @@ fn picture_of(ui: &Ui, out: &mut Vec<Shape>, rect: Rect, host: &Host, app: i32) 
         out,
         ctx,
         rect,
-        t::RADIUS_COVER,
+        crate::theme::plugin_metrics::cover(t::RADIUS_COVER),
         texture.id(),
         uv,
         Color32::WHITE,
     );
-    glass::cover_finish(out, ctx, rect, t::RADIUS_COVER);
+    glass::cover_finish(
+        out,
+        ctx,
+        rect,
+        crate::theme::plugin_metrics::cover(t::RADIUS_COVER),
+    );
     crate::hosts::cover_used(ctx, texture);
 }
 
@@ -222,8 +232,21 @@ fn picture_of(ui: &Ui, out: &mut Vec<Shape>, rect: Rect, host: &Host, app: i32) 
 pub(in crate::ui) fn paint(ui: &Ui, rect: Rect, host: &Host, head: &Head, lift: (bool, bool)) {
     let ctx = ui.ctx();
     let mut out = Vec::new();
-    glass::group(&mut out, ctx, rect, t::RADIUS_PANEL, group_fill());
-    lift_shapes(&mut out, ctx, rect, t::RADIUS_PANEL, lift.0, lift.1);
+    glass::group(
+        &mut out,
+        ctx,
+        rect,
+        crate::theme::plugin_metrics::surface(t::RADIUS_PANEL),
+        group_fill(),
+    );
+    lift_shapes(
+        &mut out,
+        ctx,
+        rect,
+        crate::theme::plugin_metrics::surface(t::RADIUS_PANEL),
+        lift.0,
+        lift.1,
+    );
     let picture = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::splat(PICTURE));
     match super::card_game(host) {
         Some(app) => picture_of(ui, &mut out, picture, host, app),
@@ -278,7 +301,7 @@ impl Foot {
 
     /// The room for buttons before More.
     pub(in crate::ui) fn room(&self) -> f32 {
-        self.more.left() - space::S - self.start.x
+        self.more.left() - crate::theme::plugin_metrics::gap(space::S) - self.start.x
     }
 }
 

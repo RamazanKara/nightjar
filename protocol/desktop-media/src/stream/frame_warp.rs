@@ -352,7 +352,7 @@ pub fn hud_areas(mask: &Mask, limit: usize) -> Vec<[f32; 4]> {
 }
 
 mod mesh;
-pub use mesh::{Corner, Mesh, render_texture, unshifted};
+pub use mesh::{Corner, Mesh, render_flipped, render_texture, unshifted};
 #[cfg(test)]
 use mesh::{LENS_ERROR, MAX_LENS_CELLS, lens_bend, lens_cells};
 
@@ -476,15 +476,15 @@ impl Repeat {
             && cross_within
             && diagonal_within
         {
-            self.next_check_us = now_us + refresh;
+            self.next_check_us = now_us.saturating_add(refresh);
             return RepeatDecision::Unchanged;
         }
         if let Some(next) = timing.next_picture_us {
             let guard = if timing.vsync { refresh } else { refresh / 2 };
-            let late = now_us > next + refresh / 2;
-            if !late && next < now_us + guard {
+            let late = now_us > next.saturating_add(refresh / 2);
+            if !late && next < now_us.saturating_add(guard) {
                 // The next picture takes this refresh; look again once it is late.
-                self.next_check_us = next + refresh / 2 + 1;
+                self.next_check_us = next.saturating_add(refresh / 2 + 1);
                 return RepeatDecision::WaitNextPicture;
             }
         }
@@ -700,6 +700,14 @@ impl Presenter {
         self.last_unchanged_peek = None;
     }
 
+    /// An extra async flip can split a turn across two parts of one scan. A queued
+    /// sync flip instead would force the following real picture to wait behind it
+    /// (see pointer_refresh::pointer_goes_first). VRR may start a new scan with
+    /// the repeat, delaying the next picture too. Keep those modes on real pictures.
+    pub fn allows_repeat(&self, vsync: bool) -> bool {
+        vsync || !self.warp.warps()
+    }
+
     /// When the held picture may go out again, for the loop's wait: None while nothing is held,
     /// once a repeat check has proved the held frame stationary (until new input, stick
     /// deflection, lock change, or a new picture arrives), or when the last present was identity
@@ -746,7 +754,7 @@ impl Presenter {
     /// picture is one already waiting, if any; the held picture's arrival plus `frame_us` (one
     /// frame of the stream) is expected too.
     pub fn repeat_now(&mut self, now_us: u64, timing: Timing, frame_us: u64) -> bool {
-        self.repeat_at(now_us, Instant::now(), timing, frame_us)
+        self.allows_repeat(timing.vsync) && self.repeat_at(now_us, Instant::now(), timing, frame_us)
     }
 
     fn repeat_at(&mut self, now_us: u64, now: Instant, timing: Timing, frame_us: u64) -> bool {

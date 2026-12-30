@@ -270,7 +270,7 @@ impl Launcher {
         let tone = if runs { Tone::Quiet } else { Tone::Primary };
         self.library_actions(ui, host, state, actions, tone, &placed, commands);
         if runs {
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             self.running_row(ui, host, commands);
         }
         if state.may_show_saved(host) {
@@ -405,7 +405,7 @@ impl Launcher {
             apps,
             &library,
             false,
-            console::Sort::of(&self.settings),
+            self.home_sort(),
             &self.hidden_games,
         );
         list.indices
@@ -434,7 +434,7 @@ impl Launcher {
                 .font(regular(text::BODY))
                 .color(ON_SURFACE_VARIANT),
         );
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let grid = CoverGrid::on(ui, self.grid_cover(ui.ctx()));
         let mut pinned = Vec::new();
         for key in [&self.restore_key, &self.focused_key].into_iter().flatten() {

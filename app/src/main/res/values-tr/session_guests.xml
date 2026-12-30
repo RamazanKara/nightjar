@@ -24,8 +24,10 @@
     <string name="guest_removed">Oynayan kişi sizi oyundan çıkardı. Yeniden katılmadan önce kendisine sorun.</string>
     <string name="guest_time_ended">Konukluk süreniz doldu. Oynayan kişiden sizi yeniden içeri almasını isteyin.</string>
     <string name="guest_nothing_to_join">Yalnızca birinin bu bilgisayarda oynadığı bir oyuna katılabilirsiniz. Birinden oyun başlatmasını isteyin, sonra oyunu buradan seçin.</string>
+    <string name="guest_leave_first">Bu bilgisayarda misafir olarak oynuyorsunuz. Önce oyundan ayrılın.</string>
     <string name="guest_waiting">Oynayan kişinin sizi içeri alması bekleniyor…</string>
     <string name="session_error_permission">Bu cihazın buna izni yok. İzinleri, bilgisayarın web arayüzündeki Cihazlar sayfasındadır.</string>
+    <string name="session_error_guest_action">Misafir olarak oynarken bu işlemi yapamazsınız.</string>
     <string name="session_error_no_session">Bilgisayarda artık çalışan bir oyun yok.</string>
     <string name="session_error_not_owner">Bunu yalnızca oynayan cihaz ya da ana makine denetimi olan bir cihaz yapabilir.</string>
     <string name="session_error_guests_watching">Diğer cihazdaki yayını konuklar izliyor. Önce orada bitirin ya da ayrılmalarını bekleyin.</string>

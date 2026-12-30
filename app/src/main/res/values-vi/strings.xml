@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Làm cảm giác xoay camera nhanh hơn. Hình ảnh di chuyển theo chuột hoặc cần điều khiển trước khi khung hình tiếp theo từ PC đến. Rubylight học từng trò chơi trước, nên bắt đầu hoạt động sau một lúc chơi. Có thể thay thế tính năng phóng to. Cần PC tương thích.</string>
     <string name="title_motion_cover">Bù khung hình bị mất</string>
-    <string name="summary_motion_cover">Dành cho kết nối Wi-Fi hoặc di động yếu. Khi mất khung hình, hình ảnh vẫn chuyển động theo camera thay vì đứng yên. Phần rìa có thể bị mờ. Không có tác dụng với kết nối ổn định. Cần PC tương thích.</string>
+    <string name="summary_motion_cover">Với PC tương thích, máy quay tiếp tục di chuyển khi kết nối gián đoạn trong chốc lát. Ngay cả khi kết nối tốt, Vulkan hoặc OpenGL ES có thể tăng độ trễ và mức tiêu thụ điện, đồng thời thay thế tính năng nâng độ phân giải hoặc Dolby Vision.</string>
     <string name="motion_cover_unavailable">“Bù khung hình bị mất” đang tắt cho luồng này: %1$s</string>
     <string name="motion_cover_replaces_upscaling">“Bù khung hình bị mất” vẽ hình ảnh mà không nâng tỷ lệ.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: đã khớp %1$s px/đơn vị, độ trễ %2$s ms, dịch %3$s px (cao nhất %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: PC không cung cấp</string>
     <string name="frame_warp_overlay_off">Frame Warp: tắt cho stream này</string>
     <string name="frame_warp_unavailable">Frame Warp đã tắt cho stream này: %1$s</string>
-    <string name="frame_warp_reason_hdr">thiết bị này chỉ hiển thị HDR trực tiếp từ bộ giải mã</string>
+    <string name="frame_warp_reason_hdr">cần xuất trực tiếp để giữ định dạng màu này</string>
     <string name="frame_warp_reason_full_chroma">sắc độ đầy đủ đang bật</string>
     <string name="frame_warp_reason_renderer">đường xử lý GPU không khởi động được</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp hiển thị hình ảnh mà không nâng độ phân giải.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Không thể lưu CSV độ trễ.</string>
     <string name="latency_csv_lost">Số dòng CSV bị mất do tồn đọng: %1$d</string>
     <string name="title_phone_performance_hints">Gợi ý hiệu năng của điện thoại</string>
-    <string name="summary_phone_performance_hints">Báo thời gian giải mã cho Android để tăng xung CPU khi giải mã chậm nhịp. Mặc định tắt; bật lên để thử khi giải mã bị chậm.</string>
+    <string name="summary_phone_performance_hints">Báo thời gian giải mã cho Android. Với Vulkan, dùng khoảng thời gian giữa hai khung hình làm mục tiêu kết xuất thay cho 2 ms.</string>
     <string name="title_fractional_vsync">V-Sync phân số</string>
     <string name="summary_fractional_vsync">Giữ mỗi khung hình đều nhau trên màn hình tần số cố định chạy ở 2x-4x fps luồng (như 60 fps trên 120 Hz) để giảm giật với thêm chút độ trễ. Không có tác dụng hay độ trễ trên màn hình 1:1, không bội số hoặc VRR.</string>
     <string name="stream_menu">Stream</string>

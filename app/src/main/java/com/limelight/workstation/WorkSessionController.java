@@ -111,9 +111,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         return ref == null ? null : ref.get();
     }
 
-    private static final long POLL_INTERVAL_MS = 4;
     private static final long LOSS_ASK_AGAIN_MS = 2_000L;
     private static final long LOSS_ASK_AGAIN_MOST_MS = 10_000L;
+    private static final long UI_POLL_INTERVAL_NS = TimeUnit.MILLISECONDS.toNanos(250L);
     private static final long AGENT_POLL_INTERVAL_NS = TimeUnit.MILLISECONDS.toNanos(1500L);
     private static final long AGENT_SAFETY_SHUTDOWN_TIMEOUT_MS = 5_000L;
     private static final long AGENT_TAKEOVER_SHUTDOWN_TIMEOUT_MS = 20_000L;
@@ -170,9 +170,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
     private final Executor mainExecutor;
     @Nullable private final ScheduledExecutorService transportExecutor;
     private final Object pollLock = new Object();
-    @Nullable private ScheduledFuture<?> pollFuture;
+    private final WorkPollLoop polls;
+    private final WorkPollState pollState = new WorkPollState();
+    private long lastUiPollNs; // Only the transport worker schedules these checks.
     @Nullable private ScheduledFuture<?> agentPollFuture;
-    private final AtomicBoolean pollUiPending = new AtomicBoolean(false);
 
     private boolean projected;
     private volatile boolean paused;
@@ -673,6 +674,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         this.autoPoll = autoPoll && looper != null;
         this.refreshStatusAfterTransitions = this.autoPoll;
         this.transportExecutor = this.autoPoll ? defaultTransportExecutor() : null;
+        polls = this.autoPoll ? new WorkPollLoop(
+                (task, ms) -> transportExecutor.schedule(task, ms, TimeUnit.MILLISECONDS), this::pollTickOffMain) : null;
+        if (polls != null) inputRouter.onInputSent(polls::input);
         this.state.addListener(this);
     }
 
@@ -3069,6 +3073,8 @@ public final class WorkSessionController implements WorkHostState.Listener {
     private void observePollEvent(@Nullable String event, @Nullable List<String[]> deferred) {
         if (event == null || "none".equals(event) || "video".equals(event)) return;
         String service = bridge.lastPollService();
+        // Playback and clipboard payloads have their own drains. A WebAuthn message needs the UI.
+        if ("received".equals(event) && !"webauthn".equals(service)) return;
         // Native revocation clears its queues, but the codec and AudioTrack can still
         // own pending output. Retire that output before this or any later poll drains
         // it. A delayed UI callback must never clear a newly enabled sink.
@@ -3480,8 +3486,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         return null;
     }
 
-    private void drainLiveMedia() {
-        if (!bridge.isConnected() || released || paused) return;
+    private boolean drainLiveMedia() {
+        if (!bridge.isConnected() || released || paused) return false;
+        boolean active = false;
         for (int i = 0; i < MAX_VIDEO_FRAMES_PER_POLL; i++) {
             if (!videoHostStopped && !videoDecoder.acceptsFrame(System.nanoTime())) break;
             WorkVideoDecoder.Frame frame;
@@ -3491,6 +3498,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 break;
             }
             if (frame == null) break;
+            active = true;
             if (videoHostStopped) frame.wipe();
             else videoDecoder.decode(frame);
         }
@@ -3504,6 +3512,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 break;
             }
             if (block == null) break;
+            active = true;
             try {
                 if (!playbackHostStopped) {
                     audioPlayer.playBlock(block.samples, 0, block.samples.length,
@@ -3597,6 +3606,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 state.upsertClipboardFileOffer(deliveredOffer);
             });
         }
+        return active || incoming != null || image != null || fileOffer != null;
     }
 
     private void sendLocalClipboardImage(@NonNull WorkClipboardBridge.Image image) {
@@ -3708,28 +3718,18 @@ public final class WorkSessionController implements WorkHostState.Listener {
     }
 
     private void startPollLoop() {
-        if (!autoPoll || transportExecutor == null || released || paused) return;
-        synchronized (pollLock) {
-            if (pollFuture != null && !pollFuture.isCancelled()) return;
-            if (transportExecutor.isShutdown()) return;
-            try {
-                pollFuture = transportExecutor.scheduleWithFixedDelay(
-                        this::pollTickOffMain, 0, POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
-            } catch (RejectedExecutionException ignored) {
-                pollFuture = null;
-            }
-        }
+        if (polls != null && !released && !paused) polls.start();
     }
 
     /** Test seam to exercise the exact off-main background poll tick path deterministically. */
-    void pollTickOffMainForTest() {
-        pollTickOffMain();
+    boolean pollTickOffMainForTest() {
+        return pollTickOffMain();
     }
 
-    private void pollTickOffMain() {
+    private boolean pollTickOffMain() {
         if (released || paused || attachedTicket == null) {
             stopPollLoop();
-            return;
+            return false;
         }
         if (!bridge.isConnected()) {
             stopPollLoop();
@@ -3745,13 +3745,13 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     }
                 }
             });
-            return;
+            return false;
         }
         List<WorkSessionBridge.Surface> polled;
         try {
             polled = bridge.pollSurfaces();
         } catch (RuntimeException failure) {
-            return;
+            return false;
         }
         if (!bridge.isConnected()) {
             stopPollLoop();
@@ -3767,12 +3767,14 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     }
                 }
             });
-            return;
+            return false;
         }
         surfaces = polled == null ? Collections.<WorkSessionBridge.Surface>emptyList()
                 : Collections.unmodifiableList(polled);
         final java.util.ArrayList<String[]> events = new java.util.ArrayList<>();
-        observePollEvent(bridge.lastPollEvent(), events);
+        String first = bridge.lastPollEvent();
+        boolean active = first != null && !"none".equals(first);
+        observePollEvent(first, events);
         boolean needKeyframe = bridge.lastRequestKeyframe();
         for (int i = 0; i < MAX_EVENTS_PER_POLL; i++) {
             String nextEvent;
@@ -3782,6 +3784,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 break;
             }
             if (nextEvent == null || "none".equals(nextEvent)) break;
+            active = true;
             observePollEvent(nextEvent, events);
             // A new video starts with a keyframe: a request for the one before it would restart it.
             if ("video_bound".equals(nextEvent)) needKeyframe = false;
@@ -3790,15 +3793,20 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
         // Drain after the bounded transport burst so a frame completed by any of these
         // records need not wait for the next poll. Disconnects clear the native queues.
-        drainLiveMedia();
+        active |= drainLiveMedia();
         if (needKeyframe && bridge.isConnected()) {
             bridge.controlChannel("{\"op\":\"request_keyframe\"}");
         }
         final java.util.ArrayList<WorkSessionBridge.FileEvent> fileEvents = drainFileEventsToList();
-        if (!events.isEmpty() || !fileEvents.isEmpty()
-                || pollUiPending.compareAndSet(false, true)) {
+        boolean failing = bridge.takeWindowFailing();
+        boolean changed = pollState.changed(bridge, surfaces);
+        // Window discovery and clipboard catch-up have deadlines even on a still desktop.
+        // Count from dispatch so a busy UI cannot collect a callback on every transport tick.
+        long nowNs = clockNs.getAsLong();
+        if (!events.isEmpty() || !fileEvents.isEmpty() || failing || changed || !bridge.isConnected()
+                || nowNs - lastUiPollNs >= UI_POLL_INTERVAL_NS) {
+            lastUiPollNs = nowNs;
             runOnMain(() -> {
-                pollUiPending.set(false);
                 if (released) return;
                 boolean lost = !bridge.isConnected();
                 for (String[] pair : events) {
@@ -3819,7 +3827,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     handleFileEvent(ev);
                 }
                 if (paused) return;
-                if (bridge.takeWindowFailing()) showWindowFailing();
+                if (failing) showWindowFailing();
                 syncExternalSurfaceIncarnations(surfaces);
                 syncLiveMediaGrants();
                 maybeFlushPendingClipboardFileOp();
@@ -3829,9 +3837,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     } catch (RuntimeException ignored) {
                     }
                 }
-                maybePollAgentStatus();
+                if (!isAgentPolling()) maybePollAgentStatus();
             });
         }
+        return active || changed || failing || needKeyframe || !fileEvents.isEmpty();
     }
 
     /** Says why a window stands still. The native session keeps asking for it on its own. */
@@ -3842,12 +3851,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
     }
 
     private void stopPollLoop() {
-        synchronized (pollLock) {
-            if (pollFuture != null) {
-                pollFuture.cancel(false);
-                pollFuture = null;
-            }
-        }
+        if (polls != null) polls.stop();
     }
 
     // ------------------------------------------------------------------

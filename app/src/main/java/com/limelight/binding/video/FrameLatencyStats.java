@@ -741,12 +741,14 @@ class FrameLatencyStats {
         Frame frame = pending.get(ptsUs);
         if (frame == null) return false;
         frame.renderNs = renderNs;
-        // A delayed callback can still report a valid earlier timestamp. An exact echo
-        // received before the requested time cannot have measured that presentation.
+        // A delayed callback can report a real earlier presentation. It cannot have measured
+        // a future request, or the exact nanosecond we sampled before calling the codec.
+        // Before Bluetooth offset support becomes active, record the shifted codec request
+        // separately here. Queue planning still needs the original release timestamp.
         frame.callbackReceivedNs = callbackReceivedNs;
         boolean valid = frame.inputNs > 0 && frame.outputNs >= frame.inputNs && renderNs >= frame.outputNs;
-        if (valid && !echoesDisplayTime && callbackReceivedNs > 0 && callbackReceivedNs < renderNs
-                && frame.releaseTimestampNs == renderNs) {
+        if (valid && source == DisplayedIntervals.Source.CODEC && !echoesDisplayTime && callbackReceivedNs > 0
+                && frame.releaseTimestampNs == renderNs && (callbackReceivedNs < renderNs || renderNs == frame.releaseNs)) {
             echoesDisplayTime = true;
             metrics.discardPresentationTimes();
             screenTimes.repeatsThePlan();
@@ -826,8 +828,12 @@ class FrameLatencyStats {
      * Decoded to on screen since the last call, as a line for the log, or null without frames. It is
      * not display wait: it adds the compositor's queueing and the panel to what display wait counts.
      */
-    synchronized String takeScanoutLatency() {
-        return metrics.takeScanoutLatency();
+    String takeScanoutLatency() {
+        FrameLatencyMetrics.Scanout sample;
+        synchronized (this) {
+            sample = metrics.takeScanoutLatency();
+        }
+        return sample == null ? null : sample.line();
     }
 
     /**
@@ -1024,12 +1030,16 @@ class FrameLatencyStats {
         return summarize(nowNs, Math.max(0, windowNs), true, false);
     }
 
+    // Only the health and overlay readers share this scratch space. Frame callbacks never wait for sorting.
+    private final FrameLatencyMetrics.Snapshot snapshot = new FrameLatencyMetrics.Snapshot();
+
     private double[][] summarize(long nowNs, long windowNs, boolean recentOnly, boolean median) {
-        long[][] snapshot;
-        synchronized (this) {
-            snapshot = metrics.snapshotSamples(nowNs, windowNs, recentOnly);
+        synchronized (snapshot) {
+            synchronized (this) {
+                metrics.snapshotSamples(snapshot, recentOnly);
+            }
+            return snapshot.summarize(nowNs, windowNs, recentOnly, median);
         }
-        return FrameLatencyMetrics.summarizeSnapshot(snapshot, median);
     }
 
     synchronized void setLiveCsvCaptureEnabled(boolean enabled) {
@@ -1056,6 +1066,26 @@ class FrameLatencyStats {
     // takes its own lock, and one value is plenty for the few hundred ms a flush covers.
     // Returns the number of characters written; the CSV is ASCII, so that is also its byte count.
     long writeCsv(Writer writer, ClockOffsetSource clockOffset) throws IOException {
+        CsvBatch batch = drainCsv(clockOffset, csvDrain, csvRows);
+        long written = batch.write(writer);
+        synchronized (this) {
+            for (int i = 0; i < csvDrain.size(); i++) recycle(csvDrain.get(i));
+        }
+        csvDrain.clear();
+        return written;
+    }
+
+    interface CsvBatch {
+        long write(Writer writer) throws IOException;
+    }
+
+    /** Detach the last frames and sample the native clock before the decoder is released.
+     * The writer owns these frames. They never return to the decoder's pool. */
+    CsvBatch takeFinalCsv(ClockOffsetSource clockOffset) {
+        return drainCsv(clockOffset, new ArrayList<>(), null);
+    }
+
+    private CsvBatch drainCsv(ClockOffsetSource clockOffset, ArrayList<Frame> frames, StringBuilder buffer) {
         long[] clock = new long[2];
         String clockColumns = clockOffset != null && clockOffset.read(clock) ?
                 clock[0] + "," + clock[1] : ",";
@@ -1063,29 +1093,26 @@ class FrameLatencyStats {
         long dropped;
         long sampleNs = System.nanoTime();
         float[] rates;
-        csvDrain.clear();
+        frames.clear();
         synchronized (this) {
-            store.drainCompleted(csvDrain);
+            store.drainCompleted(frames);
             lost = store.getCsvRowsLost();
             dropped = metrics.getPresentDrops();
             rates = metrics.getFrameRates(sampleNs);
         }
-        // Disk I/O and formatting must never hold the lock used by the decoder threads.
-        String frameRates = String.format(Locale.ROOT, "%.2f,%.2f,", rates[0], rates[1]) +
-                (rates[2] < 0 ? "" : String.format(Locale.ROOT, "%.2f", rates[2]));
-        // One buffer for all the rows of a flush: put together from pieces, a row made some fifty short strings.
-        StringBuilder rows = csvRows;
-        rows.setLength(0);
-        for (int i = 0; i < csvDrain.size(); i++) {
-            appendRow(rows, csvDrain.get(i), vrr, lost, dropped, sampleNs, frameRates, clockColumns);
-        }
-        long written = rows.length();
-        if (written > 0) writer.append(rows);
-        synchronized (this) {
-            for (int i = 0; i < csvDrain.size(); i++) recycle(csvDrain.get(i));
-        }
-        csvDrain.clear();
-        return written;
+        boolean variableRate = vrr;
+        // Only values and drained frames escape. No renderer or native calls on the writer thread.
+        return writer -> {
+            String frameRates = String.format(Locale.ROOT, "%.2f,%.2f,", rates[0], rates[1]) +
+                    (rates[2] < 0 ? "" : String.format(Locale.ROOT, "%.2f", rates[2]));
+            StringBuilder rows = buffer == null ? new StringBuilder(16 * 1024) : buffer;
+            rows.setLength(0);
+            for (int i = 0; i < frames.size(); i++) {
+                appendRow(rows, frames.get(i), variableRate, lost, dropped, sampleNs, frameRates, clockColumns);
+            }
+            if (rows.length() > 0) writer.append(rows);
+            return rows.length();
+        };
     }
 
     /** One frame's row with its line end. FrameLatencyCsvRowTest holds every character to what was written before. */

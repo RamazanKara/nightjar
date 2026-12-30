@@ -149,15 +149,15 @@ impl Words<'_> {
             Gaps {
                 title: 2.0,
                 line: 4.0,
-                steps: space::M,
-                actions: space::L,
+                steps: crate::theme::plugin_metrics::gap(space::M),
+                actions: crate::theme::plugin_metrics::gap(space::L),
             }
         } else {
             Gaps {
                 title: 6.0,
-                line: space::S,
-                steps: space::XL,
-                actions: space::XL,
+                line: crate::theme::plugin_metrics::gap(space::S),
+                steps: crate::theme::plugin_metrics::gap(space::XL),
+                actions: crate::theme::plugin_metrics::gap(space::XL),
             }
         };
         Laid {

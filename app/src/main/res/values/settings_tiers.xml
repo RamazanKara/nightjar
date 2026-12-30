@@ -31,12 +31,14 @@
         <item>controllers</item>
         <item>controller_button_mapping</item>
         <item>controller_test</item>
+        <item>cover_controls</item>
         <item>list_rumble_feel</item>
     </string-array>
     <string-array name="settings_tier_input" translatable="false">
         <item>touch_mode</item>
         <item>checkbox_absolute_mouse_mode</item>
         <item>checkbox_show_onscreen_controls</item>
+        <item>checkbox_osc_below</item>
     </string-array>
     <string-array name="settings_tier_audio" translatable="false">
         <item>list_audio_config</item>
@@ -52,6 +54,7 @@
     </string-array>
     <string-array name="settings_tier_app" translatable="false">
         <item>theme</item>
+        <item>plugins</item>
         <item>list_languages</item>
         <item>list_open_on_start</item>
         <item>help</item>

@@ -1177,10 +1177,7 @@ impl App {
         self.gui.renderer_changed();
         reset_launcher_textures(&mut self.hosts, &mut self.launcher, &self.gui.ctx);
         self.launcher.gpu_device = renderer_gpu_device(made).map(|d| d.0 as usize);
-        self.color_probed = None;
-        self.base_probed = None;
-        self.base_probe_retried = None;
-        self.packed_probed = None;
+        self.forget_decoder_checks();
         self.window_changed = true;
         self.refresh_hdr_display();
         let to = sdl::renderer_name(made);
@@ -1261,6 +1258,8 @@ impl App {
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         self.lock_watch.stream_starts();
+        #[cfg(target_os = "ios")]
+        let plan = self.size_above_pad(plan);
         let connecting = Connecting::start(plan, self.waker.clone(), stopping);
         #[cfg(any(windows, target_os = "linux"))]
         self.recovery.watch_loss(connecting.loss_flag());
@@ -1387,6 +1386,7 @@ impl App {
     /// visibly to OpenGL if Vulkan cannot be recreated), and resumes any deferred reconnect.
     #[cfg(target_os = "linux")]
     pub(crate) fn recover_renderer(&mut self) {
+        self.library_probe.renderer_lost();
         self.recovery.lost = false;
         let from = sdl::renderer_name(self.renderer);
         eprintln!("nightjar: the Linux {from:?} render device was lost; rebuilding the renderer");
@@ -1402,13 +1402,15 @@ impl App {
             let (launch, name) = (probe.launch(), probe.app_name().to_owned());
             eprintln!("nightjar: the decoder checks on the lost device end");
             self.ending_probes.push(probe);
-            self.start_failed(
-                launch,
-                Some(name),
-                None,
-                tr("The graphics driver was reset, which ended the stream. Connect again.")
-                    .to_owned(),
-            );
+            if let Some(launch) = launch {
+                self.start_failed(
+                    launch,
+                    Some(name),
+                    None,
+                    tr("The graphics driver was reset, which ended the stream. Connect again.")
+                        .to_owned(),
+                );
+            }
         }
         if let Some((launch, name)) =
             release_pending_replace(&mut self.pending_replace, &mut self.launcher.dialog, None)
@@ -1471,10 +1473,28 @@ impl App {
         // recreating the renderer so none can re-trigger recovery on the new device.
         self.recovery.lost = false;
         self.recovery.clear_watched_losses();
+        // The lost device's own events. One that comes from here on is another loss, and stays.
+        // SAFETY: only drops queued events, on the main thread.
+        unsafe {
+            SDL_FlushEvents(
+                SDL_EVENT_RENDER_TARGETS_RESET.0,
+                SDL_EVENT_RENDER_DEVICE_LOST.0,
+            );
+        }
         let want_gpu = from == "gpu";
         let want_vk_video = want_gpu && self.renderer_state.vulkan_video;
+        // Make the stream's output directly, before refreshing the plan's luminance.
+        let hdr = recovery_hdr(
+            want_gpu,
+            self.recovery
+                .pending_reconnect
+                .iter()
+                .chain(self.split.as_ref().and_then(SplitScreen::waiting)),
+        );
+        let display_hdr = hdr
+            && handheld::hdr_display(handheld::gamescope(), sdl::display_hdr_for(self.window));
         if let Err(error) =
-            self.rebuild_renderer(want_gpu, false, false, want_vk_video, "render device loss")
+            self.rebuild_renderer(want_gpu, hdr, display_hdr, want_vk_video, "render device loss")
         {
             match error {
                 Rebuild::Busy(why) => {
@@ -1488,13 +1508,16 @@ impl App {
                             "nightjar: Vulkan GPU renderer recovery failed ({why}); falling back to OpenGL"
                         );
                         self.renderer_state.gpu_failed = Some(why.clone());
-                        if let Err(gl_err) = self.rebuild_renderer(
-                            false,
-                            false,
-                            false,
-                            false,
-                            "OpenGL fallback after render device loss",
-                        ) {
+                        // It may have made OpenGL's in its place already.
+                        if !sdl::renderer_is(self.renderer, "opengl")
+                            && let Err(gl_err) = self.rebuild_renderer(
+                                false,
+                                false,
+                                false,
+                                false,
+                                "OpenGL fallback after render device loss",
+                            )
+                        {
                             no_renderer(&format!(
                                 "neither GPU nor OpenGL renderer could be rebuilt after device loss ({why}; {})",
                                 gl_err.text()
@@ -1512,14 +1535,8 @@ impl App {
                 }
             }
         }
-        // SAFETY: the renderer just rebuilt; clear stale render-device events from the lost one.
-        unsafe {
-            SDL_FlushEvents(
-                SDL_EVENT_RENDER_TARGETS_RESET.0,
-                SDL_EVENT_RENDER_DEVICE_LOST.0,
-            );
-        }
-        if let Some(mut plan) = self.recovery.pending_reconnect.take()
+        self.work.recover_renderers();
+        if let Some(mut plan) = self.recovery.take_reconnect()
             && self.running
         {
             eprintln!(
@@ -1543,6 +1560,7 @@ impl App {
     /// new one (`RemakeGuard`), Nightjar ends, loudly.
     #[cfg(windows)]
     pub(crate) fn recover_renderer(&mut self) {
+        self.library_probe.renderer_lost();
         self.recovery.lost = false;
         self.recovery.clear_watched_losses();
         // Direct3D's reason, from a launch's or ended stream's hold on the old device; with none,
@@ -1567,13 +1585,15 @@ impl App {
             let (launch, name) = (probe.launch(), probe.app_name().to_owned());
             eprintln!("nightjar: the decoder checks on the lost device end");
             self.ending_probes.push(probe);
-            self.start_failed(
-                launch,
-                Some(name),
-                None,
-                tr("The graphics driver was reset, which ended the stream. Connect again.")
-                    .to_owned(),
-            );
+            if let Some(launch) = launch {
+                self.start_failed(
+                    launch,
+                    Some(name),
+                    None,
+                    tr("The graphics driver was reset, which ended the stream. Connect again.")
+                        .to_owned(),
+                );
+            }
         }
         if let Some((launch, name)) = release_pending_replace(
             &mut self.pending_replace,
@@ -1637,6 +1657,14 @@ impl App {
         let mut devices: Vec<_> = self.launch_devices().cloned().collect();
         devices.extend(std::mem::take(&mut self.recovery.lost_devices));
         Self::flush_released(devices, Self::FLUSH_WAIT);
+        // The lost device's own events. One that comes from here on is another loss, and stays.
+        // SAFETY: only drops queued events, on the main thread.
+        unsafe {
+            SDL_FlushEvents(
+                SDL_EVENT_RENDER_TARGETS_RESET.0,
+                SDL_EVENT_RENDER_DEVICE_LOST.0,
+            );
+        }
         let made = sdl::remake_renderer(self.window, linear, &kind, Duration::from_secs(10));
         if made.is_null() {
             no_renderer(&format!(
@@ -1644,13 +1672,10 @@ impl App {
                 sdl::error()
             ));
         }
-        // SAFETY: the renderer just made; flush stale render-device events from the old one now.
-        unsafe {
-            SDL_SetRenderVSync(made, 1);
-            SDL_FlushEvents(
-                SDL_EVENT_RENDER_TARGETS_RESET.0,
-                SDL_EVENT_RENDER_DEVICE_LOST.0,
-            );
+        self.work.recover_renderers();
+        if !nightjar_desktop_media::render_device::event_pending() {
+            // SAFETY: the renderer just made, its device live.
+            unsafe { SDL_SetRenderVSync(made, 1) };
         }
         self.renderer = made;
         self.gui.renderer_changed();
@@ -1662,10 +1687,7 @@ impl App {
         ));
         let device = sdl::renderer_pointer(made, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER);
         // What the probes found was found on the old device, or its loss.
-        self.color_probed = None;
-        self.base_probed = None;
-        self.base_probe_retried = None;
-        self.packed_probed = None;
+        self.forget_decoder_checks();
         self.window_changed = true;
         self.refresh_hdr_display();
         let gpu = gpu_adapters::renderer_gpu(device).unwrap_or_else(|| "an unknown GPU".to_owned());
@@ -1675,7 +1697,7 @@ impl App {
             self.launcher.tearing_supported
         );
         // If a running stream was ended by this device loss, reconnect on the fresh renderer now.
-        if let Some(mut plan) = self.recovery.pending_reconnect.take()
+        if let Some(mut plan) = self.recovery.take_reconnect()
             && self.running
         {
             eprintln!(
@@ -1954,9 +1976,54 @@ pub(crate) fn release_pending_replace(
     ))
 }
 
+/// Whether a stream that comes back wants HDR from the renderer. On video planes the display takes
+/// it from them.
+#[cfg(target_os = "linux")]
+fn recovery_hdr<'a>(gpu: bool, reconnects: impl IntoIterator<Item = &'a LaunchPlan>) -> bool {
+    gpu && reconnects
+        .into_iter()
+        .any(|plan| plan.settings.hdr && !plan.kms_planes)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_rebuild_requests_hdr_for_the_waiting_stream_only() {
+    let mut plan = super::tests::launch_plan(config::Settings {
+        hdr: true,
+        ..Default::default()
+    });
+    assert!(recovery_hdr(true, Some(&plan)));
+    assert!(!recovery_hdr(false, Some(&plan)));
+    assert!(!recovery_hdr(true, None));
+    plan.kms_planes = true;
+    assert!(!recovery_hdr(true, Some(&plan)), "the planes show it");
+    let mut sdr = super::tests::launch_plan(Default::default());
+    sdr.settings.hdr = false;
+    plan.kms_planes = false;
+    assert!(recovery_hdr(true, [&sdr, &plan]), "either side of Split Screen");
+    assert!(!recovery_hdr(true, Some(&sdr)));
+}
+
 #[cfg(test)]
 mod device_loss_tests {
     use super::*;
+
+    /// Flushed afterwards, a second loss while the renderers are made would go unnoticed.
+    #[test]
+    fn only_the_lost_devices_events_are_dropped() {
+        let source = include_str!("renderer.rs");
+        for (from, make) in [
+            ("target_os = \"linux\")]\n    pub(crate) fn recover_renderer(", "self.rebuild_renderer("),
+            ("cfg(windows)]\n    pub(crate) fn recover_renderer(", "sdl::remake_renderer("),
+        ] {
+            let recover = &source[source.find(from).expect("recover_renderer")..];
+            let recover = &recover[..recover.find("\n    }\n").unwrap()];
+            assert_eq!(recover.matches("SDL_FlushEvents(").count(), 1);
+            let flush = recover.find("SDL_FlushEvents(").unwrap();
+            assert!(flush < recover.find(make).unwrap());
+            assert!(flush < recover.find("work.recover_renderers(").unwrap());
+        }
+    }
 
     #[test]
     fn release_pending_replace_drops_plan_dismisses_dialog_and_hands_device_to_flush_list() {
@@ -1989,6 +2056,7 @@ mod device_loss_tests {
             join: false,
             joined: false,
             small_stream_input_only: false,
+            above_pad: false,
             audio_only: None,
             settings,
             identity: Arc::new(ClientIdentity::generate().expect("identity")),

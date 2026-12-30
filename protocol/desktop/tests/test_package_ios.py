@@ -27,6 +27,8 @@ def _load_module(name, path):
 
 package_ios = _load_module("package_ios", DESKTOP / "package-ios.py")
 verify_ios_bundle = _load_module("verify_ios_bundle", DESKTOP / "tests/verify_ios_bundle.py")
+# The strings of an Apple TV app that can switch to 120 Hz.
+WITH_TV_MODES = b"x" + b"\0".join(name.encode() for name in verify_ios_bundle.UNDOCUMENTED) + b"\0"
 
 
 def apple_tv_info(simulator=False):
@@ -253,6 +255,23 @@ class TopShelfTests(unittest.TestCase):
             self.assertTrue(check.call_args.kwargs["resigned"])
             self.assertEqual(check.call_args.kwargs["bundle_id"], "org.test.phone")
 
+    def test_a_build_for_the_app_store_has_no_undocumented_interface(self):
+        with_it, without = WITH_TV_MODES, b"x\0CADisplayLink\0displays\0nj_tv_display\0"
+        verify_ios_bundle.check_undocumented(with_it, app_store=False)
+        verify_ios_bundle.check_undocumented(without, app_store=True)
+        leaks = [name.encode() + b"\0" for name in verify_ios_bundle.UNDOCUMENTED + verify_ios_bundle.UNDOCUMENTED_SYMBOLS]
+        source = (DESKTOP.parent / "desktop-media/src/ios_bridge/tv_mode.m").read_text(encoding="utf-8")
+        for name in verify_ios_bundle.UNDOCUMENTED + verify_ios_bundle.UNDOCUMENTED_SYMBOLS:
+            self.assertRegex(source, rf'[" ]{re.escape(name)}["(]')
+        for data, app_store in ((with_it, True), *((leak, True) for leak in leaks), (without, False)):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                verify_ios_bundle.check_undocumented(data, app_store=app_store)
+        for flag, app_store in (([], False), (["--app-store"], True)):
+            argv = ["verify", "Nightjar.ipa", "--platform", "tvos", *flag]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(verify_ios_bundle, "verify_ipa") as check:
+                verify_ios_bundle.main()
+                self.assertEqual(check.call_args.kwargs["app_store"], app_store)
+
     def test_top_shelf_flags_need_apple_tv(self):
         for module, argv in ((package_ios, ["package-ios.py", "--top-shelf"]),
                              (verify_ios_bundle, ["verify", "Nightjar.app", "--top-shelf"])):
@@ -265,14 +284,17 @@ class TopShelfTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("fcntl"), "the packager locks its target with fcntl")
     @mock.patch.object(sys, "platform", "darwin")
     def test_packager_adds_the_extension_unless_opted_out(self):
-        for top_shelf in (False, True):
-            with self.subTest(top_shelf=top_shelf), tempfile.TemporaryDirectory() as work:
+        # The last is a build for the App Store that has the undocumented interface all the same.
+        for top_shelf, leaks in ((False, False), (True, False), (False, True)):
+            with self.subTest(top_shelf=top_shelf, leaks=leaks), tempfile.TemporaryDirectory() as work:
                 root = Path(work)
                 target = root / "aarch64-apple-tvos/release"
                 target.mkdir(parents=True)
-                (target / "nightjar").write_bytes(b"binary")
+                (target / "nightjar").write_bytes(WITH_TV_MODES if top_shelf or leaks else b"binary")
 
                 def run(command, **kwargs):
+                    if command[0] == "cargo":
+                        app_store.append(kwargs["env"].get("NIGHTJAR_APP_STORE"))
                     if command[0] == "bash":
                         kwargs["stdout"].write(f"{package_ios.IOS_PREFIX_TAG}{root}\n")
                     if command[0] == "ditto" and command[1] == "-c":
@@ -280,11 +302,12 @@ class TopShelfTests(unittest.TestCase):
                     message = {"reason": "build-script-executed", "env": [["NIGHTJAR_VERSION", "8.1.6"]]}
                     return mock.Mock(returncode=0, stdout=json.dumps(message))
 
-                argv = ["package-ios.py", "--tvos", "--ipa"] + ([] if top_shelf else ["--no-top-shelf"])
+                app_store = []
+                argv = ["package-ios.py", "--tvos", "--ipa"] + ([] if top_shelf else ["--no-top-shelf", "--app-store"])
                 metadata = json.dumps({"target_directory": str(root)})
                 sdk = mock.Mock()
                 with mock.patch.object(sys, "argv", argv), \
-                        mock.patch.dict(package_ios.os.environ, {"RUBYLIGHT_NETWORK_SDKS": "1" if top_shelf else "0"}), \
+                        mock.patch.dict(package_ios.os.environ, {"RUBYLIGHT_NETWORK_SDKS": "1" if top_shelf else "0", "NIGHTJAR_APP_STORE": "1"}), \
                         mock.patch.dict(sys.modules, {"apple_networks": sdk}), \
                         mock.patch.object(package_ios.subprocess, "run", side_effect=run), \
                         mock.patch.object(package_ios, "output", return_value=metadata), \
@@ -296,8 +319,14 @@ class TopShelfTests(unittest.TestCase):
                         contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
                     # The packager holds its lock file until the process ends.
                     warnings.simplefilter("ignore", ResourceWarning)
+                    if leaks:
+                        with self.assertRaisesRegex(ValueError, "CADisplay"):
+                            package_ios.main()
+                        self.assertEqual(list(target.glob("*.ipa")), [])
+                        continue
                     package_ios.main()
                 self.assertEqual(build.call_count, int(top_shelf))
+                self.assertEqual(app_store, [None if top_shelf else "1"])
                 self.assertEqual(sdk.stage.call_count, int(top_shelf))
                 if top_shelf:
                     sdk.Target.assert_called_once_with("appletvos", "arm64", "17.0")
@@ -378,6 +407,7 @@ class ProvisioningTests(unittest.TestCase):
                     "UILaunchStoryboardName": "Launch"}
             for bundle in (app, widget):
                 (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
+            (app / "nightjar").write_bytes(WITH_TV_MODES)
             with (mock.patch.dict(sys.modules, {"apple_networks": mock.Mock()}),
                   mock.patch.object(verify_ios_bundle, "check_info_plist"),
                   mock.patch.object(verify_ios_bundle, "check_widget_info"),

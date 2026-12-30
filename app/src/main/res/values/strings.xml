@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Makes camera turns feel quicker. The picture moves with your mouse or stick before the PC’s next frame arrives. Rubylight learns each game first, so it starts working after a little play. May replace upscaling. Needs a compatible PC.</string>
     <string name="title_motion_cover">Smooth over lost frames</string>
-    <string name="summary_motion_cover">For weak Wi-Fi or mobile connections. When a frame is lost, the picture keeps moving with the camera instead of freezing. Edges may blur. Does nothing on a clean connection. Needs a compatible PC.</string>
+    <string name="summary_motion_cover">Keeps the camera moving through brief gaps on a compatible PC. Even on a clean link, Vulkan or OpenGL ES can add delay, use more power and replace upscaling or Dolby Vision.</string>
     <string name="motion_cover_unavailable">Smooth over lost frames is off for this stream: %1$s</string>
     <string name="motion_cover_replaces_upscaling">Smooth over lost frames draws the picture without upscaling.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: locked %1$s px/count, lag %2$s ms, shift %3$s px (peak %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: not offered by the PC</string>
     <string name="frame_warp_overlay_off">Frame Warp: off for this stream</string>
     <string name="frame_warp_unavailable">Frame Warp is off for this stream: %1$s</string>
-    <string name="frame_warp_reason_hdr">this device shows HDR only straight from the decoder</string>
+    <string name="frame_warp_reason_hdr">this stream needs direct output to keep its color format</string>
     <string name="frame_warp_reason_full_chroma">Full chroma is on</string>
     <string name="frame_warp_reason_renderer">the GPU path did not start</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp draws the picture without upscaling.</string>
@@ -414,7 +414,7 @@
     <string name="latency_csv_failed">Could not save the latency CSV.</string>
     <string name="latency_csv_lost">CSV rows lost to backlog: %1$d</string>
     <string name="title_phone_performance_hints">Phone performance hints</string>
-    <string name="summary_phone_performance_hints">Report decode times to Android so CPU clocks boost if decoding falls behind. Off by default; turn on to test if decoding falls behind.</string>
+    <string name="summary_phone_performance_hints">Tell Android how long decoding takes. For Vulkan, change the drawing target from 2 ms to the time between pictures.</string>
     <string name="title_fractional_vsync">Fractional V-Sync</string>
     <string name="summary_fractional_vsync">Keep frames evenly spaced on screens running at two to four times the stream’s frame rate, such as 60 fps on a 120 Hz screen.</string>
     <string name="stream_menu">Stream</string>

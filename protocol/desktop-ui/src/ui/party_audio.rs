@@ -210,7 +210,8 @@ fn participant(ui: &mut Ui, slot: &SlotMix) {
     let room = width - left - menu_style::PAD;
     let name = cards::line(ui, &slot.device_name, semibold(text::BODY), ink, room);
     let facts = cards::line(ui, &facts.join(" · "), regular(text::LABEL), quiet, room);
-    let height = name.size().y + facts.size().y + 2.0 * theme::space::S;
+    let height =
+        name.size().y + facts.size().y + 2.0 * crate::theme::plugin_metrics::gap(theme::space::S);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let dot = if slot.speaking {
         *OK
@@ -219,7 +220,7 @@ fn participant(ui: &mut Ui, slot: &SlotMix) {
     } else {
         ON_SURFACE_VARIANT.gamma_multiply(0.45)
     };
-    let at = rect.min + vec2(left, theme::space::S);
+    let at = rect.min + vec2(left, crate::theme::plugin_metrics::gap(theme::space::S));
     let middle = egui::pos2(
         rect.left() + menu_style::PAD + DOT,
         at.y + name.size().y / 2.0,

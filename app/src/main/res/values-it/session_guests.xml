@@ -24,8 +24,10 @@
     <string name="guest_removed">Chi sta giocando ti ha rimosso dal gioco. Chiedi a quella persona prima di unirti di nuovo.</string>
     <string name="guest_time_ended">Il tuo tempo come ospite è scaduto. Chiedi a chi sta giocando di farti entrare di nuovo.</string>
     <string name="guest_nothing_to_join">Puoi unirti solo a una partita in corso su questo PC. Chiedi di avviare un gioco, poi selezionalo qui.</string>
+    <string name="guest_leave_first">Stai giocando come ospite su questo PC. Prima esci dalla partita.</string>
     <string name="guest_waiting">In attesa che chi sta giocando ti faccia entrare…</string>
     <string name="session_error_permission">Questo dispositivo non è autorizzato a farlo. I suoi permessi sono nell’interfaccia web del PC, alla pagina Dispositivi.</string>
+    <string name="session_error_guest_action">Questa azione non è disponibile mentre giochi come ospite.</string>
     <string name="session_error_no_session">Sul PC non è più in esecuzione alcun gioco.</string>
     <string name="session_error_not_owner">Può farlo solo il dispositivo che sta giocando o uno con Controllo host.</string>
     <string name="session_error_guests_watching">Alcuni ospiti stanno guardando lo streaming sull’altro dispositivo. Terminalo prima lì o attendi che escano.</string>

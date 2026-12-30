@@ -1,4 +1,5 @@
 //! Control-stream FEC reporting, frame-loss accounting, and Frame Warp dispatch helpers for [`ControlSession`].
+//! Modified 2026-12-30 for [Rubylight](https://github.com/RamazanKara/Rubylight) to report HEVC startup waits.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -65,6 +66,8 @@ const FEC_SUMMARY_INTERVAL: Duration = Duration::from_millis(1000);
 #[derive(Default)]
 pub(super) struct FecReports {
     tally: FecTally,
+    /// Set only while HEVC startup is stuck. Zero means no whole frame was skipped yet.
+    hevc_wait: Option<u16>,
     epoch: Option<Instant>,
     /// The tally's interval start, mirrored because the tally keeps it private: set by its first
     /// block and restarted by each report, which is when the tally's own start restarts.
@@ -89,19 +92,27 @@ pub(super) struct FecSummaries {
 }
 
 impl ControlSession {
-    /// The decoder needs an IDR frame; pending invalidations are dropped.
+    /// A new failure needs an IDR. Only sending it supersedes pending feedback.
     pub fn request_idr_frame(&mut self) {
-        self.reference_frames.clear();
         self.idr_requested = true;
         self.idr_requested_at_frame = self.first_frame_at.map(|_| self.last_seen_frame);
+    }
+
+    /// A timer retry describes the same failure. A key frame already on the way
+    /// can still satisfy the request while the cooldown holds it back.
+    pub(in crate::control) fn retry_idr_frame(&mut self) {
+        if !self.idr_requested && self.idr_requested_at_frame.is_none() {
+            self.request_idr_frame();
+        } else {
+            self.idr_requested = true;
+        }
     }
 
     /// A key frame was decoded: cancel any deferred IDR request from an earlier frame while
     /// preserving `last_idr_sent` so a failure immediately after this IDR still respects
     /// `options.idr_request_interval`.
     pub fn idr_decoded(&mut self, frame: u32) {
-        if self.idr_requested
-            && !self.options.idr_request_interval.is_zero()
+        if !self.options.idr_request_interval.is_zero()
             && self
                 .idr_requested_at_frame
                 .is_none_or(|req| is_before32(req, frame))
@@ -220,9 +231,14 @@ impl ControlSession {
                 self.interval_total_frames = 0;
             }
         }
-        self.interval_total_frames = self
-            .interval_total_frames
-            .wrapping_add(frame.wrapping_sub(self.last_seen_frame));
+        self.interval_total_frames = if is_before32(frame, self.last_seen_frame) {
+            // Back from a wrong number: the pictures up to it were never sent.
+            self.interval_total_frames
+                .saturating_sub(self.last_seen_frame.wrapping_sub(frame))
+        } else {
+            self.interval_total_frames
+                .wrapping_add(frame.wrapping_sub(self.last_seen_frame))
+        };
         self.last_seen_frame = frame;
     }
 
@@ -281,6 +297,10 @@ impl ControlSession {
         }
     }
 
+    pub(crate) fn hevc_wait(&mut self, skipped: Option<u16>) {
+        self.fec_reports.hevc_wait = skipped;
+    }
+
     /// Counts a finished video FEC block toward the next 0x5539 report, for a host that
     /// announced it.
     pub fn fec_block(&mut self, block: FecBlock, now: Instant) {
@@ -320,7 +340,18 @@ impl ControlSession {
         if let Some(report) = report {
             self.fec_reports.since = Some(now);
             self.fec_reports.lost = false;
-            self.queue(&ClientMessage::FecReport(report));
+            // fec_block starts the tally only for a host offering 0x5539.
+            let message = ClientMessage::FecReport(report);
+            if let Some(skipped) = self.fec_reports.hevc_wait {
+                self.push(
+                    ptype::FEC_REPORT,
+                    &report.encode_hevc_wait(skipped),
+                    message.channel(),
+                    message.delivery(),
+                );
+            } else {
+                self.queue(&message);
+            }
         }
     }
 

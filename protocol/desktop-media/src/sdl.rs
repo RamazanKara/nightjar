@@ -14,11 +14,17 @@ mod latency;
 mod renderer;
 #[cfg(any(target_os = "tvos", test))]
 mod tv_hdr;
+#[cfg(any(target_os = "tvos", test))]
+mod tv_mode;
 
 pub use gpu_present::*;
 pub use hdr::*;
 pub use latency::*;
 pub use renderer::*;
+#[cfg(target_os = "tvos")]
+pub use tv_mode::{
+    leave_tv_mode, return_to_tv_mode, take_tv_output_change, tv_120_presets, tv_display, tv_output,
+};
 
 #[cfg(all(test, target_os = "linux"))]
 use gpu_present::set_pq_present;

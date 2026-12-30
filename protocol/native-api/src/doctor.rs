@@ -78,7 +78,12 @@ pub enum HostProblem {
     AppSoundMissing,
     /// The client's audio path never reached the host.
     SoundNotConnected,
-    /// The virtual gamepad driver is missing or refuses the host.
+    /// Virtual controllers need elevation on the PC.
+    ControllerAdmin,
+    /// The host identified a missing or broken virtual controller driver.
+    ControllerRepair,
+    /// Virtual controllers unavailable, including reports from hosts without a specific cause.
+    #[serde(rename = "controller_unavailable", alias = "controller_driver")]
     ControllerDriver,
     /// The host has no input path for this stream yet, or not for its controllers.
     InputNotReady,

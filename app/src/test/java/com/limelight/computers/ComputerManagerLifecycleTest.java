@@ -166,6 +166,33 @@ public class ComputerManagerLifecycleTest {
     }
 
     @Test
+    public void anOldStreamCannotRestoreSoundMemoryAfterRemoval() throws Exception {
+        ServiceController<Manager> controller = Robolectric.buildService(Manager.class).create();
+        ComputerManagerService service = controller.get();
+        ComputerDetails pc = new ComputerDetails();
+        pc.uuid = "sound-pc";
+        HostSoundMemory old = new HostSoundMemory(service, pc.uuid, 40);
+        try {
+            old.levelMs("speaker");
+            for (int s = 0; s < 60; s++) old.second(74, s % 10 == 0);
+            HostSoundMemory.awaitWritten();
+            HostSoundMemory check = new HostSoundMemory(service, pc.uuid, 40);
+            assertEquals(74, check.levelMs("speaker"));
+            check.close();
+            service.removeComputer(pc);
+            for (int s = 0; s < 60; s++) old.second(99, s % 10 == 0);
+            HostSoundMemory.awaitWritten();
+            HostSoundMemory next = new HostSoundMemory(service, pc.uuid, 40);
+            assertEquals(0, next.levelMs("speaker"));
+            next.close();
+        } finally {
+            old.close();
+            HostSoundMemory.awaitWritten();
+            controller.destroy();
+        }
+    }
+
+    @Test
     public void deletingComputerRemovesItsCachedLibraryArtworkAndHiddenAppsOnly() throws Exception {
         ServiceController<Manager> controller = Robolectric.buildService(Manager.class).create();
         ComputerManagerService service = controller.get();

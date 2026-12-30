@@ -50,7 +50,13 @@ impl Launcher {
                 };
                 if let Some(n) = places.iter().position(|p| Some(*p) == place) {
                     let key = Id::unique(("bottom-mark", places.len()));
-                    paint_mark(ui, key, pill(cell(n)), 0.0, t::RADIUS_CONTROL);
+                    paint_mark(
+                        ui,
+                        key,
+                        pill(cell(n)),
+                        0.0,
+                        crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+                    );
                 }
                 for (n, place_here) in places.iter().enumerate() {
                     let on = place == Some(*place_here);
@@ -80,8 +86,13 @@ impl Launcher {
                         pill.center_top() + vec2(0.0, height / 2.0),
                         vec2(word.size().x.max(PILL.x), height),
                     );
-                    focus_ring(ui, shown, &response, radius::CONTROL);
-                    if response.clicked() {
+                    focus_ring(
+                        ui,
+                        shown,
+                        &response,
+                        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                    );
+                    if self.activate_place(*place_here, &response) {
                         self.go_place(ui, *place_here, commands);
                     }
                 }
@@ -98,7 +109,7 @@ impl Launcher {
     ) {
         // The rail keeps its size on the glass, and so does all that is on it.
         let (icon_size, pad) = (duo.fixed(23.0), duo.fixed(4.0));
-        let corner = duo.fixed(t::RADIUS_CONTROL);
+        let corner = duo.fixed(crate::theme::plugin_metrics::control(t::RADIUS_CONTROL));
         let ctx = page.ctx();
         let places = self.places();
         let place = self.place();
@@ -112,7 +123,7 @@ impl Launcher {
             .show(ctx, |ui| {
                 ui.set_min_size(rail.size());
                 let mut out = Vec::new();
-                let round = duo.fixed(t::RADIUS_GROUP);
+                let round = duo.fixed(crate::theme::plugin_metrics::surface(t::RADIUS_GROUP));
                 glass::group(&mut out, ctx, rail, round, group_fill());
                 ui.painter().extend(out);
                 let inner = rail.shrink(pad);
@@ -149,9 +160,13 @@ impl Launcher {
                             ui.painter().galley(at, word, ink);
                         });
                     if response.has_focus() {
-                        focus_ring_inside(ui.painter(), tab, radius::CONTROL);
+                        focus_ring_inside(
+                            ui.painter(),
+                            tab,
+                            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                        );
                     }
-                    if response.clicked() {
+                    if self.activate_place(*place_here, &response) {
                         self.go_place(ui, *place_here, commands);
                     }
                 }

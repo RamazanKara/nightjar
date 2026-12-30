@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Kamera dönüşlerini daha hızlı hissettirir. Görüntü, PC’nin sonraki karesi gelmeden önce fare veya çubukla hareket eder. Rubylight her oyunu önce öğrenir, bu yüzden biraz oyundan sonra çalışmaya başlar. Ölçeklemeyi değiştirebilir. Uyumlu bir PC gerekir.</string>
     <string name="title_motion_cover">Kayıp kareleri telafi et</string>
-    <string name="summary_motion_cover">Zayıf Wi-Fi veya mobil bağlantılar için. Bir kare kaybolduğunda görüntü donmak yerine kamerayla birlikte hareket etmeye devam eder. Kenarlar bulanıklaşabilir. Sorunsuz bir bağlantıda hiçbir şey yapmaz. Uyumlu bir PC gerekir.</string>
+    <string name="summary_motion_cover">Uyumlu bir bilgisayarda kısa kesintilerde kamera hareketi sürer. Bağlantı iyi olsa bile Vulkan veya OpenGL ES gecikmeyi ve güç tüketimini artırabilir, yükseltmenin veya Dolby Vision’ın yerini alabilir.</string>
     <string name="motion_cover_unavailable">“Kayıp kareleri telafi et” bu yayın için kapalı: %1$s</string>
     <string name="motion_cover_replaces_upscaling">“Kayıp kareleri telafi et” görüntüyü yükseltme olmadan çizer.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: kilitli %1$s px/sayım, gecikme %2$s ms, kayma %3$s px (en çok %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: bilgisayar sunmuyor</string>
     <string name="frame_warp_overlay_off">Frame Warp: bu yayında kapalı</string>
     <string name="frame_warp_unavailable">Frame Warp bu yayında kapalı: %1$s</string>
-    <string name="frame_warp_reason_hdr">bu cihaz HDR’yi yalnızca doğrudan kod çözücüden gösterir</string>
+    <string name="frame_warp_reason_hdr">bu renk biçimini korumak için doğrudan çıkış gerekiyor</string>
     <string name="frame_warp_reason_full_chroma">tam kroma açık</string>
     <string name="frame_warp_reason_renderer">GPU yolu başlamadı</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp görüntüyü ölçeklendirme olmadan çizer.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Gecikme CSV’si kaydedilemedi.</string>
     <string name="latency_csv_lost">Birikme nedeniyle kaybolan CSV satırları: %1$d</string>
     <string name="title_phone_performance_hints">Telefon performans ipuçları</string>
-    <string name="summary_phone_performance_hints">Kod çözme geride kaldığında CPU saat hızlarının artması için kod çözme sürelerini Android\'e bildirir. Varsayılan olarak kapalıdır; kod çözme geride kalıyorsa denemek için açın.</string>
+    <string name="summary_phone_performance_hints">Kod çözme süresini Android’e bildirir. Vulkan için hedef çizim süresini 2 ms yerine iki kare arasındaki süreye ayarlar.</string>
     <string name="title_fractional_vsync">Kesirli V-Sync</string>
     <string name="summary_fractional_vsync">Yayın fps’sinin 2x-4x katında çalışan sabit yenilemeli ekranlarda (ör. 120 Hz’de 60 fps) hafif ek gecikmeyle takılmayı azaltmak için her kareyi eşit süre tutar. 1:1, tam kat olmayan veya VRR ekranlarda etkisi ya da gecikmesi yoktur.</string>
     <string name="stream_menu">Yayın</string>

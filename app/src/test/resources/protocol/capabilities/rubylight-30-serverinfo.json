@@ -74,6 +74,7 @@
     "away_wake_relay": "unsupported",
     "stream_doctor_v2": "unsupported",
     "launch_curtain": "unsupported",
+    "auto_rate_check": "unsupported",
     "hub_sync": "unsupported",
     "party_audio": "unsupported",
     "gf16_fec": "unsupported",
@@ -96,7 +97,9 @@
     "dvr_download": "unsupported",
     "workstation_agent": "unsupported",
     "game_updates": "unsupported",
+    "guest_launch": "unsupported",
     "screen_change": "unsupported",
+    "guests_changed": "unsupported",
     "headphone_surround": "unsupported"
   }
 }

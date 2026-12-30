@@ -1,3 +1,4 @@
+/** Nightjar decoder recovery, adapted from Moonlight Android (Cameron Gutman and contributors, GPL-3.0). */
 package com.limelight.binding.video;
 
 import java.io.IOException;
@@ -63,6 +64,8 @@ final class MediaCodecRecovery {
     private static final int STALL_MIN_INPUTS = 12;
     private static final int STALL_MIN_MS = 250;
     private static final int STALL_INPUT_GAP_MS = 100;
+    // At low input rates even 500 ms can interrupt a decoder holding 16 pictures.
+    private static final int STALL_REFILL_INPUTS = 17;
     private volatile int inputsAtReset;
     private int outputsAtReset;
     private volatile int lastEmptyPollOut = -1;
@@ -72,11 +75,9 @@ final class MediaCodecRecovery {
     private long previousInputMs;
     private int requestedAtOutput = -1;
     private long requestedAtMs = -1;
-    // The output thread records exact recovery IDRs before counting them. Two with
-    // little playback between them can mean our own requests keep emptying the
-    // decoder (#483). Give it one extra stall window to fill, then try again.
-    private int lastRepairOut = -1;
-    private volatile int repeatedRepairOut = -1;
+    // An IDR can release one older picture instead of the IDR itself. Count progress
+    // between requests on the input thread, independent of which timestamp came back.
+    private boolean littleProgressBetweenRequests;
 
     // Published before queueInputBuffer: even a synchronous output can see its own boundary.
     private static final class StallKeyframe {
@@ -672,13 +673,14 @@ final class MediaCodecRecovery {
     // Called at setup or with the codec threads quiesced. A flush keeps the 1 Hz reset deadline.
     private void resetOutputWatch() {
         // The previous queue is gone, including after a reconnect with the same renderer.
+        r.framePresenter.surfaceStamps.reset(r.streamStartMs < 0);
         lastEmptyPollOut = -1;
         outputsAtReset = r.numFramesOut;
         inputsAtReset = r.numFramesIn;
         r.decoderDepthBase = inputsAtReset - outputsAtReset;
         requestedAtOutput = -1;
         requestedAtMs = -1;
-        lastRepairOut = repeatedRepairOut = -1;
+        littleProgressBetweenRequests = false;
         stallKeyframes.clear();
         firstStallKeyframe = null;
         clearStallIdrRequest();
@@ -705,8 +707,10 @@ final class MediaCodecRecovery {
         long elapsedMs = nowMs - watchStartMs;
         if (!slow && (out == outputsAtReset || elapsedMs < STALL_MIN_MS ||
                 r.numFramesIn - watchStartIn < STALL_MIN_INPUTS)) return false;
-        int repair = repeatedRepairOut;
-        if (!slow && repair >= 0 && out - repair < STALL_MIN_INPUTS && elapsedMs < 2 * STALL_MIN_MS) {
+        // Keep the first two requests fast. If both yielded little playback (#483),
+        // let the decoder refill before interrupting it again. The 1 Hz deadlines stand.
+        if (!slow && littleProgressBetweenRequests && out - requestedAtOutput < STALL_MIN_INPUTS &&
+                (elapsedMs < 2 * STALL_MIN_MS || r.numFramesIn - watchStartIn < STALL_REFILL_INPUTS)) {
             return false;
         }
         // A slow display can hold up the drain thread after the codec has returned
@@ -721,12 +725,16 @@ final class MediaCodecRecovery {
                 r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE ||
                 r.numFramesOut != out) return false;
 
+        int progress = out - requestedAtOutput;
+        littleProgressBetweenRequests = requestedAtOutput >= 0 && progress < STALL_MIN_INPUTS;
         requestedAtOutput = out;
         requestedAtMs = nowMs;
         int accepted = r.numFramesIn - (slow ? window.inputs : watchStartIn);
         String interval = slow ? STALL_IDR_SECONDS + " watchdog ticks" : elapsedMs + " ms";
         LimeLog.warning(r.telemetry.decoderName() + " accepted " + accepted + " frames with 0 outputs over " +
-                interval + ", requesting IDR at frame " + r.lastFrameNumber);
+                interval + ", requesting IDR at frame " + r.lastFrameNumber +
+                (littleProgressBetweenRequests ? ", outputs since previous request: " + progress : "") +
+                ", " + r.framePresenter.surfaceStamps.onStall(r.nowNs(), false, r.streamFrameRateMilliHz));
         return true;
     }
 
@@ -788,11 +796,6 @@ final class MediaCodecRecovery {
         int inputsBefore = r.frameLatencyStats.discardStalledInputsBefore(ptsUs);
         StallKeyframe key = takeRecoveryThrough(ptsUs, inputsBefore >= 0);
         if (key == null) return;
-        if (ptsUs == key.ptsUs) {
-            int out = r.numFramesOut + 1;
-            if (lastRepairOut >= 0 && out - lastRepairOut < STALL_MIN_INPUTS) repeatedRepairOut = out;
-            lastRepairOut = out;
-        }
         // Count through the picture that actually resumed playback. During an idle gap the
         // earlier timing records can expire, including the repair itself. Its exact timestamp
         // is the only safe fallback when the resumed picture is no longer in the history.
@@ -865,6 +868,8 @@ final class MediaCodecRecovery {
     }
 
     boolean resetHungDecoder(int deltaMs) {
+        LimeLog.warning("Decoder input timeout after " + deltaMs + " ms, " +
+                r.framePresenter.surfaceStamps.onStall(r.nowNs(), true, r.streamFrameRateMilliHz));
         return resetHungDecoder(deltaMs, false);
     }
 

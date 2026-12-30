@@ -16,4 +16,7 @@
         <item>Táctil desactivado</item>
         <item>Trackpad (gestos de panel táctil)</item>
     </string-array>
+    <string name="cover_controls">Controles en la pantalla exterior</string>
+    <string name="cover_hint">Usa la pantalla exterior como cuatro botones al jugar en la interior. Déjala apagada para ahorrar batería.</string>
+    <string name="cover_unavailable">Los controles exteriores no están disponibles. Abre el teléfono por completo e inténtalo de nuevo.</string>
 </resources>

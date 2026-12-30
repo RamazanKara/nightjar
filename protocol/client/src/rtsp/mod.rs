@@ -191,6 +191,8 @@ pub struct RtspOutcome {
     pub host_roaming: bool,
     /// The host takes direct-UDP continuous input (`a=x-rl-direct-input`).
     pub host_direct_input: bool,
+    /// Exchange video progress in control pings on this wireless stream.
+    pub progress_ping: bool,
     /// The stream takes pen barrel roll (`a=x-ss-general.penBarrelRoll:1`); send it only
     /// with `Feature::PenBarrelRoll` too.
     pub host_pen_barrel_roll: bool,

@@ -10,11 +10,13 @@
 //! it hands completed frames and control-stream signals to a [`VideoSink`].
 //! Modified 2026-12-21 for in-place receive buffers in RamazanKara's
 //! Rubylight (<https://github.com/RamazanKara/Rubylight>). On 2026-12-29, add the decoded
-//! key frame signal for paced recovery.
+//! key frame signal for paced recovery. On 2026-12-30, identify frames skipped before startup
+//! and leave out picture numbers that cannot belong to the stream.
 
 pub mod crop;
 mod decrypt;
 mod depacketizer;
+mod numbers;
 mod queue;
 
 use std::collections::VecDeque;
@@ -22,6 +24,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use depacketizer::Depacketizer;
+use numbers::{NumberCheck, Progress, Verdict};
 use queue::RtpQueue;
 
 pub use queue::FEC_STATUS_TYPE;
@@ -311,8 +314,10 @@ pub use rubylight_protocol::fec_report::FecBlock;
 /// What the receiver tells the control stream, in the order the C core would act on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VideoSignal {
-    /// `LiRequestIdrFrame`: drop pending invalidations and request a key frame.
+    /// `LiRequestIdrFrame`: request a key frame after a new failure.
     RequestIdr,
+    /// The recovery timer fired without a new failure.
+    RetryIdr,
     /// The decoder successfully decoded key frame `frame`: cancels any earlier deferred IDR
     /// request while keeping the outbound IDR rate-limit window intact.
     IdrDecoded { frame: u32 },
@@ -529,6 +534,10 @@ struct Io<'a, S: VideoSink> {
 /// turning into false `NOT_RECEIVED` (`0xFFFF`) entries.
 const ENCRYPTED_FEEDBACK_TRAILING_FRAMES: u32 = 16;
 
+/// Pictures just behind the current one are late packets and trailing parity, never a sign that
+/// the numbers went back. A stream only this far behind catches up by itself.
+pub(crate) const LATE_PICTURES: u32 = 8;
+
 /// A millisecond at 2.5 Gbps is about 222 normal packets, often several socket
 /// reads. Bound the held burst by packet count and by 64 jumbo payloads.
 const LOOKAHEAD_PACKETS: usize = 256;
@@ -582,6 +591,7 @@ pub struct VideoReceiver {
     depacketizer: Depacketizer,
     decryptor: Option<decrypt::Decryptor>,
     gf16: Option<Gf16Receive>,
+    numbers: NumberCheck,
     /// Later packets that would retire an unfinished block or frame. Keep them in
     /// (frame, block) order, FIFO within each block. Tally only on arrival.
     lookahead: VecDeque<Packet>,
@@ -604,6 +614,7 @@ impl VideoReceiver {
             depacketizer: Depacketizer::new(&config),
             decryptor: config.encryption_key.as_ref().map(decrypt::Decryptor::new),
             gf16: None,
+            numbers: NumberCheck::default(),
             lookahead: VecDeque::new(),
             lookahead_limit: (LOOKAHEAD_BYTES / config.packet_size.max(1)).min(LOOKAHEAD_PACKETS),
             lookahead_by_time: true,
@@ -868,6 +879,9 @@ impl VideoReceiver {
         // Unencrypted streams count every arrived datagram before queue filtering; encrypted
         // streams must authenticate first so forged UDP datagrams cannot move the feedback base.
         if self.decryptor.is_none() {
+            if !self.belongs(datagram, now_us, sink) {
+                return;
+            }
             if let Some(tally) = self.feedback.as_mut() {
                 let id = rubylight_protocol::transport_feedback::packet_id(datagram, false);
                 if let Some(report) = id.and_then(|id| tally.packet(id, now_us)) {
@@ -979,6 +993,101 @@ impl VideoReceiver {
         } else {
             self.submit_packet(packet, now_us, sink);
         }
+    }
+
+    /// Whether a plain packet can belong to the stream by its framing and picture number. Starts
+    /// over first when the stream turns out to be somewhere else.
+    #[inline(always)]
+    fn belongs(&mut self, pkt: &[u8], now_us: u64, sink: &mut impl VideoSink) -> bool {
+        let gf16 = self
+            .gf16
+            .as_ref()
+            .map(|gf16| gf16.assembler.current_frame());
+        let (frame, current) = if let Some(current) = gf16
+            && Self::is_gf16_packet(pkt)
+        {
+            let Some(current) = current else {
+                // Parity in the other framing can carry the flag by chance, but no valid header.
+                if self.stats.newest_frame != 0
+                    && rubylight_protocol::fec_gf16::parse_packet(pkt).is_some()
+                {
+                    // What came before in the other framing says nothing about this one.
+                    self.restart_at(le32(pkt, 20), pkt, now_us, sink);
+                }
+                return true;
+            };
+            (le32(pkt, 20), current)
+        } else {
+            // A host may send a placeholder in the other framing, but only ahead of the video.
+            if gf16.flatten().is_some() {
+                return false;
+            }
+            let offset = rtp_data_offset(pkt[0]);
+            if pkt.len() < offset + NV_VIDEO_PACKET_SIZE {
+                return true;
+            }
+            (le32(pkt, offset + 4), self.queue.current_frame_number())
+        };
+        numbers::expected(frame, current) || self.judge_number(pkt, frame, current, now_us, sink)
+    }
+
+    #[cold]
+    fn judge_number(
+        &mut self,
+        pkt: &[u8],
+        frame: u32,
+        current: u32,
+        now_us: u64,
+        sink: &mut impl VideoSink,
+    ) -> bool {
+        let ((since_us, packets), starts) = match &self.gf16 {
+            Some(gf16) if Self::is_gf16_packet(pkt) => (
+                (gf16.first_receive_us, gf16.arrived_shards),
+                rubylight_protocol::fec_gf16::parse_packet(pkt)
+                    .is_some_and(|(h, _)| h.block_index == 0 && h.shard_index == 0),
+            ),
+            _ => (self.queue.progress(), RtpQueue::starts_picture(pkt)),
+        };
+        let progress = Progress {
+            newest: self.stats.newest_frame,
+            since_us,
+            packets,
+        };
+        match self.numbers.judge(frame, current, starts, progress, now_us) {
+            Verdict::Take => true,
+            Verdict::Drop => false,
+            Verdict::Restart => {
+                self.restart_at(frame, pkt, now_us, sink);
+                true
+            }
+        }
+    }
+
+    /// Goes on at picture `frame`, which `pkt` begins, whatever was received so far.
+    fn restart_at(&mut self, frame: u32, pkt: &[u8], now_us: u64, sink: &mut impl VideoSink) {
+        for packet in self.lookahead.drain(..) {
+            self.pools.recycle_packet(packet.buf);
+        }
+        self.lookahead_by_time = true;
+        self.lookahead_oldest = None;
+        if let Some(gf16) = self.gf16.as_mut()
+            && Self::is_gf16_packet(pkt)
+        {
+            gf16.assembler.restart_at(frame);
+            gf16.current_frame = gf16.assembler.current_frame();
+        }
+        let mut io = Io {
+            sink,
+            pools: &mut self.pools,
+            stats: &mut self.stats,
+            now_us,
+        };
+        // Ahead of the key frame request, which refers to the newest picture seen.
+        io.sink.signal(VideoSignal::FrameSeen { frame });
+        self.queue
+            .restart_at(frame, &mut self.depacketizer, &mut io);
+        let index = le32(pkt, rtp_data_offset(pkt[0])) >> 8;
+        self.depacketizer.restart_at(frame, index, &mut io);
     }
 
     fn submit_packet(&mut self, packet: Packet, now_us: u64, sink: &mut impl VideoSink) {
@@ -1354,6 +1463,10 @@ impl VideoReceiver {
     /// this number (under [`is_before32`]).
     pub(crate) fn last_drop_boundary(&self) -> Option<u32> {
         self.depacketizer.last_drop_boundary()
+    }
+
+    pub(crate) fn first_skipped(&self) -> Option<u32> {
+        self.depacketizer.first_skipped
     }
 
     pub fn stats(&self) -> VideoStats {

@@ -46,6 +46,19 @@ public class StreamDoctorControllerTest {
     }
 
     @Test
+    public void packetTrialWaitsForThePlayersPressAndIgnoresAClosedCard() {
+        host.diagnosis = verdict("network_jitter", "[]").replace("\"stage\"", "\"packets\":\"offer\",\"stage\"");
+        controller.open(view);
+        assertEquals("offer", last().verdict.packets);
+        assertEquals(0, host.packetChanges);
+        controller.changePackets();
+        assertEquals(1, host.packetChanges);
+        controller.close();
+        controller.changePackets();
+        assertEquals(1, host.packetChanges);
+    }
+
+    @Test
     public void withoutTheFeatureTheHostIsNeverAsked() {
         controller.open(view);
         assertEquals(1, cards.size());
@@ -347,6 +360,41 @@ public class StreamDoctorControllerTest {
         assertNull(last().undoSize);
     }
 
+    /** Seconds of a tablet's 120 fps streams: the wait for the decoder, its own time, pictures its full queue dropped. */
+    private static final double[][] TOO_LARGE = {{45.1, 3.7, 17}, {68.6, 3.3, 33}, {68.6, 3.0, 32}, {69.0, 3.0, 33},
+            {69.4, 3.1, 33}, {70.8, 3.4, 33}};
+    private static final double[][] ONE_FULL_QUEUE = {{79.3, 3.5, 0}, {81.6, 3.1, 0}, {90.8, 3.3, 0}, {95.0, 3.3, 16},
+            {1.9, 2.8, 0}, {2.1, 2.8, 0}};
+
+    private StreamDoctorVerdict decoderVerdict(double[][] seconds) {
+        StreamHealth health = new StreamHealth();
+        long atMs = 0;
+        for (double[] second : seconds) {
+            float decoderMs = MediaCodecTelemetry.decoderMs((float) second[1], new double[] {120, second[0]}, second[2] > 0);
+            health.add(new StreamHealth.Sample(atMs += 1000, true, 120, 0f, 1f, decoderMs, 5f, 3f, 88f, 88f, 88f, 0, true));
+        }
+        host.realPolicy = true;
+        host.facts.resize = true;
+        host.facts.report = health.report(atMs);
+        controller.open(view);
+        return last().verdict;
+    }
+
+    @Test
+    public void aDecoderWhoseFullQueueDropsPicturesIsNamedAlthoughItsOwnTimeIsShort() {
+        StreamDoctorVerdict verdict = decoderVerdict(TOO_LARGE);
+        assertEquals(StreamDoctorVerdict.DECODE_PRESSURE, verdict.cause);
+        assertNotNull(verdict.remedy(StreamDoctorVerdict.RESOLUTION_STEPDOWN));
+        assertNull(verdict.remedy(StreamDoctorVerdict.BITRATE_STEPDOWN));
+    }
+
+    @Test
+    public void oneFullQueueOrAWaitWithoutDropsIsNoFinding() {
+        assertEquals(StreamDoctorVerdict.HEALTHY, decoderVerdict(ONE_FULL_QUEUE).cause);
+        assertEquals("no time measured", -1, MediaCodecTelemetry.decoderMs(-1, new double[] {120, 70}, true), 0);
+        assertEquals("nothing waited", 3, MediaCodecTelemetry.decoderMs(3, new double[] {0, 0}, true), 0);
+    }
+
     @Test
     public void theSharedPolicyGathersFirst() {
         host.realPolicy = true;
@@ -432,7 +480,8 @@ public class StreamDoctorControllerTest {
         final StreamDoctorController.Facts facts = new StreamDoctorController.Facts();
         String diagnosis = verdict("healthy", "[]"), snapshot = snapshot(true, "[]", OPEN_REMEDY), answer, lastRequest;
         NativeApiException refusal;
-        int fetches;
+        int fetches, packetChanges;
+        @Override public void changePackets() { packetChanges++; }
         long now, pendingDelay;
         Runnable pending;
         final List<Runnable> work = new ArrayList<>();

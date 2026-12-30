@@ -8,6 +8,7 @@ import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.binding.input.touch.TouchpadSurface;
 import com.limelight.binding.input.touch.TrackpadContext;
 import com.limelight.computers.HostNotices;
+import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 
 /**
@@ -26,6 +27,7 @@ final class GamePhysicalTouchpad {
     private int nativeTouchpadState;
     // The PC holds fingers or the click of the touchpad.
     private boolean nativeTouchpadHeld;
+    private int nativeMouseButtons;
     // Reused by every touchpad frame: a touchpad sends 125-250 of them a second, and the host copies each out
     // before sendTouchpadFrame returns, so one set of buffers serves every event.
     private int[] nativeTouchpadIds = new int[16];
@@ -34,6 +36,9 @@ final class GamePhysicalTouchpad {
     private float[] nativeTouchpadPressures = new float[16];
 
     private boolean activeFallbackTouchpad;
+    private int contactDevice = -1;
+    private byte pressedButton;
+    private boolean clickedDuringGesture;
     private int nativeRangeDeviceId = -2;
     private float nativeXMin, nativeXMax, nativeYMin, nativeYMax;
     private short nativeXLenMm, nativeYLenMm;
@@ -62,11 +67,12 @@ final class GamePhysicalTouchpad {
         // Like the mouse case, ignore the touchpad while we aren't capturing it; returning
         // true keeps Android from turning the touches into d-pad events.
         if (!game.inputCaptureProvider.isCapturingActive()) {
-            if (nativeTouchpadHeld || activeFallbackTouchpad) {
+            if (nativeTouchpadHeld || hasNativeMouseButtons() || activeFallbackTouchpad || pressedButton != 0) {
                 cancelTouchpad();
             }
             return true;
         }
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) contactDevice = event.getDeviceId();
         if (nativeTouchpad()) {
             sendNativeTouchpadFrame(event);
             return true;
@@ -130,15 +136,42 @@ final class GamePhysicalTouchpad {
 
     /** Lifts the fingers and click the PC holds for the touchpad (capture or focus lost). */
     void cancelNativeTouchpad() {
+        if (hasNativeMouseButtons()) updateNativeMouseButtons(0);
         if (nativeTouchpadHeld) {
             nativeTouchpadHeld = false;
             game.conn.cancelTouchpad();
         }
     }
 
+    boolean hasNativeMouseButtons() {
+        return nativeMouseButtons != 0;
+    }
+
+    // The native frame carries only the primary switch. Windows interprets taps
+    // from the contacts, so forward only explicit extra button transitions.
+    private void updateNativeMouseButtons(int state) {
+        int buttons = state & (MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY);
+        updateNativeButton(buttons, MotionEvent.BUTTON_SECONDARY, MouseButtonPacket.BUTTON_RIGHT);
+        updateNativeButton(buttons, MotionEvent.BUTTON_TERTIARY, MouseButtonPacket.BUTTON_MIDDLE);
+        nativeMouseButtons = buttons;
+    }
+
+    private void updateNativeButton(int buttons, int mask, byte mouseButton) {
+        if (((buttons ^ nativeMouseButtons) & mask) == 0) return;
+        if ((buttons & mask) != 0) game.conn.sendMouseButtonDown(mouseButton);
+        else game.conn.sendMouseButtonUp(mouseButton);
+    }
+
+    void cancelIfDisconnected() {
+        if (contactDevice >= 0 && InputDevice.getDevice(contactDevice) == null) cancelTouchpad();
+    }
+
     /** Cancels both native touchpad frames and fallback touchpad mouse gestures (capture or focus lost). */
     void cancelTouchpad() {
         cancelNativeTouchpad();
+        contactDevice = -1;
+        releaseClick();
+        clickedDuringGesture = false;
         activeFallbackTouchpad = false;
         for (TrackpadContext context : touchpadContextMap) {
             if (context != null) {
@@ -154,6 +187,13 @@ final class GamePhysicalTouchpad {
         if (action == MotionEvent.ACTION_CANCEL) {
             cancelNativeTouchpad();
             return;
+        }
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            // A late release after cancellation must not put a finger back on the PC.
+            if (action == MotionEvent.ACTION_BUTTON_RELEASE && !nativeTouchpadHeld && !hasNativeMouseButtons()) return;
+            contactDevice = event.getDeviceId();
+            int state = event.getButtonState();
+            updateNativeMouseButtons(action == MotionEvent.ACTION_BUTTON_PRESS ? state : state & nativeMouseButtons);
         }
         int lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
         int pointers = event.getPointerCount();
@@ -221,6 +261,68 @@ final class GamePhysicalTouchpad {
                 swapAxis ? nativeXLenMm : nativeYLenMm);
     }
 
+    // Absolute capture on Android 17 delivers physical clicks alongside finger contacts.
+    // Keep these out of the external mouse's button state.
+    static boolean isCapturedClick(int sdk, int action, int button) {
+        return sdk >= Build.VERSION_CODES.CINNAMON_BUN
+                && (action == MotionEvent.ACTION_BUTTON_PRESS
+                    || action == MotionEvent.ACTION_BUTTON_RELEASE)
+                && (button == MotionEvent.BUTTON_PRIMARY
+                    || button == MotionEvent.BUTTON_SECONDARY
+                    || button == MotionEvent.BUTTON_TERTIARY);
+    }
+
+    boolean handleCapturedClick(MotionEvent event) {
+        contactDevice = event.getDeviceId();
+        if (!game.inputCaptureProvider.isCapturingActive()) {
+            cancelTouchpad();
+        } else if (nativeTouchpad()) {
+            sendNativeTouchpadFrame(event);
+        } else if (event.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS) {
+            pressClick(event);
+        } else {
+            releaseClick();
+        }
+        return true;
+    }
+
+    private void releaseClick() {
+        if (pressedButton != 0) {
+            game.conn.sendMouseButtonUp(pressedButton);
+            pressedButton = 0;
+        }
+    }
+
+    private void pressClick(MotionEvent event) {
+        if (pressedButton != 0) return;
+        clickedDuringGesture = true;
+        int button = event.getButtonState();
+        if ((button & MotionEvent.BUTTON_TERTIARY) != 0) {
+            pressedButton = MouseButtonPacket.BUTTON_MIDDLE;
+        } else if ((button & MotionEvent.BUTTON_SECONDARY) != 0
+                || event.getPointerCount() == 2 || inRightButtonArea(event)) {
+            pressedButton = MouseButtonPacket.BUTTON_RIGHT;
+        } else {
+            pressedButton = MouseButtonPacket.BUTTON_LEFT;
+        }
+        game.conn.sendMouseButtonDown(pressedButton);
+    }
+
+    // A one-button clickpad reports primary even over the right end of its bottom strip.
+    // Use the physical coordinates before axis swaps and keep the assignment through a drag.
+    private static boolean inRightButtonArea(MotionEvent event) {
+        InputDevice device = event.getDevice();
+        InputDevice.MotionRange x = touchpadRange(device, MotionEvent.AXIS_X, event.getSource());
+        InputDevice.MotionRange y = touchpadRange(device, MotionEvent.AXIS_Y, event.getSource());
+        return x != null && y != null && event.getPointerCount() == 1
+                && inRightButtonArea((event.getX() - x.getMin()) / x.getRange(),
+                        (event.getY() - y.getMin()) / y.getRange());
+    }
+
+    static boolean inRightButtonArea(float x, float y) {
+        return x >= 0.75f && y >= 0.85f;
+    }
+
     private boolean handleTouchpadTouch(MotionEvent event) {
         if (game.touchInput != null) {
             game.touchInput.notePhysicalMouseUsed();
@@ -234,12 +336,14 @@ final class GamePhysicalTouchpad {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_DOWN:
+                if (pointerCount == 1) clickedDuringGesture = pressedButton != 0;
                 activeFallbackTouchpad = true;
                 for (TouchContext touchContext : touchpadContextMap) {
                     touchContext.setPointerCount(pointerCount);
                 }
                 if (context == null) {
-                    return false;
+                    // The shared gesture already counted this finger. Consume it to avoid D-pad synthesis.
+                    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN;
                 }
                 context.touchDownEvent((int) event.getX(actionIndex), (int) event.getY(actionIndex), event.getEventTime(), true);
                 break;
@@ -248,7 +352,7 @@ final class GamePhysicalTouchpad {
                 boolean palm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
                 if (context != null) {
-                    if (palm) {
+                    if (palm || clickedDuringGesture) {
                         context.cancelTouch();
                     }
                     else {
@@ -261,11 +365,12 @@ final class GamePhysicalTouchpad {
                 if (pointerCount <= 1) {
                     activeFallbackTouchpad = false;
                 }
-                if (actionIndex > 0 && pointerCount == 3 && !palm) {
+                if (actionIndex > 0 && pointerCount == 3 && !palm && !clickedDuringGesture) {
                     touchpadContextMap[0].middleTapAfterLift(event.getEventTime());
                 }
                 if (context == null) {
-                    return false;
+                    // The shared gesture already counted this finger. Consume it to avoid D-pad synthesis.
+                    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN;
                 }
                 if (actionIndex == 0 && pointerCount > 1 && !context.isCancelled()) {
                     // The original secondary touch now becomes primary
@@ -297,11 +402,7 @@ final class GamePhysicalTouchpad {
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
-                activeFallbackTouchpad = false;
-                for (TouchContext touchContext : touchpadContextMap) {
-                    touchContext.cancelTouch();
-                    touchContext.setPointerCount(0);
-                }
+                cancelTouchpad();
                 break;
             default:
                 return false;

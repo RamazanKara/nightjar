@@ -371,6 +371,7 @@ mod tests {
             control_messages: Vec::new(),
             client_roaming: false,
             direct_input: true,
+            progress_ping: false,
             cursor_shape_large: false,
             cursor_state: false,
         };
@@ -500,6 +501,7 @@ mod tests {
             control_messages: Vec::new(),
             client_roaming: false,
             direct_input: true,
+            progress_ping: false,
             cursor_shape_large: false,
             cursor_state: false,
         };
@@ -596,6 +598,7 @@ mod tests {
             control_messages: Vec::new(),
             client_roaming: false,
             direct_input: true,
+            progress_ping: false,
             cursor_shape_large: false,
             cursor_state: false,
         };

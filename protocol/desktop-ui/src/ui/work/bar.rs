@@ -278,9 +278,14 @@ fn choice_width(ui: &Ui, choice: &Choice<'_>, at: u8) -> f32 {
 
 fn show_switch(ui: &mut Ui, rect: Rect, choices: &[Choice<'_>], at: u8) -> Option<Do> {
     let ctx = ui.ctx().clone();
-    let r = f32::from(radius::SMALL);
+    let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
     let mut shapes = Vec::new();
-    glass::control(&mut shapes, &ctx, rect, f32::from(radius::CONTROL));
+    glass::control(
+        &mut shapes,
+        &ctx,
+        rect,
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+    );
     let mut x = rect.left() + INSET;
     let mut used = None;
     let mut drawn = Vec::with_capacity(choices.len());
@@ -328,7 +333,12 @@ fn show_switch(ui: &mut Ui, rect: Rect, choices: &[Choice<'_>], at: u8) -> Optio
     ui.painter().extend(shapes);
     // Over its neighbour: the ring reaches past the segment.
     for (slot, response) in &drawn {
-        focus_ring(ui, *slot, response, radius::SMALL);
+        focus_ring(
+            ui,
+            *slot,
+            response,
+            crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+        );
     }
     used
 }

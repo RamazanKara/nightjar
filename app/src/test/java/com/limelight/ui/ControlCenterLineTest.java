@@ -1681,6 +1681,39 @@ public class ControlCenterLineTest {
         }
     }
 
+    @Test
+    public void favoritePreviews() throws Exception {
+        File directory = ScreenShots.directory("favorites");
+        var prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        String pins = "clipboard_receive,controller_mouse,screenshot,microphone,overlay";
+        try {
+            for (String[] device : new String[][] {{"phone", PHONE}, {"landscape", PHONE_SIDE}, {"tv", TELEVISION}}) {
+                RuntimeEnvironment.setQualifiers("en-" + device[1]);
+                for (String layout : List.of("default", "row", "compact")) {
+                    prefs.edit().putString(ControlCenterFavorites.FAVORITES_KEY, layout.equals("default") ? "" : layout + ":" + pins).commit();
+                    try (Stream stream = new Stream()) {
+                        stream.activity.getWindow().getDecorView().setBackgroundColor(0xFFBFE3FF);
+                        if (device[0].equals("tv")) byKeys(stream.dock().panel());
+                        stream.layOut();
+                        assertTrue(stream.menu.row(MORE).isShown());
+                        assertTrue(stream.menu.row(DISCONNECT).isShown());
+                        shoot(stream, new File(directory, device[0] + "-" + layout + ".png"));
+                        if (!layout.equals("row")) continue;
+                        ControlCenterFavorites.show(stream.activity);
+                        var sheet = (ActionSheet) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                        settle();
+                        var size = stream.activity.getResources().getDisplayMetrics();
+                        ScreenShots.capture(stream.activity, sheet, size.widthPixels, size.heightPixels,
+                                new File(directory, device[0] + "-editor.png"));
+                        sheet.dismiss();
+                    }
+                }
+            }
+        } finally {
+            prefs.edit().remove(ControlCenterFavorites.FAVORITES_KEY).commit();
+        }
+    }
+
     private static void shoot(Stream stream, File file) throws Exception {
         android.util.DisplayMetrics size = stream.activity.getResources().getDisplayMetrics();
         ScreenShots.capture(stream.activity, stream.dock(), size.widthPixels, size.heightPixels, file);

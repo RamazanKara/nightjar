@@ -534,13 +534,22 @@ fn step(ui: &Ui, rect: Rect, scale: &Scale<'_>, sign: &str) -> bool {
     } else {
         quiet.gamma_multiply(0.6)
     };
-    let (r, mut shapes) = (f32::from(tile::RADIUS), Vec::new());
+    let (r, mut shapes) = (
+        crate::theme::plugin_metrics::surface(f32::from(tile::RADIUS)),
+        Vec::new(),
+    );
     if crate::theme::high_contrast() {
         super::super::glass::rim(&mut shapes, ui.ctx(), rect, r, 1.0, &|_| {
             ob::GLASS_SOLID_RIM
         });
     } else {
-        super::super::glass::solid(&mut shapes, ui.ctx(), rect, r, ob::DRAWER_CARD_FILL);
+        super::super::glass::solid(
+            &mut shapes,
+            ui.ctx(),
+            rect,
+            r,
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+        );
     }
     let held = scale.enabled && response.is_pointer_button_down_on();
     let hovered = scale.enabled && response.hovered();

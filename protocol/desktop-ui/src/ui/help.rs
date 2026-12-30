@@ -155,14 +155,22 @@ impl Launcher {
             .data(|d| d.get_temp::<f32>(chips_id))
             .unwrap_or(CHIP.height);
         let (slot, _) = ui.allocate_exact_size(vec2(width, chips_h), Sense::hover());
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         // Where the chips take more than one line (a phone, iPhone Duo) they scroll away with the page:
         // too much to keep over it.
         let held = safe_area::duo(&ctx).is_none() && chips_h < 1.5 * CHIP.height;
-        let below = frame::page_top(&ctx) + if held { chips_h + space::S } else { 0.0 };
+        let below = frame::page_top(&ctx)
+            + if held {
+                chips_h + crate::theme::plugin_metrics::gap(space::S)
+            } else {
+                0.0
+            };
         let mut heads: Vec<(&'static str, f32)> = Vec::new();
         let mut head = |ui: &mut Ui, title: &'static str, jump: &mut Option<&'static str>| {
-            heads.push((title, ui.cursor().top() + space::L));
+            heads.push((
+                title,
+                ui.cursor().top() + crate::theme::plugin_metrics::gap(space::L),
+            ));
             section_below(ui, title, jump, below);
         };
 
@@ -187,14 +195,14 @@ impl Launcher {
 
         head(ui, en("More help"), &mut jump);
         self.help_links(ui, commands);
-        ui.add_space(space::XL);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
 
         // The section in view: the last whose heading has reached the chips' foot.
         let view_top = ui.clip_rect().top();
         let current = heads
             .iter()
             .rev()
-            .find(|(_, y)| *y <= view_top + below + space::L)
+            .find(|(_, y)| *y <= view_top + below + crate::theme::plugin_metrics::gap(space::L))
             .map_or(SECTIONS[0].1, |(title, _)| *title);
         let top = if held {
             slot.top().max(view_top + frame::page_top(&ctx))
@@ -204,7 +212,10 @@ impl Launcher {
         let bar = Rect::from_min_size(Pos2::new(slot.left(), top), vec2(width, chips_h));
         if top > slot.top() {
             // Held: the page goes by under the canvas's own colour, not through the chips.
-            let backing = bar.expand2(vec2(space::S, space::XS));
+            let backing = bar.expand2(vec2(
+                crate::theme::plugin_metrics::gap(space::S),
+                crate::theme::plugin_metrics::gap(space::XS),
+            ));
             ui.painter()
                 .rect_filled(backing, 0.0, frame::canvas(ui.ctx()));
         }
@@ -216,7 +227,10 @@ impl Launcher {
                 .max_rect(bar)
                 .layout(Layout::left_to_right(Align::Min).with_main_wrap(true)),
         );
-        chips.spacing_mut().item_spacing = vec2(space::S, space::S);
+        chips.spacing_mut().item_spacing = vec2(
+            crate::theme::plugin_metrics::gap(space::S),
+            crate::theme::plugin_metrics::gap(space::S),
+        );
         let tv = self.tv;
         for (n, (name, section)) in SECTIONS
             .iter()
@@ -272,20 +286,20 @@ impl Launcher {
             let (title, body) = steps[n];
             ui.horizontal(|ui| {
                 step_badge(ui, n + 1);
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 ui.label(
                     RichText::new(tr(title))
                         .font(semibold(text::CARD_TITLE))
                         .color(ON_SURFACE),
                 );
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             ui.label(
                 RichText::new(tr(body))
                     .font(regular(text::LABEL))
                     .color(ON_SURFACE_VARIANT),
             );
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             match n {
                 0 => {
                     ui.horizontal(|ui| {
@@ -319,7 +333,7 @@ impl Launcher {
                             .font(semibold(text::CAPTION))
                             .color(ON_SURFACE_VARIANT),
                     );
-                    ui.add_space(space::XS);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                     let mut pieces = shortcuts::chord_for(Scope::Stream, Action::StreamControls)
                         .filter(|_| source.names_keys())
                         .map(|c| glyphs::chord(c, false))
@@ -405,7 +419,7 @@ impl Launcher {
                                 .color(ON_SURFACE_VARIANT),
                         );
                     });
-                    ui.add_space(space::XS);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                 }
                 for (i, binding) in chords.iter().enumerate() {
                     let pieces = glyphs::chords(&binding.chords, true);
@@ -422,7 +436,7 @@ impl Launcher {
                 if !alone.is_empty() {
                     // Set apart from the held chords above, when there are any.
                     if !chords.is_empty() {
-                        ui.add_space(space::S);
+                        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                         ui.label(
                             RichText::new(if cfg!(target_os = "macos") {
                                 tr("Without Control+Option+Shift")
@@ -462,7 +476,10 @@ impl Launcher {
             (Style::Nintendo, tr("Nintendo")),
         ];
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(space::M, space::XS);
+            ui.spacing_mut().item_spacing = vec2(
+                crate::theme::plugin_metrics::gap(space::M),
+                crate::theme::plugin_metrics::gap(space::XS),
+            );
             ui.label(
                 RichText::new(tr("Buttons as on"))
                     .font(regular(text::BODY))
@@ -480,7 +497,7 @@ impl Launcher {
                 ctx.data_mut(|d| d.insert_temp(style_id, style));
             }
         });
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let s = &self.settings;
         let (swap, quit, back_opens, mouse) = (
             s.swap_face_buttons,
@@ -593,13 +610,13 @@ impl Launcher {
             let (icon, title, body) = tiles[n];
             let (at, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
             glyphs::icon(ui.painter(), at, icon, *ON_SURFACE_VARIANT);
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             ui.label(
                 RichText::new(tr(title))
                     .font(semibold(text::BODY))
                     .color(ON_SURFACE),
             );
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
             ui.label(
                 RichText::new(tr(body))
                     .font(regular(text::LABEL))
@@ -617,7 +634,7 @@ impl Launcher {
                     Scope::Stream
                 };
                 if let Some(chord) = shortcuts::chord_for(scope, *action) {
-                    ui.add_space(space::S);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                     ui.label(
                         RichText::new(tr(action.label()))
                             .font(semibold(text::CAPTION))
@@ -684,7 +701,10 @@ impl Launcher {
                     })
                     .response
                     .rect;
-                let rect = rect.expand2(vec2(space::S, space::S / 2.0));
+                let rect = rect.expand2(vec2(
+                    crate::theme::plugin_metrics::gap(space::S),
+                    crate::theme::plugin_metrics::gap(space::S) / 2.0,
+                ));
                 let response = ui.interact(
                     rect,
                     Id::unique(("help-problem", n)),
@@ -697,7 +717,12 @@ impl Launcher {
                         format!("{}: {}", tr(symptom), tr(fix)),
                     )
                 });
-                focus_ring(ui, rect, &response, radius::SMALL);
+                focus_ring(
+                    ui,
+                    rect,
+                    &response,
+                    crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+                );
                 self.focus_item(&response, &format!("help-problem-{n}"), false);
                 if crate::device::HAS_APP_SETTINGS && *fix == LOCAL_NETWORK_IOS {
                     let open = link_button(ui, first_run::OPEN_APP_SETTINGS);
@@ -706,9 +731,9 @@ impl Launcher {
                         commands.push(Command::OpenAppSettings);
                     }
                 }
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
                 separator(ui);
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             }
             if self.has_files() {
                 let words = |ui: &mut Ui| {
@@ -734,7 +759,7 @@ impl Launcher {
                 };
                 if safe_area::duo_narrow(ui.ctx()) {
                     words(ui);
-                    ui.add_space(space::XS);
+                    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
                     button(ui);
                     return;
                 }
@@ -753,7 +778,7 @@ impl Launcher {
         // The guides and release notes are web pages: none on an Apple TV, which has no browser.
         if crate::device::HAS_BROWSER {
             self.web_links(ui, commands);
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         }
         ui.label(
             RichText::new(trf("Nightjar {}", &[&crate::VERSION]))
@@ -764,7 +789,10 @@ impl Launcher {
 
     fn web_links(&mut self, ui: &mut Ui, commands: &mut Vec<Command>) {
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(space::S, space::S);
+            ui.spacing_mut().item_spacing = vec2(
+                crate::theme::plugin_metrics::gap(space::S),
+                crate::theme::plugin_metrics::gap(space::S),
+            );
             let links: [(&str, &'static str); 3] = [
                 (en("Online guide"), "index.md"),
                 (
@@ -813,14 +841,19 @@ impl Launcher {
             label.to_owned(),
             regular(text::BODY),
             *ON_SURFACE,
-            (width - keys_w - space::L - 2.0 * space::S).max(80.0),
+            (width
+                - keys_w
+                - crate::theme::plugin_metrics::gap(space::L)
+                - 2.0 * crate::theme::plugin_metrics::gap(space::S))
+            .max(80.0),
         );
-        let height = (words.size().y + 2.0 * space::S + 2.0).max(40.0);
+        let height =
+            (words.size().y + 2.0 * crate::theme::plugin_metrics::gap(space::S) + 2.0).max(40.0);
         let (rect, response) =
             ui.allocate_exact_size(vec2(width, height), Sense::focusable_noninteractive());
         ui.painter().galley(
             pos2(
-                rect.left() + space::S,
+                rect.left() + crate::theme::plugin_metrics::gap(space::S),
                 rect.center().y - words.size().y / 2.0,
             ),
             words,
@@ -828,13 +861,21 @@ impl Launcher {
         );
         glyphs::paint(
             ui,
-            pos2(rect.right() - space::S - keys_w, rect.center().y),
+            pos2(
+                rect.right() - crate::theme::plugin_metrics::gap(space::S) - keys_w,
+                rect.center().y,
+            ),
             pieces,
         );
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {spoken}"))
         });
-        focus_ring(ui, rect, &response, radius::SMALL);
+        focus_ring(
+            ui,
+            rect,
+            &response,
+            crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+        );
         self.focus_item(&response, key, false);
         if !last {
             separator(ui);
@@ -846,7 +887,7 @@ impl Launcher {
 fn separator(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(
-        rect.shrink2(vec2(space::S, 0.0)),
+        rect.shrink2(vec2(crate::theme::plugin_metrics::gap(space::S), 0.0)),
         0.0,
         shade::TINT_SEPARATOR.get(),
     );
@@ -857,14 +898,14 @@ fn card_title(ui: &mut Ui, icon: Icon, title: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
         glyphs::icon(ui.painter(), rect, icon, *ON_SURFACE_VARIANT);
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         ui.label(
             RichText::new(title)
                 .font(semibold(text::BODY))
                 .color(ON_SURFACE),
         );
     });
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 /// The number of a getting-started step on a filled disc.
@@ -899,7 +940,7 @@ fn card(ui: &mut Ui, width: f32, min_height: f32, add: impl FnOnce(&mut Ui)) -> 
         &mut shapes,
         ui.ctx(),
         shown.response.rect,
-        f32::from(radius::PANEL),
+        f32::from(crate::theme::plugin_metrics::surface_u8(radius::PANEL)),
         group_fill(),
     );
     ui.painter().set(place, egui::Shape::Vec(shapes));
@@ -909,7 +950,7 @@ fn card(ui: &mut Ui, width: f32, min_height: f32, add: impl FnOnce(&mut Ui)) -> 
 /// Cards in `columns` columns of equal width; the cards of a row take the tallest one's height
 /// (measured the frame before), so their edges line up.
 fn grid(ui: &mut Ui, id: &str, columns: usize, count: usize, mut cell: impl FnMut(&mut Ui, usize)) {
-    let gap = space::L;
+    let gap = crate::theme::plugin_metrics::gap(space::L);
     let width = ui.available_width();
     let cell_w = ((width - gap * (columns - 1) as f32) / columns as f32).floor();
     // iPhone Duo held sideways: a column at each side of the fold, which is the gap between them.

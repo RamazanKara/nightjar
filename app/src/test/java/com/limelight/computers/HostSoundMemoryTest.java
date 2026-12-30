@@ -2,6 +2,11 @@ package com.limelight.computers;
 
 import android.app.Application;
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+
+import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
 
 import org.junit.After;
 import org.junit.Test;
@@ -53,6 +58,26 @@ public class HostSoundMemoryTest {
         next.close();
         HostSoundMemory.awaitWritten();
         assertEquals(0, stream("pc").levelMs("speaker"));
+    }
+
+    @Test
+    public void aChangeOfRouteCannotTeachTheOpeningNetwork() throws Exception {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        NetworkCapabilities wifi = ShadowNetworkCapabilities.newInstance();
+        Shadows.shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        Shadows.shadowOf(manager).setNetworkCapabilities(manager.getActiveNetwork(), wifi);
+        HostSoundMemory first = stream("pc");
+        first.levelMs("speaker");
+        NetworkCapabilities mobile = ShadowNetworkCapabilities.newInstance();
+        Shadows.shadowOf(mobile).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
+        Shadows.shadowOf(manager).setNetworkCapabilities(manager.getActiveNetwork(), mobile);
+        minute(first, 74, true);
+        first.close();
+        HostSoundMemory.awaitWritten();
+        Shadows.shadowOf(manager).setNetworkCapabilities(manager.getActiveNetwork(), wifi);
+        HostSoundMemory next = stream("pc");
+        assertEquals(0, next.levelMs("speaker"));
+        next.close();
     }
 
     @Test

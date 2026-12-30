@@ -798,8 +798,12 @@ pub struct PingHandle(Arc<PingControl>);
 
 impl PingHandle {
     /// Pings from `socket` at once and from then on; the sequence carries on.
-    pub fn rebind(&self, socket: UdpSocket) {
-        self.0.state.lock().unwrap_or_else(|p| p.into_inner()).next = Some(socket);
+    pub fn rebind(&self, socket: UdpSocket, address_changed: bool) {
+        let mut state = self.0.state.lock().unwrap_or_else(|p| p.into_inner());
+        if address_changed {
+            state.keepawake = None;
+        }
+        state.next = Some(socket);
         self.0.wake.notify_all();
     }
 

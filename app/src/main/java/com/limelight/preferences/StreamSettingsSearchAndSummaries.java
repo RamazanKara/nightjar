@@ -58,6 +58,16 @@ final class StreamSettingsSearchAndSummaries {
         if (customized) fragment.prepareSearchSummaries();
         String[] categories = StreamSettings.SECTIONS.get(section);
         int resultCount = 0;
+        if (!com.limelight.ui.PluginSession.supported() && !query.isEmpty()
+                && SettingsSearch.matches(query, fragment.getString(R.string.plugin_title),
+                        fragment.getString(R.string.plugin_subtitle), null)) {
+            Preference why = new Preference(activity);
+            why.setTitle(R.string.plugin_title);
+            why.setSummary(R.string.plugin_android);
+            why.setSelectable(false);
+            screen.addPreference(why);
+            resultCount++;
+        }
         if (!query.isEmpty() && SettingsSearch.matches(query, fragment.getString(R.string.stream_presets),
                 fragment.getString(R.string.stream_presets_help),
                 String.join(" ", fragment.getResources().getStringArray(R.array.stream_preset_names)))) {

@@ -15,7 +15,6 @@ const HIDDEN: &[&str] = &[
     // Video
     "lower_bitrate",
     "hdr_format",
-    "hdr_calibration",
     "color_lut",
     "prefer_yuv444",
     "native_decoding",
@@ -36,13 +35,11 @@ const HIDDEN: &[&str] = &[
     "frame_pacing",
     "vsync",
     "fractional_vsync",
-    "phase_lock",
     "upscaling",
     "upscale_sharpness",
     "align_video_top",
     "full_range",
     "fractional_vsync",
-    "phase_lock",
     // Mouse & keyboard (Mouse mode, Mouse speed, the side buttons and Send system keys apply on
     // webOS TVs too)
     "right_drag_camera",
@@ -66,6 +63,8 @@ const HIDDEN: &[&str] = &[
     // Center is driven with the D-pad, always at the interface's size.
     "control_center_scale",
     "background_controllers",
+    "local_steam_buttons",
+    "steam_controller_direct",
     "disable_ui_gamepad",
     // The webOS app has no Hold Start wheel.
     "gamepad_radial_wheel",
@@ -90,6 +89,7 @@ const HIDDEN: &[&str] = &[
     "mute_on_focus_loss",
     "audio_passthrough",
     "sound_buffer",
+    "sound_period",
     // Streaming
     "overlay_position",
     "client_command_start",
@@ -124,6 +124,7 @@ const HIDDEN: &[&str] = &[
     "renderer",
     "display_output",
     "amd_low_latency_decode",
+    "amd_stable_clocks",
     "steamos_dock_vrr_recovery",
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
@@ -231,11 +232,6 @@ pub(super) fn audio_channels(tv: bool, saved: AudioChannels) -> AudioChannels {
     }
 }
 
-/// Whether the app can start with a game: webOS's opens on Home or on the PC list only.
-pub(in crate::ui) fn starts_games(tv: bool) -> bool {
-    !tv || cfg!(target_os = "tvos")
-}
-
 /// Rows only an Apple TV draws: no computer, phone or webOS TV has a Siri Remote.
 const APPLE_TV_ONLY: &[&str] = &["siri_remote_pointer"];
 
@@ -326,10 +322,14 @@ mod tests {
         }
         assert!(hides("color_lut"));
         assert_eq!(hides("pin_lock"), !cfg!(target_os = "tvos"));
-        assert_eq!(hides("hdr_calibration"), !cfg!(target_os = "tvos"));
-        assert!(HIDDEN.contains(&"hdr_calibration"));
+        assert!(!hides("hdr_calibration"));
+        assert!(!HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));
         assert!(!hides("sdr_10bit"), "TVs decode 10-bit SDR");
+        assert!(
+            !hides_for(false, "phase_lock"),
+            "webOS TVs support display Phase Lock"
+        );
         assert!(!hides("keyboard_follows_text_fields"));
         assert!(
             !HIDDEN.contains(&"hide_connection_warnings")

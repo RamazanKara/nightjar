@@ -894,6 +894,49 @@ fn the_pq_draw_is_the_pq_pass_of_the_scrgb_draw() {
     }
 }
 
+/// Drop two pictures on a 60 Hz pan, but deliver their camera moves. One source pixel per
+/// frame. An on-time picture before or after the gap must draw at its original position.
+fn cover_pan(width: usize) -> crate::stream::frame_warp::WarpDraw {
+    use nightjar_core::frame_warp::FrameWarp;
+    use rubylight_protocol::motion_cover::{Move, Moves, Step};
+    use std::time::{Duration, Instant};
+
+    let epoch = Instant::now();
+    let mut draw = Default::default();
+    for enabled in [false, true] {
+        let warp = FrameWarp::asking(None, 0, false, enabled);
+        warp.set_fps(60.0);
+        let mut pan = Move::STILL;
+        pan.0[2] = -1.0 / width as f32;
+        for frame in 1..=35 {
+            let at = epoch + Duration::from_micros(16_667) * frame;
+            if enabled {
+                warp.on_moves_at(
+                    &Moves {
+                        frame,
+                        skip: 0,
+                        steps: vec![Step::Moved(pan)],
+                    },
+                    at,
+                );
+            }
+            let held = matches!(frame, 33 | 34);
+            let shown = if held { 32 } else { frame };
+            // First redraw after the learned 10 ms, 2 ms slack and half a period.
+            let shift = warp.warp_at(
+                shown,
+                at + Duration::from_millis(if held { 22 } else { 10 }),
+            );
+            assert_eq!(shift.active, enabled && held);
+            if shift.active {
+                draw = crate::stream::frame_warp::WarpDraw::of(&shift, None);
+                assert_eq!(draw.shift, [(frame - 32) as f32 / width as f32, 0.0]);
+            }
+        }
+    }
+    draw
+}
+
 fn check_pq_draw(matrix: i32) {
     let (width, height) = (16usize, 8usize);
     let mut luma = (0..width * height)
@@ -1027,6 +1070,29 @@ fn check_pq_draw(matrix: i32) {
             codes
         };
         let codes = read_codes();
+        // Compare the held picture with its own unshifted codes. This catches a change
+        // of transfer function or an 8-bit intermediate on either side of the gap.
+        let pan = cover_pan(width);
+        let check_pan = |pass: &mut PlanesPass, params: &[u32; 8], original: &[[u32; 3]]| {
+            assert!(SDL_SetRenderTarget(renderer, pq), "{}", crate::sdl::error());
+            pass.draw_direct_warped(
+                renderer,
+                params,
+                &dst,
+                (width as i32, height as i32),
+                SdlLook {
+                    pq_target: true,
+                    ..look
+                },
+                &pan,
+            )
+            .unwrap();
+            let moved = read_codes();
+            for (before, after) in original.chunks_exact(width).zip(moved.chunks_exact(width)) {
+                assert_eq!(&after[2..], &before[..width - 2]);
+            }
+        };
+        check_pan(&mut pass, &parameters, &codes);
         let worst = encode_error(&linear, &codes, matrix == 9, pq_of_scrgb);
         eprintln!(
             "PQ draw against the PQ pass of the scRGB draw: largest difference {worst} codes"
@@ -1102,7 +1168,9 @@ fn check_pq_draw(matrix: i32) {
                 },
             )
             .unwrap();
-            for (y, got) in ramp.zip(read_codes()) {
+            let original = read_codes();
+            check_pan(&mut pass, &pq_parameters, &original);
+            for (y, got) in ramp.zip(original) {
                 assert_eq!(got, [u32::from(y); 3], "PQ luma {y}");
             }
         }
@@ -1113,5 +1181,132 @@ fn check_pq_draw(matrix: i32) {
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
         SDL_Quit();
+    }
+}
+
+/// Sample all sixteen Bayer phases per step, on both the code and linear-light paths.
+#[test]
+#[ignore = "needs a Vulkan device and SDL's offscreen video driver"]
+fn direct_dark_ramp_dithers_only_ten_bit_sources() {
+    const WIDTH: usize = 65 * 4;
+    let _sdl = crate::sdl::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // SAFETY: all resources belong to this thread, and the plane buffers outlive their uploads.
+    unsafe {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, c"offscreen".as_ptr());
+        assert!(SDL_Init(SDL_INIT_VIDEO), "{}", crate::sdl::error());
+        let window = SDL_CreateWindow(c"Dither".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = crate::sdl::create_renderer(window, true);
+        assert!(!renderer.is_null(), "{}", crate::sdl::error());
+        let target = SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_TARGET,
+            WIDTH as i32,
+            4,
+        );
+        let dst = SDL_FRect {
+            x: 0.0,
+            y: 0.0,
+            w: WIDTH as f32,
+            h: 4.0,
+        };
+        let mut worst = 0.0f32;
+        for ten in [false, true] {
+            let code = |step: usize| if ten { 64 + step } else { 16 + step };
+            let pack = |code: usize| {
+                if ten {
+                    ((code as u16) << 6).to_le_bytes().to_vec()
+                } else {
+                    vec![code as u8]
+                }
+            };
+            let mut luma: Vec<_> = (0..WIDTH * 4)
+                .flat_map(|i| pack(code(i % WIDTH / 4)))
+                .collect();
+            let mut chroma = pack(if ten { 512 } else { 128 }).repeat(WIDTH * 2);
+            let mut info = picture(
+                if ten { FRAME_P010 } else { FRAME_NV12 },
+                &mut luma,
+                &mut chroma,
+                WIDTH as i32 * if ten { 2 } else { 1 },
+            );
+            (info.width, info.height, info.color_space, info.color_trc) = (WIDTH as i32, 4, 1, 1);
+            let layout = PlanarLayout::of_semi_planar(&info).unwrap();
+            let parameters =
+                super::super::present::planar_parameters(&info, layout, false, 1.0, 1.0);
+            let mut pass = PlanesPass::for_frames(renderer, layout).unwrap();
+            pass.draw_frame(renderer, ptr::null_mut(), &info, &parameters)
+                .unwrap();
+            for color_scale in [1.0, 0.5] {
+                let look = SdlLook {
+                    linear_output: false,
+                    color_scale,
+                    ..SDR
+                };
+                assert!(SDL_SetRenderTarget(renderer, target));
+                pass.draw_direct(renderer, &parameters, &dst, (WIDTH as i32, 4), look)
+                    .unwrap();
+                let read = SDL_RenderReadPixels(renderer, ptr::null());
+                assert!(!read.is_null(), "{}", crate::sdl::error());
+                let mut error = 0.0;
+                for step in 0..65 {
+                    let v = step as f32 / if ten { 876.0 } else { 219.0 };
+                    let linear = if v <= 0.04045 {
+                        v / 12.92
+                    } else {
+                        ((v + 0.055) / 1.055).powf(2.4)
+                    };
+                    let expected = 255.0
+                        * shader_output(
+                            [linear; 3],
+                            &direct_uniforms(&parameters, &dst, (0, 0), (WIDTH as i32, 4), look),
+                        )[0];
+                    let mut sum = 0;
+                    for y in 0..4 {
+                        for x in 0..4 {
+                            let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
+                            assert!(SDL_ReadSurfacePixel(
+                                read,
+                                step * 4 + x,
+                                y,
+                                &mut r,
+                                &mut g,
+                                &mut b,
+                                &mut a
+                            ));
+                            if !ten {
+                                assert_eq!(
+                                    [r, g, b, a],
+                                    [
+                                        expected.round() as u8,
+                                        expected.round() as u8,
+                                        expected.round() as u8,
+                                        255
+                                    ]
+                                );
+                            }
+                            sum += u32::from(g);
+                        }
+                    }
+                    error += (sum as f32 / 16.0 - expected).abs();
+                }
+                SDL_DestroySurface(read);
+                assert!(SDL_SetRenderTarget(renderer, ptr::null_mut()));
+                eprintln!(
+                    "ten={ten} scale={color_scale} mean error {} LSB",
+                    error / 65.0
+                );
+                if ten {
+                    worst = worst.max(error / 65.0);
+                }
+            }
+        }
+        SDL_DestroyTexture(target);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        assert!(worst < 0.03, "mean quantization error {worst}");
     }
 }

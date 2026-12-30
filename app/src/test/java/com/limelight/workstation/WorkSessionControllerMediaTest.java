@@ -534,6 +534,86 @@ public class WorkSessionControllerMediaTest {
     }
 
     @Test
+    public void idleWorkChecksDeadlinesFourTimesASecondAndAKeyWakesTheVeryNextPicture() throws Exception {
+        Deque<Runnable> main = new ArrayDeque<>();
+        Fixture fixture = attachWithQueuedMain(main);
+        fixture.decoder.setSurface(7, surface());
+        class Clock implements WorkPollLoop.Timer {
+            long now, due;
+            java.util.concurrent.FutureTask<Void> pending;
+
+            public java.util.concurrent.Future<?> schedule(Runnable action, long delay) {
+                due = now + delay;
+                return pending = new java.util.concurrent.FutureTask<>(action, null);
+            }
+
+            void next() throws Exception {
+                now = due;
+                java.util.concurrent.FutureTask<Void> task = pending;
+                task.run();
+                task.get();
+            }
+        }
+        Clock clock = new Clock();
+        fixture.controller.clockNs = () -> clock.now * 1_000_000L;
+        WorkPollLoop poll = new WorkPollLoop(clock, fixture.controller::pollTickOffMainForTest);
+        fixture.controller.inputRouter().onInputSent(poll::input);
+        poll.start();
+        try {
+            for (int i = 0; i < 80; i++) {
+                clock.next();
+                while (!main.isEmpty()) main.removeFirst().run();
+            }
+            int polls = 0;
+            int checks = 0;
+            long previous = -1;
+            long end = clock.now + 30_000;
+            while (clock.due <= end) {
+                // A fresh object with identical contents is still the same projection.
+                bridge.surfaces = new ArrayList<>(bridge.surfaces);
+                clock.next();
+                polls++;
+                if (!main.isEmpty()) {
+                    assertEquals(1, main.size());
+                    if (previous >= 0) assertEquals("first idle poll past 250 ms", 260, clock.now - previous);
+                    previous = clock.now;
+                    checks++;
+                    main.removeFirst().run();
+                }
+            }
+            assertTrue("deadline checks in 30 s: " + checks, checks >= 115 && checks <= 116);
+            assertEquals("one fifth of active polling", 1500, polls);
+            // An unsolicited picture at any point in the idle interval reaches the decoder in 20 ms.
+            long arrived = clock.now;
+            bridge.nextTransportFrame = frame(true, 1, "remote");
+            clock.next();
+            assertTrue(clock.now - arrived <= 20);
+            assertEquals(Collections.singletonList("remote"), videoFactory.sinks.get(0).queued);
+            while (!main.isEmpty()) main.removeFirst().run();
+            while (clock.due - clock.now == 4) clock.next();
+            long pressed = ++clock.now;
+            java.util.concurrent.Future<?> idle = clock.pending;
+            assertTrue(fixture.controller.inputRouter().handleKeyEvent(
+                    new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), true));
+            assertTrue(idle.isCancelled());
+            assertEquals(pressed, clock.due);
+            clock.next(); // No picture yet.
+            bridge.nextTransportFrame = frame(false, 2, "key");
+            clock.next();
+            assertTrue("reply drained in one active interval", clock.now - pressed <= 4);
+            assertEquals(Arrays.asList("remote", "key"), videoFactory.sinks.get(0).queued);
+            assertEquals(2, bridge.videoPresentedCalls.size());
+            while (clock.now - pressed < 2000) {
+                assertEquals(4, clock.due - clock.now);
+                clock.next();
+            }
+        } finally {
+            poll.stop();
+        }
+        assertTrue(clock.pending.isCancelled());
+    }
+
+    @Test
     public void backgroundVideoRefusalDiscardsPendingOutputBeforeDelayedUiAndFreshBind() {
         Deque<Runnable> main = new ArrayDeque<>();
         Fixture fixture = attachWithQueuedMain(main);
@@ -857,6 +937,26 @@ public class WorkSessionControllerMediaTest {
         fixture.controller.openApp(101);
         assertEquals("list", lastOperation());
         assertNotNull(fixture.controller.attachedTicketToken());
+    }
+
+    @Test
+    public void aNewWindowIsFoundEvenWhenTheCurrentWindowStandsStill() {
+        Fixture fixture = createController();
+        attach(fixture);
+        long[] now = {0L};
+        fixture.controller.clockNs = () -> now[0];
+        fixture.controller.setHostVersionSupplier(() -> "8.1.1");
+        bridge.openWindows = 1;
+        fixture.controller.pollTickOffMainForTest();
+        transport.reply("pc", "workstation.apps", apps("running", ""));
+        fixture.controller.launchApp(101);
+        bridge.controlOps.clear();
+        transport.reply("pc", "workstation.apps", apps("running", ",\"presentation\":1"));
+        for (int step = 1; step <= 80; step++) {
+            now[0] += 20_000_000L;
+            fixture.controller.pollTickOffMainForTest();
+        }
+        assertEquals(Collections.singletonList("{\"op\":\"find_window\"}"), bridge.controlOps);
     }
 
     @Test

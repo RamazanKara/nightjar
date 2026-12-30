@@ -25,7 +25,7 @@ pub(super) enum Asked {
 /// its words.
 pub(super) fn ground(ui: &Ui, rect: Rect, lift: f32) -> Rect {
     let ctx = ui.ctx();
-    let r = t::RADIUS_CONTROL;
+    let r = crate::theme::plugin_metrics::control(t::RADIUS_CONTROL);
     let mut out = Vec::new();
     glass::control(&mut out, ctx, rect, r);
     paint_lift(&mut out, ctx, rect, r, lift);
@@ -69,7 +69,12 @@ pub(super) fn field(
         };
         let cross = Rect::from_center_size(target.center(), Vec2::splat(18.0));
         icons::paint(ui.painter(), Icon::Close, cross, ink);
-        focus_ring(ui, target.shrink(6.0), &clear, radius::SMALL);
+        focus_ring(
+            ui,
+            target.shrink(6.0),
+            &clear,
+            crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+        );
         if clear.clicked() {
             words.clear();
             *wants_focus = true;
@@ -102,7 +107,12 @@ pub(super) fn field(
     if enabled && std::mem::take(wants_focus) {
         response.request_focus();
     }
-    focus_ring(ui, rect, &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     // Enter takes the focus from a field of one line.
     let entered = enabled && response.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter));
     let asked = match (down, entered) {

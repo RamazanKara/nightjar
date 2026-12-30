@@ -16,4 +16,7 @@
         <item>Tactile désactivé</item>
         <item>Pavé tactile (avec gestes)</item>
     </string-array>
+    <string name="cover_controls">Commandes sur l’écran externe</string>
+    <string name="cover_hint">Utilisez l’écran externe comme quatre boutons en jouant sur l’écran interne. Laissez-le éteint pour économiser la batterie.</string>
+    <string name="cover_unavailable">Les commandes externes sont indisponibles. Dépliez complètement le téléphone et réessayez.</string>
 </resources>

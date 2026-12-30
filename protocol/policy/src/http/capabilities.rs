@@ -169,6 +169,7 @@ impl HostCapabilities {
         evidence.stream_doctor_offered = listed(rubylight_native_api::feature::STREAM_DOCTOR_V2)
             && (permissions.view || permissions.launch);
         evidence.launch_curtain_offered = listed(rubylight_native_api::feature::LAUNCH_CURTAIN);
+        evidence.auto_rate_check_offered = listed(rubylight_native_api::feature::AUTO_RATE_CHECK);
         evidence.hub_sync_offered = listed(rubylight_native_api::feature::HUB_SYNC);
         evidence.party_audio_offered = listed(rubylight_native_api::feature::AUDIO_PARTY);
         evidence.headphone_surround_offered =
@@ -370,6 +371,15 @@ impl HostCapabilities {
     /// rather than Apollo's four-byte little-endian payload.
     pub fn one_byte_server_commands(&self) -> bool {
         self.is_legacy_rubylight_evidence()
+    }
+
+    /// The PC has explicitly offered a working virtual display as this device's default.
+    pub fn virtual_display_default(&self) -> bool {
+        self.has(Feature::VirtualDisplay)
+            && self
+                .evidence
+                .as_ref()
+                .is_some_and(|e| e.virtual_display_default == Some(true))
     }
 
     /// Whether the host reads the `clientWireless` RTSP route hint.

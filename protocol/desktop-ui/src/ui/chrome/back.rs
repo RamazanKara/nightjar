@@ -181,6 +181,7 @@ impl Launcher {
             },
         };
         match above {
+            Screen::Plugins => tr(plugins::TITLE).to_owned(),
             Screen::Home => tr("Games").to_owned(),
             Screen::AllGames => tr("All games").to_owned(),
             Screen::Hosts => tr("PCs").to_owned(),

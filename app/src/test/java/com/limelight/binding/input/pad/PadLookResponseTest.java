@@ -57,7 +57,7 @@ public class PadLookResponseTest extends ModernControllerHarness {
         controller.setPointerSink(pointerSink);
         view = controller.customOverlay().zoneViews().get(0);
         reports.clear();
-        pointerMoves.clear();
+        cameraMoves.clear();
     }
 
     private void send(int action, float[]... samples) {
@@ -143,9 +143,12 @@ public class PadLookResponseTest extends ModernControllerHarness {
         float slow = swipeTurn(150, 400), fast = swipeTurn(150, 50);
         assertTrue("A 50 ms flick held the stick long enough to turn: " + fast, fast > 130);
         assertTrue("and turned a fair share of the slow swipe's " + slow + ": " + fast, fast > slow * .4f);
+        // The longest flick is close to the most a turn may owe already; a shorter one leaves sensitivity its room.
+        float shorter = swipeTurn(60, 50);
         look(PadTouchZone.Kind.LOOK_STICK, 400, PointerAcceleration.LINEAR);
-        float most = swipeTurn(150, 50);
-        assertTrue("At 400 % it turned further still: " + most + " after " + fast, most > fast * 1.1f);
+        float most = swipeTurn(150, 50), more = swipeTurn(60, 50);
+        assertTrue("At 400 % it turned further still: " + most + " after " + fast, most > fast);
+        assertTrue("and a shorter flick clearly so: " + more + " after " + shorter, more > shorter * 1.1f);
     }
 
     @Test public void aLongerFlickAndAHigherSensitivityTurnFurther() {
@@ -407,12 +410,12 @@ public class PadLookResponseTest extends ModernControllerHarness {
             look(PadTouchZone.Kind.LOOK_MOUSE, sensitivity, PointerAcceleration.LINEAR);
             for (float[] cadence : new float[][] {{60, 1}, {120, 1}, {240, 1}, {240, 4}}) {
                 for (int ms : new int[] {50, 400}) {
-                    pointerMoves.clear();
+                    cameraMoves.clear();
                     touch(400, 360);
                     move(swipe(150, ms), ms, cadence[0], (int) cadence[1]);
                     lift();
                     int sum = 0;
-                    for (int[] move : pointerMoves) sum += move[0];
+                    for (int[] move : cameraMoves) sum += move[0];
                     assertEquals(sensitivity + " %, " + cadence[0] + " Hz, " + ms + " ms",
                             (x - 400) * sensitivity / 100, sum, 1.01f);
                 }
@@ -426,10 +429,10 @@ public class PadLookResponseTest extends ModernControllerHarness {
             touch(400, 360);
             float before = 0, low = Float.MAX_VALUE, high = 0;
             for (int frame = 0; frame < 12; frame++) {
-                pointerMoves.clear();
+                cameraMoves.clear();
                 move(steady(300), 50, cadence[0], (int) cadence[1]);
                 float sum = 0;
-                for (int[] move : pointerMoves) sum += move[0];
+                for (int[] move : cameraMoves) sum += move[0];
                 low = Math.min(low, sum);
                 high = Math.max(high, sum);
             }
@@ -445,7 +448,7 @@ public class PadLookResponseTest extends ModernControllerHarness {
         move(swipe(50, 100), 100, 120, 1);
         lift();
         int sum = 0;
-        for (int[] move : pointerMoves) sum += move[0];
+        for (int[] move : cameraMoves) sum += move[0];
         assertEquals("100 px at 800 %", 800, sum, 1.01f);
     }
 }

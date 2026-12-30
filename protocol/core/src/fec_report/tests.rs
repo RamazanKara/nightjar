@@ -345,3 +345,24 @@ fn the_summary_tally_counts_each_block_once_like_v_plus() {
     assert_eq!(capped.data_shards, 15 * u32::from(u16::MAX));
     assert_eq!(capped.missing_data_shards, u32::from(u16::MAX));
 }
+
+#[test]
+fn hevc_wait_preserves_legacy_fec_counts_and_checks_the_flags() {
+    let report = FecReport {
+        data_shards: 42,
+        missing_shards: 1,
+        interval_ms: 1000,
+        ..Default::default()
+    };
+    assert_eq!(FecReport::hevc_wait(&report.encode()), None);
+    let mut bytes = report.encode_hevc_wait(513);
+    assert_eq!(bytes[..4], [1, 1, 1, 2]);
+    assert_eq!(FecReport::decode(&bytes), Some(report));
+    assert_eq!(FecReport::hevc_wait(&bytes), Some(513));
+    assert_eq!(FecReport::hevc_wait(&bytes[..23]), None);
+    bytes[1] = 3;
+    assert_eq!(FecReport::hevc_wait(&bytes), None);
+    bytes[1] = 1;
+    bytes[0] = 2;
+    assert_eq!(FecReport::hevc_wait(&bytes), None);
+}

@@ -28,6 +28,9 @@ public class AdapterFragment extends Fragment {
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
+        if (container != null && PluginContext.of(container.getContext()) != null) {
+            inflater = inflater.cloneInContext(container.getContext());
+        }
         return inflater.inflate(callbacks.getAdapterFragmentLayoutId(), container, false);
     }
 

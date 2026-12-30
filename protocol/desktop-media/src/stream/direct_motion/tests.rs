@@ -420,6 +420,21 @@ fn controller_input_goes_to_the_lent_controllers_and_devices_stay_on_the_main_lo
     }
 }
 
+#[test]
+fn removing_one_pad_during_a_move_does_not_queue_the_other_pads_input() {
+    let shared = test_shared(true);
+    lock(&shared.frozen).pads = Some(Lent(Gamepads::default()));
+    let loan = Loan(shared.frozen.clone()).for_move();
+    let mut unplug = event(SDL_EVENT_GAMEPAD_REMOVED);
+    assert_eq!(through(&shared, &mut unplug), 0);
+    assert_eq!(shared.queued_pads.load(Ordering::Acquire), 0);
+    let mut arrival = event(SDL_EVENT_GAMEPAD_ADDED);
+    assert_eq!(through(&shared, &mut arrival), QUEUED_PAD);
+    assert_eq!(shared.queued_pads.load(Ordering::Acquire), 1);
+    let _pads = loan.take_back();
+    assert_eq!(through(&shared, &mut unplug), QUEUED_PAD);
+}
+
 /// The controllers go to the filter for the present and come back unchanged; the loop draws
 /// with them meanwhile, and nothing is read without a controller or once the present returns.
 #[test]
@@ -2110,4 +2125,81 @@ fn flushing_gamepad_events_clears_queued_pads_across_both_split_screen_streams()
     stream_a.queued_pads.store(1, Ordering::Release);
     clear_served_queued_pads(std::slice::from_ref(&stream_a));
     assert_eq!(stream_a.queued_pads.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn radial_wheel_only_queues_the_selected_button_during_present() {
+    for selected in [SDL_GAMEPAD_BUTTON_GUIDE, SDL_GAMEPAD_BUTTON_START] {
+        for button in [SDL_GAMEPAD_BUTTON_GUIDE, SDL_GAMEPAD_BUTTON_START] {
+            let shared = test_shared(true);
+            let mut pads = Gamepads::default();
+            pads.push_test_mouse_pad((0, 0), (0, 0));
+            // The test pad starts in mouse mode. Turn it off before the first edge so the
+            // filter has no local mouse-mode notification to forward to the main loop.
+            assert_eq!(
+                shared.input.with_input(|q| pads.toggle_mouse(q)),
+                Some(false)
+            );
+            lock(&shared.frozen).pads = Some(Lent(pads));
+            lock(&shared.frozen).rules = Some(PRESENTING);
+            shared
+                .radial_button
+                .store(selected.0 as u32, Ordering::Release);
+            for down in [true, false] {
+                let mut ev = event(if down {
+                    SDL_EVENT_GAMEPAD_BUTTON_DOWN
+                } else {
+                    SDL_EVENT_GAMEPAD_BUTTON_UP
+                });
+                ev.gbutton.which = SDL_JoystickID(1);
+                ev.gbutton.button = button.0 as u8;
+                ev.gbutton.down = down;
+                // SAFETY: a complete button event.
+                let queued = unsafe { route_with_now(&shared, &mut ev, Instant::now) };
+                assert_eq!(
+                    queued,
+                    button == selected,
+                    "selected={}, button={}, down={down}",
+                    selected.0,
+                    button.0
+                );
+                if queued {
+                    assert!(shared.input.drain_packets(Instant::now()).is_empty());
+                    shared.dispatched(&ev);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn split_park_releases_the_wheel_button_during_present() {
+    for button in [SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_GUIDE] {
+        let shared = test_shared(true);
+        let mut pads = Gamepads::default();
+        pads.push_test_mouse_pad((0, 0), (0, 0));
+        assert_eq!(
+            shared.input.with_input(|q| pads.toggle_mouse(q)),
+            Some(false)
+        );
+        lock(&shared.frozen).pads = Some(Lent(pads));
+        lock(&shared.frozen).rules = Some(PRESENTING);
+        shared
+            .radial_button
+            .store(button.0 as u32, Ordering::Release);
+        shared.set_primary(false);
+        for down in [true, false] {
+            let mut ev = event(if down {
+                SDL_EVENT_GAMEPAD_BUTTON_DOWN
+            } else {
+                SDL_EVENT_GAMEPAD_BUTTON_UP
+            });
+            ev.gbutton.which = SDL_JoystickID(1);
+            ev.gbutton.button = button.0 as u8;
+            ev.gbutton.down = down;
+            // SAFETY: a complete button event.
+            assert!(!unsafe { route_with_now(&shared, &mut ev, Instant::now) });
+        }
+        assert_eq!(shared.radial_button.load(Ordering::Acquire), u32::MAX);
+    }
 }

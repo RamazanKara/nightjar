@@ -77,7 +77,7 @@ impl Launcher {
                 }
                 copy = quiet_button(ui, "Copy results").clicked();
             });
-            ui.add_space(space::L);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::L));
             let device = bench.device.clone().unwrap_or_default();
             let unknown = tr("no data yet");
             let caption = |ui: &mut Ui, line: String| {
@@ -104,7 +104,7 @@ impl Launcher {
                     &[&rate, &frames],
                 ),
             );
-            ui.add_space(space::M);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::M));
             for metric in Metric::ALL {
                 let value = bench
                     .shown(metric)

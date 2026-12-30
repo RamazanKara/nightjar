@@ -42,6 +42,7 @@ final class HomeStage {
     private final MaterialButton more;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<String>> genres = new HashMap<>();
+    private final Map<String, String> summaries = new HashMap<>();
     private ExecutorService factsReader;
     private HomeModel.GameCard game;
     private HomeModel.HostCard host;
@@ -108,6 +109,7 @@ final class HomeStage {
         view.setStatus(ShelfAdapter.CardHolder.hostLine(context, card), card.online ? R.attr.glassOk : R.attr.glassOffline);
         view.setTitle(card.name);
         view.setFacts(null, 0);
+        if (view.plugin != null) view.plugin.summary(null);
         MaterialButton play = view.play();
         play.setIconResource(card.online ? R.drawable.ic_glass_right : R.drawable.ic_glass_power);
         play.setText(card.online ? R.string.library_open : R.string.pc_action_wake);
@@ -145,6 +147,7 @@ final class HomeStage {
     private void words() {
         HomeModel.GameCard card = game;
         view.setTitle(card.title);
+        if (view.plugin != null) view.plugin.summary(summaries.get(card.key));
         boolean away = OfflineLook.allAway(card.hostUuids, hosts);
         boolean running = card.badge == HomeModel.Badge.RUNNING;
         String device = running && !away ? listener.playingOn(card) : null;
@@ -214,11 +217,15 @@ final class HomeStage {
                 card.source == null ? null : card.source.storeSource, card.source == null ? null : card.source.storeId);
         try {
             factsReader.execute(() -> {
-                List<String> found = genresOf(GameInfo.get(context).cachedFacts(lookup));
+                JSONObject facts = GameInfo.get(context).cachedFacts(lookup);
+                List<String> found = genresOf(facts);
+                String summary = view.plugin == null || !view.plugin.page.optBoolean("about") || facts == null
+                        ? null : facts.optString("summary", null);
                 main.post(() -> {
                     if (destroyed) return;
                     genres.put(card.key, found);
-                    if (!found.isEmpty() && game != null && card.key.equals(game.key)) words();
+                    if (summary != null) summaries.put(card.key, summary);
+                    if ((!found.isEmpty() || summary != null) && game != null && card.key.equals(game.key)) words();
                 });
             });
         } catch (RuntimeException ignored) {

@@ -1424,3 +1424,14 @@ fn only_an_automatic_bitrate_is_lower_on_a_metered_network() {
         (start_bitrate(&automatic, 1920, 1080, 60, true, 0), false)
     );
 }
+
+#[test]
+fn pyrowave_missing_at_launch_leaves_its_chosen_bitrate_behind() {
+    let settings = Settings {
+        codec: CodecPreference::PyroWave,
+        bitrate_kbps: 900_000,
+        ..Default::default()
+    };
+    assert_eq!(start_bitrate(&settings, 1920, 1080, 60, false, 0), 20_000);
+    assert_eq!(start_bitrate(&settings, 1920, 1080, 60, true, 0), 900_000);
+}

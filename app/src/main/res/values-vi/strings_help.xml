@@ -14,4 +14,5 @@
     <string name="help_problems_link">Hướng dẫn khắc phục sự cố</string>
     <string name="help_report_body">Chia sẻ nhật ký đã loại bỏ thông tin cá nhân. Không có gì được gửi cho đến khi bạn chọn ứng dụng để chia sẻ.</string>
     <string name="help_report_link">Cần gửi kèm những gì</string>
+    <string name="tv_game_picture_mode">Để giảm tối đa độ trễ đầu vào, hãy đặt chế độ hình ảnh của TV thành Trò chơi.</string>
 </resources>

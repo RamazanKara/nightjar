@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nightjar plugin, format 1, parts 1",
+  "description": "Authoring schema. At most 16384 UTF-8 bytes. Readers ignore unknown fields.",
+  "$defs": {
+    "id": {
+      "description": "Use 1 to 32 lowercase ASCII letters, digits or hyphens, starting with a letter. Keep this id after publication.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "color": {
+      "description": "Use # followed by six hexadecimal digits, such as #CE1E49.",
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "colors": {
+      "type": "object",
+      "properties": {
+        "canvas": {"description": "Page background in #RRGGBB.", "$ref": "#/$defs/color"},
+        "surface": {"description": "Card background in #RRGGBB.", "$ref": "#/$defs/color"},
+        "control": {"description": "Button background in #RRGGBB.", "$ref": "#/$defs/color"},
+        "selected": {"description": "Selected item background in #RRGGBB.", "$ref": "#/$defs/color"},
+        "text": {"description": "Main lettering in #RRGGBB. Use at least 7 to 1 contrast on all four backgrounds.", "$ref": "#/$defs/color"},
+        "quiet": {"description": "Secondary text in #RRGGBB. Use at least 4.5 to 1 contrast on all four backgrounds.", "$ref": "#/$defs/color"},
+        "accent": {"description": "Highlight in #RRGGBB. Use at least 3 to 1 contrast on the page and cards.", "$ref": "#/$defs/color"}
+      },
+      "required": ["canvas", "surface", "control", "selected", "text", "quiet", "accent"],
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "id": {"description": "Use 1 to 32 lowercase ASCII letters, digits or hyphens, starting with a letter. Keep this id after publication.", "$ref": "#/$defs/id"},
+        "name": {"description": "The short display name in the picker. Use plain text without markup or links.", "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "night": {"description": "The required dark set of seven colors.", "$ref": "#/$defs/colors"},
+        "day": {"description": "Optional light colors. Without these, the palette stays dark.", "$ref": "#/$defs/colors"}
+      },
+      "required": ["id", "name", "night"],
+      "additionalProperties": false
+    },
+    "texts": {
+      "description": "Translate names of palettes, the summary and the description by language. Missing text uses English.",
+      "type": "object",
+      "properties": {
+        "summary": {"description": "One short sentence for the list, up to 100 plain characters.", "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "description": {"description": "Explain how the look works, using up to 420 plain characters without links.", "type": "string", "minLength": 1, "maxLength": 420, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "palettes": {
+          "description": "Map a palette id in this file to its local name.",
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "shape": {
+      "description": "Corner radii and line thickness in layout units.",
+      "type": "object",
+      "properties": {
+        "control": {
+          "description": "Use a corner radius from 0 to 26 or the word round for a pill shape.",
+          "oneOf": [
+            {"type": "integer", "minimum": 0, "maximum": 26},
+            {"const": "round"}
+          ]
+        },
+        "surface": {"description": "Card corner radius from 0 to 32.", "type": "integer", "minimum": 0, "maximum": 32},
+        "cover": {"description": "Corner radius for game artwork, from 0 to 26.", "type": "integer", "minimum": 0, "maximum": 26},
+        "line": {"description": "Border thickness from 0 to 2. Zero removes the border.", "type": "integer", "minimum": 0, "maximum": 2}
+      },
+      "additionalProperties": false
+    },
+    "type": {
+      "description": "Choose built-in faces for titles and other text. Unsupported languages use the system face.",
+      "type": "object",
+      "properties": {
+        "titles": {"description": "Face for headings.", "enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "text": {"description": "Face for labels, descriptions and body text.", "enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]}
+      },
+      "additionalProperties": false
+    },
+    "background": {
+      "description": "Use a plain page, soft glow or illuminated floor.",
+      "type": "object",
+      "properties": {
+        "kind": {"description": "Plain has no decoration, glow adds a gradient and floor adds a grid.", "enum": ["plain", "glow", "floor"]},
+        "to": {"description": "End of the daytime gradient in #RRGGBB. Omit to use the page background.", "$ref": "#/$defs/color"},
+        "toNight": {"description": "End of the night gradient in #RRGGBB. Omit to use the night page background.", "$ref": "#/$defs/color"},
+        "ink": {"description": "Grid line color in #RRGGBB. Nightjar sets opacity to 43 out of 255 on Home and 34 behind game text.", "$ref": "#/$defs/color"}
+      },
+      "additionalProperties": false
+    },
+    "focus": {
+      "description": "How the selected control looks with a remote or controller.",
+      "type": "object",
+      "properties": {
+        "ring": {"description": "Use the text or accent color for the outline.", "enum": ["text", "accent"]},
+        "grow": {"description": "Scale of the focused control, between 1 and 1.06.", "type": "number", "minimum": 1, "maximum": 1.06}
+      },
+      "additionalProperties": false
+    },
+    "home": {
+      "description": "The large game area and rows on the home screen.",
+      "type": "object",
+      "properties": {
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
+        "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
+        "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
+        "facts": {"description": "Show game facts in one line, chips, tiles or a table. Use none to hide them.", "enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"description": "Only TV can hide the navigation bar. It stays visible elsewhere.", "enum": ["visible", "hidden"]},
+        "about": {"description": "Show the featured game description on Home.", "type": "boolean"},
+        "rows": {
+          "description": "Order the sections. Use recent, favourites, stores, yours, all or library once each at most.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {"enum": ["recent", "favourites", "stores", "yours", "all", "library"]}
+        },
+        "library": {"description": "Choose horizontal rows, a grid of covers or a list. A saved player choice wins.", "enum": ["rows", "grid", "list"]},
+        "covers": {"description": "Choose portrait posters, landscape tiles or square covers.", "enum": ["poster", "wide", "square"]},
+        "names": {"description": "Place names underneath or over the covers.", "enum": ["under", "over"]}
+      },
+      "additionalProperties": false
+    },
+    "game": {
+      "description": "The large game area and information below it on the game page.",
+      "type": "object",
+      "properties": {
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
+        "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
+        "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
+        "facts": {"description": "Show game facts in one line, chips, tiles or a table. Use none to hide them.", "enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"description": "Only TV can hide the navigation bar. It stays visible elsewhere.", "enum": ["visible", "hidden"]},
+        "blocks": {
+          "description": "Order the game page sections. Use stream, about, ratings, time or alike.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["stream", "about", "ratings", "time", "alike"]}
+        }
+      },
+      "additionalProperties": false
+    },
+    "form": {
+      "type": "object",
+      "properties": {
+        "motion": {"description": "Choose regular transitions, calmer movement, quicker movement or no animation.", "enum": ["regular", "calm", "quick", "none"]},
+        "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["facet", "glass", "wood", "arcade"]},
+        "space": {"description": "Regular spacing, closer together or farther apart. Controls keep their minimum size.", "enum": ["regular", "compact", "roomy"]},
+        "shape": {"description": "Corner radii and line thickness in layout units.", "$ref": "#/$defs/shape"},
+        "type": {"description": "Choose built-in faces for titles and other text. Unsupported languages use the system face.", "$ref": "#/$defs/type"},
+        "background": {"description": "Use a plain page, soft glow or illuminated floor.", "$ref": "#/$defs/background"},
+        "focus": {"description": "How the selected control looks with a remote or controller.", "$ref": "#/$defs/focus"},
+        "home": {"description": "The large game area and rows on the home screen.", "$ref": "#/$defs/home"},
+        "game": {"description": "The large game area and information below it on the game page.", "$ref": "#/$defs/game"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "format": {"description": "Use 1 for the file format understood by this version of Nightjar.", "const": 1},
+    "id": {
+      "description": "Use 1 to 32 lowercase ASCII letters, digits or hyphens, starting with a letter. Keep this id after publication.",
+      "allOf": [
+        {"$ref": "#/$defs/id"},
+        {
+          "not": {"enum": ["nightjar", "own"]}
+        }
+      ]
+    },
+    "version": {"description": "Start at 1 and increase the whole number each time you update the plugin.", "type": "integer", "minimum": 1, "maximum": 4294967295},
+    "needs": {"description": "The earliest list of parts this look needs. Use 1 or leave it out.", "type": "integer", "minimum": 1, "maximum": 4294967295},
+    "name": {"description": "The short display name in the picker. Use plain text without markup or links.", "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "author": {"description": "The name shown beside your work. Use plain text without links.", "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "idea": {"description": "Optional credit for the person who suggested the design. Ask first and use plain text.", "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "license": {"description": "Use CC0-1.0 for work you can dedicate to everyone.", "const": "CC0-1.0"},
+    "best": {
+      "description": "List the devices this design suits best, in any order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {"enum": ["phone", "tablet", "desktop", "tv", "handheld"]}
+    },
+    "summary": {"description": "One short sentence for the list, up to 100 plain characters.", "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "description": {"description": "Explain how the look works, using up to 420 plain characters without links.", "type": "string", "minLength": 1, "maxLength": 420, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "palettes": {
+      "description": "Give each color set a unique id and a name. The first is selected initially.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {"$ref": "#/$defs/palette"}
+    },
+    "texts": {
+      "description": "Translate names of palettes, the summary and the description by language. Missing text uses English.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]{1,16}$"
+      },
+      "additionalProperties": {"$ref": "#/$defs/texts"}
+    },
+    "motion": {"description": "Choose regular transitions, calmer movement, quicker movement or no animation.", "enum": ["regular", "calm", "quick", "none"]},
+    "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["facet", "glass", "wood", "arcade"]},
+    "space": {"description": "Regular spacing, closer together or farther apart. Controls keep their minimum size.", "enum": ["regular", "compact", "roomy"]},
+    "shape": {
+      "description": "Corner radii and line thickness in layout units.",
+      "type": "object",
+      "properties": {
+        "control": {
+          "description": "Use a corner radius from 0 to 26 or the word round for a pill shape.",
+          "oneOf": [
+            {"type": "integer", "minimum": 0, "maximum": 26},
+            {"const": "round"}
+          ]
+        },
+        "surface": {"description": "Card corner radius from 0 to 32.", "type": "integer", "minimum": 0, "maximum": 32},
+        "cover": {"description": "Corner radius for game artwork, from 0 to 26.", "type": "integer", "minimum": 0, "maximum": 26},
+        "line": {"description": "Border thickness from 0 to 2. Zero removes the border.", "type": "integer", "minimum": 0, "maximum": 2},
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/shape"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/shape"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/shape"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/shape"}
+      },
+      "additionalProperties": false
+    },
+    "type": {
+      "description": "Choose built-in faces for titles and other text. Unsupported languages use the system face.",
+      "type": "object",
+      "properties": {
+        "titles": {"description": "Face for headings.", "enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "text": {"description": "Face for labels, descriptions and body text.", "enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/type"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/type"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/type"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/type"}
+      },
+      "additionalProperties": false
+    },
+    "background": {
+      "description": "Use a plain page, soft glow or illuminated floor.",
+      "type": "object",
+      "properties": {
+        "kind": {"description": "Plain has no decoration, glow adds a gradient and floor adds a grid.", "enum": ["plain", "glow", "floor"]},
+        "to": {"description": "End of the daytime gradient in #RRGGBB. Omit to use the page background.", "$ref": "#/$defs/color"},
+        "toNight": {"description": "End of the night gradient in #RRGGBB. Omit to use the night page background.", "$ref": "#/$defs/color"},
+        "ink": {"description": "Grid line color in #RRGGBB. Nightjar sets opacity to 43 out of 255 on Home and 34 behind game text.", "$ref": "#/$defs/color"},
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/background"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/background"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/background"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/background"}
+      },
+      "additionalProperties": false
+    },
+    "focus": {
+      "description": "How the selected control looks with a remote or controller.",
+      "type": "object",
+      "properties": {
+        "ring": {"description": "Use the text or accent color for the outline.", "enum": ["text", "accent"]},
+        "grow": {"description": "Scale of the focused control, between 1 and 1.06.", "type": "number", "minimum": 1, "maximum": 1.06},
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/focus"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/focus"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/focus"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/focus"}
+      },
+      "additionalProperties": false
+    },
+    "home": {
+      "description": "The large game area and rows on the home screen.",
+      "type": "object",
+      "properties": {
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
+        "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
+        "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
+        "facts": {"description": "Show game facts in one line, chips, tiles or a table. Use none to hide them.", "enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"description": "Only TV can hide the navigation bar. It stays visible elsewhere.", "enum": ["visible", "hidden"]},
+        "about": {"description": "Show the featured game description on Home.", "type": "boolean"},
+        "rows": {
+          "description": "Order the sections. Use recent, favourites, stores, yours, all or library once each at most.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {"enum": ["recent", "favourites", "stores", "yours", "all", "library"]}
+        },
+        "library": {"description": "Choose horizontal rows, a grid of covers or a list. A saved player choice wins.", "enum": ["rows", "grid", "list"]},
+        "covers": {"description": "Choose portrait posters, landscape tiles or square covers.", "enum": ["poster", "wide", "square"]},
+        "names": {"description": "Place names underneath or over the covers.", "enum": ["under", "over"]},
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/home"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/home"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/home"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/home"}
+      },
+      "additionalProperties": false
+    },
+    "game": {
+      "description": "The large game area and information below it on the game page.",
+      "type": "object",
+      "properties": {
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
+        "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
+        "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
+        "facts": {"description": "Show game facts in one line, chips, tiles or a table. Use none to hide them.", "enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"description": "Only TV can hide the navigation bar. It stays visible elsewhere.", "enum": ["visible", "hidden"]},
+        "blocks": {
+          "description": "Order the game page sections. Use stream, about, ratings, time or alike.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["stream", "about", "ratings", "time", "alike"]}
+        },
+        "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/game"},
+        "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/game"},
+        "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/game"},
+        "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/game"}
+      },
+      "additionalProperties": false
+    },
+    "phone": {"description": "Override only these fields on phones.", "$ref": "#/$defs/form"},
+    "tablet": {"description": "Override only these fields on tablets.", "$ref": "#/$defs/form"},
+    "desktop": {"description": "Override only these fields in desktop windows.", "$ref": "#/$defs/form"},
+    "tv": {"description": "Override only these fields on TV.", "$ref": "#/$defs/form"}
+  },
+  "required": ["format", "id", "version", "name", "author", "license", "summary", "description", "palettes"],
+  "additionalProperties": false
+}

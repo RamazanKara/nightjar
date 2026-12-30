@@ -1,13 +1,20 @@
+/**
+ * An activity that shows a stream full screen. AdaptiveLayout asks it which edges of the
+ * display the video can use, including the space beside a camera cutout.
+ */
 package com.limelight.ui;
 
-/**
- * An activity that shows a stream full screen. AdaptiveLayout asks it which safe area the video
- * keeps: a full-panel stream (native, follow-screen or stretched) spans the whole display,
- * camera cutout included; the cutout-safe presets and windowed streams keep their insets.
- */
 public interface StreamWindow {
     /** True when the video should cover the whole panel, cutout included. */
     boolean usesFullDisplayForVideo();
+
+    /** If present this was built before connection, without changing the stream's own resources. */
+    default android.content.Context preparedControls() { return null; }
+
+    /** True when Fit would use the full width, possibly leaving space above or below the picture. */
+    default boolean fitsFullWidth(int width, int height) {
+        return false;
+    }
 
     /** True for Safe fit: the video also keeps clear of rounded screen corners and the swipe-home strip. */
     default boolean keepsCornersClear() {

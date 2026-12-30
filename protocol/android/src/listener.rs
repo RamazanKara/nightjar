@@ -316,10 +316,10 @@ fn link_notice_args(notice: &LinkNotice) -> (i32, i32, i32) {
 }
 
 /// The arguments of `bridgeClRateChange(serial, bitrateKbps, fpsMillihz, bitrateStatus,
-/// bitrateReason, fpsStatus, fpsReason)`: the serial's bits, the stream's bitrate and rate after
+/// bitrateReason, fpsStatus, fpsReason, ownKbps)`: the serial's bits, the stream's bitrate and rate after
 /// the request, and each status (0 unchanged, 1 applied, 2 clamped, 3 refused) and reason as
-/// the wire has them.
-fn rate_change_args(result: &RateChangeResult) -> [i32; 7] {
+/// the wire has them, then the stream's own bitrate (0 from an older host).
+fn rate_change_args(result: &RateChangeResult) -> [i32; 8] {
     let value = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
     [
         result.serial as i32,
@@ -329,6 +329,7 @@ fn rate_change_args(result: &RateChangeResult) -> [i32; 7] {
         result.bitrate.reason as i32,
         result.fps.status as i32,
         result.fps.reason as i32,
+        value(result.own_kbps),
     ]
 }
 
@@ -895,6 +896,7 @@ impl Listener for Events {
                 ];
                 b.post(m.dvr_clip, &args);
             }
+            ControlEvent::GuestsChanged => b.post(m.guests_changed, &[]),
             // The curtain's rules run here (launch_curtain.rs); Java reads the result.
             ControlEvent::LaunchCurtain(state) => crate::launch_curtain::heard(b, state),
             ControlEvent::PartyAudio(state) => {
@@ -993,18 +995,23 @@ mod tests {
             fps_millihz: 60_000,
             bitrate: Outcome::clamped(Reason::HostLimit),
             fps: Outcome::refused(Reason::Other),
+            own_kbps: 200_000,
         };
         assert_eq!(
             rate_change_args(&result),
-            [-1, 150_000, 60_000, 2, 4, 3, 255]
+            [-1, 150_000, 60_000, 2, 4, 3, 255, 200_000]
         );
         let huge = RateChangeResult {
             bitrate_kbps: u32::MAX,
             bitrate: Outcome::APPLIED,
             fps: Outcome::UNCHANGED,
+            own_kbps: 0,
             ..result
         };
-        assert_eq!(rate_change_args(&huge), [-1, i32::MAX, 60_000, 1, 0, 0, 0]);
+        assert_eq!(
+            rate_change_args(&huge),
+            [-1, i32::MAX, 60_000, 1, 0, 0, 0, 0]
+        );
     }
 
     #[test]

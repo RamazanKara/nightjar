@@ -65,6 +65,7 @@ public final class StreamDoctorController {
 
         /** The classic bitrate trial, or its undo: it runs, and says what became of it, on its own. */
         void classicTrial(boolean undo);
+        default void changePackets() {}
 
         /** Asks for this mode in place at the stream's frame rate; false when nothing was sent. */
         boolean resize(int width, int height);
@@ -315,6 +316,11 @@ public final class StreamDoctorController {
             }
         }
         render();
+    }
+
+    /** Start or undo a packet trial by resuming the game. */
+    public void changePackets() {
+        if (view != null && !busy) host.changePackets();
     }
 
     /** Undo for the bitrate: the host's trial while it can be undone, else the classic one. */

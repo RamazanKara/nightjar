@@ -11,11 +11,15 @@ import android.content.Intent;
 import android.os.Looper;
 import android.view.View;
 
+import com.limelight.console.HomeView;
+import com.limelight.console.PluginViews;
 import com.limelight.grid.AppGridAdapter;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.PluginSession;
 
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -35,6 +39,34 @@ import static org.junit.Assert.*;
         shadows = PcViewLifecycleTest.NoNativeMoonBridge.class,
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class AppViewMenuAndStateTest {
+    @Test
+    public void pluginLibrarySortBelongsOnlyToTheLookAndBackDropsATrialSort() throws Exception {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), AppViewLifecycleTest.Library.class)
+                .putExtra(AppView.UUID_EXTRA, "sort-host").putExtra(AppView.NAME_EXTRA, "PC");
+        try (ActivityController<AppViewLifecycleTest.Library> controller =
+                     Robolectric.buildActivity(AppViewLifecycleTest.Library.class, intent).setup()) {
+            AppView page = controller.get();
+            HomeView own = page.librarySort();
+            JSONObject old = ReflectionHelpers.getStaticField(PluginSession.class, "active");
+            JSONObject state = ReflectionHelpers.getStaticField(PluginSession.class, "state");
+            try {
+                ReflectionHelpers.setStaticField(PluginSession.class, "active", new JSONObject().put("id", "pebble"));
+                page.setLibrarySort(page.librarySort().with(HomeView.Sort.PLAYTIME));
+                assertEquals(HomeView.Sort.PLAYTIME, page.librarySort().sort);
+                ReflectionHelpers.setStaticField(PluginSession.class, "state", new JSONObject().put("trial", new JSONObject()));
+                page.setLibrarySort(page.librarySort().with(HomeView.Sort.LAST_PLAYED));
+                assertEquals(HomeView.Sort.LAST_PLAYED, page.librarySort().sort);
+                PluginViews.finish(page, "");
+                assertEquals(HomeView.Sort.PLAYTIME, page.librarySort().sort);
+            } finally {
+                PluginViews.finish(page, "");
+                ReflectionHelpers.setStaticField(PluginSession.class, "active", old);
+                ReflectionHelpers.setStaticField(PluginSession.class, "state", state);
+            }
+            assertEquals(own, page.librarySort());
+        }
+    }
+
     @Test
     public void appViewCrossThreadStateFieldsAreVolatile() throws NoSuchFieldException {
         for (String field : new String[] {"computer", "lastRawApplist", "hostRunningGame", "suspendGridUpdates"}) {

@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">フレーム生成</string>
     <string name="frame_generation_source_device">このデバイス</string>
     <string name="frame_generation_source_pc">PC</string>
+    <string name="stream_privacy_curtain_count">保護されたモニター %1$d/%2$d</string>
+    <string name="title_control_center_favorites">コントロールセンターを編集</string>
+    <string name="summary_control_center_favorites">最大7つの操作とコンパクトなレイアウトを選択できます。使えない操作も次回のストリーミング用に保存されます。</string>
+    <string name="stream_privacy_curtain_dismissed">PC 側で解除されました。</string>
+    <string name="stream_privacy_curtain_unconfirmed">保護を確認できません</string>
 </resources>

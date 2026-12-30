@@ -291,6 +291,67 @@ mod tests {
     }
 
     #[test]
+    fn sustained_heat_lowers_battery_quality_and_both_bitrate_controllers_then_cools() {
+        use crate::stream::{bitrate::Bitrate, rate_change::RateChange};
+        use nightjar_policy::choices::LowerBitrate;
+        use nightjar_policy::power::{Heat, Meter, Reading};
+        let mut meter = Meter::default();
+        let top = target(1920, 1080, 60_000).unwrap();
+        let mut quality = Quality::new(QualityMode::Battery, top, 720, 30, 0).unwrap();
+        let mut bitrate = Bitrate::new(0, 20_000, 20_000, 60, (1920, 1080), 0);
+        let rates = |lower| RateChange::for_session(20_000, 60_000, lower, 0, false, None);
+        let mut hint = rates(LowerBitrate::WhenFramesLost);
+        let mut default = rates(LowerBitrate::default());
+        let mut keep = rates(LowerBitrate::Keep);
+        let mut requests = Vec::new();
+        let mut bitrate_cut = None;
+        let mut hint_cut = None;
+        for second in 0..=50 {
+            let at = second * 1000;
+            if second % 5 == 0 {
+                let heat = if second <= 15 {
+                    Heat::Hot
+                } else {
+                    Heat::Normal
+                };
+                meter.add(
+                    at,
+                    Reading {
+                        heat,
+                        ..Reading::default()
+                    },
+                );
+            }
+            if second == 0 {
+                continue;
+            }
+            let mut s = tick(at);
+            s.thermal_level = meter.adaptive_heat(at).level();
+            let fps = quality.current().unwrap().fps_millihz / 1000;
+            let timing = window(at, 1 + requests.len() as i64, fps);
+            if let Some(next) = quality.sample(&s, true, timing.as_ref()) {
+                quality.applied(next, at).unwrap();
+                requests.push((second, next));
+            }
+            if let Some(kbps) = bitrate.sample(&s) {
+                bitrate_cut.get_or_insert((second, kbps));
+                bitrate.applied(kbps, kbps, at);
+            }
+            if let Some(change) = hint.tick(&s) {
+                hint_cut.get_or_insert((second, change.bitrate_kbps));
+            }
+            assert!(default.tick(&s).is_none());
+            assert!(keep.tick(&s).is_none());
+        }
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].0, 15);
+        assert_ne!(requests[0].1, top);
+        assert_eq!(requests[1].1, top);
+        assert_eq!(bitrate_cut, Some((15, 16_000)));
+        assert_eq!(hint_cut, Some((12, 18_000)));
+    }
+
+    #[test]
     fn sustained_pressure_and_fresh_recovery_only() {
         let top = target(1920, 1080, 60_000).unwrap();
         let mut q = Quality::new(QualityMode::Motion, top, 720, 30, 0).unwrap();

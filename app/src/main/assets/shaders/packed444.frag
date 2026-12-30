@@ -80,9 +80,13 @@ vec3 reconstructRgb(ivec2 pixel) {
     return clamp(vec3(r, g, b), 0.0, 1.0);
 }
 
+// Ten-bit packed output keeps the PQ window across HDR changes. Match the
+// Vulkan renderer's reference white for SDR on that surface (BT.2408).
+const float sdrWhiteNits = 203.0;
+
 vec3 srgb709ToLinear2020(vec3 rgb) {
     rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
-    return 80.0 * mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013, 0.043313, 0.011362, 0.895595) * rgb;
+    return sdrWhiteNits * mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013, 0.043313, 0.011362, 0.895595) * rgb;
 }
 
 vec3 toLinear(vec3 rgb) {
@@ -93,7 +97,7 @@ vec3 toLinear(vec3 rgb) {
     if (colorimetry.z == 2) {
         vec3 c = clamp(rgb, 0.0, 1.0);
         rgb = mix(c / 4.5, pow((c + 0.0992968268) / 1.0992968268, vec3(1.0 / 0.45)), step(vec3(0.081242858), c));
-        return 80.0 * rgb;
+        return sdrWhiteNits * rgb;
     }
     return srgb709ToLinear2020(rgb);
 }
@@ -104,12 +108,12 @@ vec3 toPq(vec3 rgb) {
 }
 
 #ifdef LUT3D
-// Shared SDR 3D LUT calibration for linear BT.2020 (80-nit reference):
+// Shared SDR 3D LUT calibration for linear BT.2020 at reference white.
 // converts BT.2020 -> BT.709 sRGB -> 3D LUT -> linear BT.2020 before PQ encoding.
 vec3 calibrateLinear2020SdrLut(vec3 linear2020) {
     vec3 sdrLin = clamp(mat3(1.660490, -0.124550, -0.018150,
                              -0.587641, 1.132900, -0.100579,
-                             -0.072850, -0.008349, 1.118730) * (linear2020 / 80.0), 0.0, 1.0);
+                             -0.072850, -0.008349, 1.118730) * (linear2020 / sdrWhiteNits), 0.0, 1.0);
     return srgb709ToLinear2020(applyLut3D(linearToSrgb(sdrLin)));
 }
 #endif

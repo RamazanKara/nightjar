@@ -33,6 +33,8 @@
     <string name="pad_glyph_xbox">Xbox</string>
     <string name="pad_glyph_playstation">PlayStation</string>
     <string name="pad_glyph_nintendo">Nintendo</string>
+    <string name="title_osc_below">Controls below the picture</string>
+    <string name="summary_osc_below">The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.</string>
     <string name="title_osc_auto_hide">Auto-hide on-screen controls</string>
     <string name="summary_osc_auto_hide">Automatically hide touch controls while a physical controller is connected and show them again when disconnected.</string>
     <string name="pad_edit_done">Done</string>

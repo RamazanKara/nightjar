@@ -87,8 +87,10 @@ pub(super) fn row_of_covers(
         pos2(screen.left(), page.top()),
         pos2(screen.right(), page.top() + size.y),
     );
-    let step = size.x + POSTER_GAP;
-    let length = left + right + (count as f32 * step - POSTER_GAP).max(0.0);
+    let gap =
+        crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round());
+    let step = size.x + gap;
+    let length = left + right + (count as f32 * step - gap).max(0.0);
     let jump_id = id.with("jump");
     let mut inside = ui.new_child(
         UiBuilder::new()
@@ -166,10 +168,17 @@ fn pager(ui: &mut Ui, id: Id, covers: Rect, forward: bool) -> bool {
         &mut shapes,
         ctx,
         rect,
-        t::RADIUS_CONTROL,
+        crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
         glass::Material::Menu,
     );
-    paint_lift(&mut shapes, ctx, rect, t::RADIUS_CONTROL, feel.lift);
+    paint_lift(
+        &mut shapes,
+        ctx,
+        rect,
+        // The arrow stands on the page as a menu does.
+        crate::theme::plugin::corner(t::RADIUS_CONTROL),
+        feel.lift,
+    );
     let icon = if forward { Icon::Right } else { Icon::Back };
     let glyph = Rect::from_center_size(rect.center(), Vec2::splat(20.0));
     shapes.extend(icons::shapes(icon, glyph, *ON_SURFACE));
@@ -210,7 +219,11 @@ impl Launcher {
         let tool = if heading.view { HEAD_H } else { 0.0 };
         let mut job = egui::text::LayoutJob::simple_singleline(
             heading.name.to_owned(),
-            bold(t::TYPE_SECTION_SIZE),
+            if crate::theme::plugin::active().is_some() {
+                semibold(t::TYPE_SECTION_SIZE)
+            } else {
+                bold(t::TYPE_SECTION_SIZE)
+            },
             ink,
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width((width - after - tool).max(32.0));
@@ -233,7 +246,7 @@ impl Launcher {
             &mut shapes,
             ui.ctx(),
             press.shrink2(vec2(0.0, 4.0)),
-            t::RADIUS_CONTROL,
+            crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
             feel.lift,
         );
         let mut x = words.left();
@@ -261,7 +274,7 @@ impl Launcher {
             ui,
             press.shrink2(vec2(0.0, inset)),
             &response,
-            radius::CONTROL,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
         );
         self.focus_item(&response, &key, false);
         if response.clicked() {

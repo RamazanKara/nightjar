@@ -328,6 +328,56 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clientH
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clientHintAskFirst(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) {
+    CLIENT_HINT_SLAB.with(handle, |c| c.ask_first());
+}
+
+/// The change to request after the PC's answer, 0 for none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clientHintHostRunsAt(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    kbps: jint,
+) -> jint {
+    CLIENT_HINT_SLAB
+        .with(handle, |c| {
+            c.host_runs_at(non_neg_u32(kbps)).unwrap_or(0) as jint
+        })
+        .unwrap_or(0)
+}
+
+/// `nightjar_policy::own_rate`: the stream's own bitrate (0: the launch's stands), then 1 when a
+/// bitrate set by hand counts as a start's, and 1 when automatic bitrate asks before its first change.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_ownRate(
+    mut env: JNIEnv,
+    _: JClass,
+    running_kbps: jint,
+    own_kbps: jint,
+    launched_kbps: jint,
+    may_hold_cut: jboolean,
+) -> jintArray {
+    let own = nightjar_policy::own_rate::own_rate(
+        non_neg_u32(running_kbps),
+        non_neg_u32(own_kbps),
+        non_neg_u32(launched_kbps),
+        may_hold_cut != JNI_FALSE,
+    );
+    let answer = [
+        own.kbps as i32,
+        i32::from(own.counts_as_start),
+        i32::from(own.ask_first),
+    ];
+    int_array(&mut env, &answer)
+}
+
+/// The bitrate to request, 0 for none, -1 for the question ([`client_hint::ASK`]).
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clientHintSample(
     _: JNIEnv,
     _: JClass,
@@ -346,7 +396,11 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_clientH
                 queue_ms: Some(queue_ms),
                 ..Stats::default()
             };
-            c.sample(&stats).unwrap_or(0) as jint
+            match c.sample(&stats) {
+                None => 0,
+                Some(client_hint::ASK) => -1,
+                Some(kbps) => kbps as jint,
+            }
         })
         .unwrap_or(0)
 }

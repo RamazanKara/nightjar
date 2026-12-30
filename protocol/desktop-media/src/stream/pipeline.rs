@@ -52,6 +52,7 @@ mod vk_direct;
 pub(super) use audio::effective_stream_gain;
 pub use audio::{
     Audio, audio_renderer, passthrough_codecs, playback_device_names, resolve_playback_device,
+    sound_period_offered,
 };
 pub(super) use audio::{AudioDecoder, NO_OUTPUT};
 pub use audio_list::{GuardedList, Lockable};
@@ -272,6 +273,9 @@ pub struct Decoder {
     vaapi_mapped: bool,
     #[cfg(target_os = "linux")]
     clock_hold: Option<std::fs::File>,
+    /// "AMD stable clocks" in the settings (`gpu_clocks::hold`).
+    #[cfg(target_os = "linux")]
+    stable_clocks: bool,
     /// The stream format Vulkan video decodes in place of a VAAPI decoder whose pictures could
     /// not be mapped: should FFmpeg take it to software, VAAPI through memory is next, not software.
     stands_in: Option<u32>,
@@ -381,6 +385,8 @@ impl Decoder {
             vaapi_mapped: false,
             #[cfg(target_os = "linux")]
             clock_hold: None,
+            #[cfg(target_os = "linux")]
+            stable_clocks: false,
             stands_in: None,
             refused: Vec::new(),
             chip: Default::default(),
@@ -881,6 +887,14 @@ impl Decoder {
     /// run (`Settings::native_decoding`, subject to the `NIGHTJAR_NATIVE_DECODER` override).
     pub fn with_native_decoding(mut self, native_decoding: NativeDecoding) -> Self {
         self.native_decoding = native_decoding;
+        self
+    }
+
+    /// Whether a stream that gains from it holds the AMD GPU's clocks
+    /// (`Settings::amd_stable_clocks`, subject to `NIGHTJAR_AMD_STABLE_CLOCKS`).
+    #[cfg(target_os = "linux")]
+    pub fn with_stable_clocks(mut self, stable_clocks: bool) -> Self {
+        self.stable_clocks = stable_clocks;
         self
     }
 

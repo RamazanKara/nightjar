@@ -21,6 +21,7 @@ type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
 
 /// State every session thread shares.
 pub(crate) struct Shared {
+    pub(super) packet_trial: Mutex<Option<super::packet_trial::Trial>>,
     pub(super) listener: Arc<dyn Listener>,
     pub(super) stopping: Arc<AtomicBool>,
     terminated: AtomicBool,
@@ -93,6 +94,7 @@ impl Shared {
         decode_priority: bool,
     ) -> Self {
         Self {
+            packet_trial: Mutex::new(None),
             listener,
             stopping: Arc::new(AtomicBool::new(false)),
             terminated: AtomicBool::new(false),

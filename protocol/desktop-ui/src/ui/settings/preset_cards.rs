@@ -1,7 +1,8 @@
 //! Presets, Android's one-tap sets of resolution, frame rate and bitrate, as cards that say what each
 //! sets. A press on one shows every value it changes beside the present one, with Apply and Cancel;
 //! afterwards Undo takes the stream settings back as they were, until one of them changes or the page is
-//! left. The preset the settings match is marked, else the value reads Custom.
+//! left. The preset the settings match is marked, else the value reads Custom. An Apple TV on a TV that
+//! shows 120 Hz has two more ([`presets::TvPreset`]).
 
 use super::*;
 
@@ -20,6 +21,16 @@ const CHANGES: [&str; 11] = [
     "fractional_vsync",
 ];
 
+impl PresetCard {
+    /// The settings the card replaces.
+    fn changes(self) -> &'static [&'static str] {
+        match self {
+            Self::Shared(_) => &CHANGES,
+            Self::Tv(_) => &choices::TV_PRESET_KEYS,
+        }
+    }
+}
+
 /// The values in the comparison, each with whether it shows unchanged too.
 const LINES: [(&str, &str, bool); 8] = [
     ("width", en("Resolution"), true),
@@ -32,11 +43,21 @@ const LINES: [(&str, &str, bool); 8] = [
     ("upscaling", en("Upscaling"), false),
 ];
 
+/// What an Apple TV's own preset sets besides, shown where it changes.
+const TV_LINES: [(&str, &str, bool); 6] = [
+    ("codec", en("Video codec"), false),
+    ("hdr", en("HDR"), false),
+    ("sdr_10bit", en("10-bit SDR color"), false),
+    ("prefer_yuv444", en("4:4:4 full color"), false),
+    ("frame_generation", en("Frame generation"), false),
+    ("frame_warp", en("Frame Warp"), false),
+];
+
 /// The cards' state between frames.
 #[derive(Default)]
 pub(in crate::ui) struct PresetCards {
     /// The preset whose values show beside the present ones.
-    pub(in crate::ui) draft: Option<Preset>,
+    pub(in crate::ui) draft: Option<PresetCard>,
     undo: Option<Undo>,
     /// The comparison came or went, and what the focus and the page go to with it.
     land: Option<Land>,
@@ -50,7 +71,7 @@ struct Undo {
     /// The stream settings as the preset left them.
     after: (u64, u64),
     custom: (Option<Screen>, Option<Screen>),
-    preset: Preset,
+    preset: PresetCard,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,7 +81,7 @@ enum Land {
         focus: bool,
     },
     Undo,
-    Card(Preset),
+    Card(PresetCard),
 }
 
 impl PresetCards {
@@ -92,7 +113,7 @@ struct Line {
 
 /// A card's words, laid out for its width.
 struct Card {
-    preset: Preset,
+    preset: PresetCard,
     lines: Vec<std::sync::Arc<egui::Galley>>,
 }
 
@@ -102,16 +123,18 @@ const GAP: f32 = space::S;
 const MARK: f32 = 18.0;
 
 impl Launcher {
-    fn preset_lines(&self, preset: Preset, vrr_capable: bool) -> Vec<Line> {
+    fn preset_lines(&self, preset: PresetCard, vrr_capable: bool) -> Vec<Line> {
         let mut then = self.settings.clone();
-        apply_preset(&mut then, preset, self.display.reported_refresh_hz());
+        preset.apply(&mut then, self.display.reported_refresh_hz());
         let value = |key: &str, s: &Settings| {
             // None of these names a controller's button.
             let style = crate::glyphs::Style::Xbox;
             value_text_for(key, s, &self.display, style, self.tv)
         };
+        let own = matches!(preset, PresetCard::Tv(_)).then_some(TV_LINES);
         LINES
             .into_iter()
+            .chain(own.into_iter().flatten())
             .filter(|&(key, ..)| key != "vrr" || vrr_capable)
             .filter_map(|(key, name, always)| {
                 let (now, then) = (value(key, &self.settings), value(key, &then));
@@ -123,12 +146,15 @@ impl Launcher {
     /// The cards, and under them the comparison or the way back.
     pub(super) fn presets_row(&mut self, ui: &mut Ui, commands: &mut Vec<Command>) {
         let frame = ui.ctx().cumulative_frame_nr();
-        let digest = self.settings.keys_digest(&CHANGES);
         let cards = &mut self.settings_view.presets;
         // Back on the page after another one.
         cards.leave_before(frame.saturating_sub(1));
         cards.drawn = frame;
-        if cards.undo.as_ref().is_some_and(|undo| undo.after != digest) {
+        if cards
+            .undo
+            .as_ref()
+            .is_some_and(|undo| undo.after != self.settings.keys_digest(undo.preset.changes()))
+        {
             cards.undo = None;
         }
         let vrr_capable = self.vrr_capable();
@@ -136,8 +162,13 @@ impl Launcher {
             &self.settings,
             vrr_capable,
             self.display.reported_refresh_hz(),
-        ));
-        let value = chosen.map_or_else(|| tr("Custom").to_owned(), preset_value);
+        ))
+        .map(PresetCard::Shared)
+        .or_else(|| {
+            self.tv_preset_cards()
+                .find(|card| self.has_values_of(*card))
+        });
+        let value = chosen.map_or_else(|| tr("Custom").to_owned(), PresetCard::value);
         group_row(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(
@@ -152,9 +183,9 @@ impl Launcher {
             } else {
                 words.font(semibold(text::CAPTION)).color(ON_SURFACE)
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             self.preset_grid(ui, chosen);
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             if let Some(preset) = self.settings_view.presets.draft {
                 self.preset_comparison(ui, preset, vrr_capable, commands);
             } else if self.settings_view.presets.undo.is_some() {
@@ -168,7 +199,22 @@ impl Launcher {
         });
     }
 
-    fn preset_grid(&mut self, ui: &mut Ui, chosen: Option<Preset>) {
+    /// The Apple TV's own presets the connected TV can show.
+    fn tv_preset_cards(&self) -> impl Iterator<Item = PresetCard> + Clone + use<> {
+        TvPreset::ALL
+            .into_iter()
+            .zip(self.tv_presets)
+            .filter_map(|(preset, shows)| shows.then_some(PresetCard::Tv(preset)))
+    }
+
+    fn has_values_of(&self, card: PresetCard) -> bool {
+        let mut target = self.settings.clone();
+        card.apply(&mut target, self.display.reported_refresh_hz());
+        let keys = card.changes();
+        self.settings.keys_digest(keys) == target.keys_digest(keys)
+    }
+
+    fn preset_grid(&mut self, ui: &mut Ui, chosen: Option<PresetCard>) {
         let draft = self.settings_view.presets.draft;
         let width = ui.available_width();
         let per_line = match width {
@@ -181,12 +227,14 @@ impl Launcher {
         // An Apple TV runs on mains power: nothing for Battery saver to save.
         let offered = Preset::ALL
             .into_iter()
-            .filter(|preset| !(cfg!(target_os = "tvos") && *preset == Preset::BatterySaver));
+            .filter(|preset| !(cfg!(target_os = "tvos") && *preset == Preset::BatterySaver))
+            .map(PresetCard::Shared)
+            .chain(self.tv_preset_cards());
         // One size for all the names: the smaller one where a name would need a second line.
-        let fits = |preset: Preset| {
+        let fits = |preset: PresetCard| {
             ui.painter()
                 .layout_no_wrap(
-                    tr(preset_label(preset)).to_owned(),
+                    tr(preset.label()).to_owned(),
                     semibold(text::CONTROL),
                     Color32::PLACEHOLDER,
                 )
@@ -202,7 +250,7 @@ impl Launcher {
         let cards: Vec<Card> = offered
             .map(|preset| {
                 let mut s = self.settings.clone();
-                apply_preset(&mut s, preset, self.display.reported_refresh_hz());
+                preset.apply(&mut s, self.display.reported_refresh_hz());
                 let (w, h, fps, _) = stream_mode(&s, self.display);
                 let picture = format!("{w} × {h} · {}", trf("{} fps", &[&fps]));
                 let pacing = tr(s.frame_pacing.label());
@@ -211,12 +259,7 @@ impl Launcher {
                 };
                 let quiet = *ON_SURFACE_VARIANT;
                 let lines = vec![
-                    line(
-                        tr(preset_label(preset)),
-                        name_font.clone(),
-                        *ON_SURFACE,
-                        room,
-                    ),
+                    line(tr(preset.label()), name_font.clone(), *ON_SURFACE, room),
                     line(&picture, regular(text::CAPTION), quiet, room - MARK - 4.0),
                     line(pacing, regular(text::CAPTION), quiet, room),
                 ];
@@ -250,10 +293,10 @@ impl Launcher {
             let current =
                 draft.unwrap_or(preset) == preset && (draft.is_some() || chosen == Some(preset));
             let response = ui
-                .interact(at, Id::unique(preset_key(preset)), Sense::click())
+                .interact(at, Id::unique(preset.key()), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             response.widget_info(|| {
-                let name = tr(preset_label(preset));
+                let name = tr(preset.label());
                 egui::WidgetInfo::selected(egui::Role::RadioButton, true, current, name)
             });
             ui.ctx()
@@ -267,7 +310,7 @@ impl Launcher {
                 current,
                 chosen == Some(preset),
             );
-            self.focus_item(&response, preset_key(preset), false);
+            self.focus_item(&response, preset.key(), false);
             let view = &mut self.settings_view.presets;
             if view.land == Some(Land::Card(preset)) {
                 view.land = None;
@@ -286,7 +329,7 @@ impl Launcher {
     fn preset_comparison(
         &mut self,
         ui: &mut Ui,
-        preset: Preset,
+        preset: PresetCard,
         vrr_capable: bool,
         commands: &mut Vec<Command>,
     ) {
@@ -313,7 +356,8 @@ impl Launcher {
                 )
             })
             .collect();
-        let names = laid.iter().map(|l| l.0.size().x).fold(0.0, f32::max) + space::L;
+        let names = laid.iter().map(|l| l.0.size().x).fold(0.0, f32::max)
+            + crate::theme::plugin_metrics::gap(space::L);
         let step = GAP + ARROW + GAP;
         let old = |l: &Option<std::sync::Arc<egui::Galley>>| {
             l.as_ref().map_or(0.0, |old| old.size().x + step)
@@ -362,11 +406,11 @@ impl Launcher {
             }
             put(then, x, line);
         }
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let size = self.preset_button();
         let (mut apply, mut cancel) = (None, None);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
+            ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::M);
             let id = Id::unique("settings-preset-apply");
             let words = tr("Apply");
             apply = Some(button_with(
@@ -380,7 +424,7 @@ impl Launcher {
             ));
             cancel = Some(quiet_sized(ui, tr("Cancel"), size));
         });
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let (apply, cancel) = (apply.expect("drawn"), cancel.expect("drawn"));
         // The focus skips the comparison on its way here, so the button says it.
         let said = lines
@@ -389,7 +433,7 @@ impl Launcher {
             .map(|line| format!("{}: {} → {}", tr(line.name), line.now, line.then));
         let said = said.collect::<Vec<_>>().join(", ");
         ui.ctx().accesskit_node_builder(apply.id, |node| {
-            node.set_label(format!("{}: {}", tr("Apply"), tr(preset_label(preset))));
+            node.set_label(format!("{}: {}", tr("Apply"), tr(preset.label())));
             node.set_description(said);
         });
         self.focus_item(&apply, "preset-apply", false);
@@ -410,15 +454,15 @@ impl Launcher {
             }
         } else if apply.clicked() {
             let mut before = Overrides::default();
-            before.capture(&self.settings, &CHANGES);
+            before.capture(&self.settings, preset.changes());
             let custom = (self.custom_size.take(), self.custom_fps.take());
             let hz = self.display.reported_refresh_hz();
-            apply_preset(&mut self.settings, preset, hz);
+            preset.apply(&mut self.settings, hz);
             let view = &mut self.settings_view.presets;
             view.draft = None;
             view.undo = Some(Undo {
                 before,
-                after: self.settings.keys_digest(&CHANGES),
+                after: self.settings.keys_digest(preset.changes()),
                 custom,
                 preset,
             });
@@ -443,10 +487,10 @@ impl Launcher {
             ui.ctx().accesskit_node_builder(words.id, |node| {
                 node.set_live(egui::accesskit::Live::Polite);
             });
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             button = Some(quiet_sized(ui, tr("Undo"), size));
         });
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         let button = button.expect("drawn");
         self.focus_item(&button, "preset-undo", false);
         let view = &mut self.settings_view.presets;
@@ -489,7 +533,7 @@ fn paint_card(
     on: bool,
     in_use: bool,
 ) {
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     let feel = glass::feel(ui.ctx(), response, 1.0, 1.0);
     let tone = if on { Tone::Selected } else { Tone::Quiet };
@@ -515,5 +559,10 @@ fn paint_card(
         y += height + 2.0;
     }
     ui.painter().extend(shapes);
-    focus_ring(ui, at, response, radius::CONTROL);
+    focus_ring(
+        ui,
+        at,
+        response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
 }

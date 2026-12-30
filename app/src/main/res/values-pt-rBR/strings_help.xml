@@ -14,4 +14,5 @@
     <string name="help_problems_link">Guia de solução de problemas</string>
     <string name="help_report_body">Compartilhe um log sem dados pessoais. Nada é enviado até você escolher um app para compartilhar.</string>
     <string name="help_report_link">O que incluir</string>
+    <string name="tv_game_picture_mode">Para minimizar o atraso dos comandos, selecione o modo de imagem Jogo na TV.</string>
 </resources>

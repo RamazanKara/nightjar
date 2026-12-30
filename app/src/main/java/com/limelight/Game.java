@@ -1,3 +1,8 @@
+/**
+ * Based on Moonlight Android by Cameron Gutman and contributors (GPL-3.0).
+ * 2026-12-30 · RamazanKara's Rubylight (formerly Butterpollo) updated the stream layout for side cutouts.
+ * https://github.com/RamazanKara/Rubylight
+ */
 package com.limelight;
 
 import com.limelight.binding.input.ControllerHandler;
@@ -129,7 +134,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final GameStagedExit stagedExitController = new GameStagedExit(this);
     final GameRadialWheel radialWheel = new GameRadialWheel(this);
     final GameMagnifier magnifier = new GameMagnifier(this);
-    private final GameOnscreenControls onscreenControls = new GameOnscreenControls(this);
+    final GameOnscreenControls onscreenControls = new GameOnscreenControls(this);
     private final GameStreamLoops streamLoops = new GameStreamLoops(this);
     final GameLifecycle lifecycle = new GameLifecycle(this);
     final GameBackground background = new GameBackground(this);
@@ -182,6 +187,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final PointerMove pointerMove = new PointerMove();
 
     ControllerHandler controllerHandler;
+    com.limelight.binding.input.pad.CoverControls coverControls;
     com.limelight.binding.audio.AudioHapticsEngine audioHapticsEngine;
     com.limelight.binding.input.haptics.UsbWaveformCompanion usbWaveformCompanion;
     com.limelight.binding.input.haptics.UsbRumbleCompanion usbRumbleCompanion;
@@ -492,9 +498,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.finish();
     }
 
+    private Context preparedControls;
+
+    @Override public Context preparedControls() { return preparedControls; }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         com.limelight.ui.AppTheme.apply(this);
+        com.limelight.nvstream.AutoRateCheck.streamOpened();
         super.onCreate(savedInstanceState);
         // A return notification that outlived its process has no authority to open a stream.
         if (ACTION_RETURN_TO_STREAM.equals(getIntent().getAction())) {
@@ -509,6 +520,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // One connection to a PC at a time: a stream ends Microphone only, whose close it then waits for.
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
+        preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
             lifecycle.registerScreenStateReceiver();
@@ -526,6 +538,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (coverControls != null) coverControls.release();
         lifecycle.onConfigurationChanged(newConfig);
     }
 
@@ -614,12 +627,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (coverControls != null) coverControls.sync();
         lifecycle.onWindowFocusChanged(hasFocus);
     }
 
     @Override public boolean isWindowedStream() { return videoOutput.isWindowedStream(); }
     protected boolean windowCoversDisplay() { return videoOutput.windowCoversDisplay(); }
     @Override public boolean usesFullDisplayForVideo() { return videoOutput.usesFullDisplayForVideo(); }
+    @Override public boolean fitsFullWidth(int width, int height) { return videoOutput.fitsFullWidth(width, height); }
     @Override public boolean keepsCornersClear() { return prefConfig != null && VideoScaling.keepsCornersClear(prefConfig.videoScaling); }
 
     @Override
@@ -631,6 +646,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
         super.onMultiWindowModeChanged(isInMultiWindowMode);
+        if (coverControls != null) coverControls.sync();
         lifecycle.onMultiWindowModeChanged(isInMultiWindowMode);
     }
 
@@ -639,6 +655,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         com.limelight.ui.UiSoundscape.releaseForStream(this);
         com.limelight.ui.UiSoundscape.resumeAfterStream(this);
         com.limelight.binding.input.GyroDiagnosticOverlay.detach(this);
+        com.limelight.nvstream.AutoRateCheck.streamClosed();
         lifecycle.onDestroy();
         super.onDestroy();
     }
@@ -663,6 +680,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onResume() {
         super.onResume();
+        if (coverControls != null) coverControls.resume(true);
         com.limelight.ui.UiSoundscape.suspendForStream(this);
         if (!playedOnWhilePaused) lifecycle.onResume();
         playedOnWhilePaused = false;
@@ -670,6 +688,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onPause() {
+        if (coverControls != null) coverControls.resume(false);
         playedOnWhilePaused = playsWhilePaused() && !isFinishing();
         if (!playedOnWhilePaused) lifecycle.onPause();
         super.onPause();
@@ -985,6 +1004,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
     @Override public void clipboardSyncRefused(int reason) { fromClipboard(sync -> sync.refused(reason)); }
     @Override public void launchCurtainChanged() { streamConnection.launchCurtain.changed(); }
+    @Override public void guestsChanged() {
+        runOnUiThread(() -> {
+            if (streamGuests != null) streamGuests.changed();
+        });
+    }
     @Override public void partyAudio(byte[] payload) { runOnUiThread(() -> menuActions.onPartyAudioWire(payload)); }
 
     @Override
@@ -1126,6 +1150,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override public void onSafeAreaChanged(int left, int top, int right, int bottom) {
+        onscreenControls.updatePlacement();
         if (modernController != null) modernController.setSafeInsets(left, top, right, bottom);
     }
 

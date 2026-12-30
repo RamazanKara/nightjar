@@ -13,7 +13,8 @@ import com.limelight.LimeLog;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
-    // At play, six one-second samples. A late notification arms three more, never a polling loop.
+    // At play and after a display switch, allow six seconds for an AVR to wake.
+    // Other route notifications arm just three samples, never a polling loop.
     private static final int STARTUP = 7, AFTER_CHANGE = 3;
     private final AndroidAudioRenderer renderer;
     private final Context context;
@@ -23,6 +24,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
     private final AtomicBoolean changed = new AtomicBoolean();
     private Runnable stopDevices;
     private int remaining = STARTUP, logsLeft = 12;
+    private boolean firstSample = true;
     private AndroidAudioRenderer.VideoMode mode;
     private int lastDevice, lastHdmi, pinned, retried = -1;
     // The HDMI device this track was opened on, or last asked to move to. A display mode switch can
@@ -76,6 +78,10 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         } catch (RuntimeException ignored) {}
     }
 
+    boolean starting() {
+        return firstSample;
+    }
+
     boolean due() {
         return remaining > 0 || changed.get() || mode != renderer.videoMode;
     }
@@ -123,7 +129,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         boolean modeChanged = mode.id() != 0 && currentMode.id() != 0 && currentMode != mode;
         boolean event = changed.getAndSet(false) || currentMode != mode;
         if (event) {
-            remaining = Math.max(remaining, AFTER_CHANGE);
+            remaining = Math.max(remaining, modeChanged ? STARTUP : AFTER_CHANGE);
             candidate = 0;
         }
         if (mode != currentMode) {
@@ -132,10 +138,11 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
             boolean singleSwitch = modeChanged && currentMode.generation() == mode.generation() + 1;
             checkingHdmi = singleSwitch ? ineligibleHdmi : 0;
             ineligibleHdmi = 0;
-            directCheckUntil = now + AFTER_CHANGE * 1000L;
+            directCheckUntil = now + STARTUP * 1000L;
             mode = currentMode;
         }
-        boolean start = remaining == STARTUP;
+        boolean start = firstSample;
+        firstSample = false;
         remaining--;
         boolean automatic = AudioOutputSupport.OUTPUT_AUTO.equals(preference);
         boolean newRoute = id != lastDevice;
@@ -144,12 +151,19 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         else if (routed != null && lastHdmi != 0 &&
                 !(automatic && AudioOutputSupport.routedToController(context, routed))) lastHdmi = 0;
 
-        int replacement = 0;
+        int replacement = 0, hdmiCount = 0;
         boolean present = false;
         for (int[] output : attached) {
             if (!AudioOutputSupport.isHdmi(output[1])) continue;
+            hdmiCount++;
             if (output[0] == lastHdmi) present = true;
             else replacement = output[0];
+        }
+        // #394: the first route can still be unknown when playback starts. Remember
+        // a single attached HDMI sink before the mode switch, without pinning Automatic
+        // or guessing between several outputs. A speaker route alone proves nothing.
+        if (start && automatic && routed == null && home == 0 && hdmiCount == 1) {
+            home = replacement;
         }
         if (hdmi && home == 0) home = id;
         boolean replaced = hdmi && present && id != home;
@@ -159,9 +173,12 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
         boolean defaultHdmi = automatic && pinned == 0 && hdmi && present && id != 0;
         if (defaultHdmi && direct >= 0) ineligibleHdmi = direct == 0 ? id : 0;
 
+        // An AVR can still be waking up. Delay the explicit request, but
+        // never let a negative direct-PCM probe cancel the player's choice.
+        boolean ask = direct != 0 || (remaining == 0 && AudioOutputSupport.OUTPUT_HDMI.equals(preference));
         int next = 0;
         String why = null;
-        if (!start && now - started >= 1000 && !present && replacement != 0 &&
+        if (!start && now - started >= 1000 && !present && replacement != 0 && (automatic || ask) &&
                 (automatic ? lastHdmi != 0 : AudioOutputSupport.OUTPUT_HDMI.equals(preference))) {
             if (requestReplacementOrKeepAuto(preference, automatic, false) && (hdmi || routed == null)) {
                 // Asking again for Android's default cannot invalidate an already unpinned track.
@@ -169,7 +186,7 @@ final class SurroundRoute implements AudioRouting.OnRoutingChangedListener {
                 why = "stale-hdmi";
             }
         } else if (replaced && !defaultHdmi) {
-            requestReplacementOrKeepAuto(preference, automatic, true);
+            if (ask) requestReplacementOrKeepAuto(preference, automatic, true);
         } else if (replaced && direct == 1) {
             // Android's own choice has no request to renew, so the track opens again.
             next = id;

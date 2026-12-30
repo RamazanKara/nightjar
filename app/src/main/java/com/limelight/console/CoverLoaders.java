@@ -55,6 +55,11 @@ final class CoverLoaders {
         this.heroArtLoader = new HeroArtLoader(this.context, uniqueId);
     }
 
+    boolean coversPending(String uuid) {
+        CachedAppAssetLoader loader = loaders.get(uuid);
+        return (loader != null && loader.coversPending()) || heroArtLoader.pending(uuid);
+    }
+
     static void clearMemoryCache() {
         INFO_COVER_CACHE.clear();
     }

@@ -16,15 +16,6 @@
     <usb-device class="255" subclass="93" protocol="1" />
     <!-- Xbox 360 wireless receiver: 93/129 (Xbox360WirelessDongle). -->
     <usb-device class="255" subclass="93" protocol="129" />
-    <!-- DualSense and DualSense Edge: Sony 0x054c, 0x0ce6 and 0x0df2 (DualSenseController). -->
-    <usb-device vendor-id="1356" product-id="3302" />
-    <usb-device vendor-id="1356" product-id="3570" />
-    <!-- Switch Pro Controller: Nintendo 0x057e, 0x2009 (SwitchProController). -->
-    <usb-device vendor-id="1406" product-id="8201" />
-    <!-- Steam Controller (2026) USB and receivers: Valve 0x28de, 0x1302, 0x1304 and 0x1305 (SteamController2026Driver). -->
-    <usb-device vendor-id="10462" product-id="4866" />
-    <usb-device vendor-id="10462" product-id="4868" />
-    <usb-device vendor-id="10462" product-id="4869" />
     <!-- GameSir G7 Pro 8K 2.4 GHz dongle (yellow HID mode): 0x3537, 0x10b8 (GameSirHidController). -->
     <usb-device vendor-id="13623" product-id="4280" />
 </resources>

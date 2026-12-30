@@ -28,6 +28,7 @@ pub mod filename_safety;
 pub mod frame_warp;
 pub mod frame_warp_v2;
 pub mod gamepad_override;
+pub mod guests_changed;
 pub mod hdr;
 pub mod hdr_calibration;
 pub mod ids;

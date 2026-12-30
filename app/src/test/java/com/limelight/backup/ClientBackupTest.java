@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.preference.PreferenceManager;
 
 import com.limelight.R;
+import com.limelight.ui.PluginStore;
 import com.limelight.binding.input.pad.PadCustomButton;
 import com.limelight.binding.input.pad.PadLayout;
 import com.limelight.binding.input.pad.PadPictures;
@@ -62,6 +63,48 @@ public class ClientBackupTest {
     @After
     public void tearDown() {
         clearAllStores();
+    }
+
+    @Test
+    public void pluginChoiceTravelsWithoutTrialOrGuard() throws Exception {
+        JSONObject state = new JSONObject().put("saved", new JSONObject().put("id", "ledger"))
+                .put("guard", new JSONObject().put("failures", 1)).put("trial", new JSONObject());
+        assertTrue(PluginStore.write(context, state));
+        SharedPreferences view = context.getSharedPreferences(PluginStore.VIEW_PREFIX + "ledger", 0);
+        assertTrue(view.edit().putString("home_view_layout", "rows").putString("home_view_sort", "playtime").commit());
+        char[] password = "test-backup".toCharArray();
+        String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
+        clearAllStores();
+        assertTrue(context.getSharedPreferences("NightjarView.ledger", 0).edit().clear().commit());
+        assertTrue(view.getAll().isEmpty());
+        manager.restoreEncrypted(backup, password, false);
+        JSONObject restored = PluginStore.read(context);
+        assertEquals("ledger", restored.getJSONObject("saved").getString("id"));
+        assertEquals("rows", view.getString("home_view_layout", null));
+        assertEquals("playtime", view.getString("home_view_sort", null));
+        assertEquals(0, restored.getJSONObject("guard").length());
+        assertFalse(restored.has("trial"));
+    }
+
+    @Test
+    public void pluginChoiceStaysLocalOnFolderSync() throws Exception {
+        AtomicReference<String> written = new AtomicReference<>();
+        ClientBackupManager sync = new ClientBackupManager(context, null, (uri, encrypted) -> {
+            written.set(encrypted);
+            return uri;
+        }, FAST_TEST_ITERATIONS);
+        sync.saveBackupFolder(Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ABackup"));
+        SharedPreferences view = context.getSharedPreferences(PluginStore.VIEW_PREFIX + "ledger", 0);
+        assertTrue(view.edit().putString("home_view_layout", "rows").putString("home_view_sort", "playtime").commit());
+        char[] password = "test-sync".toCharArray();
+        assertTrue(PluginStore.write(context, new JSONObject().put("saved", new JSONObject().put("id", "ledger"))
+                .put("guard", new JSONObject())));
+        sync.syncBackupToConfiguredFolder(password, false);
+        assertTrue(context.getSharedPreferences(PluginStore.STORE, 0).edit().clear().commit());
+        assertTrue(view.edit().putString("home_view_layout", "grid").commit());
+        sync.restoreEncrypted(written.get(), password, false);
+        assertEquals("grid", view.getString("home_view_layout", null));
+        assertEquals(0, PluginStore.read(context).getJSONObject("saved").length());
     }
 
     private void clearAllStores() {

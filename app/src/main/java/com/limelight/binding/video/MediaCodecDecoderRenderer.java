@@ -1,7 +1,5 @@
 package com.limelight.binding.video;
 
-import java.io.BufferedWriter;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -101,7 +99,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     /** A picture of this stream went to the screen ({@link #hasShownVideo}). */
     volatile boolean pictureShown;
     final Object codecRecoveryMonitor = new Object(), vsyncMonitor = new Object();
-    long hangResetTimeoutMs = MediaCodecRecovery.HANG_RESET_TIMEOUT_MS, streamStartMs = -1, streamStartUptimeMs, latencyCsvBytes, balancedOnOutput, balancedOnVsync, vulkanOutputs, phaseReports;
+    long hangResetTimeoutMs = MediaCodecRecovery.HANG_RESET_TIMEOUT_MS, streamStartMs = -1, streamStartUptimeMs, balancedOnOutput, balancedOnVsync, vulkanOutputs, phaseReports;
     volatile long vsyncTimeNs, vsyncIntervalNs, vsyncPresentationDeadlineNs, appVsyncOffsetNs;
     volatile boolean hangResetPending, restartWithoutVendorKeys, recoveryAfterFailure, heatHoldsBitrate, heatEasesLoad, hostFrameTimes, hostPhaseLock, submitHints;
     volatile long inputWaitSinceMs = -1, lastVideoFrameTimeMs;
@@ -141,7 +139,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     final WrittenTimes writtenTimes = new WrittenTimes();
     Handler latencyHandler;
     volatile Handler renderCallbackHandler;
-    BufferedWriter latencyCsv;
     volatile List<String> lowLatencyKeysVendor = new ArrayList<>();
     PreferenceConfiguration prefs;
     final IntRing outputBufferQueue = new IntRing();
@@ -196,6 +193,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                      String glRenderer, PerfOverlayListener perfListener, Display outputDisplay) {
         this.outputDisplay = outputDisplay;
         this.outputVsyncAvailable = outputDisplay.getDisplayId() == Display.DEFAULT_DISPLAY;
+        telemetry.recording = new LatencyRecording(activity);
         this.frameLatencyStats = new FrameLatencyStats(prefs.vrr);
         this.frameLatencyStats.setCompositorWatch(this.compositorWatch);
         codecSelector.init(activity, prefs, crashListener, consecutiveCrashCount, requestedHdr,
@@ -288,12 +286,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     /** How late the latest frame of the last sample came, in milliseconds. */
     public long worstLateMs() { return lateFrames.worstMs(); }
     public LatencyProbe getLatencyProbe() { return frameLatencyStats.latencyProbe; }
+    public boolean restingForHeat() { return telemetry.powerMonitor != null && telemetry.powerMonitor.resting(); }
     public int getThermalLevel() { return thermalLevel; }
     /** True once after heat began to slow this device down. */
     public boolean takeHeatNotice() { return telemetry.powerMonitor != null && telemetry.powerMonitor.takeHeatNotice(); }
     public void setHeatEffects(boolean holdsBitrate, boolean easesLoad) { heatHoldsBitrate = holdsBitrate; heatEasesLoad = easesLoad; }
     public void onOutputDisplayChanged(Display display) {
         updateWarpDisplay(display);
+        GlesUpscaler current = upscaler;
+        if (current != null && current.drawsPqWarp() && display != null &&
+                !HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display))) {
+            upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+        }
         colorLut.onOutputDisplayChanged(display);
     }
 
@@ -328,6 +332,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void watchShownFrames(ShownFrameListener listener) { reconfigure.watchShownFrames(listener); }
     public int[] getStreamSize() { return reconfigure.getStreamSize(); }
     public int[] getReconfigureLimits() { return reconfigure.getReconfigureLimits(); }
+    public boolean hasEnded() { return reconfigure.hasEnded(); }
+    public boolean canRotateInPlace(int width, int height) { return reconfigure.canRotateInPlace(width, height); }
     public boolean reconfigureLimitsPending() { return reconfigure.reconfigureLimitsPending(); }
     public boolean runUnlessRebuilding(Runnable action) { return reconfigure.runUnlessRebuilding(action); }
     void startRebuild() { reconfigure.startRebuild(); }
@@ -364,10 +370,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void resetCompositorWatchWindow() { compositorWatch.resetWindow(); }
     public int pollCompositorKeepaliveAction(boolean overlayVisible, boolean manualKeepaliveOn) {
         vulkanHelper.drainVulkanPresentReports(vulkanRenderer);
-        if (vsyncPacer.streamExceedsDisplayRefresh()) {
-            return CompositorWatch.ACTION_NONE;
-        }
-        return compositorWatch.poll(System.nanoTime(), overlayVisible, manualKeepaliveOn);
+        return compositorWatch.poll(System.nanoTime(), overlayVisible, manualKeepaliveOn,
+                vsyncPacer.streamExceedsDisplayRefresh());
     }
     public String takeCompositorWatchEvent() { return compositorWatch.takeEvent(); }
     public boolean isCompositorKeepaliveLockedOn() { return compositorWatch.isLockedOn(); }
@@ -575,7 +579,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean retryWithoutUpscaling = false;
         List<String> firstTryKeys = null;
         boolean vendorLowLatency = session.prepareVendorLowLatency(selectedDecoderInfo, mimeType);
-        CustomDecoderFlags customFlags = session.prepareCustomDecoderFlags();
+        CustomDecoderFlags customFlags = session.prepareCustomDecoderFlags().forDecoder(
+                selectedDecoderInfo.getName(), mimeType, refreshRate,
+                vendorLowLatency && session.vendorLowLatencyOffReason == null);
         boolean customFlagsActive = customFlags.hasEntries();
         boolean customFlagsDropped = false;
         for (int tryNumber = 0;; tryNumber++) {
@@ -597,6 +603,13 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 customFrameRate = customResult != null && customResult.frameRateApplied;
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
+            }
+            if (customFlags.xringFallback != null) {
+                LimeLog.warning("XRing HEVC tuning rejected, retrying with fewer flags");
+                customFlags = customFlags.xringFallback;
+                customFlagsActive = customFlags.hasEntries();
+                tryNumber = -1;
+                continue;
             }
             if (!newFormat && customFlagsActive) {
                 LimeLog.warning("Decoder " + selectedDecoderInfo.getName() +
@@ -697,9 +710,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return result;
     }
 
-    private void openLatencyCsv() throws IOException { telemetry.openLatencyCsv(); }
-    private void flushLatencyCsv() { telemetry.flushLatencyCsv(); }
-    private boolean closeLatencyCsv() { return telemetry.closeLatencyCsv(); }
     private boolean doCodecRecoveryIfRequired(int quiescenceFlag) { return recovery.doCodecRecoveryIfRequired(quiescenceFlag); }
     private boolean handleDecoderException(IllegalStateException e) { return recovery.handleDecoderException(e); }
     private void recordVendorKeyHang() { recovery.recordVendorKeyHang(); }
@@ -798,7 +808,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         sourceBeatEnabled = MediaCodecHelper.debugSwitch("source_beat", true);
         bunchesEnabled = MediaCodecHelper.debugSwitch("balanced_bunches", true);
         startHostFrameClock(trackContentRate, clockSync);
-        writtenTimes.start(benchmarkedLagNs(), vsyncPacer);
+        boolean measureWrites = configuredFormat != null && VendorLowLatencyKeys.asksForOutputFence(configuredFormat)
+                && vulkanRenderer == null && upscaler == null && outputVsyncAvailable && !prefs.ultraLowLatency;
+        writtenTimes.start(measureWrites ? benchmarkedLagNs() : 0, vsyncPacer, measureWrites);
         if (asyncMode.isActive()) {
             asyncMode.commitMode();
             asyncMode.startPerformanceHints();
@@ -925,6 +937,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private static boolean hostAnnouncesClockSync() { return MediaCodecSession.hostAnnouncesClockSync(); }
     private float maxDisplayRefreshRate() { return session.maxDisplayRefreshRate(); }
+    public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
     public void prepareForStop() { session.prepareForStop(); }
@@ -940,7 +953,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     @Override public void setHdrMode(boolean enabled, byte[] hdrMetadata) { MediaCodecHdrControl.setHdrMode(this, enabled, hdrMetadata); }
     static HdrChange hdrChange(boolean previousMode, boolean enabled, byte[] previousMetadata, byte[] metadata, int sdkInt) { return HdrChange.values()[NightjarPolicyJni.videoHdrChange(previousMode, enabled, previousMetadata, metadata, sdkInt)]; }
     static boolean restartRecreates(String decoderName, List<String> tuningKeys) { return MediaCodecHdrControl.restartRecreates(decoderName, tuningKeys); }
-    static boolean decoderCarriesHdrMetadata(boolean vulkanPresents) { return !vulkanPresents; }
+    static boolean decoderCarriesHdrMetadata(boolean rendererPresents) { return !rendererPresents; }
     private void checkRunningHdrStaticInfo() { MediaCodecHdrControl.checkRunningHdrStaticInfo(this); }
     static boolean carriesHdrStaticInfo(ByteBuffer carried, byte[] expected) { return MediaCodecHdrControl.carriesHdrStaticInfo(carried, expected); }
     private void requestRestart(String reason) { session.requestRestart(reason); }

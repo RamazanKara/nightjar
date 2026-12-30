@@ -403,6 +403,10 @@ final class StreamSettingsRowBindings {
                     dialog.dismiss();
                 }).setNegativeButton(android.R.string.cancel, null);
         if (onHelp != null) builder.setNeutralButton(R.string.help, null);
+        if (title == SwitchPairChoice.SYSTEM_KEYS.title && com.limelight.BuildConfig.KEYBOARD_ACCESSIBILITY) {
+            builder.setPositiveButton(R.string.system_keys_open_accessibility_settings,
+                    (dialog, which) -> SwitchPairChoice.openAccessibilitySettings(activity));
+        }
         AlertDialog picker = builder.create();
         UiHelper.showDialog(activity, picker);
         if (onHelp != null) {
@@ -746,6 +750,12 @@ final class StreamSettingsRowBindings {
                     });
             return true;
         });
+        if (com.limelight.ui.PluginSession.supported()) {
+            fragment.findPreference("plugins").setOnPreferenceClickListener(preference -> {
+                com.limelight.ui.PluginsActivity.open(fragment.getActivity());
+                return true;
+            });
+        } else fragment.removeSetting("plugins");
         fragment.findPreference(AppTheme.THEME).setOnPreferenceClickListener(preference -> {
             SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
             showChoices(fragment.getActivity(), R.string.title_theme, R.array.theme_choice_names, ThemeChoice.read(prefs), 0, which -> {
@@ -803,6 +813,10 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
+        fragment.findPreference(com.limelight.ui.ControlCenterFavorites.FAVORITES_KEY).setOnPreferenceClickListener(preference -> {
+            com.limelight.ui.ControlCenterFavorites.show(fragment.getActivity());
+            return true;
+        });
         fragment.findPreference("radial_wheel_places").setOnPreferenceClickListener(preference -> {
             fragment.startActivity(new Intent(fragment.getActivity(), RadialWheelActivity.class));
             return true;
@@ -844,6 +858,7 @@ final class StreamSettingsRowBindings {
                     (PreferenceCategory) fragment.findPreference("category_onscreen_controls");
             screen.removePreference(category);
             fragment.removeSetting("checkbox_show_onscreen_controls");
+            fragment.removeSetting("checkbox_osc_below");
             // The floating menu button is for touch; a TV opens the menu from the remote or controller.
             PreferenceCategory menu = (PreferenceCategory) fragment.findPreference("category_stream_menu");
             Preference floating = fragment.findPreference(PreferenceConfiguration.FLOATING_MENU_BUTTON_PREF_STRING);

@@ -402,6 +402,15 @@ public class StreamSettings extends NightjarActivity {
         return true;
     }
 
+    // Framework Preference rows always get their inflater from the host activity, even when
+    // the fragment's list used its own context. Dialogs clone it into their own window theme.
+    private android.view.LayoutInflater preferenceInflater;
+
+    @Override public Object getSystemService(String service) {
+        if (preferenceInflater != null && LAYOUT_INFLATER_SERVICE.equals(service)) return preferenceInflater;
+        return super.getSystemService(service);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // The decoder scan the Recommended rows compare against runs on a worker, not here.
@@ -451,7 +460,8 @@ public class StreamSettings extends NightjarActivity {
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_stream_settings);
+        setLauncherContent(R.layout.activity_stream_settings);
+        if (launcherContext() != this) preferenceInflater = getLayoutInflater().cloneInContext(launcherContext());
         twoPane = findViewById(R.id.settings_sections) != null;
         if (twoPane) {
             getWindow().getDecorView().getViewTreeObserver().addOnTouchModeChangeListener(inTouchMode -> {
@@ -505,10 +515,11 @@ public class StreamSettings extends NightjarActivity {
     }
 
     @Override
-    public void onAttachedToWindow() {
-        super.onAttachedToWindow();
+    protected void onPostCreate(Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
 
-        // A recreated two-pane screen gets its section back but not the list of sections, when it came from one pane.
+        // Rotation can keep the window attached. Restore missing panes after the framework restores
+        // the fragments, even when the new layout never gets another onAttachedToWindow callback.
         if (getFragmentManager().findFragmentById(R.id.stream_settings) == null
                 || (twoPane && getFragmentManager().findFragmentById(R.id.settings_sections) == null)) {
             reloadSettings();

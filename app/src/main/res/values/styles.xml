@@ -364,9 +364,9 @@
     -->
     <!-- Figtree on every screen, dialog and menu, over a stream too, in the languages it covers (AppTheme.applyFace). -->
     <style name="ThemeOverlay.Nightjar.Figtree" parent="">
-        <item name="nightjarFace">@font/figtree</item>
-        <item name="nightjarFaceStrong">@font/figtree_600</item>
-        <item name="nightjarFaceBold">@font/figtree_700</item>
+        <item name="nightjarFace">@font/nj_face</item>
+        <item name="nightjarFaceStrong">@font/nj_face_strong</item>
+        <item name="nightjarFaceBold">@font/nj_face_bold</item>
         <!-- Not android:fontFamily on the theme: a TextView reads that after its text appearance, and every strong
              heading would come out regular. Text with no appearance of its own gets the face through this one. -->
         <item name="android:textViewStyle">@style/Widget.Nightjar.FigtreeText</item>
@@ -375,8 +375,8 @@
         <item name="android:textAppearance">@style/TextAppearance.Nightjar.FigtreeOnly</item>
     </style>
     <style name="TextAppearance.Nightjar.FigtreeOnly" parent="">
-        <item name="android:fontFamily">@font/figtree</item>
-        <item name="fontFamily">@font/figtree</item>
+        <item name="android:fontFamily">@font/nj_face</item>
+        <item name="fontFamily">@font/nj_face</item>
     </style>
 
     <style name="ThemeOverlay.Nightjar.HighContrast" parent="">

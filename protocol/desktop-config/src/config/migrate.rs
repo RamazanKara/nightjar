@@ -42,7 +42,7 @@ pub(super) fn mcp_max_actions_per_sec<'de, D: serde::Deserializer<'de>>(
 impl Settings {
     /// What every load does to settings saved by an earlier version. Idempotent.
     pub(crate) fn migrate(&mut self) {
-        self.settings_version = self.settings_version.max(7);
+        self.settings_version = self.settings_version.max(8);
         normalize_values(&mut SettingsValues(self));
     }
 }
@@ -138,6 +138,9 @@ pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_js
             games_on_the_top_shelf(values);
         }
         values.insert("settings_version".to_owned(), 7.into());
+    }
+    if version < 8 {
+        values.insert("settings_version".to_owned(), 8.into());
     }
     fold_earlier_keys(values);
     // A saved Off may be a deliberate opt-out. Only a missing choice gets the new default.

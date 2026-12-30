@@ -47,7 +47,7 @@ public final class StreamMenuModel {
         }
     }
 
-    private static Object ask(JSONObject request) throws Refused {
+    static Object ask(JSONObject request) throws Refused {
         String answer;
         try {
             answer = NightjarJni.streamMenuCall(request.toString());
@@ -98,7 +98,7 @@ public final class StreamMenuModel {
         return array;
     }
 
-    private static String[] strings(JSONArray array) throws JSONException {
+    static String[] strings(JSONArray array) throws JSONException {
         String[] values = new String[array.length()];
         for (int i = 0; i < values.length; i++) values[i] = array.getString(i);
         return values;

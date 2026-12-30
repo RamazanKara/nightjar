@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Génération d’images</string>
     <string name="frame_generation_source_device">Cet appareil</string>
     <string name="frame_generation_source_pc">Le PC</string>
+    <string name="stream_privacy_curtain_count">Écrans masqués %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Modifier le centre de contrôle</string>
+    <string name="summary_control_center_favorites">Choisissez jusqu’à sept actions et une disposition compacte. Les actions indisponibles restent enregistrées pour la prochaine diffusion.</string>
+    <string name="stream_privacy_curtain_dismissed">Désactivé sur le PC.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Masquage non confirmé</string>
 </resources>

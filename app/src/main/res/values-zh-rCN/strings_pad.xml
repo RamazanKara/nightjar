@@ -206,4 +206,6 @@
     <string name="pad_slider_spring">松开后回弹</string>
     <string name="pad_slider_lt">左扳机</string>
     <string name="pad_slider_rt">右扳机</string>
+    <string name="title_osc_below">在画面下方显示控件</string>
+    <string name="summary_osc_below">画面会移至顶部，必要时缩小，让控件位于画面下方，不遮挡游戏。</string>
 </resources>

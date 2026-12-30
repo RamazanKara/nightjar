@@ -358,6 +358,27 @@ final class VendorLowLatencyKeys {
         return null;
     }
 
+    // XRing keys from KafuuChino657, qiin2333/moonlight-vplus #1062 (GPL-3.0). Kept out of KNOWN:
+    // these are capabilities for an opt-in comparison, never automatic stream flags.
+    static boolean isXringHevc(String decoder) {
+        return "c2.xring.hevc.decoder".equalsIgnoreCase(decoder);
+    }
+
+    static List<String> xringHevcKeys(String decoder, Collection<String> integerParams) {
+        if (!isXringHevc(decoder) || integerParams == null) {
+            return Collections.emptyList();
+        }
+        List<String> keys = new ArrayList<>();
+        for (String key : integerParams) {
+            if ("vendor.xiaomi-hyperos.codec.boost.value".equals(key)
+                    || "vendor.x.vdec.idr-output-immediately.value".equals(key)
+                    || "vendor.x.ext.vdec.vpp.disabled.value".equals(key)) {
+                keys.add(key);
+            }
+        }
+        return keys;
+    }
+
     /**
      * Declared low-latency vendor parameters for diagnostics and benchmark metadata: writable
      * switches from {@link #forSupported} plus any detection-only capability indicator,
@@ -365,6 +386,7 @@ final class VendorLowLatencyKeys {
      */
     static List<String> reportedCapabilities(String decoderName, Collection<String> integerParams) {
         List<String> caps = new ArrayList<>(forSupported(decoderName, integerParams).keySet());
+        caps.addAll(xringHevcKeys(decoderName, integerParams));
         String tvIndicator = mediaTekTvLowLatencyIndicator(integerParams);
         if (tvIndicator != null && !containsIgnoreCase(caps, tvIndicator)) {
             caps.add(tvIndicator);

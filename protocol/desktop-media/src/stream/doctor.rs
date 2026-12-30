@@ -765,6 +765,7 @@ mod tests {
         for n in 1..=7 {
             doctor.add(&Stats {
                 host_p95_ms: Some(30.0),
+                received_fps: Some(45.0),
                 host_includes_send: true,
                 ..tick(n * 1000, 2.5)
             });

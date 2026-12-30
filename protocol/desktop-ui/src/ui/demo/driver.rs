@@ -508,7 +508,7 @@ impl Launcher {
                 };
                 let row = center::Row {
                     vitals,
-                    ..stream_menu::row(&ctx, &dock, &now, false, Some("B"))
+                    ..stream_menu::row(&ctx, &dock, &now, false, Some("B"), "")
                 };
                 center::row(&ctx, &mut state, &frame, &row);
             }

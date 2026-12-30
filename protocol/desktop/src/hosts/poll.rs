@@ -437,6 +437,14 @@ pub enum Event {
         result: Result<Box<nightjar_core::invite::Redeemed>, String>,
         id: Option<u64>,
     },
+    Library {
+        selection: Box<Selection>,
+        cancel: nightjar_core::hosts::poll::PollCancel,
+        moved: Option<(String, Box<ServerInfo>)>,
+        id: u64,
+        epoch: u64,
+        result: Result<Vec<App>, String>,
+    },
     Apps {
         id: u64,
         epoch: u64,

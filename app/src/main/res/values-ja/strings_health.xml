@@ -75,4 +75,12 @@
     <string name="doctor_advice_wifi_keepawake">Wi-Fi の省電力機能によるフレームのまとめ送りが続く場合は、設定で「Wi-Fiをスリープさせない」を有効にしてください。</string>
     <string name="doctor_advice_router_scan">約 %1$d 秒ごとに Wi-Fi が数回、それぞれ約 %2$d ms 途切れます。多くの場合、ルーターがほかのチャンネルを調べています。ルーターの設定で Wi-Fi チャンネルを固定すると、止まることがあります。</string>
     <string name="doctor_advice_stop_scans">このデバイスでは: [設定] → [位置情報] → [位置情報サービス] で、Wi-Fi のスキャンと Bluetooth のスキャンをオフにします。</string>
+    <string name="doctor_packets_try">小さいパケットを試して再接続</string>
+    <string name="doctor_packets_watch">ネットワークの損失を比較中です。プレイを続けてください。</string>
+    <string name="doctor_packets_saved">小さいパケットで改善しました。このネットワークのこの PC 用に保存しました。</string>
+    <string name="doctor_packets_undo">自動に戻して再接続</string>
+    <string name="doctor_packets_no">小さいパケットでは改善しませんでした。自動に戻しました。</string>
+    <string name="doctor_packets_short">比較するデータが不足しています。自動に戻しました。</string>
+    <string name="doctor_packets_save_failed">パケットサイズを保存できませんでした。</string>
+    <string name="stream_restore_low">ビットレートはまだ 2 Mbps です。配信メニューで上げてください。</string>
 </resources>

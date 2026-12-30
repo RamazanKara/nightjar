@@ -478,6 +478,21 @@ def packInterfaceSounds = tasks.register('packInterfaceSounds', PackInterfaceSou
     resDir.set(layout.buildDirectory.dir('generated/interfaceSoundsRes'))
 }
 
+// Only the common renderer’s Android previews enter the APK. The catalog itself lives in policy.
+abstract class PackPluginPreviews extends Sync {
+    @OutputDirectory abstract DirectoryProperty getAssetsDir()
+}
+
+def packPluginPreviews = tasks.register('packPluginPreviews', PackPluginPreviews) {
+    assetsDir.set(layout.buildDirectory.dir('generated/pluginAssets'))
+    into(assetsDir)
+    from(rootProject.file('plugins')) {
+        into 'plugins'
+        include '*/shots/phone-*.webp', '*/shots/tablet-*.webp', '*/shots/tv-*.webp'
+        includeEmptyDirs = false
+    }
+}
+
 def unitTestFastTests = project.findProperty('fastTests')?.toString()?.equalsIgnoreCase('true') ?: false
 def unitTestRubylightList = project.findProperty('rubylightTestList')
 def unitTestShardProp = project.findProperty('testShard')
@@ -596,12 +611,15 @@ android {
     namespace 'com.limelight'
 
     defaultConfig {
+        if (project.hasProperty("pluginLayoutTest")) {
+            testInstrumentationRunner "com.limelight.ui.PluginLayoutTest"
+        }
         applicationId "com.butterpollo.client"
         minSdk 25
         targetSdk 36
 
-        versionName "8.2.1"
-        versionCode = 466
+        versionName "8.3.0"
+        versionCode = 467
 
         resValue "string", "app_name", brandName
         buildConfigField "boolean", "NETWORK_SDKS", project.hasProperty('overlaySdk') ? 'true' : 'false'
@@ -1322,6 +1340,7 @@ def androidRustSources = fileTree(protocolRoot) {
 }
 def buildRustEngine = tasks.register('buildRustEngine', CargoAndroidBuild) {
     sources.from(androidRustSources)
+    sources.from(fileTree(rootProject.file('plugins')) { include '*/plugin.json' })
     sources.from(fileTree('src/main/jni/moonlight-core/opus') { include '*/libopus.a' })
     if (toolchainFile.exists()) {
         sources.from(toolchainFile)
@@ -1456,6 +1475,7 @@ abstract class CargoHostBuild extends DefaultTask {
 
 def buildHostNightjarCore = tasks.register('buildHostNightjarCore', CargoHostBuild) {
     sources.from(androidRustSources)
+    sources.from(fileTree(rootProject.file('plugins')) { include '*/plugin.json' })
     if (toolchainFile.exists()) {
         sources.from(toolchainFile)
     }
@@ -1539,6 +1559,7 @@ abstract class VerifyInstallPermission extends DefaultTask {
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustEngine) { it.outputDir }
+        variant.sources.assets?.addGeneratedSourceDirectory(packPluginPreviews) { it.assetsDir }
         variant.sources.res?.addGeneratedSourceDirectory(packInterfaceSounds) { it.resDir }
     }
     onVariants(selector().withBuildType('release')) { variant ->

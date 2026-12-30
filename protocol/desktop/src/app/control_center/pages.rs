@@ -115,6 +115,7 @@ pub(crate) fn run_action(
             s.show_toast(trf("Touch input: {}", &[&label]));
         }
         "onscreen_controls" => s.toggle_onscreen_controls(pads),
+        "controls_below" => s.settings.osc_below = !s.settings.osc_below,
         "video_output" => s.settings.external_display = !s.on_monitor(),
         "clipboard_send" => s.clipboard(true),
         "clipboard_receive" => s.clipboard(false),
@@ -401,6 +402,7 @@ impl Host<'_> {
         if on_module && tab == Module::Quick {
             self.news(ui);
             self.problems(ui);
+            stream_menu::favorites::quick_editor(ui, &mut self.s.settings.control_center_favorites);
         }
         if on_module
             && tab == Module::Picture
@@ -640,10 +642,7 @@ impl Host<'_> {
             }
             Module::Pc if self.has_curtain() => curtain_notes(
                 ui,
-                self.privacy_curtain
-                    .status
-                    .as_ref()
-                    .is_some_and(|status| status.emergency_dismissed),
+                self.privacy_curtain.status.as_ref(),
                 self.privacy_curtain.error.as_deref(),
             ),
             // Which controller is which player. A guest's number is the PC's to give.
@@ -828,8 +827,29 @@ impl Host<'_> {
                         }
                     }
                 }
-                // Its card is the slider on Picture: a button given to it turns the page there.
-                "bitrate" => self.select = Some(Module::Picture),
+                "color_lut" => {
+                    if let Some((_, on)) = s.color_lut_toggle_available() {
+                        s.set_color_lut_session_enabled(!on);
+                    }
+                }
+                "controller_settings" => {
+                    s.settings_asked = true;
+                    self.select = Some(Module::Controller);
+                }
+                "bitrate" | "monitor_switch" | "frame_generation" => {
+                    self.select = Some(Module::Picture)
+                }
+                "stream_volume" | "night_mode" | "controller_audio" => {
+                    self.select = Some(Module::Audio)
+                }
+                "guests" => self.select = Some(Module::Guests),
+                "split_screen" => self.select = Some(Module::Split),
+                "help" => {
+                    s.shortcut_sheet = Some(stream::Sheet::FromMenu);
+                    self.ctx
+                        .memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
+                }
+                "usb_devices" => self.select = Some(Module::Controller),
                 "native_page" => *self.session_page_requested = true,
                 "reconnect" => reconnect(s),
                 // On Power, not beside Disconnect: it reads too much like it. Asked first.
@@ -967,6 +987,18 @@ impl Host<'_> {
             }
             "zoom" => {
                 Some(menu_style::action(ui, Icon::Screen, tr("Reset zoom"), None).clicked())
+            }
+            "controls_below" => {
+                let mut on = self.s.settings.osc_below;
+                Some(
+                    menu_style::switch(
+                        ui,
+                        Icon::Controller,
+                        tr("Controls below the picture"),
+                        &mut on,
+                    )
+                    .changed(),
+                )
             }
             "controls_layout" => Some(
                 menu_style::action(ui, Icon::Controller, tr("Controls layout"), None).clicked(),
@@ -1405,6 +1437,11 @@ fn doctor(ui: &mut egui::Ui, s: &mut Streaming, window: *mut SDL_Window) {
         colour: &look.colour,
     };
     match doctor_card::show(ui, &view) {
+        Some(Asked::ChangePackets) => {
+            if s.change_packets() {
+                reconnect(s);
+            }
+        }
         Some(Asked::Apply(remedy)) => s.doctor_pick(Pick::Apply(remedy)),
         Some(Asked::UndoBitrate) => s.doctor_pick(Pick::UndoBitrate),
         Some(Asked::UndoWifiKeepAwake) => s.doctor_pick(Pick::UndoWifiKeepAwake),
@@ -1537,7 +1574,7 @@ fn mute_tile(muted: bool) -> AppTile<'static> {
 
 /// The PC's privacy curtain: off, blank or poster in turn. It takes a press once the PC said how it
 /// stands, or to ask again when it did not answer.
-fn curtain_tile(
+pub(super) fn curtain_tile(
     status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
     loading: bool,
     toggling: bool,
@@ -1560,11 +1597,8 @@ fn curtain_tile(
         label: tr(strings::en("Privacy curtain")),
         state: Some(state),
         on: status.map(|status| {
-            status.active
-                || matches!(
-                    status.mode,
-                    PrivacyCurtainMode::Blank | PrivacyCurtainMode::Poster
-                )
+            status.mode != PrivacyCurtainMode::Off
+                && nightjar_policy::privacy_curtain::confirmed(status, status.mode)
         }),
         enabled: !toggling
             && if retry {
@@ -1575,9 +1609,42 @@ fn curtain_tile(
     }
 }
 
+/// The first row has no coverage notes below the tile.
+pub(super) fn curtain_pin(
+    status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
+    loading: bool,
+    toggling: bool,
+    failed: bool,
+) -> (AppTile<'static>, Option<String>) {
+    let tile = curtain_tile(status, loading, toggling, failed);
+    let coverage = status.and_then(|s| {
+        if s.emergency_dismissed {
+            Some(tr(strings::en("Dismissed on the PC.")).to_owned())
+        } else if toggling {
+            None
+        } else {
+            overlay::curtain_count(s)
+        }
+    });
+    (tile, coverage)
+}
+
 /// What the curtain's tile has no room for.
-fn curtain_notes(ui: &mut egui::Ui, dismissed: bool, error: Option<&str>) {
-    if dismissed {
+fn curtain_notes(
+    ui: &mut egui::Ui,
+    status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
+    error: Option<&str>,
+) {
+    if let Some(s) = status
+        && let Some(count) = overlay::curtain_count(s)
+    {
+        if nightjar_policy::privacy_curtain::confirmed(s, s.mode) {
+            menu_style::note(ui, &count);
+        } else {
+            menu_style::problem(ui, &count);
+        }
+    }
+    if status.is_some_and(|s| s.emergency_dismissed) {
         menu_style::note(ui, tr(strings::en("Dismissed on the PC.")));
     }
     if let Some(error) = error {
@@ -1681,6 +1748,47 @@ mod control_center_80_shots {
     use nightjar_policy::control_center::{Gates, Surface};
     use nightjar_policy::stream_menu::Offer;
 
+    #[test]
+    fn curtain_pin_distinguishes_coverage_and_legacy_acknowledgement() {
+        fn pin(s: Option<&PrivacyCurtainStatus>) -> (AppTile<'static>, Option<String>) {
+            curtain_pin(s, false, false, false)
+        }
+        assert_eq!(pin(None).0.state, Some(tr("Checking…")));
+        assert_eq!(
+            curtain_pin(None, false, false, true).0.state,
+            Some(tr("Retry"))
+        );
+        let mut status = PrivacyCurtainStatus {
+            mode: PrivacyCurtainMode::Blank,
+            active: true,
+            emergency_dismissed: false,
+            can_toggle: true,
+            monitors_covered: 1,
+            monitors_total: Some(2),
+            coverage_complete: Some(false),
+        };
+        let (tile, count) = pin(Some(&status));
+        assert_eq!(tile.on, Some(false));
+        assert!(count.unwrap().contains("1/2"));
+        status.monitors_covered = 2;
+        status.coverage_complete = Some(true);
+        assert_eq!(pin(Some(&status)).0.on, Some(true));
+        status.emergency_dismissed = true;
+        let (tile, text) = pin(Some(&status));
+        assert_eq!(tile.on, Some(false));
+        assert_eq!(
+            text.as_deref(),
+            Some(tr(strings::en("Dismissed on the PC.")))
+        );
+        status.emergency_dismissed = false;
+        status.monitors_total = None;
+        status.coverage_complete = None;
+        let (tile, count) = pin(Some(&status));
+        assert_eq!(tile.on, Some(true));
+        assert_eq!(tile.state, Some(tr(strings::en("Blank"))));
+        assert!(count.is_none());
+    }
+
     /// Visual review screenshots of Desktop Control Center 8.0 features:
     /// `NIGHTJAR_SHOTS=/tmp/desktop-features-review cargo test -p nightjar-desktop control_center_80_features_screenshots -- --ignored`.
     #[test]
@@ -1753,6 +1861,8 @@ mod control_center_80_shots {
             emergency_dismissed: false,
             can_toggle: true,
             monitors_covered: 2,
+            monitors_total: Some(2),
+            coverage_complete: Some(true),
         };
         let shortcuts = shortcuts::Shortcuts::default();
 

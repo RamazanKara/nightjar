@@ -3,6 +3,31 @@
 use super::*;
 
 #[test]
+fn virtual_display_default_requires_an_explicit_offer_and_working_display() {
+    for (offer, capable, ready, expected) in [
+        ("", true, true, false),
+        ("1", true, true, true),
+        ("true", true, true, true),
+        ("false", true, true, false),
+        ("true", false, true, false),
+        ("true", true, false, false),
+    ] {
+        let field = if offer.is_empty() {
+            String::new()
+        } else {
+            format!("<VirtualDisplayDefault>{offer}</VirtualDisplayDefault>")
+        };
+        let xml = format!(
+            "<root><VirtualDisplayCapable>{capable}</VirtualDisplayCapable><VirtualDisplayDriverReady>{ready}</VirtualDisplayDriverReady>{field}</root>"
+        );
+        let caps = HostCapabilities::from_server_info_xml(&xml).unwrap();
+        assert_eq!(caps.virtual_display_default(), expected);
+        let saved = caps.to_versioned_json().unwrap();
+        assert_eq!(HostCapabilities::from_versioned_json(&saved), caps);
+    }
+}
+
+#[test]
 fn rubylight_versions() {
     assert_eq!(
         parse_rubylight_version("2.2.21"),
@@ -1314,6 +1339,25 @@ fn numbered_input_needs_its_serverinfo_version() {
     assert_eq!(restored, offered);
     for bad in ["0", "-1", "bad", ""] {
         assert!(!with(bad).has(Feature::InputRepeat), "{bad}");
+    }
+}
+
+#[test]
+fn guest_launch_requires_an_explicit_serverinfo_offer() {
+    let xml =
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+    for (field, offered) in [
+        ("", false),
+        ("<GuestLaunchVersion>0</GuestLaunchVersion>", false),
+        ("<GuestLaunchVersion>1</GuestLaunchVersion>", true),
+    ] {
+        let caps = HostCapabilities::from_server_info_xml(
+            &xml.replace("</root>", &format!("{field}</root>")),
+        )
+        .unwrap();
+        assert_eq!(caps.has(Feature::GuestLaunch), offered);
+        let saved = caps.to_versioned_json().unwrap();
+        assert_eq!(HostCapabilities::from_versioned_json(&saved), caps);
     }
 }
 

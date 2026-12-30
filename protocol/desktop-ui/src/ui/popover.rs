@@ -133,7 +133,7 @@ pub fn trigger(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let feel = glass::feel(ui.ctx(), &response, 1.0, 1.0);
     let rect = glass::scaled_rect(slot, feel.scale);
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let tone = if open || chosen {
         Tone::Selected
     } else {
@@ -348,7 +348,7 @@ pub fn menu_with_danger(
         .show(ctx, |ui| {
             ui.set_min_size(popup_rect.size());
             ui.set_max_size(popup_rect.size());
-            let r = t::RADIUS_GROUP;
+            let r = crate::theme::plugin_metrics::surface(t::RADIUS_GROUP);
             let mut bg = Vec::new();
             glass::solid(&mut bg, ui.ctx(), popup_rect, r, palette.fill);
             let edge = if high_contrast() { 2.0 } else { 1.0 };
@@ -396,10 +396,18 @@ pub fn menu_with_danger(
                                 None
                             };
                             if let Some(fill) = fill {
-                                ui.painter().rect_filled(row_rect, radius::CONTROL, fill);
+                                ui.painter().rect_filled(
+                                    row_rect,
+                                    crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                                    fill,
+                                );
                             }
                             if focused {
-                                widgets::focus_ring_inside(ui.painter(), row_rect, radius::CONTROL);
+                                widgets::focus_ring_inside(
+                                    ui.painter(),
+                                    row_rect,
+                                    crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                                );
                             }
                             let (ink, count_ink) = if item.selected && high_contrast() {
                                 (palette.selected_ink, palette.selected_ink)

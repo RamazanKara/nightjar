@@ -36,6 +36,26 @@ pub(crate) fn privacy_curtain_mode_label(
     }
 }
 
+pub(crate) fn curtain_count(
+    status: &nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus,
+) -> Option<String> {
+    use nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode;
+    if status.mode == PrivacyCurtainMode::Off {
+        return None;
+    }
+    let total = status.monitors_total?;
+    if total == 0
+        || (status.monitors_covered >= total
+            && !nightjar_policy::privacy_curtain::confirmed(status, status.mode))
+    {
+        return Some(tr(strings::en("Coverage unconfirmed")).to_owned());
+    }
+    Some(trf(
+        strings::en("Monitors covered {}/{}"),
+        &[&status.monitors_covered, &total],
+    ))
+}
+
 enum PrivacyCurtainReply {
     Status(
         u64,
@@ -176,10 +196,23 @@ impl PrivacyCurtainControl {
                     self.toggling = false;
                     match res {
                         Ok(status) => {
-                            let label = privacy_curtain_mode_label(status.mode);
+                            let label = privacy_curtain_mode_label(requested);
+                            let confirmed =
+                                nightjar_policy::privacy_curtain::confirmed(&status, requested);
+                            let count = curtain_count(&status);
+                            self.error = (!confirmed).then(|| {
+                                trf(
+                                    strings::en("Could not set privacy curtain to {}: {}"),
+                                    &[
+                                        &label,
+                                        &count.as_deref().unwrap_or_else(|| tr("Unavailable")),
+                                    ],
+                                )
+                            });
+                            toast = self.error.clone().or(count).or_else(|| {
+                                Some(trf(strings::en("Privacy curtain: {}"), &[&label]))
+                            });
                             self.status = Some(status);
-                            self.error = None;
-                            toast = Some(trf(strings::en("Privacy curtain: {}"), &[&label]));
                         }
                         Err(e) => {
                             let label = privacy_curtain_mode_label(requested);
@@ -1766,6 +1799,8 @@ pub(crate) fn draw_overlay(
         if std::mem::take(&mut overlay.open_soft_keyboard) {
             s.open_screen_keyboard(window);
         }
+        #[cfg(target_os = "windows")]
+        gui.overlay_hidden();
         s.kms_overlay_hidden();
         return false;
     }
@@ -1909,6 +1944,11 @@ pub(crate) fn draw_overlay(
         let ctx = ui.ctx().clone();
         // Split screen: this side's statistics and toasts stay in its half.
         let half = s.split_view().map(|v| split_half_points(&ctx, v.area));
+        // Keep statistics and transient messages on the picture, clear of the player's thumbs.
+        let hud_area = half.or_else(|| s.mobile.above_pad.map(|(r, _)| {
+            let zoom = s.mobile.ui_zoom_factor;
+            egui::Rect::from_min_size(egui::pos2(r.x / zoom, r.y / zoom), egui::vec2(r.w / zoom, r.h / zoom))
+        }));
         // Split screen's selector, over the whole window: who plays where.
         if let Some(view) = &overlay.split_selector
             && ui::split_screen::selector(&ctx, view)
@@ -2108,20 +2148,20 @@ pub(crate) fn draw_overlay(
             let (anchor, offset) = overlay_anchor(s.overlay_corner, clear_of, look);
             // iPhone Duo standing half open: off the picture too, in the middle under the menu button.
             let pane = ui::safe_area::duo(&ctx).and_then(|duo| duo.lower_pane(ctx.content_rect()));
-            let (anchor, offset) = pane.map_or((anchor, offset), |pane| {
+            let (anchor, offset) = pane.filter(|_| s.mobile.above_pad.is_none()).map_or((anchor, offset), |pane| {
                 (
                     egui::Align2::CENTER_TOP,
                     egui::vec2(0.0, pane.top() + ui::stream_hud::LOWER_PANE_STATS),
                 )
             });
-            match half {
+            match hud_area {
                 Some(area) => ui::stream_hud::stats_in(&ctx, (area, 0), anchor, offset, stats, look),
                 None => ui::stream_hud::stats(&ctx, anchor, offset, stats, look),
             };
         }
         // A playing game owns the pointer. The Control Center has local input and keeps
         // the first stream's one-click action available even after its toast expires.
-        if half.is_none()
+        if hud_area.is_none()
             && s.menu_visible
             && overlay.native_note_action(&s.settings, toast.as_deref())
             && s.decodes_natively()
@@ -2130,7 +2170,7 @@ pub(crate) fn draw_overlay(
                 &ctx, tr(NATIVE_NOTE), tr("Turn off"),
             );
         } else if let Some(text) = &toast {
-            match half {
+            match hud_area {
                 Some(area) => ui::stream_hud::toast_in(&ctx, area, 0, text),
                 None => ui::stream_hud::toast(&ctx, text),
             };
@@ -2181,15 +2221,26 @@ pub(crate) fn draw_overlay(
             // iPhone Duo standing half open: below the fold, off the picture, where touches look
             // for them too (`MobileRuntime::controls_pane`).
             let pane = ui::safe_area::duo(&ctx).and_then(|duo| duo.lower_pane(screen));
+            let zoom = s.mobile.ui_zoom_factor;
+            let below = s.mobile.above_pad.is_some();
+            let pane = if below {
+                s.mobile.controls_pane.map(|p| egui::Rect::from_min_max(
+                    egui::pos2(p.left / zoom, p.top / zoom),
+                    egui::pos2(screen.right() - p.right / zoom, screen.bottom() - p.bottom / zoom),
+                ))
+            } else {
+                pane
+            };
             let usable = safe.inset_rect(screen);
             let usable = pane.map_or(usable, |pane| usable.intersect(pane));
             let bounds = nightjar_policy::onscreen_pad::PadBounds {
+                below_mm: s.mobile.above_pad.map_or(0., |(_, mm)| mm / zoom),
                 x: usable.left(),
                 y: usable.top(),
                 w: usable.width().max(1.0),
                 h: usable.height().max(1.0),
             };
-            let portrait = screen.height() > screen.width() && pane.is_none();
+            let portrait = screen.height() > screen.width() && (pane.is_none() || below);
             let global_scale = nightjar_policy::onscreen_pad::pad_scale(s.settings.osc_scale);
             let face_style = match s.settings.emulated_controller.as_str() {
                 "ps4" | "ps5" | "playstation" => ui::onscreen_pad::FaceGlyphStyle::PlayStation,
@@ -2197,14 +2248,14 @@ pub(crate) fn draw_overlay(
                 _ => ui::onscreen_pad::FaceGlyphStyle::Xbox,
             };
             if overlay.osc_editor.active {
-                overlay.osc_editor.preset = s.mobile.game_pads.as_ref().map(|pads| pads.selected());
+                overlay.osc_editor.preset = s.mobile.game_pads.as_ref().filter(|_| !below).map(|pads| pads.selected());
                 let layout = s.mobile.active_layout_mut(portrait);
                 match ui::onscreen_pad::draw_editor(
                     &ctx,
                     bounds,
                     layout,
                     global_scale,
-                    s.settings.osc_opacity,
+                    if below { 100 } else { s.settings.osc_opacity },
                     face_style,
                     s.settings.swap_face_buttons,
                     &mut overlay.osc_editor,
@@ -2213,7 +2264,11 @@ pub(crate) fn draw_overlay(
                         overlay.osc_layout_dirty = true;
                     }
                     ui::onscreen_pad::EditorAction::Reset => {
-                        *layout = overlay.osc_editor.preset.unwrap_or_default().layout(portrait);
+                        *layout = if below {
+                            nightjar_policy::onscreen_pad::PadLayout::default_below()
+                        } else {
+                            overlay.osc_editor.preset.unwrap_or_default().layout(portrait)
+                        };
                         overlay.osc_layout_dirty = true;
                     }
                     ui::onscreen_pad::EditorAction::Switch(next) => {
@@ -2233,14 +2288,18 @@ pub(crate) fn draw_overlay(
             } else {
                 let layout = s.mobile.active_layout(portrait);
                 if let Some(pane) = pane {
-                    ui::onscreen_pad::draw_deck(&ctx, pane);
+                    if below {
+                        ctx.layer_painter(egui::LayerId::background()).rect_filled(pane, 0., egui::Color32::BLACK);
+                    } else {
+                        ui::onscreen_pad::draw_deck(&ctx, pane);
+                    }
                 }
                 ui::onscreen_pad::draw_overlay(
                     &ctx,
                     bounds,
                     layout,
                     &s.mobile.pad_runtime,
-                    s.settings.osc_opacity,
+                    if below { 100 } else { s.settings.osc_opacity },
                     global_scale,
                     s.settings.osc_only_l3_r3,
                     face_style,
@@ -2462,6 +2521,10 @@ fn overlay_digest(
         other.hash_into(&mut hasher);
     }
     s.mobile.controls_pane.is_some().hash(&mut hasher);
+    s.mobile
+        .above_pad
+        .map(|(r, _)| (r.y.to_bits(), r.h.to_bits()))
+        .hash(&mut hasher);
     osc_visible.hash(&mut hasher);
     if osc_visible {
         let st = s.mobile.pad_runtime.state;
@@ -3253,6 +3316,51 @@ mod overlay_font_tests {
     }
 
     #[test]
+    fn privacy_curtain_distinguishes_legacy_unknown_and_partial_counts() {
+        use nightjar_core::http::native_api::privacy_curtain::{
+            PrivacyCurtainMode, PrivacyCurtainStatus,
+        };
+        let mut status = PrivacyCurtainStatus {
+            mode: PrivacyCurtainMode::Blank,
+            active: false,
+            emergency_dismissed: false,
+            can_toggle: true,
+            monitors_covered: 0,
+            monitors_total: None,
+            coverage_complete: None,
+        };
+        assert_eq!(curtain_count(&status), None);
+        status.monitors_total = Some(0);
+        status.coverage_complete = Some(false);
+        assert!(curtain_count(&status).is_some());
+        status.monitors_covered = 1;
+        status.monitors_total = Some(2);
+        assert!(curtain_count(&status).unwrap().contains("1/2"));
+        status.active = true;
+        status.monitors_covered = 2;
+        status.coverage_complete = Some(true);
+        assert!(curtain_count(&status).unwrap().contains("2/2"));
+        status.coverage_complete = Some(false);
+        assert_eq!(
+            curtain_count(&status).unwrap(),
+            tr(strings::en("Coverage unconfirmed"))
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut ctl = PrivacyCurtainControl {
+            rx: Some(rx),
+            ..Default::default()
+        };
+        tx.send(PrivacyCurtainReply::Set(
+            ctl.generation,
+            status.mode,
+            Ok(status),
+        ))
+        .unwrap();
+        assert_eq!(ctl.poll(), ctl.error);
+        assert!(ctl.error.is_some());
+    }
+
+    #[test]
     fn privacy_curtain_cycles_off_blank_poster_cleanly() {
         use nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode;
         assert_eq!(
@@ -3366,6 +3474,8 @@ mod overlay_font_tests {
             emergency_dismissed: false,
             can_toggle: true,
             monitors_covered: 1,
+            monitors_total: None,
+            coverage_complete: None,
         };
         tx.send(PrivacyCurtainReply::Status(2, Ok(ok_status.clone())))
             .unwrap();
@@ -3394,6 +3504,8 @@ mod overlay_font_tests {
                 emergency_dismissed: false,
                 can_toggle: true,
                 monitors_covered: 1,
+                monitors_total: None,
+                coverage_complete: None,
             }),
         ))
         .unwrap();

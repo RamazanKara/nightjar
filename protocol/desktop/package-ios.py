@@ -752,7 +752,7 @@ def copy_licenses(notices, prefix):
     shutil.copy2(DESKTOP / "assets/NOTICE-SONORA.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
     shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)
-    for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt"):
+    for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "PluginFonts-OFL.txt"):
         shutil.copy2(ROOT / "app/src/main/assets" / notice, notices)
     shutil.copytree(prefix / "licenses", notices, dirs_exist_ok=True)
     shutil.copy2(DESKTOP_MEDIA / "ios-deps.sh", notices / "media-sources.sh")
@@ -801,6 +801,11 @@ def main():
         action=argparse.BooleanOptionalAction,
         help="include the Top Shelf extension on Apple TV (default on, disable for single-profile builds)",
     )
+    parser.add_argument(
+        "--app-store",
+        action="store_true",
+        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz, an undocumented interface",
+    )
     args = parser.parse_args()
     if args.top_shelf is not None and not args.tvos:
         parser.error("--top-shelf is for the Apple TV app: add --tvos")
@@ -834,6 +839,10 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX)
 
     env = ios_build_env(os.environ, triple, deploy, spec["deploy_env"])
+    # Only the option decides, not what the shell has set.
+    env.pop("NIGHTJAR_APP_STORE", None)
+    if args.app_store:
+        env["NIGHTJAR_APP_STORE"] = "1"
     log = target_root / f"ios-deps-{sdk}-{args.arch}.log"
     with log.open("w", encoding="utf-8") as stream:
         result = subprocess.run(
@@ -915,6 +924,11 @@ def main():
         (app / "PkgInfo").write_bytes(b"APPL????")
 
         check_binary(binary, args.arch, platform, args.simulator, deploy)
+        if platform == "tvos":
+            sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+            from verify_ios_bundle import check_undocumented
+
+            check_undocumented(binary.read_bytes(), app_store=args.app_store)
 
         if platform == "tvos":
             extra_icon_plist, has_asset_catalog = compile_tv_brand_assets(app, work, deploy, sdk)

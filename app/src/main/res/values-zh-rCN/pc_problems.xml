@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">从下次启动起，电脑会在其 HDR 显示器上运行此游戏。此选择已为该游戏保存。</string>
     <string name="pc_colour_button_read_as_hdr10">按 HDR10 读取</string>
     <string name="pc_colour_button_play_on">下次在 %1$s 上玩</string>
+    <string name="pc_problem_controller_admin">要使用手柄，请在电脑上以管理员身份启动 Rubylight，或使用已安装的服务。</string>
+    <string name="pc_problem_controller_unavailable">电脑暂时无法使用你的手柄。请重新连接后再试。</string>
 </resources>

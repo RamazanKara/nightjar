@@ -16,6 +16,9 @@ mod extras;
 mod gfx;
 #[cfg(target_os = "linux")]
 mod guests;
+// Pure HEVC Main10 PQ encoder runs its tests on every system.
+#[cfg(any(target_os = "linux", test))]
+mod hdr_calibration;
 #[cfg(target_os = "linux")]
 mod hosts;
 #[cfg(target_os = "linux")]
@@ -47,6 +50,9 @@ mod pages;
 mod pairing;
 #[cfg(target_os = "linux")]
 mod paths;
+// Pure PhaseTracker and closed-loop tests run on every OS; Wayland FFI is Linux-only.
+#[cfg(any(target_os = "linux", test))]
+mod phase;
 #[cfg(target_os = "linux")]
 mod power;
 #[cfg(target_os = "linux")]
@@ -57,6 +63,8 @@ mod sdl;
 mod settings;
 #[cfg(target_os = "linux")]
 mod stream;
+#[cfg(target_os = "linux")]
+mod telemetry;
 // As above.
 #[cfg(any(target_os = "linux", test))]
 mod ten_bit;
@@ -126,6 +134,7 @@ fn platform_hooks() -> nightjar_desktop_ui::platform_hooks::PlatformHooks {
         // Homebrew Channel updates the app, from the repository added on the TV.
         self_update_checks: || false,
         conn_test_start: net_test::start,
+        hdr_calibration_supported: hdr_calibration::supported,
         ..nightjar_desktop_ui::platform_hooks::PlatformHooks::default()
     }
 }
@@ -284,11 +293,17 @@ fn run() -> i32 {
         }
     }
     logf!("exiting");
-    app.shutdown();
-    ndl::shutdown();
+    if !app.shutdown() || !ndl::shutdown() {
+        // A TV call still owns the decoder and may be inside SDL. Do not run
+        // destructors or native exit hooks underneath it. The OS reclaims both.
+        logf!("shutdown: TV still busy, leaving native cleanup to the system");
+        log::flush();
+        // SAFETY: settings and logs have been saved and the process is exiting.
+        unsafe { libc::_exit(0) }
+    }
     gfx.destroy(&sdl);
     sdl.disable_wake();
-    sdl::disable_audio();
+    let _audio_shutdown = sdl::disable_audio();
     // SAFETY: last SDL call; both wake and legacy audio guards are closed above.
     unsafe { (sdl.quit)() };
     log::flush();

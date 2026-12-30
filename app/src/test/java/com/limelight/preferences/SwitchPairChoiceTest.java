@@ -133,6 +133,17 @@ public class SwitchPairChoiceTest {
             }
             Preference row = input.findPreference(SwitchPairChoice.SYSTEM_KEYS.key);
             assertNotNull(row);
+            assertTrue(row.getOnPreferenceClickListener().onPreferenceClick(row));
+            AlertDialog picker = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertEquals(controller.get().getString(com.limelight.R.string.system_keys_open_accessibility_settings),
+                    picker.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+            picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            android.content.Intent details = org.robolectric.Shadows.shadowOf(controller.get()).getNextStartedActivity();
+            assertEquals("android.settings.ACCESSIBILITY_DETAILS_SETTINGS", details.getAction());
+            assertEquals(new android.content.ComponentName(controller.get(),
+                    com.limelight.binding.input.KeyboardAccessibilityService.class).flattenToString(),
+                    details.getStringExtra(android.content.Intent.EXTRA_COMPONENT_NAME));
             String summary = String.valueOf(row.getSummary());
             assertTrue("Expected current value in summary: " + summary, summary.startsWith("Always\n"));
             assertTrue("Expected OS clarity note in summary: " + summary,

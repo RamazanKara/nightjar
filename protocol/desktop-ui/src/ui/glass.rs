@@ -197,6 +197,10 @@ fn fill_mesh(
             rows.insert(at + 1, (a.0 + (b.0 - a.0) * along, n));
         }
     }
+    // A cover and its hairline have a known topology. Reserve once even
+    // for the larger number of corners visible on a square-cover grid.
+    mesh.vertices.reserve(rows.len() * 4);
+    mesh.indices.reserve((rows.len() - 1) * 18 + 12);
     let center = rect.center().x;
     let base = mesh.vertices.len() as u32;
     let mirror = |p: Pos2| pos2(2.0 * center - p.x, p.y);
@@ -253,7 +257,7 @@ fn fill_mesh(
 pub(super) fn outline(rect: Rect, r: f32, ppp: f32) -> Vec<Node> {
     let steps = corner_steps(r, ppp);
     let inner = rect.shrink(r);
-    let mut nodes = Vec::new();
+    let mut nodes = Vec::with_capacity((steps + 1) * 4);
     let mut arc = |c: Pos2, from: f32| {
         for i in 0..=steps {
             let a = from + i as f32 / steps as f32 * std::f32::consts::FRAC_PI_2;
@@ -298,6 +302,8 @@ fn ring_mesh(
     let r = fit_radius(rect, r);
     let feather = 1.0 / ppp;
     let nodes = outline(rect, r, ppp);
+    mesh.vertices.reserve(nodes.len() * 4);
+    mesh.indices.reserve(nodes.len() * 18);
     let at = |node: &Node, d: f32| node.c + node.n * (r + d);
     let (d1, d2) = if width <= feather {
         (-width / 2.0, -width / 2.0)

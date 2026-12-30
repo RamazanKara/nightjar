@@ -124,6 +124,8 @@ fn cached_device_list(
     guard.1.clone()
 }
 
+pub use pipeline::sound_period_offered;
+
 pub fn audio_playback_devices() -> Vec<String> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<(u64, Vec<String>)>> =
         std::sync::OnceLock::new();
@@ -151,8 +153,10 @@ pub mod frame_gen;
 pub mod frame_gen_d3d11;
 pub mod frame_warp;
 pub mod frame_warp_v2;
-#[cfg_attr(not(windows), allow(dead_code))]
-pub mod win_directflip;
+#[cfg(any(target_os = "windows", test))]
+mod win_modal;
+#[cfg(any(target_os = "windows", test))]
+mod win_queue;
 // The latency benchmark reads the launcher's vblanks with `phase::timing` too.
 mod clipboard_sync;
 #[cfg(any(target_os = "linux", test))]
@@ -204,6 +208,9 @@ pub(crate) mod direct_planes;
 #[cfg(any(target_os = "linux", test))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod gpu_clocks;
+/// Whether the settings for AMD graphics, and "AMD stable clocks", can do anything on this computer.
+#[cfg(target_os = "linux")]
+pub use gpu_clocks::hold::{amd_graphics, offered as amd_stable_clocks_offered};
 pub mod gpu_planes;
 #[cfg(any(windows, target_vendor = "apple", test))]
 mod pull_queue;
@@ -290,7 +297,7 @@ pub use connect::env_flag;
 use connect::*;
 pub use connect::{
     Attempts, CONNECT_TIMEOUT, ConnectFailed, Connecting, LEAVE_WAIT, connect_timeout_text,
-    end_all_before, host_ended_stream, jumbo_untested_text, offers_714, termination_text,
+    end_all_before, host_ended_stream, idle_auto_rate, jumbo_untested_text, offers_714, termination_text,
 };
 pub use frame_warp::frame_warp_notice;
 use negotiate::*;
@@ -321,6 +328,12 @@ pub use types::{
     Overlay, OverlayChange, Sheet, SheetChord, StartBitrate, Teardown, Wait, host_client_for,
     prune_teardowns, reap_session, sheet_chord, spawn_background, spawn_background_checked,
 };
+
+/// A clipboard action, and what ends its transfer once a newer copy comes.
+type ClipboardWork = (
+    clipboard_sync::AsyncAction,
+    std::sync::Arc<nightjar_core::http::TransferCancel>,
+);
 
 // Kept in `stream/mod.rs` so `desktop-config`'s `strings::tests` scans every marked stream literal.
 const MSG_IMAGE_TOO_LARGE: &str = en("The image is too large for the PC’s clipboard: {}");
@@ -419,11 +432,6 @@ pub struct Streaming {
     /// (e.g. full-range PQ HDR), shown in `upscaling_line()`.
     #[cfg(windows)]
     ai_enhance_reason: Option<&'static str>,
-    /// Optional DXGI waitable-latency swapchain handle (`win_directflip`, probed once per swapchain).
-    #[cfg(windows)]
-    waitable_swapchain: Option<win_directflip::native::WaitableSwapChain>,
-    #[cfg(windows)]
-    waitable_probed: bool,
     upscale_failed: bool,
     /// The swapchain as of the last pictures, logged once on a change.
     #[cfg(target_os = "linux")]
@@ -490,6 +498,8 @@ pub struct Streaming {
     /// The picture skipped last, drawn after all if no newer one comes, and how long a refused
     /// present tries again (from `NIGHTJAR_PRESENT_HOLD_US` for measurement runs).
     skipped: present::SkippedPicture,
+    #[cfg(target_os = "windows")]
+    queued_flip: win_queue::QueuedFlip,
     /// That picture, counted as shown if it is drawn after all and as replaced if a newer one comes.
     skipped_picture: Option<present::Pending>,
     /// `VideoTexture::destroy_epoch` when `skipped_picture` was uploaded (or drawn into it).
@@ -639,7 +649,7 @@ pub struct Streaming {
     /// Clipboard sync, while the PC offered it.
     clipboard_sync: Option<clipboard_sync::Sync<clipboard_sync::Sdl>>,
     /// Serialized background worker channel for clipboard HTTPS/file-staging actions.
-    clipboard_async_tx: Option<std::sync::mpsc::Sender<clipboard_sync::AsyncAction>>,
+    clipboard_async_tx: Option<std::sync::mpsc::Sender<ClipboardWork>>,
     command: CommandGate,
     audio_status: ([u8; 16], Instant),
     controller_mouse_active: bool,
@@ -708,7 +718,9 @@ pub struct Streaming {
     mode_before: Option<ModeBefore>,
     /// The sizes decoded pictures are cropped to past an encoder's alignment padding.
     stream_sizes: render::StreamSizes,
+    /// When to ask for the size of a changed display ([`Self::follow_display`]).
     display_change: Option<Instant>,
+    controls_room: adaptation::ControlsRoom,
     /// The window's pixel size on the screen it last stood on: a fold or unfold of a phone that
     /// folds (iPhone Duo) moves it to the other screen ([`Self::panel_resized`]).
     panel_size: (u32, u32),
@@ -787,9 +799,6 @@ pub struct Streaming {
     /// (`sdl::leave_tearing`).
     #[cfg(target_os = "linux")]
     _in_window: crate::sdl::InWindow,
-    /// The last picture that did, for the timing CSV's next row.
-    #[cfg(target_os = "linux")]
-    glass_row: crate::timing_csv::Glass,
     /// The stream's presents, and how many the GPU renderer drew straight into the swapchain.
     #[cfg(target_os = "linux")]
     window_target: WindowTargetCount,
@@ -1116,15 +1125,18 @@ impl Streaming {
     }
 
     fn enqueue_clipboard_sync_action(&mut self, action: clipboard_sync::AsyncAction) {
+        let Some(stop) = self.clipboard_sync.as_ref().map(|sync| sync.transfers()) else {
+            return;
+        };
         if self.clipboard_async_tx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel::<clipboard_sync::AsyncAction>();
+            let (tx, rx) = std::sync::mpsc::channel::<ClipboardWork>();
             let shared = self.shared.clone();
             if std::thread::Builder::new()
                 .name("clipboard sync io".into())
                 .spawn(move || {
-                    for action in rx {
+                    for (action, stop) in rx {
                         let client = lock(&shared.host_client).clone();
-                        let done = clipboard_sync::run_async_action(client.as_deref(), action);
+                        let done = clipboard_sync::run_async_action(client.as_deref(), action, &stop);
                         shared.notify(Notice::ClipboardSyncAsync(done));
                     }
                 })
@@ -1136,7 +1148,7 @@ impl Streaming {
             }
         }
         if let Some(tx) = &self.clipboard_async_tx
-            && tx.send(action).is_err()
+            && tx.send((action, stop)).is_err()
         {
             self.clipboard_async_tx = None;
         }
@@ -1426,6 +1438,22 @@ impl Streaming {
         self.panel_size = size;
     }
 
+    /// The TV took or left a 120 Hz mode for this stream (`sdl::tv_mode`): the timing starts over on
+    /// the new rate. The stream keeps its size, which was chosen for the screen as it was.
+    #[cfg(target_os = "tvos")]
+    pub fn output_rate_changed(&mut self, renderer: *mut SDL_Renderer) {
+        let pending = self.display_change;
+        self.display_changed(renderer);
+        self.display_change = pending;
+    }
+
+    /// Puts this stream's sync interval and present mode on the swapchain, which the other side of
+    /// Split Screen may have set for itself.
+    #[cfg(target_os = "linux")]
+    pub fn take_swapchain(&mut self, renderer: *mut SDL_Renderer) {
+        self.sync_vrr(renderer, true);
+    }
+
     pub fn display_changed(&mut self, renderer: *mut SDL_Renderer) {
         if let Some(warp) = &mut self.frame_warp {
             warp.display_changed();
@@ -1436,7 +1464,10 @@ impl Streaming {
         phase::reset_display_timing();
         self.skipped.restart();
         #[cfg(windows)]
-        self.screen_times.new_display();
+        {
+            self.screen_times.new_display();
+            self.queued_flip = Default::default();
+        }
         #[cfg(target_os = "linux")]
         {
             self.kms_last_flip_us = None;
@@ -1512,11 +1543,7 @@ impl Streaming {
             self.race_probe = None;
         }
         #[cfg(windows)]
-        {
-            self.waitable_swapchain = None;
-            self.waitable_probed = false;
-            self.texture.release_back_buffers();
-        }
+        self.texture.release_back_buffers();
         #[cfg(any(windows, target_os = "linux"))]
         {
             self.last_output_size = (0, 0);
@@ -1525,7 +1552,7 @@ impl Streaming {
         self.scan_tally.forget_landing();
         // Fractional V-Sync's turns count on the old display's refreshes: they start over.
         (self.held_anchor, self.held_clock, self.held_stats) = Default::default();
-        self.display_change = Some(Instant::now());
+        self.settle_display();
         // Re-resolve active 3D LUT when the stream window moves to another monitor; if the new
         // display cannot be identified, clear eligibility so it never inherits another monitor's LUT.
         // SAFETY: `renderer` is live on the presenting thread.
@@ -1739,5 +1766,3 @@ mod hevc_test_support;
 mod macos_vt_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod win_perf_tests;

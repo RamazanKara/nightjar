@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Генерація кадрів</string>
     <string name="frame_generation_source_device">Цей пристрій</string>
     <string name="frame_generation_source_pc">ПК</string>
+    <string name="stream_privacy_curtain_count">Приховано моніторів %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Змінити центр керування</string>
+    <string name="summary_control_center_favorites">Виберіть до семи дій і компактний вигляд. Недоступні дії збережуться для наступної трансляції.</string>
+    <string name="stream_privacy_curtain_dismissed">Знято на ПК.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Приховання не підтверджено</string>
 </resources>

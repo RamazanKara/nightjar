@@ -26,6 +26,7 @@ import android.text.InputType;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.ui.StreamMenuModel.LiveBitrate;
 import org.xmlpull.v1.XmlPullParserException;
 import java.io.IOException;
@@ -92,6 +93,7 @@ final class GameAdaptation {
     final Runnable sampleStreamHealth = new Runnable() {
         @Override public void run() {
             if (!game.connected || game.decoderRenderer == null || game.app.getRole() == NvApp.Role.INPUT_ONLY) return;
+            rateChange.checkHeat();
             boolean bitrateFollowsHeat = isAdaptiveBitrateEnabled() || isRateChangeBitrateOn();
             game.decoderRenderer.setHeatEffects(heatHoldsBitrate(game.prefConfig.thermalProtection, bitrateFollowsHeat),
                     heatEasesLoad(game.prefConfig.thermalProtection, bitrateFollowsHeat, game.adaptiveQuality != null));
@@ -113,6 +115,11 @@ final class GameAdaptation {
                     return taken;
                 }, sample -> {
                     game.streamHealth.add(sample);
+                    com.limelight.utils.WifiFacts wifi = game.wifiDiagnostics == null ? null : game.wifiDiagnostics.latest();
+                    int kbps = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
+                    int link = wifi == null ? 0 : wifi.rxMbps > 0 ? wifi.rxMbps : wifi.linkMbps;
+                    boolean weak = wifi != null && (wifi.weakSignal() || (link > 0 && kbps >= link * 1000L));
+                    packetOperation(weak ? 0 : kbps, false);
                     game.streamTips.sample(sample);
                     if (sample.fresh && sample.lossPercent > 0) smoothNetworkLoss();
                 })) {
@@ -125,6 +132,22 @@ final class GameAdaptation {
             game.bitrateHandler.postDelayed(this, 1000);
         }
     };
+
+    void packetOperation(int kbps, boolean change) {
+        long generation = NightjarPolicyJni.packetGeneration();
+        if (generation == 0 || game.isFinishing()) return;
+        streamHealthSampler();
+        try {
+            game.streamHealthThread.execute(() -> {
+                int result = NightjarPolicyJni.packetOperation(generation, kbps, change);
+                if (result == 0) return;
+                game.runOnUiThread(() -> game.background.packetFinished(
+                        generation, result, NightjarPolicyJni::acceptPacketResult));
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            // The session ended while its health worker was shutting down.
+        }
+    }
 
     private com.limelight.utils.StreamHealthSampler streamHealthSampler;
 
@@ -690,6 +713,7 @@ final class GameAdaptation {
 
     void setAdaptiveBitrateEnabled(boolean enabled, boolean remember) {
         // Automatic bitrate on again: a reconnect starts from the saved bitrate with it.
+        if (enabled && game.rateChanges != null) game.rateChanges.cancelRestore();
         if (enabled) game.sessionManualBitrate = 0;
         if (remember) {
             // This PC's Lower bitrate: Lower it sooner while on, The PC decides when turned off.

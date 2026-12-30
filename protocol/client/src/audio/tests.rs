@@ -178,18 +178,58 @@ fn startup_measures_the_negotiated_duration_and_restarts_after_a_stall() {
 }
 
 #[test]
-fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
+fn chunked_dolby_startup_probes_until_the_first_empty_read() {
+    // All chunks in one frame share a timestamp. Deliver them in separate
+    // reads, including a burst of old frames left on the socket at reconnect.
+    let mut skipped = Vec::new();
+    for chunks in 1..=3 {
+        for backlog in [0, 4] {
+            let mut rx = AudioReceiver::new(AudioConfig {
+                packet_duration_ms: 32,
+                ..config()
+            });
+            rx.assemble_frames();
+            let mut probing = false;
+            let mut packets = stream(16 * chunks, 60).into_iter().filter(|p| p[1] == 97);
+            for frame in 0..16 {
+                for _ in 0..chunks {
+                    let mut packet = packets.next().unwrap();
+                    packet[4..8].copy_from_slice(&(frame * 32u32).to_be_bytes());
+                    let before = rx.startup_packets();
+                    let now = u64::from(frame.saturating_sub(backlog)) * 32_000;
+                    rx.receive(&packet, now, &mut |_| panic!("played stale audio"));
+                    if before != 0 {
+                        probing = rx.finish_startup_read(before, now, probing);
+                    }
+                }
+                // Parity in its own read must not cancel the zero-timeout probe.
+                if probing {
+                    let before = rx.startup_packets();
+                    rx.receive(
+                        &[0x80, 127, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                        0,
+                        &mut |_| unreachable!(),
+                    );
+                    probing = rx.finish_startup_read(before, 0, probing);
+                    assert!(probing);
+                }
+                if probing && frame >= backlog {
+                    rx.receive_timeout();
+                }
+                if rx.packets_to_drop == 0 {
+                    skipped.push(frame + 1);
+                    break;
+                }
+            }
+        }
+    }
+    assert_eq!(skipped, [1, 5, 1, 5, 1, 5]);
+}
+
+fn ac3_chunks(frames: &[Vec<u8>]) -> Vec<Vec<u8>> {
     use rubylight_protocol::audio_ext::{
         CHUNK_BYTES, CHUNK_PAYLOAD_BYTES, ChunkHeader, chunks_for,
     };
-    // Eight 640 kbit/s AC3 frames of three chunks each: six FEC blocks.
-    let frames: Vec<Vec<u8>> = (0..8u8)
-        .map(|index| {
-            let mut frame = vec![index + 1; 2560];
-            frame[..6].copy_from_slice(&[0x0B, 0x77, 0, 0, 36, 8 << 3]);
-            frame
-        })
-        .collect();
     let mut payloads = Vec::new();
     for (index, frame) in frames.iter().enumerate() {
         let count = chunks_for(frame.len());
@@ -205,6 +245,20 @@ fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
             payloads.push(payload);
         }
     }
+    payloads
+}
+
+#[test]
+fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
+    // Eight 640 kbit/s AC3 frames of three chunks each: six FEC blocks.
+    let frames: Vec<Vec<u8>> = (0..8u8)
+        .map(|index| {
+            let mut frame = vec![index + 1; 2560];
+            frame[..6].copy_from_slice(&[0x0B, 0x77, 0, 0, 36, 8 << 3]);
+            frame
+        })
+        .collect();
+    let payloads = ac3_chunks(&frames);
     let mut packets = stream_of(payloads);
     // Data packets 5 and 6 (block 1, frames 1 and 2) are lost and recovered. The first block
     // only synchronizes the queue, so frame 0 and the start of frame 1 never play.
@@ -214,7 +268,7 @@ fn dolby_chunks_recovered_by_fec_come_out_as_whole_frames() {
         ..config()
     });
     rx.assemble_frames();
-    assert_eq!(rx.startup_packets(), 0);
+    assert_eq!(rx.startup_packets(), 15);
     rx.packets_to_drop = 0;
     let played = run(&mut rx, &packets);
     assert_eq!(rx.stats().packet_count_fec_recovered, 2);
@@ -415,7 +469,7 @@ fn fec_failures_at(rx: &mut AudioReceiver, seqs: &[(u16, u64)]) -> Vec<u32> {
 }
 
 #[test]
-fn a_chunked_stream_gives_up_a_block_from_when_the_next_started_arriving() {
+fn dolby_gives_up_a_block_from_when_the_next_started_arriving() {
     // Seq 0 synchronizes on block 1, which plays; old seq 1 then counts as out of sequence, so
     // the queue waits for block 2's lost seq 10 (its parity is lost too) once block 3 starts.
     let mut seqs = vec![(0, 0), (4, 1), (5, 1), (6, 1), (7, 1), (1, 1)];
@@ -435,7 +489,8 @@ fn a_chunked_stream_gives_up_a_block_from_when_the_next_started_arriving() {
     rx.assemble_frames();
     assert_eq!(failed(&mut rx), [0, 0, 0, 0, 0, 1]);
     let mut unchunked = dolby();
-    assert_eq!(failed(&mut unchunked), [0; 6]);
+    unchunked.unchunked_frames();
+    assert_eq!(failed(&mut unchunked), [0, 0, 0, 0, 0, 1]);
     // Opus keeps four packet durations and 10 ms: 30 ms after block 2 started.
     let mut opus = AudioReceiver::new(config());
     opus.packets_to_drop = 0;
@@ -626,11 +681,11 @@ fn fec_blocks_stay_bounded_under_future_sequence_flood() {
     let packets = stream(20, 40);
     let mut rx = AudioReceiver::new(config());
     rx.packets_to_drop = 0;
-    // Complete block 1 (`seq 4..=7`) so `synchronizing` clears, then send a late OOS packet (`seq 5`)
-    // so `received_oos_data` waits for the reordered head instead of advancing past block 2 immediately.
+    // Complete block 1 (`seq 4..=7`) so `synchronizing` clears, then send a late OOS packet (`seq 1`)
+    // so the queue waits for the reordered head instead of advancing past block 2 immediately.
     let _ = run(&mut rx, &packets[..1]);
     let _ = run(&mut rx, &packets[6..12]);
-    let _ = run(&mut rx, &[packets[7].clone()]);
+    let _ = run(&mut rx, &[packets[1].clone()]);
 
     let mut block2: Vec<_> = packets
         .iter()
@@ -1007,7 +1062,7 @@ fn make_aead_audio_packets(
 fn oos_64_block_deadlock_drains_stalled_head_and_recovers() {
     use rubylight_wire::aead_media::MediaSuite;
 
-    // 1) Non-AEAD: 64 blocks accumulate within wait_us while received_oos_data is true; once
+    // 1) Non-AEAD: 64 blocks accumulate within wait_us after reordering; once
     // now_us passes wait_us, arriving packets past MAX_FEC_BLOCKS must still drain the stalled
     // head instead of deadlocking forever.
     let make_plain = |seq: u16| {
@@ -1020,7 +1075,7 @@ fn oos_64_block_deadlock_drains_stalled_head_and_recovers() {
     };
     let mut rx = AudioReceiver::new(config());
     rx.packets_to_drop = 0;
-    // Sync on block 1 (seq 4..=7), then deliver an old OOS packet (seq 1) so received_oos_data=true.
+    // Sync on block 1 (seq 4..=7), then deliver an old OOS packet (seq 1) to signal reordering.
     for seq in [0u16, 4, 5, 6, 7, 1] {
         rx.receive(&make_plain(seq), 0, &mut |_| {});
     }
@@ -1065,15 +1120,15 @@ fn oos_64_block_deadlock_drains_stalled_head_and_recovers() {
         "queue must free capacity after draining stalled head"
     );
 
-    // 2) AEAD: 64 authenticated blocks filled at the same timestamp while received_oos_data is
-    // true must force-drain the stalled head when the 65th authenticated block arrives.
+    // 2) AEAD: 64 authenticated blocks filled at the same timestamp after reordering
+    // must force-drain the stalled head when the 65th authenticated block arrives.
     let key = [0x33u8; 16];
     let (pts, pkts) = make_aead_audio_packets(key, 7, (queue::MAX_FEC_BLOCKS + 4) * 4 + 8, 32);
     let mut rx_aead = AudioReceiver::new(config());
     rx_aead.enable_aead(MediaSuite::Aes128Gcm, key, 7);
     rx_aead.packets_to_drop = 0;
     // Sync on block 1 (seq 4..=7), then deliver an authenticated late OOS packet (seq 1) so
-    // received_oos_data becomes true and the queue waits on missing head packets within wait_us.
+    // the queue waits on missing head packets within wait_us.
     for seq in [0usize, 4, 5, 6, 7, 1] {
         rx_aead.receive(&pkts[seq], 0, &mut |_| {});
     }
@@ -1483,6 +1538,116 @@ fn sound_returns_after_an_outage_past_half_the_sequence_range() {
 }
 
 #[test]
+fn one_sequence_number_far_ahead_does_not_stop_the_sound() {
+    // In every place of a block, with the audio thread's timed releases in between, and with a
+    // packet lost afterwards.
+    for ahead in [400, 5_000, 30_000, 32_767] {
+        for place in 0..4 {
+            let mut rx = AudioReceiver::new(config());
+            rx.packets_to_drop = 0;
+            let mut played = Vec::new();
+            for seq in 0..1_000u16 {
+                let now = u64::from(seq) * 5_000;
+                if rx.deadline_us().is_some_and(|due| due <= now) {
+                    rx.expire(now, &mut |out| {
+                        assert!(matches!(out, AudioOutput::Lost), "{ahead} {place}");
+                        played.push(None);
+                    });
+                }
+                if seq == 200 + place {
+                    played.extend(play_from(&mut rx, seq + ahead..seq + ahead + 1, now, 0));
+                }
+                played.extend(play_from(&mut rx, seq..seq + 1, now, 0));
+            }
+            let expected: Vec<_> = (4..1_000).map(Some).collect();
+            assert!(
+                played == expected,
+                "{ahead} {place}: {} of 996",
+                played.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn parity_far_ahead_does_not_stop_the_sound() {
+    let packets = stream(400, 60);
+    let mut stray = packets.iter().find(|p| p[1] == 127).unwrap().clone();
+    stray[14..16].copy_from_slice(&8_000u16.to_be_bytes());
+    let mut rx = AudioReceiver::new(AudioConfig {
+        encryption: None,
+        ..config()
+    });
+    rx.packets_to_drop = 0;
+    let mut played = 0;
+    for (n, packet) in packets.iter().enumerate() {
+        let now = n as u64 * 3_300;
+        if rx.deadline_us().is_some_and(|due| due <= now) {
+            rx.expire(now, &mut |_| panic!("gave a packet up"));
+        }
+        rx.receive(packet, now, &mut |out| {
+            assert!(matches!(out, AudioOutput::Packet(_)), "{n}");
+            played += 1;
+        });
+        if n == 200 {
+            rx.receive(&stray, now, &mut |_| panic!("played too early"));
+        }
+    }
+    assert_eq!(played, 396);
+}
+
+#[test]
+fn sound_goes_on_after_an_outage_the_clock_did_not_see() {
+    let mut rx = AudioReceiver::new(config());
+    rx.packets_to_drop = 0;
+    play_from(&mut rx, 0..400, 0, 5_000);
+    let played = play_from(&mut rx, 6_400..6_500, 2_000_000, 5_000);
+    let first = played.iter().flatten().next();
+    assert!(first.is_some_and(|&seq| seq <= 6_404), "{played:?}");
+    assert_eq!(played.last(), Some(&Some(6_499)));
+}
+
+/// After losses the PC sends each packet again with the next one, and Wi-Fi swaps some.
+#[test]
+fn sound_goes_on_after_such_an_outage_with_repeated_and_swapped_packets() {
+    let repeated: Vec<u16> = (6_400..6_500).flat_map(|seq| [seq, seq - 1]).collect();
+    let swapped: Vec<u16> = (6_400..6_500).map(|seq| seq ^ 1).collect();
+    for (seqs, step_us) in [(repeated, 2_500), (swapped, 5_000)] {
+        let mut rx = AudioReceiver::new(config());
+        rx.packets_to_drop = 0;
+        play_from(&mut rx, 0..400, 0, 5_000);
+        let played = play_from(&mut rx, seqs.into_iter(), 2_000_000, step_us);
+        let first = played.iter().flatten().next();
+        assert!(first.is_some_and(|&seq| seq <= 6_408), "{played:?}");
+        assert_eq!(played.last(), Some(&Some(6_499)));
+    }
+}
+
+/// 5.1 sends three packets per 32 ms frame, 7.1 four.
+#[test]
+fn dolby_goes_on_after_a_long_outage() {
+    for chunks in [3u64, 4] {
+        for seconds in [5, 10, 60] {
+            let step_us = 32_000 / chunks;
+            let next = 400 + (seconds * 1_000_000 / step_us) as u16 / 4 * 4;
+            let mut rx = AudioReceiver::new(AudioConfig {
+                packet_duration_ms: 32,
+                ..config()
+            });
+            rx.queue.frames_in_chunks();
+            rx.packets_to_drop = 0;
+            play_from(&mut rx, 0..400, 0, step_us);
+            let back_us = u64::from(next) * step_us;
+            let repeated = (next..next + 100).flat_map(|seq| [seq, seq - 1]);
+            let played = play_from(&mut rx, repeated, back_us, step_us / 2);
+            let first = played.iter().flatten().next();
+            assert_eq!(first, Some(&next), "{chunks} packets, {seconds} s");
+            assert_eq!(played.last(), Some(&Some(next + 99)));
+        }
+    }
+}
+
+#[test]
 fn late_packets_do_not_restart_the_queue() {
     let mut rx = AudioReceiver::new(config());
     rx.packets_to_drop = 0;
@@ -1607,5 +1772,133 @@ fn every_four_shard_arrival_order_drains_exact_bytes_across_reused_blocks() {
         assert_eq!(block, BLOCKS + 1);
         assert_eq!(rx.stats().packet_count_fec_recovered, recovered);
         assert_eq!(rx.stats().decrypt_failures, 0);
+    }
+}
+
+#[test]
+fn redundancy_does_not_buy_a_wait_but_a_late_original_does() {
+    for ms in [5, 32] {
+        let packets = stream(28, 40);
+        let data = |seq: usize| &packets[seq + 2 * (seq / 4)];
+        let mut rx = AudioReceiver::new(AudioConfig {
+            packet_duration_ms: ms,
+            ..config()
+        });
+        rx.packets_to_drop = 0;
+        for seq in [0, 4, 5, 4, 6, 5, 7, 6, 8, 7] {
+            rx.receive(data(seq), 0, &mut |_| {});
+        }
+        assert_eq!(rx.stats().packet_count_oos, 0);
+        let mut lost = 0;
+        rx.receive(data(12), 1_000, &mut |out| {
+            lost += usize::from(matches!(out, AudioOutput::Lost))
+        });
+        assert_eq!(lost, 3);
+        // The real last shard of the missing block arrives late. Keep the next
+        // gap open for reordering, even if no more datagrams wake the thread.
+        for seq in [11, 13, 15, 16] {
+            rx.receive(data(seq), 2_000, &mut |_| {});
+        }
+        assert_eq!(rx.stats().packet_count_oos, 1);
+        let due = if ms == 32 { 12_000 } else { 31_000 };
+        assert_eq!(rx.deadline_us(), Some(due));
+        rx.expire(due - 1, &mut |_| panic!("early release"));
+        let mut played = Vec::new();
+        rx.expire(due, &mut |out| {
+            played.push(matches!(out, AudioOutput::Packet(_)))
+        });
+        assert_eq!(played, [false, true, true]);
+        assert_eq!(rx.deadline_us(), None);
+        // Open a *fresh* gap after five clean seconds. Its own block
+        // deadline is still far away, but the reorder evidence has expired.
+        for seq in 17..=20 {
+            rx.receive(data(seq), 5_003_000, &mut |_| {});
+        }
+        rx.receive(data(24), 5_004_000, &mut |_| {});
+        assert_eq!(rx.stats().packet_count_fec_failed, 3);
+    }
+}
+
+#[test]
+fn reordered_authenticated_audio_can_still_fill_the_gap_before_expiry() {
+    use rubylight_wire::aead_media::MediaSuite;
+
+    let key = [0x57; 16];
+    let (plain, packets) = make_aead_audio_packets(key, 9, 20, 40);
+    let mut rx = AudioReceiver::new(config());
+    rx.enable_aead(MediaSuite::Aes128Gcm, key, 9);
+    rx.packets_to_drop = 0;
+    for seq in [0, 4, 5, 6, 7, 1, 8, 9, 10] {
+        rx.receive(&packets[seq], 1_000, &mut |_| {});
+    }
+    let parity = make_spoofed_fec(0, 12, 60, 0, packets[0].len() - 12);
+    rx.receive(&parity, 2_000, &mut |_| panic!("untrusted deadline"));
+    assert_eq!(rx.deadline_us(), None);
+    rx.receive(&packets[12], 6_000, &mut |_| panic!("did not wait"));
+    assert_eq!(rx.deadline_us(), Some(31_000));
+    let mut played = Vec::new();
+    rx.receive(&packets[11], 30_999, &mut |out| match out {
+        AudioOutput::Packet(p) => played.push(p.to_vec()),
+        AudioOutput::Lost => panic!("late packet was in time"),
+    });
+    assert_eq!(played, plain[11..=12]);
+    assert_eq!(rx.deadline_us(), None);
+}
+
+#[test]
+fn late_dolby_arrives_before_the_burst_deadline_in_both_formats() {
+    use rubylight_wire::aead_media::{AudioAeadSealer, MediaSuite};
+
+    let frames = ac3_640_frames();
+    for chunks in [false, true] {
+        let data = if chunks {
+            ac3_chunks(&frames)
+        } else {
+            [frames.clone(), frames.clone()].concat()
+        };
+        for encrypted in [false, true] {
+            let key = [0x52; 16];
+            let mut rx = AudioReceiver::new(AudioConfig {
+                packet_duration_ms: 32,
+                ..config()
+            });
+            if chunks {
+                rx.assemble_frames();
+            } else {
+                rx.unchunked_frames();
+            }
+            rx.packets_to_drop = 0;
+            let packets: Vec<_> = if encrypted {
+                rx.enable_aead(MediaSuite::Aes128Gcm, key, 9);
+                let mut sealer = AudioAeadSealer::new(MediaSuite::Aes128Gcm, &key, 9);
+                data.iter()
+                    .enumerate()
+                    .map(|(seq, bytes)| {
+                        let mut packet = Vec::new();
+                        sealer
+                            .seal_rtp(97, seq as u32 * 5, bytes, &mut packet)
+                            .unwrap();
+                        packet
+                    })
+                    .collect()
+            } else {
+                stream_of(data.clone())
+                    .into_iter()
+                    .filter(|p| p[1] == 97)
+                    .collect()
+            };
+            for seq in [0, 4, 5, 6, 7, 1, 8, 9, 10] {
+                rx.receive(&packets[seq], 1_000, &mut |_| {});
+            }
+            rx.receive(&packets[12], 33_000, &mut |_| panic!("skipped the gap"));
+            assert_eq!(rx.deadline_us(), Some(43_000));
+            let mut played = Vec::new();
+            rx.receive(&packets[11], 42_999, &mut |out| match out {
+                AudioOutput::Packet(p) => played.push(p.to_vec()),
+                AudioOutput::Lost => panic!("late packet was in time"),
+            });
+            assert_eq!(played, if chunks { &frames[3..4] } else { &frames[3..5] });
+            assert_eq!(rx.deadline_us(), None);
+        }
     }
 }

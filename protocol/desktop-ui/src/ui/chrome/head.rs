@@ -95,6 +95,8 @@ impl Launcher {
             Screen::StreamHotkeys => tr("Stream hotkeys"),
             Screen::WheelPlaces => tr("Places on the wheel"),
             Screen::About => tr("About"),
+            Screen::Plugins => tr(plugins::TITLE),
+            Screen::Plugin(_) => "",
             Screen::LatencyBenchmark => tr("Latency benchmark"),
             Screen::SplitScreen => tr("Split screen"),
             Screen::HdrCalibration => tr("HDR display calibration"),
@@ -153,13 +155,13 @@ impl Launcher {
                     let row = self.phone_top(ui, top);
                     self.search_input(ui, row.with_min_x(row.left() + BACK_SIZE + GAP));
                     self.tools_below = true;
-                    ui.add_space(height + space::L - own);
+                    ui.add_space(height + crate::theme::plugin_metrics::gap(space::L) - own);
                     return;
                 }
                 if matches!(self.screen, Screen::AllGames | Screen::Apps(_)) {
                     self.phone_search(ui, top);
                 }
-                ui.add_space(height + space::L);
+                ui.add_space(height + crate::theme::plugin_metrics::gap(space::L));
             }
             // Work names its PC itself.
             if name.title.is_empty() {
@@ -175,7 +177,7 @@ impl Launcher {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.set_min_height(height);
                 let gap = if self.header_width > 0.0 {
-                    space::L
+                    crate::theme::plugin_metrics::gap(space::L)
                 } else {
                     0.0
                 };
@@ -200,8 +202,13 @@ impl Launcher {
             ui.painter()
                 .layout_no_wrap(found, font, *ON_SURFACE_VARIANT)
         });
-        let found = found.filter(|found| width + space::L + found.size().x <= room.x);
-        let taken = width + found.as_ref().map_or(0.0, |f| space::L + f.size().x);
+        let found = found.filter(|found| {
+            width + crate::theme::plugin_metrics::gap(space::L) + found.size().x <= room.x
+        });
+        let taken = width
+            + found.as_ref().map_or(0.0, |f| {
+                crate::theme::plugin_metrics::gap(space::L) + f.size().x
+            });
         let (rect, _) = ui.allocate_exact_size(vec2(taken, room.y), Sense::hover());
         let middle = rect.center().y;
         let field = Rect::from_min_size(
@@ -210,7 +217,10 @@ impl Launcher {
         );
         self.search_input(ui, field);
         if let Some(found) = found {
-            let at = pos2(field.right() + space::L, middle - found.size().y / 2.0);
+            let at = pos2(
+                field.right() + crate::theme::plugin_metrics::gap(space::L),
+                middle - found.size().y / 2.0,
+            );
             ui.painter().galley(at, found, *ON_SURFACE_VARIANT);
         }
     }
@@ -224,7 +234,9 @@ fn paint_name(ui: &mut Ui, name: PageName, room: Vec2, over_h: f32) {
         ui.painter()
             .layout_no_wrap(aside, font, *ON_SURFACE_VARIANT)
     });
-    let aside_w = aside.as_ref().map_or(0.0, |a| space::S + a.size().x);
+    let aside_w = aside.as_ref().map_or(0.0, |a| {
+        crate::theme::plugin_metrics::gap(space::S) + a.size().x
+    });
     let title = title_galley(ui, &name.title, (room.x - aside_w).max(1.0));
     let size = vec2(title.size().x + aside_w, room.y);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -240,7 +252,7 @@ fn paint_name(ui: &mut Ui, name: PageName, room: Vec2, over_h: f32) {
         ui.painter().galley(rect.min, over, *ON_SURFACE_VARIANT);
     }
     let at = pos2(rect.left(), middle - title.size().y / 2.0);
-    let end = at.x + title.size().x + space::S;
+    let end = at.x + title.size().x + crate::theme::plugin_metrics::gap(space::S);
     ui.painter().galley(at, title, *ON_SURFACE);
     if let Some(aside) = aside {
         let at = pos2(end, middle - aside.size().y / 2.0);

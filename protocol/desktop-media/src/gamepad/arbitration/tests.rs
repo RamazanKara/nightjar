@@ -198,31 +198,25 @@ fn poll_sc26_never_locks_or_wakes_input_queue_when_empty_or_idle() {
 
 #[test]
 fn sc26_direct_hid_is_skipped_under_gamescope_or_steam_unless_overridden() {
-    assert!(super::super::sc26_direct_hid_allowed_for(
-        false, false, None
-    ));
-    assert!(!super::super::sc26_direct_hid_allowed_for(
-        true, false, None
-    ));
-    assert!(!super::super::sc26_direct_hid_allowed_for(
-        false, true, None
-    ));
-    assert!(!super::super::sc26_direct_hid_allowed_for(true, true, None));
-    assert!(super::super::sc26_direct_hid_allowed_for(
-        true,
-        false,
-        Some("1")
-    ));
-    assert!(super::super::sc26_direct_hid_allowed_for(
-        false,
-        true,
-        Some("1")
-    ));
-    assert!(!super::super::sc26_direct_hid_allowed_for(
-        false,
-        false,
-        Some("0")
-    ));
+    use SteamControllerDirect::{Automatic, Off, On};
+    let allowed = super::super::sc26_direct_hid_allowed_for;
+    assert!(allowed(false, false, None, Automatic));
+    assert!(!allowed(true, false, None, Automatic));
+    assert!(!allowed(false, true, None, Automatic));
+    assert!(!allowed(true, true, None, Automatic));
+    // The player's choice counts everywhere, and the environment wins over it.
+    for (gamescope, in_steam) in [(false, false), (true, false), (false, true)] {
+        assert!(allowed(gamescope, in_steam, None, On));
+        assert!(!allowed(gamescope, in_steam, None, Off));
+        for setting in [Automatic, On, Off] {
+            assert!(allowed(gamescope, in_steam, Some("1"), setting));
+            assert!(!allowed(gamescope, in_steam, Some("0"), setting));
+        }
+    }
+    assert_eq!(
+        crate::config::Settings::default().steam_controller_direct,
+        Automatic
+    );
 
     assert!(!super::super::launched_in_steam_for(None, None, None));
     assert!(!super::super::launched_in_steam_for(
@@ -1328,7 +1322,7 @@ fn sc26_suppresses_steam_virtual_gamepad_and_reports_connected_names() {
 
         // The Steam Machine also exposes a system gamepad for the same receiver. With
         // direct access it must not take another slot beside the linked HID controller.
-        if sc26_direct_hid_allowed() {
+        if sc26_direct_hid_allowed(SteamControllerDirect::Automatic) {
             devices.lock().unwrap().clear();
             let system = virtual_pad((VALVE_VENDOR_ID, SC26_NEREID_PRODUCT_ID));
             let mut pads = Gamepads {
@@ -1356,6 +1350,56 @@ fn sc26_suppresses_steam_virtual_gamepad_and_reports_connected_names() {
         }
         SDL_DetachVirtualJoystick(steam_vpad);
         SDL_DetachVirtualJoystick(xbox);
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    }
+}
+
+/// "Read Steam Controller (2026) directly" switches while Nightjar runs: a controller SDL shows is
+/// played either through SDL or by Nightjar's own driver, never both and never neither.
+#[test]
+fn direct_steam_controller_reading_switches_without_a_restart() {
+    use nightjar_policy::sc26_hid::{SC26_NEREID_PRODUCT_ID, VALVE_VENDOR_ID};
+
+    let _sdl = crate::sdl::TEST_LOCK.lock().unwrap();
+    // SAFETY: SDL calls serialized under `TEST_LOCK` on the test thread.
+    unsafe {
+        assert!(SDL_Init(SDL_INIT_GAMEPAD), "{}", crate::sdl::error());
+        let steam_vpad = virtual_pad((VALVE_VENDOR_ID, 0x11ff));
+        let system = virtual_pad((VALVE_VENDOR_ID, SC26_NEREID_PRODUCT_ID));
+        let choose = |pads: &mut Gamepads, steam_controller_direct| {
+            pads.configure(&crate::config::Settings {
+                steam_controller_direct,
+                ..Default::default()
+            });
+        };
+        let open = |pads: &Gamepads| {
+            let mut ids: Vec<u32> = pads.pads.iter().map(|p| p.id.0).collect();
+            ids.sort_unstable();
+            ids
+        };
+        let mut pads = Gamepads::default();
+        choose(&mut pads, SteamControllerDirect::On);
+        assert!(!pads.sc26_disabled);
+        assert!(pads.pads.is_empty(), "a start opens nothing by itself");
+        pads.added(system).unwrap();
+        assert!(pads.pads.is_empty(), "Nightjar reads this one itself");
+
+        // SDL announced both long ago and does not again.
+        choose(&mut pads, SteamControllerDirect::Off);
+        assert!(pads.sc26_disabled);
+        assert_eq!(open(&pads), [steam_vpad.0, system.0]);
+        choose(&mut pads, SteamControllerDirect::Off);
+        assert_eq!(pads.pads.len(), 2, "nothing opens twice");
+
+        // The virtual gamepad stays until the controller itself is linked.
+        choose(&mut pads, SteamControllerDirect::On);
+        assert!(!pads.sc26_disabled && pads.sc26_rescan);
+        assert_eq!(open(&pads), [steam_vpad.0]);
+
+        pads.close_all();
+        SDL_ResetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAM);
+        SDL_DetachVirtualJoystick(steam_vpad);
+        SDL_DetachVirtualJoystick(system);
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     }
 }

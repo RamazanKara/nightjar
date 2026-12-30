@@ -83,7 +83,7 @@ pub(super) fn draw_controller_section(
         }
         // The others are a card of their own.
         rows.section(ui, en("Controller"));
-        ui.add_space(space::XL);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
         rows.part = Some((keys, false));
     }
     section(ui, s, rows, links, commands);
@@ -231,6 +231,42 @@ fn controller_rows(
             )
         },
     );
+    // The way back to the access help, also after "Don't show this again", and with controllers off
+    // or none connected. A folded row, so it is drawn after the section's last main row.
+    rows.always();
+    #[cfg(target_os = "macos")]
+    if !layered {
+        rows.action("steam_controller_access");
+        if s.input_monitoring_help_hidden {
+            let off = en("Automatic reminders are off. Showing the help turns them back on.");
+            rows.note(tr(off).to_owned(), *ON_SURFACE_VARIANT);
+        }
+        setting_row(
+            ui,
+            s,
+            rows,
+            &[],
+            "Steam Controller access",
+            en(
+                "Nightjar needs macOS Input Monitoring to read a Steam Controller. See whether it is on, and how to turn it on.",
+            ),
+            |ui, s| {
+                let label = if s.input_monitoring_help_hidden {
+                    en("Show help and reminders")
+                } else {
+                    en("Show help")
+                };
+                let button = quiet_button(ui, label);
+                if button.clicked() {
+                    if std::mem::take(&mut s.input_monitoring_help_hidden) {
+                        commands.push(Command::SaveSettings);
+                    }
+                    commands.push(Command::ShowInputMonitoringHelp);
+                }
+                button
+            },
+        );
+    }
     // Every controller shortcut in one place (nightjar#452), in the order Android's group has them.
     rows.group(en("Controller shortcuts"));
     rows.when(s.controllers);
@@ -537,6 +573,15 @@ fn controller_rows(
             ui,
             s,
             rows,
+            &["osc_below"],
+            "Controls below the picture",
+            "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game.",
+            |ui, s| toggle(ui, &mut s.osc_below),
+        );
+        setting_row(
+            ui,
+            s,
+            rows,
             &["osc_auto_hide"],
             "Auto-hide with physical controller",
             "Hide the virtual gamepad automatically while a Bluetooth or USB controller is connected.",
@@ -786,6 +831,36 @@ fn controller_rows(
         "Keep sending controller input to the stream even when Nightjar is not the focused window.",
         |ui, s| toggle(ui, &mut s.background_controllers),
     );
+    if cfg!(target_os = "linux") {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["local_steam_buttons"],
+            "Keep Steam buttons on this device",
+            "The Steam and Quick Access (…) buttons open Steam's menus here instead of reaching the PC. They no longer open the Control Center.",
+            |ui, s| toggle(ui, &mut s.local_steam_buttons),
+        );
+    }
+    if cfg!(any(target_os = "linux", windows, target_os = "macos")) && !layered {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["steam_controller_direct"],
+            "Read Steam Controller (2026) directly",
+            "Gives the PC its trackpads, grips and gyro. Automatic leaves it to Steam Input when Nightjar runs under Steam. With Steam Input active, presses can arrive twice.",
+            |ui, s| {
+                widgets::choice(
+                    ui,
+                    "steam_controller_direct",
+                    &mut s.steam_controller_direct,
+                    crate::config::SteamControllerDirect::ALL,
+                    |v| tr(v.label()),
+                )
+            },
+        );
+    }
     rows.always();
     if !layered {
         setting_row(
@@ -801,6 +876,20 @@ fn controller_rows(
     // How the stream menu opens and what it holds, as Android's Stream menu group. Android's
     // floating menu button has no desktop row: a window has a pointer and keys to open the menu.
     rows.group(en("Control Center"));
+    let editor = ui.make_persistent_id("settings-control-center-editor");
+    let mut expanded = ui.data(|d| d.get_temp::<bool>(editor).unwrap_or_default());
+    if setting_row(ui, s, rows, &["control_center_favorites"], "Edit Control Center",
+        "Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.",
+        |ui,_| {
+            let response = quiet_button(ui, "Change");
+            if response.clicked() {
+                expanded = !expanded;
+                ui.data_mut(|d| d.insert_temp(editor, expanded));
+            }
+            response
+        }).is_some() && expanded {
+        crate::stream_menu::favorites::edit(ui, &mut s.control_center_favorites, tv);
+    }
     setting_row(
         ui,
         s,

@@ -46,6 +46,7 @@ public class SettingsCatalogGen {
     static final String RETIRED_OSC_STYLE_PREF_STRING = "list_osc_style";
     public static final String OSC_STICK_MODE_PREF_STRING = "list_osc_stick_mode";
     public static final String OSC_STICK_DEADZONE_PREF_STRING = "seekbar_osc_stick_deadzone";
+    public static final String OSC_BELOW_PREF_STRING = "checkbox_osc_below";
     public static final String OSC_AUTO_HIDE_PREF_STRING = "checkbox_osc_auto_hide";
     public static final String OSC_STICK_FLOATING = "floating";
     public static final String OSC_STICK_FIXED = "fixed";
@@ -420,6 +421,7 @@ public class SettingsCatalogGen {
             {"checkbox_absolute_mouse_mode", "relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"},
             {"controllers", "gamepad", "multiplayer", "second player", "local coop"},
             {"controller_button_mapping", "remap", "rebind", "back buttons", "paddles", "swap buttons"},
+            {"cover_controls", "rear triggers", "foldable", "back buttons"},
             {"controller_test", "controller not working", "button test"},
             {"checkbox_show_onscreen_controls", "virtual gamepad", "touch controls", "virtual controller", "onscreen buttons"},
             {"checkbox_keyboard_follows_text_fields", "soft keyboard", "virtual keyboard", "typing"},
@@ -437,6 +439,7 @@ public class SettingsCatalogGen {
             {"list_emulated_controller", "ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"},
             {"list_gamepad_menu_combo", "button combo"},
             {"controller_shortcut_combos", "button combo", "key combo", "windows key"},
+            {"control_center_favorites", "pins", "compact", "favorites"},
             {"list_guide_menu_hold", "button combo", "ps button"},
             {"seekbar_mouse_speed", "mouse sensitivity", "cursor speed", "pointer speed", "dpi"},
             {"checkbox_local_mouse_cursor", "mouse lag", "invisible cursor", "two cursors"},

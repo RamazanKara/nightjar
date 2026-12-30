@@ -46,6 +46,7 @@ use crate::stream::{self, LaunchIntent, Running};
 mod command;
 mod events;
 mod input;
+mod open_play;
 mod overlay;
 mod render;
 mod session;
@@ -60,8 +61,12 @@ use overlay::Overlay;
 // Store calls its process-wide hook on reads and saves, including the save on leaving the app.
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn in_background() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 fn memberships_enabled(on: bool) -> bool {
-    on && !BACKGROUND.load(Ordering::Relaxed)
+    on && !in_background()
 }
 
 pub(crate) fn internet_play(on: bool) {
@@ -126,7 +131,10 @@ pub struct AddedPc {
 pub enum Event {
     HostsChanged,
     /// What the TV says of its panel, which "native" streams follow.
-    Panel(Display),
+    Panel {
+        display: Display,
+        hdr: bool,
+    },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
     /// The answer to a PC added by hand, with the address as it was typed.
@@ -143,6 +151,7 @@ pub enum Event {
     /// The PC's games and its server info (boxed: the info is large beside the other events).
     Apps {
         uuid: String,
+        cancel: nightjar_core::hosts::poll::PollCancel,
         result: Result<(Vec<HostApp>, Box<ServerInfo>), String>,
     },
     Cover {
@@ -306,6 +315,7 @@ pub enum Event {
         kind: u8,
         rate_hz: u16,
     },
+    GuestsChanged { session_id: u64 },
     /// The PC's guests on this game, read or changed.
     Guests {
         session_id: u64,
@@ -369,6 +379,7 @@ impl Event {
             | Event::LinkNotice { session_id, .. }
             | Event::RateChange { session_id, .. }
             | Event::Curtain { session_id, .. }
+            | Event::GuestsChanged { session_id }
             | Event::Guests { session_id, .. }
             | Event::Doctor { session_id, .. }
             | Event::HostAudio { session_id, .. }
@@ -511,6 +522,7 @@ pub struct App<'a> {
     tip_due: tips::Due,
     /// The PC being woken: packets go out again until it answers, as on the desktop.
     waking: Wakes,
+    open_play: Option<open_play::Start>,
     /// When the PC being woken was last asked whether it is there.
     wake_checked: Option<Instant>,
     /// A launch waiting on `Dialog::ConfirmReplace` before replacing another running game.
@@ -555,6 +567,8 @@ pub struct App<'a> {
     screen_awake_applied: Option<bool>,
     /// Last applied host-polling pause state, reconciled in `pump` (see `sync_host_polling`).
     polling_paused: bool,
+    /// Active NDL HDR10 video plane for `Screen::HdrCalibration`.
+    hdr_cal: crate::hdr_calibration::Presenter,
 }
 
 impl<'a> App<'a> {
@@ -563,7 +577,8 @@ impl<'a> App<'a> {
         // The panel's size and rate arrive from a thread (`Event::Panel`); 4K60 until then,
         // or 1080p60 on a TV older than webOS 5, which its NDL tells where the version can't be
         // read.
-        let webos_major = match crate::ndl::media_path() {
+        let path = crate::ndl::media_path();
+        let webos_major = match path {
             crate::ndl::MediaPath::Legacy => Some(4),
             _ => crate::settings::webos_major(),
         };
@@ -586,7 +601,17 @@ impl<'a> App<'a> {
                 display.height,
                 display.refresh_hz
             );
-            send_event(&panel_tx, Event::Panel(display));
+            // Deliver the native size and rate without waiting for another Luna answer.
+            let report = |support| {
+                let hdr = crate::settings::recommended_hdr(path, display, support);
+                send_event(&panel_tx, Event::Panel { display, hdr });
+            };
+            report(None);
+            if path == crate::ndl::MediaPath::DirectMedia
+                && let Some(supported) = crate::settings::hdr10_support()
+            {
+                report(Some(supported));
+            }
         });
         crate::locale::ask(&tx);
         let display = crate::settings::tv_display(None, None, webos_major);
@@ -595,7 +620,7 @@ impl<'a> App<'a> {
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
-        let mut settings: Settings = store.settings();
+        let mut settings: Settings = store.webos_settings();
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -613,6 +638,7 @@ impl<'a> App<'a> {
             first_save = store.save_settings(&settings);
         }
         let mut launcher = Launcher::new(settings, store.profiles(), store.shortcuts(), display);
+        launcher.start_plugins(&store, false, None);
         // Settings leaves out what only the desktop app does with a stream.
         launcher.tv = true;
         // Interface scale's Auto, which Reset all settings goes back to, is the size of a first start.
@@ -622,10 +648,10 @@ impl<'a> App<'a> {
         launcher.favourites = store.favourites();
         launcher.hidden_games = store.hidden_games();
         launcher.hidden_devices = store.hidden_devices();
-        // Every webOS TV that runs Nightjar shows HDR10: HDR's Auto turns it on, as on an HDR
-        // monitor.
-        launcher.hdr_display = true;
-        launcher.hdr_display_probe = Some(|| true);
+        launcher.hdr_display = crate::settings::recommended_hdr(path, display, None);
+        launcher.hdr_calibration_store = store.hdr_calibrations();
+        launcher.current_display_id = "builtin".into();
+        launcher.current_display_name = crate::hdr_calibration::display_name();
         launcher.input_source = InputSource::Remote;
         egui.options_mut(|o| o.zoom_with_keyboard = false);
         let waker: nightjar_desktop_config::hosts_types::Waker = Arc::new(|| {});
@@ -667,6 +693,7 @@ impl<'a> App<'a> {
             failed: None,
             tip_due: tips::Due::default(),
             waking: Wakes::default(),
+            open_play: None,
             wake_checked: None,
             pending_replace: None,
             running: None,
@@ -692,6 +719,7 @@ impl<'a> App<'a> {
             was_streaming: false,
             screen_awake_applied: None,
             polling_paused: false,
+            hdr_cal: crate::hdr_calibration::Presenter::default(),
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
@@ -699,6 +727,7 @@ impl<'a> App<'a> {
         app.model.has_identity = true;
         app.seed_initial_hosts();
         app.sync_model();
+        app.prepare_start();
         if let Err(e) = first_save {
             app.save_failed("the first settings", &e);
         }
@@ -814,6 +843,10 @@ impl<'a> App<'a> {
         if self.model.list.len() != before {
             self.art_landed = true;
         }
+        // A final answer can arrive after the poll was cancelled. Defer follow-up reads.
+        if self.background {
+            return;
+        }
         // A paired PC that is online lists its games for Home at once, as on the desktop.
         let due: Vec<u64> = self
             .model
@@ -871,7 +904,9 @@ impl<'a> App<'a> {
     }
 
     fn load_apps(&mut self, id: u64) {
-        if let Some(uuid) = self.uuid_of(id) {
+        if !self.background
+            && let Some(uuid) = self.uuid_of(id)
+        {
             if let Some(host) = self.model.get_mut(id)
                 && !matches!(host.apps, Apps::Loaded(_))
             {
@@ -881,28 +916,30 @@ impl<'a> App<'a> {
         }
     }
 
-    pub fn shutdown(&mut self) {
+    pub fn shutdown(&mut self) -> bool {
+        self.cancel_start();
+        self.launcher.finish_plugins();
         self.save_open_page();
+        self.hdr_cal.close();
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
-            running.session.stop();
-            running.media.unload();
+            stream::stop(running, None);
         }
         self.close_stream_keyboard();
         self.sync_stream_input_mode();
         if let Some(connecting) = self.connecting.take() {
             connecting.interrupt.interrupt();
         }
-        if !stream::wait_for_stops(Duration::from_secs(3)) {
-            logf!("shutdown: timed out waiting for stream teardown");
-        }
+        let until = Instant::now() + Duration::from_secs(3);
+        let stopped = stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         while let Ok(event) = self.rx.try_recv() {
             if let Event::StreamStarted { running, .. } = event {
-                running.session.stop();
-                running.media.unload();
+                stream::stop(*running, None);
             }
         }
+        let stopped =
+            stopped && stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
         self.pads.stop_rumble(self.sdl);
         self.pads.close_all(self.sdl);
         if let Err(e) = self.store.save_settings(&self.launcher.settings) {
@@ -910,6 +947,7 @@ impl<'a> App<'a> {
         }
         self.hosts.shutdown();
         network_background(true);
+        stopped
     }
 }
 

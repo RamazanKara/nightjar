@@ -24,6 +24,7 @@ fn rubylight() -> HostCapabilities {
         ],
         client_roaming: false,
         direct_input: false,
+        progress_ping: false,
         cursor_shape_large: false,
         cursor_state: false,
     }
@@ -69,6 +70,47 @@ fn start_sends_start_messages_then_pings() {
     assert!(host_reads(&mut s).is_empty());
     s.poll(t0 + PERIODIC_PING_INTERVAL);
     assert_eq!(host_reads(&mut s).len(), 1);
+}
+
+#[test]
+fn progress_ping_requires_an_offer_and_a_received_frame() {
+    for offered in [false, true] {
+        let mut caps = rubylight();
+        caps.progress_ping = offered;
+        let mut s = ControlSession::new(caps, &KEY, SessionOptions::default());
+        let now = Instant::now();
+        s.start(now);
+        s.poll(now);
+        assert_eq!(host_reads(&mut s)[2].3, [4, 0, 0, 0, 0, 0, 0, 0]);
+        // Even a partial newer frame proves the video path is making progress.
+        s.frame_seen(0x12345678, now);
+        s.poll(now + PERIODIC_PING_INTERVAL);
+        let wire = if offered {
+            vec![4, 0, 0x78, 0x56, 0x34, 0x12, b'R', 1]
+        } else {
+            vec![4, 0, 0, 0, 0, 0, 0, 0]
+        };
+        assert_eq!(host_reads(&mut s), [(0, Delivery::Reliable, 0x0200, wire)]);
+        if offered {
+            // A decoder backlog suppresses only the progress sample, never the
+            // heartbeat or the real frame number used by loss and IDR tracking.
+            s.video_backlogged = true;
+            s.frame_seen(0x12345679, now + PERIODIC_PING_INTERVAL);
+            s.poll(now + PERIODIC_PING_INTERVAL * 2);
+            assert_eq!(
+                host_reads(&mut s),
+                [(0, Delivery::Reliable, 0x0200, vec![4, 0, 0, 0, 0, 0, 0, 0])]
+            );
+            assert_eq!(s.last_seen_frame, 0x12345679);
+            s.video_backlogged = false;
+            s.frame_seen(0x1234567a, now + PERIODIC_PING_INTERVAL * 2);
+            s.poll(now + PERIODIC_PING_INTERVAL * 3);
+            assert_eq!(
+                rubylight_protocol::control::ping_frame(&host_reads(&mut s)[0].3),
+                Some(0x1234567a)
+            );
+        }
+    }
 }
 
 #[test]
@@ -399,6 +441,25 @@ fn termination_ends_the_session_once() {
 }
 
 #[test]
+fn a_wrong_picture_number_and_the_way_back_are_no_loss() {
+    let mut s = session(SessionOptions::default());
+    let t0 = Instant::now();
+    let ms = |n| t0 + Duration::from_millis(n);
+    s.frame_seen(1, t0);
+    s.frame_seen(2, ms(3100));
+    for frame in 3..=1_000u32 {
+        let at = 3100 + u64::from(frame) * 8;
+        if frame % 300 == 0 {
+            s.frame_seen(frame + 900, ms(at));
+        } else {
+            s.frame_complete(frame, false);
+            s.frame_seen(frame, ms(at));
+        }
+    }
+    assert_eq!(s.take_events(), []);
+}
+
+#[test]
 fn connection_status_follows_frame_loss() {
     let mut s = session(SessionOptions::default());
     let t0 = Instant::now();
@@ -660,6 +721,40 @@ fn only_a_newer_idr_cancels_the_request_and_keeps_the_cooldown() {
 }
 
 #[test]
+fn a_timer_retry_preserves_the_pending_failure_but_a_new_failure_moves_it() {
+    let interval = Duration::from_millis(1500);
+    for (deferred, new_failure) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut s = session(SessionOptions {
+            idr_request_interval: interval,
+            ..Default::default()
+        });
+        let now = Instant::now();
+        s.start(now);
+        if deferred {
+            s.request_idr_frame();
+            s.poll(now);
+            host_reads(&mut s);
+        }
+        s.frame_seen(100, now);
+        s.request_idr_frame();
+        s.poll(now);
+        assert_eq!(sent_idr(&mut s), !deferred);
+        let retry = now + Duration::from_millis(500);
+        s.frame_seen(500, retry);
+        if new_failure {
+            s.request_idr_frame();
+        } else {
+            s.retry_idr_frame();
+        }
+        s.poll(retry);
+        assert!(!sent_idr(&mut s));
+        s.idr_decoded(495);
+        s.poll(now + interval);
+        assert_eq!(sent_idr(&mut s), new_failure);
+    }
+}
+
+#[test]
 fn a_deferred_idr_does_not_hold_new_rfi_or_ltr_feedback() {
     let mut s = session(SessionOptions {
         reference_frame_invalidation: true,
@@ -675,6 +770,7 @@ fn a_deferred_idr_does_not_hold_new_rfi_or_ltr_feedback() {
     s.request_idr_frame();
     s.frame_complete(2, true);
     s.frame_loss(3, 4);
+    s.request_idr_frame(); // Feedback queued before this deferred request must survive too.
     s.poll(now);
     let kinds: Vec<_> = host_reads(&mut s).iter().map(|m| m.2).collect();
     assert_eq!(kinds, [0x0350, 0x0301]);

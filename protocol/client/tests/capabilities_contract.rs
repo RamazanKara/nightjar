@@ -83,6 +83,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::ServerCommands => "server_commands",
         Feature::AppUuids => "app_uuids",
         Feature::LaunchByUuid => "launch_by_uuid",
+        Feature::GuestLaunch => "guest_launch",
         Feature::VirtualDisplay => "virtual_display",
         Feature::VirtualDisplayHdr => "virtual_display_hdr",
         Feature::HostDisplayModes => "host_display_modes",
@@ -142,6 +143,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::AwayWakeRelay => "away_wake_relay",
         Feature::StreamDoctorV2 => "stream_doctor_v2",
         Feature::LaunchCurtain => "launch_curtain",
+        Feature::AutoRateCheck => "auto_rate_check",
         Feature::HeadphoneSurround => "headphone_surround",
         Feature::HubSync => "hub_sync",
         Feature::PartyAudio => "party_audio",
@@ -167,6 +169,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::WorkstationAgent => "workstation_agent",
         Feature::GameUpdates => "game_updates",
         Feature::ScreenChange => "screen_change",
+        Feature::GuestsChanged => "guests_changed",
     }
 }
 

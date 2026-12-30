@@ -11,9 +11,9 @@ publish = false
 default = []
 # The Android demo's 36 games on the real launcher with no network and no host, driven from stdin
 # for captures (ui/demo.rs). Never in a build that ships.
-demo-library = ["nightjar-desktop-config/demo-library", "dep:image"]
+demo-library = ["nightjar-desktop-config/demo-library", "image/bmp", "image/png", "image/jpeg"]
 # Test fixtures/helpers used by `nightjar-desktop` unit tests only (`[dev-dependencies]`).
-test-support = ["nightjar-desktop-config/test-support", "dep:image"]
+test-support = ["nightjar-desktop-config/test-support", "image/bmp", "image/png", "image/jpeg"]
 
 [dependencies]
 nightjar-desktop-config = { path = "../desktop-config" }
@@ -21,11 +21,14 @@ nightjar-policy = { path = "../policy" }
 rubylight-native-api = { path = "../native-api" }
 rubylight-protocol = { path = "../core" }
 egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
-image = { version = "0.25", default-features = false, features = ["bmp", "png", "jpeg"], optional = true }
+image = { version = "0.25", default-features = false, features = ["webp"] }
 serde_json = "1"
 qrcodegen = "1.8"
 # The line a system font's letters stand on (theme/fonts.rs); egui reads fonts with it too.
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
 nightjar-desktop-config = { path = "../desktop-config", features = ["test-lang", "test-support"] }

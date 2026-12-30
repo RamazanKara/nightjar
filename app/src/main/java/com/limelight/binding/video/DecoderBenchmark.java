@@ -149,6 +149,9 @@ public final class DecoderBenchmark {
                     if (us > 0) {
                         measuredAny = true;
                         editor.putLong(entry, us);
+                        if (VendorLowLatencyKeys.isXringHevc(decoder.getName())) {
+                            editor.putBoolean("xringBoost", times[2] == 1);
+                        }
                         String suffix = MIMES[i] + "|" + decoder.getName();
                         if (times[1] > 0) editor.putLong(WRITTEN_PREFIX + suffix, times[1]);
                         else editor.remove(WRITTEN_PREFIX + suffix);
@@ -263,7 +266,9 @@ public final class DecoderBenchmark {
         for (String entry : prefs.getAll().keySet()) {
             for (int i = 0; i < MIMES.length; i++) {
                 if (entry.endsWith("|" + MIMES[i])) {
-                    parts.add(CODEC_NAMES[i] + String.format(Locale.US, " %.1f ms", prefs.getLong(entry, 0) / 1000f));
+                    String label = CODEC_NAMES[i];
+                    if (i == 1 && prefs.getBoolean("xringBoost", false)) label += " XRing";
+                    parts.add(label + String.format(Locale.US, " %.1f ms", prefs.getLong(entry, 0) / 1000f));
                 }
             }
         }
@@ -402,7 +407,7 @@ public final class DecoderBenchmark {
                 sample.clear();
                 extractor.advance();
             }
-            if (frames.isEmpty()) return new long[2];
+            if (frames.isEmpty()) return new long[3];
 
             int width = baseFormat.getInteger(MediaFormat.KEY_WIDTH), height = baseFormat.getInteger(MediaFormat.KEY_HEIGHT);
             if (writtenTimes) {
@@ -413,7 +418,11 @@ public final class DecoderBenchmark {
                 texture.setDefaultBufferSize(width, height);
                 surface = new Surface(texture);
             }
-            boolean customActive = customFlags != null && customFlags.hasEntries();
+            customFlags = customFlags.forDecoder(decoder.getName(), mime, CLIP_FPS,
+                    vendorLowLatency && !MediaCodecLowLatencyOptions.omitsHevcLowLatencyFlags(
+                            mime, decoder.getName(), hevcLowLatencyMode));
+            boolean customActive = customFlags.hasEntries();
+            boolean xringBoost = customFlags.xringFallback != null;
             for (int tryNumber = 0;; tryNumber++) {
                 MediaFormat format = new MediaFormat(baseFormat);
                 boolean newFormat = MediaCodecHelper.setDecoderLowLatencyOptions(format, decoder, tryNumber, androidLowLatency,
@@ -429,6 +438,13 @@ public final class DecoderBenchmark {
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     codec.release();
                     codec = null;
+                    if (customFlags.xringFallback != null) {
+                        xringBoost = false;
+                        customFlags = customFlags.xringFallback;
+                        customActive = customFlags.hasEntries();
+                        tryNumber = -1;
+                        continue;
+                    }
                     if (!newFormat) {
                         if (customActive) {
                             customActive = false;
@@ -483,10 +499,10 @@ public final class DecoderBenchmark {
                     }
                 }
             }
-            return new long[] {median(samples), median(written)};
+            return new long[] {median(samples), median(written), xringBoost ? 1 : 0};
         } catch (Exception e) {
             LimeLog.warning("Decoder benchmark " + how + " failed: " + e);
-            return new long[2];
+            return new long[3];
         } finally {
             if (codec != null) {
                 try {
@@ -504,7 +520,7 @@ public final class DecoderBenchmark {
 
     private static long[] gaveUp(String how, String what, int round, int frame) {
         LimeLog.warning("Decoder benchmark " + how + ": " + what + " in round " + (round + 1) + ", frame " + (frame + 1));
-        return new long[2];
+        return new long[3];
     }
 
     /** Waits for the next picture and gives it back at once: when it was written, or 0 when none came. */

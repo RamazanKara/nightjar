@@ -314,7 +314,11 @@ impl Launcher {
     }
 
     /// The hidden devices with `key` hidden or shown, to save before [`Self::saved_device_visibility`].
-    pub fn device_visibility(&self, key: String, hidden: bool) -> std::collections::BTreeSet<String> {
+    pub fn device_visibility(
+        &self,
+        key: String,
+        hidden: bool,
+    ) -> std::collections::BTreeSet<String> {
         let mut keys = self.hidden_devices.clone();
         if hidden {
             keys.insert(key);
@@ -385,7 +389,7 @@ impl Launcher {
             self.show_hidden_devices = false;
         }
         if let Some(state) = first_run_of(view.hosts) {
-            self.first_run(ui, view, state, commands);
+            crate::theme::plugin::original_in(ui, |ui| self.first_run(ui, view, state, commands));
             return;
         }
         if self.found_shown
@@ -455,7 +459,7 @@ impl Launcher {
             && !replaced(host)
         {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = space::S;
+                ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::S);
                 let advice =
                     tr("Check the PC’s address and make sure its streaming app is running.");
                 ui.label(RichText::new(advice).color(ON_SURFACE_VARIANT));
@@ -470,7 +474,7 @@ impl Launcher {
         // when it could not start) and where help is.
         if visible.len() <= columns {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = space::S;
+                ui.spacing_mut().item_spacing.x = crate::theme::plugin_metrics::gap(space::S);
                 let words = if view.hosts.discovering {
                     tr("Looking for other PCs on this network")
                 } else {
@@ -490,7 +494,7 @@ impl Launcher {
                 self.focus_item(&help, "how-to-connect", false);
             });
         }
-        ui.add_space(space::L);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::L));
     }
 
     /// [`Self::pc_status`], or what became of a PC that another one stands in for.
@@ -576,15 +580,21 @@ impl Launcher {
         let key = format!("host:{}", host.id);
         self.focus_item(&whole(&action_response), &key, first);
         if let Some(version) = host.update_offer() {
-            let at = pos2(end + space::S, foot.start.y);
-            let room = foot.more.left() - space::S - remove_w - at.x;
+            let at = pos2(
+                end + crate::theme::plugin_metrics::gap(space::S),
+                foot.start.y,
+            );
+            let room =
+                foot.more.left() - crate::theme::plugin_metrics::gap(space::S) - remove_w - at.x;
             if let Some((right, menu)) = self.pc_update_button(ui, host, version, at, room, &whole)
             {
                 (end, asked) = (right, menu);
             }
         }
         // An update keeps priority on a narrow card: its menu always leads to the settings too.
-        if (host.paired() || replaced) && end + space::S <= foot.settings.left() {
+        if (host.paired() || replaced)
+            && end + crate::theme::plugin_metrics::gap(space::S) <= foot.settings.left()
+        {
             let (key, icon, label) = if replaced {
                 ("remove", Icon::Trash, tr("Remove PC"))
             } else {

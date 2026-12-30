@@ -268,6 +268,8 @@ public final class AppTheme {
      * on a TV, where the day palette is not safe to draw, as System does there.
      */
     public static boolean isDark(Context context) {
+        PluginContext look = PluginContext.of(context);
+        if (look != null) return !look.day;
         if (isOledBlack(context)) return true;
         String theme = theme(PreferenceManager.getDefaultSharedPreferences(context));
         if (THEME_LIGHT.equals(theme)) return isTelevision(context);
@@ -305,17 +307,17 @@ public final class AppTheme {
 
     /** The interface's regular weight, for text that is drawn or styled in code. */
     public static android.graphics.Typeface face(Context context) {
-        return face(context, R.font.figtree, android.graphics.Typeface.DEFAULT);
+        return face(context, R.font.nj_face, android.graphics.Typeface.DEFAULT);
     }
 
     /** Its semibold: names, buttons, labels. */
     public static android.graphics.Typeface strongFace(Context context) {
-        return face(context, R.font.figtree_600, android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        return face(context, R.font.nj_face_strong, android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
     }
 
     /** Its bold: titles and headings. */
     public static android.graphics.Typeface boldFace(Context context) {
-        return face(context, R.font.figtree_700, android.graphics.Typeface.DEFAULT_BOLD);
+        return face(context, R.font.nj_face_bold, android.graphics.Typeface.DEFAULT_BOLD);
     }
 
     /** The regular weight, or the semibold for a {@code line}, with figures of one width: the stats over a stream. */

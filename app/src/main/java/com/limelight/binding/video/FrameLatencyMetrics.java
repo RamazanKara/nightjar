@@ -145,16 +145,29 @@ final class FrameLatencyMetrics {
         scanoutFrames++;
     }
 
-    String takeScanoutLatency() {
-        if (scanoutFrames == 0) {
-            return null;
+    static final class Scanout {
+        final long totalNs, maxNs;
+        final int frames;
+
+        Scanout(long totalNs, long maxNs, int frames) {
+            this.totalNs = totalNs;
+            this.maxNs = maxNs;
+            this.frames = frames;
         }
-        String line = String.format(Locale.US, "Scanout latency (decoded to on screen): avg %.1f ms, max %.1f ms, %d frames",
-                scanoutTotalNs / 1e6 / scanoutFrames, scanoutMaxNs / 1e6, scanoutFrames);
+
+        String line() {
+            return String.format(Locale.US, "Scanout latency (decoded to on screen): avg %.1f ms, max %.1f ms, %d frames",
+                    totalNs / 1e6 / frames, maxNs / 1e6, frames);
+        }
+    }
+
+    Scanout takeScanoutLatency() {
+        if (scanoutFrames == 0) return null;
+        Scanout sample = new Scanout(scanoutTotalNs, scanoutMaxNs, scanoutFrames);
         scanoutTotalNs = 0;
         scanoutMaxNs = 0;
         scanoutFrames = 0;
-        return line;
+        return sample;
     }
 
     void markRenderCallbacksUnavailable() {
@@ -345,41 +358,47 @@ final class FrameLatencyMetrics {
         }
     }
 
-    long[][] snapshotSamples(long nowNs, long windowNs, boolean recentOnly) {
-        long[][] snapshot = new long[samples.length][];
-        for (int stage = 0; stage < snapshot.length; stage++) {
-            long[] values = new long[counts[stage]];
-            int count = 0;
-            for (int i = 0; i < counts[stage]; i++) {
-                long observedAt = sampleTimes[stage][i];
-                if (!recentOnly || (observedAt > 0 && observedAt <= nowNs && nowNs - observedAt <= windowNs)) {
-                    values[count++] = samples[stage][i];
-                }
-            }
-            snapshot[stage] = count == values.length ? values : Arrays.copyOf(values, count);
+    // Copy only while holding the frame lock. A reader can filter, sort and allocate its
+    // result after releasing it, even when the stream fills every stage of the window.
+    void snapshotSamples(Snapshot out, boolean recentOnly) {
+        for (int stage = 0; stage < STAGES; stage++) {
+            int n = counts[stage];
+            out.counts[stage] = n;
+            System.arraycopy(samples[stage], 0, out.values[stage], 0, n);
+            if (recentOnly) System.arraycopy(sampleTimes[stage], 0, out.times[stage], 0, n);
         }
-        return snapshot;
     }
 
-    static double[][] summarizeSnapshot(long[][] snapshot, boolean median) {
-        // Per stage: samples, average, p95, p99 and, when asked for, median, in milliseconds.
-        double[][] summary = new double[snapshot.length][median ? 5 : 4];
-        for (int stage = 0; stage < snapshot.length; stage++) {
-            long[] values = snapshot[stage];
-            summary[stage][0] = values.length;
-            if (values.length == 0) {
-                continue;
+    static final class Snapshot {
+        private final long[][] values = new long[STAGES][WINDOW_SIZE];
+        private final long[][] times = new long[STAGES][WINDOW_SIZE];
+        private final int[] counts = new int[STAGES];
+
+        double[][] summarize(long nowNs, long windowNs, boolean recentOnly, boolean median) {
+            // Per stage: samples, average, p95, p99 and, when asked for, median, in milliseconds.
+            double[][] summary = new double[STAGES][median ? 5 : 4];
+            for (int stage = 0; stage < STAGES; stage++) {
+                long[] row = values[stage];
+                int n = counts[stage];
+                if (recentOnly) {
+                    int kept = 0;
+                    for (int i = 0; i < n; i++) {
+                        long at = times[stage][i];
+                        if (at > 0 && at <= nowNs && nowNs - at <= windowNs) row[kept++] = row[i];
+                    }
+                    n = kept;
+                }
+                if (n == 0) continue;
+                Arrays.sort(row, 0, n);
+                double sum = 0;
+                for (int i = 0; i < n; i++) sum += row[i];
+                summary[stage][0] = n;
+                summary[stage][1] = sum / n / 1000000;
+                summary[stage][2] = row[(int) Math.ceil(n * 0.95) - 1] / 1000000.0;
+                summary[stage][3] = row[(int) Math.ceil(n * 0.99) - 1] / 1000000.0;
+                if (median) summary[stage][4] = row[(int) Math.ceil(n * 0.5) - 1] / 1000000.0;
             }
-            Arrays.sort(values);
-            double sum = 0;
-            for (long value : values) {
-                sum += value;
-            }
-            summary[stage][1] = sum / values.length / 1000000;
-            summary[stage][2] = values[(int) Math.ceil(values.length * 0.95) - 1] / 1000000.0;
-            summary[stage][3] = values[(int) Math.ceil(values.length * 0.99) - 1] / 1000000.0;
-            if (median) summary[stage][4] = values[(int) Math.ceil(values.length * 0.5) - 1] / 1000000.0;
+            return summary;
         }
-        return summary;
     }
 }

@@ -49,6 +49,7 @@ final class StreamMenuLinePage {
     private Entry reconnect;
     private boolean caps;
     private String shape;
+    private List<String> pinned = List.of();
     private TextView problems, launchNotice, audioNote;
     private TileGrid.Tile sound, picture, auto, frames, undo;
     private MaterialButton leave;
@@ -82,6 +83,7 @@ final class StreamMenuLinePage {
         tiles.clear();
         reconnect = null;
         shape = null;
+        pinned = List.of();
         problems = launchNotice = audioNote = null;
         sound = picture = auto = frames = undo = null;
         leave = null;
@@ -123,7 +125,9 @@ final class StreamMenuLinePage {
 
     // What the page was built from besides the items on offer: a refresh draws it again only when this changed.
     private String shape(Options o) {
-        return o.screenshotAvailable + "|" + o.streamMuteAvailable + "|" + unread(o) + "|" + o.problems + "|" + o.launchNotice
+        return (pinned.contains("privacy_curtain") && o.privacyCurtainOffered) + "|"
+                + (pinned.contains("monitor_switch") && o.monitorDisplays != null && o.monitorDisplays.canSwitch()) + "|"
+                + (pinned.contains("record") && o.dvr != null && o.dvr.recording()) + "|" + o.screenshotAvailable + "|" + o.streamMuteAvailable + "|" + unread(o) + "|" + o.problems + "|" + o.launchNotice
                 + "|" + editable(o) + "|" + generates(o) + (track == null ? "" : "|" + switchesAuto(o) + "|" + o.bitrateLimitKbps + "|" + o.bitratePyroWave);
     }
 
@@ -183,8 +187,16 @@ final class StreamMenuLinePage {
     }
 
     /** The row: what is switched in a moment before Return to stream, what leads on after it. The ways out follow. */
-    void render(Options o, List<Entry> offered, ControlCenterModel.Dock model, Map<String, String> labels, boolean caps) {
+    void render(Options o, List<Entry> offered, ControlCenterModel.Dock model, Map<String, String> labels, boolean caps,
+                ControlCenterFavorites favorites) {
+        if (favorites != null && !favorites.automatic) pinned = favorites.pins;
         begin(o, offered, model, labels, caps);
+        if (favorites != null && !favorites.automatic) {
+            pins(o, offered, model, favorites);
+            after(StreamMenuCatalog.action(Section.QUICK, Item.MORE, R.string.stream_tile_more, R.drawable.ic_glass_more), MORE);
+            refresh(o);
+            return;
+        }
         Entry keyboard = known(offered, model, Item.KEYBOARD, Item.PC_KEYBOARD), overlay = known(offered, model, Item.OVERLAY),
                 microphone = known(offered, model, Item.MICROPHONE), resume = known(offered, model, Item.RESUME_GAME),
                 pause = known(offered, model, Item.SUSPEND_GAME), clipboard = known(offered, model, Item.CLIPBOARD_SEND),
@@ -215,6 +227,37 @@ final class StreamMenuLinePage {
         after(clipboard != null ? clipboard : pause, clipboard != null ? CLIPBOARD : PAUSE);
         after(StreamMenuCatalog.action(Section.QUICK, Item.MORE, R.string.stream_tile_more, R.drawable.ic_glass_more), MORE);
         refresh(o);
+    }
+
+    private void pins(Options o, List<Entry> offered, ControlCenterModel.Dock model, ControlCenterFavorites favorites) {
+        dock.line().ordered = true;
+        List<Entry> visible = new ArrayList<>();
+        for (String id : favorites.pins) {
+            Entry entry = switch (id) {
+                case "screenshot" -> o.screenshotAvailable
+                        ? StreamMenuCatalog.action(Section.QUICK, Item.SCREENSHOT, R.string.stream_screenshot, R.drawable.ic_camera) : null;
+                case "mute_audio" -> o.streamMuteAvailable
+                        ? StreamMenuCatalog.entry(Section.QUICK, Item.STREAM_MUTE, R.string.settings_quick_sound, R.drawable.ic_speaker, o.streamAudioMuted) : null;
+                case "monitor_switch" -> o.monitorDisplays != null && o.monitorDisplays.canSwitch()
+                        ? StreamMenuCatalog.action(Section.DISPLAY, Item.SWITCH_DISPLAY, R.string.stream_switch_display, R.drawable.ic_monitor) : null;
+                case "privacy_curtain" -> o.privacyCurtainOffered
+                        ? StreamMenuCatalog.entry(Section.HOST, Item.PRIVACY_CURTAIN, R.string.stream_privacy_curtain,
+                                R.drawable.ic_visibility, StreamMenuModulePage.privacyCurtainActive(o)) : null;
+                case "bitrate" -> known(offered, model, Item.RATE_CHANGE, Item.BITRATE);
+                case "picture" -> model.page(ControlCenterModel.PICTURE) != null
+                        ? StreamMenuCatalog.action(Section.DISPLAY, Item.PICTURE, R.string.control_center_picture, R.drawable.ic_picture) : null;
+                default -> model.moduleOf(id) == null ? null : StreamMenuCatalog.find(offered, id);
+            };
+            if (entry != null) visible.add(entry);
+        }
+        int start = Math.min(visible.size(), (visible.size() + model.footer.size() + 1) / 2);
+        for (int i = 0; i < visible.size(); i++) {
+            Entry entry = visible.get(i);
+            TileGrid.Tile tile = tile(entry, name(entry));
+            if (entry.item == Item.STREAM_MUTE) sound = tile;
+            if (i < start) dock.line().addStart(tile, ALWAYS - i);
+            else dock.line().addEnd(tile, ALWAYS - i);
+        }
     }
 
     private TileGrid.Tile before(Entry entry, int rank) {
@@ -265,6 +308,16 @@ final class StreamMenuLinePage {
             ControlCenterCards.write(sound, sound.label(), state);
             // The switch is the mute: on, the sound is off.
             sound.setSaid(sound.label() + ", " + state + ", " + activity.getString(R.string.stream_audio_mute));
+        }
+        TileGrid.Tile curtain = tiles.get(Item.PRIVACY_CURTAIN);
+        if (curtain != null) {
+            boolean active = StreamMenuModulePage.privacyCurtainActive(o);
+            curtain.setEnabled(StreamMenuModulePage.privacyCurtainEnabled(o));
+            curtain.setChecked(active);
+            curtain.setIconResource(active ? R.drawable.ic_visibility_off : R.drawable.ic_visibility);
+            CharSequence coverage = StreamMenuModulePage.privacyCurtainStateText(activity, o);
+            ControlCenterCards.write(curtain, curtain.label(), coverage);
+            curtain.setSaid(curtain.label() + ", " + coverage);
         }
         if (picture != null) ControlCenterCards.write(picture, picture.label(), rate(o));
         if (track != null) showBitrate(o);

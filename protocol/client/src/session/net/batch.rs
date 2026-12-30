@@ -53,6 +53,8 @@ pub struct BatchReceiver {
     /// [`now_us`](super::super::now_us), as the kernel stamped it; None without a stamp.
     #[cfg(any(target_os = "linux", target_os = "android"))]
     arrivals: Vec<Option<u64>>,
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    read_us: u64,
     /// Linux and Android: whether UDP_GRO is on for the socket.
     #[cfg(any(target_os = "linux", target_os = "android"))]
     gro: bool,
@@ -139,6 +141,7 @@ impl BatchReceiver {
                 buffer,
                 spans: Vec::with_capacity(RECEIVE_BATCH),
                 arrivals: Vec::with_capacity(RECEIVE_BATCH),
+                read_us: 0,
                 cut: if coalescing {
                     max_datagram.max(1)
                 } else {
@@ -258,6 +261,7 @@ impl BatchReceiver {
                     // taken back from it by its age on the kernel's clock.
                     let clocks =
                         mmsg::Batch::realtime_now_ns().map(|real| (real, super::super::now_us()));
+                    self.read_us = clocks.map_or(0, |(_, local)| local);
                     let mut stamped = 0;
                     for i in 0..count {
                         let (segment, stamp) = batch.gro_and_stamp(i);
@@ -430,6 +434,19 @@ impl BatchReceiver {
     pub fn arrival_us(&self, index: usize) -> Option<u64> {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self.arrivals.get(index).copied().flatten();
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let _ = index;
+            None
+        }
+    }
+
+    /// Time spent waiting for the reader, using the same clock sample as the batch.
+    pub(crate) fn queued_us(&self, index: usize) -> Option<u64> {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        return self
+            .arrival_us(index)
+            .map(|at| self.read_us.saturating_sub(at));
         #[cfg(not(any(target_os = "linux", target_os = "android")))]
         {
             let _ = index;

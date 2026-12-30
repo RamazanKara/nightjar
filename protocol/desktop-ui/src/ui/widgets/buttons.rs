@@ -164,6 +164,9 @@ impl<'a> Face<'a> {
     }
 
     fn glyph(&self) -> f32 {
+        if self.words.is_empty() && self.size.height >= 80. {
+            return self.size.height * 0.44;
+        }
         if self.words.is_empty() {
             self.size.icon().max(LONE_ICON.min(self.size.height * 0.5))
         } else {
@@ -315,7 +318,9 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
         Tone::Quiet
     };
     let feel = glass::feel(ctx, response, 1.0, 1.0);
-    let rect = glass::scaled_rect(slot, feel.scale);
+    // A wide, focused action must leave room for the ring and the next button.
+    let scale = feel.scale.min(1. + 10. / slot.width().max(1.));
+    let rect = glass::scaled_rect(slot, scale);
     let ink = if enabled {
         tone.ink(feel.hovered || feel.focused || feel.pressed)
     } else {
@@ -347,7 +352,9 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
     );
     let label = ui.painter().layout_job(job);
     let content = icon_w + label.size().x + count_w;
-    let r = f32::from(radius::CONTROL);
+    let r = crate::theme::plugin::active().map_or(f32::from(radius::CONTROL), |p| {
+        f32::from(p.shape.control).min(rect.height() * 0.5)
+    });
     let mut shapes = Vec::new();
     if face.on_art && tone == Tone::Quiet && look() == Look::Day {
         let fill = design_tokens::DAY_TINT_GROUP_ON_ART_FILL;
@@ -539,14 +546,19 @@ pub(in crate::ui) fn quiet_icon_inset(
         &mut shapes,
         ui.ctx(),
         rect,
-        f32::from(radius::CONTROL),
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
         feel.lift,
     );
     let ink = if enabled { *ON_SURFACE } else { *OUTLINE };
     let at = Rect::from_center_size(rect.center(), Vec2::splat(21.0));
     shapes.extend(icons::shapes(glyph, at, ink));
     ui.painter().extend(shapes);
-    focus_ring(ui, rect.shrink(inset), &response, radius::CONTROL);
+    focus_ring(
+        ui,
+        rect.shrink(inset),
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -574,7 +586,12 @@ pub(in crate::ui) fn link_button(ui: &mut Ui, text: &str) -> Response {
             Stroke::new(1.0, ink),
         );
     }
-    focus_ring(ui, rect, &response, radius::SMALL);
+    focus_ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::inset_u8(radius::SMALL),
+    );
     response
 }
 
@@ -613,13 +630,18 @@ pub(crate) fn segments(
     let width = fill.unwrap_or(natural + gaps + 2.0 * PAD);
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT + 2.0 * PAD), Sense::hover());
     let mut shapes = Vec::new();
-    glass::control(&mut shapes, &ctx, rect, f32::from(radius::CONTROL));
+    glass::control(
+        &mut shapes,
+        &ctx,
+        rect,
+        f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
+    );
     // What is left over is shared, so every segment keeps the air around its own words.
     let extra = (width - 2.0 * PAD - gaps - natural) / count;
     let mut x = rect.left() + PAD;
     let mut picked = None;
     let mut responses = Vec::with_capacity(labels.len());
-    let r = f32::from(radius::SMALL);
+    let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
     for (n, galley) in galleys.into_iter().enumerate() {
         let on = current == Some(n);
         let size = vec2(galley.size().x + 2.0 * SIDE + extra, HEIGHT);

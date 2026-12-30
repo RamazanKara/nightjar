@@ -31,13 +31,26 @@ impl Known {
         minutes: Option<u64>,
         hosts: &crate::hosts_model::Hosts,
     ) -> Self {
+        let facts = Self::details(game, hosts);
+        Self::with_facts(game, minutes, facts)
+    }
+    fn details<'a>(
+        game: &rubylight_native_api::library::Game,
+        hosts: &'a crate::hosts_model::Hosts,
+    ) -> Option<&'a nightjar_policy::game_info::cache::Facts> {
         let store_ref = game
             .store
             .as_ref()
             .map(|s| (s.source.as_str(), s.id.as_str()));
         let looked_up = crate::hosts::game_of(&game.title, game.game_id.as_deref(), store_ref);
         let key = nightjar_policy::game_info::names::key(&looked_up.name, looked_up.steam);
-        let facts = hosts.facts(&key);
+        hosts.facts(&key)
+    }
+    fn with_facts(
+        game: &rubylight_native_api::library::Game,
+        minutes: Option<u64>,
+        facts: Option<&nightjar_policy::game_info::cache::Facts>,
+    ) -> Self {
         Self {
             store: game
                 .store
@@ -198,7 +211,19 @@ impl Launcher {
             use nightjar_policy::tile::{tile_pair, title_hash};
             tile_pair(title_hash(title))
         };
-        if let Some(version) = host.wide_request(app as i32, view.hosts.art_offered()) {
+        let prefer_cover = self.plugins.look.as_ref().is_some_and(|look| {
+            use nightjar_policy::plugin::{Picture, Stage};
+            let page = if self.screen == Screen::Home {
+                &look.parts.home
+            } else {
+                &look.parts.game
+            };
+            page.stage == Stage::Line
+                || page.stage == Stage::Beside && page.picture == Picture::Cover
+        });
+        if !prefer_cover
+            && let Some(version) = host.wide_request(app as i32, view.hosts.art_offered())
+        {
             commands.push(Command::RequestHeroArt {
                 host: host.id,
                 app: app as i32,
@@ -213,7 +238,7 @@ impl Launcher {
             }
             _ => None,
         };
-        if let Some(Art::Ready(art)) = host.hero_art.get(&(app as i32)) {
+        if !prefer_cover && let Some(Art::Ready(art)) = host.hero_art.get(&(app as i32)) {
             crate::hosts::cover_used(ctx, art);
             return Picture::Wide {
                 art: art.clone(),
@@ -253,11 +278,8 @@ impl Launcher {
         let state = self.play_state(host, source, game);
         let running = live_running(host, &state);
         let entry = home.library.shown_entry_for(hero.host, hero.app);
-        let known = Known::of(
-            game,
-            played_minutes(entry, sources, source, game),
-            view.hosts,
-        );
+        let details = Known::details(game, view.hosts);
+        let known = Known::with_facts(game, played_minutes(entry, sources, source, game), details);
         let recency = entry.map_or_else(String::new, |e| {
             let played = console::last_played(e, sources, &self.recents);
             console::list_line(e, played, unix_now())
@@ -293,7 +315,7 @@ impl Launcher {
             lines,
             over: 0.0,
         }
-        .show_above(ui, limit);
+        .on_page(ui, limit, self.plugins.look.as_deref(), false, details);
 
         self.stage_actions(
             ui,
@@ -333,7 +355,7 @@ impl Launcher {
                 .title
                 .expand2(vec2(8.0, if self.tv { 0.0 } else { 2.0 })),
             &title,
-            radius::CONTROL,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
         );
         self.focus_item(&title, "hero-cover", false);
         let mut press = title;
@@ -372,13 +394,18 @@ impl Launcher {
             commands.push(Command::LoadApps(host.id));
         }
         let room = placed.actions;
+        let gap = if self.plugins.look.is_some() {
+            18.
+        } else {
+            ACTION_GAP
+        };
         let height = Size::STAGE.height;
-        let more = height + ACTION_GAP;
+        let more = height + gap;
         let retry = tr("Try again");
         let retry_face =
             Face::new(Some(Icon::Refresh), retry, Tone::Quiet, Size::STAGE).on_art(placed.over_art);
         let retry_w = if problem {
-            retry_face.width(ui) + ACTION_GAP
+            retry_face.width(ui) + gap
         } else {
             0.0
         };
@@ -389,9 +416,57 @@ impl Launcher {
         } else {
             main.face().width(ui).min(left)
         };
-        let play_rect = Rect::from_min_size(room.min, vec2(width, height));
+        let center = room.height() > height && !problem;
+        let play_rect = if center {
+            Rect::from_center_size(room.center(), Vec2::splat(room.height()))
+        } else {
+            Rect::from_min_size(room.min, vec2(width, height))
+        };
         let id = Id::unique("hero-play");
-        let face = main.face().on_art(placed.over_art);
+        if self.plugins.look.is_some()
+            && matches!(self.dialog, Dialog::None)
+            && !self.plugin_modal()
+            && !self.plugins.focused_trial_bar()
+        {
+            let at_play = ui.memory(|m| {
+                m.has_focus(id)
+                    || (!main.enabled
+                        && m.has_focus(Id::unique(if problem {
+                            "hero-retry"
+                        } else {
+                            "hero-options"
+                        })))
+            });
+            let at_title = ui.memory(|m| m.has_focus(Id::unique("hero-cover")));
+            let hidden = self
+                .plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+            let key = if at_play && hidden {
+                Key::ArrowLeft
+            } else if at_play {
+                Key::ArrowUp
+            } else {
+                Key::ArrowDown
+            };
+            if (at_play || at_title) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
+            {
+                ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                self.restore_key = Some(if at_play { "hero-cover" } else { "hero-play" }.into());
+            }
+        }
+        if !main.enabled && self.restore_key.as_deref() == Some("hero-play") {
+            self.restore_key = Some(
+                if problem {
+                    "hero-retry"
+                } else {
+                    "hero-options"
+                }
+                .into(),
+            );
+        }
+        let face = main.stage_face(ui, placed, center);
         let play = button_in(ui, play_rect, id, face, main.enabled);
         let takes = *first && main.enabled;
         if takes {
@@ -413,17 +488,27 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
-        let mut x = play_rect.right() + ACTION_GAP;
+        let mut x = play_rect.right() + gap;
         if problem {
-            let rect = Rect::from_min_size(pos2(x, room.top()), vec2(retry_w - ACTION_GAP, height));
-            x = rect.right() + ACTION_GAP;
+            let rect = Rect::from_min_size(pos2(x, room.top()), vec2(retry_w - gap, height));
+            x = rect.right() + gap;
             let r = button_in(ui, rect, Id::unique("hero-retry"), retry_face, true);
             self.focus_item(&r, "hero-retry", std::mem::take(first));
             if r.clicked() {
                 commands.push(Command::ReadAppsAgain(host.id));
             }
         }
-        let rect = Rect::from_min_size(pos2(x, room.top()), Vec2::splat(height));
+        let rect = Rect::from_min_size(
+            pos2(
+                x,
+                if center {
+                    room.center().y - height * 0.5
+                } else {
+                    room.top()
+                },
+            ),
+            Vec2::splat(height),
+        );
         let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
@@ -528,6 +613,40 @@ pub(in crate::ui) struct MainAction {
 }
 
 impl MainAction {
+    pub(in crate::ui) fn stage_face(
+        &self,
+        ui: &Ui,
+        placed: &Placed,
+        center: bool,
+    ) -> Face<'static> {
+        if !center {
+            return self.face().on_art(placed.over_art);
+        }
+        let room = placed.actions;
+        let label = ui.painter().layout(
+            self.label.into(),
+            semibold(16.),
+            Color32::WHITE,
+            room.width(),
+        );
+        ui.painter().galley(
+            pos2(room.center().x - label.size().x / 2., room.bottom() + 14.),
+            label,
+            Color32::WHITE,
+        );
+        Face::new(
+            Some(self.icon),
+            "",
+            Tone::Primary,
+            Size {
+                height: room.height(),
+                ..Size::PLAY
+            },
+        )
+        .said(self.label)
+        .working(self.working)
+    }
+
     pub(in crate::ui) fn face(&self) -> Face<'static> {
         Face::new(Some(self.icon), self.label, Tone::Primary, Size::PLAY).working(self.working)
     }

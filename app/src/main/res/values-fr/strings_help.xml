@@ -14,4 +14,5 @@
     <string name="help_problems_link">Guide de dépannage</string>
     <string name="help_report_body">Partagez un journal dont les données personnelles ont été retirées. Rien n’est envoyé tant que vous n’avez pas choisi une application pour le partager.</string>
     <string name="help_report_link">Éléments à inclure</string>
+    <string name="tv_game_picture_mode">Pour réduire au minimum le délai de réponse, choisissez le mode d’image Jeu sur votre téléviseur.</string>
 </resources>

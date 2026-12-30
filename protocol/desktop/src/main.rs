@@ -116,8 +116,10 @@ struct App {
     pad_activity: stream::direct_motion::PadActivity,
     /// The starts connecting and those just cancelled or timed out, whose workers may still run.
     attempts: stream::Attempts,
-    /// A start's decoder checks, on a worker thread (`LaunchProbe`); the start waits for them.
+    /// At most one decoder worker. A click can claim an unfinished library check.
     probe: Option<LaunchProbe>,
+    /// At most one unsolicited decoder check per renderer and display.
+    library_probe: LibraryProbe,
     /// The packed full-chroma check's answer per decoder and renderer device, as `color_probed`
     /// keeps its own; None until the first launch that needs it.
     packed_probed: Option<(Hardware, Result<u8, String>)>,
@@ -197,6 +199,7 @@ struct App {
     /// A shut down, restart or sleep under way, and the system's answer to it.
     power_request: Option<(power::Offer, Receiver<Result<(), String>>)>,
     network_test: Option<network_test::Test>,
+    rate_page: app::auto_rate::Page,
     /// Host, app, resume, and Input-only through a small stream.
     network_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// Until when the start in `network_launch` waits for the window's HDR report.
@@ -410,7 +413,9 @@ mod ios_main {
                 let window = app.window;
                 #[cfg(target_os = "ios")]
                 app.phone_away(false);
+                app.rate_page.interrupt();
                 private_networks::background(app.streaming.is_some() || app.attempts.is_busy());
+                app.launcher.plugin_background(true);
                 app.ui_feedback.suspend_for_stream();
                 if let Some((streaming, _)) = app.streaming.as_mut() {
                     streaming.suspend_for_background(window, &mut app.pads);
@@ -515,6 +520,8 @@ mod ios_main {
         let kind = SDL_EventType(unsafe { ev.r#type });
         match kind {
             SDL_EVENT_WILL_ENTER_BACKGROUND => {
+                // Apple TV keeps 120 Hz here: Siri and the Control Center come and go, and each switch
+                // costs a black screen. Home gives the mode back below, a killed app at its next start.
                 PASS.close();
                 if !state.backgrounded.swap(true, Ordering::SeqCst) {
                     #[cfg(target_os = "tvos")]
@@ -527,12 +534,23 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_DID_ENTER_BACKGROUND => {
-                state.backgrounded.store(true, Ordering::SeqCst);
+                if !state.backgrounded.swap(true, Ordering::SeqCst) {
+                    state.need_suspend.store(true, Ordering::SeqCst);
+                    state.suspend_if_pending();
+                }
                 #[cfg(target_os = "tvos")]
-                sdl::forget_tv_hdr();
+                {
+                    sdl::forget_tv_hdr();
+                    sdl::leave_tv_mode();
+                }
                 SDL_APP_CONTINUE
             }
-            SDL_EVENT_WILL_ENTER_FOREGROUND => SDL_APP_CONTINUE,
+            SDL_EVENT_WILL_ENTER_FOREGROUND => {
+                // Before tvOS applies the window's own criteria again.
+                #[cfg(target_os = "tvos")]
+                sdl::return_to_tv_mode();
+                SDL_APP_CONTINUE
+            }
             SDL_EVENT_DID_ENTER_FOREGROUND => {
                 if let Ok(mut events) = state.events.lock() {
                     events.retain(queued_event::QueuedEvent::survives_background);
@@ -546,6 +564,8 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_TERMINATING => {
+                #[cfg(target_os = "tvos")]
+                sdl::leave_tv_mode();
                 if let Ok(mut app) = state.app.try_borrow_mut() {
                     app.save_for_next_run();
                     app.running = false;
@@ -596,6 +616,7 @@ mod ios_main {
         };
         let resuming = state.need_resume.swap(false, Ordering::SeqCst);
         if resuming {
+            app.launcher.plugin_background(false);
             private_networks::foreground();
             app.window_changed = true;
             let window = app.window;
@@ -637,6 +658,8 @@ mod ios_main {
         if resuming && !state.backgrounded.load(Ordering::SeqCst) {
             ios_bridge::cover_login(false);
         }
+        #[cfg(target_os = "tvos")]
+        app.follow_tv_output();
         #[cfg(target_os = "tvos")]
         ios_bridge::back_leaves(
             app.window,
@@ -697,6 +720,8 @@ mod ios_main {
             app.phone_away(true);
             ios_bridge::hold_full_rate(false);
             eprintln!("nightjar: leaving");
+            #[cfg(target_os = "tvos")]
+            sdl::leave_tv_mode();
             app.shutdown();
         }
         logpipe::shutdown();
@@ -806,6 +831,10 @@ fn main() {
         }
     };
     let (args, second_screen_join) = second_screen::split_join(args);
+    let args = cli::appearance_args(args).unwrap_or_else(|e| {
+        eprintln!("nightjar: {e}");
+        std::process::exit(64);
+    });
     let usage_box = cli::shows_usage_box(cli::HAS_CONSOLE, &args);
     let (mut launch, link) = match cli::parse(args) {
         Ok(cli::Parsed::Gui) => (None, None),
@@ -1116,6 +1145,8 @@ fn init_app_inner(
             event.r#type = wake_event;
             SDL_PushEvent(&mut event);
         }
+        #[cfg(target_os = "linux")]
+        stream::wl_presentation::wake();
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         ios_main::wake();
     });
@@ -1370,8 +1401,10 @@ fn init_app_inner(
     pads.configure(&settings);
     pads.set_sc26_waker(Some(waker.clone()));
     let shows_launcher = !cfg!(feature = "demo-library")
-        && cli.is_none()
-        && std::env::var_os("NIGHTJAR_AUTOSTREAM").is_none();
+        && open_play::shows_launcher(
+            cli.is_some(),
+            std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),
+        );
     let updates = update_check::Updates::start(
         settings.check_updates && shows_launcher,
         shows_launcher,
@@ -1382,6 +1415,7 @@ fn init_app_inner(
         &store,
         &mut launcher,
         &hosts,
+        shows_launcher,
         open_play::opened_by_player(
             by_command_line,
             std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),
@@ -1425,6 +1459,7 @@ fn init_app_inner(
         pad_activity: Default::default(),
         attempts: stream::Attempts::default(),
         probe: None,
+        library_probe: LibraryProbe::Ready,
         packed_probed: None,
         ending_probes: Vec::new(),
         waking: wol::Wakes::default(),
@@ -1466,6 +1501,7 @@ fn init_app_inner(
         power_probe: Some(power::probe(waker.clone())),
         power_request: None,
         network_test: None,
+        rate_page: Default::default(),
         network_launch: None,
         hdr_wait: None,
         failed_launch: None,

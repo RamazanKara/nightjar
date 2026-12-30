@@ -21,6 +21,10 @@ pub enum HdrCalibrationNotice {
     /// Direct Linux tty/KMS HDR output is unavailable (display EDID lacks PQ, no 10-bit +
     /// overlay plane available, or forced GPU renderer blocked on KMS).
     KmsHdrUnavailable,
+    /// The TV has no HDR10, or did not say that it has.
+    TvWithoutHdr,
+    /// The TV's HDR picture could not start, or stopped.
+    TvHdrFailed,
 }
 
 /// Picks the SDR-preview fallback notice from whether HDR output is active and whether Nightjar
@@ -36,6 +40,21 @@ pub const fn calibration_notice(output_hdr: bool, kms_active: bool) -> HdrCalibr
     }
 }
 
+/// The notice the page shows. An LG TV (`tv`) has no system setting that turns HDR on, and one that has
+/// not said why there is no HDR picture yet is still about to show it.
+const fn shown_notice(
+    output_hdr: bool,
+    notice: HdrCalibrationNotice,
+    tv: bool,
+) -> HdrCalibrationNotice {
+    match notice {
+        _ if output_hdr => HdrCalibrationNotice::None,
+        HdrCalibrationNotice::OsHdrOff if tv => HdrCalibrationNotice::TvHdrFailed,
+        HdrCalibrationNotice::None if !tv => HdrCalibrationNotice::OsHdrOff,
+        notice => notice,
+    }
+}
+
 /// Translated notice copy for `notice`, or `None` when true HDR output is active.
 pub fn notice_text(notice: HdrCalibrationNotice) -> Option<&'static str> {
     match notice {
@@ -45,6 +64,12 @@ pub fn notice_text(notice: HdrCalibrationNotice) -> Option<&'static str> {
         )),
         HdrCalibrationNotice::KmsHdrUnavailable => Some(tr(
             "Direct KMS HDR output is unavailable on this display — showing SDR preview. Check that the display supports HDR10 (PQ) and use the Automatic or OpenGL renderer.",
+        )),
+        HdrCalibrationNotice::TvWithoutHdr => Some(tr(
+            "Nightjar found no HDR10 on this TV, so you only see a preview.",
+        )),
+        HdrCalibrationNotice::TvHdrFailed => Some(tr(
+            "HDR couldn’t be started right now, so you only see a preview. Go back and open this page again.",
         )),
     }
 }
@@ -56,8 +81,7 @@ impl Launcher {
     /// Initializes an interactive calibration session for the current display and opens the
     /// full-screen calibration page.
     pub fn open_hdr_calibration(&mut self) {
-        // Only the Apple TV app can draw the calibration pattern in HDR on a TV.
-        if self.tv && !cfg!(target_os = "tvos") {
+        if !(crate::platform_hooks::hooks().hdr_calibration_supported)() {
             return;
         }
         let existing = self.hdr_calibration_store.get(&self.current_display_id);
@@ -245,13 +269,11 @@ impl Launcher {
                         );
                         ui.label(muted(&display_label));
                     });
-                    let notice = if self.hdr_calibration_output_hdr {
-                        HdrCalibrationNotice::None
-                    } else if self.hdr_calibration_notice != HdrCalibrationNotice::None {
-                        self.hdr_calibration_notice
-                    } else {
-                        HdrCalibrationNotice::OsHdrOff
-                    };
+                    let notice = shown_notice(
+                        self.hdr_calibration_output_hdr,
+                        self.hdr_calibration_notice,
+                        tv && !self.apple_tv,
+                    );
                     if let Some(text) = notice_text(notice) {
                         ui.add_space(4.0);
                         ui.label(RichText::new(text).font(regular(text::LABEL)).color(*WARN));
@@ -685,6 +707,33 @@ mod tests {
         assert_eq!(launcher.hdr_calibration.step, CalibrationStep::MaxFullFrame);
         let commands = press(&mut launcher, Key::Enter);
         assert!(matches!(commands[..], [Command::SaveHdrCalibration(_)]));
+    }
+
+    #[test]
+    fn a_tv_is_never_sent_to_a_computers_display_settings() {
+        use HdrCalibrationNotice as Notice;
+        for notice in [
+            Notice::None,
+            Notice::OsHdrOff,
+            Notice::TvWithoutHdr,
+            Notice::TvHdrFailed,
+        ] {
+            assert_eq!(shown_notice(true, notice, true), Notice::None);
+            let shown = notice_text(shown_notice(false, notice, true));
+            assert!(shown.is_none_or(|text| !text.contains("settings")));
+        }
+        // Still waiting for the decoder: nothing to say yet.
+        assert_eq!(shown_notice(false, Notice::None, true), Notice::None);
+        assert_ne!(
+            notice_text(Notice::TvWithoutHdr),
+            notice_text(Notice::TvHdrFailed)
+        );
+        // A computer says what it said.
+        assert_eq!(shown_notice(false, Notice::None, false), Notice::OsHdrOff);
+        assert_eq!(
+            shown_notice(false, Notice::OsHdrOff, false),
+            Notice::OsHdrOff
+        );
     }
 
     #[test]

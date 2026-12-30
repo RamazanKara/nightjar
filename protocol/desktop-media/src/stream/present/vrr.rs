@@ -26,6 +26,8 @@ pub struct VrrPacing {
     rechecks: bool,
     /// The stream returned from a fall back once.
     pub recovered: bool,
+    /// Only a return from a fixed verdict spends the retry. Losing focus does not.
+    recovered_from_fixed: bool,
     /// The display check runs for the present mode alone (`stats::checks_display_for_present_mode`):
     /// its verdict changes no pacing.
     pub present_check: bool,
@@ -90,6 +92,7 @@ impl VrrPacing {
             recheck_every_us: RECHECK_FIRST_US,
             rechecks: true,
             recovered: false,
+            recovered_from_fixed: false,
             present_check: false,
             fixed_display: false,
             lfc: false,
@@ -203,7 +206,7 @@ impl VrrPacing {
                 // fallbacks follow window state rather than fixed-panel flapping, so keep
                 // rechecks armed for toggling back to fullscreen.
                 if !is_windowed {
-                    self.rechecks &= !self.recovered;
+                    self.rechecks &= !self.recovered_from_fixed;
                 }
                 self.recheck_us = None;
             } else if let (true, Some(restore)) = (self.fell_back, self.restore) {
@@ -219,6 +222,7 @@ impl VrrPacing {
                         )
                     );
                 if verdict.refreshes_on_present() || restored_from_windowed {
+                    self.recovered_from_fixed |= !self.windowed_fallback;
                     *mode = restore;
                     (
                         self.fell_back,
@@ -261,6 +265,7 @@ impl VrrPacing {
         self.recheck_every_us = RECHECK_FIRST_US;
         self.rechecks = true;
         self.recovered = false;
+        self.recovered_from_fixed = false;
         self.fell_back = self.check && *mode == self.fallback;
         self.restore = self.fell_back.then_some(target);
         if !self.fell_back {

@@ -14,4 +14,5 @@
     <string name="help_problems_link">문제 해결 가이드</string>
     <string name="help_report_body">개인 정보를 제거한 로그를 공유합니다. 공유할 앱을 선택하기 전까지는 아무것도 전송되지 않습니다.</string>
     <string name="help_report_link">포함할 내용</string>
+    <string name="tv_game_picture_mode">입력 지연을 최소화하려면 TV의 화면 모드를 게임으로 설정하세요.</string>
 </resources>

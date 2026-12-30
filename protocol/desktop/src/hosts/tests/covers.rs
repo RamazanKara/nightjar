@@ -377,7 +377,7 @@ fn covers_shown_in(
     let (store, dir) = art_store(name);
     let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
     let id = hosts.list[0].id;
-    for app in 1..=4 {
+    for &app in shown[0] {
         Arc::make_mut(&mut hosts.list[0].art_versions).insert(app, "v1".into());
         let (image, prepared, sized) = cover_from(Some(png([20, 200, 20])), 1.0);
         hosts
@@ -1282,7 +1282,7 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
             "oldest hero {evicted} should be LRU-evicted"
         );
     }
-    hosts.trim_for_tv_stream();
+    hosts.trim_for_stream(&ctx, id, total);
     for app in 1..total {
         assert!(matches!(
             hosts.list[0].hero_art.get(&app),
@@ -1424,4 +1424,35 @@ fn cover_conversion_preserves_rgb_and_premultiplies_alpha() {
         let expected = egui::ColorImage::from_rgba_unmultiplied([2, 1], image.to_rgba8().as_raw());
         assert_eq!(color_image(image), expected);
     }
+}
+
+#[test]
+fn small_memory_desktops_release_offscreen_art_for_playback() {
+    assert!(!trim_stream_art(0));
+    assert!(!trim_stream_art(-1));
+    assert!(!trim_stream_art(8192));
+    assert!(trim_stream_art(4096));
+    assert!(trim_stream_art(1950));
+}
+
+#[test]
+fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_copies() {
+    let (mut hosts, ctx, _store, dir) = covers_shown_in("stream", &[&[1, 2, 3, 4, 5], &[4, 5]]);
+    let pc = &hosts.list[0];
+    let Art::Ready(other) = &pc.art[&2] else {
+        unreachable!()
+    };
+    let other = other.id();
+    let soft = crate::ambient::soft_texture(&ctx, other).unwrap().id();
+    hosts.trim_for_stream(&ctx, pc.id, 1);
+    let pc = &mut hosts.list[0];
+    assert!(matches!(pc.art[&1], Art::Ready(_)));
+    assert!(matches!(pc.art[&4], Art::Ready(_)));
+    assert!(matches!(pc.art[&5], Art::Ready(_)));
+    assert!(pc.art_dropped(2) && pc.art_dropped(3));
+    assert!(ctx.tex_manager().read().meta(other).is_none());
+    assert!(ctx.tex_manager().read().meta(soft).is_none());
+    assert_eq!(pc.begin_art(2, "").as_deref(), Some("v1"));
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
 }

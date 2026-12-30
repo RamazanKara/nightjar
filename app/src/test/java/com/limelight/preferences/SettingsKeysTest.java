@@ -64,9 +64,9 @@ public class SettingsKeysTest {
     // Rows that open a screen or a dialog and store nothing under their key.
     private static final Set<String> ACTIONS = new HashSet<>(Arrays.asList(
             "gpu_driver", "color_lut", "reset_vendor_key_hangs", "keyboard_shortcuts_editor", "stream_hotkeys", "radial_wheel_places", "controller_button_mapping",
-            "controller_test", "controller_stick_calibration", "gyro_mapping_profiles", "stream_profiles", "performance_overlay_customize", "reset_osc", "check_updates_now", "help", "latency_benchmark", "report_problem", "about_app", "reset_all", "export_latency_csv",
+            "controller_test", "cover_controls", "controller_stick_calibration", "gyro_mapping_profiles", "stream_profiles", "performance_overlay_customize", "reset_osc", "check_updates_now", "help", "latency_benchmark", "report_problem", "about_app", "reset_all", "export_latency_csv",
             "pin_lock",
-            "backup_and_sync",
+            "backup_and_sync", "plugins",
             "game_info_steamgriddb", "game_info_igdb_client_id", "game_info_igdb_client_secret",
             "network_tests", "private_networks",
             StreamSettings.PACE_CALIBRATION_KEY,
@@ -92,6 +92,7 @@ public class SettingsKeysTest {
             com.limelight.console.HomeSettings.PREF_KEY));
     // Stored settings that are read outside PreferenceConfiguration.
     private static final Set<String> READ_ELSEWHERE = new HashSet<>(Arrays.asList(
+            com.limelight.ui.ControlCenterFavorites.FAVORITES_KEY,
             "performance_overlay_mode",
             // Picture position: StreamSafeAreaController reads it per screen.
             com.limelight.ui.PicturePosition.PREF,
@@ -170,6 +171,10 @@ public class SettingsKeysTest {
             for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 if (event == XmlPullParser.START_TAG && !"PreferenceCategory".equals(parser.getName())) {
                     String key = parser.getAttributeValue("http://schemas.android.com/apk/res/android", "key");
+                    if ("plugins".equals(key)) {
+                        // Only the navigation action. PluginStore reads the choice from NightjarLook.saved.
+                        assertFalse(parser.getAttributeBooleanValue("http://schemas.android.com/apk/res/android", "persistent", true));
+                    }
                     if (key != null) keys.put(key, parser.getName());
                 }
             }
@@ -397,6 +402,7 @@ public class SettingsKeysTest {
         reads.put(MouseModeChoice.PREF, new Read("captured", "automatic", c -> c.mouseMode));
         reads.put("checkbox_input_only_any_host", new Read(false, true, c -> c.inputOnlyAnyHost));
         reads.put("checkbox_show_onscreen_controls", new Read(false, true, c -> c.onscreenController));
+        reads.put("checkbox_osc_below", new Read(false, true, c -> c.oscBelow));
         reads.put("checkbox_osc_auto_hide", new Read(false, true, c -> c.oscAutoHideOnController));
         reads.put("checkbox_vibrate_osc", new Read(true, false, c -> c.vibrateOsc));
         reads.put("checkbox_only_show_L3R3", new Read(false, true, c -> c.onlyL3R3));
@@ -510,7 +516,9 @@ public class SettingsKeysTest {
         };
         PreferenceConfiguration.readPreferences(context);
 
-        Set<String> stored = new HashSet<>(keysInXml().keySet());
+        Map<String, String> rows = keysInXml();
+        assertEquals("Preference", rows.get("plugins"));
+        Set<String> stored = new HashSet<>(rows.keySet());
         stored.removeAll(ACTIONS);
         stored.removeAll(READ_ELSEWHERE);
         Set<String> unread = new HashSet<>(stored);

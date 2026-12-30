@@ -1,3 +1,4 @@
+/** Nightjar's stream display, video sizing and window configuration. */
 package com.limelight;
 
 import com.limelight.binding.input.touch.TouchMode;
@@ -13,6 +14,7 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.HostDisplayChoice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.StreamRate;
 import com.limelight.preferences.StreamScreen;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.PictureInPicturePolicy;
@@ -61,6 +63,10 @@ final class GameVideoOutput {
     }
 
     int launchWidth, launchHeight;
+    // The start size is the space above the on-screen controls: a turn or fold scales the picture.
+    boolean padLaunchSize;
+    // The shape the stream would have started in without them.
+    boolean fullSizeLandscape;
     // The screen's own resolution when the stream was asked for; null until then.
     String launchPanel;
 
@@ -266,19 +272,10 @@ final class GameVideoOutput {
     }
 
     void updateDisplayRefreshConfig(Display display) {
-        game.prefConfig.resolveVrrForDisplay(display, game.requestedFrameRate);
-        game.panelMaxRefreshRate = DisplayFrameRatePolicy.maxRefreshRate(display,
-                game.prefConfig.width, game.prefConfig.height);
-        boolean arrSupported = DisplayFrameRatePolicy.arrDisplay(display);
-        game.useArr = DisplayFrameRatePolicy.useAdaptiveRefreshRate(
-                Build.VERSION.SDK_INT, game.prefConfig.vrr, arrSupported);
-        game.vrrRefreshRate = DisplayFrameRatePolicy.vrrRefreshRate(game.prefConfig.vrr, game.useArr,
-                game.requestedFrameRate, game.panelMaxRefreshRate,
-                DisplayFrameRatePolicy.maxRefreshRate(display), game.prefConfig.unlockFps);
-        if (game.prefConfig.vrr) {
-            game.prefConfig.fps = DisplayFrameRatePolicy.streamFrameRate(game.vrrRefreshRate);
-            game.prefConfig.launchRefreshRateX100 = Math.max(100, Math.min(100000, Math.round(game.vrrRefreshRate * 100)));
-        }
+        StreamRate rate = StreamRate.apply(game.prefConfig, display, game.requestedFrameRate);
+        game.panelMaxRefreshRate = rate.panelMaxHz;
+        game.useArr = rate.adaptive;
+        game.vrrRefreshRate = rate.vrrHz;
         game.fpsFollowsDisplay = DisplayFrameRatePolicy.fpsFollowsDisplay(game.prefConfig.vrr,
                 game.prefConfig.fps, DisplayFrameRatePolicy.maxRefreshRate(display));
     }
@@ -340,8 +337,15 @@ final class GameVideoOutput {
     }
 
     boolean hasPresentationDisplays() {
-        return ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
-                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
+        return presentationDisplays().length > 0;
+    }
+
+    // Some devices also advertise the active rear touch surface as a video destination.
+    private Display[] presentationDisplays() {
+        Display[] displays = ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
+                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if (game.coverControls == null || displays.length == 0) return displays;
+        return java.util.Arrays.stream(displays).filter(d -> !game.coverControls.owns(d)).toArray(Display[]::new);
     }
 
     // An external display appearing mid-stream. Registered next to Game's input display
@@ -380,7 +384,7 @@ final class GameVideoOutput {
         android.hardware.display.DisplayManager manager =
                 (android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         android.view.Display display = manager.getDisplay(displayId);
-        if (display == null || !display.isValid()
+        if (display == null || !display.isValid() || (game.coverControls != null && game.coverControls.owns(display))
                 || (display.getFlags() & Display.FLAG_PRESENTATION) == 0) return;
         LimeLog.info("External display " + displayId + " appeared: switching the stream's output to it");
         game.outputSwitchPending = true;
@@ -410,7 +414,7 @@ final class GameVideoOutput {
         game.prefConfig.setVideoScaling(mode);
         DualScreen.saveSettings(game, editor -> VideoScaling.save(editor, mode));
         applyVideoScaling();
-        // Fill and Stretch span the cutout too; the safe area follows.
+        // The new scaling mode can change which edges the picture uses.
         configureStreamWindow();
         updatePipAutoEnter();
     }
@@ -636,8 +640,7 @@ final class GameVideoOutput {
     }
 
     void showVideoOutputDialog() {
-        Display[] displays = ((android.hardware.display.DisplayManager)game.getSystemService(Context.DISPLAY_SERVICE))
-                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        Display[] displays = presentationDisplays();
         String[] labels = new String[displays.length + 1]; labels[0] = game.getString(R.string.desktop_output_device);
         for (int i = 0; i < displays.length; i++) labels[i + 1] = displays[i].getName();
         game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.desktop_output)
@@ -675,7 +678,13 @@ final class GameVideoOutput {
         HostDisplayChoice display = game.prefConfig.hostDisplay == null || !caps.has(HostCapabilities.Feature.HOST_DISPLAY_MODES) ?
                 HostDisplayChoice.HOST_DEFAULT : game.prefConfig.hostDisplay.forRole(game.app.getRole());
         game.hostShapesStream = mediaStream && game.externalPresentation == null && game.app.getRole() == NvApp.Role.STREAM &&
-                caps.has(HostCapabilities.Feature.VIRTUAL_DISPLAY) && display.requestsVirtualDisplay(game.prefConfig.virtualDisplay);
+                caps.has(HostCapabilities.Feature.VIRTUAL_DISPLAY) && display.requestsVirtualDisplay(
+                        game.prefConfig.virtualDisplay || caps.virtualDisplayDefault());
+        game.streamOrientation = StreamOrientation.forStream(game.streamOrientation, game.hostShapesStream,
+                game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow(),
+                game.getResources().getConfiguration().smallestScreenWidthDp >= 600,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                        game.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE));
         boolean windowPortrait = game.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         int[] size = StreamOrientation.launchSize(game.streamOrientation, game.hostShapesStream, windowPortrait,
                 game.prefConfig.width, game.prefConfig.height);
@@ -684,6 +693,15 @@ final class GameVideoOutput {
                     size[0] + "x" + size[1]);
             game.prefConfig.width = size[0];
             game.prefConfig.height = size[1];
+        }
+        int[] abovePad = mediaStream ? game.onscreenControls.launchSize() : null;
+        padLaunchSize = abovePad != null;
+        reconfigure.controlsBelow = padLaunchSize;
+        if (padLaunchSize) {
+            fullSizeLandscape = game.prefConfig.width >= game.prefConfig.height;
+            game.prefConfig.width = abovePad[0];
+            game.prefConfig.height = abovePad[1];
+            LimeLog.info("Controls below the picture: stream request " + abovePad[0] + "x" + abovePad[1]);
         }
         launchWidth = game.prefConfig.width;
         launchHeight = game.prefConfig.height;
@@ -860,12 +878,17 @@ final class GameVideoOutput {
                 .equals(calculator.computeMaximumWindowMetrics(game).getBounds());
     }
 
-    /** Fullscreen native/fill video uses the complete panel; fixed presets retain a cutout-safe area. */
+    /** These streams use the whole panel on every edge, whatever the position of the cutout. */
     boolean usesFullDisplayForVideo() {
-        // Only the user's fill/follow choice or an exact panel size spans a notch, a preset one
-        // included (nativeResolutionStream leaves that out); the cutout-safe entry keeps clear of it.
         return game.prefConfig != null && !VideoScaling.keepsCornersClear(game.prefConfig.videoScaling) && (VideoScaling.coversArea(game.prefConfig.videoScaling) ||
                 game.prefConfig.resolutionFollowsScreen || shouldIgnoreInsetsForResolution(game.prefConfig.width, game.prefConfig.height));
+    }
+
+    /** Compare aspect ratios before reserving any strip beside the camera. */
+    boolean fitsFullWidth(int width, int height) {
+        PreferenceConfiguration video = game.prefConfig;
+        return video != null && video.videoScaling == VideoScaling.FIT && video.height > 0 &&
+                width > 0 && height > 0 && (long) video.width * height >= (long) video.height * width;
     }
 
     void configureStreamWindow() {

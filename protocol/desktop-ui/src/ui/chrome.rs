@@ -226,7 +226,12 @@ fn paint_mark(ui: &Ui, key: Id, rect: Rect, slid: f32, r: f32) {
     )
     .translate(vec2(0.0, -slid));
     let mut out = Vec::new();
-    Tone::Selected.paint(&mut out, ctx, rect, r);
+    Tone::Selected.paint(
+        &mut out,
+        ctx,
+        rect,
+        crate::theme::plugin::control(r, rect.height()),
+    );
     ui.painter().extend(out);
 }
 
@@ -335,6 +340,83 @@ impl Launcher {
         let screen = ctx.content_rect();
         let form = Form::of(&ctx);
         self.search_in_bar = false;
+        if self.tv
+            && let Some(look) = &self.plugins.look
+        {
+            let recipe = match self.screen {
+                Screen::Home => Some(&look.parts.home),
+                Screen::Game { .. } => Some(&look.parts.game),
+                _ => None,
+            };
+            // Up from the top of the stage reveals navigation. It stays for a reader, pointer
+            // or while any item in the bar holds focus.
+            let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
+            let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
+            let home_action = matches!(self.screen, Screen::Home)
+                && ctx.memory(|m| {
+                    ["hero-play", "hero-retry", "hero-options"]
+                        .iter()
+                        .any(|key| m.has_focus(Id::unique(*key)))
+                });
+            let game_action = matches!(self.screen, Screen::Game { .. })
+                && ctx.memory(|m| {
+                    [
+                        "game-play",
+                        "game-retry",
+                        "game-monitor",
+                        "game-star",
+                        "game-options",
+                    ]
+                    .iter()
+                    .any(|key| m.has_focus(Id::unique(*key)))
+                });
+            if hidden
+                && !blocked
+                && (title || home_action || game_action)
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
+            {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                self.restore_key = Some(Place::Games.focus_key());
+                self.page_to_top = ToTop::Glide;
+            } else if hidden
+                && !blocked
+                && self
+                    .focused_key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("top-"))
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
+            {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                self.restore_key = Some(
+                    if self.screen == Screen::Home {
+                        "hero-play"
+                    } else {
+                        "play"
+                    }
+                    .into(),
+                );
+            }
+            if hidden
+                && !ctx.memory(|m| m.has_focus(Place::Games.id()))
+                && self.restore_key.is_none()
+                && self
+                    .focused_key
+                    .as_deref()
+                    .is_none_or(|key| !key.starts_with("top-"))
+                && ctx
+                    .accesskit_node_builder(page.unique_id(), |_| ())
+                    .is_none()
+                && {
+                    let edge = frame::bar_end(&ctx);
+                    !ctx.input(|i| {
+                        i.key_pressed(Key::ArrowUp)
+                            || i.pointer.hover_pos().is_some_and(|p| p.y <= edge)
+                    })
+                }
+            {
+                return;
+            }
+        }
         if !blocked
             && !ctx.text_edit_focused()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::K))
@@ -439,12 +521,13 @@ impl Launcher {
     ) {
         let low = form.is_low();
         let narrow = frame::is_narrow(ui.ctx());
+        let brand = |size| egui::FontId::new(size, egui::FontFamily::Name("bold".into()));
         let (mark, name_font, name_gap, after) = if low {
-            (26.0, bold(17.0), 8.0, 16.0)
+            (26.0, brand(17.0), 8.0, 16.0)
         } else if narrow {
-            (30.0, bold(19.0), 10.0, 8.0)
+            (30.0, brand(19.0), 10.0, 8.0)
         } else {
-            (30.0, bold(19.0), 10.0, 24.0)
+            (30.0, brand(19.0), 10.0, 24.0)
         };
         // High contrast sets the current destination bold. All of them keep the room for it, so nothing moves.
         let dest_font = |on: bool| {
@@ -532,7 +615,13 @@ impl Launcher {
             .collect();
         if let Some(slot) = current.map(|n| slots[n]) {
             let key = Id::unique(("bar-mark", fit.words, fit.icons, places.len()));
-            paint_mark(ui, key, slot, self.bar_slid(ui.ctx()), t::RADIUS_CONTROL);
+            paint_mark(
+                ui,
+                key,
+                slot,
+                self.bar_slid(ui.ctx()),
+                crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+            );
         }
         for (n, (place, slot)) in places.iter().zip(&slots).enumerate() {
             let on = current == Some(n);
@@ -562,14 +651,18 @@ impl Launcher {
             });
             // They stand closer to each other than a ring around one reaches.
             if response.has_focus() {
-                focus_ring_inside(ui.painter(), *slot, radius::CONTROL);
+                focus_ring_inside(
+                    ui.painter(),
+                    *slot,
+                    crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                );
             }
             let response = if worded {
                 response
             } else {
                 response.on_hover_text(tr(place.name()))
             };
-            if response.clicked() {
+            if self.activate_place(*place, &response) {
                 self.go_place(ui, *place, commands);
             }
         }
@@ -659,7 +752,13 @@ impl Launcher {
         let feel = glass::feel(ui.ctx(), &response, 1.0, 1.0);
         if !on {
             let mut out = Vec::new();
-            paint_lift(&mut out, ui.ctx(), lift, t::RADIUS_CONTROL, feel.lift);
+            paint_lift(
+                &mut out,
+                ui.ctx(),
+                lift,
+                crate::theme::plugin_metrics::control(t::RADIUS_CONTROL),
+                feel.lift,
+            );
             ui.painter().extend(out);
         }
         paint(ui, feel);

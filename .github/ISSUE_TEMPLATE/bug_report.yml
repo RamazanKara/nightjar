@@ -10,6 +10,7 @@ body:
         [latest release](https://github.com/RamazanKara/nightjar/releases/latest) and check the
         [troubleshooting guide](https://github.com/RamazanKara/nightjar/blob/main/docs/TROUBLESHOOTING.md).
         Reports without exact versions or a problem report usually can't be acted on.
+        An automatic first look reads new reports and their attachments and may reply.
 
         Never attach pairing PINs, private keys, keystores or unredacted credentials.
   - type: checkboxes

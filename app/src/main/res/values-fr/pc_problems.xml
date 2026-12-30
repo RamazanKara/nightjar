@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">Dès son prochain démarrage, le PC affiche ce jeu sur son écran HDR. C’est enregistré pour ce jeu.</string>
     <string name="pc_colour_button_read_as_hdr10">Lire en HDR10</string>
     <string name="pc_colour_button_play_on">Jouer sur %1$s la prochaine fois</string>
+    <string name="pc_problem_controller_admin">Pour utiliser des manettes, lancez Rubylight en tant qu’administrateur sur le PC ou utilisez le service installé.</string>
+    <string name="pc_problem_controller_unavailable">Le PC ne peut pas utiliser votre manette pour le moment. Reconnectez-vous et réessayez.</string>
 </resources>

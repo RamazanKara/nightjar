@@ -9,13 +9,16 @@
 //! PNG, Linux Wayland `data-control`, macOS pasteboard) never bounce back.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use nightjar_core::control::ClientMessage;
 use nightjar_core::control::clipboard_sync::{
     ClipboardItem, ClipboardSync, PendingLocal, PreparedLocal, Received, Refused,
 };
-use nightjar_core::http::{MAX_CLIPBOARD_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE};
+use nightjar_core::http::{
+    MAX_CLIPBOARD_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, TransferCancel,
+};
 use rubylight_protocol::clipboard_sync::{
     BlobRef, FileChunkRequest, FileOffer, Frame, INLINE_THRESHOLD_BYTES, MAX_BLOB_BYTES,
     MIME_FILE_OFFER, MIME_PNG, content_hash_file_offer, content_hash_rgba, content_hash_text,
@@ -387,6 +390,11 @@ pub struct Sync<C> {
     written_text: Option<u64>,
     /// Both local and received copies supersede work queued for older clipboard contents.
     local_seq: u64,
+    /// Ends the transfers of the newest copy once a newer one comes: they share one thread,
+    /// so the newest would wait for every older one.
+    transfers: Arc<TransferCancel>,
+    /// The files copied here last. Announcing the same ones again keeps their upload running.
+    copied_paths: Vec<PathBuf>,
     /// Hash of the startup baseline file offer so initial duplicate change events are suppressed.
     baseline_file_hash: Option<u64>,
     /// False once a remote clipboard write overwrites the startup clipboard.
@@ -458,6 +466,8 @@ impl<C: Clipboard> Sync<C> {
                 last_change_count,
                 written_text: None,
                 local_seq: 0,
+                transfers: Arc::default(),
+                copied_paths: Vec::new(),
                 baseline_file_hash: None,
                 baseline_valid: true,
                 split_side: false,
@@ -475,8 +485,15 @@ impl<C: Clipboard> Sync<C> {
     }
 
     fn next_copy(&mut self) -> u64 {
+        std::mem::take(&mut self.transfers).cancel();
+        self.copied_paths.clear();
         self.local_seq = self.local_seq.wrapping_add(1);
         self.local_seq
+    }
+
+    /// What ends the transfers this copy asks for from now on.
+    pub fn transfers(&self) -> Arc<TransferCancel> {
+        self.transfers.clone()
     }
 
     fn tell(&mut self, kind: u8, toast: &'static str) -> Option<&'static str> {
@@ -523,7 +540,12 @@ impl<C: Clipboard> Sync<C> {
                 }
             };
             self.written_text = None;
-            self.next_copy();
+            if self.copied_paths == paths {
+                self.local_seq = self.local_seq.wrapping_add(1);
+            } else {
+                self.next_copy();
+                self.copied_paths.clone_from(&paths);
+            }
             return Step {
                 actions: vec![AsyncAction::PrepareLocalFiles {
                     seq: self.local_seq,
@@ -1172,6 +1194,7 @@ fn prepare_incoming_png(seq: u64, data: Vec<u8>, companion_text: Option<String>)
 pub fn run_async_action(
     client: Option<&nightjar_core::http::HostClient>,
     action: AsyncAction,
+    stop: &TransferCancel,
 ) -> AsyncDone {
     match action {
         AsyncAction::PrepareIncoming {
@@ -1207,7 +1230,7 @@ pub fn run_async_action(
             companion_text,
             content_hash,
         } => match client {
-            Some(client) => match client.upload_clipboard_blob(mime, &data) {
+            Some(client) => match client.upload_clipboard_blob(mime, &data, stop) {
                 Ok(blob_ref) => AsyncDone::BlobUploaded {
                     seq,
                     blob_ref,
@@ -1223,7 +1246,7 @@ pub fn run_async_action(
             blob_ref,
             companion_text,
         } => match client {
-            Some(client) => match client.download_clipboard_blob(&blob_ref.id) {
+            Some(client) => match client.download_clipboard_blob(&blob_ref.id, stop) {
                 Ok((mime, data)) => {
                     if mime == MIME_PNG {
                         prepare_incoming_png(seq, data, companion_text)
@@ -1242,7 +1265,7 @@ pub fn run_async_action(
             None => AsyncDone::Failed("download blob: not connected".into()),
         },
         AsyncAction::DownloadFiles { seq, offer } => match client {
-            Some(client) => match download_offer_to_staging(client, &offer) {
+            Some(client) => match download_offer_to_staging(client, &offer, stop) {
                 Ok((staging, paths)) => AsyncDone::FilesDownloaded {
                     seq,
                     staging,
@@ -1254,7 +1277,7 @@ pub fn run_async_action(
         },
         AsyncAction::ServeFileChunk { req, path } => match client {
             Some(client) => match read_file_chunk(&path, req.offset, req.length) {
-                Ok(bytes) => match client.upload_file_transfer_chunk(&req.ticket, &bytes) {
+                Ok(bytes) => match client.upload_file_transfer_chunk(&req.ticket, &bytes, stop) {
                     Ok(()) => AsyncDone::ChunkServed,
                     Err(e) => AsyncDone::Failed(format!("serve chunk: {e}")),
                 },
@@ -1279,6 +1302,7 @@ pub fn run_async_action(
 pub fn download_offer_to_staging(
     client: &nightjar_core::http::HostClient,
     offer: &FileOffer,
+    stop: &TransferCancel,
 ) -> Result<(ClientStagingGuard, Vec<PathBuf>), String> {
     if !offer.validate() {
         return Err("invalid file offer".into());
@@ -1290,7 +1314,7 @@ pub fn download_offer_to_staging(
         } else {
             let mut file = staging.create_file(&entry.path)?;
             let written = client
-                .download_clipboard_file_to_writer(&offer.id, index, entry.size, &mut file)
+                .download_clipboard_file_to_writer(&offer.id, index, entry.size, &mut file, stop)
                 .map_err(|e| e.to_string())?;
             if written != entry.size {
                 return Err(format!(
@@ -1441,7 +1465,7 @@ mod tests {
         let mut queue: std::collections::VecDeque<AsyncAction> = step.actions.into();
         while let Some(action) = queue.pop_front() {
             if is_local_prepare(&action) {
-                let done = run_async_action(None, action);
+                let done = run_async_action(None, action, &TransferCancel::new());
                 let next = sync.async_done(done, now);
                 combined_sends.extend(next.sends);
                 combined_pending.extend(next.pending);
@@ -2059,7 +2083,7 @@ mod tests {
         ));
         let now = Instant::now();
         for action in startup {
-            let done = run_async_action(None, action);
+            let done = run_async_action(None, action, &TransferCancel::new());
             assert_eq!(sync.async_done(done, now), Step::default());
         }
 
@@ -2084,7 +2108,11 @@ mod tests {
         ));
 
         // Stale seq 1 answer is dropped silently without sending.
-        let stale_done = run_async_action(None, step1.actions.into_iter().next().unwrap());
+        let stale_done = run_async_action(
+            None,
+            step1.actions.into_iter().next().unwrap(),
+            &TransferCancel::new(),
+        );
         assert_eq!(sync.async_done(stale_done, now), Step::default());
 
         // Active seq 2 answer converts BMP -> PNG off thread and emits KIND_PNG.
@@ -2125,6 +2153,7 @@ mod tests {
             AsyncAction::PrepareBaselineImage {
                 local: crate::clipboard::Local::Bmp(zero_alpha_bmp.clone()),
             },
+            &TransferCancel::new(),
         );
         assert!(matches!(
             baseline,
@@ -2138,6 +2167,7 @@ mod tests {
                 text: None,
                 local: crate::clipboard::Local::Bmp(zero_alpha_bmp),
             },
+            &TransferCancel::new(),
         );
         match local {
             AsyncDone::LocalImagePrepared {
@@ -2239,6 +2269,35 @@ mod tests {
         drain_local(&mut sync, queued, now);
         assert_eq!(sync.clipboard.image_writes, 0);
         assert_eq!(sync.clipboard.text, "same");
+    }
+
+    #[test]
+    fn a_newer_copy_ends_older_transfers_but_the_same_files_keep_theirs() {
+        let files = ["a", "b"].map(|name| {
+            let name = format!("nj-clip-newer-{}-{name}", std::process::id());
+            let path = std::env::temp_dir().canonicalize().unwrap().join(name);
+            std::fs::write(&path, "copied").unwrap();
+            path
+        });
+        let mut fake = Fake::default();
+        let (mut sync, _, _) = Sync::start_with_caps(&mut fake, true, true, true);
+        let now = Instant::now();
+        sync.clipboard.file_paths = vec![files[0].clone()];
+        changed_sync(&mut sync, now);
+        let first = sync.transfers();
+        // The same copy announced twice must not break the paste the PC is making of it.
+        changed_sync(&mut sync, now);
+        assert!(!first.is_cancelled());
+        sync.clipboard.file_paths = vec![files[1].clone()];
+        changed_sync(&mut sync, now);
+        assert!(first.is_cancelled());
+        let second = sync.transfers();
+        assert!(!second.is_cancelled());
+        sync.received(from_pc(47, "copied on the PC"), now);
+        assert!(second.is_cancelled());
+        for path in files {
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

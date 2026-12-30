@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Ative “Manter Wi-Fi ativo” em Configurações se a economia de energia do Wi-Fi continuar agrupando quadros.</string>
     <string name="doctor_advice_router_scan">A cada %1$d s, mais ou menos, o Wi-Fi para várias vezes, por cerca de %2$d ms cada. Em geral é o roteador verificando outros canais. Um canal Wi-Fi fixo nas configurações dele pode resolver isso.</string>
     <string name="doctor_advice_stop_scans">Neste dispositivo: em Configurações → Local → Serviços de localização, desative a Busca por Wi-Fi e a Busca por Bluetooth.</string>
+    <string name="doctor_packets_try">Testar pacotes menores e reconectar</string>
+    <string name="doctor_packets_watch">Comparando perdas de rede. Continue jogando.</string>
+    <string name="doctor_packets_saved">Os pacotes menores ajudaram. Opção salva para este PC nesta rede.</string>
+    <string name="doctor_packets_undo">Restaurar o modo automático e reconectar</string>
+    <string name="doctor_packets_no">Os pacotes menores não ajudaram. Modo automático restaurado.</string>
+    <string name="doctor_packets_short">Dados insuficientes para comparar. Modo automático restaurado.</string>
+    <string name="doctor_packets_save_failed">Não foi possível salvar o tamanho dos pacotes.</string>
+    <string name="stream_restore_low">A taxa de bits continua em 2 Mbps. Aumente-a no menu da transmissão.</string>
 </resources>

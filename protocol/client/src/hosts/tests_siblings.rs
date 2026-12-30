@@ -1706,3 +1706,70 @@ fn an_upgrade_from_8_0_1_keeps_every_pc_its_pairing_and_its_names() {
     assert_eq!(after[0].extra, before[0].extra);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn library_reloads_only_from_the_paired_pc_on_an_alternate_route() {
+    use super::{
+        client_pool::HostClientPool,
+        library::{Library, LibraryTarget},
+    };
+    let pool = Arc::new(HostClientPool::new(Arc::new(fixture())));
+    let (listener, entry) = service();
+    let closed = entry.shared.http_port;
+    drop(listener);
+    let (stranger, wrong) = tls_service(fixture(), [Some("other")]);
+    let (correct, good) = tls_bodies(
+        fixture(),
+        [Some("pc"), Some("apps")],
+        "200 OK",
+        |id, port| {
+            if id == "pc" {
+                xml(id, "Verified", port)
+            } else {
+                r#"<root status_code="200"><App><AppTitle>Alpha</AppTitle><ID>1</ID></App></root>"#
+                    .into()
+            }
+        },
+    );
+    let candidate = |port| ProbeCandidate {
+        slot: CandidateSlot::Local,
+        address: "127.0.0.1".into(),
+        port,
+        https_port: port,
+    };
+    let identity = fixture();
+    let target = |pinned| LibraryTarget {
+        pool: &pool,
+        server: "pc",
+        cert: identity.certificate_der(),
+        current: candidate(closed),
+        pinned,
+        second_screen: false,
+        verify_current: false,
+    };
+    let mut library = Library::default();
+    let read = library.begin();
+    assert!(read.load(target(true), || panic!("manual route")).is_err());
+    let (unknown, old) = service();
+    unknown.set_nonblocking(true).unwrap();
+    let mut reassigned = candidate(old.shared.http_port);
+    reassigned.https_port = 0;
+    let reply = read
+        .load(target(false), || {
+            vec![reassigned, candidate(stranger), candidate(correct)]
+        })
+        .unwrap();
+    assert_eq!(
+        unknown.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    assert_eq!(reply.moved, Some(candidate(correct)));
+    assert!(reply.xml.contains("Alpha"));
+    wrong.join().unwrap();
+    good.join().unwrap();
+    library.cancel();
+    assert!(matches!(
+        read.load(target(false), || panic!()),
+        Err(crate::http::Error::Cancelled)
+    ));
+}

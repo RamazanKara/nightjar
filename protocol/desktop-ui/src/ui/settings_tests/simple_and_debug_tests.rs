@@ -706,6 +706,57 @@ fn a_lowest_latency_kept_from_before_reads_as_auto() {
     ));
 }
 
+/// NJ#522: the Screen row says what the next stream asks for, on a 2560x1440 screen with 144 Hz.
+#[test]
+fn the_screen_row_shows_what_the_next_stream_asks_for() {
+    let mut f = settings_with(Settings::default());
+    f.l.display = Display {
+        width: 2560,
+        height: 1440,
+        refresh_hz: 144.0,
+        refresh_reported: true,
+    };
+    let row = |f: &mut Frames, change: fn(&mut Settings)| {
+        f.l.settings = Settings::default();
+        change(&mut f.l.settings);
+        f.l.settings_view.section = "Quick settings";
+        f.settle();
+        let words = row_words(f, "Screen");
+        let value = words.iter().find(|w| w.contains('×'));
+        (*value.unwrap_or_else(|| panic!("{words:?} at {}: {:?}", f.size, f.drawn))).to_owned()
+    };
+    let own = "2560 × 1440 at 144 Hz";
+    assert_eq!(row(&mut f, |_| {}), own);
+    // The same values chosen by hand.
+    let same: fn(&mut Settings) = |s| (s.width, s.height, s.fps) = (2560, 1440, 144);
+    assert_eq!(row(&mut f, same), own);
+    let chosen: fn(&mut Settings) = |s| (s.width, s.height, s.fps) = (1920, 1080, 60);
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 60 fps");
+    assert_eq!(
+        row(&mut f, |s| s.native_scale = 50),
+        "Custom · 1280 × 720 at 144 fps"
+    );
+    assert_eq!(
+        row(&mut f, |s| s.fps = 240),
+        "Custom · 2560 × 1440 at 240 fps"
+    );
+    // The profile a stream on this network uses goes over them, as at the start.
+    let travel = serde_json::from_value(serde_json::json!({"fps": 30})).unwrap();
+    f.l.profiles.active = Some(f.l.profiles.create("Travel", travel).unwrap());
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 30 fps");
+    f.l.profiles.active = None;
+    assert_eq!(row(&mut f, chosen), "Custom · 1920 × 1080 at 60 fps");
+    // In a narrow window they stand under the row's words: the whole line and Details still have room.
+    f.size = vec2(420.0, 4000.0);
+    f.settle();
+    for text in ["Custom · 1920 × 1080 at 60 fps", "Details"] {
+        let at = f.placed.iter().find(|(t, ..)| t == text);
+        let (_, at, clip) = at.unwrap_or_else(|| panic!("no {text}: {:?}", f.drawn));
+        assert!(clip.contains_rect(*at), "{text} at {at:?} in {clip:?}");
+        assert!(at.left() >= 0.0 && at.right() <= 420.0, "{text} at {at:?}");
+    }
+}
+
 #[test]
 fn the_setup_section_shows_the_simple_layer_and_back_applies_it() {
     let mut f = settings_with(Settings::default());
@@ -1103,16 +1154,16 @@ fn row_counts_at_defaults() {
 /// At defaults, including Quick settings' borrowed rows with every fold open.
 /// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
-/// renderer, display output and AMD low-latency decode, Windows the updates, and macOS three for
-/// its keyboard, wheel and mouse, but no Fractional V-Sync or Native decoders. Three came with
+/// renderer, display output and the Steam buttons (two more with AMD graphics), Windows the updates, and macOS rows for
+/// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
-/// command is set.
+/// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center" and "Plugins" show on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    133
+    137
 } else if cfg!(windows) {
-    134
+    138
 } else {
-    136
+    140
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
@@ -1682,4 +1733,67 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
             wayland
         );
     }
+}
+
+/// Settings → Controller → More keeps the way to the Input Monitoring help, with controllers off
+/// and none connected, and asking for it turns the reminders back on. It asks macOS for nothing.
+#[cfg(target_os = "macos")]
+#[test]
+fn steam_controller_access_brings_the_help_and_its_reminders_back() {
+    const ROW: &str = "Steam Controller access";
+    for (hidden, label) in [(false, "Show help"), (true, "Show help and reminders")] {
+        let mut f = settings_with(Settings {
+            controllers: false,
+            input_monitoring_help_hidden: hidden,
+            ..Settings::default()
+        });
+        f.size = vec2(1280.0, 4000.0);
+        in_section(&mut f, "Controller");
+        assert!(!shows(&f, ROW), "behind the fold: {:?}", f.drawn);
+        open_folds(&mut f);
+        in_section(&mut f, "Controller");
+        assert!(shows(&f, ROW) && shows(&f, label), "{:?}", f.drawn);
+        let noted = f
+            .drawn
+            .iter()
+            .any(|t| t.contains("Automatic reminders are off."));
+        assert_eq!(noted, hidden, "{:?}", f.drawn);
+        let commands = click_text(&mut f, label);
+        if hidden {
+            assert!(matches!(
+                commands.as_slice(),
+                [Command::SaveSettings, Command::ShowInputMonitoringHelp]
+            ));
+        } else {
+            assert!(matches!(
+                commands.as_slice(),
+                [Command::ShowInputMonitoringHelp]
+            ));
+        }
+        assert!(!f.l.settings.input_monitoring_help_hidden);
+    }
+    let mut f = settings_with(Settings::default());
+    f.l.settings_view.query = "steam controller access".into();
+    f.settle();
+    assert!(shows(&f, ROW), "{:?}", f.drawn);
+}
+
+/// The access help is the main settings' alone.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_pcs_settings_have_no_steam_controller_access_row() {
+    let mut f = Frames::new(record("PC", true, false), Reach::Online);
+    f.size = vec2(1280.0, 4000.0);
+    let id = f.hosts.list[0].id;
+    f.l.open_host_settings(id, &f.hosts.list[0]);
+    f.l.settings_view.query = "steam controller access".into();
+    f.settle();
+    assert!(
+        f.l.settings_view
+            .drawn
+            .iter()
+            .all(|(id, _)| *id != "steam_controller_access"),
+        "{:?}",
+        f.l.settings_view.drawn
+    );
 }

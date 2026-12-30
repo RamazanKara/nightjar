@@ -3,6 +3,8 @@
 //! built-in chords and the user's own, and the editor that saves a shortcut from the stream with
 //! nothing but a controller.
 
+pub mod favorites;
+
 use crate::platform_hooks::MenuNavButton;
 use crate::ui::control_center::{Ask, Item, Row};
 use crate::ui::control_center_cards as cards;
@@ -100,6 +102,7 @@ pub struct Available {
     pub magnifier: Option<bool>,
     /// Virtual on-screen touch gamepad toggle (`Some(visible)` on touch devices).
     pub onscreen_controls: Option<bool>,
+    pub controls_below: bool,
     /// Interactive in-stream On-Screen Controls Layout Editor trigger.
     pub controls_layout: bool,
     /// 180° screen rotation toggle (`Some(flipped)` on touch devices).
@@ -176,6 +179,9 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     }
     if let Some(on) = a.onscreen_controls {
         offers.push(Offer::switch("onscreen_controls", on));
+        if on {
+            offers.push(Offer::switch("controls_below", a.controls_below));
+        }
     }
     if a.controls_layout {
         offers.push(Offer::action("controls_layout"));
@@ -319,6 +325,7 @@ pub fn label(id: &str) -> &'static str {
         "zoom" => tr("Zoom"),
         "magnifier" => tr("Magnifier"),
         "onscreen_controls" => tr("On-screen controls"),
+        "controls_below" => tr("Controls below the picture"),
         "controls_layout" => tr("Controls layout"),
         "flip_screen" => tr("Flip screen"),
         "video_output" => tr("Video output"),
@@ -350,7 +357,7 @@ pub fn icon(id: &str) -> Icon {
         "controller_mouse" => Icon::Mouse,
         "zoom" | "flip_screen" | "video_output" => Icon::Screen,
         "magnifier" => Icon::Magnifier,
-        "onscreen_controls" | "controls_layout" => Icon::Controller,
+        "onscreen_controls" | "controls_below" | "controls_layout" => Icon::Controller,
         "audio_haptics" => Icon::Pulse,
         "overlay" => Icon::Overlay,
         "shortcuts" => Icon::Shortcut,
@@ -708,7 +715,9 @@ pub fn row<'a>(
     now: &'a Now,
     disconnect_quits: bool,
     back: Option<&'a str>,
+    saved: &str,
 ) -> Row<'a> {
+    let prefs = nightjar_policy::control_center::favorites::Favorites::parse(saved);
     let offered = |id: &str| {
         dock.pages
             .iter()
@@ -748,7 +757,7 @@ pub fn row<'a>(
             tr("Sound"),
         )
     });
-    let left = [
+    let defaults = [
         keyboard,
         screenshot,
         tile("overlay", 2),
@@ -761,8 +770,48 @@ pub fn row<'a>(
         ..Item::new(PICTURE, Icon::Picture, tr("Picture"))
     };
     let more = Item::new(MORE, Icon::More, tr("More"));
-    let mut right = vec![picture];
-    right.extend(tile("clipboard_send", 5));
+    let (left, mut right) = if prefs.automatic {
+        let mut right = vec![picture];
+        right.extend(tile("clipboard_send", 5));
+        (defaults.into_iter().flatten().collect(), right)
+    } else {
+        let mut pins: Vec<_> = prefs
+            .pins
+            .iter()
+            .filter_map(|&id| {
+                if id == PICTURE {
+                    return Some(picture.clone());
+                }
+                if let Some(item) = defaults.iter().flatten().find(|item| item.id == id) {
+                    return Some(item.clone());
+                }
+                if let Some(item) = tile(id, 1) {
+                    return Some(item);
+                }
+                let id = *dock
+                    .pages
+                    .iter()
+                    .flat_map(|p| &p.rows)
+                    .find(|each| **each == id)?;
+                let glyph = match id {
+                    "privacy_curtain" | "monitor_switch" | "color_lut" => Icon::Screen,
+                    "stream_volume" | "night_mode" | "controller_audio" => Icon::Speaker,
+                    "controller_settings" => Icon::Controller,
+                    _ => row_tile(id).map_or(Icon::Sliders, |t| t.icon),
+                };
+                Some(Item::new(id, glyph, favorites::name(id)?))
+            })
+            .collect();
+        for (i, item) in pins.iter_mut().enumerate() {
+            item.yields = (i + 1) as u8;
+        }
+        let right = pins.split_off(
+            (pins.len() + 1 + dock.footer.len().saturating_sub(1))
+                .div_ceil(2)
+                .min(pins.len()),
+        );
+        (pins, right)
+    };
     right.push(more);
     right.extend(
         dock.footer
@@ -776,7 +825,9 @@ pub fn row<'a>(
             }),
     );
     Row {
-        left: left.into_iter().flatten().collect(),
+        left,
+        compact: prefs.compact,
+        custom: !prefs.automatic,
         right,
         back,
         ..Row::default()

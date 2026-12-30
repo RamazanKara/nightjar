@@ -9,11 +9,13 @@
 //! here changes a setting. Upscaler guidance names only the spatial upscalers Nightjar ships
 //! ([`RecommendedUpscaler`]); a host without the feature still gets a finding from this device's
 //! own measurements.
-use rubylight_native_api::doctor::{DoctorSnapshot, HostStage, RemedyId};
+use rubylight_native_api::doctor::{DoctorSnapshot, HostStage, HostStages, RemedyId};
 use serde::Serialize;
 
 use crate::health::{Finding, Report};
 use crate::resolution_scale;
+
+pub mod packets;
 
 /// The host's late pictures name a stage only when they are at least this share of the window's
 /// pictures, in per mille: 2 %, a stutter a player sees every second at 60 fps.
@@ -282,6 +284,8 @@ pub struct Abilities {
 /// The doctor's verdict for one look.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Diagnosis {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub packets: Option<packets::Status>,
     pub cause: RootCause,
     pub stage: Stage,
     pub key: KeyNumber,
@@ -312,11 +316,15 @@ fn stage_name(stage: HostStage) -> Option<HostStageName> {
     })
 }
 
+fn on_time(stages: &HostStages) -> bool {
+    stages.late_pictures * 1000 < stages.pictures * HOST_LATE_PER_MILLE
+}
+
 /// The host stage that lost enough of the window to name, with its numbers.
 fn host_attribution(host: Option<&DoctorSnapshot>) -> Option<KeyNumber> {
     let stages = host?.host_stages.as_ref()?;
     let stage = stage_name(stages.dominant_stage?)?;
-    if stages.pictures == 0 || stages.late_pictures * 1000 < stages.pictures * HOST_LATE_PER_MILLE {
+    if stages.pictures == 0 || on_time(stages) {
         return None;
     }
     let lost = &stages.lost_us;
@@ -432,6 +440,7 @@ pub fn frozen(still_ms: Option<u64>) -> Option<Diagnosis> {
         remedies: Vec::new(),
         advice: Vec::new(),
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: false,
     })
 }
@@ -446,6 +455,9 @@ pub fn diagnose(
 ) -> Diagnosis {
     let host_key = host_attribution(host);
     let host_measured = host.is_some_and(|host| host.host_stages.is_some());
+    let host_fine = host
+        .and_then(|host| host.host_stages.as_ref())
+        .is_some_and(|stages| stages.pictures != 0 && on_time(stages));
     let has = |finding: Finding| report.findings.contains(&finding);
     let budget = budget_ms(stream.fps);
     let host_stage = match host_key {
@@ -514,8 +526,9 @@ pub fn diagnose(
         };
         let stage = host_stage.unwrap_or(Stage::Network);
         (RootCause::NetworkJitter, stage, key)
-    } else if has(Finding::Host) {
-        // The host's present-to-sent time was long, but it sent no stage report to name one.
+    } else if has(Finding::Host) && !host_fine {
+        // The host's present-to-sent time was long, and no stage report of its own names a stage
+        // or says that its pictures were on time.
         let key = if report.worst_host_p95_ms.is_finite()
             && report.worst_host_p95_ms >= 0.0
             && budget.is_finite()
@@ -662,6 +675,7 @@ pub fn diagnose(
         remedies,
         advice,
         upscaler,
+        packets: None,
         host_measured,
     }
 }

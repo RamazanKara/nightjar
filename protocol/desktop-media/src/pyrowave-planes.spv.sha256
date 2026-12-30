@@ -1,6 +1,6 @@
 # Regenerate with glslang 16.7.0 (see docs/pyrowave-decode.md). Record the input
 # and output hashes with LF shader sources for the pyrowave_gpu freshness test.
-pyrowave.hlsl a24ef910139582d83392c9313c23271328a7f892e3db9bc97092c0a250f05f8c
+pyrowave.hlsl ec0c1eecf8a452589d0c181e91f2d61c284343cfeb3a2b39e8a0347f9b80078b
 frame_warp.hlsl ee8c3da33f09e5b74b18720969fb1d71c1d4bf4569ce3fa723aa5e885dcf9c1f
-pyrowave-planes.spv ad9415db7ab676be48476677943cedf7f48d96e5f2b47c335c0fb22c4837b7cd
+pyrowave-planes.spv bcccce239757bda52dbde4a1ceb6422e3d2cb2010dadd3a08df6a5fa0eb68885
 pyrowave.spv 66a27ed9f4aa91e52180c1ef9b830d38497b95480ffc83574d61bdb9f2a188b0

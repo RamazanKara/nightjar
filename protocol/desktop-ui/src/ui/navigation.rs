@@ -22,7 +22,8 @@ pub(super) fn takes_focus(response: &Response) -> bool {
 impl Launcher {
     /// Brings egui's style, the zoom and the language in line with the settings. Cheap when
     /// nothing changed: the style is rebuilt only for a new palette or motion setting.
-    pub(super) fn sync_look(&mut self, ctx: &egui::Context, hosts: &Hosts) {
+    pub(super) fn sync_look(&mut self, ui: &Ui, hosts: &Hosts) {
+        let ctx = ui.ctx();
         let s = &self.settings;
         let still = match s.reduce_motion {
             ReduceMotion::Reduce => true,
@@ -31,6 +32,9 @@ impl Launcher {
         };
         // The Theme setting's look, high contrast over it; a change shows on the next frame.
         let look = crate::theme::Look::of(s.theme, self.system_light, s.high_contrast);
+        let lang = crate::strings::resolve(s.language, &self.system_languages);
+        crate::strings::set(lang);
+        let (look, still) = self.sync_plugin(ui, look, still, lang);
         if self.look != Some((look, still)) {
             crate::theme::set_theme_look(ctx, look, still);
             if !still {
@@ -40,13 +44,16 @@ impl Launcher {
             self.look = Some((look, still));
         }
         // The stream's overlay runs without the launcher and resolves Auto itself (`Gui::follow_auto_zoom`).
-        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, crate::gui::AutoZoom(s.ui_zoom == 0)));
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::NULL,
+                crate::gui::AutoZoom(self.settings.ui_zoom == 0),
+            )
+        });
         let zoom = self.zoom_now(ctx) as f32 / 100.0;
         if (ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
             ctx.set_zoom_factor(zoom);
         }
-        let lang = crate::strings::resolve(s.language, &self.system_languages);
-        crate::strings::set(lang);
         let sig = hosts_script_sig(hosts);
         if sig != self.title_scripts.0 || sig == 0 {
             self.title_scripts = (sig, collect_title_scripts(hosts));
@@ -102,6 +109,11 @@ impl Launcher {
     }
 
     pub fn go(&mut self, screen: Screen) {
+        if matches!(self.screen, Screen::Plugins | Screen::Plugin(_))
+            && !matches!(screen, Screen::Plugins | Screen::Plugin(_))
+        {
+            self.plugins.catalog = Default::default();
+        }
         if screen != self.screen
             && let Screen::Game { host, .. } = self.screen
         {
@@ -192,6 +204,8 @@ impl Launcher {
             | Screen::Shortcuts
             | Screen::StreamHotkeys
             | Screen::WheelPlaces
+            | Screen::Plugins
+            | Screen::Plugin(_)
             | Screen::About
             | Screen::LatencyBenchmark
             | Screen::HdrCalibration => self.leave_subpage(),
@@ -245,7 +259,7 @@ impl Launcher {
 
     /// Back from a Settings page (Profiles, Controllers, Shortcuts) to the Settings row that
     /// opened it, in the main settings or a PC's or game's.
-    pub(super) fn leave_subpage(&mut self) {
+    pub fn leave_subpage(&mut self) {
         if self.scoped_controllers()
             && let Some(&(screen, _)) = self.trail.last()
         {
@@ -791,6 +805,7 @@ impl Launcher {
     /// the old one; each is made again where it is next drawn.
     pub fn renderer_changed(&mut self, ctx: &egui::Context) {
         self.logo = None;
+        self.plugins.renderer_changed();
         #[cfg(any(test, feature = "demo-library"))]
         {
             self.demo_video = None;
@@ -847,6 +862,7 @@ impl Launcher {
                 }
                 // A network or screen rule sends the game's profile row here. Back returns to
                 // that row, even if a pointer opened it while Play still had keyboard focus.
+                Screen::Plugins | Screen::Plugin(_) => self.pop(Screen::Settings),
                 Screen::Profiles if matches!(self.trail.last(), Some((Screen::Game { .. }, _))) => {
                     self.pop(Screen::Settings);
                     self.restore_key = Some("profile".into());
@@ -1066,6 +1082,7 @@ pub(super) fn page_area(screen: Screen) -> Id {
         Screen::WheelPlaces => Id::unique("wheel-places"),
         Screen::Help => Id::unique("help"),
         Screen::About => Id::unique("about"),
+        Screen::Plugins | Screen::Plugin(_) => Id::unique(screen),
         Screen::LatencyBenchmark => Id::unique("latency-benchmark"),
         Screen::HdrCalibration => Id::unique("hdr-calibration"),
         Screen::SplitScreen => Id::unique("split-screen"),

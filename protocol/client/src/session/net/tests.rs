@@ -151,7 +151,7 @@ fn a_rebound_pinger_pings_from_the_new_socket_at_once_and_counts_on() {
     assert_eq!(from, old.local_addr().unwrap());
     assert_eq!(&buffer[..n], ping_datagram(payload, 1));
     let rebinding = std::time::Instant::now();
-    pinger.handle().rebind(new.try_clone().unwrap());
+    pinger.handle().rebind(new.try_clone().unwrap(), false);
     let (n, from) = host.recv_from(&mut buffer).unwrap();
     assert!(
         rebinding.elapsed() < PING_INTERVAL,
@@ -185,6 +185,19 @@ fn ping_now_sends_immediately_without_waiting_out_the_interval() {
     assert_eq!(from, client.local_addr().unwrap());
     assert_eq!(&buffer[..n], ping_datagram(payload, 2));
     pinger.stop();
+}
+
+#[test]
+fn uplink_keepawake_follows_a_new_port_but_not_a_new_address() {
+    let handle = PingHandle(Arc::new(PingControl::default()));
+    let interval = Some(Duration::from_millis(12));
+    handle.set_keepawake(interval);
+    for changed in [false, true] {
+        handle.rebind(UdpSocket::bind("127.0.0.1:0").unwrap(), changed);
+        let state = handle.0.state.lock().unwrap();
+        assert_eq!(state.keepawake, if changed { None } else { interval });
+        assert!(state.next.is_some());
+    }
 }
 
 #[test]
@@ -233,7 +246,7 @@ fn uplink_keepawake_emits_rlka_between_pings_and_stops_cleanly() {
     handle.set_keepawake(None);
     let rebound = UdpSocket::bind("127.0.0.1:0").unwrap();
     let current = rebound.local_addr().unwrap();
-    handle.rebind(rebound);
+    handle.rebind(rebound, false);
     packet = receive();
     while packet.0 == original {
         packet = receive();
@@ -770,6 +783,10 @@ fn datagrams_of_one_batch_carry_their_own_kernel_arrival() {
     assert_eq!(batch.receive(&receiver).unwrap(), 2);
     let (first, second) = (batch.arrival_us(0), batch.arrival_us(1));
     let (first, second) = (first.expect("a stamp"), second.expect("a stamp"));
+    assert_eq!(
+        first + batch.queued_us(0).unwrap(),
+        second + batch.queued_us(1).unwrap()
+    );
     assert!(
         second >= first + 15_000,
         "20 ms apart on the wire: {first} and {second}"

@@ -134,6 +134,11 @@ impl Event {
         self.u32_at(0)
     }
 
+    /// SDL's event time in wrapping milliseconds since initialization.
+    pub fn timestamp_ms(&self) -> u32 {
+        self.u32_at(4)
+    }
+
     /// `SDL_KeyboardEvent`: scancode, keycode and modifiers.
     pub fn key(&self) -> Key {
         Key {
@@ -324,6 +329,7 @@ sdl_api! {
         game_controller_set_led = b"SDL_GameControllerSetLED\0": fn(*mut GameController, u8, u8, u8) -> c_int;
         game_controller_get_player_index = b"SDL_GameControllerGetPlayerIndex\0": fn(*mut GameController) -> c_int;
         webos_cursor_visibility = b"SDL_webOSCursorVisibility\0": fn(c_int) -> c_int;
+        get_relative_mouse_mode = b"SDL_GetRelativeMouseMode\0": fn() -> c_int;
         set_relative_mouse_mode = b"SDL_SetRelativeMouseMode\0": fn(c_int) -> c_int;
         show_cursor = b"SDL_ShowCursor\0": fn(c_int) -> c_int;
         webos_get_refresh_rate = b"SDL_webOSGetRefreshRate\0": fn(*mut c_int) -> c_int;
@@ -343,6 +349,9 @@ sdl_api! {
 /// Guarded by a mutex so [`disable_wake`] synchronises with any in-flight push before `SDL_Quit`.
 static WAKE_PUSH: Mutex<Option<unsafe extern "C" fn(*mut Event) -> c_int>> = Mutex::new(None);
 
+#[cfg(test)]
+pub static AUDIO_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Gates legacy SDL audio FFI calls against process-wide `SDL_Quit` teardown. Audio workers hold
 /// a read guard across each non-blocking SDL audio call; [`disable_audio`] takes the write lock
 /// before `SDL_Quit`, so even a detached worker after shutdown timeout can never race teardown.
@@ -355,9 +364,12 @@ pub fn audio_guard() -> Option<std::sync::RwLockReadGuard<'static, bool>> {
 }
 
 /// Marks SDL audio inactive and waits for any in-flight legacy SDL audio FFI call before `SDL_Quit`.
-pub fn disable_audio() {
+/// Keep the guard until SDL_Quit has joined the callback so a detached
+/// producer cannot release its callback data during shutdown.
+pub fn disable_audio() -> std::sync::RwLockWriteGuard<'static, bool> {
     let mut active = SDL_AUDIO_ACTIVE.write().unwrap_or_else(|p| p.into_inner());
     *active = false;
+    active
 }
 
 /// Re-enables SDL audio lifetime tracking (used when initialising SDL and in unit tests).
@@ -455,11 +467,16 @@ impl Sdl {
     }
 
     /// Hides the Magic Remote's pointer (LG's SDL extension), as arrow keys and streams should.
-    pub fn hide_pointer(&self) {
-        if let Some(f) = self.webos_cursor_visibility {
-            // SAFETY: SDL_webOSCursorVisibility(SDL_bool) on the main thread.
-            unsafe { f(0) };
-        }
+    pub fn hide_pointer(&self) -> Option<i32> {
+        let visibility = self.webos_cursor_visibility?;
+        // SAFETY: SDL_webOSCursorVisibility(SDL_bool) on the main thread.
+        // SDL_TRUE means the request was sent. The compositor does not acknowledge the result.
+        Some(unsafe { visibility(0) })
+    }
+
+    pub fn relative_mouse_active(&self) -> Option<bool> {
+        // SAFETY: SDL_GetRelativeMouseMode() on the main thread after SDL_Init.
+        self.get_relative_mouse_mode.map(|get| unsafe { get() != 0 })
     }
 
     /// Switches SDL relative mouse mode (locks/warps pointer and reports `xrel`/`yrel` deltas).
@@ -750,12 +767,13 @@ mod tests {
 
     #[test]
     fn audio_guard_blocks_disable_audio_until_dropped_and_refuses_after() {
+        let _guard = AUDIO_TEST.lock().unwrap_or_else(|p| p.into_inner());
         enable_audio();
         let guard = audio_guard().expect("audio active");
         let disabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&disabled);
         let handle = std::thread::spawn(move || {
-            disable_audio();
+            drop(disable_audio());
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
         });
         std::thread::sleep(std::time::Duration::from_millis(15));

@@ -309,6 +309,7 @@ pub fn probes_first_bitrate(
 /// Computes starting bitrate when PyroWave is negotiated, respecting any mobile/client cap.
 #[allow(clippy::too_many_arguments)]
 pub fn pyro_wave_start_kbps(
+    pyrowave_chosen: bool,
     negotiated_video_formats: u32,
     configured_bitrate_kbps: u32,
     automatic_bitrate: bool,
@@ -319,6 +320,19 @@ pub fn pyro_wave_start_kbps(
     bitrate_limit_kbps: u32,
 ) -> u32 {
     if (negotiated_video_formats & VIDEO_FORMAT_MASK_PYROWAVE) == 0 {
+        if pyrowave_chosen {
+            let start = nightjar_policy::bitrate::pyrowave_fallback_kbps(
+                configured_bitrate_kbps,
+                width,
+                height,
+                fps,
+            );
+            return if bitrate_limit_kbps == 0 {
+                start
+            } else {
+                start.min(bitrate_limit_kbps)
+            };
+        }
         return configured_bitrate_kbps.min(nightjar_policy::bitrate::MAX_BITRATE_KBPS);
     }
     let start = pyrowave::start_kbps(
@@ -596,5 +610,18 @@ mod tests {
         });
         assert_eq!(sizes, vec![1392]);
         assert!(!out.passed);
+    }
+
+    #[test]
+    fn android_pyrowave_fallback_keeps_a_lower_limit_and_never_uses_900_mbps() {
+        use crate::sdp::{VIDEO_FORMAT_AV1_MAIN8, VIDEO_FORMAT_H264, VIDEO_FORMAT_H265};
+        for format in [VIDEO_FORMAT_H264, VIDEO_FORMAT_H265, VIDEO_FORMAT_AV1_MAIN8] {
+            let start = |chosen, limit| {
+                pyro_wave_start_kbps(chosen, format, 900_000, false, 1920, 1080, 60, 0, limit)
+            };
+            assert_eq!(start(true, 0), 20_000);
+            assert_eq!(start(true, 5_000), 5_000);
+            assert_eq!(start(false, 0), 900_000);
+        }
     }
 }

@@ -27,6 +27,22 @@ public class DecoderBenchmarkCompatibilityTest {
     }
 
     @Test
+    public void xringResultIdentifiesTheBoostAndClearingTheOptInInvalidatesIt() {
+        Application app = RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        prefs.edit().putString(PreferenceConfiguration.CUSTOM_DECODER_FLAGS_PREF_STRING, "nightjar.xring-hevc=1").commit();
+        String key = ReflectionHelpers.callStaticMethod(DecoderBenchmark.class, "key", ClassParameter.from(Context.class, app));
+        android.content.SharedPreferences stored = app.getSharedPreferences("decoder_benchmark", Context.MODE_PRIVATE);
+        stored.edit().clear().putString("key", key).putLong("c2.xring.hevc.decoder|video/hevc", 5800L)
+                .putBoolean("xringBoost", true).commit();
+        assertEquals("HEVC XRing 5.8 ms", DecoderBenchmark.summary(app));
+        stored.edit().putBoolean("xringBoost", false).commit();
+        assertEquals("HEVC 5.8 ms", DecoderBenchmark.summary(app));
+        prefs.edit().clear().commit();
+        assertNull(DecoderBenchmark.summary(app));
+    }
+
+    @Test
     public void storedMeasurementsMatchCurrentKeyAndRejectStaleKey() {
         Application app = RuntimeEnvironment.getApplication();
         String name = "c2.amlogic.hevc.decoder";

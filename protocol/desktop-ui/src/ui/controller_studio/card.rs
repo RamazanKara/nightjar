@@ -97,9 +97,9 @@ impl Card<'_> {
         let mut shown = None;
         group_row(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(space::S);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             shown = Some(self.inside(ui, chosen, test));
-            ui.add_space(space::XS);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         });
         shown.expect("the card is drawn")
     }
@@ -115,7 +115,7 @@ impl Card<'_> {
         let wide = width >= WIDE_FROM;
         self.header(ui, width, wide, pad.as_ref(), test, pick_id, detected);
         let layout = ui.data(|d| d.get_temp(pick_id)).unwrap_or(detected);
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
 
         let name = pad.as_ref().map(|pad| pad.name.as_str());
         let there: Vec<Part> = Part::ALL
@@ -228,10 +228,10 @@ impl Card<'_> {
         detected: StudioLayout,
     ) {
         let height = if self.tv { 72.0 } else { BUTTON_H };
-        let gap = space::S;
+        let gap = crate::theme::plugin_metrics::gap(space::S);
         let test_w = test_mode::button_width(ui).min(width - PICKER_W - gap);
         let words_w = if wide {
-            width - PICKER_W - test_w - gap - space::L
+            width - PICKER_W - test_w - gap - crate::theme::plugin_metrics::gap(space::L)
         } else {
             width
         };
@@ -255,7 +255,7 @@ impl Card<'_> {
         let all = if wide {
             words_h.max(height)
         } else {
-            words_h + space::S + height
+            words_h + crate::theme::plugin_metrics::gap(space::S) + height
         };
         let (rect, _) = ui.allocate_exact_size(vec2(width, all), Sense::hover());
         let title_at = Rect::from_min_size(rect.min, vec2(words_w, title_h));
@@ -366,7 +366,7 @@ fn around(
     let center = pos2(stage.center().x, stage.top() + height + above * u);
     let geom = Geometry::card(center, u, layout);
     // The line that names what is pressed runs under the columns.
-    let foot = STRIP_H + space::XS;
+    let foot = STRIP_H + crate::theme::plugin_metrics::gap(space::XS);
     let gap = ((stage_h - foot - 3.0 * height) / 2.0).clamp(0.0, 26.0);
     let first = (stage_h - 3.0 * height - 2.0 * gap) / 2.0;
     let first = first
@@ -409,8 +409,8 @@ fn around(
         .collect();
     let line = Rect::from_min_max(pos2(stage.left(), stage.bottom() - STRIP_H), stage.max);
     let strip = (
-        line.with_max_x(bottom.left() - space::M),
-        line.with_min_x(bottom.right() + space::M),
+        line.with_max_x(bottom.left() - crate::theme::plugin_metrics::gap(space::M)),
+        line.with_min_x(bottom.right() + crate::theme::plugin_metrics::gap(space::M)),
     );
     (stage, geom, callouts, strip)
 }
@@ -431,13 +431,16 @@ fn below(
         ui.allocate_exact_size(vec2(width, ((above + under) * u).round()), Sense::hover());
     let center = pos2(stage.center().x, stage.top() + above * u);
     let geom = Geometry::card(center, u, layout);
-    let (strip, _) = ui.allocate_exact_size(vec2(width, STRIP_H + space::M), Sense::hover());
+    let (strip, _) = ui.allocate_exact_size(
+        vec2(width, STRIP_H + crate::theme::plugin_metrics::gap(space::M)),
+        Sense::hover(),
+    );
     let strip = Rect::from_min_size(strip.min + vec2(0.0, 5.0), vec2(width, STRIP_H));
 
-    let gap = space::S;
+    let gap = crate::theme::plugin_metrics::gap(space::S);
     let measure = |words: String, font| {
         let galley = ui.painter().layout_no_wrap(words, font, *ON_SURFACE);
-        galley.size().x + 2.0 * space::S + 1.0
+        galley.size().x + 2.0 * crate::theme::plugin_metrics::gap(space::S) + 1.0
     };
     let least = there.iter().fold(GRID_MIN, |most, &part| {
         let (name, value) = words(part);
@@ -554,7 +557,7 @@ fn paint_callout(ui: &Ui, callout: &Callout, response: &Response, on: bool, wide
     let ctx = ui.ctx();
     let feel = glass::feel(ctx, response, 1.0, 1.0);
     let rect = callout.rect;
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut shapes = Vec::new();
     glass::control(&mut shapes, ctx, rect, r);
     paint_lift(&mut shapes, ctx, rect, r, feel.lift);
@@ -563,7 +566,11 @@ fn paint_callout(ui: &Ui, callout: &Callout, response: &Response, on: bool, wide
     }
     // Words beside the picture start at one edge; over, under and in the grid they stand in the middle.
     let middle = !wide || callout.part.cell().1 == 1;
-    let pad = if middle { space::S } else { CALLOUT_PAD };
+    let pad = if middle {
+        crate::theme::plugin_metrics::gap(space::S)
+    } else {
+        CALLOUT_PAD
+    };
     let line = |words: &str, font, ink| {
         let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), font, ink);
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * pad);
@@ -584,7 +591,12 @@ fn paint_callout(ui: &Ui, callout: &Callout, response: &Response, on: bool, wide
     shapes.push(Shape::galley(name_at, name, *ON_SURFACE));
     shapes.push(Shape::galley(value_at, value, *ON_SURFACE_VARIANT));
     ui.painter().extend(shapes);
-    focus_ring(ui, rect, response, radius::CONTROL);
+    focus_ring(
+        ui,
+        rect,
+        response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
 }
 
 /// The line from a button to its part, ending in a dot on it.

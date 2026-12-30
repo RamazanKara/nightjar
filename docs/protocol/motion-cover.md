@@ -62,6 +62,10 @@ A client refuses a message with a move whose divisor falls below 0.25 inside the
 - A picture that arrives late is moved on to the frame that is due as well.
 - With Frame Warp on, the input's shift is the one of the frame that is due, joined with the moves.
 
+## Presentation
+
+An armed redraw is independent of input prediction. Only live input needs a late sample. Cover alone leaves the Vulkan present-ahead schedule and the OpenGL ES presentation timestamp intact. The held frame keeps its color space and metadata. The shader changes sample coordinates, with linear-light attenuation at exposed PQ borders. See [renderer limits](../video-and-latency.md#smooth-over-lost-frames).
+
 ## Host requirements
 
 - Send nothing to a client that did not ask, and measure nothing for it.

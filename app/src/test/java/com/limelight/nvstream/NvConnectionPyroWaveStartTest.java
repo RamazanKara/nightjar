@@ -72,6 +72,18 @@ public class NvConnectionPyroWaveStartTest {
     }
 
     @Test
+    public void aPyroWaveChoiceFallsBackToTheConventionalDefault() {
+        ConnectionContext context = new ConnectionContext();
+        context.streamConfig = new StreamConfiguration.Builder()
+                .setResolution(1920, 1080).setRefreshRate(60).setBitrate(900000)
+                .setSharpColor(false, true).build();
+        context.negotiatedVideoFormats = HEVC;
+        context.negotiatedWidth = 1920;
+        context.negotiatedHeight = 1080;
+        assertEquals(20000, NvConnection.pyroWaveStartKbps(context, 0));
+    }
+
+    @Test
     public void aStreamThatFellBackToHevcKeepsItsBitrate() {
         assertEquals(20000, start(HEVC, 1920, 1080, 60, 20000, true, 0));
         assertEquals(20000, start(HEVC, 1920, 1080, 60, 20000, false, 0));

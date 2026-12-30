@@ -75,4 +75,12 @@
     <string name="doctor_advice_wifi_keepawake">如果 Wi-Fi 省电机制仍持续将画面攒批发送，请在设置中开启“保持 Wi-Fi 唤醒”。</string>
     <string name="doctor_advice_router_scan">大约每 %1$d 秒，Wi-Fi 会短暂停顿几次，每次约 %2$d ms。这通常是路由器在查看其他信道。在路由器设置中固定 Wi-Fi 信道可能会解决此问题。</string>
     <string name="doctor_advice_stop_scans">在此设备上：在设置 → 位置信息 → 位置信息服务中，关闭 WLAN 扫描和蓝牙扫描。</string>
+    <string name="doctor_packets_try">尝试较小的数据包并重新连接</string>
+    <string name="doctor_packets_watch">正在比较网络丢帧情况。请继续游戏。</string>
+    <string name="doctor_packets_saved">较小的数据包有效。已为此网络上的这台电脑保存设置。</string>
+    <string name="doctor_packets_undo">恢复自动模式并重新连接</string>
+    <string name="doctor_packets_no">较小的数据包没有改善效果。已恢复自动模式。</string>
+    <string name="doctor_packets_short">数据不足，无法比较。已恢复自动模式。</string>
+    <string name="doctor_packets_save_failed">无法保存数据包大小。</string>
+    <string name="stream_restore_low">码率仍为 2 Mbps。请在串流菜单中调高。</string>
 </resources>

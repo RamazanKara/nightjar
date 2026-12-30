@@ -6,6 +6,15 @@ import static org.junit.Assert.*;
 
 public class GlesUpscalerCapabilityTest {
     @Test
+    public void coverStaysArmedButOnlyAnOngoingInputLeadClampsTheTarget() {
+        assertEquals(200L, GlesUpscaler.warpPresentNs(200, 100, false, false)); // learning
+        assertEquals(200L, GlesUpscaler.warpPresentNs(200, 100, false, true));  // first lock
+        assertEquals(100L, GlesUpscaler.warpPresentNs(200, 100, true, true));   // locked or fading
+        assertEquals(200L, GlesUpscaler.warpPresentNs(200, 100, true, false));  // first clean picture
+        assertEquals(90L, GlesUpscaler.warpPresentNs(90, 100, true, true));
+    }
+
+    @Test
     public void tenBitOutputNeedsTheBt2020PqExtensionAndATenBitColourBuffer() {
         String extensions = "EGL_KHR_image EGL_EXT_gl_colorspace_bt2020_pq EGL_ANDROID_presentation_time";
         assertTrue(GlesUpscaler.tenBitOutputSupported(extensions, true));

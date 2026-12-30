@@ -25,16 +25,24 @@ impl PrivacyCurtainHost for HostClient {
     }
 }
 
+// Normalize the active flag at the JNI boundary, preserving absent legacy counts.
+fn checked(mut status: PrivacyCurtainStatus) -> PrivacyCurtainStatus {
+    if status.mode != PrivacyCurtainMode::Off {
+        status.active = nightjar_policy::privacy_curtain::confirmed(&status, status.mode);
+    }
+    status
+}
+
 /// The envelope for a privacy curtain operation, or `None` for any other.
 pub fn execute(host: &dyn PrivacyCurtainHost, op: &str, argument: &str) -> Option<String> {
     Some(match op {
-        "session.privacy_curtain" => ok(host.privacy_curtain()),
+        "session.privacy_curtain" => ok(host.privacy_curtain().map(checked)),
         "session.privacy_curtain.set" => {
             match serde_json::from_str::<PrivacyCurtainToggleRequest>(argument) {
                 Ok(req) if req.mode == PrivacyCurtainMode::Unknown => {
                     argument_error("privacy curtain: mode must be off, blank, or poster".to_owned())
                 }
-                Ok(req) => ok(host.set_privacy_curtain(req.mode)),
+                Ok(req) => ok(host.set_privacy_curtain(req.mode).map(checked)),
                 Err(e) => argument_error(format!("privacy curtain: {e}")),
             }
         }
@@ -81,6 +89,8 @@ mod tests {
                 active: mode != PrivacyCurtainMode::Off,
                 emergency_dismissed: false,
                 can_toggle: true,
+                monitors_total: None,
+                coverage_complete: None,
                 monitors_covered: u32::from(mode != PrivacyCurtainMode::Off),
             })
         }

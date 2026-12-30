@@ -363,6 +363,10 @@ final class GameStreamDoctor implements StreamDoctorController.Host {
         return game.conn;
     }
 
+    @Override public void changePackets() {
+        game.adaptation.packetOperation(0, true);
+    }
+
     @Override public void classicTrial(boolean undo) {
         game.adaptation.applyHealthBitrate(undo);
     }

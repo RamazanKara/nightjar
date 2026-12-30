@@ -15,7 +15,7 @@
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use nightjar_core::http::native_api::doctor::DoctorSnapshot;
 use nightjar_policy::channel_scan::Beat;
 use nightjar_policy::doctor_v2::{
@@ -177,7 +177,11 @@ fn verdict(request: &str) -> Result<Diagnosis, String> {
         resize: r.abilities.resize,
         wifi_keepawake: r.abilities.wifi_keepawake,
     };
-    Ok(diagnose(&report, r.host.as_ref(), &stream, &device, &can))
+    let mut diagnosis = diagnose(&report, r.host.as_ref(), &stream, &device, &can);
+    crate::engine::with_session((), |session| {
+        session.packet_diagnosis(&mut diagnosis, &report, device.wireless)
+    });
+    Ok(diagnosis)
 }
 
 /// The answer to one request: `{"ok": <Diagnosis>}`, or `{"error": "invalid", "detail"}`.
@@ -264,3 +268,88 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_streamP
 
 #[cfg(test)]
 mod tests;
+
+use nightjar_core::session::PacketPath;
+
+static NEXT_PATH: std::sync::Mutex<Option<PacketPath>> = std::sync::Mutex::new(None);
+
+pub(crate) fn take_path() -> Option<PacketPath> {
+    NEXT_PATH.lock().unwrap().take()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetPath(
+    mut env: JNIEnv,
+    _: JClass,
+    dir: JString,
+    pc: JString,
+    network: JString,
+    link: jint,
+    enabled: jboolean,
+) {
+    *NEXT_PATH.lock().unwrap() = (|| {
+        if enabled == 0 {
+            return None;
+        }
+        let dir = native_api::string(&mut env, &dir)?;
+        let pc = native_api::string(&mut env, &pc)?;
+        let network = native_api::string(&mut env, &network)?;
+        Some(PacketPath::new(
+            std::path::Path::new(&dir),
+            &pc,
+            network,
+            link.max(0) as u32,
+        ))
+    })();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetGeneration(
+    _: JNIEnv,
+    _: JClass,
+) -> jlong {
+    crate::engine::with_session(0, |s| s.packet_generation() as i64)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_acceptPacketResult(
+    _: JNIEnv,
+    _: JClass,
+    generation: jlong,
+) -> jboolean {
+    crate::engine::with_session(false, |s| s.accept_packet_result(generation as u64)) as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetOperation(
+    _: JNIEnv,
+    _: JClass,
+    generation: jlong,
+    kbps: jint,
+    change: jboolean,
+) -> jint {
+    use nightjar_core::session::PacketAction;
+    let action = crate::engine::with_session(PacketAction::Idle, |s| {
+        if generation == 0 || s.packet_generation() != generation as u64 {
+            PacketAction::Idle
+        } else if change != 0 {
+            s.packet_change()
+        } else {
+            s.sample_packets(generation as u64, kbps.max(0) as u32)
+        }
+    });
+    match action {
+        PacketAction::Idle => 0,
+        PacketAction::Reconnect => 1,
+        PacketAction::Write(write) => {
+            // Neither ENGINE.session nor the trial mutex is held during sync_all.
+            let ok = write.save();
+            crate::engine::with_session(0, |s| {
+                if s.packet_generation() != generation as u64 {
+                    return 0;
+                }
+                i32::from(s.packet_written(write, ok)) | (i32::from(!ok) << 1)
+            })
+        }
+    }
+}

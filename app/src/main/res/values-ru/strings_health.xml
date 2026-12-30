@@ -81,4 +81,12 @@
     <string name="doctor_advice_wifi_keepawake">Включите «Не давать Wi-Fi засыпать» в настройках, если энергосбережение Wi-Fi продолжает выдавать кадры пачками.</string>
     <string name="doctor_advice_router_scan">Примерно каждые %1$d с Wi-Fi несколько раз прерывается, каждый раз примерно на %2$d мс. Обычно это роутер проверяет другие каналы. Фиксированный канал Wi-Fi в его настройках может это исправить.</string>
     <string name="doctor_advice_stop_scans">На этом устройстве: в разделе Настройки → Местоположение → Геолокационные сервисы отключите поиск сетей Wi-Fi и поиск Bluetooth-устройств.</string>
+    <string name="doctor_packets_try">Попробовать меньшие пакеты и переподключиться</string>
+    <string name="doctor_packets_watch">Сравниваем потери в сети. Продолжайте играть.</string>
+    <string name="doctor_packets_saved">Меньшие пакеты помогли. Выбор сохранён для этого ПК в этой сети.</string>
+    <string name="doctor_packets_undo">Вернуть авторежим и переподключиться</string>
+    <string name="doctor_packets_no">Меньшие пакеты не помогли. Возвращён авторежим.</string>
+    <string name="doctor_packets_short">Мало данных для сравнения. Возвращён авторежим.</string>
+    <string name="doctor_packets_save_failed">Не удалось сохранить размер пакетов.</string>
+    <string name="stream_restore_low">Битрейт по-прежнему 2 Мбит/с. Увеличьте его в меню трансляции.</string>
 </resources>

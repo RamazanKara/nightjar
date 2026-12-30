@@ -75,4 +75,12 @@
     <string name="doctor_advice_wifi_keepawake">如果 Wi-Fi 省電機制仍持續將影格成批傳送，請在設定中開啟「保持 Wi-Fi 喚醒」。</string>
     <string name="doctor_advice_router_scan">大約每 %1$d 秒，Wi-Fi 會短暫停頓幾次，每次約 %2$d ms。這通常是路由器在查看其他頻道。在路由器設定中固定 Wi-Fi 頻道可能會解決此問題。</string>
     <string name="doctor_advice_stop_scans">在此裝置上：在設定 → 位置 → 定位服務中，關閉 Wi-Fi 掃描和藍牙掃描。</string>
+    <string name="doctor_packets_try">嘗試較小的封包並重新連線</string>
+    <string name="doctor_packets_watch">正在比較網路掉幀情況。請繼續遊戲。</string>
+    <string name="doctor_packets_saved">較小的封包有效。已為此網路上的這台電腦儲存設定。</string>
+    <string name="doctor_packets_undo">恢復自動模式並重新連線</string>
+    <string name="doctor_packets_no">較小的封包未能改善。已恢復自動模式。</string>
+    <string name="doctor_packets_short">資料不足，無法比較。已恢復自動模式。</string>
+    <string name="doctor_packets_save_failed">無法儲存封包大小。</string>
+    <string name="stream_restore_low">位元速率仍為 2 Mbps。請在串流選單中調高。</string>
 </resources>

@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Wi-Fi güç tasarrufu kareleri biriktirmeye devam ederse Ayarlar’dan “Wi-Fi’ı uyanık tut” seçeneğini açın.</string>
     <string name="doctor_advice_router_scan">Yaklaşık %1$d saniyede bir Wi-Fi birkaç kez, her seferinde yaklaşık %2$d ms duraklıyor. Bu genellikle yönlendiricinin diğer kanallara bakmasıdır. Ayarlarında sabit bir Wi-Fi kanalı seçmek bunu önleyebilir.</string>
     <string name="doctor_advice_stop_scans">Bu cihazda: Ayarlar → Konum → Konum hizmetleri bölümünde Wi-Fi taramasını ve Bluetooth taramasını kapatın.</string>
+    <string name="doctor_packets_try">Daha küçük paketleri dene ve yeniden bağlan</string>
+    <string name="doctor_packets_watch">Ağ kayıpları karşılaştırılıyor. Oynamaya devam edin.</string>
+    <string name="doctor_packets_saved">Küçük paketler işe yaradı. Bu ağdaki bu bilgisayar için kaydedildi.</string>
+    <string name="doctor_packets_undo">Otomatik moda dön ve yeniden bağlan</string>
+    <string name="doctor_packets_no">Küçük paketler işe yaramadı. Otomatik moda dönüldü.</string>
+    <string name="doctor_packets_short">Karşılaştırma için yeterli veri yok. Otomatik moda dönüldü.</string>
+    <string name="doctor_packets_save_failed">Paket boyutu kaydedilemedi.</string>
+    <string name="stream_restore_low">Bit hızı hâlâ 2 Mbps. Yayın menüsünden artırın.</string>
 </resources>

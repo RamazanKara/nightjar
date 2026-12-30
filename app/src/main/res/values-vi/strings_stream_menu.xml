@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Tạo khung hình</string>
     <string name="frame_generation_source_device">Thiết bị này</string>
     <string name="frame_generation_source_pc">PC</string>
+    <string name="stream_privacy_curtain_count">Màn hình đã che %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Chỉnh sửa Trung tâm điều khiển</string>
+    <string name="summary_control_center_favorites">Chọn tối đa bảy thao tác và bố cục thu gọn. Các thao tác chưa dùng được vẫn được lưu cho lần phát tiếp theo.</string>
+    <string name="stream_privacy_curtain_dismissed">Đã đóng trên PC.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Chưa xác nhận che phủ</string>
 </resources>

@@ -1,6 +1,8 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
 // and presentation feedback for FrameLatencyStats.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to keep presenting ahead with motion cover.
 // Modified 2026-12-30 for RamazanKara/Rubylight to check HDR tags on new pictures and remove duplicate latency counters.
 // Modified 2026-12-29 for RamazanKara/Rubylight to count swapchain acquire timeouts and failed draws.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
@@ -25,6 +27,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         return false;
     }
     const int64_t startNs = nowNs();
+    const int64_t cpuStartNs = perfHint_.active() ? PerfHint::cpuTimeNs() : 0;
     // HDR10+ updates travel on a queued buffer. Keep them attached to the
     // right picture even if the stream first starts sending them mid-session.
     if (!below && hasSharedPresentExt_ && hdrActive_ && frame->hdr10Plus) {
@@ -544,10 +547,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         result = vk_.vkQueuePresentKHR(queue_, &present);
     }
     const int64_t afterPresentNs = nowNs();
-    // The render's CPU time for the performance hint session, without waiting for the GPU or a
-    // swapchain image
-    perfHint_.reportWork(afterPresentNs - startNs - (acquiredNs - releasedNs) -
-                         (fenceWaited ? fencedNs - fenceWaitNs : 0));
+    if (cpuStartNs) perfHint_.reportWork(PerfHint::cpuTimeNs() - cpuStartNs);
 
     const bool shown = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
     if (shown && !below && outputHdr_ && !frame->presentQueued && hdrDataspaces_.due(frame->timing.arrivalNs)) {
@@ -559,9 +559,9 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         // A present for a later vsync is asked for half a vsync ahead of it (PresentScheduler)
         warpDueNs_ = !onArrival && presentTime.desiredPresentTime != 0 ?
                 static_cast<int64_t>(presentTime.desiredPresentTime) + currentPeriodNs_ / 2 : 0;
-        if (presentAhead_ && warpDrawn_.active != warpHoldsAhead_) {
+        if (presentAhead_ && warpDrawn_.holdsPresentAhead() != warpHoldsAhead_) {
             // The model locked or unlocked: presenting ahead stops or starts (presentsAhead())
-            warpHoldsAhead_ = warpDrawn_.active;
+            warpHoldsAhead_ = warpDrawn_.holdsPresentAhead();
             std::lock_guard<std::mutex> lock(mutex_);
             pacer_.setPresentAhead(presentsAhead());
         }

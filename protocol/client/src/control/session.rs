@@ -108,8 +108,8 @@ pub struct ControlSession {
     events: Vec<ControlEvent>,
 
     idr_requested: bool,
-    /// The newest video frame seen when `idr_requested` was armed, so a strictly newer decoded
-    /// IDR can cancel a stale deferred request while an older queued IDR cannot.
+    /// Newest frame at the failure. Keep it through sending and timer retries so
+    /// a strictly newer decoded IDR can cancel the retry.
     idr_requested_at_frame: Option<u32>,
     /// When the last `REQUEST_IDR_FRAME` was queued for transmission, for enforcing
     /// `options.idr_request_interval`.
@@ -122,6 +122,8 @@ pub struct ControlSession {
 
     last_good_frame: Option<u32>,
     last_seen_frame: u32,
+    /// Local decoder backlog makes the last frame unreliable for measuring the network.
+    pub(crate) video_backlogged: bool,
     first_frame_at: Option<Instant>,
     interval_start: Option<Instant>,
     interval_good_frames: u32,
@@ -180,6 +182,7 @@ impl ControlSession {
             next_ping: None,
             last_good_frame: None,
             last_seen_frame: 0,
+            video_backlogged: false,
             first_frame_at: None,
             interval_start: None,
             interval_good_frames: 0,
@@ -401,6 +404,14 @@ impl ControlSession {
                 }
                 .encode_bytes(),
             );
+        } else if matches!(message, ClientMessage::PeriodicPing)
+            && self.caps.progress_ping
+            && !self.video_backlogged
+            && self.caps.sunshine_extensions()
+        {
+            payload.extend_from_slice(&rubylight_protocol::control::progress_ping(
+                self.last_seen_frame,
+            ));
         } else {
             message.encode_payload_into(&mut payload);
         }
@@ -481,11 +492,11 @@ impl ControlSession {
         let idr_wake = self.idr_due(now);
         // Only a request actually sent supersedes newer RFI and LTR feedback.
         if self.idr_requested && idr_wake.is_none() {
-            self.idr_requested = false;
-            self.idr_requested_at_frame = None;
-            self.last_idr_sent = Some(now);
-            self.reference_frames.clear();
-            self.queue(&ClientMessage::RequestIdrFrame);
+            if self.queue(&ClientMessage::RequestIdrFrame) {
+                self.idr_requested = false;
+                self.last_idr_sent = Some(now);
+                self.reference_frames.clear();
+            }
         } else if !self.reference_frames.is_empty() {
             let mut range: Option<(u32, u32)> = None;
             while let Some(control) = self.reference_frames.pop_front() {
@@ -693,6 +704,11 @@ impl ControlSession {
                 if extensions && self.caps.supports_control_message(ptype::STREAM_DVR) =>
             {
                 events::stream_dvr(p)
+            }
+            ptype::GUESTS_CHANGED
+                if extensions && self.caps.supports_control_message(ptype::GUESTS_CHANGED) =>
+            {
+                rubylight_protocol::guests_changed::decode(p).then_some(ControlEvent::GuestsChanged)
             }
             ptype::LAUNCH_CURTAIN
                 if extensions && self.caps.supports_control_message(ptype::LAUNCH_CURTAIN) =>

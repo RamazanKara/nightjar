@@ -1,7 +1,9 @@
+/** Nightjar's in-stream Control Center and its page navigation. */
 package com.limelight.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.view.View;
 import android.widget.TextView;
 
 import com.google.android.material.button.MaterialButton;
@@ -35,7 +37,7 @@ public final class StreamMenu {
     public enum Item {
         KEYBOARD, PC_KEYBOARD, SYSTEM_KEYS, OVERLAY, MICROPHONE, NIGHT_MODE, HEADPHONE_SURROUND, PARTY_MIX,
         AUDIO_HAPTICS, MIC_INPUT_DEVICE, WAVEFORM_HAPTICS,
-        TOUCH_MODE, MOUSE_CURSOR, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, CONTROLS_LAYOUT, MIC_BUTTON, MENU_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS,
+        TOUCH_MODE, MOUSE_CURSOR, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, CONTROLS_BELOW, COVER_CONTROLS, CONTROLS_LAYOUT, MIC_BUTTON, MENU_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS,
         VIDEO_SCALING, DEVICE_FRAME_GENERATION, COLOR_LUT, PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, OVERLAY_PAGE, PICTURE_IN_PICTURE, VIDEO_OUTPUT,
         BITRATE, RATE_CHANGE, AUTOMATIC_QUALITY, AUTOMATIC_BITRATE, FRAME_GENERATION, GAME_FRAME_RATE,
         HOST_MENU, SERVER_COMMANDS, CLIPBOARD_SEND, CLIPBOARD_RECEIVE,
@@ -46,7 +48,21 @@ public final class StreamMenu {
         OVERLAY_OFF, OVERLAY_MICRO, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
         OVERLAY_TOP_LEFT, OVERLAY_TOP_RIGHT, OVERLAY_BOTTOM_LEFT, OVERLAY_BOTTOM_RIGHT,
         OVERLAY_COPY, STREAM_DIAGNOSTICS, STREAM_HEALTH, LATENCY_TEST, PROBLEM_REPORT, SPLIT_SCREEN,
-        SPLIT_SELECTOR, SPLIT_LAYOUT, SPLIT_OUTPUT, SPLIT_MICROPHONE, MORE, PICTURE
+        SPLIT_SELECTOR, SPLIT_LAYOUT, SPLIT_OUTPUT, SPLIT_MICROPHONE, MORE, PICTURE, FIRST_ROW;
+
+        /** These controls can change the page's contents directly or open a picker that returns to it. */
+        public boolean editsSetting() {
+            return switch (this) {
+                case FIRST_ROW, VIDEO_SCALING, DEVICE_FRAME_GENERATION, FRAME_GENERATION, GAME_FRAME_RATE,
+                        PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, VIDEO_OUTPUT, SWITCH_DISPLAY,
+                        BITRATE, RATE_CHANGE, AUTOMATIC_QUALITY,
+                        TOUCH_MODE, CONTROLLER_MOUSE, ONSCREEN_CONTROLS, CONTROLS_BELOW, COVER_CONTROLS, MIC_BUTTON, MENU_BUTTON, USB_DEVICES,
+                        PARTY_MIX, AUDIO_HAPTICS, MIC_INPUT_DEVICE, WAVEFORM_HAPTICS, SPLIT_OUTPUT, SPLIT_MICROPHONE,
+                        OVERLAY_OFF, OVERLAY_MICRO, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
+                        OVERLAY_TOP_LEFT, OVERLAY_TOP_RIGHT, OVERLAY_BOTTOM_LEFT, OVERLAY_BOTTOM_RIGHT -> true;
+                default -> false;
+            };
+        }
     }
 
     public enum Section {
@@ -159,7 +175,8 @@ public final class StreamMenu {
         public boolean mouseConnected, cursorVisible;
         /** A controller is connected, and whether it drives the mouse now. */
         public boolean controllerMouseAvailable, controllerMouseOn;
-        public boolean onscreenControls, gameControls, keyboardKeysShown;
+        public boolean coverAvailable, coverEnabled;
+        public boolean onscreenControls, controlsBelow, gameControls, keyboardKeysShown;
         /** Name of the active saved touch layout preset, or null when using a custom/default layout (#302). */
         public String activePadPresetName;
         /** Opens the quick saved-preset switcher when on-screen controls are active and >= 1 preset exists (#302). */
@@ -295,8 +312,12 @@ public final class StreamMenu {
             this.destructive = destructive;
         }
 
-        /** Quick toggles change in place; everything else closes the menu or opens a page. */
+        /** A setting returns here, while quick toggles can update their cards in place. */
         public boolean keepsMenuOpen() {
+            return item.editsSetting() || quickToggle();
+        }
+
+        private boolean quickToggle() {
             return item == Item.SYSTEM_KEYS || item == Item.OVERLAY || item == Item.MICROPHONE || item == Item.NIGHT_MODE
                     || item == Item.HEADPHONE_SURROUND || item == Item.COLOR_LUT
                     || item == Item.PRIVACY_CURTAIN || item == Item.STREAM_MUTE;
@@ -527,10 +548,6 @@ public final class StreamMenu {
         linePage = new StreamMenuLinePage(activity, dock, host, () -> open(Page.OVERLAY), this::back);
         // The player's last step on the slider still counts as they close the menu, and not where the stream closes it.
         dock.setOnLeaving(() -> linePage.leave(true));
-        dock.setOnClosing(() -> {
-            linePage.leave(false);
-            remember();
-        });
         shortcutsPage = new StreamMenuShortcutsPage(activity, view, shortcuts, this::back,
                 () -> render(Page.SHORTCUTS, options.get(), null, false),
                 () -> render(Page.EDITOR, options.get(), null, false));
@@ -715,6 +732,10 @@ public final class StreamMenu {
     }
 
     private void render(Page target, Options read, Item focus, boolean focusSlider) {
+        dock.setOnClosing(() -> {
+            linePage.leave(false);
+            remember();
+        });
         Options o = linePage.leave(true) ? options.get() : read;
         linePage.see(o);
         page = target;
@@ -754,11 +775,13 @@ public final class StreamMenu {
         String[] header = header(target, o);
         dock.setHeading(header[0]);
         dock.setSubtitle(header[1]);
+        ControlCenterFavorites favorites = target == Page.MAIN && at == At.ROW ? ControlCenterFavorites.read(activity) : null;
+        dock.compactFirstPage = favorites != null && favorites.compact;
         dock.setLevel(target != Page.MAIN || at != At.ROW ? this::back : null, target != Page.MAIN ? ControlCenterDock.Level.PAGE
                 : at == At.MODULES ? ControlCenterDock.Level.MODULES : at == At.MODULE || model == null ? ControlCenterDock.Level.MODULE
                 : ControlCenterDock.Level.LINE);
         if (target == Page.MAIN && model == null) renderWithoutModel(offered, o, refused);
-        else if (target == Page.MAIN && at == At.ROW) linePage.render(o, offered, model, labels, caps);
+        else if (target == Page.MAIN && at == At.ROW) linePage.render(o, offered, model, labels, caps, favorites);
         else if (target == Page.MAIN && at == At.SLIDER) linePage.renderPicture(o, offered, model, labels, caps);
         else if (target == Page.MAIN && at == At.MODULE) modulePage.render(pageOf(module), o, offered, labels, saved, caps);
         else if (target == Page.MAIN) dock.showModules();
@@ -767,6 +790,10 @@ public final class StreamMenu {
         else if (target == Page.OVERLAY) renderOverlay(o);
         else renderList(nativePage(o));
         if (target == Page.NATIVE) addNativeFacts(o);
+        if (target == Page.MAIN && at == At.MODULE && ControlCenterModel.QUICK.equals(module)) {
+            put(StreamMenuCatalog.action(Section.QUICK, Item.FIRST_ROW, R.string.title_control_center_favorites, R.drawable.ic_edit),
+                    view.addAction(activity.getString(R.string.title_control_center_favorites)));
+        }
         if (target == Page.MAIN && at == At.SLIDER) {
             // Undo and Done stand where the ways out do; Back returns to the row that has those.
             dock.setPrimary(null);
@@ -774,7 +801,7 @@ public final class StreamMenu {
             addFooter(offered, model == null ? FALLBACK_FOOTER : model.footer, labels, o.disconnectQuits);
         }
         dock.fitLine();
-        if (target == Page.MAIN && at == At.ROW && model != null && o.mediaStream()) rows.put(Item.OVERLAY_PAGE, dock.line().pill.facts);
+        if (target == Page.MAIN && at == At.ROW && model != null && o.mediaStream()) rows.putIfAbsent(Item.OVERLAY_PAGE, dock.line().pill.facts);
         dock.focusFirstAction();
         if (target == Page.MAIN && at == At.SLIDER) linePage.focusSlider();
         StepSlider slider = modulePage.bitrateSlider() != null ? modulePage.bitrateSlider() : modulePage.volumeSlider();
@@ -1089,6 +1116,7 @@ public final class StreamMenu {
         }
         if (o.overlayCustomize != null) {
             MaterialButton customizeButton = view.addAction(activity.getString(R.string.hud_customize_title));
+            customizeButton.setTag(R.string.hud_customize_title);
             customizeButton.setOnClickListener(v -> o.overlayCustomize.run());
         }
         addRows(rest);
@@ -1121,6 +1149,32 @@ public final class StreamMenu {
     private void put(Entry entry, MaterialButton button) {
         rows.put(entry.item, button);
         button.setOnClickListener(pressed -> choose(entry));
+    }
+
+    /** Capture the opener before a picker takes focus. Keep the same page and Back path as its contents change. */
+    public Runnable returnToSetting() {
+        Item focus = currentFocusedItem();
+        // Customize HUD and the touch preset have no catalog item. Their title IDs identify those rows.
+        View focused = dock.panel().findFocus();
+        Object tag = focus == null && focused != null ? focused.getTag() : null;
+        int scrollY = view.scroll().getScrollY();
+        return () -> {
+            render(page, options.get(), focus, false);
+            View opener = tag == null ? rows.get(focus) : dock.panel().findViewWithTag(tag);
+            if (opener != null && !dock.isShowing()) {
+                dock.setStartFocus(opener);
+                // The picker may have put the new window back into touch mode. Focus after it attaches.
+                dock.focusFirstActionFromController();
+            } else if (opener != null && !opener.isInTouchMode()) {
+                opener.requestFocus();
+            }
+            restoreScroll(scrollY);
+        };
+    }
+
+    private void restoreScroll(int scrollY) {
+        view.scroll().scrollTo(0, scrollY);
+        view.scroll().post(() -> view.scroll().scrollTo(0, scrollY));
     }
 
     /**
@@ -1161,8 +1215,7 @@ public final class StreamMenu {
             boolean focusSlider = (slider != null && slider.hasFocus()) || (volSlider != null && volSlider.hasFocus());
             render(page, o, focusSlider ? null : currentFocusedItem(), focusSlider);
             if (onModule != null) dock.focusModule(onModule);
-            view.scroll().scrollTo(0, scrollY);
-            view.scroll().post(() -> view.scroll().scrollTo(0, scrollY));
+            restoreScroll(scrollY);
         }
     }
 
@@ -1172,6 +1225,10 @@ public final class StreamMenu {
      */
     public void refreshDvr(StreamMenuDvrSection dvr) {
         if (page != Page.MAIN || !dock.isShowing() || dvr == null) return;
+        if (at == At.ROW && rows.containsKey(Item.RECORD)) {
+            if (!linePage.matches(options.get())) refresh();
+            return;
+        }
         if (at != At.MODULE || !ControlCenterModel.CLIPS.equals(module)) return;
         if (modulePage.dvrStructureMatches(dvr)) {
             modulePage.showDvr(dvr);
@@ -1275,7 +1332,7 @@ public final class StreamMenu {
             return;
         }
         listener.onStreamMenuItem(entry.item);
-        if (entry.keepsMenuOpen()) {
+        if (entry.quickToggle()) {
             Options updated = options.get();
             refreshToggles(offered(updated));
             if (dock.line() != null) linePage.refresh(updated);

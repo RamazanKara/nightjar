@@ -497,10 +497,7 @@ final class GameStreamUiSetup {
                 .setJoinRunning(game.streamRecovery.isJoinRunningStream())
                 .setAllowIdleSessionEnd(!game.getIntent().getBooleanExtra(Game.EXTRA_RECOVERY_MEDIA_FAILURE, false))
                 .setNeverReplace(com.limelight.console.OpenPlay.isAutoStart(game.getIntent()))
-                .setBitrate(smallStream ? NightjarPolicyJni.INPUT_ONLY_SMALL_BITRATE_KBPS : game.prefConfig.bitrate)
-                .setProbeFirstBitrate(false)
-                .setAutomaticBitrate(!smallStream && game.prefConfig.automaticBitrate)
-                .setMeasuredStart(mediaStream && !game.prefConfig.keepBitrate && game.sessionManualBitrate <= 0
+                .setStartBitrate(game.prefConfig, smallStream, mediaStream && game.sessionManualBitrate <= 0
                         && !DualScreen.isSecond(game.getIntent()) && !SplitScreen.isSide(game.getIntent()))
                 .setBitrateLimit(game.adaptation.bitrateLimitKbps())
                 .setFecChoice(game.prefConfig.fecChoice).setRateChange(!smallStream)

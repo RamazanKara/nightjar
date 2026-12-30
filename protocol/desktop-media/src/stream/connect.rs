@@ -9,6 +9,8 @@ use nightjar_core::connect::{
 use nightjar_policy::connect_text::{HttpCauseKey, LaunchFailureKind, StageKey, StartCauseKey};
 
 mod attempts;
+mod auto_rate;
+pub use auto_rate::idle_auto_rate;
 pub use attempts::Attempts;
 mod early;
 mod failure_text;
@@ -434,6 +436,7 @@ pub(super) fn session_config(
         cursor_state: false,
         // Set by the caller: once the route is known, and as it connects.
         jumbo_path: None,
+        packet_path: None,
         timeline: Default::default(),
     }
 }

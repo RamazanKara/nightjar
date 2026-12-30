@@ -90,7 +90,12 @@ impl Launcher {
         ui.painter().galley(pos2(room.left(), y), word, ink);
         let at = pos2(room.right() - keys.size().x, middle(keys.size().y));
         ui.painter().galley(at, keys, *OUTLINE);
-        focus_ring(ui, rect, &response, radius::CONTROL);
+        focus_ring(
+            ui,
+            rect,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         response
     }
 
@@ -135,7 +140,7 @@ impl Launcher {
             return;
         };
         let ctx = ui.ctx().clone();
-        let r = t::RADIUS_CONTROL;
+        let r = crate::theme::plugin::control(t::RADIUS_CONTROL, rect.height());
         let response = ui
             .interact(rect, Id::unique("top-pc"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -178,7 +183,12 @@ impl Launcher {
             out.push(Shape::galley(at, name, *ON_SURFACE));
         }
         ui.painter().extend(out);
-        focus_ring(ui, rect, &response, radius::CONTROL);
+        focus_ring(
+            ui,
+            rect,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         let response = if whole {
             response
         } else {

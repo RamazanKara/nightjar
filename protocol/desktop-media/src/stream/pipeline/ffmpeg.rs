@@ -745,7 +745,11 @@ impl Decoder {
         {
             drop(self.clock_hold.take());
             if self.vaapi_mapped {
-                self.clock_hold = crate::stream::gpu_clocks::hold::start(setup, self.hardware);
+                self.clock_hold = crate::stream::gpu_clocks::hold::start(
+                    setup,
+                    self.hardware,
+                    self.stable_clocks,
+                );
             }
         }
         say_cuda_fallback(&self.shared, &mut decoder);

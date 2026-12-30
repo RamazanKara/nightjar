@@ -24,8 +24,10 @@
     <string name="guest_removed">プレイ中の人によってゲームから退出させられました。もう一度参加する前に、本人に確認してください。</string>
     <string name="guest_time_ended">ゲストとしての時間が終了しました。プレイ中の人に、もう一度参加を許可してもらってください。</string>
     <string name="guest_nothing_to_join">参加できるのは、この PC で誰かがプレイ中のゲームだけです。ゲームを始めてもらってから、ここで選んでください。</string>
+    <string name="guest_leave_first">この PC でゲストとしてプレイ中です。先にゲームから退出してください。</string>
     <string name="guest_waiting">プレイ中の人が参加を許可するのを待っています…</string>
     <string name="session_error_permission">このデバイスにはその権限がありません。権限は PC の Web UI の「デバイス」ページで確認できます。</string>
+    <string name="session_error_guest_action">ゲストとしてプレイ中はこの操作を行えません。</string>
     <string name="session_error_no_session">PC で実行中のゲームはもうありません。</string>
     <string name="session_error_not_owner">これができるのは、プレイ中のデバイスか、ホスト制御がオンのデバイスだけです。</string>
     <string name="session_error_guests_watching">もう一方のデバイスのストリームをゲストが視聴しています。先にそちらで終了するか、ゲストが退出するまでお待ちください。</string>

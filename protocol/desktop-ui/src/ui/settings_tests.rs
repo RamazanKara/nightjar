@@ -336,10 +336,11 @@ fn more_settings_is_remembered_but_a_link_or_search_unfold_is_not() {
         setup_card_host: Some(7),
         setup_card_seen: true,
         control_center_opened: true,
+        input_monitoring_help_hidden: true,
         fps: 120,
         ..Settings::default()
     };
-    let reset = crate::ui::settings::reset_to_defaults(&kept);
+    let reset = crate::ui::settings::reset_to_defaults(&kept, false);
     assert_eq!(
         (
             reset.fps,
@@ -356,7 +357,7 @@ fn more_settings_is_remembered_but_a_link_or_search_unfold_is_not() {
             true
         )
     );
-    assert!(reset.control_center_opened);
+    assert!(reset.control_center_opened && reset.input_monitoring_help_hidden);
 }
 
 #[test]
@@ -2842,18 +2843,22 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
         pad_keys.contains(&"emulated_controller") && !pad_keys.contains(&"usb_forwarding"),
         "{pad_keys:?}"
     );
+    f.l.settings.vsync = false;
+    f.l.settings.phase_lock = false;
     in_section(&mut f, "Display & image");
     open_folds(&mut f);
     let display_keys = setting_keys(&f);
     assert!(
-        display_keys.contains(&"host_display") && display_keys.contains(&"virtual_display_dpi"),
+        display_keys.contains(&"host_display")
+            && display_keys.contains(&"virtual_display_dpi")
+            && display_keys.contains(&"phase_lock"),
         "{display_keys:?}"
     );
     for key in display_keys {
         assert!(
             matches!(
                 key,
-                "host_display" | "virtual_display_scale" | "virtual_display_dpi"
+                "host_display" | "virtual_display_scale" | "virtual_display_dpi" | "phase_lock"
             ),
             "{key} does nothing on a TV"
         );
@@ -2901,7 +2906,6 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
     let dead = [
         ("mcp", "mcp_computer_use_enabled"),
         ("fractional", "fractional_vsync"),
-        ("phase lock", "phase_lock"),
         ("work shortcut", "work_shortcut_mode"),
         ("radial wheel", "gamepad_radial_wheel"),
         ("control center size", "control_center_scale"),
@@ -2919,8 +2923,9 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
                 setting_keys(&f)
             );
         }
-        // What the TV's app reads stays: the Control Center's buttons and the pointer's speed.
+        // What the TV's app reads stays: phase lock, the Control Center's buttons and the pointer's speed.
         for (words, key) in [
+            ("phase lock", "phase_lock"),
             ("show/hide", "gamepad_menu_combo"),
             (
                 "controller mouse sensitivity",
@@ -3077,12 +3082,6 @@ fn a_tv_names_the_one_overlay_it_draws() {
             "Compact shows fps, ping and packet loss",
             "Shows live stream stats",
         ),
-        (
-            "App",
-            "Startup screen",
-            "3-second countdown",
-            "or the list of your PCs",
-        ),
     ] {
         for tv in [false, true] {
             f.l.tv = tv;
@@ -3125,15 +3124,14 @@ fn a_tv_offers_the_surround_it_plays() {
     assert_eq!(f.l.settings.audio, AudioChannels::Surround71, "only read");
 }
 
-/// An LG TV's app starts on Home or the PC list; it has no countdown into a game.
 #[test]
-fn a_tv_offers_only_the_start_screens_it_has() {
+fn a_tv_can_continue_the_last_game_at_startup() {
     let mut f = settings_with(Settings::default());
     f.l.tv = true;
     in_section(&mut f, "App");
     click_value(&mut f, "Startup screen", "Home");
     assert!(
-        shows(&f, "Show my PCs") && !shows(&f, "Continue my last game"),
+        shows(&f, "Show my PCs") && shows(&f, "Continue my last game"),
         "{:?}",
         f.drawn
     );

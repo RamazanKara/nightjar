@@ -191,6 +191,10 @@ pub struct MobileRuntime {
     pub game_pads: Option<crate::config::GamePads>,
     pub pad_layout_landscape: PadLayout,
     pub pad_layout_portrait: PadLayout,
+    pub pad_layout_below: [PadLayout; 2],
+    /// Fitted picture in window points, with logical points per millimetre for both thumbs.
+    pub above_pad: Option<(nightjar_policy::panel_follow::Rect, f32)>,
+    pub(super) outside_picture: Vec<u64>,
     pub last_pad_state: VirtualGamepadState,
     pub last_pad_sent: bool,
     /// The PC knows the on-screen controller as player one's with a gyro.
@@ -267,6 +271,9 @@ impl MobileRuntime {
             game_pads: None,
             pad_layout_landscape: PadLayout::default_landscape(),
             pad_layout_portrait: PadLayout::default_portrait(),
+            pad_layout_below: std::array::from_fn(|_| PadLayout::default_below()),
+            above_pad: None,
+            outside_picture: Vec::new(),
             last_pad_state: VirtualGamepadState::default(),
             last_pad_sent: false,
             onscreen_motion_announced: false,
@@ -305,7 +312,9 @@ impl MobileRuntime {
     }
 
     pub fn active_layout(&self, portrait: bool) -> &PadLayout {
-        if portrait {
+        if self.above_pad.is_some() {
+            &self.pad_layout_below[usize::from(portrait)]
+        } else if portrait {
             &self.pad_layout_portrait
         } else {
             &self.pad_layout_landscape
@@ -313,7 +322,9 @@ impl MobileRuntime {
     }
 
     pub fn active_layout_mut(&mut self, portrait: bool) -> &mut PadLayout {
-        if portrait {
+        if self.above_pad.is_some() {
+            &mut self.pad_layout_below[usize::from(portrait)]
+        } else if portrait {
             &mut self.pad_layout_portrait
         } else {
             &mut self.pad_layout_landscape
@@ -322,7 +333,9 @@ impl MobileRuntime {
 
     /// Split-borrows the virtual pad runtime alongside the active layout without cloning its `BTreeMap`.
     pub fn pad_parts_mut(&mut self, portrait: bool) -> (&mut OnScreenPadRuntime, &PadLayout) {
-        let layout = if portrait {
+        let layout = if self.above_pad.is_some() {
+            &self.pad_layout_below[usize::from(portrait)]
+        } else if portrait {
             &self.pad_layout_portrait
         } else {
             &self.pad_layout_landscape
@@ -415,7 +428,15 @@ impl MobileRuntime {
                 self.pan_y,
             );
         }
-        let above = self.picture_above_fold(picture, area, density);
+        let above = self
+            .above_pad
+            .map(|(r, _)| SDL_FRect {
+                x: (r.x * density).round(),
+                y: (r.y * density).round(),
+                w: (r.w * density).round(),
+                h: (r.h * density).round(),
+            })
+            .or_else(|| self.picture_above_fold(picture, area, density));
         let base = above.unwrap_or_else(|| {
             super::viewport(
                 picture,
@@ -437,8 +458,16 @@ impl MobileRuntime {
             density,
             fit,
             settings.align_video_top,
-            settings.picture_position_x,
-            settings.picture_position_y,
+            if self.above_pad.is_some() {
+                0
+            } else {
+                settings.picture_position_x
+            },
+            if self.above_pad.is_some() {
+                0
+            } else {
+                settings.picture_position_y
+            },
             self.zoom_scale,
             self.pan_x,
             self.pan_y,
@@ -567,6 +596,7 @@ impl MobileRuntime {
             self.pad_runtime.state != VirtualGamepadState::default() || self.last_pad_sent;
         self.pad_runtime.clear();
         self.touch_sm.reset_contacts(out);
+        self.outside_picture.clear();
         self.touch_move_rest = (0.0, 0.0);
         flush_pad
     }
@@ -928,6 +958,7 @@ impl MobileRuntime {
     pub fn pad_bounds(window_size: (f32, f32), safe: SafeInsets) -> PadBounds {
         PadBounds {
             x: safe.left,
+            below_mm: 0.,
             y: safe.top,
             w: (window_size.0 - safe.left - safe.right).max(1.0),
             h: (window_size.1 - safe.top - safe.bottom).max(1.0),
@@ -1026,6 +1057,35 @@ mod tests {
         }
         mobile.last_pad_sent = true;
         assert!(mobile.reset_touch(&mut Vec::new()));
+    }
+
+    #[test]
+    fn lower_controls_have_their_own_layout_and_the_picture_owns_direct_touch() {
+        let mut mobile = MobileRuntime::new();
+        let original = mobile.active_layout(false).clone();
+        let area = (1800, 1800);
+        let settings = Settings {
+            picture_position_y: 1000,
+            ..Settings::default()
+        };
+        let (rect, _) = nightjar_policy::panel_follow::controls_below(
+            (900., 900.),
+            Default::default(),
+            None,
+            (16., 9.),
+            6.,
+        )
+        .unwrap();
+        mobile.above_pad = Some((rect, 6.));
+        let video = mobile.video_rect((1920, 1080), area, 2., SafeInsets::default(), &settings);
+        assert_eq!((video.x, video.y, video.w, video.h), (0., 0., 1800., 1013.));
+        let vp = mobile.video_viewport(Some((video, area)), (900., 900.));
+        assert_eq!(vp.to_video_norm(0.5, vp.h / 2.), (0.5, 0.5));
+        mobile.active_layout_mut(false).controls.clear();
+        assert!(!mobile.active_layout(true).controls.is_empty());
+        assert!(mobile.active_layout(false).controls.is_empty());
+        mobile.above_pad = None;
+        assert_eq!(mobile.active_layout(false), &original);
     }
 
     #[test]

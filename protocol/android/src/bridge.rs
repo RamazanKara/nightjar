@@ -32,6 +32,7 @@ pub struct Methods {
     pub ar_start: JStaticMethodID,
     pub ar_stop: JStaticMethodID,
     pub ar_cleanup: JStaticMethodID,
+    pub ar_skip_lost: JStaticMethodID,
     pub ar_play_direct: JStaticMethodID,
     pub ar_play_pending: JStaticMethodID,
     pub ar_init_encoded: JStaticMethodID,
@@ -69,6 +70,7 @@ pub struct Methods {
     pub dvr_state: JStaticMethodID,
     pub dvr_clip: JStaticMethodID,
     pub launch_curtain: JStaticMethodID,
+    pub guests_changed: JStaticMethodID,
     pub party_audio: JStaticMethodID,
 }
 
@@ -118,6 +120,7 @@ pub fn init(env: &mut JNIEnv, class: &JClass) -> jni::errors::Result<()> {
         ar_start: id("bridgeArStart", "()V")?,
         ar_stop: id("bridgeArStop", "()V")?,
         ar_cleanup: id("bridgeArCleanup", "()V")?,
+        ar_skip_lost: id("arSkipLostSample", "(II)I")?,
         ar_play_direct: id("arPlaySampleDirect", "(JII)I")?,
         ar_play_pending: id("arPlaySamplePending", "([SII)V")?,
         ar_init_encoded: id("bridgeArInitEncoded", "(II)I")?,
@@ -138,7 +141,7 @@ pub fn init(env: &mut JNIEnv, class: &JClass) -> jni::errors::Result<()> {
         controller_audio: id("bridgeClControllerAudio", "(I[B)V")?,
         host_timing: id("bridgeClHostTiming", "([B)V")?,
         link_notice: id("bridgeClLinkNotice", "(III)V")?,
-        rate_change: id("bridgeClRateChange", "(IIIIIII)V")?,
+        rate_change: id("bridgeClRateChange", "(IIIIIIII)V")?,
         screen_change: id("bridgeClScreenChange", "(III)V")?,
         cursor_shape: id("bridgeClCursorShape", "([B)V")?,
         cursor_position: id("bridgeClCursorPosition", "(ZIII)V")?,
@@ -158,6 +161,7 @@ pub fn init(env: &mut JNIEnv, class: &JClass) -> jni::errors::Result<()> {
         dvr_state: id("bridgeClDvrState", "(IIIIIIJJ)V")?,
         dvr_clip: id("bridgeClDvrClip", "(IIIIJ)V")?,
         launch_curtain: id("bridgeClLaunchCurtain", "()V")?,
+        guests_changed: id("bridgeClGuestsChanged", "()V")?,
         party_audio: id("bridgeClPartyAudio", "([B)V")?,
     };
     let bridge = Arc::new(Bridge {

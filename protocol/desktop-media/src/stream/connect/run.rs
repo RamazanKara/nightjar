@@ -22,7 +22,6 @@ use nightjar_core::connect::{
     preflight as core_preflight,
 };
 
-use nightjar_policy::bitrate::wired_start_kbps;
 use nightjar_policy::quick_suspend::PauseOffer;
 
 /// Only ask when this host explicitly offers a guarded start to this client. An old cached
@@ -391,17 +390,10 @@ pub(crate) fn connect(
         .parse()
         .is_ok_and(nightjar_core::internet::is_tunnel);
     if fresh_auto_start(plan, role, pyrowave) {
-        bitrate = wired_start_kbps(bitrate, wired_port_mbps(&route, punched));
-        if settings.stream_tips
-            && let Ok(dir) = crate::config::config_dir()
-        {
-            bitrate = crate::config::Store::tips_in(&dir).start(
-                &plan.record,
-                &network,
-                bitrate,
-                nightjar_desktop_config::tips::now(),
-            );
-        }
+        bitrate = super::auto_rate::with_limits(
+            &plan.record, &network, settings, bitrate, wired_port_mbps(&route, punched),
+        );
+        request.auto_rate = super::auto_rate::launch(plan, &route, bitrate, sent_link_mbps);
     }
     if interrupt.is_interrupted() {
         client.cancel_pending_requests();
@@ -619,7 +611,11 @@ pub(crate) fn connect(
         &plan.base_decodable,
         plan.hardware == Hardware::None,
         super::env_flag("NIGHTJAR_DESKTOP_RFI").unwrap_or(true),
-        super::env_flag("NIGHTJAR_DESKTOP_SLICES").unwrap_or(false),
+        super::early::software_slices(
+            offer.formats,
+            cores,
+            super::env_flag("NIGHTJAR_DESKTOP_SLICES"),
+        ),
         cores,
     );
     let stream = StreamConfig {
@@ -633,7 +629,11 @@ pub(crate) fn connect(
         experimental_packed_444: packed444,
         packed444_modes: plan.packed_modes,
         client_refresh_rate_x100: refresh_x100 as i32,
-        screen_rate_x100: screen_rate_x100(settings, plan.display, plan.kms_planes),
+        screen_rate_x100: screen_rate_x100(
+            settings,
+            plan.display,
+            plan.kms_planes || cfg!(target_os = "tvos"),
+        ),
         color_space: if settings.hdr {
             COLORSPACE_REC_2020
         } else {
@@ -735,28 +735,39 @@ pub(crate) fn connect(
     config.cursor_state = plan.info.capabilities.cursor_state();
     let jumbo_untested = jumbo_path.as_ref().is_some_and(JumboPath::untested);
     config.jumbo_path = jumbo_path;
+    if settings.packet_size == 0
+        && !settings.jumbo_frames
+        && !pyrowave
+        && let Ok(dir) = crate::config::config_dir()
+    {
+        config.packet_path = Some(nightjar_core::session::PacketPath::new(
+            &dir,
+            &plan.record.unique_id,
+            nightjar_desktop_config::tips::network_mark(&network, &plan.record.address),
+            network.link_mbps,
+        ));
+    }
     config.timeline = timeline;
+    let decoder = pipeline::Decoder::new(shared.clone(), plan.hardware)
+        .with_early_decode(early)
+        .with_native_decoding(plan.settings.native_decoding)
+        .with_gpu_decoder(plan.gpu_decoder)
+        .with_dmabuf(plan.dmabuf)
+        .with_kms_planes(plan.kms_planes)
+        .with_metal_renderer(plan.metal_renderer)
+        .with_gpu_renderer(plan.gpu_renderer)
+        .with_device(plan.device.clone());
+    #[cfg(target_os = "linux")]
+    let decoder = decoder.with_stable_clocks(plan.settings.amd_stable_clocks);
     let session = Session::start(
         &host,
         config,
-        Box::new(
-            pipeline::Decoder::new(shared.clone(), plan.hardware)
-                .with_early_decode(early)
-                .with_native_decoding(plan.settings.native_decoding)
-                .with_gpu_decoder(plan.gpu_decoder)
-                .with_dmabuf(plan.dmabuf)
-                .with_kms_planes(plan.kms_planes)
-                .with_metal_renderer(plan.metal_renderer)
-                .with_gpu_renderer(plan.gpu_renderer)
-                .with_device(plan.device.clone()),
-        ),
+        Box::new(decoder),
         pipeline::audio_renderer(
             shared.clone(),
             passthrough,
-            settings.mute_audio,
-            settings.audio_output_device.clone(),
+            settings,
             spatial_sound.on_device(),
-            settings.sound_buffer.floor_us(),
             sound_memory::SoundMemory::new(plan.record.sound_memory.clone(), &network),
         ),
         Arc::new(pipeline::Events::new(shared.clone())),
@@ -843,7 +854,11 @@ pub(crate) fn connect(
         fps: outcome.config.fps,
         bitrate_kbps: outcome.config.bitrate_kbps,
         bitrate_lowered,
-        packet_size: super::facts_packet_size(packet_size, outcome.config.packet_size),
+        packet_size: if session.uses_small_packets() {
+            nightjar_policy::doctor_v2::packets::SMALL
+        } else {
+            super::facts_packet_size(packet_size, outcome.config.packet_size)
+        },
         format: outcome.negotiated_video_format,
         host_timing: outcome
             .host_control_messages
@@ -861,6 +876,9 @@ pub(crate) fn connect(
         quick_suspend: outcome
             .host_control_messages
             .contains(&rubylight_protocol::quick_suspend::QUICK_SUSPEND_MESSAGE_TYPE),
+        guests_changed: outcome
+            .host_control_messages
+            .contains(&rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
         launch_curtain: outcome
             .host_control_messages
             .contains(&rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE),

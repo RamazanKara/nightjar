@@ -115,7 +115,13 @@ pub(crate) fn card(shapes: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect, r: 
         glass::solid(shapes, ctx, rect, r, ob::GLASS_SOLID_FILL);
         glass::rim(shapes, ctx, rect, r, 2.0, &|_| ob::GLASS_SOLID_RIM);
     } else {
-        glass::solid(shapes, ctx, rect, r, ob::DRAWER_CARD_FILL);
+        glass::solid(
+            shapes,
+            ctx,
+            rect,
+            crate::theme::plugin::corner(r),
+            crate::theme::plugin::ink(ob::DRAWER_CARD_FILL, crate::theme::SURFACE_HIGH),
+        );
     }
 }
 
@@ -220,7 +226,7 @@ fn action_row(
     let painter = ui.painter();
     painter.rect_filled(
         rect.expand2(vec2(HOVER_OUT, 0.0)),
-        CornerRadius::same(radius::CONTROL),
+        CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
         fill(ui, &response),
     );
     let middle = rect.center().y;
@@ -266,7 +272,12 @@ fn action_row(
         }
         Trail::None => {}
     }
-    ring(ui, rect, &response, radius::CONTROL);
+    ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response
 }
 
@@ -616,13 +627,19 @@ pub fn primary(ui: &mut Ui, label: &str, keys: Option<&str>) -> Response {
         let painter = ui.painter();
         painter.galley(at - words.size() / 2.0, words, ink);
         let mut shapes = Vec::new();
-        let r = f32::from(radius::SMALL);
+        let r = f32::from(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
         if !enabled {
             glass::solid(&mut shapes, ui.ctx(), cap, r, shade::TINT_TRACK_FILL.get());
         } else if high_contrast() {
             glass::rim(&mut shapes, ui.ctx(), cap, r, 1.5, &|_| ink);
         } else {
-            glass::solid(&mut shapes, ui.ctx(), cap, r, ob::RUBY_FILL_STRONG);
+            glass::solid(
+                &mut shapes,
+                ui.ctx(),
+                cap,
+                r,
+                crate::theme::plugin::ink(ob::RUBY_FILL_STRONG, crate::theme::MOON),
+            );
         }
         painter.extend(shapes);
         painter.galley(glyphs::centred_on_ink(&keys, cap.center()), keys, ink);
@@ -710,7 +727,12 @@ fn shortcut(ui: &mut Ui, label: &str, pieces: &[Piece], spoken: &str) {
         Pos2::new(rect.right() - PAD - glyphs_w, rect.center().y),
         pieces,
     );
-    ring(ui, rect, &response, radius::CONTROL);
+    ring(
+        ui,
+        rect,
+        &response,
+        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {spoken}"))
     });

@@ -1,0 +1,9 @@
+• Your home connection is checked while you pick a game, so Auto starts with a bitrate that fits
+• Five new looks: Settings → Plugins (Android 11+)
+• Controls below the picture: on-screen buttons no longer cover the game
+• Control Center: put up to seven actions of your choice first
+• Foldables: four extra buttons on the outer screen
+• Turn your tablet, and the PC’s display turns too
+• Touch aiming goes on past the screen edge
+• Steadier 60 fps on 120 Hz screens
+• Sound covers short gaps

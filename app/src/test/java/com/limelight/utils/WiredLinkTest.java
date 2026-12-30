@@ -17,6 +17,26 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class WiredLinkTest {
+    @Test public void idleTrafficNeedsAnExplicitUnmeteredDefaultWithoutCellularOrVpn() {
+        for (boolean active : new boolean[]{true, false}) {
+            for (boolean unmetered : new boolean[]{true, false}) {
+                for (Route route : List.of(ethernet("eth0", 24, active),
+                        new Route("wifi", false, false, active, 24, true, false),
+                        new Route("mobile", false, false, active, 0, true, true),
+                        new Route("vpn", false, true, active, 0, true, false),
+                        new Route("unknown", false, false, active, 0))) {
+                    route.networkHandle = 73;
+                    route.unmetered = unmetered;
+                    WiredLink.Hints hints = new WiredLink.Hints(0, route.wifi, route.wifi, route);
+                    assertEquals(active && unmetered && !route.vpn && !route.cellular
+                            && (route.ethernet || route.wifi), hints.allowsIdleCheck());
+                    assertEquals(active ? 73L : 0L, hints.networkHandle);
+                }
+            }
+        }
+        assertFalse(new WiredLink.Hints(1000, false).allowsIdleCheck());
+    }
+
     private static Route ethernet(String name, int prefix, boolean active) {
         return new Route(name, true, false, active, prefix);
     }

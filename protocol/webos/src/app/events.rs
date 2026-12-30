@@ -12,7 +12,7 @@ use nightjar_desktop_config::strings::{notice_shown, tr, trf};
 use nightjar_desktop_ui::console::{Source, opens_on_home};
 use nightjar_desktop_ui::hosts_model::{Apps, Art, merge_native};
 use nightjar_desktop_ui::ui::doctor_card::copy;
-use nightjar_desktop_ui::ui::{Command, Dialog, Failure, Screen};
+use nightjar_desktop_ui::ui::{Command, Dialog, Failure, HdrCalibrationNotice, Screen};
 use nightjar_policy::health::TrialRefused;
 use nightjar_policy::http::AppRole;
 
@@ -26,6 +26,22 @@ use super::session::stream_controls_hint;
 use super::{
     ART_RETRY_INTERVAL, AddedPc, App, Event, LAUNCHER_AWAKE, LaunchSpec, Launcher, UiHosts,
 };
+
+/// Why the calibration page shows its preview. `None` while the TV shows the pictures and while the
+/// page waits for the decoder, when it stays black.
+pub(super) fn tv_calibration_notice(hdr_display: bool, failed: bool) -> HdrCalibrationNotice {
+    if !hdr_display {
+        HdrCalibrationNotice::TvWithoutHdr
+    } else if failed {
+        HdrCalibrationNotice::TvHdrFailed
+    } else {
+        HdrCalibrationNotice::None
+    }
+}
+
+pub(super) fn pause_host_polling(background: bool, connecting: bool, running: bool) -> bool {
+    background || connecting || running
+}
 
 impl<'a> App<'a> {
     pub fn pump(&mut self) {
@@ -48,15 +64,30 @@ impl<'a> App<'a> {
         {
             self.guide_check_until = None;
         }
-        if let Some(running) = &self.running
-            && running.media.stalled() != self.overlay.stalled
-        {
-            self.overlay.stalled = !self.overlay.stalled;
-            self.dirty = true;
+        if let Some(running) = &self.running {
+            running.media.flush_phase_actions(|action| {
+                let report = match action {
+                    crate::phase::PhaseAction::Report(report) => report,
+                    crate::phase::PhaseAction::Release => {
+                        rubylight_protocol::phase_lock::Report::RELEASE
+                    }
+                };
+                running
+                    .session
+                    .send(ClientMessage::PhaseLockReport(report))
+                    .is_ok()
+            });
+            if running.media.stalled() != self.overlay.stalled {
+                self.overlay.stalled = !self.overlay.stalled;
+                self.dirty = true;
+            }
         }
         self.repeat_navigation();
         if self.running.is_some() {
             self.pads.keep_rumbling(self.sdl, Instant::now());
+            if self.overlay.telemetry.is_some() {
+                self.poll_clock_probe();
+            }
             let previous = self.overlay.sample;
             self.update_stats();
             if previous != self.overlay.sample {
@@ -70,7 +101,11 @@ impl<'a> App<'a> {
         self.tip_step();
         self.follow_curtain();
         self.hold_ok_tick(Instant::now());
-        self.wake_step(Instant::now());
+        if !self.background {
+            self.wake_step(Instant::now());
+        }
+        // Sees the background itself, and ends a start that was waiting.
+        self.open_play_step();
         // A held Guide opens the Control Center once held long enough; a short press goes to the PC.
         if self.streaming_input()
             && let Some(running) = &self.running
@@ -89,12 +124,13 @@ impl<'a> App<'a> {
             self.poll_frame_generation();
         }
         if self.streaming_input()
-            && self.pads.mouse_active()
             && let Some(running) = &self.running
         {
-            let pads = &mut self.pads;
             let now = Instant::now();
-            running.session.input(|q| pads.mouse_tick(q, now));
+            if self.pads.mouse_next_tick_in(now) == Some(Duration::ZERO) {
+                let pads = &mut self.pads;
+                running.session.input(|q| pads.mouse_tick(q, now));
+            }
         }
         if self
             .overlay
@@ -105,9 +141,57 @@ impl<'a> App<'a> {
             self.advance_shortcut(Instant::now(), false);
         }
         self.sync_stream_input_mode();
+        self.sync_hdr_calibration();
         self.sync_screensaver();
         self.sync_host_polling();
-        self.sync_search(Instant::now());
+        if !self.background {
+            self.sync_search(Instant::now());
+        }
+    }
+
+    /// Whether the calibration page shows and its test pictures can. A TV without HDR10 gets the
+    /// page's preview, and so does a smaller one than 4K that does not say whether it has it
+    /// (`recommended_hdr`): a preview does no harm, a wrong HDR picture leads to wrong values.
+    fn wants_hdr_calibration(&self) -> bool {
+        !self.background
+            && self.running.is_none()
+            && self.connecting.is_none()
+            && self.launcher.screen == Screen::HdrCalibration
+            && self.launcher.hdr_display
+    }
+
+    /// When the calibration page needs the next step without any input.
+    pub(super) fn hdr_calibration_due(&self) -> Option<Instant> {
+        let within = |ms| Some(Instant::now() + Duration::from_millis(ms));
+        if self.hdr_cal.active() {
+            // The TV's player tells of an error at any time and wakes nobody.
+            self.hdr_cal.next_flush_at().or_else(|| within(500))
+        } else if self.wants_hdr_calibration() && !self.hdr_cal.failed() {
+            within(50)
+        } else {
+            None
+        }
+    }
+
+    /// Reconciles NDL HDR10 calibration plane ownership with `Screen::HdrCalibration` and flushes
+    /// any pending pattern burst frames.
+    pub(super) fn sync_hdr_calibration(&mut self) {
+        // A stream that just ended may still be giving the decoder back.
+        let want_active = self.wants_hdr_calibration() && crate::stream::decoder_free();
+        let was_active = self.hdr_cal.active();
+        let pattern = self.launcher.hdr_calibration.pattern();
+        let output_hdr = self.hdr_cal.sync(want_active, &pattern);
+        let notice = tv_calibration_notice(self.launcher.hdr_display, self.hdr_cal.failed());
+        if self.launcher.hdr_calibration_output_hdr != output_hdr
+            || self.launcher.hdr_calibration_notice != notice
+        {
+            self.launcher.hdr_calibration_output_hdr = output_hdr;
+            self.launcher.hdr_calibration_notice = notice;
+            self.dirty = true;
+        }
+        if was_active != self.hdr_cal.active() {
+            self.dirty = true;
+        }
     }
 
     /// Keeps looking for a first PC, and tells the pages whether a search runs.
@@ -122,8 +206,12 @@ impl<'a> App<'a> {
 
     /// Reconcile here so disconnect, a failed connection and reconnect all
     /// restore polling without separate bookkeeping at every exit.
-    fn sync_host_polling(&mut self) {
-        let paused = self.connecting.is_some() || self.running.is_some();
+    pub(super) fn sync_host_polling(&mut self) {
+        let paused = pause_host_polling(
+            self.background,
+            self.connecting.is_some(),
+            self.running.is_some(),
+        );
         if paused != self.polling_paused {
             self.polling_paused = paused;
             self.hosts.set_polling_paused(paused);
@@ -140,7 +228,9 @@ impl<'a> App<'a> {
         if self.launcher_awake_until.is_some_and(|until| now >= until) {
             self.launcher_awake_until = None;
         }
-        let want_awake = streaming || self.launcher_awake_until.is_some();
+        let want_awake = streaming
+            || self.launcher_awake_until.is_some()
+            || (!self.background && self.launcher.screen == Screen::HdrCalibration);
         if self.screen_awake_applied != Some(want_awake) {
             self.sdl.keep_screen_awake(want_awake);
             self.screen_awake_applied = Some(want_awake);
@@ -173,7 +263,11 @@ impl<'a> App<'a> {
         }
         match event {
             Event::HostsChanged => self.sync_model(),
-            Event::Panel(display) => self.launcher.display = display,
+            Event::Panel { display, hdr } => {
+                self.launcher.display = display;
+                self.launcher.hdr_display = hdr;
+                self.dirty = true;
+            }
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
                 self.dirty = true;
@@ -207,7 +301,14 @@ impl<'a> App<'a> {
                 }
                 self.dirty = true;
             }
-            Event::Apps { uuid, result } => {
+            Event::Apps {
+                uuid,
+                result,
+                cancel,
+            } => {
+                let Some(result) = current_library(&cancel, result) else {
+                    return;
+                };
                 if let Some(id) = self.id_of(&uuid)
                     && let Some(host) = self.model.get_mut(id)
                 {
@@ -258,6 +359,8 @@ impl<'a> App<'a> {
                 let egui = self.egui.clone();
                 if let Some(host) = self.model.get_mut(id)
                     && host.art_versions.get(&app_id) == Some(&version)
+                    // The disk cache already has the result of a request overtaken by a stream.
+                    && !matches!(host.art.get(&app_id), Some(Art::Dropped))
                 {
                     let art = egui.load_texture(
                         format!("art-{id}-{app_id}"),
@@ -364,6 +467,7 @@ impl<'a> App<'a> {
                 if let Some(id) = self.id_of(&uuid)
                     && let Some(host) = self.model.get_mut(id)
                     && host.hero_art_versions.get(&app_id) == Some(&version)
+                    && !matches!(host.hero_art.get(&app_id), Some(Art::Dropped))
                 {
                     let art = match art {
                         Some((image, prepared)) => {
@@ -504,12 +608,25 @@ impl<'a> App<'a> {
                 });
                 self.held_keys.clear();
                 self.pads.held_mouse_buttons.clear();
+                if !connecting.launch.intent.control_tile && !connecting.recovering {
+                    self.remember_game(&running);
+                }
                 self.running_launch = Some(connecting.launch);
+                super::render::trim_stream_art(
+                    &mut self.model,
+                    &self.egui,
+                    (connecting.launch.host, connecting.launch.app),
+                );
+                self.art_used.clear();
+                self.art_landed = false;
                 self.overlay = Overlay {
                     bitrate_kbps: running.bitrate_kbps,
                     curtain_native,
                     ..Overlay::default()
                 };
+                self.overlay.guests.reader = nightjar_core::http::GuestReader::new(
+                    running.media.offers(rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
+                );
                 self.overlay.suspend.offered = running
                     .media
                     .offers(rubylight_protocol::quick_suspend::QUICK_SUSPEND_MESSAGE_TYPE);
@@ -580,8 +697,10 @@ impl<'a> App<'a> {
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();
                 self.running = Some(running);
+                self.sync_telemetry();
                 self.sync_stream_input_mode();
                 nightjar_desktop_ui::theme::set_over_video(&self.egui, true);
+                self.launcher.finish_plugins();
                 if let Some(hint) = stream_start_controls_toast(
                     self.stream_shows.hide_warnings,
                     self.pads.start_back_count(),
@@ -608,6 +727,9 @@ impl<'a> App<'a> {
                     && let Some(connecting) = self.connecting.take()
                 {
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     let (running, played_on) = match played {
                         Some(played) => (played.app.title, Some(played.device)),
                         None => (
@@ -678,6 +800,9 @@ impl<'a> App<'a> {
                 {
                     logf!("the game to resume plays on another device");
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     let LaunchSpec { host, app, .. } = connecting.launch;
                     self.launcher
                         .ask_after(Dialog::NowPlaying { host, app, device });
@@ -689,6 +814,9 @@ impl<'a> App<'a> {
                     && let Some(connecting) = self.connecting.take()
                 {
                     self.restore_pads();
+                    if self.occupied_at_start() {
+                        return;
+                    }
                     self.played_elsewhere(connecting.launch, &read);
                     self.dirty = true;
                 }
@@ -752,6 +880,11 @@ impl<'a> App<'a> {
             Event::PageAnswered => self.dirty = true,
             Event::Toast(text) => self.toast(text),
             Event::SaveFailed { what, error } => self.save_failed(what, &error),
+            Event::GuestsChanged { session_id } => {
+                if self.is_running_session(session_id) {
+                    self.overlay.guests.reader.changed();
+                }
+            }
             Event::Guests { session_id, answer } => {
                 if !self.is_running_session(session_id) {
                     return;
@@ -1076,6 +1209,43 @@ impl<'a> App<'a> {
         self.dirty = true;
     }
 
+    /// Only the statistics switch subscribes. Opening the menu alone keeps normal playback.
+    pub(super) fn sync_telemetry(&mut self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let enabled = self.stream_shows.overlay
+            && !self.background
+            && running.role != AppRole::InputOnly;
+        running.media.telemetry.sync(
+            &mut self.overlay.telemetry,
+            enabled,
+            |kind| running.media.offers(kind),
+            |request| {
+                let _ = running.session.send(request);
+            },
+        );
+        if !enabled {
+            self.overlay.stats.clear();
+        }
+    }
+
+    fn poll_clock_probe(&self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let now_us = nightjar_core::session::now_us();
+        match running.media.telemetry.begin_probe(now_us) {
+            Some(crate::telemetry::ClockProbe::ClockSync) => {
+                let _ = running.session.send_clock_sync_probe(now_us);
+            }
+            Some(crate::telemetry::ClockProbe::CaptureClock) => {
+                let _ = running.session.send_capture_clock_probe(now_us);
+            }
+            None => {}
+        }
+    }
+
     fn update_stats(&mut self) {
         let Some(running) = &self.running else {
             return;
@@ -1143,6 +1313,13 @@ impl<'a> App<'a> {
             ..Default::default()
         };
         self.overlay.health.add(&sample);
+        if running
+            .session
+            .packet_tick(stats.video, self.overlay.bitrate_kbps, sample.now_ms)
+        {
+            self.reconnect();
+            return;
+        }
         if self.launcher.settings.stream_tips {
             let large_kbps = self
                 .overlay
@@ -1253,19 +1430,25 @@ impl<'a> App<'a> {
         // The stages of the delay Nightjar can see; the TV's decoding and picture processing it
         // cannot, so they are not in the sum.
         if let Some(t) = &summary {
-            if let Some((avg, p95)) = t.host {
-                self.overlay
-                    .stats
-                    .push(("PC encode".into(), format!("{avg:.1} ms (p95 {p95:.1})")));
+            let details = self.overlay.telemetry.as_mut().and_then(|display| {
+                display.sample(&running.media.telemetry, false);
+                display.lines(&mut self.overlay.stats)
+            });
+            if details.is_none() {
+                if let Some((avg, p95)) = t.host {
+                    self.overlay
+                        .stats
+                        .push(("PC encode".into(), format!("{avg:.1} ms (p95 {p95:.1})")));
+                }
+                self.overlay.stats.push((
+                    "Frame transfer".into(),
+                    format!("{:.1} ms (most {:.1})", t.arrive.0, t.arrive.1),
+                ));
+                self.overlay.stats.push((
+                    "Nightjar".into(),
+                    format!("{:.2} ms (most {:.1})", t.handoff.0, t.handoff.1),
+                ));
             }
-            self.overlay.stats.push((
-                "Frame transfer".into(),
-                format!("{:.1} ms (most {:.1})", t.arrive.0, t.arrive.1),
-            ));
-            self.overlay.stats.push((
-                "Nightjar".into(),
-                format!("{:.2} ms (most {:.1})", t.handoff.0, t.handoff.1),
-            ));
             self.overlay.stats.push((
                 "Frame size".into(),
                 format!("{:.0} KB (most {:.0})", t.kb.0, t.kb.1),
@@ -1364,4 +1547,11 @@ pub(super) fn tv_decoder_behind_toast(
     }
     (!hide_warnings)
         .then(|| nightjar_desktop_ui::ui::tv_stream::decoder_falling_behind_warning().to_owned())
+}
+
+pub(super) fn current_library<T>(
+    cancel: &nightjar_core::hosts::poll::PollCancel,
+    result: T,
+) -> Option<T> {
+    (!cancel.is_cancelled()).then_some(result)
 }

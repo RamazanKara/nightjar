@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 203] = [
+pub(super) const SOURCES: [(&str, &str); 204] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -30,6 +30,10 @@ pub(super) const SOURCES: [(&str, &str); 203] = [
     (
         "open_play.rs",
         include_str!("../../../../desktop/src/open_play.rs"),
+    ),
+    (
+        "desktop-ui/open_play.rs",
+        include_str!("../../../../desktop-ui/src/open_play.rs"),
     ),
     (
         "pictures.rs",
@@ -778,7 +782,8 @@ pub(super) const SOURCES: [(&str, &str); 203] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 84] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
+    ("plugin_text.rs", include_str!("../../plugin_text.rs")),
     (
         "sdl.rs",
         include_str!("../../../../desktop-media/src/sdl.rs"),
@@ -1095,6 +1100,10 @@ pub(super) const MARKED_ONLY: [(&str, &str); 84] = [
     (
         "webos/stream.rs",
         include_str!("../../../../webos/src/stream.rs"),
+    ),
+    (
+        "webos/telemetry.rs",
+        include_str!("../../../../webos/src/telemetry.rs"),
     ),
     (
         "webos/trouble.rs",

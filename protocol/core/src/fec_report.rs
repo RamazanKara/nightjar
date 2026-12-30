@@ -2,8 +2,8 @@
 //! once-a-second loss report ([`FecReport`], control message 0x5539, client to host).
 //!
 //! A host that takes both says so with the serverinfo element [`SERVERINFO_FIELD`] and lists
-//! 0x5539 in DESCRIBE's `a=x-rl-control`. It acts on the reports only under
-//! `rlFecPercentage=auto` and logs them otherwise. This is video RTP FEC only; PyroWave keeps
+//! 0x5539 in DESCRIBE's `a=x-rl-control`. Only `rlFecPercentage=auto` adjusts FEC.
+//! HEVC startup diagnostics are independent of that choice. This is video RTP FEC only. PyroWave keeps
 //! its own.
 //!
 //! Report wire form, little-endian:
@@ -11,8 +11,8 @@
 //! | Off | Type | Field |
 //! |---|---|---|
 //! | 0 | u8 | version, 1 |
-//! | 1 | u8 | flags, 0 |
-//! | 2 | u16 | reserved, 0 |
+//! | 1 | u8 | bit 0: HEVC still waiting for its first key frame |
+//! | 2 | u16 | first whole frame skipped while waiting, or 0 if unknown |
 //! | 4 | u32 | seq: 0 for the stream's first report, then +1 |
 //! | 8 | u32 | data shards of the FEC blocks finished in the interval |
 //! | 12 | u32 | parity shards of those blocks up to their last arrival (0 on a clean link) |
@@ -94,6 +94,21 @@ impl FecReport {
         out[20..22].copy_from_slice(&self.unrecovered_blocks.to_le_bytes());
         out[22..24].copy_from_slice(&self.interval_ms.to_le_bytes());
         out
+    }
+
+    /// An optional diagnostic in the three bytes v1 readers ignore. It never
+    /// changes the shard counts, report size, cadence or loss estimate.
+    pub fn encode_hevc_wait(&self, skipped: u16) -> [u8; FEC_REPORT_BYTES] {
+        let mut bytes = self.encode();
+        bytes[1] = 1;
+        bytes[2..4].copy_from_slice(&skipped.to_le_bytes());
+        bytes
+    }
+
+    /// Only read the diagnostic from a validated v1 report with known flags.
+    pub fn hevc_wait(data: &[u8]) -> Option<u16> {
+        (data.len() >= FEC_REPORT_BYTES && data[..2] == [VERSION, 1])
+            .then(|| u16::from_le_bytes([data[2], data[3]]))
     }
 
     /// Parses a report; version 0, more missing shards than were sent and an interval

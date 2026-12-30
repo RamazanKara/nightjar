@@ -332,7 +332,7 @@ fn the_last_wait_before_a_picture_lends_the_input() {
     let ends = arm.find("if Instant::now() >= deadline").unwrap();
     assert!(lends < plain && plain < ends);
     assert_eq!(body.matches("SDL_DelayNS(").count(), 1, "without a stream");
-    assert!(arm[ends..].contains("while SDL_PollEvent(&mut event)"));
+    assert!(arm[ends..].contains("while self.next_stream_event(&mut event, 0)"));
 }
 
 #[test]
@@ -1192,8 +1192,10 @@ fn kms_overlay_leave_and_switch_reset_host_covers_and_launcher_textures() {
 #[test]
 fn away_wake_outcome_awake_waits_for_online_reach_without_disarming_open_play() {
     use crate::hosts::{Apps, Host, Hosts, Reach};
-    use crate::open_play::{AppsSeen, HostSeen, Run, Seen, SessionSeen, Step, Target};
     use nightjar_desktop_config::config::{HostRecord, OpenGame};
+    use nightjar_desktop_ui::open_play::{
+        AppsSeen, HostSeen, Run, Seen, SessionSeen, Step, Target,
+    };
 
     let record = HostRecord {
         unique_id: "uid-awake".into(),
@@ -1477,6 +1479,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         join: false,
         joined: false,
         small_stream_input_only: false,
+        above_pad: false,
         audio_only: None,
         settings,
         identity: Arc::new(ClientIdentity::generate().expect("identity")),

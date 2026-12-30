@@ -225,6 +225,14 @@ impl Evidence {
             Value::from(self.launch_curtain_offered),
         );
         map.insert(
+            "autoRateCheckVersion".into(),
+            Value::from(self.auto_rate_check_version),
+        );
+        map.insert(
+            "autoRateCheckOffered".into(),
+            Value::from(self.auto_rate_check_offered),
+        );
+        map.insert(
             "headphoneSurroundOffered".into(),
             Value::from(self.headphone_surround_offered),
         );
@@ -269,8 +277,16 @@ impl Evidence {
             Value::from(self.wifi_keepawake_version),
         );
         map.insert(
+            "guestLaunchVersion".into(),
+            Value::from(self.guest_launch_version),
+        );
+        map.insert(
             "screenChangeVersion".into(),
             Value::from(self.screen_change_version),
+        );
+        map.insert(
+            "guestsChangedVersion".into(),
+            Value::from(self.guests_changed_version),
         );
         map.insert(
             "privacyCurtainOffered".into(),
@@ -308,6 +324,9 @@ impl Evidence {
         }
         if let Some(v) = self.virtual_display_capable {
             map.insert("virtualDisplayCapable".into(), Value::from(v));
+        }
+        if let Some(v) = self.virtual_display_default {
+            map.insert("virtualDisplayDefault".into(), Value::from(v));
         }
         if let Some(v) = self.virtual_display_driver_ready {
             map.insert("virtualDisplayDriverReady".into(), Value::from(v));
@@ -382,6 +401,7 @@ impl Evidence {
             permission,
             server_commands,
             virtual_display_capable: opt_tri("virtualDisplayCapable")?,
+            virtual_display_default: opt_tri("virtualDisplayDefault")?,
             virtual_display_driver_ready: opt_tri("virtualDisplayDriverReady")?,
             virtual_display_hdr_capable: opt_tri("virtualDisplayHdrCapable")?,
             frame_limiter: opt_tri("frameLimiter")?,
@@ -458,6 +478,8 @@ impl Evidence {
             stream_doctor_offered: opt_bool("streamDoctorOffered")?,
             launch_curtain_version: opt_i32("launchCurtainVersion", -1)?,
             launch_curtain_offered: opt_bool("launchCurtainOffered")?,
+            auto_rate_check_version: opt_i32("autoRateCheckVersion", -1)?,
+            auto_rate_check_offered: opt_bool("autoRateCheckOffered")?,
             headphone_surround_offered: opt_bool("headphoneSurroundOffered")?,
             hub_sync_offered: opt_bool("hubSyncOffered")?,
             party_audio_version: opt_i32("partyAudioVersion", -1)?,
@@ -476,7 +498,9 @@ impl Evidence {
             workstation_workspaces_offered: false,
             workstation_control_offered: false,
             wifi_keepawake_version: opt_i32("wifiKeepAwakeVersion", -1)?,
+            guest_launch_version: opt_i32("guestLaunchVersion", -1)?,
             screen_change_version: opt_i32("screenChangeVersion", -1)?,
+            guests_changed_version: opt_i32("guestsChangedVersion", -1)?,
             privacy_curtain_offered: opt_bool("privacyCurtainOffered")?,
             monitor_switch_offered: opt_bool("monitorSwitchOffered")?,
             launch_monitor_offered: opt_bool("launchMonitorOffered")?,

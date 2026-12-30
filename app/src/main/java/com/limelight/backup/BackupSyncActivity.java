@@ -634,6 +634,7 @@ public class BackupSyncActivity extends NightjarActivity {
                     startedRestore[0] = true;
                     applyingPendingRestore = true;
                     boolean applyKeys = applyKeysCheckbox != null && applyKeysCheckbox.isChecked();
+                    com.limelight.ui.PluginSession.beginRestore(this);
                     runIo(() -> {
                         try {
                             ClientBackupManager.RestoreResult res =
@@ -645,15 +646,17 @@ public class BackupSyncActivity extends NightjarActivity {
                             LimeLog.warning("Backup restore apply failed: " + e);
                             runOnUiThread(() -> showError(getString(applyError(e))));
                         } finally {
-                            prepared.clear();
                             runOnUiThread(() -> {
+                                com.limelight.ui.PluginSession.endRestore(this);
                                 if (pendingRestore == prepared) {
                                     pendingRestore = null;
                                     applyingPendingRestore = false;
                                 }
                             });
+                            prepared.clear();
                         }
                     }, () -> {
+                        com.limelight.ui.PluginSession.endRestore(this);
                         prepared.clear();
                         if (pendingRestore == prepared) {
                             pendingRestore = null;

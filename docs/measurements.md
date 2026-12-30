@@ -8,6 +8,121 @@ build can differ. Measurements of the host and of both together are in Rubylight
 [measurement record](https://github.com/RamazanKara/Rubylight/blob/main/rust/PERFORMANCE.md).
 The frame pacing **Low latency** was called Lowest latency up to 8.1.2; it is the same mode.
 
+## Balanced at 60 fps on a 120 Hz Android screen
+
+On 30 December 2026 four one-minute runs used a moving 640×360 AVC picture
+at 28 Mbps on the same 120 Hz screen. The PC captured a window with WGC and
+encoded with AMF. The first and last runs gave the decoder its display time
+in advance, with 1.7 ms for handoff. The middle two used the display callback.
+All four had the usual decoder queue recovery and a 35% window brightness.
+
+| Release path | PC fps | Decoder to screen, median / p95 | Holds other than two refreshes | Unseen pictures |
+|---|---|---|---|---|
+| In advance | 59.828 | 19.43 / 27.46 ms | 29 | 1 |
+| Display callback | 59.886 | 25.64 / 31.05 ms | 44 | 15 |
+| Display callback | 59.876 | 25.19 / 30.60 ms | 55 | 27 |
+| In advance | 59.780 | 20.44 / 30.13 ms | 43 | 1 |
+
+SurfaceFlinger provided the actual display times. The new path reduced uneven
+holds by 27% and unseen pictures from 42 to 2. The mean of the two medians fell
+by 5.48 ms. No run showed a three-refresh hold followed by one refresh.
+An earlier tablet comparison also showed fewer uneven holds and unseen
+pictures, but added 3.49 ms. Its source was less steady and the test builds
+had different callback handling from the final builds.
+
+A tool that copies the screen was running during those four runs, and it costs
+display time of its own. The comparison was therefore repeated without it on the
+same day: one 40-second run each way, same picture and size, nobody touching the
+screen.
+
+| Release path | Pictures decoded per second | Decoder to screen, median / p95 | Holds other than two refreshes | Unseen pictures |
+|---|---|---|---|---|
+| Display callback | 59.91 | 24.87 / 30.81 ms | 53 | 28 |
+| In advance | 59.88 | 19.86 / 31.74 ms | 26 | 1 |
+
+Both comparisons used builds from before the check of the callback rate
+described below. In the earlier recordings the callbacks came at 120 Hz during a
+60 fps stream, so the check leaves this case as it was.
+
+This applies to direct SDR output with a valid local Android frame timeline
+and deadline, when the display gives each picture two, three or four turns.
+The frame callbacks must also come at the display mode's own rate. A screen that
+drops to 60 Hz inside its 120 Hz mode has no turn in between, so after three
+callbacks at another spacing the display callback takes over, until three in a
+row come at the mode's rate again.
+HDR, uneven ratios such as 60 fps on 144 Hz, and screens with unknown
+timing keep their previous pacing.
+
+### 30 fps on 60, 90 and 120 Hz, calculated
+
+For 30 fps streams the decoder times of two recorded TV runs, each a little over
+a minute, were put through the same release code with a calculated screen, at
+eight positions of its refresh. The first recording arrives evenly, the second has
+gaps. This is a calculation, not a measurement on a screen. The table has the
+sums of the eight positions, with 6 ms between the deadline and the refresh.
+
+| Recording and screen | Uneven holds, callback / in advance | Unseen, callback / in advance | Median delay, callback / in advance |
+|---|---|---|---|
+| Even, 60 Hz | 248 / 234 | 152 / 0 | 33.22 / 32.19 ms |
+| Even, 90 Hz | 247 / 298 | 115 / 0 | 27.41 / 29.75 ms |
+| Even, 120 Hz | 268 / 343 | 102 / 0 | 24.06 / 28.91 ms |
+| With gaps, 60 Hz | 1,704 / 1,169 | 839 / 6 | 31.12 / 38.48 ms |
+| With gaps, 90 Hz | 1,787 / 1,438 | 717 / 0 | 24.14 / 36.06 ms |
+| With gaps, 120 Hz | 1,859 / 1,623 | 668 / 0 | 20.52 / 34.87 ms |
+
+At 60 Hz the path in advance is better on both counts, so it has no lower limit
+of the refresh rate. At 90 and 120 Hz it shows every picture of the even recording,
+with 21% and 28% more holds that are off by a refresh. With gaps it is 7 to 14 ms
+later, because it shows the pictures that the callback path throws away.
+
+## When the decoder repeats the time it was given
+
+On 30 December 2026 four one-minute Android runs used Ultra low latency, direct output,
+1080p120 HEVC and a 120 Hz screen. In the first and last runs the decoder repeated
+Nightjar’s request to the nanosecond. The stream summary counted 7,940 and 7,919
+pictures as shown. SurfaceFlinger showed only 100.29 and 97.72 pictures a second
+in the steady minute. In the two middle runs the new check recognized the echo
+on the first valid callback. It left all 7,864 and 7,931 such times unverified
+and omitted the on-screen hold counts. The callback totals cover the whole stream,
+including startup. The steady minutes showed 102.10 and 102.85 pictures a second.
+Median decoder-to-screen delay was 16.30 and 16.72 ms before, 16.65 and 16.47 ms
+with the check. The benefit is reliable reporting. Release times remain available.
+
+## Android stream health sampling
+
+On 30 December 2026 a POCO Pad M1 running Android 16 timed the Java stage summary from
+8.2.1 and a version with reusable arrays. The stream health worker reads the last two seconds
+once a second, even with the overlay closed. Previously it allocated and filtered up to ten
+600-entry arrays under the same lock used for frame input, output and display callbacks.
+Now it copies the samples and their times under that lock and filters and sorts them afterwards.
+The readers share about 94 KiB of scratch space per renderer. The window and the report stay the same.
+
+| Time holding the frame lock | Original, two runs | Reused arrays, two runs |
+|---|---|---|
+| Median | 109 and 118 µs | 20 and 21 µs |
+| 95th percentile | 178 and 204 µs | 23 and 22 µs |
+
+The isolated Java test ran on cores 0–3 in original, changed, changed, original order. Each run
+filled the rings with 6,020 synthetic 120 fps frames including host reports, warmed up with 150
+reads and timed 500 reads. JNI and watcher callbacks were stubbed. These times measure one
+summary, not the delay of every frame. They cannot establish a change in visible stutter.
+
+A second check used an optimized arm64 build of 8.2.1 with the two summary paths selectable,
+a 240 Hz moving test picture on a Windows host with phase lock active, Balanced pacing,
+2560×1600 HEVC at 120 fps, and the overlay closed. Four short Wi-Fi streams in the same order
+showed 14, 16, 9 and 9 extra refreshes respectively in 7.6 seconds each. SurfaceFlinger reported
+hardware composition for the video and the app window. The decoder echoed the planned timestamps,
+so the counts use the SurfaceView’s actual presentation timestamps. The stream health and latency
+threads together took about 0.03 CPU ms per requested frame in both versions under Perfetto.
+In the central seven seconds of each trace, Android recorded eight waits behind the original
+stage summary (up to 1.52 ms) and none behind the revised one. Other waits remained, including
+three behind the frame-rate read in one revised run.
+
+At 60 fps H.264 on the same 120 Hz screen, skipping the Java host timing reports in a test build
+left 72 extra refreshes across two samples, the same count as keeping them over a similar 17 seconds.
+That counts time beyond two refreshes per picture, including three-refresh steps paired with shorter
+ones. These short tests show no consistent gain from losing the host-side breakdown of a late frame.
+
 ## Real VRR
 
 <p align="center">

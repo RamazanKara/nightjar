@@ -3,6 +3,7 @@ package com.limelight;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.Surface;
 
@@ -19,7 +20,9 @@ final class GameBackground {
     private final Runnable timeout = this::expire;
     private long deadline;
     private boolean stopped;
+    private final Runnable lowerBitrate = this::lowerBitrate;
     private boolean detached;
+    private Runnable pendingPacket;
     private ActivityManager.AppTask shownTask;
 
     GameBackground(Game game) {
@@ -31,6 +34,7 @@ final class GameBackground {
     boolean canHoldForAppSwitch() {
         return game.connected && game.conn != null && !game.streamConnection.streamEnding()
                 && game.surfaceCreated && game.videoSurface != null && game.decoderRenderer != null
+                && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE || game.decoderRenderer.canHideOutput())
                 && game.decoderRenderer.hasShownVideo() && !game.isInPictureInPictureMode()
                 && !game.isFinishing() && !game.isDestroyed() && !game.isChangingConfigurations()
                 && !game.displayedFailureDialog && !game.recoveryHandoffInProgress && !game.recoveryCancelledOnPause
@@ -52,9 +56,21 @@ final class GameBackground {
             return false;
         }
         game.lifecycle.silenceForAppSwitch();
+        game.bitrateHandler.postDelayed(lowerBitrate, 1000);
         game.bitrateHandler.postDelayed(timeout, GRACE_MS);
         showLiveTask();
         return true;
+    }
+
+    private void lowerBitrate() {
+        // A 0x553C write takes bitrate control until disconnect. Only borrow an already
+        // client-held bitrate, never displace the PC's or the player's automatic controller.
+        if (held() && !game.foreground && game.connected && game.rateChanges != null
+                && game.bitrateKept && game.adaptation.clientTookBitrate && !game.hostActionInProgress
+                && !game.adaptation.automaticBitrateOn() && game.adaptiveQuality == null
+                && game.rateChanges.lowerWhileAway(game.currentBitrate, SystemClock.uptimeMillis())) {
+            game.adaptation.scheduleRateChangeExpiry();
+        }
     }
 
     boolean onStop() {
@@ -85,14 +101,50 @@ final class GameBackground {
         return true;
     }
 
+    // A worker can finish after Home, even before onStop starts the hold.
+    void packetFinished(long generation, int result, java.util.function.LongPredicate accept) {
+        if (!game.connected || game.streamConnection.streamEnding() || game.isFinishing()
+                || game.isDestroyed()) return;
+        if (!game.foreground || held()) {
+            pendingPacket = () -> packetFinished(generation, result, accept);
+            return;
+        }
+        if (!accept.test(generation)) return;
+        if ((result & 2) != 0) {
+            game.messages.alert(R.string.doctor_packets_save_failed, android.widget.Toast.LENGTH_LONG);
+        }
+        if ((result & 1) != 0) game.streamRecovery.reconnectStream(false, true);
+    }
+
+    private void resumePacket() {
+        if (pendingPacket == null) return;
+        Runnable pending = pendingPacket;
+        pendingPacket = null;
+        pending.run();
+    }
+
+    private void resumeBitrate() {
+        if (game.connected && game.rateChanges != null) {
+            game.rateChanges.restoreAfterAway(SystemClock.uptimeMillis());
+            game.adaptation.scheduleRateChangeExpiry();
+        }
+    }
+
     void resume() {
-        if (!held() || !game.foreground) return;
+        if (!game.foreground) return;
+        if (!held()) {
+            resumeBitrate();
+            resumePacket();
+            return;
+        }
         if (SystemClock.elapsedRealtime() >= deadline || !game.connected || game.streamConnection.streamEnding()
                 || !game.isScreenInteractive() || game.isKeyguardLocked()) {
             expire();
         } else if (!detached) {
+            resumeBitrate();
             clear();
             game.lifecycle.restoreAfterAppSwitch();
+            resumePacket();
         }
     }
 
@@ -117,6 +169,7 @@ final class GameBackground {
     }
 
     void stopping() {
+        pendingPacket = null;
         if (!held()) return;
         clear();
         // onStop deferred these while the stream was alive. A return already took the gate again.
@@ -128,6 +181,7 @@ final class GameBackground {
 
     private void clear() {
         deadline = 0;
+        game.bitrateHandler.removeCallbacks(lowerBitrate);
         detached = false;
         game.bitrateHandler.removeCallbacks(timeout);
         GameBackgroundService.stop(game, this);

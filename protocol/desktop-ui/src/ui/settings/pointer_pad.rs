@@ -279,7 +279,7 @@ pub(super) fn draw(
     let id = Id::unique("settings-pointer-pad");
     let mut pad = ui.data(|d| d.get_temp::<Pad>(id)).unwrap_or_default();
     group_row(ui, |ui| {
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let width = ui.available_width();
         let height = if tv { 72.0 } else { CONTROL_HEIGHT };
         let (at, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -297,7 +297,7 @@ pub(super) fn draw(
             responses[current].request_focus();
         }
         links.extend(SCENES.iter().map(|(.., key)| *key).zip(responses));
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
 
         let size = vec2(width, (width * 0.34).clamp(150.0, 220.0));
         let (screen, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -314,9 +314,14 @@ pub(super) fn draw(
         if ui.is_rect_visible(screen) {
             paint(ui, s, &pad, screen, is_captured, finger, &badge);
         }
-        focus_ring(ui, screen, &response, radius::CONTROL);
+        focus_ring(
+            ui,
+            screen,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         links.push(("pointer-pad", response));
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     });
     ui.data_mut(|d| d.insert_temp(id, pad));
 }
@@ -413,7 +418,7 @@ fn paint(
     finger: bool,
     badge: &str,
 ) {
-    let round = egui::CornerRadius::same(radius::CONTROL);
+    let round = egui::CornerRadius::same(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let hairline = Stroke::new(1.0, *OUTLINE_VARIANT);
     ui.painter()
         .rect(screen, round, *NIGHT, hairline, egui::StrokeKind::Inside);
@@ -456,21 +461,39 @@ fn paint(
         badge.to_owned(),
         semibold(text::LABEL),
         *ON_SURFACE,
-        screen.width() - 2.0 * (space::M + space::S),
+        screen.width()
+            - 2.0
+                * (crate::theme::plugin_metrics::gap(space::M)
+                    + crate::theme::plugin_metrics::gap(space::S)),
     );
     let plate = Rect::from_min_size(
-        screen.min + vec2(space::S, space::S),
-        words.size() + vec2(2.0 * space::S, space::S),
+        screen.min
+            + vec2(
+                crate::theme::plugin_metrics::gap(space::S),
+                crate::theme::plugin_metrics::gap(space::S),
+            ),
+        words.size()
+            + vec2(
+                2.0 * crate::theme::plugin_metrics::gap(space::S),
+                crate::theme::plugin_metrics::gap(space::S),
+            ),
     );
     ui.painter().rect(
         plate,
-        egui::CornerRadius::same(radius::SMALL),
+        egui::CornerRadius::same(crate::theme::plugin_metrics::inset_u8(radius::SMALL)),
         *SURFACE_LOWEST,
         hairline,
         egui::StrokeKind::Inside,
     );
-    ui.painter()
-        .galley(plate.min + vec2(space::S, space::XS), words, *ON_SURFACE);
+    ui.painter().galley(
+        plate.min
+            + vec2(
+                crate::theme::plugin_metrics::gap(space::S),
+                crate::theme::plugin_metrics::gap(space::XS),
+            ),
+        words,
+        *ON_SURFACE,
+    );
     if !finger {
         mouse(ui.painter(), screen, holds);
         let now = ui.input(|i| i.time);
@@ -594,7 +617,11 @@ fn slots(painter: &egui::Painter, screen: Rect) {
 /// The mouse in the hand, its right button marked while it is held.
 fn mouse(painter: &egui::Painter, screen: Rect, holds: bool) {
     let body = Rect::from_min_size(
-        screen.left_bottom() + vec2(space::M, -space::M - 30.0),
+        screen.left_bottom()
+            + vec2(
+                crate::theme::plugin_metrics::gap(space::M),
+                -crate::theme::plugin_metrics::gap(space::M) - 30.0,
+            ),
         vec2(21.0, 30.0),
     );
     let round = egui::CornerRadius::same(10);
@@ -623,7 +650,11 @@ fn mouse(painter: &egui::Painter, screen: Rect, holds: bool) {
 /// Both ways a scroll can go, the one it is locked to marked.
 fn axes(painter: &egui::Painter, screen: Rect, axis: Axis) {
     const SIDE: f32 = 28.0;
-    let from = screen.right_bottom() - vec2(space::M + 2.0 * SIDE + 6.0, space::M + SIDE);
+    let from = screen.right_bottom()
+        - vec2(
+            crate::theme::plugin_metrics::gap(space::M) + 2.0 * SIDE + 6.0,
+            crate::theme::plugin_metrics::gap(space::M) + SIDE,
+        );
     for (n, (dir, locked)) in [
         (Vec2::X, axis == Axis::Horizontal),
         (Vec2::Y, axis == Axis::Vertical),
@@ -639,7 +670,7 @@ fn axes(painter: &egui::Painter, screen: Rect, axis: Axis) {
             (*SURFACE_LOWEST, *ON_SURFACE_VARIANT)
         };
         let rim = Stroke::new(1.0, *OUTLINE);
-        let round = egui::CornerRadius::same(radius::SMALL);
+        let round = egui::CornerRadius::same(crate::theme::plugin_metrics::inset_u8(radius::SMALL));
         painter.rect(at, round, fill, rim, egui::StrokeKind::Inside);
         let line = Stroke::new(1.8, ink);
         let across = vec2(dir.y, dir.x) * 3.5;

@@ -9,6 +9,8 @@
 //! [`surface`] decides what the open Control Center is drawn on. Closed, it is nothing at all: no
 //! window, no blur pass, no surface.
 
+pub mod favorites;
+
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -119,7 +121,9 @@ pub fn module_of(tile: &str) -> Option<Module> {
         | "clipboard_send"
         | "clipboard_receive" => Module::Pc,
         "onscreen_controls"
+        | "controls_below"
         | "controls_layout"
+        | "cover_controls"
         | "menu_button"
         | "game_controls"
         | "usb_devices"
@@ -794,7 +798,12 @@ mod tests {
         for id in ["clipboard_send", "clipboard_receive"] {
             assert_eq!(module_of(id), Some(Module::Pc));
         }
-        for id in ["pc_keyboard", "mouse_cursor", "keyboard_keys"] {
+        for id in [
+            "pc_keyboard",
+            "mouse_cursor",
+            "keyboard_keys",
+            "controls_below",
+        ] {
             assert_eq!(module_of(id), Some(Module::Controller));
         }
         for id in ["zoom", "magnifier", "picture_in_picture", "overlay_page"] {

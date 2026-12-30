@@ -13,6 +13,18 @@ public final class NightjarInputJni {
     private NightjarInputJni() {
     }
 
+    /** Two rectangles (left, top, width, height), or false to stay over the picture. */
+    public static native boolean controlsBelow(int width, int height, int left, int top, int right, int bottom,
+            int hingeTop, int hingeBottom, int videoWidth, int videoHeight, float perMm, float[] out);
+
+    /** {width, height} an automatic stream starts at above the controls. {@code sideways} is 1 or 0 for the way the
+     * window is about to turn, -1 when it stays; {@code pixels} is the panel's pixels per window pixel. */
+    public static native boolean controlsBelowSize(int width, int height, int left, int top, int right, int bottom,
+            int sideways, float perMm, float pixels, int[] out);
+
+    /** Centres and sizes of the basic controls, in PadLayout.Control order through HOME. */
+    public static native void belowButtons(float width, float height, float perMm, float[] out);
+
     // --- 1. Deadzone & Normalization ---
 
     public static native void applyStickDeadzone(

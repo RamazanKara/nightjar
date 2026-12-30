@@ -14,7 +14,7 @@ pub(crate) use buttons::{
 };
 pub(super) use buttons::{cover_page, link_button, quiet_icon, quiet_icon_inset, text_button};
 pub(crate) use rows::{Sharing, WordLine, name_width, row, words_and_control};
-pub(super) use words::{cut_after_a_word, longest_word};
+pub(super) use words::{cut_after_a_word, fitting, longest_word};
 
 /// A switch, ruby when on; returns whether it changed.
 pub(crate) fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
@@ -107,7 +107,8 @@ pub(crate) fn focus_ring_around(ui: &Ui, rect: Rect, radius: u8) {
 
 pub(crate) fn paint_focus_ring(painter: &egui::Painter, rect: Rect, radius: u8) {
     let mut shapes = Vec::new();
-    glass::focus(&mut shapes, painter.ctx(), rect, f32::from(radius), false);
+    let r = f32::from(radius);
+    glass::focus(&mut shapes, painter.ctx(), rect, r, false);
     painter.extend(shapes);
 }
 
@@ -120,7 +121,11 @@ pub(crate) fn focus_ring_inside(painter: &egui::Painter, rect: Rect, radius: u8)
         &mut shapes,
         painter.ctx(),
         rect.shrink(inset),
-        (f32::from(radius) - inset).max(4.0),
+        if crate::theme::plugin::active().is_some() {
+            (f32::from(radius).min(rect.height() * 0.5) - inset).max(0.0)
+        } else {
+            (f32::from(radius) - inset).max(4.0)
+        },
         false,
     );
     painter.extend(shapes);
@@ -196,7 +201,7 @@ pub(crate) fn modal(ctx: &egui::Context, name: &str, add: impl FnOnce(&mut Ui)) 
             glass_behind(
                 ui,
                 glass::Material::Panel,
-                design_tokens::RADIUS_SHEET,
+                crate::theme::plugin_metrics::surface(design_tokens::RADIUS_SHEET),
                 DIALOG_MARGIN,
                 add,
             )
@@ -259,7 +264,7 @@ pub(crate) fn pin_slots(
     let (row, response) = ui.allocate_exact_size(vec2(room, size.y), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, said));
     let left = row.center().x - (width * count as f32 + gaps) / 2.0;
-    let r = f32::from(radius::CONTROL);
+    let r = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
     let mut out = Vec::new();
     let ctx = ui.ctx();
     for n in 0..count {
@@ -553,7 +558,7 @@ pub(super) fn scroll_area(
                 ui.add_space(if frame::take_names_end(ui.ctx()) {
                     frame::NAMES_AIR
                 } else {
-                    space::XXL + safe
+                    crate::theme::plugin_metrics::gap(space::XXL) + safe
                 });
             });
             super::coast::stop_under_finger(ui);
@@ -723,14 +728,14 @@ pub(crate) fn section(ui: &mut Ui, title: &str) {
 /// A section heading, a group's distance from what stands above it; scrolls itself to the top when
 /// `jump` names it (a section chip was used).
 pub(super) fn section_at(ui: &mut Ui, title: &str, jump: &mut Option<&'static str>) {
-    let below = frame::bar_end(ui.ctx()) + space::S;
+    let below = frame::bar_end(ui.ctx()) + crate::theme::plugin_metrics::gap(space::S);
     section_below(ui, title, jump, below);
 }
 
 /// [`section_at`] for a page that keeps `below` of the window's top over its rows (the chrome, and
 /// what the page pins under it): a jump lands the heading there.
 pub(super) fn section_below(ui: &mut Ui, title: &str, jump: &mut Option<&'static str>, below: f32) {
-    ui.add_space(space::XL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
     if jump.is_some_and(|j| j == title) {
         // It lands below the chrome, not beneath it.
         let at = ui.cursor().top() - below;
@@ -745,7 +750,7 @@ pub(super) fn section_below(ui: &mut Ui, title: &str, jump: &mut Option<&'static
             .font(bold(text::SECTION))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 /// The fill of a surface: a group of rows, a card.
@@ -790,7 +795,7 @@ fn paint_row_run(ctx: &egui::Context, run: RowRun) {
         &mut shapes,
         ctx,
         group,
-        f32::from(radius::PANEL),
+        f32::from(crate::theme::plugin_metrics::surface_u8(radius::PANEL)),
         group_fill(),
     );
     ctx.layer_painter(run.layer)
@@ -1074,7 +1079,11 @@ impl<'a> Combo<'a> {
                         .filter(|r| r.layer_id == ui.layer_id())
                 });
                 if let Some(option) = focused {
-                    focus_ring_inside(ui.painter(), option.rect, radius::CONTROL);
+                    focus_ring_inside(
+                        ui.painter(),
+                        option.rect,
+                        crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+                    );
                     // egui closes the list only on the pointer's click. Enter (a controller's A) and
                     // Space pick an option too. Close only when it was pressed inside the list, so
                     // the same key on the button can still open it.
@@ -1103,7 +1112,7 @@ impl<'a> Combo<'a> {
                     ui.allocate_exact_size(screen.size(), Sense::click());
                 });
         }
-        let round = f32::from(radius::CONTROL);
+        let round = f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL));
         let mut shapes = Vec::new();
         glass::control(&mut shapes, ui.ctx(), response.rect, round);
         let feel = glass::feel(ui.ctx(), response, 1.0, 1.0);
@@ -1114,7 +1123,12 @@ impl<'a> Combo<'a> {
         };
         paint_lift(&mut shapes, ui.ctx(), response.rect, round, lift);
         ui.painter().set(under, egui::Shape::Vec(shapes));
-        focus_ring(ui, response.rect, response, radius::CONTROL);
+        focus_ring(
+            ui,
+            response.rect,
+            response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         shown.inner
     }
 }

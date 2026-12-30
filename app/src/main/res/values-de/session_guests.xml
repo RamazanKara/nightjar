@@ -24,8 +24,10 @@
     <string name="guest_removed">Die Person, die spielt, hat dich aus dem Spiel entfernt. Frag sie, bevor du wieder beitrittst.</string>
     <string name="guest_time_ended">Deine Zeit als Gast ist abgelaufen. Bitte die Person, die spielt, dich wieder reinzulassen.</string>
     <string name="guest_nothing_to_join">Du kannst nur einem Spiel beitreten, das jemand auf diesem PC spielt. Bitte darum, eins zu starten, und wähle es dann hier aus.</string>
+    <string name="guest_leave_first">Du spielst als Gast auf diesem PC. Verlasse zuerst das Spiel.</string>
     <string name="guest_waiting">Warte darauf, dass die Person, die spielt, dich reinlässt…</string>
     <string name="session_error_permission">Dieses Gerät darf das nicht. Seine Rechte stehen in der Web-UI des PCs auf der Seite „Geräte“.</string>
+    <string name="session_error_guest_action">Diese Aktion ist nicht verfügbar, solange du als Gast spielst.</string>
     <string name="session_error_no_session">Auf dem PC läuft kein Spiel mehr.</string>
     <string name="session_error_not_owner">Das kann nur das Gerät, auf dem gespielt wird, oder eines mit Host-Steuerung.</string>
     <string name="session_error_guests_watching">Auf dem anderen Gerät schauen Gäste beim Stream zu. Beende ihn zuerst dort oder warte, bis sie gehen.</string>

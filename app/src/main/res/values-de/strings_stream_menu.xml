@@ -176,4 +176,9 @@
     <string name="frame_generation_menu_title">Frame Generation</string>
     <string name="frame_generation_source_device">Dieses Gerät</string>
     <string name="frame_generation_source_pc">Der PC</string>
+    <string name="stream_privacy_curtain_count">Abgedeckte Monitore %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Kontrollzentrum bearbeiten</string>
+    <string name="summary_control_center_favorites">Wähle bis zu sieben Aktionen und ein kompaktes Layout. Nicht verfügbare Aktionen bleiben für den nächsten Stream gespeichert.</string>
+    <string name="stream_privacy_curtain_dismissed">Auf dem PC aufgehoben.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Abdeckung unbestätigt</string>
 </resources>

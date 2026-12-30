@@ -10,7 +10,9 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#include <math.h>
 #include <os/lock.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -31,6 +33,14 @@ static bool nj_macos_14_or_newer(void) {
 }
 #endif
 
+#if TARGET_OS_TV
+// The rate of a mode UIScreen does not tell of (sdl/tv_mode.rs), 0 without one.
+static _Atomic(float) g_tv_hz;
+void nj_display_link_tv_rate(float hz) {
+    atomic_store(&g_tv_hz, hz);
+}
+#endif
+
 // --- CADisplayLink Latch Timing (macOS 14+, phase lock #116) ---
 
 #pragma clang diagnostic push
@@ -39,9 +49,16 @@ static bool nj_macos_14_or_newer(void) {
 @public
     os_unfair_lock lock;
     NJDisplayLatch latest;
+#if TARGET_OS_TV
+    float tv_hz;
+    CAFrameRateRange own_range;
+#endif
 }
 @property (nonatomic, strong) CADisplayLink *link;
 - (void)onDisplayLink:(CADisplayLink *)sender;
+#if TARGET_OS_TV
+- (void)followTvRate:(CADisplayLink *)link;
+#endif
 @end
 
 @implementation NJDisplayLink
@@ -57,7 +74,25 @@ static bool nj_macos_14_or_newer(void) {
     return self;
 }
 
+#if TARGET_OS_TV
+- (void)followTvRate:(CADisplayLink *)link {
+    float hz = atomic_load(&g_tv_hz);
+    if (hz == tv_hz) {
+        return;
+    }
+    if (tv_hz == 0) {
+        own_range = link.preferredFrameRateRange;
+    }
+    tv_hz = hz;
+    // 119.88 lies between whole rates.
+    link.preferredFrameRateRange = hz > 0 ? CAFrameRateRangeMake(floorf(hz), ceilf(hz), hz) : own_range;
+}
+#endif
+
 - (void)onDisplayLink:(CADisplayLink *)sender {
+#if TARGET_OS_TV
+    [self followTvRate:sender];
+#endif
     double ts = sender.timestamp;
     double target = sender.targetTimestamp;
     double dur = sender.duration;
@@ -100,6 +135,9 @@ void *nj_display_link_new(void *native_window) {
             float maxF = (float)maxFps;
             link.preferredFrameRateRange = CAFrameRateRangeMake(60.0f, maxF, maxF);
         }
+#if TARGET_OS_TV
+        [holder followTvRate:link];
+#endif
         [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         holder.link = link;
         return (__bridge_retained void *)holder;
@@ -126,6 +164,16 @@ void *nj_display_link_new(void *native_window) {
         }
         return NULL;
 #endif
+    }
+}
+
+void nj_display_link_pause(void *link_ptr, bool paused) {
+    NJDisplayLink *holder = (__bridge NJDisplayLink *)link_ptr;
+    holder.link.paused = paused;
+    if (paused) {
+        os_unfair_lock_lock(&holder->lock);
+        holder->latest.valid = false;
+        os_unfair_lock_unlock(&holder->lock);
     }
 }
 

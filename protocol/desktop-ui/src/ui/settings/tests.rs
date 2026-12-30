@@ -17,7 +17,9 @@ fn reset_all_keeps_the_language_and_the_settings_without_a_row() {
         console_home: false,
         ..Settings::default()
     };
-    let reset = reset_to_defaults(&changed);
+    let reset = reset_to_defaults(&changed, false);
+    assert!(reset.phase_lock);
+    assert!(!reset_to_defaults(&changed, true).phase_lock);
     assert_eq!(
         reset,
         Settings {

@@ -144,6 +144,82 @@ fn press(pad: u32, button: i32, down: bool) -> SDL_Event {
     }
 }
 
+#[test]
+fn radial_wheel_sdl_buttons_need_a_new_press_after_closing() {
+    for button in [
+        SDL_GAMEPAD_BUTTON_EAST,
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+        SDL_GAMEPAD_BUTTON_TOUCHPAD,
+    ] {
+        let mut s = Stream::new(1);
+        s.down(button.0);
+        let _ = s.sent();
+        // Opening releases the pad. While the wheel owns it, button downs aren't forwarded.
+        s.pads.release(&mut s.queue);
+        s.stick(1, 15000);
+        assert_eq!(s.pads.pads[0].raw_buttons, 0);
+        s.up(button.0);
+        assert!(s.sent().iter().all(|b| *b == 0));
+        s.down(button.0);
+        assert_eq!(s.pads.pads[0].raw_buttons, 1 << button.0);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn game_mode_can_keep_steam_buttons_without_losing_back_as_guide() {
+    let mut s = Stream::new(1);
+    s.pads.pads[0].steam_virtual = true;
+    s.pads.local_steam_buttons = true;
+    s.pads.back_as_guide = true;
+    for key in [SDL_GAMEPAD_BUTTON_GUIDE.0, SDL_GAMEPAD_BUTTON_MISC1.0] {
+        s.down(key);
+        s.up(key);
+    }
+    assert!(s.sent().iter().all(|buttons| *buttons == 0));
+    s.down(SELECT);
+    s.up(SELECT);
+    assert!(s.sent().contains(&button::SPECIAL));
+}
+
+/// "Keep Steam buttons on this device": off by default, applied without a restart, and the
+/// environment wins over it either way.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_setting_keeps_steam_buttons_here_at_once() {
+    use crate::config::Settings;
+    let mut s = Stream::new(1);
+    s.pads.pads[0].steam_virtual = true;
+    let guide = SDL_GAMEPAD_BUTTON_GUIDE.0;
+    for local in [false, true, false] {
+        s.pads.configure(&Settings {
+            local_steam_buttons: local,
+            guide_hold_ms: 0,
+            ..Settings::default()
+        });
+        s.down(guide);
+        s.up(guide);
+        // A tapped Guide goes up on a later tick.
+        s.tick(1000);
+        let reached = s
+            .sent()
+            .iter()
+            .any(|buttons| buttons & button::SPECIAL != 0);
+        assert_eq!(reached, !local, "{local}");
+    }
+    assert!(!Settings::default().local_steam_buttons);
+    for setting in [false, true] {
+        assert_eq!(super::local_steam_buttons_for(None, setting), setting);
+        assert_eq!(
+            super::local_steam_buttons_for(Some("maybe"), setting),
+            setting
+        );
+        assert!(super::local_steam_buttons_for(Some("1"), setting));
+        assert!(!super::local_steam_buttons_for(Some("0"), setting));
+    }
+}
+
 const FIRED: Option<Action> = Some(Action::Shortcut(Combo::X));
 
 #[test]
@@ -456,6 +532,16 @@ fn a_steam_controller_read_directly_follows_the_same_rules() {
         s.pads
             .poll_sc26_with_local_actions(Some(&mut s.queue), true, local)
     };
+    #[cfg(target_os = "linux")]
+    {
+        s.pads.local_steam_buttons = true;
+        for local in [true, false] {
+            report(&mut s, sc26_btn::STEAM | sc26_btn::QAM | sc26_btn::L, local);
+            report(&mut s, 0, local);
+            let sent = s.sent();
+            assert!(sent.ends_with(&[button::LB, 0]), "{sent:?}");
+        }
+    }
     // MENU is Select.
     let (select, x, lb) = (sc26_btn::MENU, sc26_btn::X, sc26_btn::L);
 

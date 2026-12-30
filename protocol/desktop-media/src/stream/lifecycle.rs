@@ -333,6 +333,7 @@ impl Streaming {
             connecting.plan.display_id.clone(),
             connecting.plan.display_name.clone(),
         );
+        let guests_changed = facts.guests_changed;
         let mut streaming = Self {
             remote_pointer,
             audio_session: connecting.audio_session.take(),
@@ -381,10 +382,6 @@ impl Streaming {
             enhancer: None,
             #[cfg(windows)]
             ai_enhance_reason: None,
-            #[cfg(windows)]
-            waitable_swapchain: None,
-            #[cfg(windows)]
-            waitable_probed: false,
             upscale_failed: false,
             #[cfg(target_os = "linux")]
             kms_last_flip_us: None,
@@ -419,6 +416,8 @@ impl Streaming {
             reading_wait: Default::default(),
             skipped: present::SkippedPicture::new(std::env::var("NIGHTJAR_PRESENT_HOLD_US").ok().and_then(|us| us.parse().ok()).map_or(present::REFUSED_HOLD, Duration::from_micros))
                 .with_frame_pacing(settings.frame_pacing),
+            #[cfg(target_os = "windows")]
+            queued_flip: Default::default(),
             skipped_picture: None,
             uploaded_epoch: 0,
             miss_watch: present::MissWatch::default(),
@@ -503,7 +502,7 @@ impl Streaming {
             lateness: late_input::Lateness::default(),
             host_audio: Default::default(),
             spatial_sound,
-            guests: Default::default(),
+            guests: guests::Guests::new(guests_changed),
             quick_suspend,
             curtain,
             pending_command: None,
@@ -533,6 +532,7 @@ impl Streaming {
             mode_before: None,
             stream_sizes: render::StreamSizes::new((i32::from(mode.width), i32::from(mode.height))),
             display_change: None,
+            controls_room: adaptation::ControlsRoom::new(connecting.plan.above_pad),
             panel_size: (connecting.plan.display.width, connecting.plan.display.height),
             last_arrival: None,
             taken_frames: VecDeque::new(),
@@ -578,8 +578,6 @@ impl Streaming {
             glass: wl_presentation::Glass::default(),
             #[cfg(target_os = "linux")]
             _in_window: crate::sdl::InWindow::enter(),
-            #[cfg(target_os = "linux")]
-            glass_row: crate::timing_csv::Glass::default(),
             #[cfg(target_os = "linux")]
             window_target: WindowTargetCount::default(),
             #[cfg(target_os = "linux")]
@@ -730,6 +728,8 @@ impl Streaming {
         self.lut.destroy();
         self.monitor.drop_canvas();
         self.texture.destroy();
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        VideoTexture::release_vt444_ring();
         watch.next("reading the stream's last numbers");
         if let Some(warp) = &self.facts.frame_warp
             && let Some(summary) = warp.cover_summary()
@@ -857,6 +857,8 @@ impl Streaming {
                 .audio_devices_changed
                 .fetch_add(1, Ordering::AcqRel);
         }
+        #[cfg(target_os = "ios")]
+        self.shared.microphone_route_forwarded();
         if route_gen != self.mobile.last_mic_route_gen
             && !crate::ios_bridge::audio_is_interrupted()
         {
@@ -919,6 +921,15 @@ impl Streaming {
     /// Suspends stream input, mic/audio session, and device haptics/sensors when iOS enters the
     /// background so no keys, buttons, touches, or GPU/audio resources hang while suspended.
     pub fn suspend_for_background(&mut self, window: *mut SDL_Window, pads: &mut Gamepads) {
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if let Some(link) = &mut self.macos_display_link {
+            link.pause(true);
+        }
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        {
+            self.texture.drop_vt444_wrappers();
+            VideoTexture::release_vt444_ring();
+        }
         self.remote_pointer.suspended = true;
         self.microphone = None;
         self.mobile.ios_audio_mic_state = None;
@@ -942,7 +953,12 @@ impl Streaming {
     /// Resumes stream sensors, audio session/playback and mic, and requests a fresh
     /// IDR keyframe when iOS returns to the foreground.
     pub fn resume_from_foreground(&mut self, window: *mut SDL_Window) {
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if let Some(link) = &mut self.macos_display_link {
+            link.pause(self.unseen.resting());
+        }
         self.remote_pointer.suspended = false;
+        #[cfg(not(target_os = "ios"))]
         self.shared.background_muted.store(false, Ordering::Relaxed);
         self.mobile.resumed_at = Some(Instant::now());
         #[cfg(target_os = "ios")]
@@ -977,6 +993,10 @@ impl Streaming {
         self.shared
             .audio_devices_changed
             .fetch_add(1, Ordering::AcqRel);
+        // Keep the output excused until the foreground session is active
+        // and the audio thread can see the new device generation.
+        #[cfg(target_os = "ios")]
+        self.shared.background_muted.store(false, Ordering::Release);
         let ui_window = crate::ios_bridge::uikit_window(window);
         if self.settings.gamepad_motion_fallback && self.settings.controller_motion {
             crate::ios_bridge::set_device_motion_enabled(true);

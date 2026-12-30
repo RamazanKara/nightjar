@@ -1,0 +1,33 @@
+{ "format": 1, "id": "showcase", "version": 1, "name": "Showcase", "author": "RamazanKara", "idea": "freender",
+  "license": "CC0-1.0", "best": ["tv", "handheld"],
+  "summary": "One game, one big Play button.",
+  "description": "Your last game fills the screen. The round Play button in the center is already selected. Your recent games sit in one row below. Made for the couch and a remote.",
+  "palettes": [
+    { "id": "ruby", "name": "Ruby",
+      "night": { "canvas": "#060608", "surface": "#141419", "control": "#23232B", "selected": "#33333D", "text": "#FFFFFF", "quiet": "#CFCFD8", "accent": "#CE1E49" } },
+    { "id": "amber", "name": "Amber",
+      "night": { "canvas": "#080603", "surface": "#17130C", "control": "#292318", "selected": "#393122", "text": "#FFFAF0", "quiet": "#D8CFBE", "accent": "#F2A71B" } },
+    { "id": "teal", "name": "Teal",
+      "night": { "canvas": "#030708", "surface": "#0D1618", "control": "#192629", "selected": "#25363A", "text": "#F2FEFF", "quiet": "#BDD2D5", "accent": "#0E8C8C" } } ],
+  "shape": { "control": "round", "surface": 24, "cover": 14, "line": 0 },
+  "space": "roomy", "type": { "titles": "figtree", "text": "figtree" },
+  "background": { "kind": "plain" }, "focus": { "ring": "text", "grow": 1.04 }, "motion": "calm", "sounds": "glass",
+  "home": { "stage": "center", "rows": ["yours", "favourites", "all"], "library": "rows", "covers": "wide", "names": "over", "tv": { "bar": "hidden" } },
+  "game": { "stage": "center", "facts": "tiles", "blocks": ["stream", "about"], "tv": { "bar": "hidden" } },
+  "texts": {
+    "de": {"summary": "Ein Spiel, eine große Starttaste.", "description": "Dein letztes Spiel füllt den Bildschirm. Die runde Starttaste in der Mitte ist schon ausgewählt. Darunter stehen deine aktuellen Spiele in einer Reihe. Für Sofa und Fernbedienung.", "palettes": {"ruby": "Rubin", "amber": "Bernstein", "teal": "Blaugrün"}},
+    "es": {"summary": "Un juego y un gran botón para jugar.", "description": "Tu último juego ocupa toda la pantalla. El botón redondo para jugar ya está seleccionado en el centro. Debajo tienes tus juegos recientes en una fila. Para el sofá y el mando a distancia.", "palettes": {"ruby": "Rubí", "amber": "Ámbar", "teal": "Verde azulado"}},
+    "fr": {"summary": "Un jeu et un grand bouton Jouer.", "description": "Votre dernier jeu occupe tout l’écran. Au centre, le bouton rond Jouer est déjà sélectionné. Vos jeux du moment sont alignés juste en dessous. Pour le canapé et la télécommande.", "palettes": {"ruby": "Rubis", "amber": "Ambre", "teal": "Bleu canard"}},
+    "it": {"summary": "Un gioco e un grande pulsante Gioca.", "description": "L’ultimo gioco occupa tutto lo schermo. Al centro è già selezionato il pulsante rotondo Gioca. Sotto trovi i giochi del momento in una sola fila. Per il divano e il telecomando.", "palettes": {"ruby": "Rubino", "amber": "Ambra", "teal": "Verde petrolio"}},
+    "ja": {"summary": "ゲームを一つ、大きなプレイボタンを一つ。", "description": "最後に遊んだゲームが画面いっぱいに広がり、中央の丸いプレイボタンが最初から選ばれています。その下には、最近遊んでいるゲームが横一列に並びます。ソファでリモコンを使うときにぴったりです。", "palettes": {"ruby": "ルビー", "amber": "琥珀", "teal": "青緑"}},
+    "ko": {"summary": "게임 하나와 커다란 플레이 버튼 하나.", "description": "마지막으로 즐긴 게임이 화면을 가득 채우고 가운데 둥근 플레이 버튼이 미리 선택됩니다. 그 아래에 요즘 즐기는 게임이 한 줄로 표시됩니다. 소파에서 리모컨으로 쓰기 좋습니다.", "palettes": {"ruby": "루비", "amber": "호박색", "teal": "청록색"}},
+    "pl": {"summary": "Jedna gra i duży przycisk Graj.", "description": "Ostatnia gra zajmuje cały ekran. Na środku czeka już zaznaczony okrągły przycisk Graj. Poniżej w jednym rzędzie widać gry, w które teraz grasz. W sam raz na kanapę z pilotem.", "palettes": {"ruby": "Rubin", "amber": "Bursztyn", "teal": "Morski"}},
+    "pt_br": {"summary": "Um jogo e um grande botão Jogar.", "description": "Seu último jogo ocupa a tela inteira. O botão redondo Jogar já está selecionado no centro. Abaixo, seus jogos recentes ficam em uma fileira. Feito para o sofá e o controle remoto.", "palettes": {"ruby": "Rubi", "amber": "Âmbar", "teal": "Verde-azulado"}},
+    "ru": {"summary": "Одна игра и большая кнопка «Играть».", "description": "Последняя игра занимает весь экран. Круглая кнопка «Играть» в центре уже выбрана. Ниже в один ряд собраны игры, в которые вы сейчас играете. Удобно на диване с пультом.", "palettes": {"ruby": "Рубин", "amber": "Янтарь", "teal": "Бирюза"}},
+    "tr": {"summary": "Tek oyun ve büyük bir Oyna düğmesi.", "description": "Son oyununuz tüm ekranı kaplar. Ortadaki yuvarlak Oyna düğmesi zaten seçilidir. Hemen altında bu aralar oynadığınız oyunlar tek sıra hâlinde görünür. Koltukta kumandayla kullanmak için.", "palettes": {"ruby": "Yakut", "amber": "Kehribar", "teal": "Camgöbeği"}},
+    "uk": {"summary": "Одна гра й велика кнопка «Грати».", "description": "Остання гра займає весь екран. Кругла кнопка «Грати» в центрі вже вибрана. Нижче в один ряд розташовані ігри, у які ви зараз граєте. Зручно на дивані з пультом.", "palettes": {"ruby": "Рубін", "amber": "Бурштин", "teal": "Бірюза"}},
+    "vi": {"summary": "Một trò chơi và một nút Chơi thật lớn.", "description": "Trò chơi gần nhất phủ kín màn hình. Nút Chơi tròn ở giữa đã được chọn sẵn. Ngay bên dưới là một hàng các trò bạn đang chơi. Tiện khi ngồi trên ghế dài và dùng điều khiển từ xa.", "palettes": {"ruby": "Hồng ngọc", "amber": "Hổ phách", "teal": "Xanh mòng két"}},
+    "zh_hans": {"summary": "一款游戏，一个醒目的开始按钮。", "description": "上次玩的游戏铺满整个屏幕，中央的圆形开始按钮已选中。最近常玩的游戏在下方排成一行。适合坐在沙发上用遥控器操作。", "palettes": {"ruby": "红宝石", "amber": "琥珀", "teal": "蓝绿"}},
+    "zh_hant": {"summary": "一款遊戲，一個醒目的開始按鈕。", "description": "上次玩的遊戲填滿整個螢幕，中央的圓形開始按鈕已選取。最近常玩的遊戲在下方排成一列。適合坐在沙發上用遙控器操作。", "palettes": {"ruby": "紅寶石", "amber": "琥珀", "teal": "藍綠"}}
+  }
+}

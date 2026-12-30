@@ -75,4 +75,12 @@
     <string name="doctor_advice_wifi_keepawake">Wi-Fi 절전 기능이 계속 프레임을 몰아서 보낸다면 설정에서 ‘Wi-Fi 절전 방지’를 켜세요.</string>
     <string name="doctor_advice_router_scan">약 %1$d초마다 Wi-Fi가 여러 번, 매번 약 %2$dms 동안 멈춥니다. 보통 공유기가 다른 채널을 살피는 것입니다. 공유기 설정에서 Wi-Fi 채널을 고정하면 해결될 수 있습니다.</string>
     <string name="doctor_advice_stop_scans">이 기기에서는: 설정 → 위치 → 위치 서비스에서 Wi-Fi 검색과 블루투스 검색을 끄세요.</string>
+    <string name="doctor_packets_try">더 작은 패킷으로 다시 연결해 보기</string>
+    <string name="doctor_packets_watch">네트워크 손실을 비교하고 있습니다. 계속 플레이하세요.</string>
+    <string name="doctor_packets_saved">작은 패킷으로 개선되었습니다. 이 네트워크의 이 PC에 설정을 저장했습니다.</string>
+    <string name="doctor_packets_undo">자동으로 복원하고 다시 연결</string>
+    <string name="doctor_packets_no">작은 패킷으로 개선되지 않아 자동으로 복원했습니다.</string>
+    <string name="doctor_packets_short">비교할 데이터가 부족해 자동으로 복원했습니다.</string>
+    <string name="doctor_packets_save_failed">패킷 크기를 저장하지 못했습니다.</string>
+    <string name="stream_restore_low">비트 전송률이 아직 2 Mbps입니다. 스트리밍 메뉴에서 높이세요.</string>
 </resources>

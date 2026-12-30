@@ -53,7 +53,7 @@ struct FrameWarpDrawn {
     float cross[2] = {0.0f, 0.0f};
     // A turn along the panel's scan can change just h00 or h11 between draws.
     float diagonal[2] = {1.0f, 1.0f};
-    // The draw's shift was active: the host's model is locked, or fading out after it unlocked
+    // Redraws are armed for motion cover, a locked model or a fading shift.
     bool active = false;
     // Frame Warp moves the camera (FrameWarpApi::leads read beside warp()): the stream asked for
     // it and the model is locked (mouse, stick or gyro) or fading out. Unlike active this is false
@@ -76,6 +76,14 @@ struct FrameWarpDrawn {
         diagonal[1] = active ? out[7] : 1.0f;
         inputSeq = seq;
     }
+
+    // Only live input needs a late sample. Cover watches for missing pictures even on a
+    // clean link, and its camera moves are already fixed by the host.
+    bool holdsPresentAhead() const { return active && leads; }
+
+    // A turn redrawn into a shared image can change the lower part of a scan
+    // already under way. Keep shifting real pictures, and leave cover alone.
+    bool allowsRedraw(bool frontBuffer) const { return !frontBuffer || !leads; }
 
     bool moved(bool enabled, const float *out) const {
         return frameWarpMoved(px[0], px[1], cross[0], cross[1],

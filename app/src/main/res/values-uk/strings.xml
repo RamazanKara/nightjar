@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Робить повороти камери швидшими. Зображення рухається за мишею або стіком, перш ніж надійде наступний кадр із ПК. Rubylight спершу вивчає кожну гру, тому починає працювати після невеликої гри. Може замінити масштабування. Потрібен сумісний ПК.</string>
     <string name="title_motion_cover">Згладжувати втрачені кадри</string>
-    <string name="summary_motion_cover">Для слабого Wi-Fi або мобільного з’єднання. Коли кадр губиться, зображення продовжує рухатися разом із камерою, а не завмирає. Краї можуть розмиватися. Нічого не робить при стабільному з’єднанні. Потрібен сумісний ПК.</string>
+    <string name="summary_motion_cover">На сумісному ПК камера продовжує рухатися під час коротких перебоїв зв’язку. Навіть за доброго зв’язку Vulkan або OpenGL ES можуть збільшити затримку й енергоспоживання та замінити масштабування чи Dolby Vision.</string>
     <string name="motion_cover_unavailable">«Згладжувати втрачені кадри» вимкнено для цієї трансляції: %1$s</string>
     <string name="motion_cover_replaces_upscaling">«Згладжувати втрачені кадри» виводить зображення без апскейлінгу.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: зафіксовано %1$s пікс./відлік, затримка %2$s мс, зсув %3$s пікс. (пік %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: ПК не пропонує</string>
     <string name="frame_warp_overlay_off">Frame Warp: вимкнено для цієї трансляції</string>
     <string name="frame_warp_unavailable">Frame Warp вимкнено для цієї трансляції: %1$s</string>
-    <string name="frame_warp_reason_hdr">цей пристрій показує HDR лише безпосередньо з декодера</string>
+    <string name="frame_warp_reason_hdr">для збереження цього формату кольору потрібне пряме виведення</string>
     <string name="frame_warp_reason_full_chroma">увімкнено повну кольоровість</string>
     <string name="frame_warp_reason_renderer">не вдалося запустити виведення через GPU</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp виводить зображення без масштабування.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Не вдалося зберегти CSV затримки.</string>
     <string name="latency_csv_lost">Рядків CSV втрачено через чергу: %1$d</string>
     <string name="title_phone_performance_hints">Підказки продуктивності телефона</string>
-    <string name="summary_phone_performance_hints">Передавати час декодування в Android для підсилення частот CPU при відставанні декодера. Типово вимкнено; увімкніть для перевірки, якщо декодер не встигає.</string>
+    <string name="summary_phone_performance_hints">Повідомляти Android час декодування. Змінити цільовий час відтворення у Vulkan із 2 мс на інтервал між кадрами.</string>
     <string name="title_fractional_vsync">Дробова V-Sync</string>
     <string name="summary_fractional_vsync">На екранах із фіксованою частотою, у 2–4 рази вищою за fps трансляції (наприклад, 60 fps на 120 Гц), показує кожен кадр однаково довго: менше ривків, але трохи більша затримка. На екранах 1:1, із некратною частотою або VRR нічого не змінює й не додає затримки.</string>
     <string name="stream_menu">Трансляція</string>

@@ -405,6 +405,8 @@ struct Frozen {
     rules: Option<Rules>,
     /// The loop's controllers, from before its present until after it.
     pads: Option<Lent>,
+    #[cfg(any(target_os = "windows", test))]
+    moving: bool,
 }
 
 /// Filter-sent DOWN inputs, separate from `Frozen` so `take_sent_down` never blocks under `Loan::pads`.
@@ -623,10 +625,8 @@ struct Shared<I = InputHandle> {
     /// the filter never forwards them directly to the remote PC or prematurely bumps
     /// `human_input_epoch`.
     banner_pointer_isolated: AtomicBool,
-    /// True while Hold-Start radial quick wheel is armed: keeps Start button presses/releases on
-    /// the main loop so the radial wheel timer and chord arbitration see every Start edge while
-    /// all other gamepad buttons/sticks still stream at full DirectMotion rate.
-    withhold_start_for_radial: AtomicBool,
+    /// SDL button owned by the quick wheel, or INVALID when the wheel is off.
+    radial_button: AtomicU32,
     remainder: Mutex<(f32, f32)>,
     /// The setting that sends the mouse's own motion (macOS).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -859,6 +859,14 @@ impl<I: InputSink> Shared<I> {
 }
 
 impl<I> Shared<I> {
+    fn set_primary(&self, primary: bool) {
+        if !primary {
+            // The other side has no wheel processing after the swap.
+            self.radial_button.store(u32::MAX, Ordering::Release);
+        }
+        self.primary.store(primary, Ordering::Release);
+    }
+
     fn set_active(&self, active: bool) {
         if self.active.swap(active, Ordering::AcqRel) != active {
             // What the mouse reported before the change belongs to the other mode.
@@ -1394,14 +1402,12 @@ unsafe fn route_for_platform<I: InputSink>(
                         .last_pad_activity_us
                         .store(nightjar_core::session::now_us(), Ordering::Relaxed);
                 }
-                let withhold_start = shared.withhold_start_for_radial.load(Ordering::Acquire)
-                    && matches!(
-                        kind,
-                        SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
-                    )
-                    && SDL_GamepadButton(i32::from(event.gbutton.button))
-                        == SDL_GAMEPAD_BUTTON_START;
-                if withhold_start {
+                if matches!(
+                    kind,
+                    SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
+                ) && shared.radial_button.load(Ordering::Acquire)
+                    == u32::from(event.gbutton.button)
+                {
                     mark(event, QUEUED_PAD, Some(&shared.queued_pads));
                     return true;
                 }
@@ -1442,6 +1448,14 @@ unsafe fn route_for_platform<I: InputSink>(
             SDL_EVENT_GAMEPAD_REMOVED => {
                 shared.last_pad_check_us.store(0, Ordering::Relaxed);
                 lock(&shared.pad_activity).remove_pad(event.gdevice.which.0);
+                // SDL has sent this pad's releases. Its handle and slot stay put
+                // until the window thread returns. Do not queue the other pad's
+                // whole drag behind this removal. An arrival still waits.
+                #[cfg(any(target_os = "windows", test))]
+                if shared.frozen.try_lock().is_ok_and(|frozen| frozen.moving) {
+                    mark(event, 0, None);
+                    return true;
+                }
                 mark(event, QUEUED_PAD, Some(&shared.queued_pads));
             }
             kind if is_barrier(kind) => mark_barrier(event, &shared.ordered, &shared.queued),
@@ -1547,9 +1561,20 @@ impl Loan {
         Pads(lock(&self.0))
     }
 
+    #[cfg(any(target_os = "windows", test))]
+    pub(super) fn for_move(self) -> Self {
+        lock(&self.0).moving = true;
+        self
+    }
+
     /// The controllers back, after the present.
     pub fn take_back(self) -> Gamepads {
-        lock(&self.0)
+        let mut frozen = lock(&self.0);
+        #[cfg(any(target_os = "windows", test))]
+        {
+            frozen.moving = false;
+        }
+        frozen
             .pads
             .take()
             .expect("the controllers lent for the present")
@@ -2036,7 +2061,7 @@ impl DirectMotion {
             touch,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: raw_mouse,
             raw: AtomicBool::new(false),
@@ -2277,7 +2302,7 @@ impl DirectMotion {
     /// Split screen: whether this stream takes the keyboard and mouse (and every controller no
     /// other stream holds) in the filter.
     pub fn set_primary(&self, primary: bool) {
-        self.shared.primary.store(primary, Ordering::Release);
+        self.shared.set_primary(primary);
     }
 
     /// Split screen: the controllers this stream holds, whose events its filter takes.
@@ -2292,15 +2317,14 @@ impl DirectMotion {
         self.shared.dispatched(event);
     }
 
-    /// Lends the controllers until [`Loan::take_back`], around the main loop's present.
-    /// Arms or disarms queueing `SDL_GAMEPAD_BUTTON_START` edges to the main loop for the
-    /// Hold-Start radial quick wheel without disabling DirectMotion for sticks and other buttons.
-    pub fn set_withhold_start_for_radial(&self, withhold: bool) {
+    /// Leave both edges of just the selected button to the main loop's hold and chord timer.
+    pub fn set_radial_button(&self, button: Option<SDL_GamepadButton>) {
         self.shared
-            .withhold_start_for_radial
-            .store(withhold, Ordering::Release);
+            .radial_button
+            .store(button.map_or(u32::MAX, |b| b.0 as u32), Ordering::Release);
     }
 
+    /// Lends the controllers until [`Loan::take_back`], around the main loop's present.
     pub fn lend(&self, pads: Gamepads) -> Loan {
         lock(&self.shared.frozen).pads = Some(Lent(pads));
         Loan(self.shared.frozen.clone())
@@ -2343,6 +2367,11 @@ impl DirectMotion {
     /// where it brings some the filter sends, so a wait stays a plain sleep for everyone else.
     #[cfg(windows)]
     fn read_in_waits(&self, rules: Option<Rules>) {
+        // Windows already owns the queue inside a move, resize or system menu.
+        if super::win_modal::active() {
+            waits::queue::close();
+            return;
+        }
         let touchpad = self.shared.touchpad.load(Ordering::Acquire);
         let pointer =
             rules.and_then(|rules| waits::through_main_thread(rules, self.keys_hooked, touchpad));
@@ -2631,7 +2660,7 @@ mod sc26_warp_echo_tests {
             touch: true,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: false,
             raw: AtomicBool::new(false),
@@ -2886,7 +2915,7 @@ mod split_screen_filter_tests {
             touch: false,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
-            withhold_start_for_radial: AtomicBool::new(false),
+            radial_button: AtomicU32::new(u32::MAX),
             remainder: Mutex::new((0.0, 0.0)),
             raw_wanted: false,
             raw: AtomicBool::new(false),

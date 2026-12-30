@@ -1,7 +1,9 @@
 //! Persistent JSON config directory store, atomic private writes, and recovery backups.
 
 mod game_pads;
+pub(super) mod plugin;
 pub use game_pads::{GamePads, PadPreset};
+pub use plugin::PluginView;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,8 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use super::files::{Files, Kind, LAST_WAIT, turn};
 use super::kinds::{
-    COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS,
-    OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS, SHORTCUTS,
+    COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS, OSC_BELOW,
+    OSC_BELOW_PORTRAIT, OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS,
+    SHORTCUTS,
 };
 use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
 use crate::notify_internet_enabled;
@@ -269,6 +272,11 @@ pub(super) fn put_in_place(from: &Path, to: &Path) -> std::io::Result<()> {
     unless_held(|| std::fs::rename(from, to))
 }
 
+#[cfg(test)]
+thread_local! {
+    static FILE_SYNCS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Writes `bytes` to `path` whole or not at all: a temporary file of its own name, synced to disk,
 /// then renamed over `path`, so neither a crash nor a second writer leaves half a file. On Unix only
 /// the user can read it (0600): the identity holds the client's private key, the PIN lock its hash.
@@ -296,6 +304,8 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         #[cfg(unix)]
         file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         file.write_all(bytes)?;
+        #[cfg(test)]
+        FILE_SYNCS.set(FILE_SYNCS.get() + 1);
         file.sync_all()?;
         drop(file);
         put_in_place(&temporary, path)
@@ -610,12 +620,30 @@ impl Store {
     }
 
     pub fn settings(&self) -> Settings {
+        self.read_settings(false)
+    }
+
+    /// Older TV builds wrote the desktop default even though the TV had no switch.
+    /// Only a preference saved since the switch appeared can opt into extra sampling.
+    pub fn webos_settings(&self) -> Settings {
+        self.read_settings(true)
+    }
+
+    fn read_settings(&self, webos: bool) -> Settings {
+        let mut tv_opt_in = false;
         let path = self.dir.join("settings.json");
         let text = read_text(&path);
         let mut settings = match text.as_deref() {
             Ok(text) => match serde_json::from_str::<serde_json::Value>(text) {
                 Ok(mut value) => {
                     if let Some(map) = value.as_object_mut() {
+                        tv_opt_in = webos
+                            && map
+                                .get("settings_version")
+                                .and_then(serde_json::Value::as_u64)
+                                .is_some_and(|version| version >= 8)
+                            && map.get("phase_lock").and_then(serde_json::Value::as_bool)
+                                == Some(true);
                         super::migrate::migrate_raw_settings(map);
                     }
                     match serde_json::from_value::<Settings>(value.clone()) {
@@ -648,6 +676,9 @@ impl Store {
             }
         };
         settings.migrate();
+        if webos {
+            settings.phase_lock = tv_opt_in;
+        }
         self.files.has_read(&SETTINGS, &settings, text.ok());
         notify_internet_enabled(settings.internet_play);
         settings
@@ -943,6 +974,16 @@ impl Store {
             self.osc_layout(&OSC_LANDSCAPE, PadLayout::default_landscape),
             self.osc_layout(&OSC_PORTRAIT, PadLayout::default_portrait),
         )
+    }
+
+    pub fn osc_below(&self) -> [PadLayout; 2] {
+        [&OSC_BELOW, &OSC_BELOW_PORTRAIT]
+            .map(|kind| self.osc_layout(kind, PadLayout::default_below))
+    }
+
+    pub fn save_osc_below(&self, layouts: &[PadLayout; 2]) -> std::io::Result<()> {
+        self.save(&OSC_BELOW, &layouts[0])?;
+        self.save(&OSC_BELOW_PORTRAIT, &layouts[1])
     }
 
     fn osc_layout(&self, kind: &'static Kind, default: fn() -> PadLayout) -> PadLayout {

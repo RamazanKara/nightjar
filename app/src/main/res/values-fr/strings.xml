@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Rend les mouvements de caméra plus réactifs. L’image suit la souris ou le stick avant l’arrivée de l’image suivante du PC. Rubylight apprend d’abord chaque jeu, si bien que cela commence à fonctionner après un peu de jeu. Peut remplacer la mise à l’échelle. Nécessite un PC compatible.</string>
     <string name="title_motion_cover">Masquer les images perdues</string>
-    <string name="summary_motion_cover">Pour les connexions Wi-Fi ou mobiles faibles. Quand une image se perd, l’image continue de suivre la caméra au lieu de se figer. Les bords peuvent devenir flous. Ne fait rien sur une connexion stable. Nécessite un PC compatible.</string>
+    <string name="summary_motion_cover">Avec un PC compatible, la caméra continue de bouger pendant les brèves coupures. Même avec une bonne connexion, Vulkan ou OpenGL ES peuvent augmenter la latence et la consommation et remplacer la mise à l’échelle ou Dolby Vision.</string>
     <string name="motion_cover_unavailable">« Masquer les images perdues » est désactivé pour ce stream : %1$s</string>
     <string name="motion_cover_replaces_upscaling">« Masquer les images perdues » dessine l’image sans mise à l’échelle.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp : calé %1$s px/unité, délai %2$s ms, décalage %3$s px (pic %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp : non proposé par le PC</string>
     <string name="frame_warp_overlay_off">Frame Warp : désactivé pour ce stream</string>
     <string name="frame_warp_unavailable">Frame Warp est désactivé pour ce stream : %1$s</string>
-    <string name="frame_warp_reason_hdr">cet appareil n’affiche le HDR que directement depuis le décodeur</string>
+    <string name="frame_warp_reason_hdr">ce format de couleur nécessite la sortie directe</string>
     <string name="frame_warp_reason_full_chroma">le chroma complet est activé</string>
     <string name="frame_warp_reason_renderer">le rendu GPU n’a pas démarré</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp dessine l’image sans mise à l’échelle.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Impossible d’enregistrer le CSV de latence.</string>
     <string name="latency_csv_lost">Lignes CSV perdues (file saturée) : %1$d</string>
     <string name="title_phone_performance_hints">Indications de performances du téléphone</string>
-    <string name="summary_phone_performance_hints">Transmet les temps de décodage à Android pour accélérer le CPU en cas de retard. Désactivé par défaut ; activez pour tester si le décodage prend du retard.</string>
+    <string name="summary_phone_performance_hints">Indique à Android le temps de décodage. Pour le rendu Vulkan, le délai visé passe de 2 ms à l’intervalle entre deux images.</string>
     <string name="title_fractional_vsync">V-Sync fractionnaire</string>
     <string name="summary_fractional_vsync">Maintient chaque image de façon régulière sur les écrans à fréquence fixe à 2x–4x les fps du stream (ex. 60 fps sur 120 Hz) pour réduire les saccades avec un léger délai supplémentaire. Sans effet ni délai sur les écrans 1:1, non multiples ou VRR.</string>
     <string name="stream_menu">Stream</string>

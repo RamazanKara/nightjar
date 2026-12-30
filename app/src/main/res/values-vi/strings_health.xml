@@ -75,4 +75,12 @@
     <string name="doctor_advice_wifi_keepawake">Hãy bật “Giữ Wi-Fi luôn thức” trong Cài đặt nếu chế độ tiết kiệm điện của Wi-Fi vẫn gom khung hình lại.</string>
     <string name="doctor_advice_router_scan">Cứ khoảng %1$d giây, Wi-Fi lại ngắt vài lần, mỗi lần khoảng %2$d ms. Thường là bộ định tuyến đang dò các kênh khác. Đặt kênh Wi-Fi cố định trong cài đặt của nó có thể khắc phục việc này.</string>
     <string name="doctor_advice_stop_scans">Trên thiết bị này: trong Cài đặt → Vị trí → Dịch vụ vị trí, tắt Quét tìm Wi-Fi và Quét tìm Bluetooth.</string>
+    <string name="doctor_packets_try">Thử gói nhỏ hơn và kết nối lại</string>
+    <string name="doctor_packets_watch">Đang so sánh mức mất dữ liệu mạng. Hãy tiếp tục chơi.</string>
+    <string name="doctor_packets_saved">Gói nhỏ hơn có hiệu quả. Đã lưu cho PC này trên mạng này.</string>
+    <string name="doctor_packets_undo">Khôi phục chế độ tự động và kết nối lại</string>
+    <string name="doctor_packets_no">Gói nhỏ hơn không hiệu quả. Đã khôi phục chế độ tự động.</string>
+    <string name="doctor_packets_short">Không đủ dữ liệu để so sánh. Đã khôi phục chế độ tự động.</string>
+    <string name="doctor_packets_save_failed">Không thể lưu kích thước gói tin.</string>
+    <string name="stream_restore_low">Tốc độ bit vẫn ở mức 2 Mbps. Hãy tăng trong menu phát trực tuyến.</string>
 </resources>

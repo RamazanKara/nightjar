@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">카메라 회전 반응을 더 빠르게 합니다. PC의 다음 프레임이 도착하기 전에 마우스나 스틱을 따라 화면이 움직입니다. Rubylight가 각 게임을 먼저 학습하므로 조금 플레이한 뒤 작동하기 시작합니다. 업스케일링을 대신할 수 있습니다. 호환 PC가 필요합니다.</string>
     <string name="title_motion_cover">손실된 프레임 보완</string>
-    <string name="summary_motion_cover">약한 Wi-Fi나 모바일 연결용입니다. 프레임이 손실되면 마지막 프레임이 멈추지 않고 카메라를 따라 계속 움직입니다. 가장자리가 흐려질 수 있습니다. 안정적인 연결에서는 아무 효과가 없습니다. 호환 PC가 필요합니다.</string>
+    <string name="summary_motion_cover">호환 PC에서는 연결이 잠시 끊겨도 카메라가 계속 움직입니다. 연결이 안정적이어도 Vulkan 또는 OpenGL ES로 인해 지연과 전력 소모가 늘고 업스케일링이나 Dolby Vision이 꺼질 수 있습니다.</string>
     <string name="motion_cover_unavailable">이 스트림에서는 ‘손실된 프레임 보완’이(가) 꺼져 있습니다: %1$s</string>
     <string name="motion_cover_replaces_upscaling">‘손실된 프레임 보완’은(는) 업스케일링 없이 화면을 그립니다.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: 고정 %1$s px/카운트, 지연 %2$s ms, 이동 %3$s px (최대 %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: PC에서 제공하지 않음</string>
     <string name="frame_warp_overlay_off">Frame Warp: 이 스트림에서 꺼짐</string>
     <string name="frame_warp_unavailable">이 스트림에서 Frame Warp가 꺼졌습니다: %1$s</string>
-    <string name="frame_warp_reason_hdr">이 기기는 디코더에서 직접 출력할 때만 HDR을 표시합니다</string>
+    <string name="frame_warp_reason_hdr">이 색상 형식을 유지하려면 직접 출력이 필요합니다</string>
     <string name="frame_warp_reason_full_chroma">풀 크로마가 켜져 있습니다</string>
     <string name="frame_warp_reason_renderer">GPU 경로를 시작하지 못했습니다</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp는 업스케일링 없이 화면을 그립니다.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">지연 시간 CSV를 저장할 수 없습니다.</string>
     <string name="latency_csv_lost">백로그로 손실된 CSV 행: %1$d</string>
     <string name="title_phone_performance_hints">휴대전화 성능 힌트</string>
-    <string name="summary_phone_performance_hints">디코딩이 밀릴 때 CPU 클럭이 올라가도록 디코드 시간을 Android에 보고합니다. 기본값은 끔이며, 디코딩이 밀릴 때 테스트하려면 켜세요.</string>
+    <string name="summary_phone_performance_hints">디코딩 시간을 Android에 알립니다. Vulkan 그리기 목표 시간을 2ms에서 프레임 간격으로 바꿉니다.</string>
     <string name="title_fractional_vsync">분수 V-Sync</string>
     <string name="summary_fractional_vsync">스트림 fps의 2~4배 고정 주사율 디스플레이(예: 120 Hz에서 60 fps)에서 각 프레임을 균일하게 유지해 약간의 지연으로 끊김을 줄입니다. 1:1, 비배수 또는 VRR 디스플레이에서는 효과나 지연이 없습니다.</string>
     <string name="stream_menu">스트림</string>

@@ -49,6 +49,127 @@ public class GameRateChangeBitratePolicyTest {
     }
 
     @Test
+    public void onlyProtectedAutoOnACapablePcStepsDownOnHeatAndRecovers() {
+        h.startStream(h.recording());
+        MediaCodecDecoderRenderer renderer = h.game.decoderRenderer;
+        Object telemetry = ReflectionHelpers.getField(renderer, "telemetry");
+        Object monitor = ReflectionHelpers.getField(telemetry, "powerMonitor");
+        ReflectionHelpers.setField(monitor, "resting", true);
+        ReflectionHelpers.setField(renderer, "thermalLevel", 2);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        h.prefs.thermalProtection = true;
+        h.prefs.keepBitrate = true;
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        h.prefs.keepBitrate = false;
+        ReflectionHelpers.setField(renderer, "thermalLevel", 1);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.rateChanges.automaticOn());
+        ReflectionHelpers.setField(renderer, "thermalLevel", 2);
+        h.game.adaptation.rateChange.checkHeat();
+        runFor(5);
+        assertEquals(1, h.sent.size());
+        assertEquals(45_000, h.sent.get(0)[1]);
+        h.game.rateChange(new RateChangeResult(h.sent.get(0)[0], 45_000, 0,
+                STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+        ReflectionHelpers.setField(renderer, "thermalLevel", 1);
+        runFor(12);
+        assertEquals(1, h.sent.size());
+        ReflectionHelpers.setField(renderer, "thermalLevel", 0);
+        int answered = 1;
+        for (int i = 0; i < 35; i++) {
+            runFor(1);
+            if (h.sent.size() > answered) {
+                int[] request = h.sent.get(answered++);
+                h.game.rateChange(new RateChangeResult(request[0], request[1], 0,
+                        STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+            }
+        }
+        assertEquals(50_000, h.sent.get(h.sent.size() - 1)[1]);
+        h.startStream(null);
+        h.game.adaptation.rateChange.checkHeat();
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+    }
+
+    /** A 50 Mbps stream on a connection that measured slow: the PC started it at 25, without a notice, and climbs back. */
+    private void carefulStart() {
+        h.startStreamAsking(h.recording());
+        h.answerQuery(25_000, 50_000);
+    }
+
+    private void applied(int[] request) {
+        h.game.rateChange(new RateChangeResult(request[0], request[1], 0,
+                STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+    }
+
+    @Test
+    public void afterACarefulStartKeepMyBitrateAndTheOfferHaveTheStreamsOwn() {
+        carefulStart();
+        assertEquals(50_000, h.game.currentBitrate);
+        assertTrue("a rate set by hand may be kept", h.game.adaptation.rateChange.countsAsStart());
+        h.game.adaptation.rateChange.keepBitrateFromMenu(true);
+        assertEquals(1, h.sent.size());
+        assertEquals("not the 25 it was at", 50_000, h.sent.get(0)[1]);
+    }
+
+    @Test
+    public void underACarefulStartALimitOfThePcStaysTheMost() {
+        h.startStreamAsking(h.recording());
+        h.answerQuery(25_000, 40_000);
+        assertFalse(h.game.adaptation.rateChange.countsAsStart());
+        h.game.adaptation.rateChange.keepBitrateFromMenu(true);
+        assertEquals(40_000, h.sent.get(0)[1]);
+    }
+
+    @Test
+    public void afterACarefulStartHeatCutsFromWhatThePcRunsAtAndComesBackToTheStreamsOwn() {
+        h.prefs.thermalProtection = true;
+        carefulStart();
+        MediaCodecDecoderRenderer renderer = h.game.decoderRenderer;
+        Object telemetry = ReflectionHelpers.getField(renderer, "telemetry");
+        ReflectionHelpers.setField(ReflectionHelpers.getField(telemetry, "powerMonitor"), "resting", true);
+        ReflectionHelpers.setField(renderer, "thermalLevel", 2);
+        h.game.adaptation.rateChange.checkHeat();
+        runFor(5);
+        assertTrue("asks before it takes over", h.sent.isEmpty());
+        assertEquals(2, h.queries.size());
+        h.answerQuery(30_000, 50_000);
+        assertEquals(1, h.sent.size());
+        assertEquals(27_000, h.sent.get(0)[1]);
+        applied(h.sent.get(0));
+        ReflectionHelpers.setField(renderer, "thermalLevel", 0);
+        int answered = 1;
+        for (int i = 0; i < 400; i++) {
+            runFor(1);
+            if (h.sent.size() > answered) applied(h.sent.get(answered++));
+        }
+        assertEquals(50_000, h.sent.get(h.sent.size() - 1)[1]);
+        assertEquals("no more questions", 2, h.queries.size());
+    }
+
+    @Test
+    public void lowerItSoonerAsksThePcBeforeItsFirstCutAndAgainWithoutAnAnswer() {
+        h.prefs.rateChangeBitrate = true;
+        carefulStart();
+        h.runUntilAutomaticAsks();
+        assertTrue(h.sent.isEmpty());
+        assertEquals(2, h.queries.size());
+        int asked = h.queries.get(1)[0];
+        runFor(7);
+        assertEquals("no answer: quietly once more", 3, h.queries.size());
+        assertTrue(h.game.rateChanges.automaticOn());
+        h.game.rateChange(new RateChangeResult(asked, 50_000, 60_000, STATUS_UNCHANGED, REASON_NONE,
+                STATUS_REFUSED, REASON_INVALID, 50_000));
+        assertTrue("too late", h.sent.isEmpty());
+        h.answerQuery(50_000, 50_000);
+        assertEquals(35_000, h.sent.get(0)[1]);
+        applied(h.sent.get(0));
+        assertEquals(35_000, h.game.currentBitrate);
+        assertEquals(50_000, h.game.rateChanges.automatic().maxKbps());
+    }
+
+    @Test
     public void neverKeepMyBitrateSendsTheStreamsBitrateOnceAfterTheStartAndOnlyOnAPcThatTakesRateChanges() {
         h.prefs.keepBitrate = true;
         StreamRateChanges changes = h.recording();

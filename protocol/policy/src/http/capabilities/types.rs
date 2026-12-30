@@ -150,6 +150,8 @@ pub enum Feature {
     /// screen over the stream until the game's window is in front. Only while the host's
     /// `launch_curtain` setting is on.
     LaunchCurtain,
+    /// Check whether an imminent Auto stream fits the selected path.
+    AutoRateCheck,
     /// Host Hub Sync (native `hub.sync`): profiles, input decks, cover ETags, and host override summaries.
     HubSync,
     /// Couch Party Audio (`PartyAudioVersion` 1, the version this client parses, and native
@@ -226,14 +228,19 @@ pub enum Feature {
     /// 0x555E): the host's virtual display takes the size of the screen the device is used on.
     /// Only Android asks for it.
     ScreenChange,
+    /// An opted-in stream hears when it should refresh its guest list.
+    GuestsChanged,
     /// The PC renders surround for headphones (native `audio.headphone_surround`) and takes the
     /// launch's choice of it (`audioHeadphoneSurround`), which a host reads as long as it lists
     /// the feature.
     HeadphoneSurround,
+    /// GuestLaunchVersion 1 applies the guest policy to the resolved app,
+    /// including a launch that supplies only the app UUID.
+    GuestLaunch,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 90] = [
+    pub const ALL: [Feature; 93] = [
         Feature::Permissions,
         Feature::OtpPairing,
         Feature::Clipboard,
@@ -299,6 +306,7 @@ impl Feature {
         Feature::AwayWakeRelay,
         Feature::StreamDoctorV2,
         Feature::LaunchCurtain,
+        Feature::AutoRateCheck,
         Feature::HubSync,
         Feature::PartyAudio,
         Feature::Gf16Fec,
@@ -323,7 +331,9 @@ impl Feature {
         Feature::WorkstationAgent,
         Feature::GameUpdates,
         Feature::ScreenChange,
+        Feature::GuestsChanged,
         Feature::HeadphoneSurround,
+        Feature::GuestLaunch,
     ];
 }
 
@@ -403,6 +413,7 @@ pub struct Evidence {
     pub permission: i64,
     pub server_commands: u32,
     pub virtual_display_capable: Option<bool>,
+    pub virtual_display_default: Option<bool>,
     pub virtual_display_driver_ready: Option<bool>,
     pub virtual_display_hdr_capable: Option<bool>,
     pub frame_limiter: Option<bool>,
@@ -518,6 +529,10 @@ pub struct Evidence {
     pub launch_curtain_version: i32,
     /// `session.launch_curtain` in native features.
     pub launch_curtain_offered: bool,
+    /// Version in serverinfo, absent on older PCs.
+    pub auto_rate_check_version: i32,
+    /// Also available via Native v1.
+    pub auto_rate_check_offered: bool,
     /// `audio.headphone_surround` in native features.
     pub headphone_surround_offered: bool,
     /// `hub.sync` in native features.
@@ -572,4 +587,6 @@ pub struct Evidence {
     pub game_updates_offered: bool,
     /// -1 without `ScreenChangeVersion`: the host's virtual display keeps the size it started with.
     pub screen_change_version: i32,
+    pub guests_changed_version: i32,
+    pub guest_launch_version: i32,
 }

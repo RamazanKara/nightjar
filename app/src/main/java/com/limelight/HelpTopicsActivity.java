@@ -21,6 +21,9 @@ public class HelpTopicsActivity extends NightjarActivity {
         super.onCreate(savedInstanceState);
         FrameLayout page = com.limelight.preferences.SubPage.alone(this, R.string.help, this::finish);
         View topics = getLayoutInflater().inflate(R.layout.help_topics, page, false);
+        if (com.limelight.ui.StreamMenuHint.manualGameMode(this)) {
+            topics.findViewById(R.id.help_game_mode).setVisibility(View.VISIBLE);
+        }
         TopAppBar.addScrollingBody(page, topics);
         // Fire TV apps may not open a browser or a web view, so the topics stand alone there.
         boolean canOpenLinks = !getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");

@@ -5,6 +5,8 @@
 use nightjar_core::frame_warp::{FLAT, MIN_DEPTH, source_homography};
 use sdl3_sys::everything::*;
 
+mod padding;
+
 use super::WarpDraw;
 use crate::stream::frame_warp_v2::{Fill, MAX_BENDS};
 
@@ -289,6 +291,7 @@ pub struct Mesh {
     /// Each triangle's three corners.
     pub indices: Vec<i32>,
     pub(super) vertices: Vec<SDL_Vertex>,
+    edge_indices: Vec<i32>,
     cached_shift: [u32; 2],
     cached_lens: [u32; 4],
     cached_cross: [u32; 2],
@@ -962,8 +965,9 @@ pub fn unshifted(path: &str, error: &str) {
 
 /// Draws `source` of `texture` (None: all of it) into `destination` as `SDL_RenderTexture` does,
 /// shifted by `warp` with its edge fill (`Fill::of` its `v2_row`) and its HUD in place and not
-/// repeated beside itself, building the triangles in `mesh`. An identity warp is `SDL_RenderTexture` itself; a shifted draw SDL refuses is logged
-/// once (`unshifted`) and drawn unshifted.
+/// repeated beside itself, building the triangles in `mesh`. An identity warp uses
+/// `SDL_RenderTexture` unless chroma needs a clamped strip. A draw SDL refuses is
+/// logged once (`unshifted`) and drawn unshifted.
 ///
 /// # Safety
 /// `renderer` and `texture` are live, on the calling thread.
@@ -975,17 +979,65 @@ pub unsafe fn render_texture(
     warp: &WarpDraw,
     mesh: &mut Mesh,
 ) -> bool {
+    // SAFETY: The caller guarantees live resources on the rendering thread.
+    unsafe { draw_texture(renderer, texture, source, destination, warp, mesh, false) }
+}
+
+/// The iOS upside-down view uses the same sampling bounds as a normal picture.
+///
+/// # Safety
+/// `renderer` and `texture` are live on the calling thread.
+pub unsafe fn render_flipped(
+    renderer: *mut SDL_Renderer,
+    texture: *mut SDL_Texture,
+    source: Option<&SDL_FRect>,
+    destination: &SDL_FRect,
+    mesh: &mut Mesh,
+) -> bool {
+    // SAFETY: The caller guarantees live resources on the rendering thread.
+    unsafe {
+        draw_texture(
+            renderer,
+            texture,
+            source,
+            destination,
+            &WarpDraw::default(),
+            mesh,
+            true,
+        )
+    }
+}
+
+unsafe fn draw_texture(
+    renderer: *mut SDL_Renderer,
+    texture: *mut SDL_Texture,
+    source: Option<&SDL_FRect>,
+    destination: &SDL_FRect,
+    warp: &WarpDraw,
+    mesh: &mut Mesh,
+    flip: bool,
+) -> bool {
     // SAFETY: caller guarantees `renderer` and `texture` are live on the calling thread.
     unsafe {
         let plain = || {
-            SDL_RenderTexture(
-                renderer,
-                texture,
-                source.map_or(std::ptr::null(), |rect| rect as *const _),
-                destination,
-            )
+            let src = source.map_or(std::ptr::null(), std::ptr::from_ref);
+            if flip {
+                SDL_RenderTextureRotated(
+                    renderer,
+                    texture,
+                    src,
+                    destination,
+                    180.0,
+                    std::ptr::null(),
+                    SDL_FLIP_NONE,
+                )
+            } else {
+                SDL_RenderTexture(renderer, texture, src, destination)
+            }
         };
-        if warp.is_identity() {
+        let half_chroma =
+            source.is_some() && !texture.is_null() && padding::subsampled((*texture).format);
+        if warp.is_identity() && !half_chroma {
             return plain();
         }
         let (mut width, mut height) = (0.0, 0.0);
@@ -1005,7 +1057,21 @@ pub unsafe fn render_texture(
                 Fill::of(v2),
             );
             // SDL copies the vertices into its queue: the mesh is free again once this returns.
-            let (vertices, indices) = mesh.geometry(source, (width, height), *destination);
+            let mut dst = *destination;
+            if flip {
+                dst.x += dst.w;
+                dst.y += dst.h;
+                dst.w = -dst.w;
+                dst.h = -dst.h;
+            }
+            mesh.geometry(source, (width, height), dst);
+            padding::clamp(mesh, source, (width, height), half_chroma);
+            let vertices = &mesh.vertices;
+            let indices = if mesh.edge_indices.is_empty() {
+                &mesh.indices
+            } else {
+                &mesh.edge_indices
+            };
             if SDL_RenderGeometry(
                 renderer,
                 texture,

@@ -63,6 +63,12 @@ final class MediaCodecHdrControl {
                 tuningKeys == null ? "" : String.join("\n", tuningKeys));
     }
 
+    // A renderer that presents HDR on its own window needs no echo from the decoder surface.
+    private static boolean rendererPresentsHdr(MediaCodecDecoderRenderer r) {
+        GlesUpscaler gl = r.upscaler;
+        return r.vulkanRenderer != null || (gl != null && gl.drawsPqWarp());
+    }
+
     static void setHdrMode(MediaCodecDecoderRenderer r, boolean enabled, byte[] hdrMetadata) {
         // A callback during recovery must not have its new metadata or restart request overwritten.
         if (r.decoderFailure != null) return;
@@ -91,7 +97,7 @@ final class MediaCodecHdrControl {
             byte[] metadata = enabled && hdrMetadata != null && hdrMetadata.length >= 24 ? hdrMetadata : null;
             boolean firstReport = r.currentHdrMode == null;
             boolean previousMode = !firstReport ? r.currentHdrMode : r.codecSelector.assumesHdr();
-            boolean vulkanUnchanged = !firstReport
+            boolean unchanged = !firstReport
                     && previousMode == enabled
                     && java.util.Arrays.equals(r.currentHdrMetadata, metadata);
             r.currentHdrMode = enabled;
@@ -105,22 +111,26 @@ final class MediaCodecHdrControl {
             }
             // The Vulkan renderer switches its output between SDR and HDR10 itself
             VulkanRendererBridge vulkan = r.vulkanRenderer;
-            if (vulkan != null && !vulkanUnchanged) vulkan.setHdrMode(enabled, metadata);
-            if (!vulkanUnchanged) r.colorLut.applyToActivePresenter();
-            if (enabled && r.upscaler != null) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+            if (vulkan != null && !unchanged) vulkan.setHdrMode(enabled, metadata);
+            if (!unchanged) r.colorLut.applyToActivePresenter();
+            if (r.upscaler != null) {
+                if (enabled != r.upscaler.drawsPqWarp()) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+                else if (enabled && !unchanged) r.upscaler.setHdrMode(true, metadata);
+            }
+            boolean presented = rendererPresentsHdr(r);
             MediaCodecDecoderRenderer.HdrChange change = MediaCodecDecoderRenderer.hdrChange(
                     previousMode, enabled, r.currentHdrMetadata, metadata, Build.VERSION.SDK_INT);
             if (change == MediaCodecDecoderRenderer.HdrChange.NONE) {
-                if (vulkan != null && enabled && metadata != null) {
+                if (presented && enabled && metadata != null) {
                     r.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT);
                 }
                 return;
             }
             r.currentHdrMetadata = metadata == null ? null : metadata.clone();
             if (change == MediaCodecDecoderRenderer.HdrChange.PARAMETERS &&
-                    (!MediaCodecDecoderRenderer.decoderCarriesHdrMetadata(vulkan != null) ||
+                    (!MediaCodecDecoderRenderer.decoderCarriesHdrMetadata(presented) ||
                             setRunningHdrStaticInfo(r, r.currentHdrMetadata))) {
-                if (vulkan != null) {
+                if (presented) {
                     r.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT);
                 }
                 return;
@@ -131,7 +141,7 @@ final class MediaCodecHdrControl {
             // keeps until the next ANNOUNCE, instead of restarting the Dolby Vision one (nightjar#193).
             if (!enabled && r.dolbyVisionActive) r.dolbyVisionFailed = true;
             if (enabled && metadata != null) {
-                r.hdrStaticMetadataState.set(vulkan != null
+                r.hdrStaticMetadataState.set(presented
                         ? HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT
                         : HdrDisplayDiagnostics.StaticMetadataState.RESTARTED_DIRECT);
             }
@@ -169,7 +179,7 @@ final class MediaCodecHdrControl {
             r.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
             return;
         }
-        if (r.vulkanRenderer != null) {
+        if (rendererPresentsHdr(r)) {
             r.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT);
             return;
         }
@@ -181,7 +191,7 @@ final class MediaCodecHdrControl {
     }
 
     static void noteOutputHdrStaticInfo(MediaCodecDecoderRenderer r, MediaFormat format) {
-        if (format == null || r.dolbyVisionActive || r.vulkanRenderer != null || r.uncheckedHdrStaticInfo != null) {
+        if (format == null || r.dolbyVisionActive || rendererPresentsHdr(r) || r.uncheckedHdrStaticInfo != null) {
             return;
         }
         HdrDisplayDiagnostics.StaticMetadataState current = r.hdrStaticMetadataState.get();
@@ -215,7 +225,7 @@ final class MediaCodecHdrControl {
             if (expected == null || r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE) {
                 return;
             }
-            if (!MediaCodecDecoderRenderer.decoderCarriesHdrMetadata(r.vulkanRenderer != null)) {
+            if (rendererPresentsHdr(r)) {
                 r.uncheckedHdrStaticInfo = null;
                 return;
             }

@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Activez « Maintenir le Wi-Fi actif » dans les paramètres si l’économie d’énergie Wi-Fi continue de regrouper les images.</string>
     <string name="doctor_advice_router_scan">Toutes les %1$d s environ, le Wi-Fi s’interrompt plusieurs fois, environ %2$d ms à chaque fois. C’est en général le routeur qui examine d’autres canaux. Un canal Wi-Fi fixe dans ses réglages peut y mettre fin.</string>
     <string name="doctor_advice_stop_scans">Sur cet appareil : dans Paramètres → Position → Services de localisation, désactivez Recherche Wi-Fi et Recherche Bluetooth.</string>
+    <string name="doctor_packets_try">Essayer de plus petits paquets et se reconnecter</string>
+    <string name="doctor_packets_watch">Comparaison des pertes réseau en cours. Continuez à jouer.</string>
+    <string name="doctor_packets_saved">Les petits paquets ont réduit les pertes. Choix enregistré pour ce PC sur ce réseau.</string>
+    <string name="doctor_packets_undo">Revenir au mode auto et se reconnecter</string>
+    <string name="doctor_packets_no">Les petits paquets n’ont rien amélioré. Mode auto rétabli.</string>
+    <string name="doctor_packets_short">Pas assez de données pour comparer. Mode auto rétabli.</string>
+    <string name="doctor_packets_save_failed">Impossible d’enregistrer la taille des paquets.</string>
+    <string name="stream_restore_low">Le débit est toujours de 2 Mbit/s. Augmentez-le dans le menu du flux.</string>
 </resources>

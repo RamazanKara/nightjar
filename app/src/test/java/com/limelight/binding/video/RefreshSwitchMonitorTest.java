@@ -125,6 +125,46 @@ public class RefreshSwitchMonitorTest {
         assertEquals(context.getString(R.string.refresh_diag_user_limit, "120", "60", "60"), settled(120f));
     }
 
+    @Test public void theLimitFollowsBothSettingsDuringAStreamAndRefreshesAfterRestart() {
+        RefreshSwitchMonitor monitor = new RefreshSwitchMonitor(context);
+        monitor.watchUserLimit();
+        assertEquals(0f, monitor.userLimitHz(), 0f);
+        try {
+            for (String key : new String[]{"peak_refresh_rate", "min_refresh_rate"}) {
+                float value = key.startsWith("peak") ? 60f : 90f;
+                Settings.System.putFloat(context.getContentResolver(), key, value);
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+                assertEquals(value, monitor.userLimitHz(), 0f);
+            }
+            monitor.stopWatchingUserLimit();
+            Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 120f);
+            monitor.watchUserLimit();
+            assertEquals(120f, monitor.userLimitHz(), 0f);
+        } finally {
+            monitor.stopWatchingUserLimit();
+        }
+    }
+
+    @Test public void aMissedNotificationOrDeniedObserverCannotPinTheLimitForTheStream() {
+        for (boolean observing : new boolean[]{true, false}) {
+            RefreshSwitchMonitor monitor = new RefreshSwitchMonitor(context);
+            Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 60f);
+            monitor.watchUserLimit();
+            if (!observing) monitor.stopWatchingUserLimit(); // Also the path for denied registration.
+            try {
+                assertEquals(60f, monitor.userLimitHz(), 0f);
+                Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 120f);
+                // Leave the observer queued, the same as a ROM that dropped the notification.
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2));
+                assertEquals(60f, monitor.userLimitHz(), 0f);
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1));
+                assertEquals(120f, monitor.userLimitHz(), 0f);
+            } finally {
+                monitor.stopWatchingUserLimit();
+            }
+        }
+    }
+
     @Test public void theLargerOfAndroidsTwoSettingsIsTheLimit() {
         Settings.System.putFloat(context.getContentResolver(), "min_refresh_rate", 120f);
         assertEquals("a lowest rate alone limits nothing", 0f, RefreshSwitchMonitor.userLimitHz(context), 0f);

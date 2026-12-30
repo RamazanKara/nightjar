@@ -904,16 +904,22 @@ public class GameLifecycleTest {
     /** The marker by which the next start of the app counts a crash as one of the decoder's. */
     @Test
     @Config(shadows = PcViewLifecycleTest.NoNativeMoonBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
-    public void aReplacedStreamLeavesTheCrashMarkerToItsSuccessor() {
+    public void aReplacedStreamLeavesTheCrashMarkerToItsSuccessor() throws Exception {
         SharedPreferences tombstone = org.robolectric.RuntimeEnvironment.getApplication()
                 .getSharedPreferences("DecoderTombstone", 0);
         ActivityController<Game> replaced = openedStream(false);
-        replaced.get().streamConnection.markVideoActive();
+        Runnable cancelled = replaced.get().streamConnection.markVideoActive();
+        assertFalse("only the worker writes the marker", tombstone.getBoolean("StreamActive", false));
+        Thread worker = new Thread(replaced.get().streamConnection.markVideoActive());
+        worker.start();
+        worker.join();
+        assertTrue(tombstone.getBoolean("StreamActive", false));
         ActivityController<Game> successor = openedStream(false);
-        successor.get().streamConnection.markVideoActive();
+        successor.get().streamConnection.markVideoActive().run();
         replaced.destroy();
         assertTrue("the new stream's decoder can still crash", tombstone.getBoolean("StreamActive", false));
         successor.destroy();
+        cancelled.run();
         assertFalse(tombstone.getBoolean("StreamActive", false));
     }
 

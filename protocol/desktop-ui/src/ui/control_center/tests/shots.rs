@@ -204,3 +204,94 @@ fn control_center_screenshots() {
         demo.sub_page = Some("Shortcuts");
     });
 }
+
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn favorite_screenshots() {
+    let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap());
+    for (at, device) in [
+        (
+            "720p",
+            place(
+                (1280.0, 720.0, 1.0),
+                FormFactor::Desktop,
+                InputSource::Keyboard,
+            ),
+        ),
+        ("4k", place((1920.0, 1080.0, 2.0), FormFactor::Desktop, PAD)),
+        ("tv", TV),
+        ("phone", PHONE),
+        ("landscape", PHONE_ON_SIDE),
+    ] {
+        for view in ["default", "custom", "compact", "editor"] {
+            shoot(
+                &dir,
+                &format!("{at}-{view}"),
+                device,
+                Look::Night,
+                true,
+                |demo, ctx| {
+                    if view != "default" {
+                        let layout = if view == "compact" { "compact" } else { "row" };
+                        demo.favorites = format!(
+                            "{layout}:clipboard_receive,controller_mouse,screenshot,microphone,overlay"
+                        );
+                    }
+                    if view == "editor" {
+                        demo.on(ctx, Module::Quick);
+                        demo.editing_favorites = true;
+                    }
+                },
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "software Control Center over a game with light and dark launcher choices"]
+fn plugin_control_center_pictures() {
+    use nightjar_policy::plugin::{self as p, Options};
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let dir = dir.join("controls");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (id, _) in p::BUNDLED {
+        for day in [false, true] {
+            let mode = if day { "day" } else { "night" };
+            for (page, module) in [("notice", Module::Quick), ("choices", Module::Picture)] {
+                let name = format!("{id}-{mode}-{page}");
+                shoot(
+                    &dir,
+                    &name,
+                    DECK,
+                    if day { Look::Day } else { Look::Night },
+                    true,
+                    |demo, ctx| {
+                        let file = p::bundled(id).unwrap();
+                        let night = file.resolve("", &Options::default()).unwrap();
+                        let chosen = file
+                            .resolve(
+                                "",
+                                &Options {
+                                    day,
+                                    ..Options::default()
+                                },
+                            )
+                            .unwrap();
+                        theme::set_over_video(ctx, false);
+                        theme::plugin::set(Some(theme::plugin::Prepared::new(
+                            &chosen,
+                            night.colors,
+                        )));
+                        theme::set_over_video(ctx, true);
+                        ctx.set_fonts(theme::definitions(theme::SystemFonts::default()));
+                        demo.vitals.health = Health::Poor;
+                        demo.notice = Some("The PC could not change the display size.");
+                        demo.on(ctx, module);
+                    },
+                );
+            }
+        }
+    }
+}

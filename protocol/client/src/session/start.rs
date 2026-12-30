@@ -11,10 +11,10 @@ use std::time::{Duration, Instant};
 use aes::cipher::KeyInit;
 use rubylight_traverse::tunnel::{self, local_end};
 
-use super::shared::{io_code, rtsp_error_code, Microphone, Parts};
+use super::shared::{Microphone, Parts, io_code, rtsp_error_code};
 use super::{
-    audio, error, net, roam, video, AudioRenderer, AudioSetup, HostInfo, Interrupt, Listener,
-    Location, SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, DECODE_UNIT_QUEUE_BOUND,
+    AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
+    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio, error, net, roam, video,
 };
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};
@@ -179,6 +179,14 @@ pub(super) fn start(
     parts.local = Some(local);
     listener.stage_complete(Stage::NameResolution);
     decide_location(config.location, remote.ip(), &mut config.stream);
+    if !config.input_only
+        && config.stream.location == StreamLocation::Local
+        && config.stream.supported_video_formats & sdp::VIDEO_FORMAT_MASK_PYROWAVE == 0
+        && let Some(path) = config.packet_path.take()
+    {
+        *parts.shared.packet_trial.lock().unwrap() =
+            super::packet_trial::Trial::start(path, &mut config.stream.packet_size);
+    }
     if !config.input_only && config.stream.recv_buf_kib == 0 {
         let asked = crate::video::recv_buffer_size(
             config.stream.bitrate_kbps.max(0) as u32,
@@ -289,6 +297,7 @@ pub(super) fn start(
         control_messages: outcome.host_control_messages.clone(),
         client_roaming: outcome.host_roaming,
         direct_input: outcome.host_direct_input,
+        progress_ping: outcome.progress_ping,
         cursor_shape_large: config.cursor_shape_large,
         cursor_state: config.cursor_state,
     };
@@ -350,9 +359,7 @@ pub(super) fn start(
                 key_id,
             )
         });
-    if video_encrypted
-        && let Some(key) = chacha_session_key
-    {
+    if video_encrypted && let Some(key) = chacha_session_key {
         receiver.enable_chacha20(key);
         parts
             .shared
@@ -417,15 +424,20 @@ pub(super) fn start(
         // out, and the stream runs without Frame Warp.
         if warps {
             match control.send(ClientMessage::FrameWarpRequest(warp.request(true))) {
-                Ok(()) => listener.log("Frame Warp: asked the host for its model, tags, HUD mask and meta"),
-                Err(error) => listener.log(&format!("Frame Warp: the host does not offer it ({error:?})")),
+                Ok(()) => listener
+                    .log("Frame Warp: asked the host for its model, tags, HUD mask and meta"),
+                Err(error) => listener.log(&format!(
+                    "Frame Warp: the host does not offer it ({error:?})"
+                )),
             }
         }
         if covers {
             let request = rubylight_protocol::motion_cover::Request { enabled: true };
             match control.send(ClientMessage::MotionCoverRequest(request)) {
                 Ok(()) => listener.log("Motion cover: asked the host how the pictures move"),
-                Err(error) => listener.log(&format!("Motion cover: the host does not offer it ({error:?})")),
+                Err(error) => listener.log(&format!(
+                    "Motion cover: the host does not offer it ({error:?})"
+                )),
             }
         }
     }
@@ -441,7 +453,7 @@ pub(super) fn start(
             .name("ControlRecv".into())
             .spawn(move || {
                 events.prioritize_thread();
-                client.run(|event| match event {
+                client.run_with_display_wake(!no_input, |event| match event {
                     ControlEvent::Terminated { error } if ended.gave_up() => {
                         events.host_gave_up(error)
                     }
@@ -458,6 +470,11 @@ pub(super) fn start(
                             && let Some(roamer) = roamed.get()
                         {
                             roamer.roamed();
+                        }
+                        if let ControlEvent::LinkNotice(notice) = event
+                            && let Some(trial) = events.packet_trial.lock().unwrap().as_mut()
+                        {
+                            trial.note_rate(notice);
                         }
                         events.listener.control_event(event);
                     }
@@ -477,6 +494,58 @@ pub(super) fn start(
         stream.packet_size as usize,
     );
     let video_target = net::media_target(remote, outcome.video_port);
+    let mut renderer = audio_renderer;
+    let codec = match outcome.audio_codec {
+        0 => rubylight_protocol::audio_ext::CODEC_OPUS,
+        codec => codec,
+    };
+    let pcm_format = (codec == rubylight_protocol::audio_ext::CODEC_PCM)
+        .then_some(outcome.audio_pcm_format)
+        .flatten();
+    let packet_us = crate::audio::passthrough::packet_us(
+        codec,
+        stream.audio.channel_count,
+        u32::from(outcome.audio_packet_duration_ms),
+        pcm_format,
+    );
+    let duration = if pcm_format.is_some() {
+        ((packet_us + 500) / 1000).max(1)
+    } else {
+        crate::audio::passthrough::packet_ms(
+            codec,
+            stream.audio.channel_count,
+            u32::from(outcome.audio_packet_duration_ms),
+        )
+    };
+    let opus = match (
+        outcome.high_quality_surround_enabled,
+        outcome.opus.high_quality,
+    ) {
+        (true, Some(high)) => high,
+        _ => outcome.opus.normal,
+    };
+    let hires_frames = pcm_format
+        .and_then(|fmt| fmt.frames_per_packet(stream.audio.channel_count as u8))
+        .map(|n| n as u32);
+    let samples_per_frame = hires_frames.unwrap_or(48 * duration);
+    let audio_setup = AudioSetup {
+        configuration: stream.audio,
+        opus,
+        codec,
+        packet_duration_ms: duration,
+        samples_per_frame,
+        pcm_format,
+    };
+    if !config.input_only || config.speakers_only {
+        parts.audio_shared.set_timing(
+            duration,
+            packet_us,
+            pcm_format
+                .zip(hires_frames)
+                .map(|(fmt, frames)| (fmt.rate_hz, frames)),
+        );
+    }
+    let mut audio_init = None;
     if config.input_only {
         // Pings are best effort: a refused or failed send is ignored, nothing reads replies.
         match net::bind_udp(
@@ -524,9 +593,6 @@ pub(super) fn start(
             color_range: stream.color_range,
         };
         let video_fail = |code: i32, message: String| fail(Stage::VideoStreamStart, code, message);
-        if let Err(code) = timeline.step("decoder", || decoder.setup(&setup)) {
-            return Err(video_fail(code, "the video decoder setup failed".into()));
-        }
         let socket = match net::bind_udp_sized(
             local,
             video_buffer,
@@ -542,17 +608,19 @@ pub(super) fn start(
             Ok((socket, buffer)) => {
                 if let Some(buffer) = buffer {
                     let text = buffer.describe("Video");
-                    if buffer.short() { listener.warn(&text) } else { listener.log(&text) }
+                    if buffer.short() {
+                        listener.warn(&text)
+                    } else {
+                        listener.log(&text)
+                    }
                 }
                 parts.video_receive_buffer = buffer;
                 socket
             }
             Err(e) => {
-                decoder.cleanup();
                 return Err(video_fail(io_code(&e), e.to_string()));
             }
         };
-        timeline.step("decoder start", || decoder.start());
         let start = video::VideoStart {
             socket,
             target: video_target,
@@ -566,72 +634,54 @@ pub(super) fn start(
                 u64::from(rubylight_protocol::wifi_keepawake::UPLINK_INTERVAL_MS),
             )),
         };
-        parts.video = Some(
-            video::VideoStream::start(
-                start,
-                decoder,
-                video_shared,
-                parts.shared.clone(),
-                control.clone(),
-            )
-            .map_err(|e| video_fail(io_code(&e), e.to_string()))?,
-        );
+        let (mut video, pending) =
+            video::VideoStream::listen(start, video_shared, parts.shared.clone(), control.clone())
+                .map_err(|e| video_fail(io_code(&e), e.to_string()))?;
+        // A shared media load (webOS) establishes the audio mode in
+        // decoder.setup. Only an independent renderer may open concurrently.
+        let result = std::thread::scope(|scope| {
+            let sound = if renderer.independent_init() {
+                std::thread::Builder::new()
+                    .name("AudioInit".into())
+                    .spawn_scoped(scope, || {
+                        timeline.step("audio", || renderer.init(&audio_setup))
+                    })
+                    .ok()
+            } else {
+                None
+            };
+            let result = timeline
+                .step("decoder", || decoder.setup(&setup))
+                .map_err(|code| video_fail(code, "the video decoder setup failed".into()))
+                .and_then(|()| {
+                    timeline.step("decoder start", || decoder.start());
+                    video
+                        .attach(pending, decoder)
+                        .map_err(|e| video_fail(io_code(&e), e.to_string()))
+                });
+            audio_init = sound.map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            });
+            result
+        });
+        parts.video = Some(video);
+        if let Err(error) = result {
+            if audio_init == Some(Ok(())) {
+                parts.audio_renderer = Some(renderer);
+            }
+            return Err(error);
+        }
     }
     listener.stage_complete(Stage::VideoStreamStart);
 
     listener.stage_starting(Stage::AudioStreamStart);
     if !config.input_only || config.speakers_only {
-        let mut renderer = audio_renderer;
-        let codec = match outcome.audio_codec {
-            0 => rubylight_protocol::audio_ext::CODEC_OPUS,
-            codec => codec,
-        };
-        let pcm_format = (codec == rubylight_protocol::audio_ext::CODEC_PCM)
-            .then_some(outcome.audio_pcm_format)
-            .flatten();
-        let packet_us = crate::audio::passthrough::packet_us(
-            codec,
-            stream.audio.channel_count,
-            u32::from(outcome.audio_packet_duration_ms),
-            pcm_format,
-        );
-        let duration = if pcm_format.is_some() {
-            ((packet_us + 500) / 1000).max(1)
-        } else {
-            crate::audio::passthrough::packet_ms(
-                codec,
-                stream.audio.channel_count,
-                u32::from(outcome.audio_packet_duration_ms),
-            )
-        };
-        let opus = match (
-            outcome.high_quality_surround_enabled,
-            outcome.opus.high_quality,
-        ) {
-            (true, Some(high)) => high,
-            _ => outcome.opus.normal,
-        };
-        let hires_frames = pcm_format
-            .and_then(|fmt| fmt.frames_per_packet(stream.audio.channel_count as u8))
-            .map(|n| n as u32);
-        parts.audio_shared.set_timing(
-            duration,
-            packet_us,
-            pcm_format
-                .zip(hires_frames)
-                .map(|(fmt, frames)| (fmt.rate_hz, frames)),
-        );
-        let samples_per_frame = hires_frames.unwrap_or(48 * duration);
-        let setup = AudioSetup {
-            configuration: stream.audio,
-            opus,
-            codec,
-            packet_duration_ms: duration,
-            samples_per_frame,
-            pcm_format,
-        };
         let audio_fail = |code: i32, message: String| fail(Stage::AudioStreamStart, code, message);
-        if let Err(code) = timeline.step("audio", || renderer.init(&setup)) {
+        let init =
+            audio_init.unwrap_or_else(|| timeline.step("audio", || renderer.init(&audio_setup)));
+        if let Err(code) = init {
             return Err(audio_fail(code, "the audio renderer init failed".into()));
         }
         renderer.start();
@@ -698,7 +748,11 @@ pub(super) fn start(
     listener.stage_starting(Stage::InputStreamStart);
     // The microphone comes up with the last stage; failing costs only the microphone.
     match microphone_wanted(
-        if config.speakers_only { 0 } else { outcome.mic_port },
+        if config.speakers_only {
+            0
+        } else {
+            outcome.mic_port
+        },
         outcome.encryption_enabled,
         config.remote_monitor,
     ) {
@@ -748,14 +802,20 @@ pub(super) fn start(
                 buffer: video_buffer,
                 target: video_target,
                 ping: video,
-                receive: parts.video.is_some().then(|| parts.video_next_socket.clone()),
+                receive: parts
+                    .video
+                    .is_some()
+                    .then(|| parts.video_next_socket.clone()),
             },
             roam::MediaPath {
                 qos: Qos::Audio,
                 buffer: AUDIO_RECV_BUFFER,
                 target: net::media_target(remote, outcome.audio_port),
                 ping: parts.audio_pinger.as_ref().map(net::Pinger::handle),
-                receive: parts.audio.is_some().then(|| parts.audio_next_socket.clone()),
+                receive: parts
+                    .audio
+                    .is_some()
+                    .then(|| parts.audio_next_socket.clone()),
             },
         ];
         let roamer = roam::Roamer::new(
@@ -783,14 +843,6 @@ pub(super) fn start(
     }
     listener.stage_complete(Stage::InputStreamStart);
     parts.outcome = Some(outcome);
-
-    // Wiggle the mouse to wake the host's display; a remote monitor sends no input at all.
-    if !no_input {
-        let _ = control.with_input(|q| q.send_mouse_move(1, 1));
-        std::thread::sleep(Duration::from_millis(10));
-        let _ = control.with_input(|q| q.send_mouse_move(-1, -1));
-        std::thread::sleep(Duration::from_millis(10));
-    }
 
     listener.connection_started();
     Ok(())

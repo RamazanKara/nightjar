@@ -2,7 +2,13 @@ package com.limelight.binding.video;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Resources;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -28,6 +34,8 @@ import java.time.Duration;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** The overlay says what heat does to the stream only when it does something, in every language. */
@@ -97,7 +105,7 @@ public class ThermalOverlayTextTest {
     // PyroWave gives up its forced clocks on a hot device with no controller at all: the once-a-second tick.
     @Test
     public void clocksEasedWithoutAControllerShowAsEasing() {
-        MediaCodecDecoderRenderer renderer = renderer(true);
+        MediaCodecDecoderRenderer renderer = renderer(false);
         Runnable tick = ReflectionHelpers.getField(renderer, "updateLatencyStats");
         ReflectionHelpers.setField(renderer, "latencyHandler", new Handler(Looper.getMainLooper()));
         ReflectionHelpers.setField(renderer, "videoFormat", MoonBridge.VIDEO_FORMAT_PYROWAVE);
@@ -117,9 +125,116 @@ public class ThermalOverlayTextTest {
         assertFalse(plain, plain.contains("easing"));
         tick.run();
         assertEquals(ThermalMonitor.HOT, renderer.getThermalLevel());
-        assertFalse("the tick gave them up", pyroWave.hasMaxClocks());
+        assertTrue("a single hot reading keeps the clocks", pyroWave.hasMaxClocks());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
+        tick.run();
+        assertFalse("sustained heat rests clocks even with protection off", pyroWave.hasMaxClocks());
         String easing = ReflectionHelpers.callInstanceMethod(renderer, "thermalStats");
         assertTrue(easing, easing.contains("hot, easing load"));
+    }
+
+    @Test
+    public void aForecastAloneNeedsProtectionButActualThrottlingAlwaysRests() {
+        for (boolean protection : new boolean[]{false, true}) {
+            assertRest(0.92f, PowerManager.THERMAL_STATUS_NONE, protection, protection);
+            assertRest(1f, PowerManager.THERMAL_STATUS_NONE, protection, true);
+            assertRest(Float.NaN, PowerManager.THERMAL_STATUS_SEVERE, protection, true);
+        }
+    }
+
+    @Test public void openingTheOverlayMidStreamShowsBatteryDrawOnTheNextTick() {
+        int[] reads = {0};
+        Context device = new ContextWrapper(activity.get()) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+                reads[0]++;
+                return new Intent(Intent.ACTION_BATTERY_CHANGED)
+                        .putExtra(BatteryManager.EXTRA_PRESENT, true)
+                        .putExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                        .putExtra(BatteryManager.EXTRA_VOLTAGE, 4000);
+            }
+        };
+        Shadows.shadowOf((BatteryManager) device.getSystemService(Context.BATTERY_SERVICE))
+                .setIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW, -1_000_000);
+        try (PowerMonitor monitor = new PowerMonitor(device)) {
+            monitor.tick(false, ThermalMonitor.NORMAL, false, false);
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(30));
+            assertEquals(0, reads[0]);
+            for (int open = 1; open <= 2; open++) {
+                monitor.tick(false, ThermalMonitor.NORMAL, false, true);
+                assertEquals(open, reads[0]);
+                assertNotNull(monitor.line());
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+                monitor.tick(false, ThermalMonitor.NORMAL, false, false);
+                assertEquals(open, reads[0]);
+                assertNull(monitor.line());
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+            }
+        }
+    }
+
+    @Test public void aClosedOverlayAndABatterylessDeviceNeedNoBatteryPolling() {
+        int[] reads = {0};
+        Context device = new ContextWrapper(activity.get()) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+                reads[0]++;
+                return new Intent(Intent.ACTION_BATTERY_CHANGED).putExtra(BatteryManager.EXTRA_PRESENT, false);
+            }
+        };
+        try (PowerMonitor monitor = new PowerMonitor(device)) {
+            monitor.tick(true, ThermalMonitor.HOT, false, false);
+            assertEquals(0, reads[0]);
+            monitor.tick(true, ThermalMonitor.HOT, false, true);
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(15));
+            monitor.tick(true, ThermalMonitor.HOT, false, true);
+            assertEquals(1, reads[0]);
+            assertTrue(monitor.resting());
+        }
+    }
+
+    private void assertRest(float forecast, int status, boolean protection, boolean expected) {
+        try (PowerMonitor monitor = new PowerMonitor(activity.get())) {
+            boolean throttled = ThermalMonitor.throttles(forecast, status);
+            int level = ThermalMonitor.levelFor(forecast, status);
+            monitor.tick(throttled, level, protection, false);
+            assertFalse(monitor.resting());
+            for (int i = 0; i < 60; i++) {
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
+                monitor.tick(throttled, level, protection, false);
+                assertEquals(expected, monitor.resting());
+            }
+        }
+    }
+
+    @Test
+    public void frameGenerationIgnoresBriefSpikesAndRestsWithoutBitrateProtection() {
+        MediaCodecDecoderRenderer renderer = renderer(false);
+        renderer.latencyHandler = new Handler(Looper.getMainLooper());
+        renderer.vulkanHelper.frameGeneration = new DeviceFrameGeneration();
+        PowerManager manager = activity.get().getSystemService(PowerManager.class);
+        java.util.List<Boolean> changes = new java.util.ArrayList<>();
+        Runnable tick = () -> {
+            renderer.updateLatencyStats.run();
+            renderer.vulkanHelper.pollFrameGeneration(numbers -> false, changes::add);
+        };
+        Shadows.shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE);
+        tick.run();
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9));
+        tick.run();
+        assertTrue(changes.isEmpty());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        tick.run();
+        assertEquals(java.util.Collections.singletonList(true), changes);
+        Shadows.shadowOf(manager).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE);
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2));
+        tick.run();
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(59));
+        tick.run();
+        assertEquals(1, changes.size());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        tick.run();
+        assertEquals(java.util.Arrays.asList(true, false), changes);
     }
 
     @Test

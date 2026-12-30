@@ -50,6 +50,8 @@ const FONTS: [f32; 2] = [13.0, 12.0];
 /// What the row holds.
 #[derive(Clone, Debug, Default)]
 pub struct Row<'a> {
+    pub compact: bool,
+    pub custom: bool,
     /// At the left of Return to stream, the outermost first.
     pub left: Vec<Item<'a>>,
     /// At its right, the innermost first and the ways out last.
@@ -87,6 +89,9 @@ fn strip_parts(room: &Room) -> (f32, f32) {
 /// The widths of tiles that need `needs` of `room`: the same for all while every one fits, else each takes
 /// what it needs and shares the rest. `None` when they do not fit.
 fn widths(needs: &[f32], room: f32) -> Option<Vec<f32>> {
+    if needs.is_empty() {
+        return Some(Vec::new());
+    }
     let count = needs.len() as f32;
     let room = room - GAP * (count - 1.0);
     let even = room / count;
@@ -147,6 +152,12 @@ fn strip(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
             Some((font, fit(&row.left)?, fit(&row.right)?))
         })
     })?;
+    // When no pin is available, omit the empty half beside Return.
+    let width = if row.custom && left.is_empty() {
+        width - side - GAP
+    } else {
+        width
+    };
     let bar = geometry::low(room, vec2(width, TILE_H + 2.0 * pad));
     let inside = bar.shrink(pad);
     let place = |tiles: Vec<(usize, f32)>, mut x: f32| -> Vec<(usize, Rect)> {
@@ -159,7 +170,11 @@ fn strip(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
             })
             .collect()
     };
-    let resume = Rect::from_center_size(bar.center(), vec2(resume_w, TILE_H));
+    let resume = if row.custom && left.is_empty() {
+        Rect::from_min_size(inside.min, vec2(resume_w, TILE_H))
+    } else {
+        Rect::from_center_size(bar.center(), vec2(resume_w, TILE_H))
+    };
     Some(Layout {
         surfaces: vec![bar],
         left: place(left, inside.left()),
@@ -184,45 +199,73 @@ fn font_for(ui: &Ui, items: &[&Item<'_>], width: f32) -> f32 {
 /// then Return to stream between the ways out.
 fn sheet(ui: &Ui, room: &Room, row: &Row<'_>) -> Layout {
     let pad = space::M;
-    let width = room.rect.width().min(SHEET_W).floor();
+    let width = room
+        .rect
+        .width()
+        .min(if row.compact && !room.tv() {
+            388.0
+        } else {
+            SHEET_W
+        })
+        .floor();
     let inner = width - 2.0 * pad;
     // The ways out stand beside Return to stream; everything else is in the grid, the nearest to the thumb
     // last.
     let out = |item: &Item<'_>| matches!(item.id, "disconnect" | "close_game" | "quit_game");
-    let grid: Vec<(bool, usize)> = (0..row.left.len())
+    let mut grid: Vec<(bool, usize)> = (0..row.left.len())
         .rev()
         .map(|at| (true, at))
         .chain((0..row.right.len()).map(|at| (false, at)))
         .filter(|(left, at)| *left || !out(&row.right[*at]))
         .collect();
+    if row.custom {
+        grid[..row.left.len()].reverse();
+    }
     let cell = |columns: usize| (inner - GAP * (columns as f32 - 1.0)) / columns as f32;
     let narrow = cell(SHEET_COLUMNS);
     let whole = grid.iter().all(|(left, at)| {
         let side = if *left { &row.left } else { &row.right };
         tile::fits(ui, side[*at].label, narrow)
     });
-    let columns = if whole {
+    let columns = if row.custom || row.compact {
+        // Balance the two lines, as on Android. A shorter last line shares the full width.
+        if grid.len() <= SHEET_COLUMNS {
+            grid.len().max(1)
+        } else {
+            grid.len().div_ceil(2)
+        }
+    } else if whole {
         SHEET_COLUMNS
     } else {
         SHEET_COLUMNS_WIDE
     };
     let (rows, cell) = (grid.len().div_ceil(columns) as f32, cell(columns));
     let head = room.target();
-    let high = 2.0 * pad + head + rows * (SHEET_TILE_H + GAP) + GAP + BASE_H;
+    let base_h = BASE_H.max(head);
+    let tile_h = SHEET_TILE_H
+        .max(head)
+        .min(((room.rect.height() - 2.0 * pad - head - GAP - base_h) / rows - GAP).max(head));
+    let high = 2.0 * pad + head + rows * (tile_h + GAP) + GAP + base_h;
     let bar = geometry::low(room, vec2(width, high.min(room.rect.height())));
     let inside = bar.shrink(pad);
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let first = inside.top() + head + GAP;
     for (place, each) in grid.iter().enumerate() {
         let (column, line) = (place % columns, place / columns);
+        let cell = if row.custom || row.compact {
+            let count = (grid.len() - line * columns).min(columns) as f32;
+            (inner - GAP * (count - 1.0)) / count
+        } else {
+            cell
+        };
         let min = pos2(
             inside.left() + column as f32 * (cell + GAP),
-            first + line as f32 * (SHEET_TILE_H + GAP),
+            first + line as f32 * (tile_h + GAP),
         );
-        let rect = Rect::from_min_size(min, vec2(cell, SHEET_TILE_H));
+        let rect = Rect::from_min_size(min, vec2(cell, tile_h));
         if each.0 { &mut left } else { &mut right }.push((each.1, rect));
     }
-    let base = inside.with_min_y(inside.bottom() - BASE_H);
+    let base = inside.with_min_y(inside.bottom() - base_h);
     let ways: Vec<usize> = (0..row.right.len())
         .filter(|at| out(&row.right[*at]))
         .collect();
@@ -261,6 +304,13 @@ fn rails(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
     let (left, mut right) = (kept(&row.left)?, kept(&row.right)?);
     // The ways out are out of the thumb's way, at the top.
     right.reverse();
+    if row.custom {
+        let count = right
+            .iter()
+            .take_while(|at| row.right[**at].yields == 0)
+            .count();
+        right[count..].reverse();
+    }
     let tile_h = most(left.len().max(right.len())).min(SHEET_TILE_H);
     let rail = |kept: Vec<usize>, x: f32| {
         let count = kept.len() as f32;
@@ -302,7 +352,9 @@ fn rails(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
 const PILL_BESIDE: f32 = 200.0;
 
 fn layout(ui: &Ui, room: &Room, row: &Row<'_>) -> Layout {
-    if room.placement == Placement::Sheet {
+    if room.placement == Placement::Sheet
+        || (row.compact && room.rect.height() >= 5.0 * (room.target() + GAP) + 2.0 * space::M)
+    {
         return sheet(ui, room, row);
     }
     let thumbs = (room.form == FormFactor::Phone).then(|| rails(ui, room, row));
@@ -414,7 +466,9 @@ pub(super) fn above(
     let high = pill::height(room);
     let relief_w = vitals.relief().then(|| pill::relief_width(ui));
     // A phone on its side has the notes in the middle, between its rails.
-    let thumbs = room.form == FormFactor::Phone && room.placement == Placement::Dock;
+    let thumbs = room.form == FormFactor::Phone
+        && room.placement == Placement::Dock
+        && !pill.is_some_and(|place| bar.contains_rect(place));
     let area = if thumbs && pill.is_some() {
         let beside = RAIL_W + GAP;
         let between = room.rect.shrink2(vec2(beside, 0.0));
@@ -472,7 +526,11 @@ pub(super) fn above(
         let bottom = if beside { area.bottom() } else { line };
         let size = vec2(width, room.target() + 2.0 * space::XS);
         let rect = Rect::from_min_size(pos2(area.right() - width, bottom - size.y), size);
-        surface(ui, rect, tokens::RADIUS_TILE);
+        surface(
+            ui,
+            rect,
+            crate::theme::plugin_metrics::surface(tokens::RADIUS_TILE),
+        );
         let track = rect.shrink(space::XS);
         if let Some(side) = side::side_switch(ui, frame, switch, track, asked) {
             shown.side = Some(side);

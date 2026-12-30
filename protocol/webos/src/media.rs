@@ -5,7 +5,7 @@
 //! 4.4 fork streams; the two clocks are independent there.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use nightjar_core::control::HdrMetadata;
 use nightjar_core::sdp::{
@@ -24,6 +24,8 @@ use crate::load_watch::{LoadWatch, Seen};
 use crate::logf;
 use crate::ndl::{self, HdrInfo};
 use crate::opus;
+use crate::phase::{PhaseAction, PhaseBridge, PhaseConfig, PhaseDriver};
+use crate::telemetry;
 
 /// What a stretch of frames took on their way to the TV, for the statistics: each stage Nightjar
 /// can see, from the host's own report to NDL taking the frame.
@@ -179,6 +181,14 @@ pub struct MediaShared {
     render_now: AtomicI32,
     render_max: AtomicI32,
     timing: Mutex<Timing>,
+    pub telemetry: telemetry::Collector,
+    /// Display phase lock (`0x5530`): armed when enabled by settings and offered by the host.
+    phase_config: Mutex<Option<PhaseConfig>>,
+    host_phase_lock: AtomicBool,
+    phase_driver: Mutex<Option<PhaseDriver>>,
+    phase_bridge: OnceLock<Arc<PhaseBridge>>,
+    phase_closed: AtomicBool,
+    release_due: AtomicBool,
 }
 
 impl MediaShared {
@@ -211,6 +221,13 @@ impl MediaShared {
             render_now: AtomicI32::new(-1),
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
+            telemetry: telemetry::Collector::default(),
+            phase_config: Mutex::new(None),
+            host_phase_lock: AtomicBool::new(false),
+            phase_driver: Mutex::new(None),
+            phase_bridge: OnceLock::new(),
+            phase_closed: AtomicBool::new(false),
+            release_due: AtomicBool::new(false),
         })
     }
 
@@ -316,6 +333,7 @@ impl MediaShared {
     /// Records one submitted frame's timings and returns the running frame count.
     fn record_frame(&self, frame: &Frame, start: u64, end: u64, bytes: u64) -> u64 {
         let frame_count = self.frames.fetch_add(1, Ordering::Relaxed) + 1;
+        self.telemetry.record_frame(frame, start, end);
         let mut t = self.timing.lock().unwrap_or_else(|p| p.into_inner());
         t.frames += 1;
         if frame.host_processing_latency > 0 {
@@ -536,13 +554,82 @@ impl MediaShared {
         self.apply_hdr_snapshot(ndl, generation, snapshot);
     }
 
+    /// Arms webOS display phase lock for this stream (starts once the host advertises `0x5530`
+    /// and NDL loads with `NDL_DirectVideoGetRenderBufferLength` support).
+    pub fn configure_phase_lock(&self, config: PhaseConfig) {
+        if self.legacy {
+            return;
+        }
+        *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) = Some(config);
+    }
+
+    /// Notes that the host announced `0x5530` Phase Lock reports during RTSP DESCRIBE.
+    pub fn enable_host_phase_lock(self: &Arc<Self>) {
+        if self.legacy {
+            return;
+        }
+        self.host_phase_lock.store(true, Ordering::Release);
+        if self.load_gen.load(Ordering::Acquire) != 0
+            && let Ok(ndl) = ndl::ndl()
+        {
+            self.maybe_start_phase_lock(ndl);
+        }
+    }
+
+    fn maybe_start_phase_lock(self: &Arc<Self>, ndl: &ndl::Ndl) {
+        if self.legacy || !self.host_phase_lock.load(Ordering::Acquire) || !ndl.has_render_buffer()
+        {
+            return;
+        }
+        let Some(config) = *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) else {
+            return;
+        };
+        let mut slot = self.phase_driver.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.is_some() || self.phase_closed.load(Ordering::Acquire) {
+            return;
+        }
+        let generation = self.load_gen.load(Ordering::Acquire);
+        let weak = Arc::downgrade(self);
+        if let Some(driver) = PhaseDriver::start(config, generation, move |depth, took_us| {
+            if let Some(shared) = weak.upgrade() {
+                shared.queried(took_us);
+                shared.render_now.store(depth, Ordering::Relaxed);
+                shared.render_max.fetch_max(depth, Ordering::Relaxed);
+            }
+        }) {
+            let _ = self.phase_bridge.set(driver.bridge().clone());
+            *slot = Some(driver);
+        }
+    }
+
+    pub fn flush_phase_actions(&self, send: impl FnMut(PhaseAction) -> bool) {
+        if let Some(bridge) = self.phase_bridge.get() {
+            bridge.flush_actions(send);
+        }
+    }
+
+    /// Decoder cleanup can precede the session owner. Keep its release for that owner.
+    fn close_phase_lock(&self) {
+        let mut slot = self.phase_driver.lock().unwrap_or_else(|p| p.into_inner());
+        self.phase_closed.store(true, Ordering::Release);
+        if slot.take().is_some_and(|driver| driver.stop()) {
+            self.release_due.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn stop_phase_lock(&self) -> bool {
+        self.close_phase_lock();
+        self.release_due.swap(false, Ordering::AcqRel)
+    }
+
     /// Publishes `generation` after `ndl.load()` succeeds and applies any HDR metadata that
     /// arrived earlier on the control stream.
-    fn on_ndl_loaded(&self, ndl: &ndl::Ndl, generation: u64) {
+    fn on_ndl_loaded(self: &Arc<Self>, ndl: &ndl::Ndl, generation: u64) {
         let snapshot = self.publish_ndl_generation(generation);
         if snapshot.info.is_some() {
             self.apply_hdr_snapshot(ndl, generation, snapshot);
         }
+        self.maybe_start_phase_lock(ndl);
     }
 
     /// Re-applies persisted HDR metadata after an NDL reload (such as `ensure_channels`).
@@ -598,6 +685,7 @@ impl MediaShared {
     }
 
     pub fn unload(&self) {
+        self.close_phase_lock();
         if self.legacy {
             // The legacy decoder closes its own plane in cleanup.
             return;
@@ -606,7 +694,7 @@ impl MediaShared {
         if generation != 0
             && let Ok(ndl) = ndl::ndl()
         {
-            ndl.unload_generation(generation);
+            ndl.unload_after_query(generation);
         }
     }
 }
@@ -754,11 +842,22 @@ impl NdlVideo {
                 let frame_count = self
                     .shared
                     .record_frame(frame, start, end, data.len() as u64);
-                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) instead of every frame
-                // to avoid per-frame uMediaServer IPC overhead on the video decode thread.
-                if frame_count.is_multiple_of(30) {
+                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) when Phase Lock's
+                // background Wayland VSync sampler is not already polling it.
+                let phase = self.shared.phase_bridge.get();
+                if phase.is_some_and(|bridge| bridge.on_frame()) {
+                    crate::sdl::wake();
+                }
+                if frame_count.is_multiple_of(30)
+                    && !phase.is_some_and(|bridge| bridge.is_polling_queue())
+                {
                     let asked = nightjar_core::session::now_us();
-                    if let Some(length) = ndl.render_buffer() {
+                    let depth = if phase.is_some() {
+                        ndl.render_buffer_for(self.shared.load_gen.load(Ordering::Acquire))
+                    } else {
+                        ndl.render_buffer()
+                    };
+                    if let Some(length) = depth {
                         let took = nightjar_core::session::now_us().saturating_sub(asked);
                         self.shared.queried(took);
                         self.shared.render_now.store(length, Ordering::Relaxed);
@@ -1319,15 +1418,15 @@ impl VideoDecoder for LegacyVideo {
     }
 }
 
-/// SDL audio output for the legacy path: stereo s16 queued to the TV's SDL ([`QueueLevel`] says
-/// how much).
+mod pull;
+
+/// SDL joins the callback before its boxed userdata is dropped.
 struct AudioOut {
     device: u32,
     /// Repeat at shutdown beside the queue totals in case the TV rotated the log.
     report: String,
     pause: unsafe extern "C" fn(u32, std::ffi::c_int),
-    queue: unsafe extern "C" fn(u32, *const std::ffi::c_void, u32) -> std::ffi::c_int,
-    queued: unsafe extern "C" fn(u32) -> u32,
+    pull: Box<pull::Pull>,
     close: unsafe extern "C" fn(u32),
     quit_subsystem: unsafe extern "C" fn(u32),
     _lib: libloading::Library,
@@ -1355,9 +1454,9 @@ impl AudioSpec {
     fn open_queue(
         rate: u32,
         opus_channels: usize,
-        open: impl FnOnce(&Self, &mut Self) -> u32,
+        open: impl FnOnce(&mut Self, &mut Self) -> u32,
     ) -> Option<(u32, String)> {
-        let desired = Self {
+        let mut desired = Self {
             freq: rate as std::ffi::c_int,
             format: SDL_AUDIO_S16,
             channels: 2,
@@ -1365,7 +1464,7 @@ impl AudioSpec {
             ..Self::default()
         };
         let mut obtained = Self::default();
-        let device = open(&desired, &mut obtained);
+        let device = open(&mut desired, &mut obtained);
         (device != 0).then(|| (device, obtained.report(opus_channels)))
     }
 
@@ -1386,13 +1485,15 @@ impl AudioSpec {
 }
 
 impl AudioOut {
-    fn open(rate: u32, opus_channels: usize) -> Result<Self, String> {
+    fn open(rate: u32, decoder: opus::Decoder) -> Result<Self, String> {
+        let opus_channels = decoder.channels;
+        let pull = Box::new(pull::Pull::new(decoder, rate));
         let Some(_sdl_guard) = crate::sdl::audio_guard() else {
             return Err("SDL is shutting down".into());
         };
         let lib = crate::sdl::load_library()?;
         // SAFETY: SDL2's audio exports with SDL 2.0's signatures; the library stays in `_lib`.
-        let (init, quit_subsystem, open, get_error, pause, queue, queued, close) = unsafe {
+        let (init, quit_subsystem, open, get_error, pause, close) = unsafe {
             macro_rules! need {
                 ($sym:literal) => {
                     *lib.get($sym)
@@ -1405,8 +1506,6 @@ impl AudioOut {
                 need!(b"SDL_OpenAudioDevice\0"),
                 need!(b"SDL_GetError\0"),
                 need!(b"SDL_PauseAudioDevice\0"),
-                need!(b"SDL_QueueAudio\0"),
-                need!(b"SDL_GetQueuedAudioSize\0"),
                 need!(b"SDL_CloseAudioDevice\0"),
             )
         };
@@ -1438,6 +1537,8 @@ impl AudioOut {
         }
         let Some((device, report)) =
             AudioSpec::open_queue(rate, opus_channels, |desired, obtained| {
+                desired.callback = Some(pull::callback);
+                desired.userdata = std::ptr::from_ref(&*pull).cast_mut().cast();
                 // SAFETY: both specs live through the call. Keep allowed changes at zero:
                 // the queue still takes stereo S16 at the decoder's rate.
                 unsafe { open(std::ptr::null(), 0, desired, obtained, 0) }
@@ -1452,8 +1553,7 @@ impl AudioOut {
             device,
             report,
             pause,
-            queue,
-            queued,
+            pull,
             close,
             quit_subsystem,
             _lib: lib,
@@ -1494,15 +1594,18 @@ const GAPS_US: u64 = 60_000_000;
 /// The most that rule lets wait; whatever a stall leaves below stays.
 const KEEP_US: u32 = 80_000;
 
-/// How much sound waits in the TV's SDL queue: what the latest packet of the last ten minutes
-/// needed. It used to start with 40 ms and keep whatever a stall left on top, up to 80 ms, for the
-/// rest of the stream.
+/// Three clean minutes earn the adaptive queue another try. If the TV needs
+/// the larger queue again, double the quiet interval up to twelve minutes.
+const CLEAN_US: u64 = 3 * GAPS_US;
+
+/// How much sound waits in the TV's SDL queue.
 struct QueueLevel {
     reserve: Reserve,
     packet_us: u32,
     period_us: u32,
-    /// When what was queued last runs out; None before the first packet.
-    runs_out_us: Option<u64>,
+    primed: bool,
+    retry_at: u64,
+    clean_us: u64,
     /// The rule until 8.0.2 since the TV ran dry too often ([`MANY_GAPS`]).
     keeps: bool,
     /// Times the TV ran dry since `gaps_since_us`, and in the whole stream.
@@ -1518,11 +1621,12 @@ impl QueueLevel {
             |frames: u32| (u64::from(frames) * 1_000_000 / u64::from(sample_rate.max(1))) as u32;
         let (packet_us, period_us) = (us(samples_per_frame), us(u32::from(SDL_PERIOD)));
         Self {
-            // The queue has nobody to ask for concealment: running dry is silence.
-            reserve: Reserve::without_concealment(packet_us, period_us, LEAST_LATE_US),
+            reserve: Self::reserve(packet_us, period_us),
             packet_us,
             period_us,
-            runs_out_us: None,
+            primed: false,
+            retry_at: 0,
+            clean_us: CLEAN_US,
             keeps: false,
             gaps: 0,
             gaps_since_us: 0,
@@ -1531,9 +1635,14 @@ impl QueueLevel {
         }
     }
 
-    /// The TV ran dry. Many times a minute, and what a stall leaves is kept from now on.
+    fn reserve(packet_us: u32, period_us: u32) -> Reserve {
+        Reserve::for_tv(packet_us, period_us, LEAST_LATE_US)
+    }
+
+    /// The TV ran dry. Many times a minute, and what a stall leaves is kept for a while.
     fn ran_dry(&mut self, now_us: u64) {
         self.all_gaps += 1;
+        self.retry_at = now_us.saturating_add(self.clean_us);
         if now_us.saturating_sub(self.gaps_since_us) > GAPS_US {
             self.gaps_since_us = now_us;
             self.gaps = 0;
@@ -1541,11 +1650,19 @@ impl QueueLevel {
         self.gaps += 1;
         if self.gaps >= MANY_GAPS && !self.keeps {
             self.keeps = true;
+        }
+    }
+
+    /// The caller has dropped both audio locks before any logging.
+    fn report_switch(&self) {
+        if self.keeps {
             logf!(
                 "audio: the TV ran out of sound {MANY_GAPS} times within a minute; up to {} ms \
-                 stay queued from now on, as until 8.0.2",
+                 stay queued until the network settles",
                 KEEP_US / 1000
             );
+        } else {
+            logf!("audio: the TV's queue follows the network again");
         }
     }
 
@@ -1565,48 +1682,67 @@ impl QueueLevel {
         )
     }
 
-    /// The silence to queue in front of this packet, or None to leave the packet out.
-    /// `waiting_us` of sound is queued.
-    fn feed(&mut self, lost: bool, waiting_us: u32, now_us: u64) -> Option<u32> {
-        let lead = match self.runs_out_us {
-            None if lost => return None,
-            None => START_LEAD_US,
-            Some(runs_out) if waiting_us == 0 && now_us >= runs_out => {
-                if lost {
-                    self.reserve.passed();
-                    return None;
-                }
-                self.ran_dry(now_us);
-                let level = self.reserve.level_us(now_us);
-                let lead = if self.keeps {
-                    START_LEAD_US
-                } else {
-                    level.saturating_sub(self.packet_us).max(self.period_us)
-                };
-                let silence = u32::try_from(now_us - runs_out).unwrap_or(u32::MAX);
-                self.reserve.filled(silence.saturating_add(lead));
-                lead
-            }
-            Some(_) => 0,
-        };
-        if self.runs_out_us.is_some() {
-            let step = if self.keeps {
-                if waiting_us >= KEEP_US {
-                    Step::Skip
-                } else {
-                    Step::Play
-                }
-            } else if lost {
-                self.reserve.lost(now_us)
-            } else {
-                self.reserve.arrived(now_us, waiting_us + lead, None)
-            };
-            if step == Step::Skip {
-                self.left_out += 1;
+    /// The silence to queue before this packet, or None to leave it out.
+    /// The callback reports actual concealment and silence, even on a TV
+    /// that pulls larger periods than requested.
+    fn feed(
+        &mut self,
+        lost: bool,
+        waiting_us: u32,
+        now_us: u64,
+        concealed_us: u32,
+        silent_us: u32,
+    ) -> Option<u32> {
+        if !self.primed {
+            if lost {
                 return None;
             }
+            self.primed = true;
+            return Some(START_LEAD_US);
         }
-        self.runs_out_us = Some(now_us + u64::from(waiting_us + lead + self.packet_us));
+        let mut lead = 0;
+        if concealed_us != 0 || silent_us != 0 {
+            self.ran_dry(now_us);
+            // After a busy decoder the next callback may already have
+            // queued a recovery tail. Never split it from real sound.
+            if silent_us > 0 && waiting_us == 0 {
+                lead = if self.keeps {
+                    START_LEAD_US
+                } else {
+                    self.reserve
+                        .level_us(now_us)
+                        .saturating_sub(self.packet_us)
+                        .max(self.period_us)
+                };
+            }
+            self.reserve
+                .filled(concealed_us.saturating_add(silent_us).saturating_add(lead));
+        } else if self.keeps && now_us >= self.retry_at {
+            self.keeps = false;
+            self.clean_us = (self.clean_us * 2).min(4 * CLEAN_US);
+            self.gaps = 0;
+            self.reserve = Self::reserve(self.packet_us, self.period_us);
+        }
+        let step = if lost {
+            self.reserve.lost(now_us)
+        } else {
+            self.reserve.arrived(now_us, waiting_us + lead, None)
+        };
+        // Keep loss accounting while the old queue is in use, but leave real
+        // packets out only once at least 80 ms is already waiting.
+        let step = if self.keeps && (!lost || waiting_us >= KEEP_US) {
+            if waiting_us >= KEEP_US {
+                Step::Skip
+            } else {
+                Step::Play
+            }
+        } else {
+            step
+        };
+        if step == Step::Skip {
+            self.left_out += 1;
+            return None;
+        }
         Some(lead)
     }
 }
@@ -1643,11 +1779,9 @@ fn to_stereo(src: &[i16], channels: usize, dst: &mut Vec<i16>) {
 /// negotiated on this path, but a 5.1 packet still folds to stereo instead of failing.
 struct SdlAudio {
     shared: Arc<MediaShared>,
-    decoder: Option<opus::Decoder>,
     out: Option<AudioOut>,
     pcm: Vec<i16>,
     stereo: Vec<i16>,
-    silence: Vec<i16>,
     rate: u32,
     level: QueueLevel,
     /// The packets left out last, which the next one fades in from.
@@ -1662,7 +1796,7 @@ impl AudioRenderer for SdlAudio {
                 self.shared.fail_audio(e);
                 -1
             })?;
-        let out = AudioOut::open(setup.opus.sample_rate, decoder.channels).map_err(|e| {
+        let out = AudioOut::open(setup.opus.sample_rate, decoder).map_err(|e| {
             self.shared.fail_audio(e);
             -1
         })?;
@@ -1674,54 +1808,16 @@ impl AudioRenderer for SdlAudio {
         self.rate = setup.opus.sample_rate.max(1);
         self.level = QueueLevel::new(setup.samples_per_frame, self.rate);
         self.splice.clear();
-        self.decoder = Some(decoder);
         self.out = Some(out);
         self.started = false;
         Ok(())
     }
 
     fn play(&mut self, packet: Option<&[u8]>) {
-        let (Some(decoder), Some(out)) = (self.decoder.as_mut(), self.out.as_ref()) else {
-            return;
-        };
-        let Some(_sdl_guard) = crate::sdl::audio_guard() else {
-            return;
-        };
-        decoder.decode(packet, &mut self.pcm);
-        to_stereo(&self.pcm, decoder.channels, &mut self.stereo);
-        let bytes_per_second = u64::from(self.rate) * 4;
-        // SAFETY: plain SDL calls on the opened device, from the audio thread that owns it.
-        let queued = unsafe { (out.queued)(out.device) };
-        let waiting_us = (u64::from(queued) * 1_000_000 / bytes_per_second) as u32;
-        let Some(lead_us) = self.level.feed(packet.is_none(), waiting_us, now_us()) else {
-            // Decoded above all the same, so the decoder goes on without a gap.
-            if packet.is_some() {
-                self.splice.skipped(&self.stereo);
-            }
-            return;
-        };
-        if lead_us == 0 {
-            self.splice.join(&mut self.stereo, 2);
-        } else {
-            self.splice.clear();
-        }
-        self.silence.clear();
-        let lead_frames = u64::from(lead_us) * u64::from(self.rate) / 1_000_000;
-        self.silence.resize(lead_frames as usize * 2, 0);
-        for sound in [&self.silence, &self.stereo] {
-            let bytes = std::mem::size_of_val(sound.as_slice()) as u32;
-            // SAFETY: as above; `sound` is valid for the call and SDL copies it.
-            if bytes > 0 && unsafe { (out.queue)(out.device, sound.as_ptr().cast(), bytes) } != 0 {
-                self.shared.audio_errors.fetch_add(1, Ordering::Relaxed);
-                self.shared.sound_packet(false);
-                return;
-            }
-        }
-        self.shared.sound_packet(true);
-        if !self.started {
-            // SAFETY: as above.
-            unsafe { (out.pause)(out.device, 0) };
-            self.started = true;
+        let kept = self.level.keeps;
+        self.enqueue(packet);
+        if self.level.keeps != kept {
+            self.level.report_switch();
         }
     }
 
@@ -1732,8 +1828,87 @@ impl AudioRenderer for SdlAudio {
             logf!("{}, {}", self.level.summary(), out.report);
         }
         self.out = None;
-        self.decoder = None;
         self.started = false;
+    }
+}
+
+impl SdlAudio {
+    fn enqueue(&mut self, packet: Option<&[u8]>) {
+        let Some(out) = &self.out else { return };
+        let Some(_sdl_guard) = crate::sdl::audio_guard() else {
+            return;
+        };
+        let mut decoder = out.pull.decoder.lock().unwrap_or_else(|e| e.into_inner());
+        // Every real packet advances Opus, even one the reserve leaves out.
+        // A declared loss, though, may already have played in the callback.
+        if packet.is_some() {
+            decoder.decode(packet, &mut self.pcm);
+            to_stereo(&self.pcm, decoder.channels, &mut self.stereo);
+        }
+        let mut queue = out.pull.queue.lock().unwrap_or_else(|e| e.into_inner());
+        let micros = |frames: usize| {
+            (frames as u64 * 1_000_000 / u64::from(self.rate)).min(u64::from(u32::MAX)) as u32
+        };
+        if queue.period_frames > 0 {
+            self.level.period_us = micros(queue.period_frames);
+            self.level.reserve.set_device(self.level.period_us);
+        }
+        if packet.is_none() && queue.silent > 0 {
+            self.level.reserve.passed();
+            return;
+        }
+        let waiting_us = micros(queue.samples.len() / 2);
+        let (concealed, silent) = queue.take_gap();
+        let Some(lead_us) = self.level.feed(
+            packet.is_none(),
+            waiting_us,
+            now_us(),
+            micros(concealed),
+            micros(silent),
+        ) else {
+            if packet.is_some() {
+                self.splice.skipped(&self.stereo);
+            }
+            return;
+        };
+        if packet.is_none() {
+            // A covered loss was already rejected above. Keep the decoder
+            // reserved but let SDL drain any waiting sound during this PLC.
+            drop(queue);
+            #[cfg(test)]
+            if let Some(callback) = out.pull.during_loss {
+                callback(&out.pull);
+            }
+            decoder.decode(None, &mut self.pcm);
+            to_stereo(&self.pcm, decoder.channels, &mut self.stereo);
+            queue = out.pull.queue.lock().unwrap_or_else(|e| e.into_inner());
+            if queue.silent > 0 {
+                // A pull used the lost packet's time while Opus was busy.
+                self.level.reserve.passed();
+                return;
+            }
+        }
+        drop(decoder);
+        if lead_us == 0 {
+            self.splice.join(&mut self.stereo, 2);
+        } else {
+            self.splice.clear();
+            let lead_frames = u64::from(lead_us) * u64::from(self.rate) / 1_000_000;
+            let len = queue.samples.len() + lead_frames as usize * 2;
+            queue.samples.resize(len, 0);
+        }
+        queue.append(
+            &mut self.stereo,
+            packet.is_none(),
+            silent != 0 && waiting_us == 0,
+        );
+        drop(queue);
+        self.shared.sound_packet(true);
+        if !self.started {
+            // SAFETY: as above.
+            unsafe { (out.pause)(out.device, 0) };
+            self.started = true;
+        }
     }
 }
 
@@ -1759,11 +1934,9 @@ pub fn audio_renderer(shared: Arc<MediaShared>) -> Box<dyn AudioRenderer> {
     if shared.legacy {
         Box::new(SdlAudio {
             shared,
-            decoder: None,
             out: None,
             pcm: Vec::new(),
             stereo: Vec::new(),
-            silence: Vec::new(),
             rate: 48_000,
             level: QueueLevel::new(240, 48_000),
             splice: Splice::default(),
@@ -1783,6 +1956,28 @@ pub fn audio_renderer(shared: Arc<MediaShared>) -> Box<dyn AudioRenderer> {
 mod tests {
     use super::*;
     use crate::ndl::test_support::*;
+
+    #[test]
+    fn disabled_or_unadvertised_phase_lock_starts_no_workers() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let ndl = fake_ndl();
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        shared.enable_host_phase_lock();
+        shared.on_ndl_loaded(&ndl, 1);
+        assert!(shared.phase_bridge.get().is_none());
+        assert!(!shared.stop_phase_lock());
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        shared.configure_phase_lock(PhaseConfig {
+            stream_fps: 60,
+            screen_rate_x100: 6_000,
+        });
+        shared.on_ndl_loaded(&ndl, 1);
+        assert!(shared.phase_bridge.get().is_none());
+        assert!(!shared.stop_phase_lock());
+        shared.host_phase_lock.store(true, Ordering::Release);
+        shared.maybe_start_phase_lock(&ndl);
+        assert!(shared.phase_bridge.get().is_none());
+    }
 
     #[test]
     fn only_a_video_failure_requests_a_simpler_picture() {
@@ -2796,32 +2991,43 @@ mod tests {
     }
 
     fn tv_queue(seconds: u64, stall: Option<u64>) -> (Vec<u32>, u32) {
-        tv_queue_of(seconds, stall, 512, false)
+        tv_queue_of(seconds, stall, 150, 512, false)
     }
 
     /// Pairs of 5 ms packets every 10 ms into a queue the TV takes `samples` from; `stall` is
-    /// when (ms) 150 ms of packets are held back and come at once, `keeps` the rule until 8.0.2.
+    /// when (ms) `delay` ms of packets are held back and come at once, `keeps` the rule until 8.0.2.
     /// Returns what waited at the end of each second in us, and how often the TV found too little.
-    fn tv_queue_of(seconds: u64, stall: Option<u64>, samples: u32, keeps: bool) -> (Vec<u32>, u32) {
+    fn tv_queue_of(
+        seconds: u64,
+        stall: Option<u64>,
+        delay: u64,
+        samples: u32,
+        keeps: bool,
+    ) -> (Vec<u32>, u32) {
         let period_us = samples * 1000 / 48;
         let mut level = QueueLevel::new(240, 48_000);
         level.keeps = keeps;
+        level.retry_at = u64::MAX;
+        level.period_us = period_us;
+        level.reserve.set_device(period_us);
         let (mut queued, mut dry) = (0u32, 0);
         let mut next_take = None;
         let mut waited = Vec::new();
         for pair in 0..seconds * 100 {
             let sent = pair * 10;
             let at = match stall {
-                Some(from) if (from..from + 150).contains(&sent) => from + 150,
+                Some(from) if (from..from + delay).contains(&sent) => from + delay,
                 _ => sent,
             } * 1000;
+            let mut silent = 0;
             while let Some(take) = next_take.filter(|&take| take <= at) {
                 dry += u32::from(queued < period_us);
+                silent += period_us.saturating_sub(queued);
                 queued = queued.saturating_sub(period_us);
                 next_take = Some(take + u64::from(period_us));
             }
             for _ in 0..2 {
-                if let Some(lead) = level.feed(false, queued, at) {
+                if let Some(lead) = level.feed(false, queued, at, 0, std::mem::take(&mut silent)) {
                     queued += lead + 5_000;
                     next_take.get_or_insert(at + 3_000);
                 }
@@ -2845,6 +3051,15 @@ mod tests {
     }
 
     #[test]
+    fn paired_tv_queue_releases_one_50_ms_stall_within_forty_seconds() {
+        let (waited, _) = tv_queue_of(120, Some(60_000), 50, 512, false);
+        let mean = |s: &[u32]| s.iter().sum::<u32>() / s.len() as u32;
+        let before = mean(&waited[40..60]);
+        let after = mean(&waited[100..]);
+        assert!(after <= before + 5_000, "{before} us -> {after} us");
+    }
+
+    #[test]
     fn the_tv_queue_gives_a_stall_back() {
         let (waited, dry) = tv_queue(120, Some(30_000));
         assert!((1..=14).contains(&dry), "only the stall itself: {dry}");
@@ -2860,8 +3075,8 @@ mod tests {
     fn a_tv_that_takes_more_at_once_has_no_more_gaps_than_before() {
         for samples in [512, 1024, 2048] {
             for stall in [None, Some(30_000)] {
-                let (_, before) = tv_queue_of(120, stall, samples, true);
-                let (_, dry) = tv_queue_of(120, stall, samples, false);
+                let (_, before) = tv_queue_of(120, stall, 150, samples, true);
+                let (_, dry) = tv_queue_of(120, stall, 150, samples, false);
                 assert!(dry <= before, "{samples} {stall:?}: {dry}, was {before}");
             }
         }
@@ -2872,7 +3087,7 @@ mod tests {
         let run_dry = |every_us: u64, times: u64| {
             let mut level = QueueLevel::new(240, 48_000);
             for n in 0..=times {
-                level.feed(false, 0, n * every_us);
+                level.feed(false, 0, n * every_us, 0, 1000);
             }
             level
         };
@@ -2885,20 +3100,55 @@ mod tests {
         assert!(often.summary().contains("kept what stalls left"));
         // From here on nothing is left out below 80 ms, and an empty queue starts with 40.
         let now = 60_000_000;
-        assert_eq!(often.feed(false, 0, now), Some(START_LEAD_US));
-        assert_eq!(often.feed(false, KEEP_US - 1, now), Some(0));
-        assert_eq!(often.feed(false, KEEP_US, now), None);
+        assert_eq!(often.feed(false, 0, now, 0, 1000), Some(START_LEAD_US));
+        assert_eq!(often.feed(false, KEEP_US - 1, now, 0, 0), Some(0));
+        assert_eq!(often.feed(false, KEEP_US, now, 0, 0), None);
+    }
+
+    #[test]
+    fn one_tv_spike_is_forgotten_and_a_quiet_network_earns_another_try() {
+        let mut level = QueueLevel::new(240, 48_000);
+        // A single late burst eats the queue once, then every packet is on time.
+        for n in 0..12_000u64 {
+            let at = n * 5000;
+            let waiting = if n == 4_000 { 1_000 } else { 51_000 };
+            level.feed(false, waiting, at, 0, 0);
+        }
+        assert_eq!(level.reserve.lateness_us(), LEAST_LATE_US);
+        for n in 0..MANY_GAPS {
+            level.ran_dry(61_000_000 + u64::from(n) * 1_000_000);
+        }
+        assert!(level.keeps);
+        // A new gap restarts the clean period, even during fallback.
+        level.feed(false, 0, 200_000_000, 0, 10_000);
+        level.feed(false, 40_000, 250_000_000, 0, 0);
+        assert!(level.keeps);
+        level.feed(false, 40_000, 380_000_000, 0, 0);
+        assert!(!level.keeps);
+        for n in 0..MANY_GAPS {
+            level.ran_dry(381_000_000 + u64::from(n) * 1_000_000);
+        }
+        level.feed(false, 40_000, 566_000_000, 0, 0);
+        assert!(level.keeps);
+        level.feed(false, 40_000, 746_000_000, 0, 0);
+        assert!(!level.keeps);
     }
 
     #[test]
     fn a_tv_queue_that_ran_dry_starts_again_with_the_reserve() {
         let mut level = QueueLevel::new(240, 48_000);
-        assert_eq!(level.feed(true, 0, 0), None, "nothing to conceal from yet");
-        assert_eq!(level.feed(false, 0, 0), Some(START_LEAD_US));
-        assert_eq!(level.feed(false, 40_000, 0), Some(0));
-        // 45 ms were queued and 100 have passed: lost packets had their time in the silence.
-        assert_eq!(level.feed(true, 0, 100_000), None);
-        let lead = level.feed(false, 0, 100_000).expect("sound again");
+        assert_eq!(
+            level.feed(true, 0, 0, 0, 0),
+            None,
+            "nothing to conceal from yet"
+        );
+        assert_eq!(level.feed(false, 0, 0, 0, 0), Some(START_LEAD_US));
+        assert_eq!(level.feed(false, 40_000, 0, 0, 0), Some(0));
+        // 45 ms were queued and 100 have passed: the lost packet already had its time concealed.
+        assert_eq!(level.feed(true, 0, 100_000, 5_000, 0), None);
+        let lead = level
+            .feed(false, 0, 100_000, 35_000, 15_000)
+            .expect("sound again");
         assert!((10_000..START_LEAD_US + 15_000).contains(&lead), "{lead}");
     }
 

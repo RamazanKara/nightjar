@@ -2,7 +2,7 @@
 <resources>
     <string name="title_open_on_start">Startup screen</string>
     <string name="summary_open_on_start">Choose what opens at launch: Home, PC list, or a cancelable 3-second countdown to launch your last or favorite game.</string>
-    <string name="open_play_menu">Open this when Nightjar starts</string>
+    <string name="open_play_menu">Open when Nightjar starts</string>
     <string name="open_play_menu_stop">Stop opening this when Nightjar starts</string>
     <string name="open_play_countdown">Starting on %1$s in %2$d</string>
     <string name="open_play_skipped">%1$s didn’t start last time, so Nightjar opened as usual.</string>

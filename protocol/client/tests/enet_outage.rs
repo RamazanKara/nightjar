@@ -69,6 +69,12 @@ struct Net {
     client_sent: Vec<(u64, Vec<u8>)>,
     /// What the host received, with the time.
     received: Vec<(u64, Vec<u8>)>,
+    client_received: Vec<(u64, Vec<u8>)>,
+    /// Drop every hundredth datagram, even within bursts sent in the same millisecond.
+    drop_counter: Option<u32>,
+    datagrams: u32,
+    arrivals: u32,
+    last_arrival: [u64; 2],
     disconnected_at: Option<u64>,
 }
 
@@ -82,13 +88,23 @@ fn draw(at: u64, salt: u64) -> u64 {
 
 impl Net {
     fn new(link: Link, resend: Resend, host_kind: HostKind, timeout: Duration) -> Self {
+        Self::with_channels(link, resend, host_kind, timeout, 2)
+    }
+
+    fn with_channels(
+        link: Link,
+        resend: Resend,
+        host_kind: HostKind,
+        timeout: Duration,
+        channels: usize,
+    ) -> Self {
         // ENet takes 0 for "never"; start well away from it.
         let now = Rc::new(Cell::new(1_000_000));
         let settings = |nightjar: bool| {
             let now = now.clone();
             HostSettings {
                 peer_limit: 1,
-                channel_limit: 2,
+                channel_limit: channels,
                 time: Box::new(move || Duration::from_millis(now.get())),
                 seed: Some(7),
                 round_up_srtt: nightjar,
@@ -97,7 +113,7 @@ impl Net {
         };
         let host = Host::new(Socket::new(), settings(false)).unwrap();
         let mut client = Host::new(Socket::new(), settings(true)).unwrap();
-        let client_peer = client.connect(host_address(), 2, 0).unwrap().id();
+        let client_peer = client.connect(host_address(), channels, 0).unwrap().id();
         let mut net = Self {
             now,
             link,
@@ -115,6 +131,11 @@ impl Net {
             loss_percent: 0,
             client_sent: Vec::new(),
             received: Vec::new(),
+            client_received: Vec::new(),
+            drop_counter: None,
+            datagrams: 0,
+            arrivals: 0,
+            last_arrival: [0; 2],
             disconnected_at: None,
         };
         for _ in 0..5_000 {
@@ -126,6 +147,9 @@ impl Net {
         assert!(net.connected, "the peers did not connect");
         let peer = net.client.peer_mut(net.client_peer);
         configure_peer(peer, timeout);
+        if channels == 2 {
+            assert_eq!(peer.bulk_channel(), 0, "legacy peers use channel zero");
+        }
         if resend == Resend::Stock {
             stock_resend(peer);
         }
@@ -186,11 +210,13 @@ impl Net {
             match event {
                 Event::Connect { .. } => self.connected = true,
                 Event::Disconnect { .. } => self.disconnected_at = Some(now),
-                Event::Receive { .. } => {}
+                Event::Receive { packet, .. } => {
+                    self.client_received.push((now, packet.data().to_vec()))
+                }
             }
         }
         while let Some((_, datagram)) = self.host.socket_mut().read() {
-            let lost = draw(now, 1) % 100 < self.loss_percent;
+            let lost = self.lost(1);
             if !self.to_client_down && !lost {
                 let at = self.arrival_time(2, &self.to_client);
                 self.to_client.push_back((at, datagram));
@@ -204,12 +230,26 @@ impl Net {
         let now = self.now();
         while let Some((_, datagram)) = self.client.socket_mut().read() {
             self.client_sent.push((now, datagram.clone()));
-            let lost = draw(now, 3) % 100 < self.loss_percent;
+            let lost = self.lost(3);
             if !self.to_host_down && !lost {
                 let at = self.arrival_time(4, &self.to_host);
                 self.to_host.push_back((at, datagram));
             }
         }
+    }
+
+    fn lost(&mut self, salt: u64) -> bool {
+        let direction = (salt / 2) as usize;
+        self.datagrams += 1;
+        if self.last_arrival[direction] != self.now() {
+            self.last_arrival[direction] = self.now();
+            self.arrivals += 1;
+        }
+        if let Some(count) = &mut self.drop_counter {
+            *count += 1;
+            return count.is_multiple_of(100);
+        }
+        draw(self.now(), salt) % 100 < self.loss_percent
     }
 
     fn run(&mut self, ms: u64) {
@@ -679,4 +719,131 @@ fn a_host_that_never_hears_the_client_is_given_up_on_as_before_at_any_distance()
 fn stock_resend(peer: &mut rusty_enet::Peer<Socket>) {
     peer.set_resend_cap(0, 0);
     peer.set_resend_after_silence(false);
+}
+
+#[derive(Debug, Copy, Clone)]
+enum Traffic {
+    Interactive,
+    Bulk,
+    Mixed,
+}
+
+/// Round-trip time 40 ms. Count datagrams and distinct arrival times at each
+/// end on the clean link, where all datagrams in a batch wake the reader once.
+fn transfer(
+    from_host: bool,
+    protected: bool,
+    traffic: Traffic,
+    loss: bool,
+    channels: usize,
+) -> (u32, u32, Vec<u64>) {
+    use rubylight_protocol::control::BULK_CHANNEL;
+
+    let mut net = Net::with_channels(
+        Link {
+            rtt_ms: 40,
+            jitter_ms: 0,
+        },
+        Resend::Nightjar,
+        HostKind::Rubylight,
+        TIMEOUT,
+        channels,
+    );
+    net.received.clear();
+    net.client_received.clear();
+    net.drop_counter = loss.then_some(88); // Drop a fragment of the first frame.
+    net.datagrams = 0;
+    net.arrivals = 0;
+    let id = if from_host {
+        net.host_peer.unwrap()
+    } else {
+        net.client_peer
+    };
+    let sender = if from_host {
+        &mut net.host
+    } else {
+        &mut net.client
+    };
+    let tx = sender.peer_mut(id);
+    if !protected {
+        tx.set_bulk_channel(u8::MAX);
+    } else if from_host {
+        tx.set_bulk_channel(BULK_CHANNEL);
+    }
+    let protected = protected && channels > usize::from(BULK_CHANNEL);
+    let bulk = tx.bulk_channel();
+    assert_eq!(bulk, if protected { BULK_CHANNEL } else { 0 });
+    let frames = [vec![1; 60 * 1024], vec![2; 65_490], vec![3; 64_540]];
+    let loaded = !matches!(traffic, Traffic::Interactive);
+    let frames = if loaded { &frames[..] } else { &frames[..0] };
+    for frame in frames {
+        tx.send(bulk, &Packet::reliable(frame.as_slice())).unwrap();
+    }
+    sender.flush();
+    assert_eq!(sender.peer(id).has_unsent_reliable(), loaded && !protected);
+    net.run(2);
+    let sent = net.now();
+    let sender = if from_host {
+        &mut net.host
+    } else {
+        &mut net.client
+    };
+    let urgent = match traffic {
+        Traffic::Bulk => &[][..],
+        _ if from_host => &[0, 0],
+        // Touch at 120 Hz during a 40 ms RTT, plus a recovery request.
+        _ => &[1, 1, 1, 1, 1, 0],
+    };
+    for &channel in urgent {
+        sender
+            .peer_mut(id)
+            .send(channel, &Packet::reliable(&[9; 64][..]))
+            .unwrap();
+    }
+    sender.flush();
+    net.run(1_000);
+    let received = if from_host {
+        net.client_received
+    } else {
+        net.received
+    };
+    let mut large = received
+        .iter()
+        .filter(|(_, p)| p.len() > 64)
+        .map(|(_, p)| p);
+    for frame in frames {
+        assert_eq!(large.next(), Some(frame));
+    }
+    assert_eq!(received.len(), frames.len() + urgent.len());
+    let waits: Vec<_> = received
+        .iter()
+        .filter(|(_, p)| p.len() == 64)
+        .map(|(at, _)| at - sent)
+        .collect();
+    println!(
+        "host={from_host} protected={protected} traffic={traffic:?} loss={loss} urgent_ms={waits:?} datagrams={} arrivals={} complete={}",
+        net.datagrams,
+        net.arrivals,
+        received.last().unwrap().0 - sent
+    );
+    (net.datagrams, net.arrivals, waits)
+}
+
+#[test]
+fn bulk_transfers_leave_room_for_urgent_messages_in_both_directions() {
+    use Traffic::*;
+    for from_host in [false, true] {
+        let baseline = transfer(from_host, false, Interactive, false, 8);
+        assert_eq!(transfer(from_host, true, Interactive, false, 8), baseline);
+        let bulk_only = transfer(from_host, false, Bulk, false, 8);
+        let reserved = transfer(from_host, true, Bulk, false, 8);
+        assert_eq!(bulk_only.1, reserved.1);
+        for loss in [false, true] {
+            let old = transfer(from_host, false, Mixed, loss, 8);
+            let new = transfer(from_host, true, Mixed, loss, 8);
+            assert_eq!(transfer(from_host, true, Mixed, loss, 6), old);
+            assert!(old.2.iter().all(|&ms| ms >= 80));
+            assert_eq!(new.2, baseline.2);
+        }
+    }
 }

@@ -138,12 +138,9 @@ pub struct Row {
     pub scan: ScanReport,
     /// The swap chain's counters and vblank time just after the present call (0 when unknown).
     pub flip: Flip,
-    /// The last picture the compositor reported on the glass since the row before (Wayland).
-    pub glass: Glass,
 }
 
-/// A `wp_presentation` answer (`stream::wl_presentation`): it comes a refresh or more after its
-/// present, so a row carries the newest one answered since the row before, with its own frame.
+/// A delayed `wp_presentation` answer, matched by frame number in the host report window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Glass {
     pub frame: Option<u32>,
@@ -187,8 +184,11 @@ pub struct Flip {
     pub issued_us: u64,
 }
 
+// The bounded channel reserves slots once. Keep rows inline to avoid allocating per picture.
 enum Message {
-    Row(Box<Row>),
+    Row(Row),
+    #[cfg(any(target_os = "linux", test))]
+    Glass(Glass),
     Reports(Vec<(HostTiming, Option<HostTimingExtra>)>),
 }
 
@@ -249,7 +249,13 @@ impl TimingCsv {
 
     /// Queues one row. Never blocks; a full queue counts the row as lost.
     pub fn row(&self, row: Row) {
-        self.send(Message::Row(Box::new(row)));
+        self.send(Message::Row(row));
+    }
+
+    /// The row is queued before the next compositor poll. Send every reply, even between pictures.
+    #[cfg(any(target_os = "linux", test))]
+    pub(crate) fn glass(&self, answer: Glass) {
+        self.send(Message::Glass(answer));
     }
 
     /// Hands over the records of a 0x5536 report.
@@ -291,6 +297,8 @@ impl Drop for TimingCsv {
 // Format once the report is due, directly into the writer's reusable line.
 struct QueuedRow {
     row: Row,
+    // Only the writer knows the answer. Don't send an empty copy with every picture.
+    glass: Glass,
     lost: u64,
     previous_output: u64,
     fps: Option<f64>,
@@ -307,7 +315,7 @@ impl QueuedRow {
         out.push(',');
         write_scheduler_fields(out, row);
         out.push(',');
-        write_extra_fields(out, row);
+        write_extra_fields(out, row, &self.glass);
     }
 }
 
@@ -321,13 +329,22 @@ fn run(mut file: BufWriter<File>, inbox: std::sync::mpsc::Receiver<Message>, los
         let done = match inbox.recv_timeout(Duration::from_millis(100)) {
             Ok(Message::Row(row)) => {
                 pending.push_back(QueuedRow {
-                    row: *row,
+                    row,
+                    glass: Glass::default(),
                     lost: lost.load(Ordering::Relaxed),
                     previous_output,
                     fps: shown.push(row.render_us),
                     due_us: session::now_us() + record::ROW_DELAY_US,
                 });
                 previous_output = row.output_us;
+                false
+            }
+            #[cfg(any(target_os = "linux", test))]
+            Ok(Message::Glass(answer)) => {
+                // A missing or expired row must never donate its timestamp to the next picture.
+                if let Some(row) = pending.iter_mut().rev().find(|r| Some(r.row.number) == answer.frame) {
+                    row.glass = answer;
+                }
                 false
             }
             Ok(Message::Reports(reports)) => {
@@ -339,7 +356,7 @@ fn run(mut file: BufWriter<File>, inbox: std::sync::mpsc::Receiver<Message>, los
         };
         let now = if done { u64::MAX } else { session::now_us() };
         let mut wrote = false;
-        while pending.front().is_some_and(|row| row.due_us <= now) {
+        while pending.front().is_some_and(|row| row.due_us <= now || pending.len() >= QUEUE) {
             let row = pending.pop_front().expect("front row");
             row.write_line(&mut line, &mut record);
             let _ = writeln!(file, "{line}");
@@ -466,11 +483,11 @@ fn write_scheduler_fields(out: &mut String, row: &Row) {
 /// The desktop columns of one row, comma separated.
 pub fn extra_fields(row: &Row) -> String {
     let mut out = String::with_capacity(128);
-    write_extra_fields(&mut out, row);
+    write_extra_fields(&mut out, row, &Glass::default());
     out
 }
 
-fn write_extra_fields(out: &mut String, row: &Row) {
+fn write_extra_fields(out: &mut String, row: &Row, glass: &Glass) {
     let count = |n: u32| (n != 0).then_some(n);
     let flip = &row.flip;
     write!(out, "{}", row.early).unwrap();
@@ -494,13 +511,13 @@ fn write_extra_fields(out: &mut String, row: &Row) {
             .filter(|&c| !matches!(c, ',' | '"' | '\r' | '\n')),
     );
     field(out, timestamp(flip.issued_us));
-    field(out, row.glass.frame);
-    milliseconds(out, row.glass.to_glass_us.map(|us| us * 1000));
+    field(out, glass.frame);
+    milliseconds(out, glass.to_glass_us.map(|us| us * 1000));
     out.push(',');
-    if let Some(flags) = row.glass.flags {
+    if let Some(flags) = glass.flags {
         crate::stream::wl_presentation::write_flag_names(out, flags);
     }
-    field(out, row.glass.at_us.and_then(timestamp));
+    field(out, glass.at_us.and_then(timestamp));
 }
 
 #[cfg(test)]

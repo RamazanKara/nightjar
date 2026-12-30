@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Aktiviere „WLAN wach halten“ in den Einstellungen, wenn der WLAN-Energiesparmodus weiterhin Bilder bündelt.</string>
     <string name="doctor_advice_router_scan">Etwa alle %1$d s setzt das WLAN mehrmals kurz aus, jeweils für rund %2$d ms. Meist sieht dann der Router nach anderen Kanälen. Ein fester WLAN-Kanal in seinen Einstellungen kann das beenden.</string>
     <string name="doctor_advice_stop_scans">Auf diesem Gerät: Schalte unter Einstellungen → Standort → Standortdienste die WLAN-Suche und die Bluetooth-Suche aus.</string>
+    <string name="doctor_packets_try">Kleinere Pakete testen und neu verbinden</string>
+    <string name="doctor_packets_watch">Netzwerkverluste werden verglichen. Spiel weiter.</string>
+    <string name="doctor_packets_saved">Kleinere Pakete haben geholfen. Für diesen PC in diesem Netzwerk gespeichert.</string>
+    <string name="doctor_packets_undo">Automatik wiederherstellen und neu verbinden</string>
+    <string name="doctor_packets_no">Kleinere Pakete haben nicht geholfen. Automatik wieder aktiv.</string>
+    <string name="doctor_packets_short">Zu wenige Daten für den Vergleich. Automatik wieder aktiv.</string>
+    <string name="doctor_packets_save_failed">Die Paketgröße konnte nicht gespeichert werden.</string>
+    <string name="stream_restore_low">Die Bitrate liegt noch bei 2 Mbit/s. Erhöhe sie im Stream-Menü.</string>
 </resources>

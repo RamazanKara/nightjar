@@ -121,6 +121,14 @@ final class HeroArtLoader {
         return MEMORY.find(keyOf(host, app, source));
     }
 
+    boolean pending(String uuid) {
+        String prefix = uuid + ":";
+        synchronized (inFlight) {
+            for (String key : inFlight.keySet()) if (key.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
     /** Whether {@link #load} has anywhere to look for this game's wide art. Then it may still come, or turn out to be missing. */
     boolean mayHave(ComputerDetails host, NvApp app, ConsoleSnapshot.Source source) {
         if (released || app == null) return false;
@@ -182,6 +190,7 @@ final class HeroArtLoader {
                     }
                     if (loaded == null && !released) {
                         try {
+                            com.limelight.nvstream.AutoRateCheck.libraryRequest(host.uuid);
                             loaded = fetchHostHero(host, app, disk);
                         } catch (FileNotFoundException notFound) {
                             // A host 404 says nothing about a hero fetched later on the game page.
@@ -225,6 +234,16 @@ final class HeroArtLoader {
                 }
             }
         });
+    }
+
+    /** Card work reads local files only and never queues a full-size decode or a network lookup. */
+    File cachedFile(ComputerDetails pc, NvApp app, ConsoleSnapshot.Source source) {
+        if (released) return null;
+        if (pc != null && source != null && source.heroPath != null && !source.heroPath.isEmpty()) {
+            File cached = diskFile(pc, app, source);
+            if (cached.isFile()) return cached;
+        }
+        return GameInfo.coverWanted(context, app) ? GameInfo.get(context).cachedHero(GameInfo.Game.of(app)) : null;
     }
 
     private File diskFile(ComputerDetails host, NvApp app, ConsoleSnapshot.Source source) {

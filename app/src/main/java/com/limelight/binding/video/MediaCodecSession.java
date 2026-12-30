@@ -215,15 +215,16 @@ final class MediaCodecSession {
             }
         } else {
             configureHdr = r.currentHdrMode != null ? r.currentHdrMode : r.codecSelector.assumesHdr();
-            MediaCodecHdrControl.applyConfigureColor(format, configureHdr, r.getPreferredColorSpace(), r.currentHdrMetadata, r.getStreamTransfer());
+            if (r.upscaler != null) {
+                if (configureHdr != r.upscaler.drawsPqWarp()) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+                if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) r.vulkanHelper.closeUpscaler();
+            }
+            MediaCodecHdrControl.applyConfigureColor(format, configureHdr, r.getPreferredColorSpace(),
+                    r.upscaler == null ? r.currentHdrMetadata : null, r.getStreamTransfer());
         }
 
         LimeLog.info("Configuring with format: " + format);
 
-        if (r.upscaler != null && r.packing == null) {
-            if (Boolean.TRUE.equals(r.currentHdrMode)) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
-            if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) r.vulkanHelper.closeUpscaler();
-        }
         if (r.wantVulkan && r.vulkanRenderer == null) {
             VulkanRendererBridge created = r.vulkanHelper.createVulkanRenderer();
             r.reconfigure.publishVulkanRenderer(created);

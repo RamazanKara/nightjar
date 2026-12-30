@@ -47,6 +47,11 @@ fn main() {
 
     println!("cargo:rustc-check-cfg=cfg(pyrowave_metal)");
     println!("cargo:rerun-if-env-changed=NIGHTJAR_PYROWAVE_METAL");
+    // Apple TV at 120 Hz needs an undocumented interface, which Apple's App Store refuses. A build for
+    // the store leaves out the file that names it, and the app finds no such mode.
+    println!("cargo:rustc-check-cfg=cfg(tv_120hz)");
+    println!("cargo:rerun-if-env-changed=NIGHTJAR_APP_STORE");
+    let tv_120hz = tvos && std::env::var("NIGHTJAR_APP_STORE").as_deref() != Ok("1");
     if target_os == "macos" {
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
         let arch = if target_arch == "aarch64" { "arm64" } else { "x86_64" };
@@ -56,6 +61,7 @@ fn main() {
             ("macos_metal_present", "src/stream/macos_metal_present.m", true),
             ("frame_gen_metal", "src/stream/frame_gen_metal.m", true),
             ("frame_gen_vt", "src/stream/frame_gen_vt.m", true),
+            ("apple_network", "src/apple_network.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
             ("macos_system_keys", "src/stream/macos_system_keys.m", true),
             ("macos_raw_mouse", "src/stream/macos_raw_mouse.m", true),
@@ -114,6 +120,7 @@ fn main() {
         }
         for framework in [
             "AppKit",
+            "Network",
             "CoreGraphics",
             "AVFoundation",
             "CoreMedia",
@@ -182,6 +189,7 @@ fn main() {
             ("macos_metal_present", "src/stream/macos_metal_present.m", true),
             ("frame_gen_metal", "src/stream/frame_gen_metal.m", true),
             ("frame_gen_vt", "src/stream/frame_gen_vt.m", true),
+            ("apple_network", "src/apple_network.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
             ("vt444_presenter", "src/metal/vt444_presenter.m", false),
             ("ios_bridge", "src/ios_bridge.m", true),
@@ -195,6 +203,10 @@ fn main() {
         }
         if tvos {
             objc_sources.push(("ios_siri_remote", "src/ios_bridge/siri_remote.m", true));
+            if tv_120hz {
+                println!("cargo:rustc-cfg=tv_120hz");
+                objc_sources.push(("tv_mode", "src/ios_bridge/tv_mode.m", true));
+            }
         }
         let mut objects = Vec::with_capacity(objc_sources.len());
         for (name, rel, strict) in objc_sources {
@@ -252,7 +264,12 @@ fn main() {
             println!("cargo:rustc-link-search=native={sysroot}/usr/lib/swift");
         }
         let mut ar = std::process::Command::new(&ar_bin);
-        ar.arg("crs").arg(out.join("libnightjar_ios_bridges.a"));
+        // ar replaces members by name. Drop the optional bridge when switching builds.
+        let archive = out.join("libnightjar_ios_bridges.a");
+        if archive.exists() {
+            std::fs::remove_file(&archive).expect("replace iOS ObjC bridges");
+        }
+        ar.arg("crs").arg(archive);
         for obj in &objects {
             ar.arg(obj);
         }

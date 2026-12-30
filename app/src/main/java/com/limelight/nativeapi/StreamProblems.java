@@ -149,7 +149,10 @@ public final class StreamProblems {
             case "sound_unavailable": return R.string.pc_problem_sound_unavailable;
             case "app_sound_missing": return R.string.pc_problem_app_sound_missing;
             case "sound_not_connected": return R.string.pc_problem_sound_not_connected;
-            case "controller_driver": return R.string.pc_problem_controller_driver;
+            case "controller_unavailable":
+            case "controller_driver": return R.string.pc_problem_controller_unavailable;
+            case "controller_admin": return R.string.pc_problem_controller_admin;
+            case "controller_repair": return R.string.pc_problem_controller_driver;
             case "input_not_ready": return R.string.pc_problem_input_not_ready;
             case "input_blocked": return R.string.pc_problem_input_blocked;
             case "input_not_allowed": return R.string.pc_problem_input_not_allowed;

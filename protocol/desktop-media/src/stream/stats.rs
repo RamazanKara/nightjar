@@ -608,6 +608,10 @@ impl Streaming {
                 codec_name(f.format)
             ),
         );
+        #[cfg(target_os = "tvos")]
+        if let Some((width, height, hz)) = crate::sdl::tv_output() {
+            lines.plain("HDMI", format!("{width} × {height} @ {hz:.2} Hz"));
+        }
         // Packed 4:4:4 in HDR: whether the picture follows each scene (HDR10+), or why not.
         let hdr = self.texture.is_hdr();
         let peak = self.texture.packed_peak();
@@ -1156,12 +1160,20 @@ impl Streaming {
         }
         // As on Android: no samples for input-only, or while a manual bitrate change or trial runs.
         if self.facts.role != AppRole::InputOnly && !(self.bitrate_busy && !self.adaptive_bitrate) {
-            // The doctor names heat; the bitrate and quality below don't act on it by themselves.
+            // The doctor and tips see even a brief peak.
             let warm = Stats {
                 thermal_level: heat.level(),
                 ..tick
             };
             self.doctor.add(&warm);
+            if self.session.packet_tick(
+                stats.video,
+                self.facts.bitrate_kbps.max(0) as u32,
+                tick.now_ms,
+            ) && self.exit.is_none()
+            {
+                self.exit = Some(Exit::Reconnect);
+            }
             if self.focused
                 && !self.menu_visible
                 && self.facts.format & VIDEO_FORMAT_MASK_PYROWAVE == 0
@@ -1194,6 +1206,9 @@ impl Streaming {
                 }
             }
         }
+        // Only active automatic controllers read this tick. Manual settings and the PC's
+        // own bitrate controller keep their usual behaviour.
+        tick.thermal_level = self.power.adaptive_heat(now_us / 1000).level();
         let host_link_room = self.quality_policy.is_some() && self.host_link_has_room();
         let quality_target = self.quality_policy.as_mut().and_then(|policy| {
             if self.menu_visible || !self.focused || self.pending_mode.is_some() {
@@ -1790,6 +1805,11 @@ impl Streaming {
                 self.plan.display.width, self.plan.display.height, hz
             )
         });
+        // A mode the app asked the TV for is not the screen's own, which `plan` keeps the size of.
+        #[cfg(target_os = "tvos")]
+        let display = crate::sdl::tv_output()
+            .map(|(width, height, hz)| format!("{width} × {height} @ {hz:.2} Hz"))
+            .or(display);
         let client = ClientDiagnostics {
             version: client_version,
             os: std::env::consts::OS,

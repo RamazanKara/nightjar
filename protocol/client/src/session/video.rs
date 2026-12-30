@@ -8,7 +8,7 @@
 //! to document the padded Wi-Fi return packet, and 2026-12-22 to repeat a lost recovery request
 //! while only Wi-Fi keep-awake packets arrive. On 2026-12-24, publish packet-only changes
 //! without taking the statistics lock. On 2026-12-29, report decoded key frames to cancel
-//! pending retries on sessions that pace recovery requests.
+//! pending retries on sessions that pace recovery requests. On 2026-12-30, report HEVC startup waits.
 
 mod queue;
 mod refresh;
@@ -318,6 +318,11 @@ impl VideoShared {
             && state.gate.is_holding()
             && let Some(boundary) = loss_boundary
         {
+            // The receiver returned from a wrong number: the losses noted there never happened.
+            if (state.losses.back()).is_some_and(|&last| crate::video::is_before32(boundary, last))
+            {
+                state.losses.clear();
+            }
             let should_push = match state.losses.back() {
                 None => true,
                 Some(&last) => last != boundary && !crate::video::is_before32(boundary, last),
@@ -382,6 +387,7 @@ pub fn route(control: &ControlHandle, signals: &mut Vec<VideoSignal>) {
 fn wakes_control(signal: &VideoSignal) -> bool {
     match signal {
         VideoSignal::RequestIdr
+        | VideoSignal::RetryIdr
         | VideoSignal::InvalidateFrames { .. }
         | VideoSignal::FrameReceived { ltr: true, .. }
         | VideoSignal::TransportFeedback(_) => true,
@@ -427,28 +433,24 @@ pub struct VideoStream {
 
 pub(super) type DecoderCleanupGuard = super::shared::CleanupGuard<Box<dyn VideoDecoder>>;
 
+/// The receiver is live before the decoder opens. Direct submission transfers the
+/// running decoder to that thread; queued submission starts its usual consumer.
+pub(super) struct PendingDecoder {
+    direct: Option<std::sync::mpsc::Sender<DecoderCleanupGuard>>,
+    refresh: KeyFrameRequests,
+    control: ControlHandle,
+}
+
 impl VideoStream {
-    /// Starts the receive thread (and the decoder thread without direct submission), then
-    /// the pings. The decoder is set up and started.
-    pub fn start(
+    pub(super) fn listen(
         start: VideoStart,
-        decoder: Box<dyn VideoDecoder>,
         shared: Arc<VideoShared>,
         session: Arc<Shared>,
         control: ControlHandle,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<(Self, PendingDecoder)> {
         let stop = Arc::new(AtomicBool::new(false));
-        let (mut direct_guard, mut queued_guard) = if start.direct_submit {
-            (
-                DecoderCleanupGuard::new(decoder),
-                DecoderCleanupGuard::empty(),
-            )
-        } else {
-            (
-                DecoderCleanupGuard::empty(),
-                DecoderCleanupGuard::new(decoder),
-            )
-        };
+        let (sender, receiver) = std::sync::mpsc::channel();
+        shared.queue.opening();
         let mut stream = Self {
             shared: shared.clone(),
             session: session.clone(),
@@ -473,12 +475,6 @@ impl VideoStream {
         }
         stream.receive = Some(std::thread::Builder::new().name("VideoRecv".into()).spawn(
             move || {
-                let direct = direct_guard.take().map(|d| {
-                    Direct::new(
-                        d,
-                        KeyFrameRequests::with_min_window(fps, idr_request_interval),
-                    )
-                });
                 receive_session.prioritize_receive_thread(direct_submit);
                 receive_thread(
                     socket,
@@ -487,33 +483,15 @@ impl VideoStream {
                     receive_session,
                     receive_control,
                     receive_stop,
-                    direct,
+                    direct_submit.then_some((
+                        receiver,
+                        KeyFrameRequests::with_min_window(fps, idr_request_interval),
+                    )),
+                    fps,
                     coalescing,
                 )
             },
         )?);
-        if queued_guard.is_armed() {
-            let refresh = KeyFrameRequests::with_min_window(fps, idr_request_interval);
-            let decode_session = session.clone();
-            stream.decode = Some(std::thread::Builder::new().name("VideoDec".into()).spawn(
-                move || {
-                    // Armed above before the spawn; an empty guard hands back no decoder
-                    // instead of panicking the thread (a panic aborts the release build).
-                    let decoder = match queued_guard.take() {
-                        Some(decoder) => decoder,
-                        None => {
-                            decode_session.warn(
-                                "SEVERE: the decode thread started without a decoder; \
-                                     abandoning this stream's video",
-                            );
-                            return None;
-                        }
-                    };
-                    decode_session.prioritize_decode_thread();
-                    Some(decoder_thread(decoder, shared, control, refresh))
-                },
-            )?);
-        }
         stream.pinger = Some(Pinger::start_with_keepawake(
             "VideoPing",
             &start.socket,
@@ -521,7 +499,44 @@ impl VideoStream {
             start.ping_payload,
             start.uplink_keepawake,
         )?);
-        Ok(stream)
+        let pending = PendingDecoder {
+            direct: direct_submit.then_some(sender),
+            refresh: KeyFrameRequests::with_min_window(fps, idr_request_interval),
+            control,
+        };
+        Ok((stream, pending))
+    }
+
+    pub(super) fn attach(
+        &mut self,
+        pending: PendingDecoder,
+        decoder: Box<dyn VideoDecoder>,
+    ) -> std::io::Result<()> {
+        let mut guard = DecoderCleanupGuard::new(decoder);
+        if let Some(sender) = pending.direct {
+            return sender.send(guard).map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "video receiver stopped during decoder setup",
+                )
+            });
+        }
+        let shared = self.shared.clone();
+        let session = self.session.clone();
+        self.decode = Some(std::thread::Builder::new().name("VideoDec".into()).spawn(
+            move || {
+                let decoder = guard.take()?;
+                session.prioritize_decode_thread();
+                shared.queue.started();
+                Some(decoder_thread(
+                    decoder,
+                    shared,
+                    pending.control,
+                    pending.refresh,
+                ))
+            },
+        )?);
+        Ok(())
     }
 
     /// Moves the pings to another socket, for a roam.
@@ -618,6 +633,21 @@ impl IdleTimer {
     }
 }
 
+/// The oldest video packet (or `count` if none) and the video byte count.
+/// A fresh tail can share a read with several pictures waiting for the decoder.
+fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize) {
+    let mut first = count;
+    let mut bytes = 0;
+    for i in 0..count {
+        let datagram = batch.datagram(i);
+        if !rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
+            first = first.min(i);
+            bytes += datagram.len();
+        }
+    }
+    (first, bytes)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn receive_thread(
     mut socket: UdpSocket,
@@ -626,16 +656,26 @@ fn receive_thread(
     session: Arc<Shared>,
     control: ControlHandle,
     stop: Arc<AtomicBool>,
-    mut direct: Option<Direct>,
+    mut opening: Option<(
+        std::sync::mpsc::Receiver<DecoderCleanupGuard>,
+        KeyFrameRequests,
+    )>,
+    fps: i32,
     coalescing: bool,
 ) -> Option<Box<dyn VideoDecoder>> {
     let mut signals = Vec::new();
+    let mut direct = None;
     let waiting_since = Instant::now();
     let mut first_data: Option<Instant> = None;
-    let (encrypted, max_datagram) = {
+    let mut reported_wait = false;
+    let (encrypted, max_datagram, hevc) = {
         let receiver = lock(&shared.receiver);
         let encrypted = receiver.config().encryption_key.is_some();
-        (encrypted, receiver.max_datagram_size())
+        (
+            encrypted,
+            receiver.max_datagram_size(),
+            receiver.config().format & crate::video::VIDEO_FORMAT_MASK_H265 != 0,
+        )
     };
     let mut batch = net::BatchReceiver::new(&socket, max_datagram, coalescing);
     if !coalescing {
@@ -664,12 +704,35 @@ fn receive_thread(
     let mut idle = IdleTimer::default();
     let mut last_published_stats: Option<VideoStats> = None;
     while !stop.load(Ordering::Acquire) {
+        if let Some((receiver, _)) = &opening {
+            match receiver.try_recv() {
+                Ok(mut guard) => {
+                    let mut decoder = Direct::new(guard.take()?, opening.take()?.1);
+                    decoder.submit_opening(&shared, &mut staged, &mut signals);
+                    route(&control, &mut signals);
+                    // The pictures from before waited for the decoder to open, not for this reader.
+                    if control.with_session_quiet(|s| s.capabilities().progress_ping) {
+                        decoder.progress = Some(sink::Progress::new(fps));
+                    }
+                    direct = Some(decoder);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(trace) = trace.as_mut() {
             trace.waiting();
         }
         let timeout = reorder_deadline.map_or(net::UDP_RECV_POLL_TIMEOUT, |due| {
             Duration::from_micros(due.saturating_sub(now_us())).min(net::UDP_RECV_POLL_TIMEOUT)
         });
+        // An idle desktop may have sent just one picture. Don't leave
+        // that picture waiting for another packet to take the decoder.
+        let timeout = if opening.is_some() && shared.queue.len() != 0 {
+            timeout.min(Duration::from_millis(1))
+        } else {
+            timeout
+        };
         let received = next_socket.receive(&mut batch, &socket, timeout);
         // Whatever that receive returned: a refusal followed by a timeout or a failure.
         if let Some(e) = batch.take_fallback() {
@@ -704,15 +767,8 @@ fn receive_thread(
             socket = next;
             continue;
         }
-        let mut real_bytes = 0usize;
-        let mut has_real = false;
-        for i in 0..count {
-            let datagram = batch.datagram(i);
-            if !rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
-                real_bytes += datagram.len();
-                has_real = true;
-            }
-        }
+        let (first, real_bytes) = video_datagrams(&batch, count);
+        let has_real = first < count;
         if !has_real {
             if reorder_deadline.is_some_and(|due| now_us() >= due) {
                 reorder_deadline = receive_batch_stamped_inner(
@@ -741,7 +797,7 @@ fn receive_thread(
             if shared.reanchor_active.load(Ordering::Acquire) {
                 let drops = shared.stats().frame_drops;
                 if shared.reanchor_poll(drops, false, None, None) && !decoder_requested {
-                    signals.push(VideoSignal::RequestIdr);
+                    signals.push(VideoSignal::RetryIdr);
                 }
             }
             if !signals.is_empty() {
@@ -756,32 +812,50 @@ fn receive_thread(
                 session.terminate(error::NO_VIDEO_TRAFFIC);
                 break;
             }
-            if let Some(first) = first_data
-                && !shared.key_frame.load(Ordering::Relaxed)
-                && first.elapsed() >= FIRST_FRAME_TIMEOUT
+        } else {
+            idle.video();
+            if let Some(progress) = direct.as_mut().and_then(|d| d.progress.as_mut())
+                && let Some(behind) = progress.received(batch.queued_us(first))
             {
-                session.log("Terminating connection due to lack of a successful video frame");
-                session.terminate(error::NO_VIDEO_FRAME);
-                break;
+                control.with_session_quiet(|s| s.video_backlogged = behind);
             }
-            continue;
+            session.received(real_bytes);
+            first_data.get_or_insert_with(|| {
+                session.log(&format!(
+                    "Received first video packet after {} ms",
+                    waiting_since.elapsed().as_millis()
+                ));
+                if let Some((timeline, _)) = &shared.launch {
+                    timeline.mark("first packet");
+                }
+                Instant::now()
+            });
         }
-        idle.video();
-        session.received(real_bytes);
-        let first = *first_data.get_or_insert_with(|| {
-            session.log(&format!(
-                "Received first video packet after {} ms",
-                waiting_since.elapsed().as_millis()
-            ));
-            if let Some((timeline, _)) = &shared.launch {
-                timeline.mark("first packet");
+        // Use the very same pre-decode condition as NO_VIDEO_FRAME. A decoder
+        // asking for a second IDR or withholding an LTR ack is not this failure.
+        if let Some(first) = first_data {
+            if !shared.key_frame.load(Ordering::Relaxed) {
+                let elapsed = first.elapsed();
+                if elapsed >= FIRST_FRAME_TIMEOUT {
+                    session.log("Terminating connection due to lack of a successful video frame");
+                    session.terminate(error::NO_VIDEO_FRAME);
+                    break;
+                }
+                if hevc && !reported_wait && elapsed >= Duration::from_secs(2) {
+                    let skipped = lock(&shared.receiver)
+                        .first_skipped()
+                        .and_then(|frame| u16::try_from(frame).ok())
+                        .unwrap_or(0);
+                    control.with_session_quiet(|s| s.hevc_wait(Some(skipped)));
+                    reported_wait = true;
+                }
+            } else if reported_wait {
+                control.with_session_quiet(|s| s.hevc_wait(None));
+                reported_wait = false;
             }
-            Instant::now()
-        });
-        if !shared.key_frame.load(Ordering::Relaxed) && first.elapsed() >= FIRST_FRAME_TIMEOUT {
-            session.log("Terminating connection due to lack of a successful video frame");
-            session.terminate(error::NO_VIDEO_FRAME);
-            break;
+        }
+        if !has_real {
+            continue;
         }
         reorder_deadline = receive_batch_stamped_inner(
             ReceiveBatchCtx {
@@ -998,7 +1072,7 @@ fn receive_batch_stamped_inner(
                         receiver.last_drop_boundary(),
                     )
                 {
-                    signals.push(VideoSignal::RequestIdr);
+                    signals.push(VideoSignal::RetryIdr);
                 }
                 section_ended = frame_completed || signals[before..].iter().any(ends_section);
                 if let Some(d) = direct.as_deref_mut() {
@@ -1019,7 +1093,7 @@ fn receive_batch_stamped_inner(
                 && shared.reanchor_poll(stats.frame_drops, reanchor_disabled, None, None)
                 && recovery_anchor.is_none()
             {
-                signals.push(VideoSignal::RequestIdr);
+                signals.push(VideoSignal::RetryIdr);
             }
             shared.publish_stats(stats, last_published_stats);
         }

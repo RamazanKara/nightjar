@@ -35,6 +35,11 @@ pub(super) const HERO_ART_CAP: usize = 8;
 pub use nightjar_desktop_ui::hosts_model::cover_used;
 use nightjar_desktop_ui::hosts_model::stamp_covers;
 
+/// SDL reports physical RAM in MiB. An unknown size is no reason to evict the cache.
+pub(crate) fn trim_stream_art(ram_mib: i32) -> bool {
+    (1..=4096).contains(&ram_mib)
+}
+
 impl Hosts {
     /// As [`Self::spawn`], for a cover: on one of the few threads covers load on.
     pub(super) fn load_art(&self, work: impl FnOnce() -> Option<Event> + Send + 'static) {
@@ -75,9 +80,11 @@ impl Hosts {
         // A saved library or an evicted texture can ask while the PC is away. Read only from disk.
         let record = (host.reach == Reach::Online).then(|| host.connect_record());
         let cache = store.art_path(&host.record.unique_id, app, &version);
+        let job = host.library_jobs.clone();
         let files = self.art_files.clone();
         let scale = self.art_scale;
         self.load_art(move || {
+            let _job = job;
             let (bytes, decoded) = match pc_cover(&identity, record.as_ref(), &cache, &files, app) {
                 PcCover::Here(bytes, image) => (bytes, image),
                 // It may have a cover of its own that is not here. Where it lists none, the one found earlier
@@ -160,8 +167,10 @@ impl Hosts {
             format!("hero-{version}")
         };
         let cache = store.art_path(&record.unique_id, app, &hero_ver);
+        let job = host.library_jobs.clone();
         let files = self.art_files.clone();
         self.load_art(move || {
+            let _job = job;
             if let Ok(bytes) = std::fs::read(&cache) {
                 if let Some(img) = decode_image(&bytes) {
                     return Some(hero_event(id, app, version, false, Some(img)));
@@ -320,11 +329,15 @@ impl Hosts {
         self.trim_art(budget, HERO_ART_CAP);
     }
 
-    /// Keep the last launcher page ready for Back. Offscreen artwork competes with
-    /// VideoToolbox surfaces and Metal render targets for the same memory on Apple TV.
-    #[cfg(any(target_os = "tvos", test))]
-    pub(crate) fn trim_for_tv_stream(&mut self) {
+    /// Keep the last launcher page ready for Back, and the playing game's poster
+    /// for the curtain even when the stream started from another page.
+    pub(crate) fn trim_for_stream(&mut self, ctx: &egui::Context, host: u64, app: i32) {
+        if let Some(Art::Ready(texture)) = self.get(host).and_then(|h| h.art.get(&app)) {
+            let id = texture.id();
+            self.art_used.insert(id, self.art_frame);
+        }
         self.trim_art(0, 0);
+        crate::ambient::retain_covers(ctx, |id| self.art_used.contains_key(&id));
     }
 
     fn trim_art(&mut self, budget: usize, hero_cap: usize) {

@@ -78,6 +78,19 @@ public class NvHTTPLaunchParityTest {
         return context;
     }
 
+    @Test public void autoRateIsAnObjectAndTheClientPathNeverGoesInTheQuery() throws Exception {
+        ConnectionContext context = context("rubylight-30-serverinfo.xml");
+        context.hostCaps = TestHosts.caps(fixture("rubylight-30-serverinfo.xml").replace("</root>",
+                "<AutoRateCheckVersion>1</AutoRateCheckVersion></root>"));
+        assertTrue(context.hostCaps.has(HostCapabilities.Feature.AUTO_RATE_CHECK));
+        assertFalse(Json.parseObject(NvHttpLaunch.buildLaunchRequestJson(context, 42, false)).has("auto_rate"));
+        context.autoRate = Json.obj().put("wanted_kbps", 28284).put("path", "private-route")
+                .put("remote", false).put("mobile", false).put("link_mbps", 0);
+        Json.Obj launch = Json.parseObject(NvHttpLaunch.buildLaunchRequestJson(context, 42, false));
+        assertEquals(28284, launch.getObject("auto_rate").getInt("wanted_kbps"));
+        assertFalse(NvHTTP.getLaunchQuery(context, 42, false).contains("private-route"));
+    }
+
     private Query query(ConnectionContext context, boolean hdr) {
         return new Query(NvHTTP.getLaunchQuery(context, 42, hdr));
     }

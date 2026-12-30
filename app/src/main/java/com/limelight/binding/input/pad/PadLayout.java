@@ -331,11 +331,32 @@ public final class PadLayout {
         return "kbm_" + customButtons.size();
     }
 
+    // Only layouts saved before camera and desktop pointer movement were separated.
+    boolean legacyMouseAim;
+
+    boolean usesMouseAim() {
+        for (PadTouchZone zone : touchZones) {
+            if (zone.kind == PadTouchZone.Kind.LOOK_MOUSE) return true;
+        }
+        for (PadCustomButton button : customButtons) {
+            if (button.dragAim && button.bindingKind != PadCustomButton.BindingKind.GAMEPAD_BUTTON) return true;
+        }
+        return false;
+    }
+
+    private BelowButtons below;
+
+    void belowPicture(float perMm) {
+        below = new BelowButtons(perMm);
+    }
+
     public PadLayout copy() {
         PadLayout copy = new PadLayout();
+        copy.below = below;
         for (int i = 0; i < specs.length; i++) copy.specs[i].copyFrom(specs[i]);
         for (PadTouchZone z : touchZones) copy.touchZones.add(z.copy());
         for (PadCustomButton b : customButtons) copy.customButtons.add(b.copy());
+        copy.legacyMouseAim = legacyMouseAim;
         copy.glyph = glyph;
         copy.pointerMode = pointerMode;
         copy.facesSwapped = facesSwapped;
@@ -348,6 +369,7 @@ public final class PadLayout {
         for (PadTouchZone z : other.touchZones) touchZones.add(z.copy());
         customButtons.clear();
         for (PadCustomButton b : other.customButtons) customButtons.add(b.copy());
+        legacyMouseAim = other.legacyMouseAim;
         glyph = other.glyph;
         pointerMode = other.pointerMode;
         facesSwapped = other.facesSwapped;
@@ -363,6 +385,7 @@ public final class PadLayout {
     }
 
     public void reset() {
+        legacyMouseAim = false;
         for (Spec spec : specs) spec.copyFrom(new Spec(spec.defaultHidden));
         touchZones.clear();
         customButtons.clear();
@@ -468,10 +491,16 @@ public final class PadLayout {
      */
     public void setBounds(Control control, float left, float top, float w, float h, float width, float height,
                           float density) {
-        float u = unit(width, height, density);
-        setSize(control, Math.min(w, width) / Math.max(1e-6f, baseWidth(control) * u),
-                Math.min(h, height) / Math.max(1e-6f, baseHeight(control) * u));
+        setSize(control, Math.min(w, width) / fullSide(control, width, height, density, false),
+                Math.min(h, height) / fullSide(control, width, height, density, true));
         moveTo(control, left + w / 2, top + h / 2, width, height, density);
+    }
+
+    /** The control's width, or its height, in pixels at scale 1: over the picture or below it. */
+    private float fullSide(Control control, float width, float height, float density, boolean tall) {
+        float side = below != null && below.has(control) ? below.size(control, width, height, tall ? 3 : 2)
+                : (tall ? baseHeight(control) : baseWidth(control)) * unit(width, height, density);
+        return Math.max(1e-6f, side);
     }
 
     /**
@@ -485,9 +514,8 @@ public final class PadLayout {
         float most = Float.MAX_VALUE;
         if (width > 0 && height > 0) {
             // As wide or as tall as the surface, whichever comes first; a surface not yet laid out sets no limit.
-            float u = unit(width, height, density);
-            most = Math.min(width / Math.max(1e-6f, baseWidth(control) * u * widthScale),
-                    height / Math.max(1e-6f, baseHeight(control) * u * heightScale));
+            most = Math.min(width / Math.max(1e-6f, fullSide(control, width, height, density, false) * widthScale),
+                    height / Math.max(1e-6f, fullSide(control, width, height, density, true) * heightScale));
         }
         float f = Float.isNaN(factor) ? 1 : factor;
         // Where the two limits cross (a side at its smallest, another past a small surface), it can shrink, not grow.
@@ -606,6 +634,7 @@ public final class PadLayout {
     public float[] bounds(Control control, float width, float height, float density, float[] out) {
         Spec spec = spec(control);
         float u = unit(width, height, density);
+        if (below != null && below.bounds(control, spec, width, height, out)) return out;
         // Never wider or taller than the surface: a control grown to the whole surface fills it, and one sized on a
         // larger surface (before a fold or a window resize) fits again. A scale of 2 or less, all a layout saved
         // before free resizing has, never reaches the surface's size, so such a layout keeps its shape.

@@ -220,14 +220,14 @@ impl Launcher {
                         if self.has_play_on_row(ctx, host, game) {
                             actions.insert(1, GameAction::PlayOn);
                         }
-                        if super::super::settings::starts_games(self.tv) {
-                            actions.extend(open_on_start_action(
-                                host,
-                                game,
-                                &self.favourites,
-                                self.open_game.as_ref(),
-                            ));
-                        }
+                        actions.extend(open_on_start_action(
+                            host,
+                            game,
+                            &self.favourites,
+                            self.open_game.as_ref().filter(|_| {
+                                self.settings.open_on_start == crate::config::OpenOnStart::Chosen
+                            }),
+                        ));
                         let sources = self.library_sources(view.hosts);
                         // From a PC's own list it is for that PC's app alone.
                         let only_here = matches!(self.screen, Screen::Apps(_));
@@ -403,28 +403,37 @@ impl Launcher {
             Dialog::HomeView => {
                 // A row steps through its choices and Home changes behind the menu at once, so
                 // the menu stays open to try the next.
-                let s = &self.settings;
+                let mut s = self.home_view();
+                let layout = s.layout;
                 let sources = self.library_sources(view.hosts);
                 let library = self.library.get(&sources, &self.hidden_games);
                 let entries = library.shown();
                 let groups = console::offered_groups(entries);
-                let group = console::shown_group(s.home_group, entries);
+                let group = console::shown_group(s.group, entries);
                 let sorts = console::offered_sorts(entries);
-                let sort = console::Sort::shown(s, entries).by;
+                let sort = self.home_sort().available(entries).by;
                 let mut rows = vec![
-                    MenuRow::choice(Icon::Grid, en("Layout"), s.home_layout.label()),
+                    MenuRow::choice(Icon::Grid, en("Layout"), layout.label()),
                     MenuRow::choice(Icon::Folder, en("Group by"), group.label()),
                     MenuRow::choice(Icon::Sliders, en("Sort by"), sort.label()),
-                    MenuRow::choice(Icon::Down, en("Order"), s.home_order.label()),
+                    MenuRow::choice(Icon::Down, en("Order"), s.order.label()),
                 ];
                 // A list's lines have one size, so Card size shows only for the covers' layouts.
-                if s.home_layout != HomeLayout::List {
+                if layout != HomeLayout::List {
                     rows.push(MenuRow::choice(
                         Icon::Monitor,
                         en("Card size"),
-                        s.home_card_size.label(),
+                        s.size.label(),
                     ));
                 }
+                rows.push(MenuRow {
+                    icon: Icon::Moon,
+                    label: plugins::TITLE,
+                    hint: None,
+                    destructive: false,
+                    blocked: None,
+                    submenu: Some(String::new()),
+                });
                 let (outcome, took) = popover(
                     ctx,
                     "home-view",
@@ -437,16 +446,21 @@ impl Launcher {
                 );
                 focused = took;
                 match outcome {
+                    MenuOutcome::Chosen(n) if n + 1 == rows.len() => {
+                        close = true;
+                        self.open(Screen::Plugins);
+                    }
                     MenuOutcome::Chosen(n) => {
-                        let s = &mut self.settings;
                         match n {
-                            0 => s.home_layout = next_of(&HomeLayout::ALL, s.home_layout),
-                            1 => s.home_group = next_of(&groups, group),
-                            2 => s.home_sort = next_of(&sorts, sort),
-                            3 => s.home_order = next_of(&HomeOrder::ALL, s.home_order),
-                            _ => s.home_card_size = next_of(&CardSize::ALL, s.home_card_size),
+                            0 => {
+                                s.layout = next_of(&HomeLayout::ALL, layout);
+                            }
+                            1 => s.group = next_of(&groups, group),
+                            2 => s.sort = next_of(&sorts, sort),
+                            3 => s.order = next_of(&HomeOrder::ALL, s.order),
+                            _ => s.size = next_of(&CardSize::ALL, s.size),
                         }
-                        commands.push(Command::SaveSettings);
+                        self.change_view(s, commands);
                     }
                     MenuOutcome::Dismissed => close = true,
                     MenuOutcome::Open => {}
@@ -457,7 +471,7 @@ impl Launcher {
                 // a row stepped here changes Home and All games too, and the list behind the menu
                 // at once.
                 let host_id = *host;
-                let s = &self.settings;
+                let mut s = self.home_view();
                 let sources = self.library_sources(view.hosts);
                 let library = self.library.get(&sources, &self.hidden_games);
                 let sorts = match host_id {
@@ -469,18 +483,15 @@ impl Launcher {
                 };
                 let effective = match host_id {
                     Some(_) => {
-                        let by = if sorts.contains(&s.home_sort) {
-                            s.home_sort
+                        let by = if sorts.contains(&s.sort) {
+                            s.sort
                         } else {
                             crate::config::HomeSort::Title
                         };
-                        nightjar_policy::console::Sort {
-                            by,
-                            order: s.home_order,
-                        }
+                        nightjar_policy::console::Sort { by, order: s.order }
                     }
                     None => {
-                        let base = console::Sort::shown(s, library.shown());
+                        let base = self.home_sort().available(library.shown());
                         console::effective_sort_for_filter(
                             &self.library_filter,
                             nightjar_policy::console::Sort {
@@ -508,15 +519,14 @@ impl Launcher {
                 focused = took;
                 match outcome {
                     MenuOutcome::Chosen(n) => {
-                        let s = &mut self.settings;
                         match n {
-                            0 => s.home_sort = next_of(&sorts, effective.by),
+                            0 => s.sort = next_of(&sorts, effective.by),
                             _ => {
-                                s.home_sort = effective.by;
-                                s.home_order = next_of(&HomeOrder::ALL, effective.order);
+                                s.sort = effective.by;
+                                s.order = next_of(&HomeOrder::ALL, effective.order);
                             }
                         }
-                        commands.push(Command::SaveSettings);
+                        self.change_view(s, commands);
                     }
                     MenuOutcome::Dismissed => close = true,
                     MenuOutcome::Open => {}

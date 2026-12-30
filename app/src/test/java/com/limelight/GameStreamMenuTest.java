@@ -1,7 +1,11 @@
+/** Checks the Control Center against a running stream activity. */
 package com.limelight;
 
 import android.app.Application;
 import android.view.View;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.ViewCompat;
 
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.StreamConfiguration;
@@ -9,7 +13,9 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.TestHosts;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.ControlCenterModel;
 import com.limelight.ui.StreamMenu;
+import com.limelight.ui.VideoScaling;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -148,7 +154,7 @@ public class GameStreamMenuTest {
     }
 
     @Test
-    public void theOverlayPageOffAndCornerRowsActOnTheStream() {
+    public void theOverlayPageStaysOpenAndShowsEachNewChoice() {
         Game game = streamingGame("rubylight-serverinfo.xml");
         PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
         android.content.SharedPreferences stored = android.preference.PreferenceManager.getDefaultSharedPreferences(game);
@@ -157,15 +163,20 @@ public class GameStreamMenuTest {
         StreamMenu menu = open(game);
         menu.reveal(StreamMenu.Item.OVERLAY_PAGE).performClick();
         menu.row(StreamMenu.Item.OVERLAY_BOTTOM_RIGHT).performClick();
-        runMenuAction(game);
+        idle();
+        assertSame(menu.sheet(), game.streamMenu);
+        assertEquals(StreamMenu.Page.OVERLAY, menu.page());
+        assertEquals(game.getString(R.string.stream_choice_selected),
+                ViewCompat.getStateDescription(menu.row(StreamMenu.Item.OVERLAY_BOTTOM_RIGHT)));
         assertEquals("bottom_right", stored.getString("performance_overlay_position", ""));
         assertEquals("bottom_right", prefs.overlayPosition);
         assertTrue("A corner leaves the overlay on", prefs.enablePerfOverlay);
 
-        menu = open(game);
-        menu.reveal(StreamMenu.Item.OVERLAY_PAGE).performClick();
         menu.row(StreamMenu.Item.OVERLAY_OFF).performClick();
-        runMenuAction(game);
+        idle();
+        assertTrue(menu.sheet().isShowing());
+        assertEquals(game.getString(R.string.stream_choice_selected),
+                ViewCompat.getStateDescription(menu.row(StreamMenu.Item.OVERLAY_OFF)));
         assertFalse(prefs.enablePerfOverlay);
         assertFalse(stored.getBoolean("checkbox_enable_perf_overlay", true));
         assertEquals(View.GONE, game.findViewById(R.id.performanceOverlayScroll).getVisibility());
@@ -173,6 +184,105 @@ public class GameStreamMenuTest {
         StreamMenu.Options options = ReflectionHelpers.callInstanceMethod(game.menuActions, "streamMenuOptions");
         assertFalse(options.overlayShown);
         assertEquals("bottom_right", options.overlayPosition);
+        menu.sheet().dismiss();
+        idle();
+    }
+
+    @Test
+    public void choosingAndCancellingScalingReturnToPictureAndBackRetracesMore() {
+        Game game = GameRecoveryTestSupport.establishedGame();
+        game.setTheme(R.style.StreamTheme);
+        game.setContentView(R.layout.activity_game);
+        ReflectionHelpers.setField(game.conn, "hostDetails", TestHosts.details("rubylight-serverinfo.xml"));
+        game.prefConfig.upscalingMode = com.limelight.binding.video.UpscalingPolicy.Mode.OFF;
+        game.prefConfig.videoScaling = VideoScaling.FIT;
+        game.renderView = game.findViewById(R.id.surfaceView);
+        StreamMenu menu = open(game);
+        menu.row(StreamMenu.Item.MORE).performClick();
+        menu.select(ControlCenterModel.PICTURE);
+        View scaling = menu.row(StreamMenu.Item.VIDEO_SCALING);
+        assertTrue(scaling.requestFocusFromTouch());
+        scaling.performClick();
+        idle();
+        assertFalse("Only the picker is on screen", menu.sheet().isShowing());
+        assertEquals(1, game.suppressPipRefCount);
+        android.widget.ListView choices = ((AlertDialog) game.streamMenu).getListView();
+        choices.performItemClick(choices.getAdapter().getView(VideoScaling.FILL, null, choices),
+                VideoScaling.FILL, choices.getAdapter().getItemId(VideoScaling.FILL));
+        idle();
+        assertEquals(VideoScaling.FILL, game.prefConfig.videoScaling);
+        assertSame(menu.sheet(), game.streamMenu);
+        assertTrue(menu.sheet().isShowing());
+        assertEquals(ControlCenterModel.PICTURE, menu.module());
+        assertTrue(menu.row(StreamMenu.Item.VIDEO_SCALING).hasFocus());
+        assertEquals(1, game.suppressPipRefCount);
+
+        menu.row(StreamMenu.Item.VIDEO_SCALING).performClick();
+        game.streamMenu.onBackPressed();
+        idle();
+        assertSame(menu.sheet(), game.streamMenu);
+        assertNotNull(menu.row(StreamMenu.Item.VIDEO_SCALING));
+        assertEquals(VideoScaling.FILL, game.prefConfig.videoScaling);
+        menu.sheet().onBackPressed();
+        assertNull("Back goes to the modules", menu.row(StreamMenu.Item.MORE));
+        menu.sheet().onBackPressed();
+        assertNotNull(menu.row(StreamMenu.Item.MORE));
+        menu.sheet().onBackPressed();
+        idle();
+        assertNull(game.streamMenu);
+        assertEquals(0, game.suppressPipRefCount);
+    }
+
+    @Test
+    public void firstRowEditorTakesTheControllerAndReturnsToQuick() {
+        Game game = streamingGame("rubylight-serverinfo.xml");
+        StreamMenu menu = open(game);
+        menu.row(StreamMenu.Item.MORE).performClick();
+        menu.select(ControlCenterModel.QUICK);
+        for (int visit = 0; visit < 2; visit++) {
+            java.util.ArrayList<View> buttons = new java.util.ArrayList<>();
+            menu.sheet().getWindow().getDecorView().findViewsWithText(buttons,
+                    game.getString(R.string.title_control_center_favorites), View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, buttons.size());
+            assertTrue(buttons.get(0).requestFocusFromTouch());
+            buttons.get(0).performClick();
+            idle();
+            assertTrue(game.streamMenu instanceof com.limelight.ui.ActionSheet);
+            assertEquals(1, game.suppressPipRefCount);
+            assertFalse(menu.sheet().isShowing());
+            android.app.Dialog editor = game.streamMenu;
+            assertSame(game, editor.getOwnerActivity());
+            View body = ReflectionHelpers.getField(editor, "body");
+            assertNotNull("keeps clear of the fold and a TV's edges", body.getTag(R.id.adaptive_layout));
+            if (visit == 0) {
+                game.steerStreamMenu(android.view.KeyEvent.KEYCODE_BUTTON_B);
+                idle();
+                assertSame(menu.sheet(), game.streamMenu);
+                assertEquals(ControlCenterModel.QUICK, menu.module());
+                assertTrue(menu.row(StreamMenu.Item.FIRST_ROW).hasFocus());
+            } else {
+                game.connected = false;
+                game.streamMenu.dismiss();
+                idle();
+                assertNull(game.streamMenu);
+                assertEquals(0, game.suppressPipRefCount);
+            }
+            assertFalse(editor.isShowing());
+        }
+    }
+
+    @Test
+    public void aSettingCannotReopenTheMenuAfterTheStreamEnds() {
+        Game game = streamingGame("rubylight-serverinfo.xml");
+        StreamMenu menu = open(game);
+        menu.reveal(StreamMenu.Item.TOUCH_MODE).performClick();
+        assertTrue(game.streamMenu instanceof AlertDialog);
+        game.connected = false;
+        game.streamMenu.dismiss();
+        idle();
+        assertFalse(menu.sheet().isShowing());
+        assertNull(game.streamMenu);
+        assertEquals(0, game.suppressPipRefCount);
     }
 
     @Test

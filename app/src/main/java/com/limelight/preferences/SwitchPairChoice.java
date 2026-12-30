@@ -164,10 +164,21 @@ enum SwitchPairChoice {
         UiHelper.showDialog(activity, builder.create());
     }
 
-    private static void openAccessibilitySettings(Activity activity) {
+    static void openAccessibilitySettings(Activity activity) {
+        // Some Android settings apps expose an individual service page, others only the list.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                activity.startActivity(new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                        .putExtra(Intent.EXTRA_COMPONENT_NAME, new android.content.ComponentName(
+                                activity, KeyboardAccessibilityService.class).flattenToString()));
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                // Fall back to the public Accessibility screen.
+            }
+        }
         try {
             activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        } catch (ActivityNotFoundException ignored) {
+        } catch (ActivityNotFoundException | SecurityException ignored) {
             // Minimal Android TV or custom ROM builds may omit the Accessibility Settings screen.
         }
     }

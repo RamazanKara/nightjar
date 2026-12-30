@@ -13,7 +13,7 @@ use crate::config::FramePacing;
 use nightjar_policy::choices::{BackButton, BitrateMode, LowerBitrate, Roaming, SystemKeys};
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::open_play::StartScreen;
-use nightjar_policy::presets::{self, Preset};
+use nightjar_policy::presets::{self, Preset, TvPreset};
 use nightjar_policy::settings_search::{self, Query};
 use nightjar_policy::simple_profile as simple;
 use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
@@ -65,7 +65,14 @@ pub(super) fn rail_folded(section: &str) -> bool {
 
 /// Shared default [`Settings`] instance so per-frame settings rendering and diff checks never
 /// rebuild the 140-field struct.
-pub(super) fn default_settings() -> &'static Settings {
+pub(super) fn default_settings(webos: bool) -> &'static Settings {
+    if webos {
+        static TV: std::sync::OnceLock<Settings> = std::sync::OnceLock::new();
+        return TV.get_or_init(|| Settings {
+            phase_lock: false,
+            ..Settings::default()
+        });
+    }
     static DEFAULTS: std::sync::OnceLock<Settings> = std::sync::OnceLock::new();
     DEFAULTS.get_or_init(Settings::default)
 }
@@ -73,7 +80,7 @@ pub(super) fn default_settings() -> &'static Settings {
 /// Whether a Debug setting is not at its default: the section then shows without "Show debug
 /// settings", so a changed diagnostic is never out of sight.
 pub(super) fn debug_changed(s: &Settings) -> bool {
-    let defaults = default_settings();
+    let defaults = default_settings(false);
     SECTION_KEYS[section_index(en("Debug"))]
         .iter()
         .flat_map(|keys| keys.iter())
@@ -158,6 +165,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["radial_wheel_slots"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
+        &["osc_below"],
         &["osc_auto_hide"],
         &["osc_only_l3_r3"],
         &["osc_opacity"],
@@ -175,7 +183,10 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["swap_face_buttons"],
         &["gamepad_touchpad_as_mouse"],
         &["background_controllers"],
+        &["local_steam_buttons"],
+        &["steam_controller_direct"],
         &["disable_ui_gamepad"],
+        &["control_center_favorites"],
         &["control_center_scale"],
         &["controller_audio"],
         &["usb_forwarding"],
@@ -225,6 +236,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mute_on_focus_loss"],
         &["audio_passthrough"],
         &["sound_buffer"],
+        &["sound_period"],
     ],
     &[
         &["overlay", "overlay_mode"],
@@ -278,6 +290,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["native_decoding"],
         &["display_output"],
         &["amd_low_latency_decode"],
+        &["amd_stable_clocks"],
         &["steamos_dock_vrr_recovery"],
         &["mcp_troubleshooting_enabled"],
         &["mcp_computer_use_enabled"],
@@ -391,24 +404,23 @@ pub(super) fn system_keys_note_for_test() -> &'static str {
 use super::settings_previews::{self, Mark, Picture};
 #[cfg(test)]
 pub(crate) use choices::closest_fullscreen_mode;
-#[cfg(test)]
-pub(super) use choices::vrr_choice_where;
 pub use choices::{DISPLAY_CHOICES, FullscreenMode, overlay_size_list, pick_display_choice};
 pub(super) use choices::{
-    Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
+    PresetCard, Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
     display_choice_name, display_scale_gate, display_scale_name, emulated_controller_name,
     enhancement_name, error_correction_name, fractional_vsync_applies,
     fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_size_name,
-    preset_current, preset_key, preset_label, preset_section, preset_value, reset_to_defaults,
-    set_vrr_choice, sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
+    preset_current, preset_key, preset_label, preset_section, reset_to_defaults, set_vrr_choice,
+    sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };
+#[cfg(test)]
+pub(super) use choices::{preset_value, vrr_choice_where};
 #[cfg(test)]
 pub(super) use rows::{ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text};
 pub(super) use rows::{
     Rows, guide_hold_name, network_test_pc, set_start_screen, start_screen, test_pcs,
     value_text_for,
 };
-pub(in crate::ui) use tv::starts_games;
 pub use tv::{decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind};
 pub(super) use view::SettingsView;
 pub(crate) use view::{
@@ -519,6 +531,8 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) taps_kept: bool,
     pub(super) wayland: bool,
     pub(super) layered: bool,
+    /// The profile the next stream uses, on the main settings.
+    pub(super) profile: Option<crate::config::Profile>,
     /// The live overlay follows the launcher's zoom even in a scoped editor.
     pub(super) ui_zoom: u32,
     /// The controller remaps of the PC or game the page is for.
@@ -661,9 +675,9 @@ fn up_the_list(ui: &Ui, rows: Rect) {
     let above = ui.ctx().viewport(|v| {
         let drawn = &v.prev_pass.widgets;
         let in_list = |r: Rect| r.center().x < rows.left();
-        let from = drawn.get(id).filter(|w| {
-            w.layer_id == ui.layer_id() && in_list(w.rect) && !w.sense.senses_drag()
-        })?;
+        let from = drawn
+            .get(id)
+            .filter(|w| w.layer_id == ui.layer_id() && in_list(w.rect) && !w.sense.senses_drag())?;
         drawn
             .get_layer(from.layer_id)
             .filter(|w| {
@@ -963,7 +977,7 @@ impl Launcher {
             let mut add = |side: &mut Ui| {
                 self.settings_search(side);
                 self.customized_switch(side);
-                side.add_space(space::S);
+                side.add_space(crate::theme::plugin_metrics::gap(space::S));
                 self.section_list(side, sections, layered, ListPlace::Side, commands)
             };
             if own_scroll {
@@ -1063,7 +1077,7 @@ impl Launcher {
         if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
             self.presets_row(&mut column, commands);
             // A card of its own: the rows' group would otherwise join it.
-            column.add_space(space::L);
+            column.add_space(crate::theme::plugin_metrics::gap(space::L));
         }
         let before = (layered && keys).then(|| self.edit_overrides.keys().count());
         self.settings_rows(&mut column, view, commands, profile_result);
@@ -1271,7 +1285,7 @@ impl Launcher {
             let global_list = self.screen == Screen::Settings && self.settings_view.listing();
             if self.settings_view.stacked && (global_list || safe_area::duo(ui.ctx()).is_none()) {
                 heading(ui, words, ui.available_width());
-                ui.add_space(space::S);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
             } else {
                 self.page_head(ui, view, words, commands);
             }
@@ -1283,7 +1297,7 @@ impl Launcher {
             &trf("Results for “{}”", &[&query]),
             ui.available_width().min(SETTINGS_W),
         );
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         let total: usize = self.settings_view.found.iter().sum();
         let mut manage = false;
         ui.horizontal_wrapped(|ui| {
@@ -1315,7 +1329,7 @@ impl Launcher {
     ) {
         let width = ui.available_width().min(SETTINGS_W);
         let title_w = title_line(ui, words, f32::MAX).size().x;
-        let room = width - title_w - space::L;
+        let room = width - title_w - crate::theme::plugin_metrics::gap(space::L);
         if room >= 160.0 {
             ui.allocate_ui_with_layout(
                 vec2(width, CONTROL_HEIGHT),
@@ -1332,7 +1346,7 @@ impl Launcher {
             heading(ui, words, width);
             self.scope_control(ui, view, width, commands);
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     }
 
     /// The open section's rows, or every row the search finds or "Customized only" lists.
@@ -1405,7 +1419,7 @@ impl Launcher {
             toggled: None,
             focus_first,
             reset_drawn: Vec::new(),
-            defaults: default_settings(),
+            defaults: default_settings(self.tv && !self.apple_tv),
             display,
             style,
             drawn: Vec::new(),
@@ -1456,6 +1470,9 @@ impl Launcher {
             h.info.as_ref().is_some_and(|i| i.pyrowave_burst_probe) || h.record.pace.is_some()
         });
         let open_game = self.open_game.as_ref().map(|g| g.title.clone());
+        // As `active_profile`, beside the parts of self borrowed above.
+        let network = self.network.kind(&self.profiles.home_wifi);
+        let profile = self.profiles.profile(network).filter(|_| !layered).cloned();
         let (custom_size_on, custom_fps_on) = (&mut self.custom_size, &mut self.custom_fps);
         let confirm_reset = &mut self.settings_view.confirm_reset;
         let test_pc = &mut self.settings_view.test_pc;
@@ -1528,6 +1545,7 @@ impl Launcher {
                 taps_kept,
                 wayland,
                 layered,
+                profile,
                 ui_zoom,
                 layers: &layers,
                 open,
@@ -1633,7 +1651,7 @@ impl Launcher {
             } else if listing && !searching && rows.drawn.is_empty() {
                 nothing_customized(ui, layered);
             }
-            ui.add_space(space::XL);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
         }
         match instead {
             Some(NoResults::Clear) => {
@@ -1647,7 +1665,7 @@ impl Launcher {
             None => {}
         }
         if reset_all {
-            *s = reset_to_defaults(s);
+            *s = reset_to_defaults(s, self.tv && !self.apple_tv);
             (*custom_size_on, *custom_fps_on) = (None, None);
             // The cap for mobile data is a row of the page too, though the profiles keep it.
             if mobile_shown && !self.ios {

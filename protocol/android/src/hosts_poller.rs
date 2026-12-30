@@ -7,9 +7,8 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use nightjar_core::hosts::applist::{ApplistPollerHandle, ApplistUpdate};
-use nightjar_core::hosts::client_pool::HostClientPool;
 
 use crate::http::new_jstring;
 use crate::slab::{Slab, lock};
@@ -42,29 +41,21 @@ pub(crate) fn drain_all_pollers() {
     }
 }
 
-fn pool_for_host_manager(host_manager_handle: jlong) -> Option<Arc<HostClientPool>> {
-    HOST_MANAGERS
-        .get(host_manager_handle)
-        .map(|bridge| Arc::clone(bridge.manager.pool()))
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistPollerStart(
     mut env: JNIEnv,
     _: JClass,
     host_manager_handle: jlong,
+    uuid: JString,
     address: JString,
     http_port: jint,
     https_port: jint,
     cert_der: JByteArray,
 ) -> jlong {
-    let Some(address) = jstr(&mut env, &address) else {
+    let Some(uuid) = jstr(&mut env, &uuid) else {
         return 0;
     };
-    let Some(cert_bytes) = crate::bridge::byte_array_vec(&env, &cert_der) else {
-        return 0;
-    };
-    let Some(pool) = pool_for_host_manager(host_manager_handle) else {
+    let Some(bridge) = HOST_MANAGERS.get(host_manager_handle) else {
         return 0;
     };
     let updates: Arc<(Mutex<VecDeque<ApplistUpdate>>, Condvar)> =
@@ -72,24 +63,37 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistP
     let closed = Arc::new(AtomicBool::new(false));
     let updates_cb = Arc::clone(&updates);
     let closed_cb = Arc::clone(&closed);
-    let handle = ApplistPollerHandle::start(
-        pool,
-        address,
-        http_port.clamp(0, u16::MAX as i32) as u16,
-        https_port.clamp(0, u16::MAX as i32) as u16,
-        cert_bytes,
-        Box::new(move |update| {
-            if closed_cb.load(Ordering::Acquire) {
-                return;
-            }
-            let mut q = lock(&updates_cb.0);
-            if q.len() >= 16 {
-                q.pop_front();
-            }
-            q.push_back(update);
-            updates_cb.1.notify_all();
-        }),
-    );
+    let deliver = move |update| {
+        if closed_cb.load(Ordering::Acquire) {
+            return;
+        }
+        let mut q = lock(&updates_cb.0);
+        if q.len() >= 16 {
+            q.pop_front();
+        }
+        q.push_back(update);
+        updates_cb.1.notify_all();
+    };
+    let handle = if bridge.manager.get_snapshot(&uuid).is_some() {
+        ApplistPollerHandle::managed(bridge.manager.clone(), uuid, deliver)
+    } else {
+        // A caller can open an unsaved PC before it joins the registry. Only its
+        // supplied, pinned endpoint is eligible in that case.
+        let Some(address) = jstr(&mut env, &address) else {
+            return 0;
+        };
+        let Some(cert) = crate::bridge::byte_array_vec(&env, &cert_der) else {
+            return 0;
+        };
+        ApplistPollerHandle::start(
+            Arc::clone(bridge.manager.pool()),
+            address,
+            http_port.clamp(0, u16::MAX as i32) as u16,
+            https_port.clamp(0, u16::MAX as i32) as u16,
+            cert,
+            Box::new(deliver),
+        )
+    };
     APPLIST_POLLERS.insert(PollerBridge {
         handle,
         updates,
@@ -106,6 +110,18 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistP
     if let Some(bridge) = APPLIST_POLLERS.get(handle) {
         bridge.handle.poll_now();
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_applistPollerBusy(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) -> jboolean {
+    APPLIST_POLLERS
+        .get(handle)
+        .is_none_or(|bridge| bridge.handle.busy())
+        .into()
 }
 
 #[unsafe(no_mangle)]
@@ -148,8 +164,8 @@ mod tests {
 
     #[test]
     fn invalid_host_manager_handle_returns_none_without_identity_generation() {
-        assert!(pool_for_host_manager(0).is_none());
-        assert!(pool_for_host_manager(-1).is_none());
-        assert!(pool_for_host_manager(i64::MAX).is_none());
+        assert!(HOST_MANAGERS.get(0).is_none());
+        assert!(HOST_MANAGERS.get(-1).is_none());
+        assert!(HOST_MANAGERS.get(i64::MAX).is_none());
     }
 }

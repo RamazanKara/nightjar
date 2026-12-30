@@ -24,8 +24,10 @@
     <string name="guest_removed">正在玩的人已将你移出游戏。再次加入前请先问问对方。</string>
     <string name="guest_time_ended">你的访客时间已结束。请让正在玩的人再次允许你加入。</string>
     <string name="guest_nothing_to_join">你只能加入有人正在这台电脑上玩的游戏。请让对方启动游戏，然后在此处选择它。</string>
+    <string name="guest_leave_first">你正以访客身份在这台电脑上玩游戏。请先离开游戏。</string>
     <string name="guest_waiting">正在等待正在玩的人允许你加入…</string>
     <string name="session_error_permission">此设备无权执行该操作。它的权限在电脑网页界面的“设备”页面中。</string>
+    <string name="session_error_guest_action">以访客身份玩游戏时无法执行此操作。</string>
     <string name="session_error_no_session">电脑上已没有正在运行的游戏。</string>
     <string name="session_error_not_owner">只有正在游玩的设备或拥有主机控制权限的设备才能执行此操作。</string>
     <string name="session_error_guests_watching">有访客正在观看另一台设备上的串流。请先在那台设备上结束，或等他们离开。</string>

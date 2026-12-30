@@ -2,6 +2,7 @@
  * Password-encrypted full-client configuration backup, pre-apply diff preview, restore, and
  * Storage Access Framework (SAF) folder sync manager for Nightjar Android.
  *
+ * 2026-12-30: Include the local plugin choice in manual backups only.
  * 2026-12-21: Share the SAF writer, bound full exports and reject incomplete or mixed restores.
  * Adapted in design from Moonlight V+ (https://github.com/qiin2333/moonlight-vplus,
  * BACKUP_AND_MIGRATION_EN.md, GPL-3.0).
@@ -25,6 +26,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.GamepadStickCalibration;
 import com.limelight.files.FileShareIntents;
+import com.limelight.ui.PluginStore;
 import com.limelight.preferences.BalancedPacingNotice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.AppTheme;
@@ -91,8 +93,14 @@ public final class ClientBackupManager {
 
     private static final String IDENTITY_FILE_NAME = "identity.json";
 
+    private static List<String> withLookStores(String... names) {
+        List<String> stores = new ArrayList<>(Arrays.asList(names));
+        stores.addAll(PluginStore.STORES);
+        return Collections.unmodifiableList(stores);
+    }
+
     /** Named SharedPreferences stores grouped into per-PC/per-game profiles. */
-    static final List<String> PROFILE_STORES = Collections.unmodifiableList(Arrays.asList(
+    static final List<String> PROFILE_STORES = withLookStores(
             "HostStreamProfiles",
             "StreamProfiles",
             "AppStreamSettings",
@@ -106,7 +114,7 @@ public final class ClientBackupManager {
             "ControllerMapLayers",
             "nightjar_gyro_mapping",
             GamepadStickCalibration.PREFS_NAME
-    ));
+    );
 
     /** Named SharedPreferences stores holding custom touch and on-screen controller layouts. */
     static final List<String> TOUCH_LAYOUT_STORES = Collections.unmodifiableList(Arrays.asList(
@@ -120,7 +128,7 @@ public final class ClientBackupManager {
      * written even when empty, so that a backup without one is an older one, whose restore leaves this
      * device's values alone.
      */
-    private static final Set<String> STORES_NEWER_THAN_801 = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+    private static final Set<String> STORES_NEWER_THAN_801 = Collections.unmodifiableSet(new HashSet<>(withLookStores(
             "AdaptiveQuality",
             "HostDisplayChoices",
             "open_play",
@@ -153,6 +161,7 @@ public final class ClientBackupManager {
                 GamepadStickCalibration.PREFS_NAME}) {
             STORE_TYPES.put(store, "s");
         }
+        for (String store : PluginStore.STORES) STORE_TYPES.put(store, "s");
         STORE_TYPES.put("AppQuitOnLeave", "ss");
     }
 
@@ -591,6 +600,8 @@ public final class ClientBackupManager {
         }
         try {
             JSONObject payload = buildPayload(includePairingIdentity);
+            JSONObject stores = payload.getJSONObject("sections").getJSONObject("profileStores");
+            for (String store : PluginStore.STORES) stores.remove(store);
             String digest = includePairingIdentity ? null : settingsDigest(payload);
             // Repeating a backup pushes the previous generation out of the folder.
             if (automatic && digest != null && digest.equals(syncPrefs().getString(KEY_LAST_SYNC_DIGEST, null))) {
@@ -767,6 +778,7 @@ public final class ClientBackupManager {
 
     /** Keys of a named store that stay on this device: whether its last automatic start came to nothing. */
     private static Set<String> excludedKeys(String storeName) {
+        if (PluginStore.STORE.equals(storeName)) return Collections.singleton(PluginStore.GUARD);
         return "open_play".equals(storeName) ? Collections.singleton("armed") : Collections.emptySet();
     }
 

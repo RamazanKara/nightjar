@@ -238,6 +238,7 @@ pub(in crate::ui) fn value_text_for(
         "graphics_card" => tr(s.graphics_card.label()).to_owned(),
         "display_output" => tr(s.display_output.label()).to_owned(),
         "amd_low_latency_decode" => tr(s.amd_low_latency_decode.label()).to_owned(),
+        "steam_controller_direct" => tr(s.steam_controller_direct.label()).to_owned(),
         "pyrowave_decoder" => tr(s.pyrowave_decoder.label()).to_owned(),
         "native_decoding" => tr(s.native_decoding.label()).to_owned(),
         "window_mode" => window_name(s.window_mode).to_owned(),
@@ -279,6 +280,7 @@ pub(in crate::ui) fn value_text_for(
         "guide_hold_ms" => guide_hold_name(s.guide_hold_ms),
         "audio" => audio_name(super::tv::audio_channels(tv, s.audio)).to_owned(),
         "sound_buffer" => sound_buffer_name(s.sound_buffer),
+        "sound_period" => tr(s.sound_period.label()).to_owned(),
         "audio_output_device" if s.audio_output_device.is_empty() => {
             tr("System default").to_owned()
         }
@@ -317,6 +319,10 @@ pub(in crate::ui) fn value_text_for(
                 format!("{}%", crate::config::nearest_zoom(s.ui_zoom))
             }
         }
+        "control_center_favorites" if s.control_center_favorites.is_empty() => {
+            tr("Default").to_owned()
+        }
+        "control_center_favorites" => tr("Custom").to_owned(),
         "control_center_scale" => {
             if s.control_center_scale == 0 {
                 tr("Auto (follows Interface scale)").to_owned()
@@ -403,6 +409,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
             "controllers",
             "controller_button_mapping",
             "controller_test",
+            "cover_controls",
             "list_rumble_feel",
         ],
     ),
@@ -412,6 +419,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
             "touch_mode",
             "checkbox_absolute_mouse_mode",
             "checkbox_show_onscreen_controls",
+            "checkbox_osc_below",
         ],
     ),
     (
@@ -433,6 +441,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
         "app",
         &[
             "theme",
+            "plugins",
             "list_languages",
             "list_open_on_start",
             "help",
@@ -531,6 +540,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
         "gamepad_touchpad_as_mouse",
         "checkbox_gamepad_touchpad_as_mouse",
     ),
+    ("control_center_favorites", "control_center_favorites"),
     ("control_center_scale", "list_control_center_scale"),
     ("controller_shortcuts_help", "controller_shortcuts_help"),
     ("controller_combos", "controller_shortcut_combos"),
@@ -593,6 +603,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("input_only_any_host", "checkbox_input_only_any_host"),
     // App
     ("theme", "theme"),
+    ("plugins", "plugins"),
     ("language", "list_languages"),
     ("open_on_start", "list_open_on_start"),
     ("quick_resume", "checkbox_quick_resume"),
@@ -633,7 +644,7 @@ pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = [
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(in crate::ui) const ACTION_ROWS: [&str; 31] = [
+pub(in crate::ui) const ACTION_ROWS: [&str; 33] = [
     "mobile_bitrate",
     "hdr_calibration",
     "color_lut",
@@ -641,12 +652,14 @@ pub(in crate::ui) const ACTION_ROWS: [&str; 31] = [
     "frame_generation_pacing",
     "controller_buttons",
     "controller_test",
+    "steam_controller_access",
     "controller_shortcuts_help",
     "controller_combos",
     "keyboard_shortcuts",
     "stream_hotkeys",
     "connection_test",
     "private_networks",
+    "plugins",
     "pin_lock",
     "backup_and_sync",
     "backup_restore",
@@ -1141,6 +1154,8 @@ impl Rows<'_> {
             && !(nightjar_policy::client_commands::is_key(id) && !self.commands_offered)
             // A section the TV leaves out of its list has no rows for the search to find either.
             && !(self.tv && (super::tv::hides_for(self.apple_tv, id) || super::tv::hides_section(self.apple_tv, self.section)))
+            && !(id == "hdr_calibration"
+                && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
             && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
             && (self.ios
@@ -1209,7 +1224,11 @@ impl Rows<'_> {
             let of = |id: &str| essentials::group(id);
             let before = self.drawn.last().and_then(|(id, _)| of(id));
             if let Some(group) = of(id).filter(|group| before != Some(*group)) {
-                let above = if before.is_some() { space::XL } else { 0.0 };
+                let above = if before.is_some() {
+                    crate::theme::plugin_metrics::gap(space::XL)
+                } else {
+                    0.0
+                };
                 group_heading(ui, group, above);
             }
         } else if let Some((section, title)) = heading {
@@ -1220,9 +1239,9 @@ impl Rows<'_> {
                     group_heading(ui, self.group, 0.0);
                 }
             } else if title.is_empty() {
-                ui.add_space(space::XL);
+                ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
             } else {
-                group_heading(ui, title, space::XL);
+                group_heading(ui, title, crate::theme::plugin_metrics::gap(space::XL));
             }
         }
         self.found[at] += 1;
@@ -1303,7 +1322,7 @@ impl Rows<'_> {
             &mut lift,
             ui.ctx(),
             spot,
-            f32::from(radius::CONTROL),
+            f32::from(crate::theme::plugin_metrics::control_u8(radius::CONTROL)),
             feel.lift,
         );
         painter.extend(lift);
@@ -1318,7 +1337,12 @@ impl Rows<'_> {
             ),
             *ON_SURFACE_VARIANT,
         );
-        focus_ring(ui, spot, &response, radius::CONTROL);
+        focus_ring(
+            ui,
+            spot,
+            &response,
+            crate::theme::plugin_metrics::control_u8(radius::CONTROL),
+        );
         if response.clicked() {
             self.toggled = Some(at);
         }
@@ -1348,7 +1372,8 @@ impl Rows<'_> {
             trf("More {} settings ({})", &[&name, &self.folded])
         };
         // Up to the chevron; long words go on in a second line.
-        let room = fold.rect.width() - 18.0 - 28.0 - 10.0 - space::S;
+        let room =
+            fold.rect.width() - 18.0 - 28.0 - 10.0 - crate::theme::plugin_metrics::gap(space::S);
         let galley = fold
             .painter
             .layout(words.clone(), semibold(text::BODY), *ON_SURFACE, room);
@@ -1368,13 +1393,13 @@ impl Rows<'_> {
 
 /// A section's heading among search results.
 pub(super) fn search_heading(ui: &mut Ui, title: &str) {
-    ui.add_space(space::XL);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
     ui.label(
         RichText::new(tr(title))
             .font(bold(text::SECTION))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 /// A group's heading inside a section, `above` apart from what comes before it.
@@ -1385,7 +1410,7 @@ pub(super) fn group_heading(ui: &mut Ui, title: &str, above: f32) {
             .font(bold(text::SECTION))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
 }
 
 pub(super) fn stream_menu_button_name(choice: Option<&str>) -> String {
@@ -1482,7 +1507,7 @@ pub(super) fn test_pc_choice(
 ) {
     let mut pick = pc.id;
     let response = Combo::from_id_salt(salt)
-        .width(TEST_PC_W - space::S)
+        .width(TEST_PC_W - crate::theme::plugin_metrics::gap(space::S))
         .selected_text(pc.display_name())
         .show_ui(ui, |ui| {
             for each in pcs {

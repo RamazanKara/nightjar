@@ -2156,6 +2156,7 @@ unsafe fn enet_protocol_check_outgoing_commands<S: Socket>(
     let mut reliable_window: u16 = 0_i32 as u16;
     let mut command_size: usize;
     let mut window_wrap: i32 = 0_i32;
+    let mut bulk_blocked = false;
     let mut can_ping: i32 = 1_i32;
     current_command = (*peer).outgoing_commands.sentinel.next;
     current_send_reliable_command = (*peer).outgoing_send_reliable_commands.sentinel.next;
@@ -2197,6 +2198,13 @@ unsafe fn enet_protocol_check_outgoing_commands<S: Socket>(
             } else {
                 core::ptr::null_mut()
             };
+            // Rubylight: after a bulk fragment has to wait, skip its entire channel
+            // in this pass. A short tail must not get ahead of an earlier fragment.
+            let bulk = (*outgoing_command).command.header.channel_id == (*peer).bulk_channel
+                && !channel.is_null();
+            if bulk && bulk_blocked {
+                continue;
+            }
             reliable_window = ((*outgoing_command).reliable_sequence_number as i32
                 / PEER_RELIABLE_WINDOW_SIZE as i32) as u16;
             if !channel.is_null() {
@@ -2220,6 +2228,10 @@ unsafe fn enet_protocol_check_outgoing_commands<S: Socket>(
                                     >> (PEER_RELIABLE_WINDOWS as i32 - reliable_window as i32))
                             != 0)
                 {
+                    if bulk {
+                        bulk_blocked = true;
+                        continue;
+                    }
                     window_wrap = 1_i32;
                     current_send_reliable_command =
                         &mut (*peer).outgoing_send_reliable_commands.sentinel;
@@ -2230,14 +2242,21 @@ unsafe fn enet_protocol_check_outgoing_commands<S: Socket>(
                 let window_size: u32 = ((*peer).packet_throttle)
                     .wrapping_mul((*peer).window_size)
                     .wrapping_div(PEER_PACKET_THROTTLE_SCALE as i32 as u32);
+                // Rubylight: reserve up to 1 KiB for input and picture requests.
+                // Always allow one MTU so a throttled transfer makes progress.
+                let limit = if bulk {
+                    window_size - window_size / 64
+                } else {
+                    window_size
+                };
                 if ((*peer).reliable_data_in_transit)
                     .wrapping_add((*outgoing_command).fragment_length as u32)
-                    > (if window_size > (*peer).mtu {
-                        window_size
-                    } else {
-                        (*peer).mtu
-                    })
+                    > limit.max((*peer).mtu)
                 {
+                    if bulk {
+                        bulk_blocked = true;
+                        continue;
+                    }
                     current_send_reliable_command =
                         &mut (*peer).outgoing_send_reliable_commands.sentinel;
                     continue;

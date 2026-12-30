@@ -76,6 +76,19 @@ public class AppViewRecoveryPreviewTest {
     }
 
     @Test @Config(qualifiers = "w393dp-h851dp-port-notnight-xhdpi")
+    public void launcherTiles() throws Exception {
+        try (var controller = library()) {
+            Library screen = controller.get();
+            Feed feed = new Feed(screen);
+            loadCovers(feed);
+            feed.covers.keySet().removeAll(java.util.List.of(1, 2, 3));
+            feed.answer(catalogue(6).replace("Racing Game", "Steam Big Picture")
+                    .replace("Open World", "Playnite (Fullscreen)"));
+            capture(screen, "playnite-android");
+        }
+    }
+
+    @Test @Config(qualifiers = "w393dp-h851dp-port-notnight-xhdpi")
     public void artMenusAndNewGames() throws Exception {
         try (var controller = library()) {
             Library screen = controller.get();

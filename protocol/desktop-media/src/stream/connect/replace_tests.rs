@@ -28,6 +28,7 @@ pub(super) fn launch_plan() -> LaunchPlan {
         join: false,
         joined: false,
         small_stream_input_only: false,
+        above_pad: false,
         audio_only: None,
         settings: Settings::default(),
         identity: Arc::new(ClientIdentity::generate().expect("an identity")),
@@ -879,6 +880,7 @@ fn conventional_auto_uses_measurements_only_for_a_new_picture_stream() {
 fn auto_only_trusts_the_port_on_the_route_to_the_pc() {
     use crate::network::{Fallback, Route, Toward};
     let mut route = Route {
+        adapter: String::new(),
         toward: Ok(Toward {
             wireless: false,
             link_mbps: 100,

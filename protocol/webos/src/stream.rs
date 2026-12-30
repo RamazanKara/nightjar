@@ -15,7 +15,7 @@ use nightjar_core::connect::launch::{
     LaunchOutcome, LaunchTarget, execute_launch_or_resume, is_retryable_http_error,
     name_new_player, resume_moved_to,
 };
-use nightjar_core::control::{ConnectionStatus, ControlEvent};
+use nightjar_core::control::{ClientMessage, ConnectionStatus, ControlEvent};
 use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::http::{Error as HttpError, HostClient, LaunchRequest, StreamMove};
 use nightjar_core::route::{
@@ -154,6 +154,13 @@ pub fn wait_for_stops(timeout: Duration) -> bool {
     connects_idle && stops_idle
 }
 
+/// Whether no stream starts or stops, so that the decoder is free for the calibration page.
+pub fn decoder_free() -> bool {
+    [connect_gate(), stop_gate()]
+        .iter()
+        .all(|gate| *gate.pending.lock().unwrap_or_else(|p| p.into_inner()) == 0)
+}
+
 /// How this launch should treat a session already running on the PC.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LaunchIntent {
@@ -172,6 +179,13 @@ pub struct LaunchIntent {
     pub control_tile: bool,
 }
 
+impl LaunchIntent {
+    fn fresh_game(self) -> bool {
+        !self.join_running && !self.resume_only && !self.confirm_replace && !self.continue_here
+            && !self.control_tile
+    }
+}
+
 /// What a stream needs to start.
 pub struct Request {
     pub session_id: u64,
@@ -180,6 +194,8 @@ pub struct Request {
     pub http_port: u16,
     pub app: App,
     pub options: StreamOptions,
+    /// Calibrated HDR luminance volume for this TV, sent on `/launch`/`/resume` and `DisplayCaps`.
+    pub hdr_calibration: Option<nightjar_policy::hdr_calibration::HdrCalibrationVolume>,
     /// A conventional stream using the automatic target and permitting adjustments.
     pub auto_rate: bool,
     /// Settings directory and stable PC id, only for a fresh start with saved measurements enabled.
@@ -329,6 +345,14 @@ fn webos_video_capabilities(legacy: bool) -> u32 {
 /// legacy webOS 4 SDL audio keeps its queued `AudioDec` thread.
 fn webos_audio_capabilities(legacy: bool) -> u32 {
     if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
+}
+
+fn wired_speed_log(mbps: i32) -> String {
+    if mbps > 0 {
+        format!("link {mbps} Mbps")
+    } else {
+        "wired speed unknown".into()
+    }
 }
 
 /// Host pacing hints (`pyrowaveLinkMbps` and `clientWireless`) derived from the TV's active
@@ -493,6 +517,13 @@ impl Listener for EventListener {
             .control_messages
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = messages.to_vec();
+        if messages.contains(&rubylight_protocol::phase_lock::REPORT_MESSAGE_TYPE) {
+            self.media.enable_host_phase_lock();
+        }
+    }
+
+    fn capture_timing(&self, enabled: bool) {
+        self.media.telemetry.capture_timing(enabled);
     }
 
     fn stage_failed(&self, stage: Stage, error: i32) {
@@ -620,6 +651,9 @@ impl Listener for EventListener {
                 logf!("host HDR mode: {enabled}");
                 self.media.set_hdr(enabled, metadata);
             }
+            ControlEvent::GuestsChanged => {
+                send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
+            }
             ControlEvent::LaunchCurtain(state) => {
                 send_event(
                     &self.events,
@@ -682,6 +716,22 @@ impl Listener for EventListener {
                         result,
                     },
                 );
+            }
+            ControlEvent::HostTiming(records) => {
+                self.media.telemetry.record_host_timing(&records);
+            }
+            ControlEvent::PipelineRates(report) => {
+                self.media.telemetry.set_pipeline_rates(report);
+            }
+            ControlEvent::ClockSync { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_clock_sync(&reply, receive_us);
+            }
+            ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
+                let receive_us = nightjar_core::session::now_us()
+                    .saturating_sub(received.elapsed().as_micros() as u64);
+                self.media.telemetry.accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(
@@ -852,8 +902,7 @@ pub fn start(
             match result {
                 Ok(running) => {
                     if interrupt.is_interrupted() {
-                        running.session.stop();
-                        running.media.unload();
+                        running.stop_media();
                     } else {
                         match events.send(Event::StreamStarted {
                             session_id,
@@ -864,8 +913,7 @@ pub fn start(
                                 running,
                                 ..
                             })) => {
-                                running.session.stop();
-                                running.media.unload();
+                                running.stop_media();
                             }
                             Err(_) => {}
                         }
@@ -1047,6 +1095,18 @@ fn learn_route(request: &Request, running: &Running, by_player: bool) {
     stream_started(&request.address, request.http_port, https_port, by_player);
 }
 
+fn start_kbps(
+    kbps: u32,
+    auto_rate: bool,
+    network: &nightjar_desktop_ui::network_types::Network,
+) -> u32 {
+    if auto_rate {
+        nightjar_policy::bitrate::wired_start_kbps(kbps, network.wired_link_mbps())
+    } else {
+        kbps
+    }
+}
+
 fn connect(
     client: &Result<SelectedClient, String>,
     request: &Request,
@@ -1094,6 +1154,8 @@ fn connect(
             nightjar_desktop_config::tips::now(),
         );
     }
+    // Both the TV's decoder and stream tips may already have set a lower ceiling.
+    options.bitrate_kbps = start_kbps(options.bitrate_kbps, request.auto_rate, &network);
     let settings = &options;
     // Wait for any previous detached `stop()` to finish tearing down its session and unloading NDL
     // before launching/loading the new stream.
@@ -1171,7 +1233,26 @@ fn connect(
         None
     };
     let video_capabilities = webos_video_capabilities(legacy_ndl);
+    // webOS exposes the medium and speed, but no reliable data cost or connection
+    // identity. Never probe a page there. A fresh launch can still use the paired offer.
+    let auto_rate = (request.auto_rate
+        && info.capabilities.has(Feature::AutoRateCheck)
+        && request.intent.fresh_game()
+        && !automatic
+        && request.pause.is_none()
+        && info.current_game == 0
+        && info.current_game_uuid.as_deref().is_none_or(str::is_empty)
+        && request.app.control == nightjar_core::http::AppControl::None)
+        .then(|| nightjar_policy::rate_check::AutoRate {
+            wanted_kbps: settings.bitrate_kbps,
+            remote: request.address.parse().ok().is_none_or(|ip| {
+                nightjar_core::internet::is_tunnel(ip) || !nightjar_core::session::is_private(ip)
+            }),
+            link_mbps: network.wired_link_mbps(),
+            ..Default::default()
+        });
     let launch = LaunchRequest {
+        auto_rate,
         // Without RFI the control stream never acknowledges long-term references.
         acked_ltr: decoder_supports_rfi(offer.formats, video_capabilities),
         app_id: request.app.id,
@@ -1201,6 +1282,10 @@ fn connect(
         // So the PC takes a changed bitrate as it takes the start's, and a reconnect keeps it.
         rate_change: true,
         fec: Some(settings.error_correction.into()),
+        display_luminance: request
+            .hdr_calibration
+            .map(nightjar_policy::hdr_calibration::to_display_luminance),
+        hdr_calibration: request.hdr_calibration,
         ..Default::default()
     };
     let target = LaunchTarget {
@@ -1343,6 +1428,12 @@ fn connect(
         unbatched_input: true,
         decode_queue_bound: 2,
         idr_request_interval: WEBOS_IDR_REQUEST_INTERVAL,
+        packet_path: Some(nightjar_core::session::PacketPath::new(
+            &crate::paths::data_dir(),
+            &request.uuid,
+            nightjar_desktop_config::tips::network_mark(&network, &request.address),
+            network.link_mbps,
+        )),
         timeline,
         input_only: role == AppRole::InputOnly,
         remote_monitor: role == AppRole::RemoteMonitor,
@@ -1360,6 +1451,12 @@ fn connect(
         server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
     };
     let shared = MediaShared::new(audio, hdr);
+    if !legacy_ndl && settings.phase_lock && role == AppRole::Stream {
+        shared.configure_phase_lock(crate::phase::PhaseConfig {
+            stream_fps: fps,
+            screen_rate_x100: settings.screen_rate_x100,
+        });
+    }
     let listener = Arc::new(EventListener {
         session_id,
         http_port: info.external_port,
@@ -1369,11 +1466,12 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
         settings.bitrate_kbps,
+        wired_speed_log(pyrowave_link_mbps),
         settings.error_correction
     );
     let session = Session::start(
@@ -1427,6 +1525,17 @@ fn connect(
     })?;
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
+    if info.capabilities.receives_display_caps_in_stream()
+        && hdr
+        && role != AppRole::InputOnly
+        && let Some(calibrated) = request.hdr_calibration
+    {
+        let _ = session.send(ClientMessage::DisplayCaps(calibrated.to_display_caps()));
+        logf!(
+            "sent calibrated DisplayCaps ({})",
+            nightjar_policy::hdr_calibration::format_volume_summary(calibrated)
+        );
+    }
     if settings.sdr_10bit {
         logf!(
             "10-bit SDR: offered {:?}, the stream's format is 0x{format:x}",
@@ -1554,6 +1663,19 @@ fn stop_on_gate(
 }
 
 impl Running {
+    /// All exit paths release any accepted correction before stopping control.
+    fn stop_media(self) {
+        if self.media.stop_phase_lock() {
+            let _ = self
+                .session
+                .send(nightjar_core::control::ClientMessage::PhaseLockReport(
+                    rubylight_protocol::phase_lock::Report::RELEASE,
+                ));
+        }
+        self.session.stop();
+        self.media.unload();
+    }
+
     pub fn can_quit_game(&self, latest: Option<&ServerInfo>) -> bool {
         self.game_target.is_some()
             || !(self.targeted_quit || latest.is_some_and(|info| info.capabilities.targeted_quit()))
@@ -1577,10 +1699,7 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
     let target = running.quit_target();
     stop_on_gate(
         stop_gate(),
-        move || {
-            running.session.stop();
-            running.media.unload();
-        },
+        move || running.stop_media(),
         move || {
             if let Some((client, events, uuid)) = quit {
                 let result = target
@@ -1596,6 +1715,22 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
 mod tests {
     use super::*;
     use nightjar_policy::http::AppControl;
+
+    #[test]
+    fn only_a_fresh_game_can_ask_for_an_auto_rate_check() {
+        let game = LaunchIntent { ask_first: true, ..Default::default() };
+        assert!(game.fresh_game());
+        assert!(LaunchIntent::default().fresh_game());
+        for excluded in [
+            LaunchIntent { join_running: true, ..game },
+            LaunchIntent { resume_only: true, ..game },
+            LaunchIntent { continue_here: true, ..game },
+            LaunchIntent { confirm_replace: true, ..game },
+            LaunchIntent { control_tile: true, ..game },
+        ] {
+            assert!(!excluded.fresh_game());
+        }
+    }
 
     #[test]
     fn the_end_of_a_stream_shows_what_the_pc_answered_without_asking_again() {
@@ -2199,7 +2334,34 @@ mod tests {
     }
 
     #[test]
+    fn only_automatic_starts_fit_the_wired_port_after_decoder_and_learned_limits() {
+        use nightjar_desktop_ui::network_types::Network;
+        use nightjar_policy::bitrate::default_kbps;
+
+        let wired = |link_mbps| Network {
+            link_mbps,
+            ..Network::default()
+        };
+        let wifi = Network {
+            wifi: true,
+            ..Network::default()
+        };
+        for fps in [120, 90] {
+            let usual = default_kbps(3840, 2160, fps);
+            assert_eq!(start_kbps(usual, true, &wired(100)), 80_000);
+            assert_eq!(start_kbps(usual, false, &wired(100)), usual);
+            assert_eq!(start_kbps(usual, true, &wired(240)), usual);
+            assert_eq!(start_kbps(usual, true, &wifi), usual);
+            assert_eq!(start_kbps(usual, true, &Network::default()), usual);
+        }
+        assert_eq!(start_kbps(20_000, true, &wired(100)), 20_000);
+        assert_eq!(start_kbps(56_000, true, &wired(100)), 56_000);
+    }
+
+    #[test]
     fn webos_link_hints_and_gf16_match_network_and_ndl_generation() {
+        assert_eq!(wired_speed_log(0), "wired speed unknown");
+        assert_eq!(wired_speed_log(100), "link 100 Mbps");
         use nightjar_desktop_ui::network_types::Network;
 
         let wired = Network {

@@ -8,6 +8,7 @@ use super::*;
 
 mod art;
 mod movement;
+mod plugins;
 #[cfg(test)]
 pub(super) use art::words_scrim;
 use art::{Above, Fade};
@@ -720,7 +721,10 @@ fn paint_covers(ui: &Ui, fade: &Fade, rect: Rect) {
             return;
         }
         let mut shapes = Vec::new();
-        let (r, art) = (t::RADIUS_COVER, sharp.art.as_ref());
+        let (r, art) = (
+            crate::theme::plugin_metrics::cover(t::RADIUS_COVER),
+            sharp.art.as_ref(),
+        );
         let width = rect.width();
         cover_art(
             ui,

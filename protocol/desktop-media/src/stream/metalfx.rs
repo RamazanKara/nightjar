@@ -162,6 +162,11 @@ impl Spatial {
         self.input == input && self.output == output
     }
 
+    /// The decoder replaced the picture without a draw. Keep the ring for the next pass.
+    pub fn invalidate(&mut self) {
+        self.current = None;
+    }
+
     /// The last scaled picture, which a present without a new picture draws again (`fresh` is
     /// false): the pass and its wait for the GPU would cost about five milliseconds and draw the
     /// same picture.
@@ -250,7 +255,7 @@ impl Drop for Spatial {
 // YUV -> nonlinear RGB, matching the frame's matrix/range: BT.601 or BT.709 (BT.2020 pictures
 // keep SDL's path, `blocker`). P010 samples occupy the high ten bits of a normalized 16-bit
 // texture (not a normalized ten-bit texture).
-fn conversion(info: &FrameInfo) -> [f32; 8] {
+fn conversion(info: &FrameInfo) -> [f32; 10] {
     let (kr, kb) = match info.color_space {
         5 | 6 => (0.299, 0.114),
         _ => (0.2126, 0.0722),
@@ -284,6 +289,10 @@ fn conversion(info: &FrameInfo) -> [f32; 8] {
         -2.0 * kb * (1.0 - kb) / kg,
         -2.0 * kr * (1.0 - kr) / kg,
         2.0 * (1.0 - kb),
+        // Chroma sample offsets in luma pixels. VideoToolbox may specify
+        // a more precise location on the pixel buffer itself.
+        if info.centred_chroma { 0.5 } else { 1.0 },
+        0.5,
     ]
 }
 
@@ -301,15 +310,30 @@ mod tests {
     }
 
     /// The kernel's luma: (sample - offset) * scale.
-    fn luma(p: &[f32; 8], sample: f32) -> f32 {
+    fn luma(p: &[f32; 10], sample: f32) -> f32 {
         (sample - p[0]) * p[1]
     }
-    fn chroma(p: &[f32; 8], sample: f32) -> f32 {
+    fn chroma(p: &[f32; 10], sample: f32) -> f32 {
         (sample - p[2]) * p[3]
     }
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3
+    }
+
+    #[test]
+    fn chroma_edge_at_column_eight_respects_the_stream_location() {
+        for ten_bit in [0, 1] {
+            let mut frame = info(1, 1, ten_bit);
+            for (centred, expected) in [(false, 0.75), (true, 0.5625)] {
+                frame.centred_chroma = centred;
+                let p = conversion(&frame);
+                // Between UV texel centres 3.5 and 4.5, red rises from 0 to 0.75.
+                let at = (8.0 + p[8]) * 0.5;
+                assert!(close((at - 3.5) * 0.75, expected));
+                assert!(close(p[9], 0.5));
+            }
+        }
     }
 
     #[test]
@@ -347,11 +371,11 @@ mod tests {
             (2, [1.5748, -0.1873, -0.4681, 1.8556]),
         ] {
             let p = conversion(&info(space, 1, 0));
-            for (got, want) in p[4..].iter().zip(expected) {
+            for (got, want) in p[4..8].iter().zip(expected) {
                 assert!(
                     close(*got, want),
                     "space {space}: {:?} against {expected:?}",
-                    &p[4..]
+                    &p[4..8]
                 );
             }
         }

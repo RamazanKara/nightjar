@@ -122,6 +122,18 @@ public final class PcPicker {
         show(picker, card, v -> {
             List<HostSheet.Row> rows = new ArrayList<>();
             for (HostSheet.Row row : ShellPc.rows()) rows.add(row.current(row.card.uuid.equals(card.uuid)));
+            GameDetailActivity game = activity instanceof GameDetailActivity ? (GameDetailActivity) activity : null;
+            if (game != null) {
+                rows.removeIf(row -> row.card.uuid.equals(card.uuid));
+                rows.add(0, HostSheet.rowOf(activity, card, null, null, true));
+                for (ComputerDetails candidate : game.pickerHosts()) {
+                    if (HostFeed.asPaired(candidate) == null || rows.stream().anyMatch(row -> row.card.uuid.equals(candidate.uuid))) continue;
+                    boolean online = candidate.state == ComputerDetails.State.ONLINE;
+                    HomeModel.HostCard other = new HomeModel.HostCard(candidate.uuid, candidate.displayName(),
+                            online ? HomeModel.HostLine.GAMES : HomeModel.HostLine.OFFLINE, 0, online);
+                    rows.add(HostSheet.rowOf(activity, other, candidate, null, false));
+                }
+            }
             ViewGroup frame = activity.findViewById(R.id.glass_host);
             if (rows.isEmpty() || frame == null || !(activity instanceof ComponentActivity)) {
                 if (state.own == null) HostCapsule.openLibrary(activity, card.uuid, card.name);
@@ -130,6 +142,10 @@ public final class PcPicker {
             if (state.sheet == null) state.sheet = HostSheet.attach((ComponentActivity) activity, frame, picker);
             if (state.sheet.isOpen()) return;
             state.sheet.show(rows, picked -> {
+                if (game != null) {
+                    game.choosePc(picked);
+                    return;
+                }
                 if (state.own != null && picked.uuid.equals(state.own.uuid)) return;
                 HostCapsule.openLibrary(activity, picked.uuid, picked.name);
                 // One PC's library makes way for the next.

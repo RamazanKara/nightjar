@@ -231,6 +231,38 @@ impl Preset {
     }
 }
 
+/// Apple TV's own presets, for a TV that shows 120 Hz: a fixed size and rate the HDMI output can be
+/// switched to. Unlike the others they also set the codec and leave out HDR, 4:4:4, 10-bit SDR and
+/// what draws frames between frames: SDR in plain HEVC is what every such mode can show and the
+/// Apple TV keeps up with at this rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TvPreset {
+    FullHd,
+    QuadHd,
+}
+
+impl TvPreset {
+    pub const ALL: [Self; 2] = [Self::FullHd, Self::QuadHd];
+
+    /// The stream's and the output's size.
+    pub fn size(self) -> (u32, u32) {
+        match self {
+            Self::FullHd => (1920, 1080),
+            Self::QuadHd => (2560, 1440),
+        }
+    }
+
+    pub fn fps(self) -> u32 {
+        120
+    }
+
+    /// With V-Sync: only one picture waits then, and the PC's pictures keep step with the TV, also at
+    /// the 60 Hz of a TV that did not switch.
+    pub fn pacing(self) -> Pacing {
+        Pacing::Latency
+    }
+}
+
 /// The preset these settings are, or `None` for Custom.
 pub fn chosen(current: &Current) -> Option<Preset> {
     Preset::ALL
@@ -265,6 +297,23 @@ mod tests {
             ultra_low_latency: false,
             latency_switches_on: true,
             power: None,
+        }
+    }
+
+    #[test]
+    fn a_tv_preset_is_a_mode_of_its_own_and_reads_as_no_shared_preset() {
+        for preset in TvPreset::ALL {
+            let (width, height) = preset.size();
+            assert_eq!(width * 9, height * 16);
+            assert_eq!(preset.fps(), 120);
+            // A fixed size is no share of the screen, so none of the others matches it.
+            let current = Current {
+                resolution_scale: None,
+                fps_follows_screen: false,
+                fps: preset.fps(),
+                ..native()
+            };
+            assert_eq!(chosen(&current), None);
         }
     }
 

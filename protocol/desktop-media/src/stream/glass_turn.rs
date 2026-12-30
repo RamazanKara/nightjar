@@ -67,9 +67,7 @@ pub struct GlassTurn {
     rest_us: u64,
 }
 
-/// An answer comes about this long after the refresh it is for (µs).
-const ANSWER_US: u64 = 300;
-/// The next look for one that did not (µs).
+/// A repeat that waits for the screen to have no other picture on its way (µs).
 const AGAIN_US: u64 = 500;
 /// A picture that missed a refresh is on the screen with the one after. Longer than both and this no
 /// present waits: the window is covered, or the desktop forgot to answer (µs).
@@ -254,12 +252,9 @@ impl GlassTurn {
         let mut asked = self.asked.iter().rev().filter(|asked| !asked.repeat);
         let asked = asked.nth(self.at_a_time()? - 1)?.at_us;
         let longest = asked + 2 * refresh_us + SPARE_US;
-        if now_us >= longest {
-            return None;
-        }
-        // The screen takes a picture a refresh after the last at the earliest.
-        let shown = (self.shown_us).map_or(asked, |last| asked.max(last + refresh_us));
-        Some((shown + ANSWER_US).max(now_us + AGAIN_US).min(longest))
+        // A readable Wayland display wakes the loop, even if SDL has no event of
+        // its own. Only a missing answer needs a timer.
+        (now_us < longest).then_some(longest)
     }
 }
 
@@ -848,6 +843,22 @@ mod tests {
                 turn.answered(at, Some(at + 5_000), REFRESH);
             }
             assert_eq!(turn.as_fast_as(REFRESH), fast, "{fps} fps");
+        }
+    }
+
+    #[test]
+    fn a_turn_sets_one_deadline_for_a_missing_answer_even_on_variable_refresh() {
+        let mut turn = GlassTurn::default();
+        turn.presented(0);
+        turn.answered(0, Some(1_000), REFRESH);
+        for asked in [2_000, 20_000] {
+            turn.presented(asked);
+            let deadline = asked + 2 * REFRESH + SPARE_US;
+            assert_eq!(turn.waits_until_us(REFRESH, asked), Some(deadline));
+            assert_eq!(turn.waits_until_us(REFRESH, deadline - 1), Some(deadline));
+            assert_eq!(turn.waits_until_us(REFRESH, deadline), None);
+            turn.answered(asked, Some(asked + 3_000), REFRESH);
+            assert_eq!(turn.waits_until_us(REFRESH, asked + 3_000), None);
         }
     }
 

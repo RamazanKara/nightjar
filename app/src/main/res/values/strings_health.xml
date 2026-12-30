@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Turn on Keep Wi-Fi awake in Settings if Wi-Fi power saving keeps batching frames.</string>
     <string name="doctor_advice_router_scan">About every %1$d s the Wi-Fi pauses several times, for about %2$d ms each time. That is usually the router looking at other channels. A fixed Wi-Fi channel in its settings may stop this.</string>
     <string name="doctor_advice_stop_scans">On this device: under Settings → Location → Location services, turn off Wi-Fi scanning and Bluetooth scanning.</string>
+    <string name="doctor_packets_try">Try smaller packets and reconnect</string>
+    <string name="doctor_packets_watch">Comparing network drops. Keep playing.</string>
+    <string name="doctor_packets_saved">Smaller packets helped. Saved for this PC on this network.</string>
+    <string name="doctor_packets_undo">Restore Auto and reconnect</string>
+    <string name="doctor_packets_no">Smaller packets did not help. Auto restored.</string>
+    <string name="doctor_packets_short">Too little data to compare. Auto restored.</string>
+    <string name="doctor_packets_save_failed">Could not save the packet size.</string>
+    <string name="stream_restore_low">Bitrate is still at 2 Mbps. Raise it in the stream menu.</string>
 </resources>

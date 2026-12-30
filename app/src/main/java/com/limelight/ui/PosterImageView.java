@@ -14,6 +14,10 @@ import androidx.appcompat.widget.AppCompatImageView;
  */
 public class PosterImageView extends AppCompatImageView {
     private int placeholder;
+    private boolean cropBelowTitle;
+
+    /** A square tile already prints its name below the art. Keep the lower portion of a tall poster. */
+    public void cropBelowTitle() { cropBelowTitle = true; }
 
     public PosterImageView(Context context) {
         super(context);
@@ -44,6 +48,18 @@ public class PosterImageView extends AppCompatImageView {
     @Override
     protected void onDraw(Canvas canvas) {
         if (needsPlaceholder()) canvas.drawColor(placeholder);
+        Drawable art = getDrawable();
+        if (cropBelowTitle && art != null && art.getIntrinsicWidth() > 0
+                && art.getIntrinsicHeight() > art.getIntrinsicWidth() && getScaleType() == ScaleType.CENTER_CROP) {
+            float overflow = (float) getWidth() * art.getIntrinsicHeight() / art.getIntrinsicWidth() - getHeight();
+            if (overflow > 0) {
+                int save = canvas.save();
+                canvas.translate(0, -overflow / 2);
+                super.onDraw(canvas);
+                canvas.restoreToCount(save);
+                return;
+            }
+        }
         super.onDraw(canvas);
     }
 

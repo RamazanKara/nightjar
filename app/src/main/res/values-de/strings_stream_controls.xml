@@ -16,4 +16,7 @@
         <item>Touch aus</item>
         <item>Trackpad (Touchpad-Gesten)</item>
     </string-array>
+    <string name="cover_controls">Tasten auf dem Außendisplay</string>
+    <string name="cover_hint">Nutze das Außendisplay beim Spielen auf dem Innendisplay als vier Tasten. Lass es ausgeschaltet, um Strom zu sparen.</string>
+    <string name="cover_unavailable">Die Tasten auf dem Außendisplay sind nicht verfügbar. Klappe das Gerät ganz auf und versuche es erneut.</string>
 </resources>

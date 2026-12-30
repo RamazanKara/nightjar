@@ -46,7 +46,10 @@ pub(super) fn own_scroll<R>(
                 ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
                     ui.add_space(list.top() - top);
                     let added = add(ui);
-                    ui.add_space(space::XXL + safe_area::safe_area(ui.ctx()).bottom);
+                    ui.add_space(
+                        crate::theme::plugin_metrics::gap(space::XXL)
+                            + safe_area::safe_area(ui.ctx()).bottom,
+                    );
                     added
                 })
                 .inner
@@ -87,7 +90,7 @@ impl Launcher {
         }
         self.settings_search(ui);
         self.customized_switch(ui);
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         if self.settings_view.listing() {
             return (Vec::new(), false);
         }
@@ -102,7 +105,7 @@ impl Launcher {
             self.focus_screen = false;
             ui.memory_mut(|m| m.request_focus(*id));
         }
-        ui.add_space(space::XL);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
         (entries, profiles)
     }
 
@@ -164,14 +167,20 @@ impl Launcher {
             );
             self.back_from_section();
         }
-        let room = Rect::from_min_max(Pos2::new(at.right() + space::S, row.top()), row.max);
+        let room = Rect::from_min_max(
+            Pos2::new(
+                at.right() + crate::theme::plugin_metrics::gap(space::S),
+                row.top(),
+            ),
+            row.max,
+        );
         ui.scope_builder(
             UiBuilder::new()
                 .max_rect(room)
                 .layout(Layout::right_to_left(Align::Center)),
             |ui| self.scope_control(ui, view, room.width(), commands),
         );
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     }
 
     /// Where a section's Back leads: the list, or the game's page that linked to the section.

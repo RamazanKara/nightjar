@@ -150,15 +150,15 @@ pub(super) fn draw(
         ..Size::CONTROL
     };
     let mut open_list = false;
-    ui.add_space(space::M);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
     if wide {
         ui.horizontal(|ui| {
-            let side = (width - BESIDE - space::XL).min(380.0);
+            let side = (width - BESIDE - crate::theme::plugin_metrics::gap(space::XL)).min(380.0);
             ui.vertical(|ui| {
                 ui.set_width(side);
                 open_list = places(ui, &shown, &mut place, links);
             });
-            ui.add_space(space::XL);
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
             ui.vertical(|ui| {
                 ui.add_space((side - 230.0).max(0.0) / 2.0);
                 beside(
@@ -168,12 +168,12 @@ pub(super) fn draw(
         });
     } else {
         ui.vertical_centered(|ui| open_list = places(ui, &shown, &mut place, links));
-        ui.add_space(space::M);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::M));
         beside(
             ui, &before, &mut wheel, place, &shown, saved, size, links, open_list,
         );
     }
-    ui.add_space(space::S);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     chosen.place = place.index();
     if wheel != before {
         s.radial_wheel_slots = wheel.encode();
@@ -219,7 +219,7 @@ fn beside(
             .font(semibold(text::BODY))
             .color(ON_SURFACE),
     );
-    ui.add_space(space::XS);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     let label = shown[place.index()].label;
     let (list, picked) = picker(ui, before, place, label, saved, size.height);
     name_for_readers(
@@ -236,7 +236,7 @@ fn beside(
     }
     links.push(("wheel-place-runs", list));
     if before.is_last_way_out(place) {
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
         ui.label(
             RichText::new(tr(
                 "The wheel always keeps one place for Control Center or Leave.",
@@ -249,9 +249,12 @@ fn beside(
         // The list offers nothing the wheel refuses.
         let _ = wheel.set(place, slot);
     }
-    ui.add_space(space::M);
+    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(space::S, space::S);
+        ui.spacing_mut().item_spacing = vec2(
+            crate::theme::plugin_metrics::gap(space::S),
+            crate::theme::plugin_metrics::gap(space::S),
+        );
         let words = tr("Suggested for Windows");
         let windows = button_with(ui, None, None, words, None, Tone::Quiet, size);
         if windows.clicked() {

@@ -1,0 +1,31 @@
+{ "format": 1, "id": "high-score", "version": 1, "name": "High Score", "author": "RamazanKara",
+  "license": "CC0-1.0", "best": ["handheld", "desktop", "tv"],
+  "summary": "Bright lines, square corners, an arcade at night.",
+  "description": "Your library as an old arcade: square covers in thick frames, pixel letters, a glowing floor under everything and short, quick sounds. Always dark, as an arcade should be.",
+  "palettes": [
+    { "id": "coin", "name": "Coin",
+      "night": { "canvas": "#070512", "surface": "#120D26", "control": "#221A45", "selected": "#33276A", "text": "#FDFBFF", "quiet": "#CFC6EE", "accent": "#FFD935" } },
+    { "id": "laser", "name": "Laser",
+      "night": { "canvas": "#030B12", "surface": "#081925", "control": "#0F2C3F", "selected": "#174059", "text": "#F4FDFF", "quiet": "#B8DCE8", "accent": "#2FE6F5" } } ],
+  "shape": { "control": 0, "surface": 0, "cover": 0, "line": 2 },
+  "space": "regular", "type": { "titles": "pixel", "text": "mono" },
+  "background": { "kind": "floor", "toNight": "#2A0F52", "ink": "#FF3FA4" }, "focus": { "ring": "accent", "grow": 1.06 }, "motion": "quick", "sounds": "arcade",
+  "home": { "stage": "beside", "picture": "wide", "at": "end", "facts": "line", "rows": ["recent", "favourites", "stores"], "library": "rows", "covers": "square", "names": "under" },
+  "game": { "stage": "beside", "picture": "wide", "at": "end", "facts": "tiles", "blocks": ["stream", "about"] },
+  "texts": {
+    "de": {"summary": "Leuchtende Linien, eckige Rahmen, Spielhalle bei Nacht.", "description": "Deine Bibliothek wie in einer Spielhalle. Quadratische Cover mit dicken Rahmen, Pixelschrift, ein leuchtender Boden und kurze, schnelle Töne. Und wie in der Spielhalle immer dunkel.", "palettes": {"coin": "Münze", "laser": "Laser"}},
+    "es": {"summary": "Líneas brillantes, esquinas rectas y un salón recreativo de noche.", "description": "Tu biblioteca como un salón recreativo. Portadas cuadradas con marcos gruesos, letras de píxeles, suelo luminoso y sonidos breves y rápidos. Siempre a oscuras, como en los recreativos.", "palettes": {"coin": "Moneda", "laser": "Láser"}},
+    "fr": {"summary": "Traits lumineux, angles droits et salle d’arcade de nuit.", "description": "Votre bibliothèque prend des airs de salle d’arcade à l’ancienne. Jaquettes carrées aux cadres épais, lettres en pixels, sol lumineux et sons brefs. Toujours dans le noir, comme il se doit.", "palettes": {"coin": "Pièce", "laser": "Laser"}},
+    "it": {"summary": "Linee luminose, angoli retti e una sala giochi di notte.", "description": "La tua libreria come una sala giochi di una volta. Copertine quadrate con cornici spesse, caratteri a pixel, pavimento luminoso e suoni brevi e rapidi. Sempre al buio.", "palettes": {"coin": "Gettone", "laser": "Laser"}},
+    "ja": {"summary": "光る線と角ばった枠。夜のゲームセンター。", "description": "ライブラリが昔のゲームセンターに。太い枠の正方形のパッケージ、ドット文字、光る床、短く軽快な音。ゲームセンターらしく、いつも暗めの画面です。", "palettes": {"coin": "コイン", "laser": "レーザー"}},
+    "ko": {"summary": "빛나는 선과 각진 모서리, 밤의 오락실.", "description": "라이브러리가 옛날 오락실로 바뀝니다. 두꺼운 테두리의 정사각형 표지와 픽셀 글자, 빛나는 바닥에 짧고 경쾌한 소리가 어우러집니다. 오락실답게 늘 어둡습니다.", "palettes": {"coin": "동전", "laser": "레이저"}},
+    "pl": {"summary": "Jasne linie, ostre rogi i noc w salonie gier.", "description": "Twoja biblioteka jak w dawnym salonie gier. Kwadratowe okładki w grubych ramkach, pikselowe litery, świecąca podłoga i krótkie, szybkie dźwięki. Zawsze ciemno, jak w prawdziwym salonie.", "palettes": {"coin": "Żeton", "laser": "Laser"}},
+    "pt_br": {"summary": "Linhas brilhantes, cantos retos e um fliperama à noite.", "description": "Sua biblioteca vira um fliperama das antigas. Capas quadradas com molduras grossas, letras em pixels, piso iluminado e sons curtos e rápidos. Sempre escuro, como todo bom fliperama.", "palettes": {"coin": "Ficha", "laser": "Laser"}},
+    "ru": {"summary": "Яркие линии, прямые углы и ночной зал игровых автоматов.", "description": "Ваша библиотека напоминает старый зал игровых автоматов. Квадратные обложки в толстых рамках, пиксельные буквы, светящийся пол и короткие быстрые звуки. И всегда темно, как и положено.", "palettes": {"coin": "Жетон", "laser": "Лазер"}},
+    "tr": {"summary": "Parlak çizgiler, keskin köşeler ve gece açık bir oyun salonu.", "description": "Kütüphaneniz eski bir oyun salonuna dönüşür. Kalın çerçeveli kare kapaklar, piksel harfler, ışıklı bir zemin ve kısa, hızlı sesler. Bir oyun salonuna yakışır şekilde hep karanlık.", "palettes": {"coin": "Jeton", "laser": "Lazer"}},
+    "uk": {"summary": "Яскраві лінії, прямі кути й нічна зала ігрових автоматів.", "description": "Ваша бібліотека нагадує стару залу ігрових автоматів. Квадратні обкладинки в товстих рамках, піксельні літери, сяйлива підлога та короткі швидкі звуки. Завжди темно, як і годиться.", "palettes": {"coin": "Жетон", "laser": "Лазер"}},
+    "vi": {"summary": "Đường nét rực sáng, góc vuông và phòng máy trò chơi về đêm.", "description": "Thư viện của bạn như một phòng máy trò chơi ngày xưa. Ảnh bìa vuông có viền dày, chữ điểm ảnh, sàn phát sáng và âm thanh ngắn, nhanh. Luôn tối như trong phòng máy.", "palettes": {"coin": "Xu", "laser": "Tia laze"}},
+    "zh_hans": {"summary": "明亮的线条、方正的边角，宛如夜晚的街机厅。", "description": "游戏库变成了老式街机厅。粗边框的方形封面、像素字体、发光的地板，还有短促轻快的音效。就像街机厅一样，始终是深色。", "palettes": {"coin": "硬币", "laser": "激光"}},
+    "zh_hant": {"summary": "明亮的線條、方正的邊角，宛如夜晚的遊樂場。", "description": "遊戲收藏庫變成了老式遊樂場。粗框的方形封面、像素字體、發光的地板，還有短促輕快的音效。就像遊樂場一樣，一律採用深色。", "palettes": {"coin": "代幣", "laser": "雷射"}}
+  }
+}

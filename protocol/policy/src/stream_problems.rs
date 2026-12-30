@@ -53,7 +53,9 @@ fn part(problem: HostProblem) -> Option<Part> {
         | HostProblem::SoundUnavailable
         | HostProblem::AppSoundMissing
         | HostProblem::SoundNotConnected => Part::Sound,
-        HostProblem::ControllerDriver
+        HostProblem::ControllerAdmin
+        | HostProblem::ControllerRepair
+        | HostProblem::ControllerDriver
         | HostProblem::InputNotReady
         | HostProblem::InputBlocked
         | HostProblem::InputNotAllowed => Part::Input,
@@ -82,7 +84,16 @@ pub fn shown(problems: &[HostProblem], uses: Uses) -> Vec<HostProblem> {
             let used = match part {
                 Part::Picture | Part::Place | Part::Colour => uses.picture,
                 Part::Sound => uses.sound,
-                Part::Input if problem == HostProblem::ControllerDriver => uses.controller,
+                Part::Input
+                    if matches!(
+                        problem,
+                        HostProblem::ControllerDriver
+                            | HostProblem::ControllerAdmin
+                            | HostProblem::ControllerRepair
+                    ) =>
+                {
+                    uses.controller
+                }
                 Part::Input => uses.input,
                 Part::PadType => uses.controller,
             };
@@ -271,7 +282,9 @@ pub fn key(problem: HostProblem) -> &'static str {
         HostProblem::SoundUnavailable => "sound_unavailable",
         HostProblem::AppSoundMissing => "app_sound_missing",
         HostProblem::SoundNotConnected => "sound_not_connected",
-        HostProblem::ControllerDriver => "controller_driver",
+        HostProblem::ControllerAdmin => "controller_admin",
+        HostProblem::ControllerRepair => "controller_repair",
+        HostProblem::ControllerDriver => "controller_unavailable",
         HostProblem::InputNotReady => "input_not_ready",
         HostProblem::InputBlocked => "input_blocked",
         HostProblem::InputNotAllowed => "input_not_allowed",
@@ -291,7 +304,9 @@ pub fn reconnect_helps(shown: &[HostProblem]) -> bool {
         !of_colour(problem)
             && !matches!(
                 problem,
-                HostProblem::InputBlocked | HostProblem::XboxControllersFull
+                HostProblem::InputBlocked
+                    | HostProblem::ControllerAdmin
+                    | HostProblem::XboxControllersFull
             )
     })
 }
@@ -308,6 +323,24 @@ mod tests {
         input: true,
         controller: true,
     };
+
+    #[test]
+    fn controller_causes_only_reach_players_using_a_controller() {
+        for problem in [ControllerAdmin, ControllerRepair, ControllerDriver] {
+            assert!(
+                shown(
+                    &[problem],
+                    Uses {
+                        controller: false,
+                        ..PLAYER
+                    }
+                )
+                .is_empty()
+            );
+            assert_eq!(shown(&[problem], PLAYER), [problem]);
+        }
+        assert!(!reconnect_helps(&[ControllerAdmin]));
+    }
 
     #[test]
     fn each_part_of_the_stream_is_named_once_with_its_first_problem() {
@@ -553,6 +586,10 @@ mod tests {
 
     #[test]
     fn the_keys_are_the_wire_names() {
+        assert_eq!(
+            serde_json::from_str::<HostProblem>(r#""controller_driver""#).unwrap(),
+            ControllerDriver
+        );
         for problem in [
             PictureStopped,
             DisplayLost,
@@ -562,6 +599,8 @@ mod tests {
             AppSoundMissing,
             SoundNotConnected,
             ControllerDriver,
+            ControllerAdmin,
+            ControllerRepair,
             InputNotReady,
             InputBlocked,
             InputNotAllowed,

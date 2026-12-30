@@ -501,6 +501,8 @@ impl Hosts {
             classic_apps: None,
             classic: None,
             native_epoch: 0,
+            library_reads: Default::default(),
+            library_jobs: Default::default(),
             internet_polls: Default::default(),
             native_seq: 0,
             interrupted_native_seq: 0,
@@ -1171,16 +1173,84 @@ impl Hosts {
         }
         host.apps = Apps::Loading;
         let epoch = host.native_epoch;
-        let record = host.connect_record();
+        let record = host.record.clone();
+        let address = host.connect_address().to_owned();
+        let read = host.library_reads.begin();
         let capabilities = host
             .info
             .as_ref()
             .map(|i| i.capabilities.clone())
             .unwrap_or(nightjar_core::http::HostCapabilities::UNKNOWN);
+        let selection = self.selection(self.get(id), record.server_id());
+        let others: Vec<_> = self
+            .list
+            .iter()
+            .filter(|h| h.id != id)
+            .map(Host::target)
+            .collect();
         self.spawn("applist", move || {
-            let result = client_for(&identity, &record, &record.address)
-                .and_then(|c| c.app_list(&capabilities).map_err(|e| describe(&e)));
-            Some(Event::Apps { id, epoch, result })
+            use nightjar_core::hosts::library::LibraryTarget;
+            use nightjar_policy::hosts::{CandidateSlot, ProbeCandidate};
+            let mut moved = None;
+            let result = (|| {
+                let cert = record
+                    .server_certificate
+                    .as_deref()
+                    .ok_or(nightjar_core::http::Error::NotPaired)
+                    .and_then(pem_decode_certificate)?;
+                let pool = pairing::shared_pool_for(&identity);
+                pool.set_device_name(device_name());
+                let port = http_port(record.http_port);
+                let reply = read.load(
+                    LibraryTarget {
+                        pool: &pool,
+                        server: record.server_id(),
+                        cert: &cert,
+                        current: ProbeCandidate {
+                            slot: CandidateSlot::Local,
+                            address,
+                            port,
+                            https_port: record.https_port,
+                        },
+                        pinned: record.pinned_address.is_some(),
+                        second_screen: crate::second_screen::this_process(),
+                        verify_current: false,
+                    },
+                    || {
+                        poll::poll_addresses_for(&record, poll::internet_enabled_for(&record))
+                            .into_iter()
+                            .filter(|a| !others.iter().any(|other| other.owns(a, port)))
+                            .map(|address| ProbeCandidate {
+                                slot: CandidateSlot::Local,
+                                address,
+                                port,
+                                https_port: record.https_port,
+                            })
+                            .collect()
+                    },
+                )?;
+                let apps = nightjar_core::http::parse_app_list(
+                    &reply.xml,
+                    reply
+                        .info
+                        .as_ref()
+                        .map_or(&capabilities, |i| &i.capabilities),
+                )?;
+                moved = reply
+                    .moved
+                    .zip(reply.info)
+                    .map(|(ep, i)| (ep.address, Box::new(i)));
+                Ok(apps)
+            })()
+            .map_err(|e| describe(&e));
+            Some(Event::Library {
+                selection: Box::new(selection),
+                cancel: read.cancel,
+                moved,
+                id,
+                epoch,
+                result,
+            })
         });
     }
 

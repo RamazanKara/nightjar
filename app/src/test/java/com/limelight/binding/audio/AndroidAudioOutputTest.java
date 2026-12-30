@@ -447,27 +447,35 @@ public class AndroidAudioOutputTest {
      */
     @Test @Config(sdk = 30)
     public void explicitHdmiAsksForTheDeviceAndroidAlreadyMovedTheTrackTo() {
-        for (boolean overSpeaker : new boolean[] {false, true}) {
+        // #394 log 3, in ms: first game route, mode switch, HDMI replacement, whether a speaker intervened.
+        for (int[] timeline : new int[][] {
+                {3, 1239, 2262, 0}, {2, 643, 1423, 1},
+                {5, 538, 538, 0}, {5, 1956, 2376, 1}}) {
             MultichannelProbeRenderer renderer = new MultichannelProbeRenderer(RuntimeEnvironment.getApplication(), "hdmi");
             AudioDeviceInfo first = output(AudioDeviceInfo.TYPE_HDMI, 12);
             AudioDeviceInfo second = output(AudioDeviceInfo.TYPE_HDMI, 15);
             renderer.output = renderer.routeAtPlay = first;
             renderer.acceptBeforePlay = true;
             renderer.eligibility = 1;
+            renderer.now = timeline[0];
             renderer.noteVideoMode(20);
             assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
             RecordingTrack track = renderer.createdTracks.get(0);
+            renderer.now = timeline[1];
             renderer.noteVideoMode(17);
-            if (overSpeaker) {
+            if (timeline[3] != 0) {
                 track.routed = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, 2);
                 renderer.attached = new int[][] {{2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}};
-                renderer.playSecond();
-                assertEquals(List.of(first), track.requests);
-                renderer.attached = null;
             }
+            if (timeline[1] < timeline[2]) {
+                renderer.refreshRoute(-1);
+                assertEquals(List.of(first), track.requests);
+            }
+            renderer.now = timeline[2];
+            renderer.attached = null;
             renderer.output = track.routed = second;
-            renderer.playSecond();
-            assertEquals("overSpeaker=" + overSpeaker, List.of(first, second), track.requests);
+            renderer.refreshRoute(-1);
+            assertEquals("at ms=" + timeline[2], List.of(first, second), track.requests);
             for (int i = 0; i < 12; i++) renderer.playSecond();
             assertEquals("asked once for each device", List.of(first, second), track.requests);
             assertEquals(0, renderer.recreations);
@@ -591,6 +599,119 @@ public class AndroidAudioOutputTest {
         renderer.eligibility = eligibility;
         renderer.noteVideoMode(10);
         return renderer;
+    }
+
+    private static void replaceHdmi(MultichannelProbeRenderer renderer, int id) {
+        RecordingTrack track = renderer.createdTracks.get(renderer.createdTracks.size() - 1);
+        renderer.routeAtPlay = track.routed = output(AudioDeviceInfo.TYPE_HDMI, id);
+        renderer.attached = new int[][] {{id, AudioDeviceInfo.TYPE_HDMI}};
+        track.listener.onRoutingChanged(track);
+    }
+
+    @Test @Config(sdk = 30)
+    public void automaticRecoversOncePerModeThreeSecondsApartWithAStreamLimit() {
+        MultichannelProbeRenderer renderer = automaticHdmi(1);
+        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+        for (int i = 0; i < 6; i++) {
+            renderer.noteVideoMode(11 + i);
+            replaceHdmi(renderer, 100 + i);
+            renderer.playSecond();
+            assertEquals(Math.min(i, 4), renderer.recreations);
+            renderer.playSecond();
+            if (i == 1) assertEquals("only two seconds since the first reopen", 1, renderer.recreations);
+            if (i > 0) renderer.playSecond();
+            assertEquals(Math.min(i + 1, 4), renderer.recreations);
+        }
+        renderer.cleanup();
+    }
+
+    @Test @Config(sdk = 30)
+    public void aMissingFirstRouteDoesNotHideTheSwitchOrCauseRepeatedReopens() {
+        MultichannelProbeRenderer renderer = automaticHdmi(1);
+        // #394, third start: by 538 ms HDMI has already returned under a new ID, playback head zero.
+        // If the 5 ms route query was inconclusive, only the attached device identifies the old ID.
+        renderer.routeAtPlay = null;
+        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+        renderer.noteVideoMode(11);
+        replaceHdmi(renderer, 17);
+        renderer.playSecond();
+        assertEquals(0, renderer.recreations);
+        renderer.playSecond();
+        assertEquals(1, renderer.recreations);
+        replaceHdmi(renderer, 19);
+        for (int i = 0; i < 8; i++) renderer.playSecond();
+        assertEquals(1, renderer.recreations);
+        renderer.cleanup();
+    }
+
+    @Test @Config(sdk = 30)
+    public void automaticDoesNotGuessWhenSeveralSinksWereAttachedAtStartup() {
+        MultichannelProbeRenderer renderer = automaticHdmi(1);
+        renderer.routeAtPlay = null;
+        renderer.attached = new int[][] {{12, AudioDeviceInfo.TYPE_HDMI}, {18, AudioDeviceInfo.TYPE_HDMI_ARC}};
+        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+        renderer.noteVideoMode(11);
+        replaceHdmi(renderer, 17);
+        for (int i = 0; i < 10; i++) renderer.playSecond();
+        assertEquals(0, renderer.recreations);
+        renderer.cleanup();
+    }
+
+    @Test @Config(sdk = 30)
+    public void automaticWaitsForTwoPositiveAnswersWhenAnAvrWakesLate() {
+        MultichannelProbeRenderer renderer = automaticHdmi(1);
+        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+        for (int i = 0; i < 10; i++) renderer.playSecond();
+        renderer.noteVideoMode(11);
+        replaceHdmi(renderer, 17);
+        renderer.eligibility = 0;
+        for (int i = 0; i < 5; i++) renderer.playSecond();
+        renderer.eligibility = 1;
+        renderer.playSecond();
+        assertEquals(0, renderer.recreations);
+        renderer.playSecond();
+        assertEquals(1, renderer.recreations);
+        renderer.cleanup();
+    }
+
+    @Test @Config(sdk = 30)
+    public void explicitHdmiWaitsForAWakingReceiverBeforeRenewingTheRequest() {
+        explicitHdmiAfterSwitch(true);
+    }
+
+    @Test @Config(sdk = 30)
+    public void explicitHdmiStillAsksOnceWhenDirectPcmNeverAppears() {
+        explicitHdmiAfterSwitch(false);
+    }
+
+    private void explicitHdmiAfterSwitch(boolean wakes) {
+        MultichannelProbeRenderer renderer = new MultichannelProbeRenderer(RuntimeEnvironment.getApplication(), "hdmi");
+        AudioDeviceInfo first = output(AudioDeviceInfo.TYPE_HDMI, 12);
+        renderer.output = renderer.routeAtPlay = first;
+        renderer.acceptBeforePlay = true;
+        renderer.eligibility = 1;
+        renderer.noteVideoMode(20);
+        assertEquals(0, renderer.setup(SURROUND_51, 48000, 240));
+        RecordingTrack track = renderer.createdTracks.get(0);
+        renderer.noteVideoMode(17);
+        replaceHdmi(renderer, 15);
+        renderer.output = renderer.routeAtPlay;
+        renderer.eligibility = 0;
+        renderer.playSecond();
+        assertEquals(List.of(first), track.requests);
+        if (wakes) {
+            renderer.eligibility = 1;
+            renderer.playSecond();
+        } else {
+            for (int i = 1; i < 6; i++) renderer.playSecond();
+            assertEquals(List.of(first), track.requests);
+            renderer.playSecond();
+        }
+        assertEquals(List.of(first, renderer.output), track.requests);
+        for (int i = 7; i < 12; i++) renderer.playSecond();
+        assertEquals(List.of(first, renderer.output), track.requests);
+        assertEquals(0, renderer.recreations);
+        renderer.cleanup();
     }
 
     @Test @Config(sdk = 30)

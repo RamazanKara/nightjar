@@ -15,6 +15,7 @@
 //! [`Roaming`] beside ENet on the same socket: it sets roaming datagrams aside before ENet
 //! sees them, and starts an attempt on [`ControlHandle::network_changed`] or after a second
 //! without a word from the host.
+//! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for clipboard delivery.
 
 pub(crate) mod direct_input;
 mod handle;
@@ -258,6 +259,7 @@ pub fn configure_peer<S: rusty_enet::Socket>(peer: &mut Peer<S>, timeout: Durati
     peer.set_resend_cap(2, 30);
     // After a second or more of silence, resend with the host's first datagram.
     peer.set_resend_after_silence(true);
+    peer.set_bulk_channel(rubylight_protocol::control::BULK_CHANNEL);
 }
 
 /// Connects the control stream and queues Start A and B. Blocks up to the connect timeout.
@@ -465,6 +467,7 @@ pub fn connect(
 fn apply_video_signal(session: &mut ControlSession, signal: VideoSignal, now: Instant) {
     match signal {
         VideoSignal::RequestIdr => session.request_idr_frame(),
+        VideoSignal::RetryIdr => session.retry_idr_frame(),
         VideoSignal::IdrDecoded { frame } => session.idr_decoded(frame),
         VideoSignal::InvalidateFrames { first, last } => session.frame_loss(first, last),
         VideoSignal::FecStatus(status) => session.frame_fec_status(FrameFecStatus {
@@ -781,10 +784,27 @@ impl ControlClient {
 
     /// Runs the stream until [`ControlHandle::stop`] or the host ends it. `on_event` is called
     /// on this thread, outside every lock.
-    pub fn run(mut self, mut on_event: impl FnMut(ControlEvent)) -> Outcome {
+    pub fn run(self, on_event: impl FnMut(ControlEvent)) -> Outcome {
+        self.run_with_display_wake(false, on_event)
+    }
+
+    /// Keep the wake movements in separate packets while the media devices
+    /// start. Even a quick stop drains the return movement with the inputs.
+    pub(crate) fn run_with_display_wake(
+        mut self,
+        wake: bool,
+        mut on_event: impl FnMut(ControlEvent),
+    ) -> Outcome {
+        let mut return_at = (wake && self.shared.edit_input().queue.send_mouse_move(1, 1).is_ok())
+            .then(|| Instant::now() + Duration::from_millis(10));
         loop {
             let now = Instant::now();
-            if self.shared.stop.load(Ordering::Acquire) {
+            let stopping = self.shared.stop.load(Ordering::Acquire);
+            if return_at.is_some_and(|at| stopping || now >= at) {
+                let _ = self.shared.edit_input().queue.send_mouse_move(-1, -1);
+                return_at = None;
+            }
+            if stopping {
                 self.teardown(&mut on_event);
                 return Outcome::Stopped;
             }
@@ -794,6 +814,10 @@ impl ControlClient {
             // do not run on a dead interface's socket.
             self.install_next_socket();
             let timer = self.transmit(now, false);
+            let timer = match (timer, return_at) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                _ => timer.or(return_at),
+            };
             let received = match self.service() {
                 Ok(received) => received,
                 Err(_) => {

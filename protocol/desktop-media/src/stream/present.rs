@@ -760,18 +760,28 @@ impl VideoTexture {
         self.visible.unwrap_or((self.width, self.height))
     }
 
-    /// The part of `texture` that holds the picture when it is the video texture with alignment
-    /// padding, for SDL to draw; None for the whole texture. It ends half a texel inside the
-    /// picture, so bilinear sampling at the edge never reads the first padding texel.
-    pub fn source_rect(&self, texture: *mut SDL_Texture) -> Option<SDL_FRect> {
-        let (w, h) = self.size();
-        (!texture.is_null() && texture == self.texture && (w, h) != (self.width, self.height))
-            .then_some(SDL_FRect {
-                x: 0.0,
-                y: 0.0,
-                w: w as f32 - 0.5,
-                h: h as f32 - 0.5,
-            })
+    /// Bilinear taps reach past the last visible centre only on an enlarged axis. On an
+    /// unpadded axis the sampler already clamps to that centre. Keep the 1:1 grid exact,
+    /// including when drawing a held picture for Frame Warp or motion cover.
+    pub fn source_rect(&self, texture: *mut SDL_Texture, dst: &SDL_FRect) -> Option<SDL_FRect> {
+        let (w, h) = self.visible?;
+        if texture.is_null() || texture != self.texture {
+            return None;
+        }
+        let extent = |visible: i32, coded: i32, output: f32| {
+            let size = visible as f32;
+            if visible < coded && output > size {
+                size - 0.5
+            } else {
+                size
+            }
+        };
+        Some(SDL_FRect {
+            x: 0.0,
+            y: 0.0,
+            w: extent(w, self.width, dst.w),
+            h: extent(h, self.height, dst.h),
+        })
     }
 
     /// The picture AI enhancement can read: a hardware-decoded NV12 or P010 Direct3D 11 texture.
@@ -1028,7 +1038,7 @@ impl VideoTexture {
             );
         }
         if !self.texture.is_null() {
-            let source = self.source_rect(self.texture);
+            let source = self.source_rect(self.texture, destination);
             // SAFETY: The renderer and its video texture are live on this thread.
             unsafe {
                 super::frame_warp::render_texture(
@@ -1042,6 +1052,24 @@ impl VideoTexture {
             };
         }
         true
+    }
+
+    /// The active texture and idle SDL wrappers also hold the presenter's IOSurfaces.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    pub(super) fn drop_vt444_wrappers(&mut self) {
+        if self.held_vt.is_some() && self.format == SDL_PIXELFORMAT_BGRA32 {
+            self.destroy();
+        }
+    }
+
+    /// Lets the Metal presenter's pictures go, after this stream's wrappers of them. Split Screen
+    /// shares them: while the other side wraps pictures it would only get a second set, and its end
+    /// lets them go.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    pub(super) fn release_vt444_ring() {
+        if !upload::vt_wrapped() {
+            super::macos_vt::native::release_vt444_ring();
+        }
     }
 
     pub fn destroy(&mut self) {

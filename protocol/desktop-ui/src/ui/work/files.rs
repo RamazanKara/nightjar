@@ -269,9 +269,9 @@ fn show_transfer(
     }
     let used = rows::words_and_acts(ui, &transfer.name, &lines, &acts);
     if open {
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
         rows::progress(ui, along, &done);
-        ui.add_space(space::XS);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
     }
     match used {
         Some(n) if n + 1 == acts.len() => {
@@ -411,7 +411,7 @@ fn show_folder(ui: &mut Ui, work: &WorkHostState, share_id: u64, intents: &mut V
             Some(n) => intents.push(go(browser.breadcrumbs[n - 1].entry_id, None)),
             None => {}
         }
-        ui.add_space(space::S);
+        ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     }
     if browser.loading {
         rows::busy_row(ui, tr("Loading…"));

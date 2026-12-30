@@ -1753,3 +1753,115 @@ fn a_lock_lost_between_two_pictures_fades_without_a_jump_and_still_leads() {
     assert!(!presenter.leads());
     assert!(end.is_identity());
 }
+
+#[test]
+fn an_async_turn_waits_for_a_real_picture_without_delaying_it() {
+    for vsync in [false, true] {
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        warp.note_mouse(2, 0);
+        assert_eq!(
+            presenter.repeat_now(
+                8_333,
+                Timing {
+                    refresh_us: 8_333,
+                    vsync,
+                    ..TIMING
+                },
+                16_667
+            ),
+            vsync
+        );
+    }
+}
+
+#[test]
+fn vrr_never_starts_a_turn_in_front_of_a_late_or_old_rate_picture() {
+    // At 240 Hz the scan would last 4,166 us. A 120 to 60 fps cut cannot
+    // retroactively give a held picture another 8,333 us before its successor.
+    for (check, arrival) in [
+        (25_100, 26_000),
+        (25_100, 33_332),
+        (5_000, 8_333),
+        (20_000, 21_000),
+    ] {
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        warp.note_mouse(2, 0);
+        let timing = Timing {
+            refresh_us: 4_166,
+            ..TIMING
+        };
+        let redraw = presenter.repeat_now(check, timing, 16_666);
+        assert!(
+            !redraw || check + 4_166 <= arrival,
+            "scan at {check} overlaps {arrival}"
+        );
+        // No repeated Wait::Now while a missing picture is overdue.
+        assert!(!presenter.allows_repeat(false));
+    }
+}
+
+#[test]
+fn repeat_deadlines_saturate_at_the_clock_limit() {
+    let mut repeat = Repeat::default();
+    repeat.presented(u64::MAX - 20_000, [0.; 2]);
+    let timing = Timing {
+        vsync: true,
+        next_picture_us: Some(u64::MAX - 1),
+        ..TIMING
+    };
+    assert!(!repeat.decide(u64::MAX - 2, [1., 0.], timing));
+    assert_eq!(repeat.due_us(10_000), Some(u64::MAX));
+    assert!(!repeat.decide(u64::MAX, [0.; 2], timing));
+}
+
+#[test]
+fn no_extra_vrr_scans_even_when_a_picture_is_lost() {
+    for (fps, hz) in [
+        (60, 60),
+        (60, 120),
+        (60, 144),
+        (60, 165),
+        (60, 240),
+        (90, 144),
+        (90, 165),
+        (90, 240),
+        (120, 240),
+        (30, 120),
+    ] {
+        let warp = moving();
+        let mut presenter = Presenter::new(warp.clone());
+        presenter.model(&locked_mouse());
+        presenter.picture(5, 0);
+        let start = Instant::now();
+        presenter.draw_at(start);
+        presenter.draw_at(start + Duration::from_secs(1));
+        presenter.presented(0);
+        let timing = Timing {
+            refresh_us: 1_000_000 / hz,
+            ..TIMING
+        };
+        let frame_us = 1_000_000 / fps;
+        // The first expected picture is lost. No speculative scan before either deadline.
+        for now in (0..2 * frame_us).step_by(50) {
+            warp.note_mouse(1, 0);
+            assert!(
+                !presenter.repeat_now(now, timing, frame_us),
+                "{fps} fps at {hz} Hz, {now} us"
+            );
+        }
+    }
+}

@@ -474,6 +474,12 @@ fn every_marked_text_has_an_entry_in_every_language() {
 /// Texts a language may leave in English: names, key caps, units and loanwords. Any other
 /// entry that equals its English is a label nobody translated ("Back" shipped that way).
 const SAME_IN_ENGLISH: &[&str] = &[
+    "Version",
+    "Tablet",
+    "Handheld",
+    "TV",
+    "Idea",
+    "Computer",
     "Xbox",
     "PlayStation",
     "Nintendo",
@@ -577,6 +583,7 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "Controller",
     "Details",
     "Standard",
+    "Normal",
     "Genre",
     "Genres",
     "{} h",

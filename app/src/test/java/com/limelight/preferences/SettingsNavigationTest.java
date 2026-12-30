@@ -215,6 +215,40 @@ public class SettingsNavigationTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    public void rotatingWithTheSameWindowRebuildsTheMissingSettingsPanes() {
+        ActivityController<StreamSettings> wide = Robolectric.buildActivity(StreamSettings.class).setup();
+        settle(wide.get());
+        assertTrue(wide.get().twoPane);
+        android.os.Bundle state = new android.os.Bundle();
+        wide.pause().saveInstanceState(state).stop().destroy();
+
+        // Android can preserve the window across recreation, without another onAttachedToWindow.
+        org.robolectric.RuntimeEnvironment.setQualifiers("w800dp-h1280dp-port-xhdpi");
+        ActivityController<StreamSettings> narrow = Robolectric.buildActivity(StreamSettings.class)
+                .create(state).start().restoreInstanceState(state).postCreate(state).resume().postResume();
+        settle(narrow.get());
+        assertFalse(narrow.get().twoPane);
+        assertTrue(narrow.get().getFragmentManager().findFragmentById(R.id.stream_settings)
+                instanceof StreamSettings.RootFragment);
+        state = new android.os.Bundle();
+        narrow.pause().saveInstanceState(state).stop().destroy();
+
+        org.robolectric.RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-xhdpi");
+        wide = Robolectric.buildActivity(StreamSettings.class)
+                .create(state).start().restoreInstanceState(state).postCreate(state).resume().postResume();
+        try {
+            settle(wide.get());
+            assertTrue(wide.get().getFragmentManager().findFragmentById(R.id.settings_sections)
+                    instanceof StreamSettings.RootFragment);
+            assertTrue(wide.get().getFragmentManager().findFragmentById(R.id.stream_settings)
+                    instanceof StreamSettings.SettingsFragment);
+        } finally {
+            wide.pause().stop().destroy();
+        }
+    }
+
+    @Test
     public void lastKeystrokeSurvivesRecreationWithoutReplacingRestoredFragmentOnAttach() {
         ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup();
         try {

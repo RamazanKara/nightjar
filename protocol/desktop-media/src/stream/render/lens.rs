@@ -213,16 +213,14 @@ impl Streaming {
                 if texture == self.texture.texture {
                     texture = self.texture.sdl_texture(renderer);
                 }
-                let source = self.texture.source_rect(texture);
+                let source = self.texture.source_rect(texture, &enlarged);
                 if self.settings.flip_screen && cfg!(target_os = "ios") {
-                    SDL_RenderTextureRotated(
+                    frame_warp::render_flipped(
                         renderer,
                         texture,
-                        source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                        source.as_ref(),
                         &enlarged,
-                        180.0,
-                        std::ptr::null(),
-                        SDL_FLIP_NONE,
+                        &mut self.texture.warp_mesh,
                     );
                 } else {
                     frame_warp::render_texture(
@@ -260,7 +258,7 @@ impl Streaming {
             if texture == self.texture.texture {
                 texture = self.texture.sdl_texture(renderer);
             }
-            let source = self.texture.source_rect(texture);
+            let source = self.texture.source_rect(texture, enlarged);
             let ten_bit = self.texture.is_ten_bit_source();
             self.lut.draw_video(
                 renderer,

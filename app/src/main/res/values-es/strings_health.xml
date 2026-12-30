@@ -77,4 +77,12 @@
     <string name="doctor_advice_wifi_keepawake">Activa «Mantener la Wi-Fi activa» en Ajustes si el ahorro de energía de la Wi-Fi sigue agrupando fotogramas.</string>
     <string name="doctor_advice_router_scan">Cada %1$d s, más o menos, la red Wi-Fi se detiene varias veces, unos %2$d ms cada una. Suele ser el router, que mira otros canales. Un canal Wi-Fi fijo en sus ajustes puede evitarlo.</string>
     <string name="doctor_advice_stop_scans">En este dispositivo: en Ajustes → Ubicación → Servicios de ubicación, desactiva Búsqueda de redes Wi-Fi y Búsqueda de dispositivos Bluetooth.</string>
+    <string name="doctor_packets_try">Probar paquetes más pequeños y reconectar</string>
+    <string name="doctor_packets_watch">Comparando pérdidas de red. Sigue jugando.</string>
+    <string name="doctor_packets_saved">Los paquetes más pequeños ayudaron. Se guardó la opción para este PC en esta red.</string>
+    <string name="doctor_packets_undo">Volver al modo automático y reconectar</string>
+    <string name="doctor_packets_no">Los paquetes más pequeños no ayudaron. Se restauró el modo automático.</string>
+    <string name="doctor_packets_short">Faltan datos para comparar. Se restauró el modo automático.</string>
+    <string name="doctor_packets_save_failed">No se pudo guardar el tamaño de los paquetes.</string>
+    <string name="stream_restore_low">La tasa de bits sigue en 2 Mbps. Súbela en el menú de transmisión.</string>
 </resources>

@@ -458,6 +458,77 @@ fn picture(rig: &Rig, case: &Case, hardware: Hardware, look: Look) -> Result<Vec
     Ok(present(rig, &mut texture, &decoded(frame, case)))
 }
 
+/// Turns a 10-bit picture of the software decoder into what a hardware one is after it was read
+/// into memory: P010, two planes with the samples in the high bits.
+fn as_read_back(frame: &media::Frame) {
+    use crate::media::ffi::*;
+    // SAFETY: the live frame, which nobody else reads; both frames own their planes throughout.
+    unsafe {
+        let raw = frame
+            .raw_ptr()
+            .expect("test frame has AVFrame")
+            .cast::<AVFrame>();
+        let mut planar = av_frame_alloc();
+        assert!(!planar.is_null());
+        av_frame_move_ref(planar, raw);
+        assert_eq!((*planar).format, AV_PIX_FMT_YUV420P10LE);
+        (*raw).format = AV_PIX_FMT_P010LE;
+        ((*raw).width, (*raw).height) = ((*planar).width, (*planar).height);
+        assert!(av_frame_get_buffer(raw, 0) >= 0);
+        assert!(av_frame_copy_props(raw, planar) >= 0);
+        let (w, h) = ((*raw).width as usize, (*raw).height as usize);
+        let at = |frame: *mut AVFrame, plane: usize, x: usize, y: usize| {
+            (*frame).data[plane]
+                .offset(y as isize * (*frame).linesize[plane] as isize)
+                .cast::<u16>()
+                .add(x)
+        };
+        for y in 0..h {
+            for x in 0..w {
+                *at(raw, 0, x, y) = *at(planar, 0, x, y) << 6;
+            }
+        }
+        for y in 0..h / 2 {
+            for x in 0..w / 2 {
+                *at(raw, 1, x * 2, y) = *at(planar, 1, x, y) << 6;
+                *at(raw, 1, x * 2 + 1, y) = *at(planar, 2, x, y) << 6;
+            }
+        }
+        av_frame_free(&mut planar);
+    }
+}
+
+/// NVDEC and VAAPI pictures come through memory when they cannot be copied on the graphics card.
+/// 10-bit SDR then looked like HDR, far too bright.
+#[test]
+#[ignore = "needs a Vulkan device and SDL's offscreen driver"]
+fn a_ten_bit_picture_read_into_memory_is_the_software_picture() {
+    let _lock = gpu_lock();
+    let rig = Rig::new();
+    let case = &cases()[1];
+    assert!(case.ten && !case.chroma444);
+    for look in looks(true) {
+        let software = picture(&rig, case, Hardware::None, look).unwrap();
+        let (_decoder, frame) = decode(case, Hardware::None, look).unwrap();
+        as_read_back(&frame);
+        assert_eq!(frame.info().kind, media::FRAME_P010);
+        let mut texture = VideoTexture::default();
+        texture.set_hdr_mode(look.hdr, None);
+        let shown = present(&rig, &mut texture, &decoded(frame, case));
+        let (max, rms, mean) = compare(&software, &shown, look.hdr);
+        println!(
+            "{}: max {max:.5}, rms {rms:.6}, mean {mean:+.2e}",
+            look.name
+        );
+        let (limit, rms_limit) = bounds(true);
+        assert!(
+            max <= limit && rms <= rms_limit && mean.abs() <= MEAN_LIMIT,
+            "{}: max {max}, rms {rms}, mean {mean}",
+            look.name
+        );
+    }
+}
+
 /// Whether Vulkan video declined `case` before FFmpeg opened because the device lacks its profile
 /// or picture format (`vulkan_video::check_profile`), the one reason a case may not run.
 fn declined(error: &str) -> bool {

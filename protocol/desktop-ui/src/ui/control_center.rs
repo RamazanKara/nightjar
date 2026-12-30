@@ -336,6 +336,7 @@ fn cover(ui: &Ui, rect: Rect) {
 }
 
 fn paint_surface(ui: &Ui, rect: Rect, corner: f32) {
+    let corner = crate::theme::plugin::corner(corner).min(rect.height() * 0.5);
     let (ctx, mut shapes) = (ui.ctx(), Vec::new());
     if high_contrast() {
         glass::solid(&mut shapes, ctx, rect, corner, ob::GLASS_SOLID_FILL);
@@ -343,10 +344,16 @@ fn paint_surface(ui: &Ui, rect: Rect, corner: f32) {
             ob::GLASS_SOLID_RIM
         });
     } else {
-        glass::solid(&mut shapes, ctx, rect, corner, ob::DRAWER_PANEL_FILL);
+        glass::solid(
+            &mut shapes,
+            ctx,
+            rect,
+            corner,
+            crate::theme::plugin::ink(ob::DRAWER_PANEL_FILL, crate::theme::SURFACE),
+        );
         // Nothing dims a dark scene around it: the edge says where it ends.
         glass::rim(&mut shapes, ctx, rect, corner, 1.0, &|_| {
-            ob::DRAWER_PANEL_RIM
+            crate::theme::plugin::ink(ob::DRAWER_PANEL_RIM, crate::theme::OUTLINE_VARIANT)
         });
     }
     ui.painter().extend(shapes);
@@ -367,6 +374,7 @@ fn stage(
     key: Id,
     draw: impl FnOnce(&mut Ui, &mut State, &mut Shown),
 ) -> Shown {
+    let _appearance = crate::theme::plugin::control_center();
     let screen = ctx.content_rect();
     let (opening, turning) = (area_id().with("opening"), area_id().with("turn"));
     if !state.open {
@@ -406,7 +414,10 @@ fn stage(
                 .interact(screen, area_id().with("beside"), Sense::CLICK)
                 .clicked();
             if let Some(side) = frame.side {
-                let stroke = Stroke::new(3.0, ob::RUBY_FILL);
+                let stroke = Stroke::new(
+                    3.0,
+                    crate::theme::plugin::ink(ob::RUBY_FILL, crate::theme::MOON),
+                );
                 let edge = side.shrink(1.5);
                 ui.painter()
                     .rect_stroke(edge, 0, stroke, StrokeKind::Inside);
@@ -769,7 +780,11 @@ fn panel(
                     });
                 content = list.content_size.y;
                 if !high_contrast() {
-                    super::widgets::scroll_fades(ui, &list, ob::DRAWER_PANEL_FILL);
+                    super::widgets::scroll_fades(
+                        ui,
+                        &list,
+                        crate::theme::plugin::ink(ob::DRAWER_PANEL_FILL, crate::theme::SURFACE),
+                    );
                 }
             });
             turn.end(ui);
@@ -824,3 +839,8 @@ fn keep_in_sight(ui: &Ui, page: Rect) {
 
 #[cfg(test)]
 mod tests;
+
+/// TV controls have a larger minimum target even on the first page.
+pub fn tv(ctx: &Context) -> bool {
+    geometry::room(ctx).tv()
+}

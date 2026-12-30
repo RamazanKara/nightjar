@@ -6,8 +6,9 @@
 //! period just before the packet came. On-time packets sit at a steady margin, late ones below it.
 //! The reserve holds what the second latest second of the last [`MEMORY`] needed, plus
 //! [`SAFE_US`]: lateness that came back is jitter worth holding sound for, a single stall is
-//! concealed and costs no delay afterwards. An output that cannot conceal holds what the latest
-//! second of the last [`MEMORY_SILENT`] needed. Several pauses above that limit within
+//! concealed and costs no delay afterwards. Older TVs also hold a single peak for this short
+//! window, and keep repeated delays for up to two minutes. An output that cannot conceal uses the
+//! latest second of the last [`MEMORY_SILENT`]. Several pauses above that limit within
 //! [`LONG_WINDOW_US`] mean the network keeps doing it, and the reserve may grow as far as they are,
 //! up to [`LONG_COVER_US`]; it shrinks back once they stop. Everything is measured against where
 //! on-time packets sit, and what is remembered moves with them. So audio that never existed (a host
@@ -23,6 +24,12 @@ use crate::audio_memory::{Settled, Watch};
 
 /// Seconds of packets remembered. Jitter that stops costs no delay after this long.
 const MEMORY: usize = 20;
+/// Older TVs pull a period at a time with unknown device phase. Keep evidence
+/// of recurring delays, including the 90 s bursts on the TV replays.
+const TV_MEMORY: usize = 120;
+/// At a TV underrun, fill one SDL period plus a little headroom before the
+/// next packet (rounded to whole Opus frames, within the 40 ms concealment cap).
+pub const TV_RECOVERY_US: u32 = 15_000;
 /// The same for an output that plays silence when it runs dry: a stall every few minutes is worth
 /// remembering there.
 const MEMORY_SILENT: usize = 600;
@@ -129,14 +136,35 @@ struct Second {
     long: i64,
     /// Where on-time packets sat.
     top: i64,
+    /// Larger than the ordinary spread of paired packets on an SDL pull.
+    tv_burst: bool,
+    /// Another independent burst preceded this one, or playback started
+    /// with a multi-packet backlog before the TV had a chance to drain it.
+    tv_pattern: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum History {
+    Desktop,
+    Tv,
+    Silent,
+}
+
+impl History {
+    fn seconds(self) -> usize {
+        match self {
+            Self::Desktop => MEMORY,
+            Self::Tv => TV_MEMORY,
+            Self::Silent => MEMORY_SILENT,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub struct Reserve {
     packet_us: i64,
     device_us: i64,
-    /// Whether the output conceals what it lacks; else it plays silence.
-    conceals: bool,
+    history: History,
     /// The least and the most lateness sound is held for.
     least_us: i64,
     cover_us: i64,
@@ -162,6 +190,7 @@ pub struct Reserve {
     /// What skipping and concealing did to the margins so far. Margins are kept without it, so
     /// an edit moves all of them at once.
     moved: i64,
+    trimmed: bool,
     /// How far late packets come below on-time ones.
     lateness_us: i64,
     since_trim: usize,
@@ -189,24 +218,33 @@ pub struct Reserve {
 impl Reserve {
     /// `packet_us` of sound in a packet, and how much the device takes at once.
     pub fn new(packet_us: u32, device_us: u32) -> Self {
-        Self::with_memory(packet_us, device_us, MEMORY)
+        Self::with_memory(packet_us, device_us, History::Desktop)
     }
 
     /// For an output that plays silence when it runs dry: one late second is enough to learn
     /// from, and it is remembered for longer. Sound is held for `least_us` of lateness at least.
     pub fn without_concealment(packet_us: u32, device_us: u32, least_us: u32) -> Self {
-        let mut reserve = Self::with_memory(packet_us, device_us, MEMORY_SILENT);
+        Self::with_peaks(packet_us, device_us, least_us, History::Silent)
+    }
+
+    /// Older LG TVs using the SDL pull callback.
+    pub fn for_tv(packet_us: u32, device_us: u32, least_us: u32) -> Self {
+        Self::with_peaks(packet_us, device_us, least_us, History::Tv)
+    }
+
+    fn with_peaks(packet_us: u32, device_us: u32, least_us: u32, history: History) -> Self {
+        let mut reserve = Self::with_memory(packet_us, device_us, history);
         reserve.cover_us = COVER_SILENT_US;
         reserve.least_us = i64::from(least_us).min(COVER_SILENT_US);
         reserve.lateness_us = reserve.lateness_us.max(reserve.least_us);
         reserve
     }
 
-    fn with_memory(packet_us: u32, device_us: u32, memory: usize) -> Self {
+    fn with_memory(packet_us: u32, device_us: u32, history: History) -> Self {
         Self {
             packet_us: i64::from(packet_us.max(1)),
             device_us: i64::from(device_us),
-            conceals: memory == MEMORY,
+            history,
             least_us: 0,
             cover_us: COVER_US,
             floor_us: 0,
@@ -217,10 +255,11 @@ impl Reserve {
             long_gaps: VecDeque::with_capacity(LONG_GAPS),
             long_repeats: false,
             long_ebbs: false,
-            seconds: VecDeque::with_capacity(memory),
+            seconds: VecDeque::with_capacity(history.seconds()),
             margins: Vec::with_capacity(MAX_PACKETS),
             second_at: None,
             moved: 0,
+            trimmed: false,
             lateness_us: HOST_PERIOD_US / 2,
             since_trim: 0,
             trim: 0,
@@ -255,7 +294,8 @@ impl Reserve {
     /// has its own rule.
     pub fn start_at(&mut self, level_us: u32) {
         let level = i64::from(level_us).min(LONG_COVER_US);
-        let usable = self.conceals && self.floor_us == 0 && level > self.cover_us;
+        let usable =
+            self.history == History::Desktop && self.floor_us == 0 && level > self.cover_us;
         self.known_us = if usable { level } else { 0 };
         self.known_until = None;
         self.long_ebbs |= usable;
@@ -373,6 +413,7 @@ impl Reserve {
             return Step::Play;
         }
         self.moved -= self.packet_us;
+        self.trimmed = true;
         Step::Skip
     }
 
@@ -414,7 +455,7 @@ impl Reserve {
                 .last_gap
                 .filter(|(at, _)| now_us.saturating_sub(*at) <= RETURN_US)
                 .map(|(_, late)| late)
-                .or((!self.conceals).then_some(late));
+                .or((self.history != History::Desktop).then_some(late));
             if let Some(before) = before {
                 let mut hold = late.min(before).min(cover);
                 if now_us < self.hold_until {
@@ -459,6 +500,7 @@ impl Reserve {
         self.margins.clear();
         self.second_at = None;
         self.moved = 0;
+        self.trimmed = false;
         self.since_trim = 0;
         self.trim = 0;
         self.above = 0;
@@ -479,12 +521,14 @@ impl Reserve {
         if self.known_us > 0 && now_us > *self.known_until.get_or_insert(now_us + KNOWN_US) {
             self.known_us = 0;
         }
+        let trimmed = std::mem::take(&mut self.trimmed);
         if self.margins.len() < MIN_PACKETS {
             self.margins.clear();
             return;
         }
         // The high end, not the highest: Windows hands a host two periods a slot early about
         // twice a second (nightjar#74).
+        let first = self.margins[0];
         let at = self.margins.len() * 9 / 10;
         let top = *self.margins.select_nth_unstable(at).1;
         let mut jumped = false;
@@ -545,11 +589,25 @@ impl Reserve {
                         .is_some_and(|&(at, _)| now_us.saturating_sub(at) <= LONG_WINDOW_US));
         }
         self.margins.clear();
-        let memory = if self.conceals { MEMORY } else { MEMORY_SILENT };
-        if self.seconds.len() == memory {
+        if self.seconds.len() == self.history.seconds() {
             self.seconds.pop_front();
         }
-        self.seconds.push_back(Second { low, long, top });
+        // The second packet of a pair adds a whole packet to the spread
+        // caused by the unknown phase of one device pull. Neither is jitter.
+        // Ignore the queue's own trims, but keep a backlog present from the
+        // very first pull. It can span several host periods (even on a LAN).
+        let spread = self.device_us + self.packet_us;
+        let startup = self.seconds.is_empty() && top - first > spread;
+        let tv_burst = self.history == History::Tv && (startup || (!trimmed && top - low > spread));
+        let tv_pattern =
+            tv_burst && (startup || self.seconds.iter().rev().skip(1).any(|s| s.tv_burst));
+        self.seconds.push_back(Second {
+            low,
+            long,
+            top,
+            tv_burst,
+            tv_pattern,
+        });
         self.since_trim += 1;
 
         let long_repeated = self.long_repeats;
@@ -567,7 +625,7 @@ impl Reserve {
         self.lateness_us = (usual - needed).clamp(self.least_us, cover);
         // At a slower cadence only one pause may still be in the seconds above. While the
         // pattern lasts, keep what the last two pauses had in common, never a lone peak.
-        if long_repeated && self.conceals {
+        if long_repeated && self.history == History::Desktop {
             let shared = self
                 .long_gaps
                 .iter()
@@ -578,14 +636,14 @@ impl Reserve {
                 .unwrap_or(0);
             self.lateness_us = self.lateness_us.max(shared.min(cover));
         }
-        if self.conceals && self.floor_us == 0 {
+        if self.history == History::Desktop && self.floor_us == 0 {
             let settled = self.watch.second(self.lateness_us as u32, long_pause);
             self.settled = settled.or(self.settled);
         }
         let spare = usual + self.moved - self.needed_us(now_us);
         if spare < self.packet_us {
             self.trim = 0;
-        } else if self.conceals
+        } else if self.history == History::Desktop
             && !jumped
             && self.seconds.len() < SETTLE
             && self.moved >= self.packet_us
@@ -635,12 +693,18 @@ impl Reserve {
         Some(*tops.select_nth_unstable(middle).1)
     }
 
-    /// The latest packet's margin in the second latest second, or in the latest one without
-    /// concealment. One stall can straddle two seconds, so neighbours of the latest do not count.
+    /// How low the margin falls when a delay comes back. One stall can straddle
+    /// two seconds, so neighbours of the latest do not count.
     fn needed_low(&self, long: bool) -> Option<i64> {
         let low = |second: &Second| if long { second.long } else { second.low };
         let latest = (0..self.seconds.len()).min_by_key(|&i| low(&self.seconds[i]))?;
-        if !self.conceals {
+        // A recurring TV burst can be 90 s apart. Remember that it
+        // recurred even when its predecessor leaves the two-minute window.
+        if self.history == History::Silent
+            || (self.history == History::Tv
+                && (self.seconds.len() - latest <= MEMORY
+                    || self.seconds.iter().any(|s| s.tv_pattern)))
+        {
             return Some(low(&self.seconds[latest]));
         }
         self.seconds

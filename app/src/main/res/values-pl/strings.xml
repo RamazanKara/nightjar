@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">Sprawia, że obroty kamery są szybsze. Obraz porusza się za myszą lub drążkiem, zanim dotrze następna klatka z komputera. Rubylight najpierw uczy się każdej gry, więc zaczyna działać po chwili gry. Może zastąpić skalowanie. Wymaga zgodnego komputera.</string>
     <string name="title_motion_cover">Wygładzaj utracone klatki</string>
-    <string name="summary_motion_cover">Do słabych połączeń Wi-Fi lub mobilnych. Gdy klatka ginie, obraz nadal porusza się z kamerą, zamiast zastygać. Krawędzie mogą się rozmyć. Nic nie robi na stabilnym połączeniu. Wymaga zgodnego komputera.</string>
+    <string name="summary_motion_cover">Na zgodnym komputerze kamera porusza się dalej podczas krótkich przerw. Nawet przy dobrym połączeniu Vulkan lub OpenGL ES mogą zwiększyć opóźnienie i pobór energii oraz zastąpić skalowanie lub Dolby Vision.</string>
     <string name="motion_cover_unavailable">Opcja „Wygładzaj utracone klatki” jest wyłączona w tym strumieniu: %1$s</string>
     <string name="motion_cover_replaces_upscaling">Opcja „Wygładzaj utracone klatki” rysuje obraz bez skalowania w górę.</string>
     <string name="frame_warp_overlay_mouse">Frame Warp: dopasowany %1$s px/jednostkę, opóźnienie %2$s ms, przesunięcie %3$s px (szczyt %4$s)</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp: komputer go nie oferuje</string>
     <string name="frame_warp_overlay_off">Frame Warp: wyłączony dla tego strumienia</string>
     <string name="frame_warp_unavailable">Frame Warp jest wyłączony dla tego strumienia: %1$s</string>
-    <string name="frame_warp_reason_hdr">to urządzenie pokazuje HDR tylko bezpośrednio z dekodera</string>
+    <string name="frame_warp_reason_hdr">zachowanie tego formatu kolorów wymaga bezpośredniego wyświetlania</string>
     <string name="frame_warp_reason_full_chroma">pełna chrominancja jest włączona</string>
     <string name="frame_warp_reason_renderer">ścieżka GPU nie uruchomiła się</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp rysuje obraz bez skalowania.</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Nie udało się zapisać CSV opóźnień.</string>
     <string name="latency_csv_lost">Wiersze CSV utracone przez zaległości: %1$d</string>
     <string name="title_phone_performance_hints">Wskazówki wydajności telefonu</string>
-    <string name="summary_phone_performance_hints">Zgłaszaj czasy dekodowania systemowi Android, aby przyspieszał CPU, gdy dekodowanie nie nadąża. Domyślnie wyłączone; wypróbuj, jeśli dekodowanie nie nadąża.</string>
+    <string name="summary_phone_performance_hints">Podawaj Androidowi czas dekodowania. Ustaw docelowy czas renderowania w Vulkanie na odstęp między klatkami zamiast 2 ms.</string>
     <string name="title_fractional_vsync">Ułamkowy V-Sync</string>
     <string name="summary_fractional_vsync">Na ekranach ze stałym odświeżaniem 2–4 razy wyższym niż fps strumienia (np. 60 fps na 120 Hz) wyświetla każdą klatkę równie długo, co zmniejsza zacięcia kosztem niewielkiego opóźnienia. Nie działa i nie dodaje opóźnienia, gdy odświeżanie jest równe fps lub nie jest jego wielokrotnością, ani na ekranach z VRR.</string>
     <string name="stream_menu">Strumień</string>

@@ -1,3 +1,4 @@
+/** Tests controller and keyboard routing while two players share a screen. */
 package com.limelight;
 
 import android.app.Application;
@@ -44,6 +45,22 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class)
 public class SplitSideInputTest {
+    @Test public void returningFromASettingsPickerKeepsOneInputRouterOnTheMenuWindow() {
+        GameSplitFirst side = streamingSide();
+        try {
+            Dialog menu = new Dialog(side);
+            Window.Callback original = menu.getWindow().getCallback();
+            side.split.watch(menu);
+            Window.Callback routed = menu.getWindow().getCallback();
+            assertNotSame(original, routed);
+            side.split.watch(new Dialog(side));
+            side.split.watch(menu);
+            assertSame(routed, menu.getWindow().getCallback());
+        } finally {
+            cleanupRecovery(side);
+        }
+    }
+
     /** What the side handed on to the other one. */
     private final List<KeyEvent> toOther = new ArrayList<>();
     private final Messenger other = new Messenger(new Handler(Looper.getMainLooper(), message -> {

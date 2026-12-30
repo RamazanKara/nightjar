@@ -82,6 +82,10 @@ impl VideoDecoder for Recorder {
 }
 
 impl AudioRenderer for Recorder {
+    fn independent_init(&self) -> bool {
+        true
+    }
+
     fn init(&mut self, setup: &AudioSetup) -> Result<(), i32> {
         self.record.lock().unwrap().audio_setup = Some(*setup);
         Ok(())

@@ -40,7 +40,6 @@ fn row() -> Row {
         begin_us: 0,
         scan: ScanReport::default(),
         flip: Flip::default(),
-        glass: Glass::default(),
     }
 }
 
@@ -121,6 +120,7 @@ fn a_reused_line_has_no_stale_fields_and_consumes_each_report_once() {
     ] {
         let queued = QueuedRow {
             row,
+            glass: Glass::default(),
             lost: 3,
             previous_output: 999_100,
             fps: Some(60.0),
@@ -224,14 +224,15 @@ fn the_scan_columns_say_where_the_beam_was_and_the_display_check_verdict() {
     assert_eq!(tail(&scan(Some(412), Some(false), "on", 2_000_000)), "412,0,on,2000000000");
     assert_eq!(tail(&scan(Some(7), Some(true), "no VRR scan restart", 0)), "7,1,no VRR scan restart,");
     assert_eq!(tail(&scan(None, None, "no scanline", 0)), ",,no scanline,", "no reading, but the reason stays");
-    let mut vrr = scan(None, None, "no scanline, VRR on", 42);
-    vrr.glass = Glass {
+    let vrr = scan(None, None, "no scanline, VRR on", 42);
+    let glass = Glass {
         frame: Some(37),
         to_glass_us: Some(3135),
         flags: Some(crate::stream::wl_presentation::VSYNC | crate::stream::wl_presentation::HW_CLOCK),
         at_us: Some(1601174),
     };
-    let fields = extra_fields(&vrr);
+    let mut fields = String::new();
+    write_extra_fields(&mut fields, &vrr, &glass);
     assert_eq!(fields.split(',').count(), EXTRA_COLUMNS.len());
     assert!(fields.ends_with(",no scanline VRR on,42000,37,3.135000,vsync|hw_clock,1601174000"));
     assert_eq!(tail(&scan(Some(90), Some(true), "", 0)), "90,1,,", "no verdict yet");
@@ -244,12 +245,15 @@ fn the_scan_columns_say_where_the_beam_was_and_the_display_check_verdict() {
 const GLASS: usize = 4;
 
 #[test]
-fn the_glass_columns_carry_the_newest_presentation_answer() {
+fn the_glass_columns_carry_a_presentation_answer() {
     use crate::stream::wl_presentation::{Outcome, Shown, VSYNC, ZERO_COPY};
 
-    let tail = |row: &Row| extra_fields(row).split(',').skip(EXTRA_COLUMNS.len() - GLASS).collect::<Vec<_>>().join(",");
-    // The request precedes the fractional V-Sync wait. The row with the answer
-    // belongs to a later present, so neither issue time can date this picture.
+    let tail = |glass: Glass| {
+        let mut fields = String::new();
+        write_extra_fields(&mut fields, &row(), &glass);
+        fields.split(',').skip(EXTRA_COLUMNS.len() - GLASS).collect::<Vec<_>>().join(",")
+    };
+    // The request precedes the fractional V-Sync wait, so its timestamp differs from the issue time.
     let answer = |to_glass_ns| Shown {
         frame: 5,
         rtp: 0,
@@ -263,15 +267,12 @@ fn the_glass_columns_carry_the_newest_presentation_answer() {
     };
     let glass = Glass::presented(&answer(Some(6_250_000))).unwrap();
     assert_eq!(
-        tail(&Row { glass, ..row() }),
+        tail(glass),
         "5,6.250000,vsync|zero_copy,966250000"
     );
     let untimed = Glass::presented(&answer(None)).unwrap();
     assert_eq!(
-        tail(&Row {
-            glass: untimed,
-            ..row()
-        }),
+        tail(untimed),
         "5,,vsync|zero_copy,",
         "an untimed answer keeps its flags"
     );
@@ -282,7 +283,7 @@ fn the_glass_columns_carry_the_newest_presentation_answer() {
         }),
         None
     );
-    assert_eq!(tail(&row()), ",,,", "no answer leaves the columns empty");
+    assert_eq!(tail(Glass::default()), ",,,", "no answer leaves the columns empty");
     assert_eq!(
         &EXTRA_COLUMNS[EXTRA_COLUMNS.len() - GLASS..],
         [
@@ -344,7 +345,6 @@ fn timing_report_accepts_a_file_the_desktop_wrote() {
             begin_us: 0,
             scan: ScanReport::default(),
             flip: Flip::default(),
-            glass: Glass::default(),
         });
     }
     drop(csv);
@@ -355,4 +355,38 @@ fn timing_report_accepts_a_file_the_desktop_wrote() {
     println!("{text}");
     assert!(text.contains("clock_sync"), "joined with the clock offset: {text}");
     assert!(text.contains("end_to_end") && text.contains("decode"), "{text}");
+}
+
+#[test]
+fn batched_out_of_order_answers_stay_with_their_frames_without_another_present() {
+    let path = std::env::temp_dir().join(format!("nightjar-glass-{}", std::process::id()));
+    let csv = TimingCsv::create(&path).unwrap();
+    for number in 7..=10 {
+        csv.row(Row { number, ..row() });
+    }
+    for frame in [10, 6, 7, 9] {
+        csv.glass(Glass {
+            frame: Some(frame),
+            at_us: Some(1000 + u64::from(frame)),
+            ..Glass::default()
+        });
+    }
+    drop(csv);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let tails: Vec<_> = text.lines().skip(1).map(|line| {
+        let fields: Vec<_> = line.split(',').collect();
+        (fields[0], fields[fields.len() - GLASS], fields[fields.len() - 1])
+    }).collect();
+    assert_eq!(tails, [("7", "7", "1007000"), ("8", "", ""), ("9", "9", "1009000"), ("10", "10", "1010000")]);
+}
+
+#[test]
+fn the_picture_channel_does_not_carry_space_for_an_empty_wayland_reply() {
+    // At 4096 slots another 48 bytes per message costs 192 KiB, even on Windows.
+    let message = Message::Row(row());
+    let bytes = std::mem::size_of_val(&message);
+    assert!(bytes <= 200, "{bytes} bytes per slot");
+    let Message::Row(picture) = message else { unreachable!() };
+    assert_eq!(picture, row(), "the picture stays inline");
 }

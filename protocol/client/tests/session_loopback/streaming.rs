@@ -7,16 +7,14 @@ use std::time::{Duration, Instant};
 
 use nightjar_core::control::ptype;
 use nightjar_core::sdp::*;
-use nightjar_core::session::{
-    HostInfo, Interrupt, Location, Session, SessionConfig, VideoSetup,
-};
+use nightjar_core::session::{HostInfo, Interrupt, Location, Session, SessionConfig, VideoSetup};
 use nightjar_core::video::FrameType;
 use rubylight_protocol::wifi_keepawake::DATAGRAM;
 
-use crate::host::{start_host, Media};
-use crate::media::{audio_stream, h264_idr, h264_p, Packetizer, KEY, PACKET_SIZE};
+use crate::host::{Media, start_host};
+use crate::media::{KEY, PACKET_SIZE, Packetizer, audio_stream, h264_idr, h264_p};
 use crate::recorder::{
-    input_arrives, roaming_config, send_initial_audio, start_session, until, Record, Recorder,
+    Record, Recorder, input_arrives, roaming_config, send_initial_audio, start_session, until,
 };
 
 fn run_session(direct_submit: bool, packed_format: Option<u32>) {
@@ -234,7 +232,10 @@ fn wifi_keepawake_sends_padded_returns_only_on_video_without_mic() {
         let video_pings = media.pings.iter().filter(|(m, ..)| *m == Media::Video);
         media.keepawake[Media::Video as usize] >= 3 && video_pings.count() >= 2
     });
-    assert_eq!(host.media.lock().unwrap().keepawake[Media::Audio as usize], 0);
+    assert_eq!(
+        host.media.lock().unwrap().keepawake[Media::Audio as usize],
+        0
+    );
     session.stop();
 }
 
@@ -664,6 +665,10 @@ fn input_only_pings_the_video_port_until_stop() {
     };
     until("two video pings", || video_pings().len() >= 2);
     assert_eq!(video_pings()[..2], [1, 2]);
+    // Even an input-only stream wakes the screen with two separate moves.
+    until("both wake movements", || {
+        host.input_arrivals.lock().unwrap().len() >= 2
+    });
     // The session is up and decoder and renderer were never touched.
     session
         .input(|q| q.send_keyboard(0x41, true, 0, 0))
@@ -707,8 +712,8 @@ fn unbatched_mouse_motion_reaches_the_host_at_the_mouse_pace() {
     let moves = 300u32;
     // Five batching windows: slack for a starved control thread under parallel load, still far
     // below the service-tick scale a batching regression would merge moves to.
-    let max_p90_ms = (nightjar_core::input::queue::MOTION_BATCHING_INTERVAL * 5).as_secs_f64()
-        * 1000.0;
+    let max_p90_ms =
+        (nightjar_core::input::queue::MOTION_BATCHING_INTERVAL * 5).as_secs_f64() * 1000.0;
     let mut best = (0, f64::MAX);
     for _ in 0..5 {
         let input = session.input_handle();
@@ -868,4 +873,323 @@ fn forged_encrypted_video_datagram_does_not_move_transport_feedback_base() {
         host.control_disconnected.load(Ordering::SeqCst)
     });
     assert_eq!(record.lock().unwrap().terminated, None);
+}
+
+#[test]
+fn doctor_packet_trial_recovers_a_route_that_drops_large_datagrams() {
+    use nightjar_core::session::{NetworkChange, NetworkHint, PacketPath};
+    use nightjar_policy::doctor_v2::{
+        self, ActiveUpscaler, DeviceFacts, Platform, StreamFacts, packets::Status,
+    };
+    use nightjar_policy::health::StreamHealth;
+    use nightjar_policy::stats::Stats;
+    let dir = std::env::temp_dir().join(format!("packet-trial-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A logical second of moving video. The route passes the short one-packet frames,
+    // but loses every full-size datagram of the larger frames in two bursts.
+    // With an external UDP size filter in an isolated namespace, send everything
+    // and require exactly the same receiver counts as the in-process filter.
+    let external = std::env::var_os("NIGHTJAR_TEST_UDP_1250").is_some();
+    for (pass, expected) in [1392, 1200, 1200, 1392].into_iter().enumerate() {
+        let host = start_host(None);
+        let mut config = roaming_config();
+        config.location = Location::Local;
+        config.stream.packet_size = 1392;
+        config.packet_path = Some(PacketPath::new(&dir, "pc", "wifi".into(), 100));
+        let record = Arc::new(Mutex::new(Record::default()));
+        let session = start_session(&host, config, &record);
+        assert_eq!(session.outcome().config.packet_size, expected);
+        if pass >= 2 {
+            if pass == 2 {
+                assert!(session.change_packets());
+            }
+            session.stop();
+            continue;
+        }
+        let peer = host.peer(Media::Video);
+        let mut packets = Packetizer {
+            seq: 100,
+            spi: 0,
+            frame: 1,
+        };
+        let mut health = StreamHealth::default();
+        let mut total = 0;
+        session.packet_tick(session.stats().video, 20000, 0);
+        for second in 1..=15 {
+            for frame in 0..30 {
+                let large = matches!(second, 4 | 11) && (5..15).contains(&frame);
+                let mut payload = h264_idr();
+                if !large {
+                    payload.truncate(500);
+                }
+                let data = packets.frame_sized(&payload, 2, expected as usize);
+                for (n, mut datagram) in data.into_iter().enumerate() {
+                    if !large && n == 0 {
+                        datagram.truncate(payload.len() + 40);
+                    }
+                    if external || datagram.len() <= 1250 {
+                        host.video.send_to(&datagram, peer).unwrap();
+                    }
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+            until("last short frame after the burst", || {
+                session.stats().video.newest_frame >= second * 30
+            });
+            let now_ms = u64::from(second) * 1000;
+            let video = session.stats().video;
+            let received = video.frames_completed - total;
+            total = video.frames_completed;
+            let dropped = 30 - received;
+            assert!(!session.packet_tick(video, 20000, now_ms));
+            health.add(&Stats {
+                now_ms,
+                recent_video: true,
+                fps: 30,
+                loss_percent: Some(dropped as f32 * 100. / 30.),
+                ..Default::default()
+            });
+        }
+        assert_eq!(total, if pass == 0 { 430 } else { 450 });
+        let report = health.report(15000);
+        let mut diagnosis = doctor_v2::diagnose(
+            &report,
+            None,
+            &StreamFacts {
+                width: 1280,
+                height: 720,
+                fps: 30,
+                hdr: false,
+                ten_bit: false,
+                pyrowave: false,
+                packed_from_memory: false,
+                screen_width: 1280,
+                screen_height: 720,
+            },
+            &DeviceFacts {
+                platform: Platform::Linux,
+                constrained: false,
+                metalfx: false,
+                upscaler: ActiveUpscaler::Off,
+                receive_buffer: None,
+                wireless: false,
+                wifi_keepawake_active: false,
+            },
+            &Default::default(),
+        );
+        session.packet_diagnosis(&mut diagnosis, &report, false);
+        assert_eq!(
+            diagnosis.packets,
+            Some(if pass == 0 {
+                Status::Offer
+            } else {
+                Status::Helped
+            })
+        );
+        // A notification on the same path keeps both Watching and Saved. Exercise
+        // both possible outcomes of a genuine move through the public notification.
+        if let Some((_, new)) = crate::recorder::loopback_addresses() {
+            for metered in [true, false] {
+                if pass == 0 {
+                    assert!(session.change_packets());
+                }
+                let mobile = crate::host::start_host_with(None, true);
+                let mut cfg = roaming_config();
+                cfg.location = Location::Local;
+                cfg.stream.packet_size = 1392;
+                cfg.packet_path = Some(PacketPath::new(&dir, "pc", "wifi".into(), 100));
+                let recording = Arc::new(Mutex::new(Record::default()));
+                let running = start_session(&mobile, cfg, &recording);
+                assert_eq!(
+                    running.network_changed(NetworkHint::default()),
+                    NetworkChange::CarriesOn
+                );
+                running.packet_diagnosis(&mut diagnosis, &report, false);
+                assert_eq!(
+                    diagnosis.packets,
+                    Some(if pass == 0 {
+                        Status::Watching
+                    } else {
+                        Status::Saved
+                    })
+                );
+                running.roam_to(Some(new)).unwrap();
+                assert_eq!(
+                    running.network_changed(NetworkHint { metered }),
+                    if metered {
+                        NetworkChange::CannotContinue
+                    } else {
+                        NetworkChange::Roamed
+                    }
+                );
+                assert_eq!(running.packet_tick(Default::default(), 20000, 0), pass == 0);
+                assert!(!running.packet_tick(Default::default(), 20000, 1000));
+                if pass == 1 {
+                    running.packet_diagnosis(&mut diagnosis, &report, false);
+                    assert_eq!(diagnosis.packets, Some(Status::Saved));
+                }
+                running.stop();
+            }
+        }
+        if pass == 0 {
+            assert!(session.change_packets());
+        }
+        session.stop();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+/// The fake decoder refuses to open until the host heard a video ping
+/// and sent more pictures than the configured playback queue holds.
+#[test]
+fn the_first_picture_and_sound_do_not_wait_for_decoder_setup() {
+    use nightjar_core::session::{DecodeStatus, Stage, VideoDecoder};
+    use nightjar_core::video::Frame;
+
+    struct Opening {
+        host: Arc<crate::host::FakeHost>,
+        recorder: Recorder,
+        fail: bool,
+    }
+
+    impl VideoDecoder for Opening {
+        fn setup(&mut self, _: &VideoSetup) -> Result<(), i32> {
+            let client = self.host.peer(Media::Video);
+            until("concurrent sound setup", || {
+                self.recorder.record.lock().unwrap().audio_setup.is_some()
+            });
+            let mut packets = Packetizer {
+                seq: 100,
+                spi: 0,
+                frame: 1,
+            };
+            for i in 0..20 {
+                let (data, kind) = if i == 0 {
+                    (h264_idr(), 2)
+                } else {
+                    (h264_p(), 1)
+                };
+                for p in packets.frame(&data, kind) {
+                    self.host.video.send_to(&p, client).unwrap();
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+            if self.fail { Err(-77) } else { Ok(()) }
+        }
+
+        fn submit(&mut self, frame: &Frame) -> DecodeStatus {
+            self.recorder.submit(frame)
+        }
+    }
+
+    for (direct, fail) in [(true, false), (false, false), (true, true)] {
+        let host = Arc::new(start_host(None));
+        let record = Arc::new(Mutex::new(Record::default()));
+        let recorder = || Recorder {
+            record: record.clone(),
+            need_idr_at: None,
+        };
+        let mut config = roaming_config();
+        config.stream.video_capabilities = if direct { CAPABILITY_DIRECT_SUBMIT } else { 0 };
+        config.decode_queue_bound = 1;
+        let result = Session::start(
+            &HostInfo {
+                address: "127.0.0.1".into(),
+                app_version: "7.1.431.-1".into(),
+                rtsp_session_url: Some(format!("rtsp://127.0.0.1:{}", host.rtsp_port)),
+                server_codec_mode_support: SCM_H264,
+            },
+            config,
+            Box::new(Opening {
+                host: host.clone(),
+                recorder: recorder(),
+                fail,
+            }),
+            Box::new(recorder()),
+            Arc::new(recorder()),
+            &Interrupt::default(),
+        );
+        if fail {
+            let error = result.err().unwrap();
+            assert_eq!(error.stage, Stage::VideoStreamStart);
+            assert_eq!(error.code, -77);
+            let r = record.lock().unwrap();
+            assert_eq!(r.lifecycle, ["audio cleanup"]);
+            assert!(!r.started && r.frames.is_empty());
+        } else {
+            let session = result.unwrap();
+            until("all the opening frames", || {
+                record.lock().unwrap().frames.len() == 20
+            });
+            let stats = session.stats();
+            assert_eq!(stats.decode_queue_overflows, 0);
+            assert_eq!(stats.frames_need_idr, 0);
+            assert_eq!(stats.video.frame_drops, 0);
+            let frames = record.lock().unwrap().frames.clone();
+            assert_eq!(frames[0], (1, FrameType::Idr));
+            assert!(frames.iter().enumerate().all(|(i, f)| f.0 == i as u32 + 1));
+            session.stop();
+            assert!(
+                crate::recorder::count(&host.control_messages, ptype::REQUEST_IDR_FRAME) <= 1,
+                "startup requests only the original keyframe"
+            );
+        }
+        until("the disconnect", || {
+            host.control_disconnected.load(Ordering::SeqCst)
+        });
+    }
+}
+
+#[test]
+fn shared_media_load_precedes_audio_on_first_surround_then_stereo() {
+    use nightjar_core::session::{AudioRenderer, AudioSetup, DecodeStatus, VideoDecoder};
+    use nightjar_core::video::Frame;
+    use std::sync::atomic::AtomicU8;
+
+    struct Load(Arc<AtomicU8>, u8);
+    impl VideoDecoder for Load {
+        fn setup(&mut self, _: &VideoSetup) -> Result<(), i32> {
+            // Like NDL, finish loading both tracks before reporting the new audio mode.
+            thread::sleep(Duration::from_millis(25));
+            self.0.store(self.1, Ordering::Release);
+            Ok(())
+        }
+        fn submit(&mut self, _: &Frame) -> DecodeStatus {
+            DecodeStatus::Ok
+        }
+    }
+    struct Sound(Arc<AtomicU8>);
+    impl AudioRenderer for Sound {
+        fn init(&mut self, setup: &AudioSetup) -> Result<(), i32> {
+            if self.0.load(Ordering::Acquire) != setup.configuration.channel_count {
+                return Err(-77);
+            }
+            Ok(())
+        }
+        fn play(&mut self, _: Option<&[u8]>) {}
+    }
+
+    let mode = Arc::new(AtomicU8::new(0));
+    for audio in [AudioConfiguration::SURROUND_51, AudioConfiguration::STEREO] {
+        let host = start_host(None);
+        let mut config = roaming_config();
+        config.stream.audio = audio;
+        let session = Session::start(
+            &HostInfo {
+                address: "127.0.0.1".into(),
+                app_version: "7.1.431.-1".into(),
+                rtsp_session_url: Some(format!("rtsp://127.0.0.1:{}", host.rtsp_port)),
+                server_codec_mode_support: SCM_H264,
+            },
+            config,
+            Box::new(Load(mode.clone(), audio.channel_count)),
+            Box::new(Sound(mode.clone())),
+            Arc::new(Recorder {
+                record: Arc::default(),
+                need_idr_at: None,
+            }),
+            &Interrupt::default(),
+        )
+        .unwrap();
+        session.stop();
+    }
 }

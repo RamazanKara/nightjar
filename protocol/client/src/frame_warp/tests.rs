@@ -1133,7 +1133,15 @@ fn gyro_only_lock_leads_once_a_model_is_there() {
 
 #[test]
 fn lock_lost_in_mid_stream_fades_without_a_jump_or_early_rule_change() {
-    let warp = FrameWarp::asking(None, 0, true, false);
+    check_lock_loss(false);
+    check_lock_loss(true);
+}
+
+fn check_lock_loss(cover: bool) {
+    let warp = FrameWarp::asking(None, 0, true, cover);
+    let learning = Instant::now();
+    assert_eq!(warp.warp_at(4, learning).armed, cover);
+    assert!(!warp.leads_at(learning));
     warp.on_model(model(true, false));
     warp.note_mouse(100, 40);
     warp.on_tags(&tags(&[Tag {
@@ -1176,6 +1184,7 @@ fn lock_lost_in_mid_stream_fades_without_a_jump_or_early_rule_change() {
 
     let end_at = half_at + FADE / 2 + Duration::from_millis(1);
     let end = warp.warp_at(5, end_at);
+    assert_eq!(end.armed, cover);
     assert!(!end.active);
     assert_eq!(end.pixels, [0.0, 0.0]);
     assert!(
@@ -1227,4 +1236,123 @@ fn a_lock_lost_between_two_pictures_of_a_pair_keeps_the_rule_and_does_not_jump()
     let end = warp.warp_at(6, end_at);
     assert!(!end.active);
     assert_eq!(end.pixels, [0.0, 0.0]);
+}
+
+#[test]
+fn a_tag_outage_during_a_turn_fades_both_ways_on_refreshes() {
+    // 60 fps game, 120 Hz display, four pictures of delay. Track the same feature
+    // both with and without the shift, including redraws of the held picture.
+    let mut p = Predictor::new(None);
+    p.set_fps(60.0);
+    p.on_model(model(true, false));
+    p.warp(0, SETTLED - 200_000);
+    p.note_mouse(64, 0, SETTLED);
+    let mut shifts = Vec::new();
+    let mut off = Vec::new();
+    for tick in 0..44 {
+        let now = SETTLED + u64::from(tick) * 1_000_000 / 120;
+        let frame = tick / 2;
+        if tick > 0 {
+            p.note_mouse(8, 0, now);
+        }
+        let reflected = frame as i32 * 16;
+        if tick % 2 == 0 && !(3..=13).contains(&frame) {
+            p.on_tags(
+                &tags(&[Tag {
+                    frame,
+                    mouse_x: reflected,
+                    ..Tag::default()
+                }]),
+                now,
+            );
+        }
+        let preview = p.peek(frame, now);
+        let draw = p.warp(frame, now);
+        assert_eq!(preview, draw);
+        off.push(-0.5 * reflected as f32);
+        shifts.push(draw.pixels[0]);
+    }
+    let on: Vec<_> = off.iter().zip(&shifts).map(|(x, s)| x + s).collect();
+    let worst = |xs: &[f32]| {
+        xs.windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0., f32::max)
+    };
+    eprintln!(
+        "off {} on {} shift {} {shifts:?}",
+        worst(&off),
+        worst(&on),
+        worst(&shifts)
+    );
+    assert_eq!(worst(&off), 8.);
+    assert_eq!(worst(&on[..14]), 4.);
+    assert!(worst(&on) <= 12.01);
+    assert!(worst(&shifts) <= 9.);
+    assert!(shifts[13..28].windows(2).all(|s| s[1] >= s[0]));
+    assert_eq!(shifts[27], 0.);
+    assert_eq!(shifts[42], -32.);
+}
+
+#[test]
+fn a_stopped_turn_does_not_reappear_during_tag_loss() {
+    let mut p = Predictor::new(None);
+    p.on_model(model(true, false));
+    p.warp(0, SETTLED - 200_000);
+    p.note_mouse(80, 0, SETTLED);
+    p.on_tags(
+        &tags(&[Tag {
+            frame: 1,
+            ..Tag::default()
+        }]),
+        SETTLED,
+    );
+    assert_eq!(p.warp(5, SETTLED).pixels[0], -40.);
+    // The host catches up during a brief outage. A speculative peek for a
+    // different picture cannot consume the held turn or start recovery.
+    let at = SETTLED + 8_333;
+    assert!(!p.peek(100, at).active);
+    let loss = p.warp(6, at).pixels[0];
+    assert!((-36.0..-34.0).contains(&loss));
+    p.on_tags(
+        &tags(&[Tag {
+            frame: 6,
+            mouse_x: 80,
+            ..Tag::default()
+        }]),
+        at,
+    );
+    let mut last = loss;
+    for tick in 1..=10 {
+        let next = p.warp(6, at + tick * 8_333).pixels[0];
+        assert!((last..=0.).contains(&next) && next - last < 6.);
+        last = next;
+    }
+    assert_eq!(last, 0.);
+}
+
+#[test]
+fn a_new_gain_blends_without_delaying_a_reversal() {
+    let mut p = Predictor::new(None);
+    p.on_model(model(true, false));
+    p.warp(0, SETTLED - 200_000);
+    p.note_mouse(80, 0, SETTLED);
+    p.on_tags(
+        &tags(&[Tag {
+            frame: 1,
+            ..Tag::default()
+        }]),
+        SETTLED,
+    );
+    assert_eq!(p.warp(1, SETTLED).pixels[0], -40.);
+    p.on_model(Model {
+        generation: 2,
+        mouse_gain: [-1., -0.5],
+        ..model(true, false)
+    });
+    let next = p.warp(1, SETTLED + 8_333).pixels[0];
+    assert!((-46.0..-44.0).contains(&next), "{next}");
+    p.note_mouse(-160, 0, SETTLED + 16_667);
+    let reversed = p.warp(1, SETTLED + 16_667).pixels[0];
+    assert!((49.0..51.0).contains(&reversed), "{reversed}");
+    assert_eq!(p.warp(1, SETTLED + 70_000).pixels[0], 80.);
 }

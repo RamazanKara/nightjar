@@ -43,6 +43,8 @@ public final class NightjarHttpJni {
                                            String deviceName);
     public static native void clientDestroy(long handle);
     public static native void clientCancelPendingRequests(long handle);
+    public static native void clientCancelAutoRate(long handle);
+    public static native boolean clientCheckAutoRate(long handle, String capsJson, String planJson);
     public static native void clientSetServerCertDer(long handle, byte[] certDer);
     public static native void setSecondScreen(boolean secondScreen);
 
@@ -76,8 +78,8 @@ public final class NightjarHttpJni {
     public static native String sendClipboard(long handle, String text);
     public static native String getClipboardImage(long handle, ByteSink sink);
     public static native String sendClipboardImageFile(long handle, String path);
-    public static native String uploadClipboardBlobFile(long handle, String mime, String path);
-    public static native String downloadClipboardBlobToFile(long handle, String id, String destPath);
+    public static native String uploadClipboardBlobFile(long handle, String mime, String path, long cancelHandle);
+    public static native String downloadClipboardBlobToFile(long handle, String id, String destPath, long cancelHandle);
     public static native String getHardwareMetrics(long handle, String capsJson);
     public static native String parseHardwareMetrics(String rawJson);
     public static native String getNetworkPath(long handle, String capsJson);

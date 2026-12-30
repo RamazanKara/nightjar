@@ -4,7 +4,7 @@
     <string name="title_frame_warp">Frame Warp</string>
     <string name="summary_frame_warp">让转动视角的响应更快。在 PC 的下一帧到达之前，画面会随鼠标或摇杆移动。Rubylight 会先学习每款游戏，因此玩一会儿后才会开始生效。可能取代放大功能。需要兼容的 PC。</string>
     <string name="title_motion_cover">平滑过渡丢失的帧</string>
-    <string name="summary_motion_cover">适用于较弱的 Wi-Fi 或移动网络连接。丢帧时，画面会继续随视角移动，而不是停住。边缘可能变模糊。连接稳定时没有任何作用。需要兼容的 PC。</string>
+    <string name="summary_motion_cover">使用兼容的电脑时，短暂丢帧期间镜头会继续移动。即使连接稳定，Vulkan 或 OpenGL ES 也可能增加延迟和耗电量，并取代超分辨率或杜比视界。</string>
     <string name="motion_cover_unavailable">此串流已关闭“平滑过渡丢失的帧”：%1$s</string>
     <string name="motion_cover_replaces_upscaling">“平滑过渡丢失的帧”绘制画面时不进行放大。</string>
     <string name="frame_warp_overlay_mouse">Frame Warp：已锁定 %1$s px/计数，延迟 %2$s ms，平移 %3$s px（峰值 %4$s）</string>
@@ -13,7 +13,7 @@
     <string name="frame_warp_overlay_not_offered">Frame Warp：电脑未提供</string>
     <string name="frame_warp_overlay_off">Frame Warp：此串流中已关闭</string>
     <string name="frame_warp_unavailable">此串流中 Frame Warp 已关闭：%1$s</string>
-    <string name="frame_warp_reason_hdr">此设备只能直接从解码器显示 HDR</string>
+    <string name="frame_warp_reason_hdr">需要直接输出才能保留此颜色格式</string>
     <string name="frame_warp_reason_full_chroma">已开启全色度</string>
     <string name="frame_warp_reason_renderer">GPU 渲染路径未能启动</string>
     <string name="frame_warp_replaces_upscaling">Frame Warp 绘制画面时不使用画面放大。</string>
@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">无法保存延迟 CSV。</string>
     <string name="latency_csv_lost">因积压而丢失的 CSV 行数：%1$d</string>
     <string name="title_phone_performance_hints">手机性能提示</string>
-    <string name="summary_phone_performance_hints">向 Android 上报解码耗时，在解码吃紧时提升 CPU 频率。默认关闭；若解码跟不上可开启测试。</string>
+    <string name="summary_phone_performance_hints">向 Android 报告解码时间。将 Vulkan 的绘制目标时间从 2 毫秒改为帧间隔。</string>
     <string name="title_fractional_vsync">分数 V-Sync</string>
     <string name="summary_fractional_vsync">在刷新率为串流 fps 2 至 4 倍的固定刷新率显示器上（如 120 Hz 显示 60 fps），均匀保持每帧以减少卡顿，延迟略增。在 1:1、非倍数或 VRR 显示器上无效果也不会增加延迟。</string>
     <string name="stream_menu">串流</string>

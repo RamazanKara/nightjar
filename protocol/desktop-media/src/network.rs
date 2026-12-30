@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket}
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
-pub use crate::network_types::{Fallback, Kind, Medium, Network, Pace, Toward, SSID_SUPPORTED};
+pub use crate::network_types::{UnmeteredPath, Fallback, Kind, Medium, Network, Pace, Toward, SSID_SUPPORTED};
 
 /// The interface the system routes traffic for `host` over, not the one with the internet
 /// connection: a PC on the same Ethernet segment is wired even when Wi-Fi is the default route.
@@ -13,25 +13,19 @@ pub fn toward(host: &str) -> Result<Toward, Fallback> {
     route(host).toward
 }
 
-/// Whether the system could send to `address`, a PC's saved address. Sends nothing and looks nothing
-/// up, so it is cheap on the UI thread: a name is checked against the default route.
-pub fn has_route(address: &str) -> bool {
-    let bare = address.trim_start_matches('[').trim_end_matches(']');
-    let ip = bare.parse::<IpAddr>().unwrap_or(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)));
-    let local: IpAddr = if ip.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
-    match UdpSocket::bind((local, 0)) {
-        Ok(socket) => socket.connect((ip, 9)).is_ok(),
-        Err(e) => {
-            // Says nothing about the network: the PC's own answer decides then.
-            eprintln!("nightjar: checking for a network failed: {e}");
-            true
-        }
-    }
+pub use nightjar_core::route::has_route;
+
+/// A positive OS report for this specific connection, checked on the idle worker.
+pub(crate) fn still_unmetered(network: &Network) -> bool {
+    network.unmetered_path.is_some() && read().is_ok_and(|now| {
+        !now.data_saver && !now.metered && !now.cellular && now.unmetered_path == network.unmetered_path
+    })
 }
 
 /// The route to one host, from one lookup: [`toward`]'s answer, and whether its interface is a
 /// VPN ([`vpn_of_if_row`], [`vpn_of_sysfs`]). False when the route could not be read.
 pub struct Route {
+    pub adapter: String,
     pub toward: Result<Toward, Fallback>,
     pub vpn: bool,
 }
@@ -39,19 +33,21 @@ pub struct Route {
 /// Blocks on name lookup, as [`toward`] does.
 pub fn route(host: &str) -> Route {
     let Some(addr) = (host, 0).to_socket_addrs().ok().and_then(|mut found| found.next()) else {
-        return Route { toward: Err(Fallback::Resolve), vpn: false };
+        return Route { adapter: String::new(), toward: Err(Fallback::Resolve), vpn: false };
     };
     match interface_toward(addr) {
         Some(interface) => Route {
+            adapter: interface.adapter,
             toward: Toward::of(interface.medium, interface.link_mbps).ok_or(Fallback::NotTelling),
             vpn: interface.vpn,
         },
-        None => Route { toward: Err(Fallback::Route), vpn: false },
+        None => Route { adapter: String::new(), toward: Err(Fallback::Route), vpn: false },
     }
 }
 
 /// What one lookup of the interface toward a host found.
 struct Interface {
+    adapter: String,
     medium: Medium,
     link_mbps: u32,
     vpn: bool,
@@ -167,6 +163,7 @@ fn interface_toward(addr: SocketAddr) -> Option<Interface> {
     let alias_len = row.Alias.iter().position(|c| *c == 0).unwrap_or(row.Alias.len());
     let alias = String::from_utf16_lossy(&row.Alias[..alias_len]);
     Some(Interface {
+        adapter: format!("{:?}", row.InterfaceGuid),
         medium: medium_of_if_type(row.Type, hardware),
         link_mbps: mbps,
         vpn: vpn_of_if_row(row.Type, row.Mtu, mac, &alias),
@@ -258,16 +255,16 @@ fn interface_toward(addr: SocketAddr) -> Option<Interface> {
     let ip = addr.ip();
     let name = match interface_name_toward(addr) {
         Ok(name) => {
-            eprintln!("nightjar: route to {ip}: {name}, from the socket's local address");
+            eprintln!("nightjar: route found from the socket's local address");
             name
         }
-        Err(why) => match route_dev_from_ip_command(ip) {
+        Err(_) => match route_dev_from_ip_command(ip) {
             Ok(name) => {
-                eprintln!("nightjar: route to {ip}: {name}, from `ip route get` ({why})");
+                eprintln!("nightjar: route found from `ip route get`");
                 name
             }
-            Err(fallback) => {
-                eprintln!("nightjar: route to {ip} unknown: {why}; {fallback}");
+            Err(_) => {
+                eprintln!("nightjar: route unknown after socket and `ip route get` lookups");
                 return None;
             }
         },
@@ -293,7 +290,7 @@ fn sysfs_details(name: &str) -> (Interface, bool) {
     let mac = read("address");
     let vpn = vpn_of_sysfs(arphrd, mtu, flags, mac.as_deref().map(str::trim), name);
     let cellular = devtype.as_deref() == Some("wwan");
-    (Interface { medium, link_mbps: mbps, vpn }, cellular)
+    (Interface { adapter: name.to_owned(), medium, link_mbps: mbps, vpn }, cellular)
 }
 
 /// The interface `name` as sysfs describes it.
@@ -810,16 +807,27 @@ fn read() -> Result<Network, String> {
             Err(windows::core::Error::empty())
         })?;
         let wifi = profile.IsWlanConnectionProfile()?;
+        let cellular = profile.IsWwanConnectionProfile()?;
+        let adapter = profile.NetworkAdapter().ok();
         let cost = profile.GetConnectionCost()?;
-        let metered = matches!(cost.NetworkCostType()?, NetworkCostType::Fixed | NetworkCostType::Variable)
+        let data_saver = cost.BackgroundDataUsageRestricted().unwrap_or(true);
+        let kind = cost.NetworkCostType()?;
+        let metered = matches!(kind, NetworkCostType::Fixed | NetworkCostType::Variable)
             || cost.Roaming()? || cost.OverDataLimit()?;
         Ok(Network {
             wifi,
-            cellular: profile.IsWwanConnectionProfile()?,
+            cellular,
+            unmetered_path: if !metered && !data_saver && !cellular && kind == NetworkCostType::Unrestricted {
+                adapter.as_ref().and_then(|a| Some(UnmeteredPath {
+                    adapter: format!("{:?}", a.NetworkAdapterId().ok()?),
+                    connection: format!("{:?}", a.NetworkItem().ok()?.NetworkId().ok()?),
+                }))
+            } else { None },
+            data_saver,
             metered,
             ssid: wifi.then(|| profile.WlanConnectionProfileDetails().and_then(|w| w.GetConnectedSsid()).ok())
                 .flatten().map(|s| s.to_string()).filter(|s| !s.is_empty()),
-            link_mbps: profile.NetworkAdapter().and_then(|a| a.InboundMaxBitsPerSecond()).map_or(0, |n| (n / 1_000_000).min(u32::MAX as u64) as u32),
+            link_mbps: adapter.and_then(|a| a.InboundMaxBitsPerSecond().ok()).map_or(0, |n| (n / 1_000_000).min(u32::MAX as u64) as u32),
             error: None,
         })
     })();
@@ -910,6 +918,12 @@ fn read_nm() -> Result<Option<Network>, String> {
         };
         let devices: Vec<OwnedObjectPath> = active.get_property("Devices")?;
         if let Some(path) = devices.first() {
+            // NM_METERED_NO and NM_METERED_GUESS_NO. UNKNOWN must not opt in.
+            if matches!(metered, 2 | 4) && (network.wifi || kind == "802-3-ethernet") {
+                network.unmetered_path = proxy(path.as_str(), "org.freedesktop.NetworkManager.Device")
+                    .and_then(|d| d.get_property("Interface")).ok()
+                    .map(|adapter| UnmeteredPath { adapter, connection: primary.to_string() });
+            }
             if network.wifi {
                 let device = proxy(path.as_str(), "org.freedesktop.NetworkManager.Device.Wireless")?;
                 network.link_mbps = device.get_property::<u32>("Bitrate").unwrap_or(0) / 1000;
@@ -960,7 +974,7 @@ fn mac_interface(name: &str) -> (Interface, bool) {
         _ => Medium::Other,
     };
     let vpn = name.starts_with("utun") || matches!(kind, Some(Type::IPSec | Type::L2TP | Type::PPP));
-    (Interface { medium, link_mbps: 0, vpn }, cellular)
+    (Interface { adapter: name.to_owned(), medium, link_mbps: 0, vpn }, cellular)
 }
 
 #[cfg(target_os = "macos")]
@@ -975,37 +989,22 @@ fn read() -> Result<Network, String> {
     let v6 = SocketAddr::from(("2001:db8::1".parse::<Ipv6Addr>().unwrap(), 9));
     let name = interface_name_toward(v4).or_else(|_| interface_name_toward(v6))?;
     let (interface, cellular) = mac_interface(&name);
-    Ok(Network { wifi: interface.medium == Medium::Wireless && !cellular, cellular, ..Default::default() })
+    let mut network = Network { wifi: interface.medium == Medium::Wireless && !cellular, cellular, ..Default::default() };
+    if let Some(info) = crate::ios_bridge::read_network_info() {
+        apple_cost(&mut network, info);
+    }
+    Ok(network)
 }
 
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 fn ios_interface(name: &str) -> (Interface, bool) {
     let vpn = name.starts_with("utun") || name.starts_with("ipsec") || name.starts_with("ppp");
     let cellular = name.starts_with("pdp_ip");
-    let nw = crate::ios_bridge::read_network_info();
-    let medium = if cellular {
-        Medium::Wireless
-    } else if name == "en0" {
-        Medium::Wireless
-    } else if name.starts_with("en") {
-        // USB-C / Lightning Ethernet adapter on iPad or iPhone (en1/en2/...).
-        if nw.is_some_and(|n| n.wired && !n.wifi) {
-            Medium::Wired
-        } else {
-            Medium::Wireless
-        }
-    } else if let Some(n) = nw {
-        if n.wired {
-            Medium::Wired
-        } else if n.wifi || n.cellular {
-            Medium::Wireless
-        } else {
-            Medium::Other
-        }
-    } else {
-        Medium::Other
-    };
-    (Interface { medium, link_mbps: 0, vpn }, cellular)
+    let (wired, wifi, mobile) = crate::ios_bridge::read_network_info()
+        .map(|n| (n.wired, n.wifi, n.cellular))
+        .unwrap_or_default();
+    let medium = Medium::apple_mobile(name, wired, wifi, mobile);
+    (Interface { adapter: name.to_owned(), medium, link_mbps: 0, vpn }, cellular)
 }
 
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -1017,12 +1016,14 @@ fn interface_toward(addr: SocketAddr) -> Option<Interface> {
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 fn read() -> Result<Network, String> {
     if let Some(info) = crate::ios_bridge::read_network_info() {
-        return Ok(Network {
+        let mut network = Network {
             wifi: info.wifi && !info.wired,
             cellular: info.cellular && !info.wifi && !info.wired,
             metered: info.expensive || info.constrained,
             ..Default::default()
-        });
+        };
+        apple_cost(&mut network, info);
+        return Ok(network);
     }
     let v4 = SocketAddr::from((Ipv4Addr::new(192, 0, 2, 1), 9));
     let v6 = SocketAddr::from(("2001:db8::1".parse::<Ipv6Addr>().unwrap(), 9));
@@ -1033,6 +1034,19 @@ fn read() -> Result<Network, String> {
         cellular,
         ..Default::default()
     })
+}
+
+#[cfg(target_vendor = "apple")]
+fn apple_cost(network: &mut Network, info: crate::ios_bridge::NetworkInfo) {
+    network.data_saver = info.constrained;
+    let end = info.adapter.iter().position(|b| *b == 0).unwrap_or_default();
+    if !info.expensive && !info.constrained && !info.cellular && info.wifi != info.wired && end > 0
+        && let Ok(adapter) = std::str::from_utf8(&info.adapter[..end])
+    {
+        network.unmetered_path = Some(UnmeteredPath {
+            adapter: adapter.to_owned(), connection: info.generation.to_string(),
+        });
+    }
 }
 
 #[cfg(test)]

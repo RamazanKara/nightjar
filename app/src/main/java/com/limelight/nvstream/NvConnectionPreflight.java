@@ -465,6 +465,7 @@ final class NvConnectionPreflight {
         }
         NvApp app = context.streamConfig.getApp();
         NvApp currentApp = null;
+        context.launchByUuidOnly = false;
         boolean join = context.streamConfig.isJoinRunning();
         if (!join && context.streamConfig.isResumeOnly()
                 && (app.getControl() != NvApp.Control.NONE
@@ -505,6 +506,14 @@ final class NvConnectionPreflight {
             if (details.runningGameId != 0 && app.matchesRunningApp(details.runningGameId, details.runningGameUuid)
                     && (!shortcut || app.getAppUuid().equals(details.runningGameUuid))) {
                 app.setAppId(details.runningGameId);
+            } else if (!shortcut && app.isInitialized() && app.getControl() == NvApp.Control.NONE
+                    && context.streamConfig.getPauseAndPlay() == null
+                    && details.caps.has(HostCapabilities.Feature.LAUNCH_BY_UUID)
+                    && details.caps.has(HostCapabilities.Feature.GUEST_LAUNCH)) {
+                // A game from our own list already has its UUID. Leave out the old number:
+                // the PC might have assigned it to a different game since we opened the list.
+                // Pause and Play still needs a current numeric target.
+                context.launchByUuidOnly = true;
             } else {
                 currentApp = details.hasPermission(ComputerDetails.PERMISSION_LIST) ? h.getAppByUuid(app.getAppUuid()) : null;
                 if (currentApp != null) {
@@ -567,11 +576,7 @@ final class NvConnectionPreflight {
 
         context.linkHints = WiredLink.hintsToward(appContext, context.serverAddress.address);
         RecentStreams.noteLink(context.linkHints);
-        context.startBitrateKbps = NightjarSessionJni.pyroWaveStartKbps(
-                context.negotiatedVideoFormats, context.streamConfig.getBitrate(),
-                context.streamConfig.isAutomaticBitrate(), context.negotiatedWidth,
-                context.negotiatedHeight, context.streamConfig.getRefreshRate(), context.linkHints.mbps,
-                context.streamConfig.getBitrateLimitKbps());
+        context.startBitrateKbps = NvConnection.pyroWaveStartKbps(context, context.linkHints.mbps);
         if ((context.negotiatedVideoFormats & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
             int[] notice = NightjarSessionJni.pyroWaveLinkNotice(
                     context.negotiatedVideoFormats, context.negotiatedWidth, context.negotiatedHeight,
@@ -644,6 +649,10 @@ final class NvConnectionPreflight {
                 context.linkHints.wireless ? 0 : context.linkHints.mbps, paceProbe);
         context.negotiatedPacketSize = pktRes != null && pktRes.length >= 1
                 ? pktRes[0] : context.streamConfig.getMaxPacketSize();
+        String networkMark = com.limelight.tips.TipBook.networkMark(appContext, context.serverAddress.address);
+        com.limelight.nvstream.jni.NightjarPolicyJni.packetPath(appContext.getNoBackupFilesDir().getPath(),
+                details.uuid, networkMark,
+                context.linkHints.mbps, !jumboFrames && !vpnOrTunnel);
         context.jumboFallback = pktRes != null && pktRes.length >= 2 && pktRes[1] != 0;
         context.jumboUntested = pktRes != null && pktRes.length >= 3 && pktRes[2] != 0;
 

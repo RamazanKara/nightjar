@@ -1,3 +1,4 @@
+/** Nightjar's stream dialog lifecycle and Control Center actions. */
 package com.limelight;
 
 import android.content.Context;
@@ -17,6 +18,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.AppQuitOnLeave;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.ControlCenterFavorites;
 import com.limelight.ui.NavigationDialogBuilder;
 
 import org.xmlpull.v1.XmlPullParserException;
@@ -39,6 +41,8 @@ final class GameMenuActions {
 
     // The sectioned stream menu while it is open; streamMenu is its sheet or a dialog it opened.
     private com.limelight.ui.StreamMenu streamMenuSheet;
+    // A settings picker replaces the dock's window. Only the last picker in a chain returns to the same page.
+    private Runnable returnToMenu;
     // Where the Control Center was left, for as long as this stream runs: it reopens on that module and control.
     private final com.limelight.ui.StreamMenu.Session menuSession = new com.limelight.ui.StreamMenu.Session();
     // Whether the system keyboard was open as the stream menu opened.
@@ -107,6 +111,7 @@ final class GameMenuActions {
         if (terminal || splitSide() == null || !splitSide().split.otherDrivesPanel()) game.touchInput.setInputGrabState(false);
         android.app.Dialog previous = game.streamMenu;
         game.streamMenuAction = null;
+        if (terminal) returnToMenu = null;
         setTerminalDialog(terminal);
         game.streamMenu = dialog;
         game.suppressPipRefCount++;
@@ -116,15 +121,12 @@ final class GameMenuActions {
         }
         // The Control Center is over, whoever drove it: this side's own player answers.
         if (terminal && splitSide() != null) splitSide().split.panelClosed();
+        int generation = game.foregroundGeneration;
         dialog.setOnDismissListener(ignored -> {
             if (onDismiss != null) {
                 onDismiss.run();
             }
             boolean wasCurrent = game.streamMenu == dialog;
-            if (wasCurrent) {
-                game.streamMenu = null;
-                setTerminalDialog(false);
-            }
             if (streamMenuSheet != null && streamMenuSheet.sheet() == dialog) {
                 streamMenuSheet = null;
             }
@@ -132,6 +134,19 @@ final class GameMenuActions {
                 game.streamConnection.destroyMoveWatch();
             }
             game.suppressPipRefCount--;
+            boolean plays = game.foreground && game.connected && !game.isFinishing();
+            if (wasCurrent) {
+                Runnable resume = returnToMenu;
+                returnToMenu = null;
+                if (resume != null && plays && game.streamMenuAction == null && generation == game.foregroundGeneration
+                        && !game.streamConnection.streamEnding() && (splitSide() == null || splitSide().splitStage.ready())) {
+                    // Hand off directly, so the stream never takes input or enters PiP between these windows.
+                    resume.run();
+                    return;
+                }
+                game.streamMenu = null;
+                setTerminalDialog(false);
+            }
             game.videoOutput.updatePipAutoEnter();
             // The stream has the focus again before it runs what was chosen.
             if (splitSide() != null) splitSide().splitStage.leaveIfUnused();
@@ -139,7 +154,6 @@ final class GameMenuActions {
                 return;
             }
             Runnable action = game.streamMenuAction;
-            boolean plays = game.foreground && game.connected && !game.isFinishing();
             // What the choice opens is part of the same visit to the menu: its driver stays until that closed too.
             if (action == null || !plays) splitPanelClosed();
             game.streamMenuAction = null;
@@ -208,8 +222,9 @@ final class GameMenuActions {
 
     /** Closes the Control Center, and what it opened, without choosing anything: it shows the other side now. */
     void closeStreamMenu() {
-        if (streamMenuSheet != null) {
-            streamMenuSheet.sheet().dismiss();
+        if (returnToMenu != null || streamMenuOpen()) {
+            returnToMenu = null;
+            if (game.streamMenu != null) game.streamMenu.dismiss();
         }
     }
 
@@ -335,7 +350,7 @@ final class GameMenuActions {
     }
 
     // The user's shortcuts in the stream menu: kept with the app's other shortcuts, pressed on the PC once the
-    // menu has closed and the stream has focus again, like every menu action.
+    // menu has closed and the stream has focus again.
     private final com.limelight.ui.StreamMenu.Shortcuts menuShortcuts = new com.limelight.ui.StreamMenu.Shortcuts() {
         @Override public java.util.List<com.limelight.binding.input.KeyboardShortcuts.Shortcut> saved() {
             return com.limelight.binding.input.KeyboardShortcuts.load(game);
@@ -429,6 +444,7 @@ final class GameMenuActions {
 
     /** The stream's connection ended: what the PC said counts for that one only. */
     void forgetPcStates() {
+        returnToMenu = null;
         hostActions.quickSuspend.reset();
         hostActions.frameGeneration.reset();
     }
@@ -521,28 +537,26 @@ final class GameMenuActions {
         options.overlaySizeChange = game.overlays::setPerformanceOverlaySize;
         options.overlayOpacity = game.prefConfig.overlayOpacity;
         options.overlayOpacityChange = game.overlays::setPerformanceOverlayOpacity;
-        options.overlayCustomize = () -> {
-            game.streamMenuAction = game.overlays::showCustomizeHudDialog;
-            if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
-        };
+        options.overlayCustomize = () -> editSetting(game.overlays::showCustomizeHudDialog);
         options.localOutput = game.externalPresentation == null;
         options.mouseConnected = game.touchInput.hasExternalMouse();
         options.controllerMouseAvailable = game.controllerHandler != null && game.controllerHandler.hasControllers();
         options.controllerMouseOn = game.controllerHandler != null && game.controllerHandler.isMouseEmulationActive();
         options.cursorVisible = game.cursorVisible;
+        options.coverAvailable = game.coverControls != null && game.coverControls.offered();
+        options.coverEnabled = options.coverAvailable && game.coverControls.enabled();
         options.onscreenControls = game.prefConfig.onscreenController;
+        options.controlsBelow = game.prefConfig.oscBelow;
         boolean isTv = (game.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         options.systemKeys = !isTv && game.keyboardInput.hasHardwareKeyboard() ? game.sendsSystemKeys() : null;
         if (!isTv && options.onscreenControls && game.onscreenControlsShown()
+                && game.onscreenControls.lowerPad() == null
                 && com.limelight.binding.input.pad.PadNamedPresets.hasAny(game)) {
             options.activePadPresetName = game.modernController != null
                     ? game.modernController.activePresetName() : null;
-            options.padPresetSwitch = () -> {
-                game.streamMenuAction = game.touchInput::showTouchPresetSwitcherDialog;
-                if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
-            };
+            options.padPresetSwitch = () -> editSetting(game.touchInput::showTouchPresetSwitcherDialog);
         }
         options.gameControls = game.gameTouchControls != null;
         options.keyboardKeysShown = game.keyboardInput.isKeyboardOverlayVisible();
@@ -618,9 +632,31 @@ final class GameMenuActions {
 
     private void onStreamMenuItem(com.limelight.ui.StreamMenu.Item item) {
         if (switchInPlace(item)) return;
-        // Like every menu action, it runs once the menu has closed and the stream has focus again.
-        game.streamMenuAction = menuAction(item);
+        Runnable action = menuAction(item);
+        if (item.editsSetting()) {
+            if (action != null) editSetting(action);
+            return;
+        }
+        // Actions that need the stream (keyboard, screenshot, leaving) wait for its window to have focus.
+        game.streamMenuAction = action;
         if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
+    }
+
+    private void editSetting(Runnable action) {
+        com.limelight.ui.StreamMenu menu = streamMenuSheet;
+        if (menu == null || !menu.sheet().isShowing()) return;
+        Runnable refresh = menu.returnToSetting();
+        action.run();
+        if (game.streamMenu == menu.sheet()) {
+            refresh.run();
+        } else if (game.streamMenu != null && !streamMenuTerminal) {
+            returnToMenu = () -> {
+                streamMenuSheet = menu;
+                refresh.run();
+                showStreamDialog(menu.sheet());
+                doctor.watchProblems();
+            };
+        }
     }
 
     /** The quick toggles change in place and leave the menu open; false for every other item. */
@@ -638,11 +674,13 @@ final class GameMenuActions {
         }
     }
 
-    /** What an item that closes the menu does, or null for one with nothing to do. */
+    /** What a menu or wheel item does, or null for one with nothing to do. */
     private Runnable menuAction(com.limelight.ui.StreamMenu.Item item) {
         Runnable action = null;
         ComputerDetails details = game.conn.getHostDetails();
         switch (item) {
+            case FIRST_ROW:
+                return () -> showStreamDialog(ControlCenterFavorites.create(streamMenuSheet.sheet().getContext(), game));
             case PC_KEYBOARD: {
                 boolean open = systemKeyboardAtMenu;
                 action = () -> game.keyboardInput.togglePcKeyboard(open);
@@ -656,6 +694,15 @@ final class GameMenuActions {
             case TOUCH_MODE: action = game.touchInput::showTouchModeDialog; break;
             case MOUSE_CURSOR: action = game.touchInput::toggleCursorVisibility; break;
             case CONTROLLER_MOUSE: action = () -> { if (game.controllerHandler != null) game.controllerHandler.toggleMouseEmulationFromMenu(); }; break;
+            case COVER_CONTROLS: action = () -> {
+                if (game.coverControls != null) game.coverControls.toggle();
+            }; break;
+            case CONTROLS_BELOW: action = () -> {
+                game.prefConfig.oscBelow = !game.prefConfig.oscBelow;
+                DualScreen.saveSettings(game, editor -> editor.putBoolean(
+                        com.limelight.preferences.PreferenceConfiguration.OSC_BELOW_PREF_STRING, game.prefConfig.oscBelow));
+                game.onscreenControls.updatePlacement();
+            }; break;
             case ONSCREEN_CONTROLS: action = () -> game.touchInput.setOnscreenControlsEnabled(!game.prefConfig.onscreenController); break;
             case CONTROLS_LAYOUT: action = game.touchInput::showControllerLayoutDialog; break;
             case MIC_BUTTON: action = () -> game.touchInput.setMicButtonShown(!game.prefConfig.micButton); break;

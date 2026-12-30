@@ -173,4 +173,9 @@
     <string name="frame_generation_menu_title">Generowanie klatek</string>
     <string name="frame_generation_source_device">To urządzenie</string>
     <string name="frame_generation_source_pc">Komputer</string>
+    <string name="stream_privacy_curtain_count">Zasłonięte monitory %1$d/%2$d</string>
+    <string name="title_control_center_favorites">Edytuj centrum sterowania</string>
+    <string name="summary_control_center_favorites">Wybierz do siedmiu działań i zwarty układ. Niedostępne działania pozostaną zapisane na następną transmisję.</string>
+    <string name="stream_privacy_curtain_dismissed">Wyłączono na komputerze.</string>
+    <string name="stream_privacy_curtain_unconfirmed">Nie potwierdzono zasłonięcia</string>
 </resources>

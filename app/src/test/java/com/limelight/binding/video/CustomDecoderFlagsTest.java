@@ -31,6 +31,48 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class)
 public class CustomDecoderFlagsTest {
 
+    @Test
+    public void xringOnlyTriesDeclaredKeysAndCanFallBackToTheStreamRateThenDefaults() {
+        String name = "c2.xring.hevc.decoder";
+        String boost = "vendor.xiaomi-hyperos.codec.boost.value";
+        String idr = "vendor.x.vdec.idr-output-immediately.value";
+        String vpp = "vendor.x.ext.vdec.vpp.disabled.value";
+        List<String> declared = Arrays.asList(boost, idr, "vendor.unrelated");
+        Map<String, List<String>> cache = ReflectionHelpers.getStaticField(MediaCodecHelper.class, "vendorParameterCache");
+        cache.put(name, declared);
+        try {
+            assertEquals(Arrays.asList(boost, idr), VendorLowLatencyKeys.reportedCapabilities(name, declared));
+            assertTrue(VendorLowLatencyKeys.forSupported(name, declared).isEmpty());
+            assertTrue(VendorLowLatencyKeys.reportedCapabilities("c2.qti.hevc.decoder", declared).isEmpty());
+            assertTrue(CustomDecoderFlags.empty().forDecoder(name, "video/hevc", 120, true).isEmpty());
+            CustomDecoderFlags flags = CustomDecoderFlags.parse("nightjar.xring-hevc=1");
+            assertTrue(flags.forDecoder(name, "video/avc", 60, true).isEmpty());
+            assertTrue(flags.forDecoder(name, "video/hevc", 60, false).isEmpty());
+            assertTrue(flags.forDecoder("c2.qti.hevc.decoder", "video/hevc", 60, true).isEmpty());
+            CustomDecoderFlags tuned = flags.forDecoder(name, "video/hevc", 120, true);
+            MediaFormat format = new MediaFormat();
+            tuned.apply(format);
+            assertEquals(1, format.getInteger(boost));
+            assertEquals(1, format.getInteger(idr));
+            assertFalse(format.containsKey(vpp));
+            assertFalse(format.containsKey("nightjar.xring-hevc"));
+            assertEquals(32767f, format.getFloat(MediaFormat.KEY_OPERATING_RATE), 0);
+            format = new MediaFormat();
+            tuned.xringFallback.apply(format);
+            assertEquals(120f, format.getFloat(MediaFormat.KEY_OPERATING_RATE), 0);
+            assertFalse(format.containsKey(boost));
+            assertFalse(format.containsKey(idr));
+            assertTrue(tuned.xringFallback.xringFallback.isEmpty());
+            assertNull(tuned.xringFallback.xringFallback.xringFallback);
+            cache.put(name, Collections.emptyList());
+            assertTrue(flags.forDecoder(name, "video/hevc", 60, true).isEmpty());
+            cache.put(name, Collections.singletonList(vpp));
+            assertTrue(flags.forDecoder(name, "video/hevc", 60, true).keys().contains(vpp));
+        } finally {
+            cache.remove(name);
+        }
+    }
+
     private static final class RecordingTarget implements CustomDecoderFlags.FormatTarget {
         final Map<String, Object> values = new LinkedHashMap<>();
         String failOnKey;

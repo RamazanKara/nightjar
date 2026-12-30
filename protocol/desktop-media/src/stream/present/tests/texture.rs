@@ -1100,6 +1100,38 @@ fn a_vulkan_picture_is_drawn_as_the_planar_picture_of_its_depth_and_chroma() {
     );
 }
 
+/// SDL's `"gpu"` renderer reads every P010 texture as PQ. A 10-bit SDR picture read into memory
+/// therefore takes the plane shader; PQ keeps SDL's upload, and so does every 8-bit picture.
+#[test]
+fn a_ten_bit_sdr_picture_from_memory_never_reaches_sdls_pq_shader() {
+    let info = |kind| FrameInfo {
+        kind,
+        width: 64,
+        height: 32,
+        ten_bit: i32::from(kind == media::FRAME_P010),
+        color_trc: 1,
+        ..frame(1, 1, 1)
+    };
+    assert!(sdr_p010_through_planes(
+        &info(media::FRAME_P010),
+        false,
+        true
+    ));
+    assert!(
+        !sdr_p010_through_planes(&info(media::FRAME_P010), true, true),
+        "PQ"
+    );
+    assert!(
+        !sdr_p010_through_planes(&info(media::FRAME_P010), false, false),
+        "another renderer has no plane shader"
+    );
+    assert!(!sdr_p010_through_planes(
+        &info(media::FRAME_NV12),
+        false,
+        true
+    ));
+}
+
 /// Hardware decoders (VAAPI, NVDEC, V4L2, VideoToolbox) hand SDL NV12, P010, DMA-BUF, or
 /// VideoToolbox pictures, and SDL reads an HLG P010 picture as PQ. When the SDL `"gpu"` renderer
 /// is active, an HLG picture routes to the plane shader with the HLG flag; on non-GPU renderers
@@ -1339,12 +1371,13 @@ fn a_padded_av1_picture_is_drawn_without_its_padding() {
     // AMD's AV1 encoder codes a 2184x1968 stream as 2240x1968 (rust/PERFORMANCE_WORK.md).
     let video = holding((2240, 1968), (2184, 1968));
     assert_eq!(video.size(), (2184, 1968));
+    let enlarged = letterbox(video.size(), (4368, 3936));
     let source = video
-        .source_rect(video.texture)
+        .source_rect(video.texture, &enlarged)
         .expect("SDL draws part of the texture");
     assert_eq!(
         (source.x, source.y, source.w, source.h),
-        (0.0, 0.0, 2183.5, 1967.5),
+        (0.0, 0.0, 2183.5, 1968.0),
         "the 56 padding columns stay out, half a texel in"
     );
     assert!(
@@ -1352,7 +1385,8 @@ fn a_padded_av1_picture_is_drawn_without_its_padding() {
             .source_rect(
                 std::ptr::NonNull::<SDL_Texture>::dangling()
                     .as_ptr()
-                    .wrapping_add(1)
+                    .wrapping_add(1),
+                &enlarged,
             )
             .is_none(),
         "an upscaled or enhanced texture is all picture"
@@ -1377,10 +1411,50 @@ fn a_padded_av1_picture_is_drawn_without_its_padding() {
     assert_eq!(video.size(), (1920, 1080));
     assert_eq!(
         video
-            .source_rect(video.texture)
+            .source_rect(video.texture, &fit)
             .map(|rect| (rect.w, rect.h)),
-        Some((1919.5, 1079.5))
+        Some((1920.0, 1080.0))
     );
+}
+
+#[test]
+fn padded_video_keeps_the_same_grid_for_plain_lut_warp_and_motion_cover() {
+    use crate::stream::{frame_warp_v2::Fill, lut::uv_rect_for_crop};
+
+    let mut video = holding((1920, 1088), (1920, 1080));
+    let dst = letterbox(video.size(), video.size());
+    let src = video.source_rect(video.texture, &dst).unwrap();
+    assert_eq!((src.w, src.h), (dst.w, dst.h));
+    let uv = uv_rect_for_crop(1920.0, 1088.0, Some(&src));
+    assert_eq!(uv, [0.0, 0.0, 1.0, 1080.0 / 1088.0]);
+    // Force the same mesh that both predictors use, even though a zero move normally
+    // short-circuits to the plain SDL draw. Include the unmoving HUD.
+    let mesh = &mut video.warp_mesh;
+    mesh.build(
+        [0.0; 2],
+        nightjar_core::frame_warp::FLAT,
+        [0.0; 2],
+        &[[0.25, 0.25, 0.75, 0.75]],
+        Fill::of([0.0; 4]),
+    );
+    let (vertices, _) = mesh.geometry(src, (1920.0, 1088.0), dst);
+    assert!(!vertices.is_empty());
+    for v in vertices {
+        assert!((v.tex_coord.x * 1920.0 - v.position.x).abs() < 0.001);
+        assert!((v.tex_coord.y * 1088.0 - v.position.y).abs() < 0.001);
+    }
+    for (w, h, expected) in [
+        (960.0, 540.0, 1080.0),
+        (3840.0, 1080.0, 1080.0),
+        (1920.0, 2160.0, 1079.5),
+        (3840.0, 2160.0, 1079.5),
+    ] {
+        let rect = video
+            .source_rect(video.texture, &SDL_FRect { w, h, ..dst })
+            .unwrap();
+        assert_eq!((rect.w, rect.h), (1920.0, expected));
+        assert!(rect.h * (h - 0.5) / h <= 1079.5);
+    }
 }
 
 #[test]
@@ -1394,7 +1468,9 @@ fn a_picture_of_the_stream_size_or_smaller_is_drawn_whole() {
         let video = holding(texture, stream);
         assert_eq!(video.size(), texture, "{texture:?} for a {stream:?} stream");
         assert!(
-            video.source_rect(video.texture).is_none(),
+            video
+                .source_rect(video.texture, &letterbox(stream, texture))
+                .is_none(),
             "SDL draws the whole texture, as before"
         );
     }
@@ -1438,15 +1514,16 @@ fn an_uploaded_padded_picture_is_shown_without_its_padding() {
         ));
         assert!(video.upload(renderer, &picture), "{:?}", video.failure);
         assert_eq!(video.size(), (248, 248));
+        let dst = letterbox(video.size(), coded);
         let rect = video
-            .source_rect(video.texture)
+            .source_rect(video.texture, &dst)
             .expect("SDL draws part of the texture");
         assert_eq!((rect.x, rect.y, rect.w, rect.h), (0.0, 0.0, 247.5, 247.5));
         // A picture of the stream's size is drawn whole.
         picture.visible = Some(coded);
         assert!(video.upload(renderer, &picture), "{:?}", video.failure);
         assert_eq!(video.size(), coded);
-        assert!(video.source_rect(video.texture).is_none());
+        assert!(video.source_rect(video.texture, &dst).is_none());
         // A PyroWave or packed picture is never cropped by it.
         picture.setup.chroma_packing = 1;
         picture.visible = Some((248, 248));
@@ -1780,5 +1857,237 @@ fn explicit_sdr_survives_hdr_negotiation_in_the_plane_shader() {
                 matches!(trc, 1 | 14)
             );
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs Vulkan and SDL's offscreen video driver"]
+fn padded_stripes_reach_the_screen_at_full_contrast() {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // Red and green alternate separately. Only padding has blue.
+    let pixels: Vec<_> = (0..1920 * 1088)
+        .map(|i| {
+            if i >= 1920 * 1080 {
+                [255u8, 0, 255, 255]
+            } else {
+                [(i % 2 * 255) as u8, (i / 1920 % 2 * 255) as u8, 0, 255]
+            }
+        })
+        .collect();
+    // SAFETY: all SDL resources are local to this thread and outlive their draws.
+    unsafe {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, c"offscreen".as_ptr());
+        assert!(SDL_Init(SDL_INIT_VIDEO), "{}", crate::sdl::error());
+        let window = SDL_CreateWindow(c"Crop".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = SDL_CreateRenderer(window, c"gpu".as_ptr());
+        assert!(!renderer.is_null(), "{}", crate::sdl::error());
+        let mut video = holding((1920, 1088), (1920, 1080));
+        video.texture = SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_STATIC,
+            1920,
+            1088,
+        );
+        assert!(SDL_UpdateTexture(
+            video.texture,
+            std::ptr::null(),
+            pixels.as_ptr().cast(),
+            1920 * 4
+        ));
+        assert!(SDL_SetTextureScaleMode(video.texture, SDL_SCALEMODE_LINEAR));
+        for (h, shift) in [(1080, 0.0), (2160, 0.0), (1080, -0.4)] {
+            let target = SDL_CreateTexture(
+                renderer,
+                SDL_PIXELFORMAT_RGBA32,
+                SDL_TEXTUREACCESS_TARGET,
+                1920,
+                h,
+            );
+            assert!(SDL_SetRenderTarget(renderer, target));
+            let dst = SDL_FRect {
+                x: 0.0,
+                y: 0.0,
+                w: 1920.0,
+                h: h as f32,
+            };
+            video.warp.shift = [0.0, shift / 1080.0];
+            assert!(video.draw(renderer, &dst));
+            let read = SDL_RenderReadPixels(renderer, std::ptr::null());
+            assert!(!read.is_null(), "{}", crate::sdl::error());
+            let pixel = |x, y| {
+                let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
+                assert!(SDL_ReadSurfacePixel(
+                    read, x, y, &mut r, &mut g, &mut b, &mut a
+                ));
+                [r, g, b]
+            };
+            let center = [pixel(960, 540), pixel(961, 541)];
+            let last = pixel(1919, h - 1);
+            eprintln!("height {h} shift {shift}: center {center:?}, last {last:?}");
+            if shift != 0.0 {
+                assert!(center[0][1].abs_diff(102) <= 1);
+                assert_eq!(last[1], 255);
+            } else if h == 1080 {
+                assert_eq!(center, [[0, 0, 0], [255, 255, 0]]);
+            }
+            assert_eq!(last[0], 255);
+            assert_eq!(last[2], 0);
+            SDL_DestroySurface(read);
+            assert!(SDL_SetRenderTarget(renderer, std::ptr::null_mut()));
+            SDL_DestroyTexture(target);
+        }
+        video.destroy();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs Vulkan and SDL's offscreen video driver"]
+fn padded_chroma_and_fractional_warp_stop_at_the_last_visible_sample() {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: all SDL resources and uploads are local to the test thread.
+    unsafe {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, c"offscreen".as_ptr());
+        assert!(SDL_Init(SDL_INIT_VIDEO), "{}", crate::sdl::error());
+        let window = SDL_CreateWindow(c"Padding".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = SDL_CreateRenderer(window, c"gpu".as_ptr());
+        assert!(!renderer.is_null(), "{}", crate::sdl::error());
+        let dst = letterbox((1920, 1080), (1920, 1080));
+        let target = SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_TARGET,
+            1920,
+            1080,
+        );
+        assert!(SDL_SetRenderTarget(renderer, target));
+        for (format, space, codes, bytes) in [
+            (
+                SDL_PIXELFORMAT_NV12,
+                SDL_COLORSPACE_BT709_LIMITED,
+                [96, 108, 174],
+                1,
+            ),
+            (
+                SDL_PIXELFORMAT_P010,
+                SDL_COLORSPACE_BT2020_LIMITED,
+                [68, 122, 136],
+                2,
+            ),
+        ] {
+            for width in [1920, 1936] {
+                // Alternate luma in a band, with flat color at the edges and black padding.
+                let mut pixels = Vec::<u8>::new();
+                for y in 0..1088 * 3 / 2 {
+                    for x in 0..width {
+                        let code = if y < 1088 {
+                            if y >= 1080 || x >= 1920 {
+                                16
+                            } else if (400..800).contains(&x) && y % 2 == 1 {
+                                32
+                            } else {
+                                codes[0]
+                            }
+                        } else if y < 1088 + 540 && x < 1920 {
+                            codes[1 + x as usize % 2]
+                        } else {
+                            128
+                        };
+                        if bytes == 2 {
+                            pixels.push(0);
+                        }
+                        pixels.push(code);
+                    }
+                }
+                let mut video = holding((width, 1088), (1920, 1080));
+                let props = SDL_CreateProperties();
+                for (key, value) in [
+                    (SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, i64::from(width)),
+                    (SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, 1088),
+                    (SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, i64::from(format.0)),
+                    (
+                        SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
+                        i64::from(space.0),
+                    ),
+                ] {
+                    SDL_SetNumberProperty(props, key, value);
+                }
+                video.texture = SDL_CreateTextureWithProperties(renderer, props);
+                SDL_DestroyProperties(props);
+                assert!(!video.texture.is_null(), "{}", crate::sdl::error());
+                assert!(SDL_UpdateTexture(
+                    video.texture,
+                    std::ptr::null(),
+                    pixels.as_ptr().cast(),
+                    width * bytes
+                ));
+                assert!(SDL_SetTextureScaleMode(video.texture, SDL_SCALEMODE_LINEAR));
+                for (shift, flip) in [(0.0, false), (-0.4, false), (0.0, true)] {
+                    video.warp.shift = [shift / dst.w, shift / dst.h];
+                    if flip {
+                        let src = video.source_rect(video.texture, &dst);
+                        assert!(crate::stream::frame_warp::render_flipped(
+                            renderer,
+                            video.texture,
+                            src.as_ref(),
+                            &dst,
+                            &mut video.warp_mesh,
+                        ));
+                    } else {
+                        assert!(video.draw(renderer, &dst));
+                    }
+                    let read = SDL_RenderReadPixels(renderer, std::ptr::null());
+                    assert!(!read.is_null(), "{}", crate::sdl::error());
+                    let pixel = |x, y| {
+                        let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
+                        assert!(SDL_ReadSurfacePixel(
+                            read, x, y, &mut r, &mut g, &mut b, &mut a
+                        ));
+                        [r, g, b]
+                    };
+                    let reference = pixel(960, 540);
+                    if shift == 0.0 {
+                        let stripe = |row| {
+                            if flip {
+                                pixel(1319, 1079 - row)
+                            } else {
+                                pixel(600, row)
+                            }
+                        };
+                        let dark = stripe(1);
+                        assert!(reference[0] > dark[0] + 30);
+                        // Only the last row shares its luma sample with the clamped chroma.
+                        for row in 0..1079 {
+                            let expected = if row % 2 == 0 { reference } else { dark };
+                            assert_eq!(stripe(row), expected, "luma stripe at row {row}");
+                        }
+                    }
+                    let (x, y) = if flip { (0, 0) } else { (1919, 1079) };
+                    let edge = [pixel(x, 540), pixel(960, y), pixel(x, y)];
+                    eprintln!(
+                        "bytes={bytes} width={width} shift={shift} flip={flip} center={reference:?} edge={edge:?}"
+                    );
+                    assert!(reference[0] > reference[2]);
+                    for sample in edge {
+                        assert!(
+                            sample
+                                .into_iter()
+                                .zip(reference)
+                                .all(|(a, b)| a.abs_diff(b) <= 1)
+                        );
+                    }
+                    SDL_DestroySurface(read);
+                }
+                video.destroy();
+            }
+        }
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
 }

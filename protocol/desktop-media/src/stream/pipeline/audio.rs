@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use super::super::playout::{Fed, Playout};
 use super::super::sound_memory::SoundMemory;
 use super::{Notice, Shared, lock};
+use crate::config::SoundPeriod;
 use crate::media;
 use nightjar_core::session::{self, AudioRenderer, AudioSetup, now_us};
 use sdl3_sys::everything::*;
@@ -404,19 +405,18 @@ pub fn resolve_playback_device(
 pub fn audio_renderer(
     shared: Arc<Shared>,
     passthrough: u8,
-    mute: bool,
-    output_device: String,
+    settings: &crate::config::Settings,
     place: bool,
-    floor_us: u32,
     known: SoundMemory,
 ) -> Box<dyn AudioRenderer> {
-    if mute {
+    if settings.mute_audio {
         Box::new(session::SilentAudio)
     } else {
         Box::new(
-            Audio::new(shared, passthrough, output_device)
+            Audio::new(shared, passthrough, settings.audio_output_device.clone())
                 .placing(place)
-                .sound_buffer(floor_us, known),
+                .sound_buffer(settings.sound_buffer.floor_us(), known)
+                .sound_period(settings.sound_period),
         )
     }
 }
@@ -426,38 +426,47 @@ pub fn audio_renderer(
 /// ahead of CoreAudio, 25 of these. A driver with a longer shortest period keeps that one.
 const SHORT_PERIOD: &std::ffi::CStr = c"240";
 
-/// `NIGHTJAR_AUDIO_LOW_PERIOD=0` keeps 10 ms on Linux, for a computer whose sound crackles.
+/// Wins over "Sound output delay" on Linux: `0` keeps 10 ms, `1` asks for 5 ms.
 #[cfg(target_os = "linux")]
 const LOW_PERIOD_ENV: &str = "NIGHTJAR_AUDIO_LOW_PERIOD";
 
 /// Whether SDL's Linux audio `driver` gets the short period: PipeWire only, which mixes on a
 /// real-time thread and asks Nightjar in time. On ALSA Nightjar's own thread refills the card, and
-/// for PulseAudio SDL makes the period the whole buffer, 5 ms with nothing behind it.
+/// for PulseAudio SDL makes the period the whole buffer, 5 ms with nothing behind it. So neither
+/// the setting nor the environment gets it there.
 #[cfg(any(target_os = "linux", test))]
-fn server_takes_short_period(driver: &str, set: Option<&str>) -> bool {
-    driver == "pipewire" && set.is_none_or(|value| value.trim() != "0")
+fn server_takes_short_period(driver: &str, set: Option<&str>, setting: SoundPeriod) -> bool {
+    driver == "pipewire" && setting.is_short(set, true)
+}
+
+/// Whether "Sound output delay" can do anything here, so the settings offer it.
+pub fn sound_period_offered() -> bool {
+    cfg!(windows) || cfg!(target_os = "linux") && sdl_audio_driver() == "pipewire"
 }
 
 /// Some WASAPI drivers accept a 5 ms period but crackle during playback (#475).
 /// Keep the SDL default unless requested. The native spatial path opens separately.
 #[cfg(any(windows, test))]
-fn windows_sdl_short_period(value: Option<&str>) -> bool {
-    value.is_some_and(|v| v.trim() == "1")
+fn windows_sdl_short_period(value: Option<&str>, setting: SoundPeriod) -> bool {
+    setting.is_short(value, false)
 }
 
 /// [`SHORT_PERIOD`] for a stream at `rate` where enabled. Hi-Res rates do
 /// without: 480 frames are 5 ms or less there.
-fn short_period(rate: u32) -> Option<&'static std::ffi::CStr> {
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
+fn short_period(rate: u32, setting: SoundPeriod) -> Option<&'static std::ffi::CStr> {
     #[cfg(windows)]
     let allowed = windows_sdl_short_period(
         std::env::var(super::super::wasapi::LOW_PERIOD_ENV)
             .ok()
             .as_deref(),
+        setting,
     );
     #[cfg(target_os = "linux")]
     let allowed = server_takes_short_period(
         &sdl_audio_driver(),
         std::env::var(LOW_PERIOD_ENV).ok().as_deref(),
+        setting,
     );
     #[cfg(not(any(windows, target_os = "linux")))]
     let allowed = true;
@@ -511,12 +520,16 @@ fn sdl_audio_driver() -> String {
 ///
 /// # Safety
 /// SDL's audio subsystem is active.
-unsafe fn open_output(device: SDL_AudioDeviceID, spec: &SDL_AudioSpec) -> *mut SDL_AudioStream {
+unsafe fn open_output(
+    device: SDL_AudioDeviceID,
+    spec: &SDL_AudioSpec,
+    period: SoundPeriod,
+) -> *mut SDL_AudioStream {
     crate::sdl::with_default_audio_category(|| {
         // SAFETY: the caller's; `spec` outlives the calls.
         let open =
             || unsafe { SDL_OpenAudioDeviceStream(device, spec, None, std::ptr::null_mut()) };
-        if let Some(period) = short_period(spec.freq.max(0) as u32) {
+        if let Some(period) = short_period(spec.freq.max(0) as u32, period) {
             crate::sdl::set_hint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, period);
             let stream = open();
             crate::sdl::set_hint(
@@ -557,6 +570,43 @@ unsafe fn sdl_device_name(stream: *mut SDL_AudioStream) -> String {
 #[cfg(any(target_vendor = "apple", test))]
 const DIRECT_STALLED_US: u64 = 3_000_000;
 
+/// After changing an iOS microphone, give RemoteIO 50 normal 5 ms
+/// callbacks to resume. Bluetooth still gets the full startup allowance.
+#[cfg(any(target_vendor = "apple", test))]
+const MIC_STALLED_US: u64 = 250_000;
+
+#[cfg(any(target_vendor = "apple", test))]
+#[derive(Clone, Copy, Default)]
+struct MicrophoneCheck {
+    changed_us: u64,
+    route: i32,
+    retried: bool,
+}
+
+#[cfg(any(target_vendor = "apple", test))]
+impl MicrophoneCheck {
+    fn changing(self) -> bool {
+        self.changed_us == u64::MAX
+    }
+
+    fn checking(self, last_pull: u64) -> bool {
+        // A dead output must not outlive the quick check just because the
+        // next packet arrived late. End it after two seconds of healthy pulls.
+        self.changed_us != 0 && last_pull.saturating_sub(self.changed_us) < 2_000_000
+    }
+
+    #[cfg(target_os = "ios")]
+    fn update(&mut self, changed_us: u64) {
+        if self.changed_us != changed_us {
+            self.changed_us = changed_us;
+            self.retried = false;
+            if !self.changing() {
+                self.route = crate::ios_bridge::audio_route();
+            }
+        }
+    }
+}
+
 /// What the direct CoreAudio output is judged by.
 #[cfg(any(target_vendor = "apple", test))]
 #[derive(Clone, Copy)]
@@ -571,10 +621,10 @@ struct DirectOutput {
     news: bool,
     /// Placed surround was made for another kind of output than the one in use.
     outdated: bool,
-    /// SDL opened a microphone in this stream.
-    microphone: bool,
-    /// For how long it has not asked for sound though it could.
-    silent_us: u64,
+    microphone: MicrophoneCheck,
+    /// Last callback or the last time the device was excused, whichever is later.
+    last_pull: u64,
+    now: u64,
 }
 
 #[cfg(any(target_vendor = "apple", test))]
@@ -587,24 +637,39 @@ enum Direct {
 }
 
 /// Whether the direct output goes on playing. While the app is held nothing is judged: opening an
-/// output then would take the sound back from a call or another app. A microphone hands the sound
-/// to SDL, which else gives iOS' audio session a category for recording alone, and ends the
-/// session with the microphone. On iOS and tvOS a new route, the end of a call and the way back
+/// output then would take the sound back from a call or another app. SDL leaves the stream's
+/// audio session to the app (`ios-audio-session-close.patch`), so a healthy output can keep playing.
+/// On iOS and tvOS a new route, the end of a call and the way back
 /// from the background need a new output; macOS moves it to a new default output itself, but
 /// placed surround is made for headphones or for speakers, so it opens again there too, once: SDL
 /// and the output watch both tell of the same headphones.
 #[cfg(any(target_vendor = "apple", test))]
 fn direct_output(output: DirectOutput) -> Direct {
-    if output.held {
-        Direct::Keep
-    } else if output.mobile && output.microphone {
-        Direct::GiveUp
-    } else if output.news && (output.mobile || output.placed && output.outdated) {
-        Direct::Reopen
-    } else if output.silent_us >= DIRECT_STALLED_US {
-        Direct::GiveUp
+    let mic = output.microphone;
+    if output.held || mic.changing() {
+        return Direct::Keep;
+    }
+    if output.news && (output.mobile || output.placed && output.outdated) {
+        return Direct::Reopen;
+    }
+    let checking = output.mobile && mic.checking(output.last_pull);
+    // Only wired headphones and the built-in output are known to start
+    // quickly. A switch can bring back AirPlay, HDMI or a car's receiver.
+    let timeout = if checking && matches!(mic.route, 1 | 2) {
+        MIC_STALLED_US
     } else {
+        DIRECT_STALLED_US
+    };
+    if output
+        .now
+        .saturating_sub(output.last_pull.max(mic.changed_us))
+        < timeout
+    {
         Direct::Keep
+    } else if checking && !mic.retried {
+        Direct::Reopen
+    } else {
+        Direct::GiveUp
     }
 }
 
@@ -736,6 +801,8 @@ pub struct Audio {
     place: bool,
     /// "Sound buffer": the least sound waits before the network asks for more.
     floor_us: u32,
+    /// "Sound output delay" in the settings.
+    period: SoundPeriod,
     /// Where the network settled in this PC's earlier streams, per output.
     known: SoundMemory,
     /// 7.1.4's output, and that of placed surround, instead of `stream`: SDL opens at most 8
@@ -748,6 +815,8 @@ pub struct Audio {
     /// Until when `core_audio` had a reason not to ask for sound.
     #[cfg(target_vendor = "apple")]
     core_audio_excused_us: u64,
+    #[cfg(target_vendor = "apple")]
+    microphone_check: MicrophoneCheck,
     /// The callback's reference to `playout`, released after the stream is destroyed.
     callback: *const Mutex<Playout>,
     /// The no-output-device toast was shown: once per stream, not per reopen attempt.
@@ -791,6 +860,7 @@ impl Audio {
             last_device_gen,
             place: false,
             floor_us: 0,
+            period: SoundPeriod::Automatic,
             known: SoundMemory::default(),
             #[cfg(windows)]
             wasapi: None,
@@ -798,6 +868,8 @@ impl Audio {
             core_audio: None,
             #[cfg(target_vendor = "apple")]
             core_audio_excused_us: 0,
+            #[cfg(target_vendor = "apple")]
+            microphone_check: MicrophoneCheck::default(),
             callback: std::ptr::null(),
             no_output_noted: false,
             stereo_noted: false,
@@ -811,6 +883,11 @@ impl Audio {
 
     fn placing(mut self, place: bool) -> Self {
         self.place = place;
+        self
+    }
+
+    fn sound_period(mut self, period: SoundPeriod) -> Self {
+        self.period = period;
         self
     }
 
@@ -908,7 +985,7 @@ impl Audio {
         let own_channels = sdl_device_channels(device_id);
         // SAFETY: SDL audio subsystem is active; `spec` outlives the call.
         unsafe {
-            self.stream = open_output(device_id, &spec);
+            self.stream = open_output(device_id, &spec, self.period);
             if self.stream.is_null() {
                 self.note_no_output();
                 self.shared
@@ -1040,11 +1117,11 @@ impl Audio {
             // output) a device removal or state change, each re-resolved by name there.
             return;
         }
-        let current_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
         #[cfg(target_vendor = "apple")]
-        if self.keep_core_audio(current_gen) {
+        if self.keep_core_audio() {
             return;
         }
+        let current_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
         if current_gen == self.last_device_gen {
             return;
         }
@@ -1079,7 +1156,7 @@ impl Audio {
             // SAFETY: `self.stream` is non-null and open until cleanup, which runs on this thread.
             let device = unsafe { sdl_device_name(self.stream) };
             let moved = device != self.opened_device_name;
-            if moved && short_period(self.sample_rate).is_some() {
+            if moved && short_period(self.sample_rate, self.period).is_some() {
                 eprintln!("nightjar: audio: the output moved; opening it with a 5 ms period");
                 self.open_sdl_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
             } else {
@@ -1178,6 +1255,7 @@ impl Audio {
             &self.output_device,
             self.channels,
             self.place.then(|| self.shared.sound_placed.clone()),
+            self.period,
         ) {
             Ok(output) => {
                 let period = output.period_frames();
@@ -1263,6 +1341,13 @@ impl Audio {
                             .store(placed.around_the_player(), Ordering::Release);
                     }
                 }
+                #[cfg(target_os = "ios")]
+                {
+                    // Starting the unit can itself block. Measure from when it
+                    // actually opened, on the new route (including Bluetooth).
+                    self.core_audio_excused_us = now_us();
+                    self.microphone_check.route = crate::ios_bridge::audio_route();
+                }
                 self.core_audio = Some(output);
                 self.output_open(true);
                 self.shared
@@ -1280,28 +1365,34 @@ impl Audio {
 
     /// Acts on [`direct_output`]. False when SDL plays the stream.
     #[cfg(target_vendor = "apple")]
-    fn keep_core_audio(&mut self, generation: u64) -> bool {
+    fn keep_core_audio(&mut self) -> bool {
         let Some(output) = &self.core_audio else {
             return false;
         };
         let mobile = !cfg!(target_os = "macos");
-        let news = generation != self.last_device_gen;
+        #[cfg(target_os = "ios")]
+        self.microphone_check
+            .update(self.shared.microphone_changed_us.load(Ordering::Acquire));
         let held = crate::ios_bridge::audio_is_interrupted()
-            || (mobile && self.shared.background_muted.load(Ordering::Relaxed));
+            || (mobile && self.shared.background_muted.load(Ordering::Acquire));
+        let generation = self.shared.audio_devices_changed.load(Ordering::Acquire);
+        let news = generation != self.last_device_gen;
         let now = now_us();
-        if held || news {
+        if held || news || self.microphone_check.changing() {
             self.core_audio_excused_us = now;
         }
+        let last_pull = output.asked_us().max(self.core_audio_excused_us);
         let next = direct_output(DirectOutput {
             mobile,
             placed: output.placed().is_some(),
             held,
             news,
             outdated: news && output.placed().is_some_and(|placed| placed.outdated()),
-            microphone: self.shared.sdl_microphone.load(Ordering::Acquire),
-            silent_us: now.saturating_sub(output.asked_us().max(self.core_audio_excused_us)),
+            microphone: self.microphone_check,
+            last_pull,
+            now,
         });
-        if held {
+        if held || self.microphone_check.changing() {
             // A change is still news when the sound is ours again.
             return true;
         }
@@ -1318,8 +1409,13 @@ impl Audio {
                 }
                 return true;
             }
-            Direct::Reopen if self.open_core_audio() => return true,
-            Direct::Reopen | Direct::GiveUp => {}
+            Direct::Reopen => {
+                self.microphone_check.retried = true;
+                if self.open_core_audio() {
+                    return true;
+                }
+            }
+            Direct::GiveUp => {}
         }
         eprintln!("nightjar: audio: playing through SDL instead of CoreAudio directly");
         self.core_audio = None;
@@ -1778,19 +1874,30 @@ mod direct_output_tests {
         held: false,
         news: false,
         outdated: false,
-        microphone: false,
-        silent_us: 0,
+        microphone: MicrophoneCheck {
+            changed_us: 0,
+            route: 0,
+            retried: false,
+        },
+        last_pull: 0,
+        now: 0,
+    };
+
+    const CHANGED: MicrophoneCheck = MicrophoneCheck {
+        changed_us: 400_000,
+        route: 2,
+        ..PHONE.microphone
     };
 
     #[test]
     fn a_call_or_the_background_is_no_reason_to_leave_the_direct_output() {
         for news in [false, true] {
-            for microphone in [false, true] {
+            for microphone in [PHONE.microphone, CHANGED] {
                 let held = DirectOutput {
                     held: true,
                     news,
                     microphone,
-                    silent_us: 60_000_000,
+                    now: 60_000_000,
                     ..PHONE
                 };
                 assert_eq!(direct_output(held), Direct::Keep);
@@ -1799,26 +1906,134 @@ mod direct_output_tests {
         // The sound is ours again: a new output, however long the old one was silent.
         let back = DirectOutput {
             news: true,
-            silent_us: 60_000_000,
+            now: 60_000_000,
             ..PHONE
         };
         assert_eq!(direct_output(back), Direct::Reopen);
     }
 
     #[test]
-    fn a_microphone_hands_the_sound_to_sdl_on_phones_only() {
+    fn changing_sessions_must_not_give_up_the_device_after_400_ms() {
+        let changing = MicrophoneCheck {
+            changed_us: u64::MAX,
+            ..CHANGED
+        };
         for news in [false, true] {
-            let speaking = DirectOutput {
-                microphone: true,
+            let session = DirectOutput {
+                microphone: changing,
+                now: 400_000,
                 news,
                 ..PHONE
             };
-            assert_eq!(direct_output(speaking), Direct::GiveUp);
-            let mac = DirectOutput {
-                mobile: false,
-                ..speaking
+            assert_eq!(direct_output(session), Direct::Keep);
+            let done = DirectOutput {
+                microphone: CHANGED,
+                now: 649_999,
+                ..session
             };
-            assert_eq!(direct_output(mac), Direct::Keep);
+            assert_eq!(
+                direct_output(done),
+                if news { Direct::Reopen } else { Direct::Keep }
+            );
+        }
+    }
+
+    #[test]
+    fn bluetooth_can_take_1200_ms_to_start_after_an_ios_mic_change() {
+        for route in [4, 5] {
+            check_slow_route(route);
+        }
+    }
+
+    #[test]
+    fn airplay_car_hdmi_and_unknown_routes_can_take_as_long_as_bluetooth() {
+        for route in [0, 3] {
+            check_slow_route(route);
+        }
+    }
+
+    fn check_slow_route(route: i32) {
+        for retried in [false, true] {
+            let microphone = MicrophoneCheck {
+                route,
+                retried,
+                ..CHANGED
+            };
+            let opening = DirectOutput {
+                microphone,
+                last_pull: 500_000,
+                now: 1_700_000,
+                ..PHONE
+            };
+            assert_eq!(direct_output(opening), Direct::Keep);
+            assert_eq!(
+                direct_output(DirectOutput {
+                    now: 3_499_999,
+                    ..opening
+                }),
+                Direct::Keep
+            );
+            assert_eq!(
+                direct_output(DirectOutput {
+                    now: 3_500_000,
+                    ..opening
+                }),
+                if retried {
+                    Direct::GiveUp
+                } else {
+                    Direct::Reopen
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn changing_the_microphone_reopens_once_then_keeps_only_a_healthy_output() {
+        assert!(!PHONE.microphone.checking(1));
+        assert!(CHANGED.checking(1));
+        assert!(CHANGED.checking(2_399_999));
+        assert!(!CHANGED.checking(2_400_000));
+        for placed in [false, true] {
+            let stuck = DirectOutput {
+                microphone: CHANGED,
+                placed,
+                now: 650_000,
+                ..PHONE
+            };
+            assert_eq!(direct_output(stuck), Direct::Reopen);
+            assert_eq!(
+                direct_output(DirectOutput {
+                    mobile: false,
+                    ..stuck
+                }),
+                Direct::Keep
+            );
+            let reopened = DirectOutput {
+                microphone: MicrophoneCheck {
+                    retried: true,
+                    ..CHANGED
+                },
+                last_pull: 700_000,
+                now: 949_999,
+                ..stuck
+            };
+            assert_eq!(direct_output(reopened), Direct::Keep);
+            let dead = DirectOutput {
+                now: 950_000,
+                ..reopened
+            };
+            assert_eq!(direct_output(dead), Direct::GiveUp);
+            assert_eq!(
+                direct_output(DirectOutput {
+                    last_pull: 945_000,
+                    ..dead
+                }),
+                Direct::Keep
+            );
+            assert_eq!(
+                direct_output(DirectOutput { news: true, ..dead }),
+                Direct::Reopen
+            );
         }
     }
 
@@ -1847,7 +2062,7 @@ mod direct_output_tests {
             let waits = |silent_us| {
                 direct_output(DirectOutput {
                     mobile,
-                    silent_us,
+                    now: silent_us,
                     ..PHONE
                 })
             };
@@ -1863,30 +2078,57 @@ mod drop_tests {
 
     #[test]
     fn windows_sdl_short_period_is_opt_in() {
-        for setting in [None, Some(""), Some("0"), Some(" 0 "), Some("invalid")] {
-            assert!(!windows_sdl_short_period(setting), "{setting:?}");
+        use SoundPeriod::{Automatic, Normal, Short};
+        for env in [None, Some(""), Some("invalid")] {
+            assert!(!windows_sdl_short_period(env, Automatic), "{env:?}");
+            assert!(windows_sdl_short_period(env, Short), "{env:?}");
+            assert!(!windows_sdl_short_period(env, Normal), "{env:?}");
         }
-        assert!(windows_sdl_short_period(Some("1")));
-        assert!(windows_sdl_short_period(Some(" 1 ")));
+        for setting in SoundPeriod::ALL {
+            assert!(windows_sdl_short_period(Some(" 1 "), setting));
+            assert!(!windows_sdl_short_period(Some(" 0 "), setting));
+        }
     }
 
     #[test]
     fn pipewire_gets_5_ms_periods_and_the_others_keep_10() {
-        for (driver, set, short) in [
-            ("pipewire", None, true),
-            ("pipewire", Some(" 0 "), false),
-            ("pulseaudio", None, false),
-            ("pipewire", Some("1"), true),
-            ("alsa", None, false),
-            ("alsa", Some("1"), false),
-            ("unknown", None, false),
+        use SoundPeriod::{Automatic, Normal, Short};
+        for (set, setting, short) in [
+            (None, Automatic, true),
+            (None, Short, true),
+            (None, Normal, false),
+            (Some(" 0 "), Automatic, false),
+            (Some("0"), Short, false),
+            (Some("1"), Normal, true),
         ] {
             assert_eq!(
-                server_takes_short_period(driver, set),
+                server_takes_short_period("pipewire", set, setting),
                 short,
-                "{driver} {set:?}"
+                "{set:?} {setting:?}"
             );
+            // Asked for or not, the short period would starve these.
+            for driver in ["pulseaudio", "alsa", "unknown"] {
+                assert!(
+                    !server_takes_short_period(driver, set, setting),
+                    "{driver} {set:?} {setting:?}"
+                );
+            }
         }
+    }
+
+    /// The renderer of the next stream asks for what the settings hold then.
+    #[test]
+    fn a_stream_opens_its_output_with_the_chosen_period() {
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        let audio = Audio::new(shared, 0, String::new());
+        assert_eq!(audio.period, SoundPeriod::Automatic);
+        let audio = audio.sound_period(SoundPeriod::Normal);
+        assert_eq!(audio.period, SoundPeriod::Normal);
+        #[cfg(any(windows, target_os = "linux"))]
+        assert_eq!(short_period(48_000, audio.period), None);
+        assert_eq!(short_period(96_000, SoundPeriod::Short), None);
+        #[cfg(windows)]
+        assert_eq!(short_period(48_000, SoundPeriod::Short), Some(SHORT_PERIOD));
     }
 
     #[test]
