@@ -187,6 +187,9 @@ public class GameDetailShellTest {
             page.render(running(), towerRunning());
             assertEquals("Tower, " + page.getString(R.string.pc_status_online),
                     page.findViewById(R.id.home_pc).getContentDescription());
+            assertTrue(page.findViewById(R.id.home_pc).performClick());
+            assertEquals("Tower", text(page, R.id.host_row_name));
+            assertFalse(page.isFinishing());
         } finally {
             controller.pause().stop().destroy();
         }

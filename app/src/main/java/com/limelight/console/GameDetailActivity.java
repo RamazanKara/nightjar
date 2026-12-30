@@ -760,6 +760,12 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         return feed.hosts().size() > 1;
     }
 
+    List<ComputerDetails> pickerHosts() { return feed.hosts(); }
+
+    void choosePc(HomeModel.HostCard picked) {
+        GamePcChoice.open(this, picked, model, repository, feed.hosts(), worker);
+    }
+
     /** What IGDB knows of {@code game}, kept on disk or looked up; {@code show} runs on the main thread, or never. The debug demo has its own. */
     void similarGames(PluginAbout block, GameInfoModel.Details details) {
         int mine = ++similarRead;
