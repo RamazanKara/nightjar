@@ -30,6 +30,20 @@ An earlier tablet comparison also showed fewer uneven holds and unseen
 pictures, but added 3.49 ms. Its source was less steady and the test builds
 had different callback handling from the final builds.
 
+A tool that copies the screen was running during those four runs, and it costs
+display time of its own. The comparison was therefore repeated without it on the
+same day: one 40-second run each way, same picture and size, nobody touching the
+screen.
+
+| Release path | Pictures decoded per second | Decoder to screen, median / p95 | Holds other than two refreshes | Unseen pictures |
+|---|---|---|---|---|
+| Display callback | 59.91 | 24.87 / 30.81 ms | 53 | 28 |
+| In advance | 59.88 | 19.86 / 31.74 ms | 26 | 1 |
+
+Both comparisons used builds from before the check of the callback rate
+described below. In the earlier recordings the callbacks came at 120 Hz during a
+60 fps stream, so the check leaves this case as it was.
+
 This applies to direct SDR output with a valid local Android frame timeline
 and deadline, when the display gives each picture two, three or four turns.
 The frame callbacks must also come at the display mode's own rate. A screen that
@@ -38,6 +52,28 @@ callbacks at another spacing the display callback takes over, until three in a
 row come at the mode's rate again.
 HDR, uneven ratios such as 60 fps on 144 Hz, and screens with unknown
 timing keep their previous pacing.
+
+### 30 fps on 60, 90 and 120 Hz, calculated
+
+For 30 fps streams the decoder times of two recorded TV runs, each a little over
+a minute, were put through the same release code with a calculated screen, at
+eight positions of its refresh. The first recording arrives evenly, the second has
+gaps. This is a calculation, not a measurement on a screen. The table has the
+sums of the eight positions, with 6 ms between the deadline and the refresh.
+
+| Recording and screen | Uneven holds, callback / in advance | Unseen, callback / in advance | Median delay, callback / in advance |
+|---|---|---|---|
+| Even, 60 Hz | 248 / 234 | 152 / 0 | 33.22 / 32.19 ms |
+| Even, 90 Hz | 247 / 298 | 115 / 0 | 27.41 / 29.75 ms |
+| Even, 120 Hz | 268 / 343 | 102 / 0 | 24.06 / 28.91 ms |
+| With gaps, 60 Hz | 1,704 / 1,169 | 839 / 6 | 31.12 / 38.48 ms |
+| With gaps, 90 Hz | 1,787 / 1,438 | 717 / 0 | 24.14 / 36.06 ms |
+| With gaps, 120 Hz | 1,859 / 1,623 | 668 / 0 | 20.52 / 34.87 ms |
+
+At 60 Hz the path in advance is better on both counts, so it has no lower limit
+of the refresh rate. At 90 and 120 Hz it shows every picture of the even recording,
+with 21% and 28% more holds that are off by a refresh. With gaps it is 7 to 14 ms
+later, because it shows the pictures that the callback path throws away.
 
 ## When the decoder repeats the time it was given
 
