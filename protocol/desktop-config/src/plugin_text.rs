@@ -50,3 +50,5 @@ pub const CORRECTION: &str = en("{} changed from {} to {} for contrast.");
 pub const SAVED_LOOKS: &str = en("{} stays in your looks. You can turn it on again at any time.");
 pub const CRASHES_LOOKS: &str =
     en("Nightjar closed twice, so {} is off. You can try it again in Looks.");
+pub const ALIKE: &str = en("More like this in your library");
+pub const YOURS: &str = en("Your games");
