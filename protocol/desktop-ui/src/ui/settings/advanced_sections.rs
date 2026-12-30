@@ -131,6 +131,17 @@ pub(super) fn draw_advanced_sections(
                 )
             },
         );
+        if (crate::platform_hooks::hooks().amd_stable_clocks)() {
+            setting_row(
+                ui,
+                s,
+                rows,
+                &["amd_stable_clocks"],
+                "AMD stable clocks",
+                "Can shorten decode time of HEVC streams at 1440p or 4K and 60 fps, but uses more power. Applies from the next stream.",
+                |ui, s| toggle(ui, &mut s.amd_stable_clocks),
+            );
+        }
         // A PC, game or profile can turn VRR on, and its page doesn't have this row.
         rows.unused(s.vrr, || {
             trf("Not used without {}", &[&tr("Variable refresh rate")])

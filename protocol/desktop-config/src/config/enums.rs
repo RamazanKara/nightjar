@@ -273,6 +273,28 @@ impl AmdLowLatencyDecode {
     }
 }
 
+/// Whether Nightjar reads a Steam Controller (2026) itself. `Automatic` leaves it to Steam Input
+/// under Steam or Gamescope and reads it everywhere else; `On` and `Off` override that choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SteamControllerDirect {
+    #[default]
+    Automatic,
+    On,
+    Off,
+}
+
+impl SteamControllerDirect {
+    pub const ALL: [Self; 3] = [Self::Automatic, Self::On, Self::Off];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Automatic => labels::AUTOMATIC,
+            Self::On => labels::ON,
+            Self::Off => labels::OFF,
+        }
+    }
+}
+
 /// What draws the window on Linux (Windows always draws with Direct3D 11). `Auto` starts on OpenGL,
 /// where VAAPI pictures arrive zero-copy (`dmabuf`), unless a saved setting needs SDL's "gpu"
 /// renderer, and moves to it when a stream needs it (`handheld::renderer_switch`); `OpenGl` never
