@@ -246,18 +246,77 @@ fn two_crashes_even_before_the_first_picture_but_not_clean_exits() {
 }
 
 #[test]
-fn foreground_guard_ignores_background_evictions_but_counts_two_failed_starts() {
+fn two_crashes_after_returning_from_home_disable_the_look() {
     let mut s = State {
         saved: choice(),
         ..State::default()
     };
-    for _ in 0..2 {
+    for failures in 0..2 {
+        assert!(s.apply(Event::Start, 0, false).is_none());
+        assert_eq!(s.guard.failures, failures);
+        s.apply(Event::Exit, 5_000, false);
+        assert!(s.guard.started_ms.is_none());
+        assert!(s.apply(Event::Start, 10_000, false).is_none());
+        // Crash immediately on return, restoring only the on-disk fields.
+        s = serde_json::from_value(json!({"saved": s.saved, "guard":s.guard})).unwrap();
+    }
+    assert_eq!(
+        s.apply(Event::Start, 0, false).unwrap().reason,
+        Reason::Crashes
+    );
+    assert!(s.saved.id.is_empty());
+}
+
+#[test]
+fn healthy_or_a_new_choice_forgives_an_earlier_crash() {
+    let mut s = State {
+        saved: choice(),
+        ..State::default()
+    };
+    for reset in [
+        Event::Healthy,
+        Event::Use {
+            choice: Choice {
+                id: "ledger".into(),
+                ..Choice::default()
+            },
+        },
+        Event::Own,
+    ] {
+        assert!(s.apply(Event::Start, 0, false).is_none());
+        assert!(s.apply(Event::Start, 10, false).is_none());
+        assert_eq!(s.guard.failures, 1);
+        assert!(
+            s.apply(
+                Event::Use {
+                    choice: s.saved.clone()
+                },
+                500,
+                false
+            )
+            .is_none()
+        );
+        assert_eq!(s.guard.failures, 1);
+        assert!(s.apply(reset, 60_010, false).is_none());
+        assert_eq!(s.guard.failures, 0);
+        s.apply(Event::Exit, 61_000, false);
+    }
+}
+
+#[test]
+fn home_button_is_neutral_but_crashes_preparing_stream_controls_count() {
+    let mut s = State {
+        saved: choice(),
+        ..State::default()
+    };
+    for _ in 0..10 {
         assert!(s.apply(Event::Start, 0, false).is_none());
         s.apply(Event::Exit, 9_000, false);
         s = serde_json::from_value(json!({"saved": s.saved, "guard":s.guard})).unwrap();
     }
     assert!(s.apply(Event::Start, 0, false).is_none());
     assert_eq!(s.active().id, "showcase");
+    // Exit comes after the stream controls are ready. Neither attempt got that far.
     assert!(s.apply(Event::Start, 0, false).is_none());
     assert_eq!(
         s.apply(Event::Start, 0, false).unwrap().reason,
