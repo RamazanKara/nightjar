@@ -89,6 +89,7 @@ final class MediaCodecVulkanHelper {
     // False with the setting off, and then none of the Frame Warp code below runs.
     volatile boolean frameWarp;
     private boolean frameWarpNoticeShown;
+    private boolean coverRendererShown;
     // Frame generation on this device; null with the setting off, and then none of its code runs.
     volatile DeviceFrameGeneration frameGeneration;
     // This stream was set up for it: its HDR format, its renderer in place of an upscaler, its buffers and its votes.
@@ -327,7 +328,7 @@ final class MediaCodecVulkanHelper {
         r.fullRangeVulkanPending = false;
         r.fullRangeVulkanActive = false;
         vulkanForFrameWarp = false;
-        if (frameWarp) declineFrameWarp(R.string.frame_warp_reason_renderer);
+        if (frameWarp) declineFrameWarp(R.string.frame_warp_reason_hdr);
         declineFrameGeneration(R.string.frame_warp_reason_hdr);
         r.reconfigure.publishVulkanRenderer(null);
         if (vulkan != null) handedBackVulkan = vulkan;
@@ -395,15 +396,21 @@ final class MediaCodecVulkanHelper {
         boolean generates = generatesFrames();
         setUpForFrameGeneration |= generates;
         declineUnlessGenerates();
+        // A GLES PQ surface cannot carry Dolby Vision, HLG, dynamic metadata or SDR10.
+        // Probe EGL only if Vulkan loses the choice (GlesUpscaler.initialize).
+        boolean glesPq = warpOffered && hdrOrTenBit && !pyroWave && r.packing == null &&
+                r.announcedHdrFormat == 0 && !r.codecSelector.sdr10 &&
+                !Boolean.FALSE.equals(r.currentHdrMode) && r.codecSelector.packedHdrAvailable() &&
+                (r.prefs.hdrFormat == HdrFormatChoice.HDR10 || !screenHasHdr10Plus());
         VideoRendererChoice choice = VideoRendererChoice.choose(r.prefs.vulkanRender, pyroWave, Build.VERSION.SDK_INT,
                 VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling,
-                warpOffered || generates && !pyroWave, hdrOrTenBit, colorLutRequested);
+                warpOffered || generates && !pyroWave, hdrOrTenBit, colorLutRequested, glesPq);
         if (generates && !pyroWave && choice.renderer != VideoRendererChoice.Renderer.VULKAN) {
             declineFrameGeneration(r.packing != null ? R.string.frame_warp_reason_full_chroma :
                     R.string.frame_warp_reason_renderer);
             choice = VideoRendererChoice.choose(r.prefs.vulkanRender, false, Build.VERSION.SDK_INT,
                     VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling, warpOffered, hdrOrTenBit,
-                    colorLutRequested);
+                    colorLutRequested, glesPq);
         }
         if (choice.frameWarpReason == VideoRendererChoice.FrameWarpReason.HDR) {
             declineFrameWarp(R.string.frame_warp_reason_hdr);
@@ -435,18 +442,22 @@ final class MediaCodecVulkanHelper {
         } else if (choice.frameWarp) {
             // Drawn without upscaling: the GLES presenter shifts the picture instead.
             frameWarp = true;
-            if (choice.upscalingOverridden) {
-                notifyFrameWarp(r.context.getString(r.prefs.frameWarp ? R.string.frame_warp_replaces_upscaling :
-                        R.string.motion_cover_replaces_upscaling));
-            }
             GlesUpscaler candidate = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR, r.initialWidth,
-                    r.initialHeight, r.prefs.stretchVideo, 0, r.upscalingPolicy, null, false, null, true);
+                    r.initialHeight, r.prefs.stretchVideo, 0, r.upscalingPolicy, null, glesPq, r.currentHdrMetadata, true);
             if (!publishUpscaler(candidate)) {
                 candidate.close();
                 return;
             }
-            if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) closeUpscaler();
-            else r.colorLut.applyToActivePresenter();
+            if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) {
+                closeUpscaler();
+            } else {
+                if (choice.upscalingOverridden) {
+                    showNotice(r.context.getString(r.prefs.frameWarp ? R.string.frame_warp_replaces_upscaling :
+                            R.string.motion_cover_replaces_upscaling));
+                }
+                notifyCoverRenderer("OpenGL ES");
+                r.colorLut.applyToActivePresenter();
+            }
             return;
         }
         if (r.packing != null) {
@@ -589,6 +600,13 @@ final class MediaCodecVulkanHelper {
         });
     }
 
+    // Give automatic presenter changes their own notice. A later refusal must still get through.
+    private void notifyCoverRenderer(String renderer) {
+        if (coverRendererShown || !frameWarp || !r.prefs.motionCover) return;
+        coverRendererShown = true;
+        showNotice(r.context.getString(R.string.title_motion_cover) + " · " + renderer);
+    }
+
     private void notifyFrameWarp(String message) {
         LimeLog.warning("Frame Warp: " + message);
         if (frameWarpNoticeShown) return;
@@ -685,6 +703,7 @@ final class MediaCodecVulkanHelper {
             declineFrameWarp(R.string.frame_warp_reason_renderer);
         }
         if (renderer != null) {
+            if (!r.prefs.vulkanRender) notifyCoverRenderer("Vulkan");
             askFrameGeneration(false, renderer::setFrameGenMethod);
             configureVulkanHdr10Plus();
             vulkanPresentReports = renderer.reportsPresentTimes();
@@ -731,8 +750,12 @@ final class MediaCodecVulkanHelper {
             r.colorLut.onPresenterHandedBackToDirect();
             r.magnifier.onPresenterHandedBackToDirect();
             if (warp) {
-                declineFrameWarp(r.upscalingPolicy.getReason() == UpscalingPolicy.Reason.HDR ?
-                        R.string.frame_warp_reason_hdr : R.string.frame_warp_reason_renderer);
+                switch (r.upscalingPolicy.getReason()) {
+                    case HDR: declineFrameWarp(R.string.frame_warp_reason_hdr); break;
+                    case SLOW: declineFrameWarp(R.string.upscaling_slow); break;
+                    case DROPPED: declineFrameWarp(R.string.upscaling_dropped); break;
+                    default: declineFrameWarp(R.string.frame_warp_reason_renderer);
+                }
             } else {
                 notifyUpscalingFallback();
             }
@@ -897,7 +920,8 @@ final class MediaCodecVulkanHelper {
         // AV1 from AMD encoders arrives with its alignment padding uncropped; the upscaler samples
         // the stream's part of it, and only a picture of another size ends upscaling.
         float[] crop = UpscalingPolicy.checkOutputFormat(r.outputFormat, r.packing != null, r.initialWidth, r.initialHeight,
-                current.insetsCroppedEdges(), Boolean.TRUE.equals(r.currentHdrMode), r.codecSelector.sdr10, r.upscalingPolicy);
+                current.insetsCroppedEdges(), Boolean.TRUE.equals(r.currentHdrMode), r.codecSelector.sdr10,
+                current.drawsPqWarp(), r.upscalingPolicy);
         if (crop == null) return;
         current.setPictureCrop(crop);
         if (crop[0] != 1f || crop[1] != 1f) {

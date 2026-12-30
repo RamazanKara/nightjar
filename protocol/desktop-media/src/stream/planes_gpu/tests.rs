@@ -894,6 +894,49 @@ fn the_pq_draw_is_the_pq_pass_of_the_scrgb_draw() {
     }
 }
 
+/// Drop two pictures on a 60 Hz pan, but deliver their camera moves. One source pixel per
+/// frame. An on-time picture before or after the gap must draw at its original position.
+fn cover_pan(width: usize) -> crate::stream::frame_warp::WarpDraw {
+    use nightjar_core::frame_warp::FrameWarp;
+    use rubylight_protocol::motion_cover::{Move, Moves, Step};
+    use std::time::{Duration, Instant};
+
+    let epoch = Instant::now();
+    let mut draw = Default::default();
+    for enabled in [false, true] {
+        let warp = FrameWarp::asking(None, 0, false, enabled);
+        warp.set_fps(60.0);
+        let mut pan = Move::STILL;
+        pan.0[2] = -1.0 / width as f32;
+        for frame in 1..=35 {
+            let at = epoch + Duration::from_micros(16_667) * frame;
+            if enabled {
+                warp.on_moves_at(
+                    &Moves {
+                        frame,
+                        skip: 0,
+                        steps: vec![Step::Moved(pan)],
+                    },
+                    at,
+                );
+            }
+            let held = matches!(frame, 33 | 34);
+            let shown = if held { 32 } else { frame };
+            // First redraw after the learned 10 ms, 2 ms slack and half a period.
+            let shift = warp.warp_at(
+                shown,
+                at + Duration::from_millis(if held { 22 } else { 10 }),
+            );
+            assert_eq!(shift.active, enabled && held);
+            if shift.active {
+                draw = crate::stream::frame_warp::WarpDraw::of(&shift, None);
+                assert_eq!(draw.shift, [(frame - 32) as f32 / width as f32, 0.0]);
+            }
+        }
+    }
+    draw
+}
+
 fn check_pq_draw(matrix: i32) {
     let (width, height) = (16usize, 8usize);
     let mut luma = (0..width * height)
@@ -1027,6 +1070,29 @@ fn check_pq_draw(matrix: i32) {
             codes
         };
         let codes = read_codes();
+        // Compare the held picture with its own unshifted codes. This catches a change
+        // of transfer function or an 8-bit intermediate on either side of the gap.
+        let pan = cover_pan(width);
+        let check_pan = |pass: &mut PlanesPass, params: &[u32; 8], original: &[[u32; 3]]| {
+            assert!(SDL_SetRenderTarget(renderer, pq), "{}", crate::sdl::error());
+            pass.draw_direct_warped(
+                renderer,
+                params,
+                &dst,
+                (width as i32, height as i32),
+                SdlLook {
+                    pq_target: true,
+                    ..look
+                },
+                &pan,
+            )
+            .unwrap();
+            let moved = read_codes();
+            for (before, after) in original.chunks_exact(width).zip(moved.chunks_exact(width)) {
+                assert_eq!(&after[2..], &before[..width - 2]);
+            }
+        };
+        check_pan(&mut pass, &parameters, &codes);
         let worst = encode_error(&linear, &codes, matrix == 9, pq_of_scrgb);
         eprintln!(
             "PQ draw against the PQ pass of the scRGB draw: largest difference {worst} codes"
@@ -1102,7 +1168,9 @@ fn check_pq_draw(matrix: i32) {
                 },
             )
             .unwrap();
-            for (y, got) in ramp.zip(read_codes()) {
+            let original = read_codes();
+            check_pan(&mut pass, &pq_parameters, &original);
+            for (y, got) in ramp.zip(original) {
                 assert_eq!(got, [u32::from(y); 3], "PQ luma {y}");
             }
         }

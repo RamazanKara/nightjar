@@ -47,6 +47,23 @@ public class UpscalingOutputFormatTest {
     }
 
     @Test
+    public void onlyPqWarpAcceptsP010AndSt2084() {
+        for (int transfer : new int[]{MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG,
+                MediaFormat.COLOR_TRANSFER_SDR_VIDEO}) {
+            MediaFormat decoded = format(1920, 1082);
+            decoded.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010);
+            decoded.setInteger(MediaFormat.KEY_COLOR_TRANSFER, transfer);
+            UpscalingPolicy policy = new UpscalingPolicy(60);
+            float[] crop = UpscalingPolicy.checkOutputFormat(decoded, false, 1920, 1080, false, true, false, true, policy);
+            assertEquals(transfer == MediaFormat.COLOR_TRANSFER_ST2084 ? NONE : HDR, policy.getReason());
+            assertEquals(1080f / 1082, crop[1], 1e-6f);
+            policy = new UpscalingPolicy(60);
+            check(decoded, false, 1920, 1080, false, policy);
+            assertEquals(HDR, policy.getReason());
+        }
+    }
+
+    @Test
     public void paddedAv1KeepsTheUpscalerAndSamplesOnlyTheStream() {
         UpscalingPolicy policy = new UpscalingPolicy(60);
         float[] crop = check(format(1920, 1082), false, 1920, 1080, false, policy);

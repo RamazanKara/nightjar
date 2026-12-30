@@ -294,6 +294,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void setHeatEffects(boolean holdsBitrate, boolean easesLoad) { heatHoldsBitrate = holdsBitrate; heatEasesLoad = easesLoad; }
     public void onOutputDisplayChanged(Display display) {
         updateWarpDisplay(display);
+        GlesUpscaler current = upscaler;
+        if (current != null && current.drawsPqWarp() && display != null &&
+                !HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display))) {
+            upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+        }
         colorLut.onOutputDisplayChanged(display);
     }
 

@@ -877,6 +877,11 @@ public class MoonBridge implements MoonBridgeConstants {
         return NightjarJni.isAvailable() ? NightjarJni.frameWarpPeekForPts(ptsUs, out) : FRAME_WARP_INACTIVE;
     }
 
+    /** True when input prediction was requested, false for motion cover alone. */
+    public static boolean frameWarpFollowsInput() {
+        return frameWarpRequested;
+    }
+
     public static long frameWarpInputState() {
         return NightjarJni.isAvailable() ? NightjarJni.frameWarpInputState() : 0L;
     }

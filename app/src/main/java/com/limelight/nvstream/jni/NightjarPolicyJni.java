@@ -455,7 +455,7 @@ public final class NightjarPolicyJni {
     public static native int videoRendererChooseWithLut(
             boolean vulkanPreferred, boolean pyroWave, int sdkInt, boolean vulkanSupported,
             boolean packed444, boolean upscalingOn, boolean frameWarp, boolean hdrOrTenBit,
-            boolean colorLut);
+            boolean colorLut, boolean glesPq);
 
     public static native int sdr10Refusal(
             boolean mediaStream, boolean enabled, boolean hdrGranted, boolean hevcMain10,

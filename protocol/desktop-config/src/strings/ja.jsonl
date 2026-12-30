@@ -3636,7 +3636,6 @@
 ["Select", "選択"]
 ["Buttons", "ボタン"]
 ["Makes camera turns feel quicker. The picture moves with your mouse or stick before the PC’s next frame arrives. Rubylight learns each game first, so it starts working after a little play. May replace upscaling. Needs a compatible PC.", "カメラの向きを変える反応を速くします。PC から次のフレームが届く前に、マウスやスティックに合わせて画面が動きます。Rubylight が最初に各ゲームを学習するため、少しプレイすると動作し始めます。アップスケーリングを置き換えることがあります。対応する PC が必要です。"]
-["For weak Wi-Fi or mobile connections. When a frame is lost, the picture keeps moving with the camera instead of freezing. Edges may blur. Does nothing on a clean connection. Needs a compatible PC.", "弱い Wi-Fi やモバイル回線向けです。フレームが失われたとき、最後のフレームが止まらずカメラに合わせて動き続けます。画面の端がぼやけることがあります。安定した回線では何もしません。対応する PC が必要です。"]
 ["Makes motion smoother when your screen is faster than the stream, such as 60 fps on 120 Hz. It doesn’t make controls respond sooner. With Frame Warp on, your own turns are smoothed by Frame Warp. Other camera movement, such as strafing or cutscenes, may look less smooth. Fast scenes may show small errors, and it uses more power. Needs Balanced frame pacing, which can add a little delay.", "画面がストリームより速いとき、たとえば 120 Hz の画面で 60 fps のときに動きをなめらかにします。操作の反応が速くなるわけではありません。 Frame Warp をオンにすると、自分で行う視点の回転は Frame Warp が滑らかにします。横移動やカットシーンなど、その他のカメラの動きは滑らかさが下がることがあります。速い場面では小さな乱れが出ることがあり、消費電力が増えます。少し遅延を加えることがある「バランス」のフレームペーシングが必要です。"]
 ["AMD low-latency decode", "AMD 低遅延デコード"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "AMD の動画デコードをわずかに短縮しますが、GPU の消費電力が増えバッテリーの減りが早くなります。自動ではバッテリー搭載機器でオフ、デスクトップでオンになり、次回起動時に適用されます。"]
@@ -3689,3 +3688,4 @@
 ["Coverage unconfirmed", "保護を確認できません"]
 ["Edit Control Center", "コントロールセンターを編集"]
 ["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "最大7つの操作とコンパクトなレイアウトを選択できます。使えない操作も次回のストリーミング用に保存されます。"]
+["Keeps the camera moving through brief gaps on a compatible PC. Edges may blur, and direct scanout and MetalFX stay off even on a clean link.", "対応 PC では短い通信の途切れでもカメラの動きが続きます。端がぼやけることがあり、通信が安定していても直接出力と MetalFX は無効になります。"]

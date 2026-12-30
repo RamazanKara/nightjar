@@ -59,7 +59,7 @@ pub enum FrameWarpReason {
 #[repr(u8)]
 pub enum ColorLutReason {
     None = 0,
-    /// HDR or 10-bit video without Vulkan: GLES calibrates SDR and packed 4:4:4 only.
+    /// No compatible presenter for HDR or 10-bit calibration.
     UnsupportedHdr = 1,
 }
 
@@ -167,6 +167,7 @@ pub const fn choose_resolved_with_lut(
     frame_warp: bool,
     hdr_or_ten_bit: bool,
     color_lut: bool,
+    gles_pq: bool,
 ) -> VideoRendererDecision {
     let without = if pyro_wave {
         Renderer::Direct
@@ -264,7 +265,9 @@ pub const fn choose_resolved_with_lut(
             color_lut: false,
             color_lut_reason: ColorLutReason::None,
         }
-    } else if hdr_or_ten_bit {
+    } else if hdr_or_ten_bit && !(gles_pq && sdk_int >= 33) {
+        // Only a static HDR10 stream with a verifiable SurfaceTexture dataspace
+        // can use the PQ window. Keep dynamic formats and SDR10 on the decoder.
         VideoRendererDecision {
             frame_warp: false,
             frame_warp_reason: FrameWarpReason::Hdr,
@@ -292,7 +295,8 @@ pub const fn choose_resolved_with_lut(
             ..base
         };
     }
-    if matches!(base.renderer, Renderer::Gles) && !hdr_or_ten_bit {
+    if matches!(base.renderer, Renderer::Gles) && (!hdr_or_ten_bit || (base.frame_warp && gles_pq))
+    {
         return VideoRendererDecision {
             color_lut: true,
             color_lut_reason: ColorLutReason::None,
@@ -385,6 +389,7 @@ pub fn choose_with_lut(
         frame_warp,
         hdr_or_ten_bit,
         color_lut,
+        false,
     )
 }
 

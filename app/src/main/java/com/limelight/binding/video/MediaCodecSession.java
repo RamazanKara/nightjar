@@ -221,7 +221,7 @@ final class MediaCodecSession {
         LimeLog.info("Configuring with format: " + format);
 
         if (r.upscaler != null && r.packing == null) {
-            if (Boolean.TRUE.equals(r.currentHdrMode)) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+            if (configureHdr != r.upscaler.drawsPqWarp()) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
             if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) r.vulkanHelper.closeUpscaler();
         }
         if (r.wantVulkan && r.vulkanRenderer == null) {

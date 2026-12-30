@@ -3636,7 +3636,6 @@
 ["Select", "선택"]
 ["Buttons", "버튼"]
 ["Makes camera turns feel quicker. The picture moves with your mouse or stick before the PC’s next frame arrives. Rubylight learns each game first, so it starts working after a little play. May replace upscaling. Needs a compatible PC.", "카메라 회전 반응을 더 빠르게 합니다. PC의 다음 프레임이 도착하기 전에 마우스나 스틱을 따라 화면이 움직입니다. Rubylight가 각 게임을 먼저 학습하므로 조금 플레이한 뒤 작동하기 시작합니다. 업스케일링을 대신할 수 있습니다. 호환 PC가 필요합니다."]
-["For weak Wi-Fi or mobile connections. When a frame is lost, the picture keeps moving with the camera instead of freezing. Edges may blur. Does nothing on a clean connection. Needs a compatible PC.", "약한 Wi-Fi나 모바일 연결용입니다. 프레임이 손실되면 마지막 프레임이 멈추지 않고 카메라를 따라 계속 움직입니다. 가장자리가 흐려질 수 있습니다. 안정적인 연결에서는 아무 효과가 없습니다. 호환 PC가 필요합니다."]
 ["Makes motion smoother when your screen is faster than the stream, such as 60 fps on 120 Hz. It doesn’t make controls respond sooner. With Frame Warp on, your own turns are smoothed by Frame Warp. Other camera movement, such as strafing or cutscenes, may look less smooth. Fast scenes may show small errors, and it uses more power. Needs Balanced frame pacing, which can add a little delay.", "화면이 스트림보다 빠를 때, 예를 들어 120Hz 화면에서 60fps일 때 움직임을 더 부드럽게 합니다. 조작 반응이 빨라지는 것은 아닙니다. Frame Warp를 켜면 사용자가 직접 하는 회전은 Frame Warp가 부드럽게 만듭니다. 옆으로 이동하거나 컷신처럼 다른 카메라 움직임은 덜 부드러워 보일 수 있습니다. 빠른 장면에서는 작은 오류가 보일 수 있고 전력을 더 사용합니다. 약간의 지연이 생길 수 있는 ‘균형’ 프레임 페이싱이 필요합니다."]
 ["AMD low-latency decode", "AMD 저지연 디코딩"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "AMD 비디오 디코딩 시간을 약간 줄여 주지만 GPU 전력을 더 많이 사용해 배터리가 더 빨리 닳습니다. 자동은 배터리가 있는 기기에서는 끄고 데스크톱에서는 켜며, 다음 실행 시 적용됩니다."]
@@ -3689,3 +3688,4 @@
 ["Coverage unconfirmed", "가림 여부 미확인"]
 ["Edit Control Center", "제어 센터 편집"]
 ["Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream.", "최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다."]
+["Keeps the camera moving through brief gaps on a compatible PC. Edges may blur, and direct scanout and MetalFX stay off even on a clean link.", "호환 PC에서는 연결이 잠시 끊겨도 카메라가 계속 움직입니다. 가장자리가 흐려질 수 있으며 연결이 안정적이어도 직접 출력과 MetalFX는 꺼집니다."]

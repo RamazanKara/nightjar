@@ -107,7 +107,10 @@ final class MediaCodecHdrControl {
             VulkanRendererBridge vulkan = r.vulkanRenderer;
             if (vulkan != null && !vulkanUnchanged) vulkan.setHdrMode(enabled, metadata);
             if (!vulkanUnchanged) r.colorLut.applyToActivePresenter();
-            if (enabled && r.upscaler != null) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+            if (r.upscaler != null) {
+                if (enabled != r.upscaler.drawsPqWarp()) r.upscalingPolicy.fail(UpscalingPolicy.Reason.HDR);
+                else if (enabled && !vulkanUnchanged) r.upscaler.setHdrMode(true, metadata);
+            }
             MediaCodecDecoderRenderer.HdrChange change = MediaCodecDecoderRenderer.hdrChange(
                     previousMode, enabled, r.currentHdrMetadata, metadata, Build.VERSION.SDK_INT);
             if (change == MediaCodecDecoderRenderer.HdrChange.NONE) {
