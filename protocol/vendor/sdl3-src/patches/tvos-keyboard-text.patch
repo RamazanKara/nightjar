@@ -1,0 +1,35 @@
+Nightjar, 2026-12-30. tvOS's keyboard is full screen with a text field of its own. It shows what is
+typed, and the text the app's field already has, which the app gives as nightjar.textinput.text.
+
+--- a/src/video/uikit/SDL_uikitviewcontroller.m
++++ b/src/video/uikit/SDL_uikitviewcontroller.m
+@@ -270,7 +270,12 @@
+ // Set ourselves up as a UITextFieldDelegate
+ - (void)initKeyboard
+ {
++#ifdef SDL_PLATFORM_TVOS
++    // tvOS shows this field over the app. Spaces would push what is typed out of it: these have no width.
++    obligateForBackspace = [@"" stringByPaddingToLength:64 withString:@"\u200B" startingAtIndex:0];
++#else
+     obligateForBackspace = @"                                                                "; // 64 space
++#endif
+     textField = [[SDLUITextField alloc] initWithFrame:CGRectZero];
+     textField.delegate = self;
+     // placeholder so there is something to delete!
+@@ -474,6 +479,16 @@
+         textField.enablesReturnKeyAutomatically = NO;
+     }
+ 
++#ifdef SDL_PLATFORM_TVOS
++    // The text the app's field already has, to see it and to delete from it.
++    NSString *present = @(SDL_GetStringProperty(props, "nightjar.textinput.text", ""));
++    [self resetTextState];
++    if (present.length > 0 && !textField.secureTextEntry && !isOTPMode) {
++        textField.text = [obligateForBackspace stringByAppendingString:present];
++        committedText = textField.text;
++    }
++#endif
++
+     if (!textField.window) {
+         /* textField has not been added to the view yet,
+          we don't have to do anything. */

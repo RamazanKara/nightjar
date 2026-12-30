@@ -685,7 +685,7 @@ impl Streaming {
                     self.text_field.notice_ios(
                         &notice,
                         crate::ios_bridge::known_foldable(),
-                        text_field::request(true, &self.plan.info.capabilities).field_rect,
+                        text_field::request(true, false, &self.plan.info.capabilities).field_rect,
                         playing,
                     );
                 }

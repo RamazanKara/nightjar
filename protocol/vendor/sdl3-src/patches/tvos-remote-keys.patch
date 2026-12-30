@@ -2,6 +2,7 @@ Nightjar, 2026-12-27. NickMagic25 (#413) adapted SDL 3.4.20 (Sam Lantinga and co
 Applied only to tvOS. Preserve local Siri Remote keys with a paired keyboard,
 and route captured Select and raw trackpad fingers through the SDL event queue.
 On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patch and retain Back ownership.
+On 2026-12-30 the remote's keys got a mark, to tell them from what tvOS's keyboard types.
 
 --- a/src/video/uikit/SDL_uikitview.m
 +++ b/src/video/uikit/SDL_uikitview.m
@@ -92,7 +93,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
                        touchId, (SDL_FingerID)(uintptr_t)touch, sdlwindow,
                        SDL_EVENT_FINGER_DOWN, locationInView.x, locationInView.y, pressure);
      }
-@@ -596,12 +638,98 @@
+@@ -596,12 +638,99 @@
  }
  
  #ifdef SDL_PLATFORM_TVOS
@@ -123,6 +124,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
 +    event.key.scancode = code;
 +    event.key.key = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, true);
 +    event.key.down = down;
++    event.key.raw = 2; // Not what tvOS's keyboard types, which has the same source.
 +    return SDL_PushEvent(&event);
 +}
 +
@@ -192,7 +194,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
          }
      }
  }
-@@ -617,6 +745,9 @@
+@@ -617,6 +746,9 @@
              [keyboard addObject:press];
              continue;
          }
@@ -202,7 +204,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
          SDL_Scancode code = [self scancodeFromPress:press];
          if (!sdlwindow || code == SDL_SCANCODE_UNKNOWN) {
              continue;
-@@ -632,7 +763,7 @@
+@@ -632,7 +764,7 @@
              slot->text = SDL_TextInputActive(sdlwindow);
          }
          if (route == RemoteKey) {
@@ -211,7 +213,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
          }
          if (route == RemoteHome || slot->text) {
              // Let this one press pass through GCEventViewController synchronously.
-@@ -719,7 +850,14 @@
+@@ -719,7 +851,14 @@
  - (void)pressesChanged:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
  {
      // This is only called when the force of a press changes.
@@ -227,7 +229,7 @@ On 2026-12-28 RamazanKara's Rubylight adapted it to follow tvos-back-leaves.patc
          [super pressesChanged:presses withEvent:event];
      }
  }
-@@ -736,16 +874,20 @@
+@@ -736,16 +875,20 @@
               * which better maps to swipe gestures. */
              switch (gesture.direction) {
              case UISwipeGestureRecognizerDirectionUp:

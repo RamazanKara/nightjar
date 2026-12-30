@@ -1144,6 +1144,12 @@ impl Streaming {
 
     /// Follows the host's focused text field with SDL text input, once per frame.
     pub fn follow_text_field(&mut self, window: *mut SDL_Window) {
+        #[cfg(target_os = "tvos")]
+        if self.text_field.active() {
+            let editing =
+                crate::ios_bridge::text_field_editing(crate::ios_bridge::uikit_window(window));
+            self.text_field.left(editing);
+        }
         self.text_field.apply(window, self.menu_visible);
         #[cfg(target_os = "ios")]
         {
