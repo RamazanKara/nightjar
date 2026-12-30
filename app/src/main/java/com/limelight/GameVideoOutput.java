@@ -680,7 +680,8 @@ final class GameVideoOutput {
         game.streamOrientation = StreamOrientation.forStream(game.streamOrientation, game.hostShapesStream,
                 game.prefConfig.resolutionFollowsScreen && !game.prefConfig.dualScreen && !game.inWindow(),
                 game.getResources().getConfiguration().smallestScreenWidthDp >= 600,
-                game.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE));
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                        game.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE));
         boolean windowPortrait = game.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         int[] size = StreamOrientation.launchSize(game.streamOrientation, game.hostShapesStream, windowPortrait,
                 game.prefConfig.width, game.prefConfig.height);
