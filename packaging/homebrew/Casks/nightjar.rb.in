@@ -14,7 +14,7 @@ cask "nightjar" do
 
   # Nightjar's own Update now replaces the app in place.
   auto_updates true
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Nightjar.app"
 

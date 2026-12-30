@@ -45,7 +45,7 @@ class GenHomebrewCaskTest(unittest.TestCase):
             text,
         )
         # The app replaces itself (Update now), so a plain `brew upgrade` leaves it alone.
-        self.assertIn('  auto_updates true\n  depends_on macos: ">= :ventura"\n', text)
+        self.assertIn('  auto_updates true\n  depends_on macos: :ventura\n', text)
         self.assertIn('app "Nightjar.app"\n', text)
         self.assertIn("Open Anyway", text)
         self.assertNotIn("--no-quarantine", text)
@@ -106,7 +106,7 @@ class GenHomebrewCaskTest(unittest.TestCase):
             'url "https://github.com/RamazanKara/nightjar/releases/download/v#{version}/nightjar-desktop-#{version}-macos-#{arch}.zip"\n',
             text,
         )
-        self.assertIn('depends_on macos: ">= :ventura"\n', text)
+        self.assertIn('depends_on macos: :ventura\n', text)
         self.assertIn('app "Nightjar.app"\n', text)
         self.assertIn("Open Anyway", text)
         self.assertNotIn("--no-quarantine", text)
