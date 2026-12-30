@@ -12,6 +12,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.http.TestHosts;
 import com.limelight.preferences.StreamSettingsDefaults;
+import com.limelight.utils.WiredLink;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -36,10 +37,12 @@ public class AutoRateCheckTest {
             Application app = page.getApplication();
             StreamSettingsDefaults.fill(app, PreferenceManager.getDefaultSharedPreferences(app), true);
             ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+            // Robolectric initially uses its mobile network with a zero (unknown) handle.
+            android.net.Network network = NvConnectionPacketSizeTest.useNetwork(ConnectivityManager.TYPE_WIFI);
             NetworkCapabilities wifi = ShadowNetworkCapabilities.newInstance();
             shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
             shadowOf(wifi).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-            shadowOf(cm).setNetworkCapabilities(cm.getActiveNetwork(), wifi);
+            shadowOf(cm).setNetworkCapabilities(network, wifi);
             shadowOf(cm).setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED);
             String fixture = "rubylight-30-serverinfo.xml";
             ComputerDetails pc = TestHosts.details(fixture);
@@ -50,6 +53,9 @@ public class AutoRateCheckTest {
             pc.state = ComputerDetails.State.ONLINE;
             pc.pairState = PairingManager.PairState.PAIRED;
             pc.serverCert = NativeApiFixtures.hostIdentity().certificate;
+            WiredLink.Hints link = WiredLink.hintsToward(app, pc.activeAddress.address);
+            assertTrue(link.allowsIdleCheck());
+            assertTrue(AutoRateCheck.wanted(app, pc, null, link) > 0);
 
             CountDownLatch waiting = new CountDownLatch(1);
             CountDownLatch result = new CountDownLatch(1);
