@@ -449,6 +449,9 @@ impl<'a> App<'a> {
             }
             Command::Remove(host) => {
                 if let Some(uuid) = self.uuid_of(host) {
+                    if !uuid.is_empty() {
+                        self.forget_start(host, &uuid);
+                    }
                     self.hosts.remove(&uuid);
                     self.ids.remove(&uuid);
                     // Added again it must be in sight, not only behind Show hidden.
@@ -683,9 +686,15 @@ impl<'a> App<'a> {
                 }
             }
             Command::Quit => self.quit = true,
-            // Game facts, sign-in and the start screen are the desktop's: nothing to do here.
-            Command::OpenOnStart(_)
-            | Command::SetSignIn(_)
+            Command::OpenOnStart(game) => {
+                if let Err(error) =
+                    nightjar_desktop_ui::open_play::choose(&mut self.launcher, &self.store, game)
+                {
+                    self.save_failed("settings", &error);
+                }
+            }
+            // Game facts and sign-in are the desktop's.
+            Command::SetSignIn(_)
             | Command::SetGameInfoKeys(_)
             | Command::WantFacts(_)
             | Command::StoreFacts { .. }

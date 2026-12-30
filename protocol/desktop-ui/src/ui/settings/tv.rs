@@ -229,11 +229,6 @@ pub(super) fn audio_channels(tv: bool, saved: AudioChannels) -> AudioChannels {
     }
 }
 
-/// Whether the app can start with a game: webOS's opens on Home or on the PC list only.
-pub(in crate::ui) fn starts_games(tv: bool) -> bool {
-    !tv || cfg!(target_os = "tvos")
-}
-
 /// Rows only an Apple TV draws: no computer, phone or webOS TV has a Siri Remote.
 const APPLE_TV_ONLY: &[&str] = &["siri_remote_pointer"];
 

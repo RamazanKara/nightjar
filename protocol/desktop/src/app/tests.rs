@@ -1192,8 +1192,10 @@ fn kms_overlay_leave_and_switch_reset_host_covers_and_launcher_textures() {
 #[test]
 fn away_wake_outcome_awake_waits_for_online_reach_without_disarming_open_play() {
     use crate::hosts::{Apps, Host, Hosts, Reach};
-    use crate::open_play::{AppsSeen, HostSeen, Run, Seen, SessionSeen, Step, Target};
     use nightjar_desktop_config::config::{HostRecord, OpenGame};
+    use nightjar_desktop_ui::open_play::{
+        AppsSeen, HostSeen, Run, Seen, SessionSeen, Step, Target,
+    };
 
     let record = HostRecord {
         unique_id: "uid-awake".into(),

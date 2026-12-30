@@ -1274,13 +1274,9 @@ pub(super) fn draw_controls_sections(
             rows,
             &["open_on_start", "console_home"],
             "Startup screen",
-            if super::tv::starts_games(tv) {
-                en(
-                    "Choose what opens at launch: Home, PC list, or a cancelable 3-second countdown to launch your last or favorite game.",
-                )
-            } else {
-                en("Choose what opens at launch: Home with your games, or the list of your PCs.")
-            },
+            en(
+                "Choose what opens at launch: Home, PC list, or a cancelable 3-second countdown to launch your last or favorite game.",
+            ),
             |ui, s| {
                 let current = start_screen(s);
                 let mut choice = current;
@@ -1290,9 +1286,7 @@ pub(super) fn draw_controls_sections(
                     .show_ui(ui, |ui| {
                         // A chosen game is on the list once a game was chosen.
                         for each in StartScreen::ALL.into_iter().filter(|each| match each {
-                            StartScreen::Home | StartScreen::Pcs => true,
-                            _ if !super::tv::starts_games(tv) => false,
-                            StartScreen::Last => true,
+                            StartScreen::Home | StartScreen::Pcs | StartScreen::Last => true,
                             StartScreen::Chosen => {
                                 open_game.is_some() || current == StartScreen::Chosen
                             }

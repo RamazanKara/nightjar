@@ -3130,15 +3130,14 @@ fn a_tv_offers_the_surround_it_plays() {
     assert_eq!(f.l.settings.audio, AudioChannels::Surround71, "only read");
 }
 
-/// An LG TV's app starts on Home or the PC list; it has no countdown into a game.
 #[test]
-fn a_tv_offers_only_the_start_screens_it_has() {
+fn a_tv_can_continue_the_last_game_at_startup() {
     let mut f = settings_with(Settings::default());
     f.l.tv = true;
     in_section(&mut f, "App");
     click_value(&mut f, "Startup screen", "Home");
     assert!(
-        shows(&f, "Show my PCs") && !shows(&f, "Continue my last game"),
+        shows(&f, "Show my PCs") && shows(&f, "Continue my last game"),
         "{:?}",
         f.drawn
     );

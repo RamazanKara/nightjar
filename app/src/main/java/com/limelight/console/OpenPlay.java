@@ -187,6 +187,8 @@ public final class OpenPlay {
 
     /** Whether this game is the chosen one, matching its stable id when present before falling back to numeric app id. */
     private static boolean isChosen(Context context, String hostUuid, int appId, String stableId) {
+        // The picker remembers the title even after the player goes back to Home.
+        if (!"chosen".equals(PreferenceManager.getDefaultSharedPreferences(context).getString(SETTING, DEFAULT))) return false;
         Game game = chosen(context);
         if (game == null || !game.hostUuid.equals(hostUuid)) return false;
         if (!game.stableId.isEmpty() && stableId != null && !stableId.isEmpty()) {
@@ -211,12 +213,12 @@ public final class OpenPlay {
         SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(context);
         if (isChosen(context, hostUuid, appId, stableId)) {
             state(context).edit().remove(GAME).apply();
-            if ("chosen".equals(settings.getString(SETTING, DEFAULT))) settings.edit().putString(SETTING, DEFAULT).apply();
+            settings.edit().putString(SETTING, DEFAULT).apply();
             return;
         }
         String game = Json.obj().put("host", hostUuid).put("host_name", hostName).put("app", appId)
                 .put("title", title).put(STABLE_ID, stableId).toString();
-        state(context).edit().putString(GAME, game).apply();
+        state(context).edit().putString(GAME, game).putBoolean(ARMED, false).apply();
         settings.edit().putString(SETTING, "chosen").apply();
         // The menu row now offers to stop this game: that label is the feedback.
     }

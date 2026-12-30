@@ -46,6 +46,7 @@ use crate::stream::{self, LaunchIntent, Running};
 mod command;
 mod events;
 mod input;
+mod open_play;
 mod overlay;
 mod render;
 mod session;
@@ -517,6 +518,7 @@ pub struct App<'a> {
     tip_due: tips::Due,
     /// The PC being woken: packets go out again until it answers, as on the desktop.
     waking: Wakes,
+    open_play: Option<open_play::Start>,
     /// When the PC being woken was last asked whether it is there.
     wake_checked: Option<Instant>,
     /// A launch waiting on `Dialog::ConfirmReplace` before replacing another running game.
@@ -682,6 +684,7 @@ impl<'a> App<'a> {
             failed: None,
             tip_due: tips::Due::default(),
             waking: Wakes::default(),
+            open_play: None,
             wake_checked: None,
             pending_replace: None,
             running: None,
@@ -714,6 +717,7 @@ impl<'a> App<'a> {
         app.model.has_identity = true;
         app.seed_initial_hosts();
         app.sync_model();
+        app.prepare_start();
         if let Err(e) = first_save {
             app.save_failed("the first settings", &e);
         }
@@ -897,6 +901,7 @@ impl<'a> App<'a> {
     }
 
     pub fn shutdown(&mut self) -> bool {
+        self.cancel_start();
         self.launcher.finish_plugins();
         self.save_open_page();
         self.release_stream_inputs();

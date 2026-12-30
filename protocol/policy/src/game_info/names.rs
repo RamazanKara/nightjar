@@ -185,6 +185,9 @@ pub fn is_no_game(name: &str) -> bool {
             | "steam"
             | "big picture"
             | "steam big picture"
+            | "playnite (fullscreen)"
+            | "playnite fullscreen"
+            | "playnite big picture"
             | "work"
             | "workstation"
     ) {
