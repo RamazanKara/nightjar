@@ -175,33 +175,38 @@ final class GameOnscreenControls {
         // The pointer touchpad: the screen touchpad's host-pixel scaling, Trackpad speed, kept fraction and zoom.
         game.modernController.setPointerSink(new ModernController.PointerSink() {
             private int orientation;
-            private float gainX, gainY;
+            private float referenceX, referenceY;
 
             @Override public float legacyAimGain(boolean horizontal) {
                 int width = game.streamView.getWidth(), height = game.streamView.getHeight();
-                int current = width > height ? 1 : 2;
+                if (width <= 0 || height <= 0) return 1;
+                // Fit can show a landscape picture in a portrait layout.
+                int current = game.modernController.isLandscape() ? 1 : 2;
                 if (orientation != current) {
-                    if (width <= 0 || height <= 0 || game.prefConfig.width <= 0 || game.prefConfig.height <= 0
-                            || game.prefConfig.trackpadSpeed <= 0) return 1;
-                    // Old layouts stored only the percentage. Remember the first stream's two gains
-                    // for this game and orientation, without editing a shared preset or baking in zoom.
                     SharedPreferences store = PadNamedPresets.store(game);
-                    String key = "camera_gain_" + current + "_" + profile;
-                    gainX = store.getFloat(key + "_x", 0);
-                    gainY = store.getFloat(key + "_y", 0);
-                    if (gainX <= 0 || gainY <= 0) {
+                    String key = "camera_reference_" + current + "_" + profile;
+                    referenceX = store.getFloat(key + "_x", 0);
+                    referenceY = store.getFloat(key + "_y", 0);
+                    if (referenceX <= 0 || referenceY <= 0) {
+                        if (game.prefConfig.width <= 0 || game.prefConfig.height <= 0
+                                || game.prefConfig.trackpadSpeed <= 0) return 1;
                         float speed = game.prefConfig.trackpadSpeed / 100f;
-                        gainX = game.prefConfig.width * speed / width;
-                        gainY = game.prefConfig.height * speed / height;
-                        store.edit().putFloat(key + "_x", gainX).putFloat(key + "_y", gainY).apply();
+                        referenceX = game.prefConfig.width * speed;
+                        referenceY = game.prefConfig.height * speed;
+                        store.edit().putFloat(key + "_x", referenceX).putFloat(key + "_y", referenceY).apply();
                     }
                     orientation = current;
                 }
-                return horizontal ? gainX : gainY;
+                // A fold, window resize or backup restore changes the size of one swipe.
+                return horizontal ? referenceX / width : referenceY / height;
             }
 
             @Override public void aim(int dx, int dy) {
                 if (game.conn == null) return;
+                if (game.trackpadPointer != null) {
+                    game.trackpadPointer.stopMomentum();
+                    game.trackpadPointer.noteOtherPointer();
+                }
                 game.conn.sendMouseMove((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dx)),
                         (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, dy)));
             }

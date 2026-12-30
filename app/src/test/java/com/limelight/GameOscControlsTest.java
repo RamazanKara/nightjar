@@ -4,6 +4,10 @@ import android.app.Application;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import com.limelight.backup.ClientBackupManager;
+import com.limelight.binding.input.pad.PadNamedPresets;
+import com.limelight.binding.input.touch.TouchMomentum;
+import com.limelight.ui.VideoScaling;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.pad.PadLayout;
 import com.limelight.binding.input.pad.PadTouchZone;
@@ -204,6 +208,62 @@ public class GameOscControlsTest {
         game.modernController.destroy();
     }
 
+    private static void fitAim(Game game, StreamView view, int width, int height, int pictureWidth,
+                               float expected) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight());
+        assertEquals(pictureWidth, view.getWidth());
+        com.limelight.binding.input.pad.ModernController.PointerSink sink =
+                ReflectionHelpers.getField(game.modernController, "pointerSink");
+        assertEquals(expected, sink.legacyAimGain(true), 0.005f);
+        assertEquals(720f / view.getHeight(), sink.legacyAimGain(false), 0.0001f);
+    }
+
+    @Test public void savedAimFollowsFitRotationFoldingSplitAndBackupRestore() throws Exception {
+        Game game = Robolectric.buildActivity(Game.class).get();
+        game.setTheme(R.style.AppTheme);
+        PreferenceConfiguration prefs = oscPrefs();
+        prefs.width = 1280;
+        prefs.height = 720;
+        prefs.trackpadSpeed = 100;
+        ReflectionHelpers.setField(game, "prefConfig", prefs);
+        ReflectionHelpers.setField(game, "conn", new PermissionConnection());
+        ReflectionHelpers.setField(game, "app", new NvApp("Game", 7, false));
+        StreamView stream = new StreamView(game);
+        new FrameLayout(game).addView(stream);
+        stream.setVideoScaling(VideoScaling.FIT, VideoScaling.CENTER, 1280, 720);
+        ReflectionHelpers.setField(game, "streamView", stream);
+        game.showOnscreenController();
+        fitAim(game, stream, 2400, 1080, 1920, .67f);
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port-xhdpi");
+        game.modernController.onOrientationChanged();
+        fitAim(game, stream, 1080, 2400, 1080, 1.19f);
+        // Fit rounds 607.5 to 608. The same 1080-wide image may also be truncated to 607.
+        stream.layout(0, 0, 1080, 607);
+        com.limelight.binding.input.pad.ModernController.PointerSink sink =
+                ReflectionHelpers.getField(game.modernController, "pointerSink");
+        assertEquals(720f / 607, sink.legacyAimGain(false), 0.0001f);
+        assertEquals(4, PadNamedPresets.store(game).getAll().keySet().stream()
+                .filter(key -> key.startsWith("camera_reference_")).count());
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land-xhdpi");
+        game.modernController.onOrientationChanged();
+        prefs.trackpadSpeed = 150;
+        fitAim(game, stream, 2400, 1080, 1920, .67f);
+        fitAim(game, stream, 2184, 1968, 2184, .586f); // unfolded
+        fitAim(game, stream, 1200, 900, 1200, 1.067f); // split screen
+        game.modernController.destroy();
+        ReflectionHelpers.setField(game, "modernController", null);
+        ClientBackupManager manager = new ClientBackupManager(game);
+        char[] password = "test passphrase".toCharArray();
+        String backup = manager.exportEncrypted(password, false);
+        PadNamedPresets.store(game).edit().clear().commit();
+        manager.restoreEncrypted(backup, password, false);
+        game.showOnscreenController();
+        fitAim(game, stream, 3200, 1440, 2560, .50f);
+        game.modernController.destroy();
+    }
+
     @Test public void cameraAimIgnoresDesktopSpeedAndCursorEdges() {
         for (int mode = 0; mode < 3; mode++) {
             PermissionConnection connection = new PermissionConnection();
@@ -223,7 +283,8 @@ public class GameOscControlsTest {
                     View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
             parent.layout(0, 0, 2400, 1080);
             ReflectionHelpers.setField(game, "streamView", stream);
-            TrackpadPointer pointer = new TrackpadPointer(connection, stream, null, mode == 2, null, null);
+            TrackpadPointer pointer = new TrackpadPointer(connection, stream, null, mode == 2, null,
+                    new TouchMomentum(TouchMomentum.MEDIUM));
             pointer.setReferenceSize(1280, 720);
             pointer.setLocalCursor(mode == 1);
             ReflectionHelpers.setField(game, "trackpadPointer", pointer);
@@ -234,9 +295,17 @@ public class GameOscControlsTest {
             game.modernController.refreshLayout();
             Object overlay = ReflectionHelpers.getField(game.modernController, "overlay");
             PadTouchZoneHandler.AimForwarder aim = ReflectionHelpers.getField(overlay, "aimForwarder");
+            if (mode == 1) {
+                pointer.track(20, 0, 10);
+                pointer.track(20, 0, 20);
+                pointer.release(21);
+                assertTrue(pointer.isGliding());
+            }
             aim.begin(1, 0, 0);
             aim.move(1, 100, -100, 100_000_000L, 2);
             aim.move(1, 5100, -100, 116_000_000L, 2);
+            assertFalse(pointer.isGliding());
+            assertTrue((long) ReflectionHelpers.getField(pointer, "otherPointerUntilMs") > 0);
             assertEquals(2, connection.moves.size());
             assertArrayEquals(new int[] {100, -100}, connection.moves.get(0));
             assertArrayEquals(new int[] {5000, 0}, connection.moves.get(1));

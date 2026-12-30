@@ -786,7 +786,7 @@ public final class ModernController {
         return store;
     }
 
-    boolean isLandscape() {
+    public boolean isLandscape() {
         return landscape;
     }
 
