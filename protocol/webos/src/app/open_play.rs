@@ -10,7 +10,6 @@ use nightjar_desktop_ui::open_play::{
     AppsSeen, HostSeen, Run, Seen, SessionReads, SessionSeen, Step, at_start,
 };
 use nightjar_desktop_ui::ui::Dialog;
-use nightjar_policy::http::AppControl;
 
 use super::{App, Apps, Command, LaunchIntent, Running, UiHost};
 
@@ -29,7 +28,7 @@ fn listed(host: &UiHost, game: &config::OpenGame) -> AppsSeen {
         Apps::Loaded(apps) => {
             let pairs: Vec<_> = apps
                 .iter()
-                .filter(|a| a.control == AppControl::None)
+                .filter(|a| !a.is_control_action())
                 .map(|a| (a.id, a.uuid.as_str()))
                 .collect();
             AppsSeen::Loaded(console::saved_classic_app(
@@ -268,7 +267,7 @@ fn matching_game(pc: &UiHost, app: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nightjar_policy::http::{App, ServerInfo};
+    use nightjar_policy::http::{App, AppControl, ServerInfo};
     use std::sync::Arc;
 
     #[test]

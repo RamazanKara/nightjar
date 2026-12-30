@@ -1049,3 +1049,32 @@ fn the_pc_menu_says_what_the_pc_page_says() {
     assert!(shows(&f, "Online"), "its status under its name");
     assert!(!shows(&f, "Paired"), "being paired is not news");
 }
+
+#[test]
+fn the_tv_game_menu_can_choose_playnite_or_a_game_for_startup() {
+    for title in ["Playnite (Fullscreen)", "Amber Trail"] {
+        let mut entry = game(15);
+        entry.name = title.into();
+        entry.uuid = "menu".into();
+        let mut f = Frames::with(
+            record("Desk", true, true),
+            Reach::Online,
+            Some(answer(true, 0)),
+            vec![entry],
+        );
+        let host = f.hosts.list[0].id;
+        f.l.tv = true;
+        f.l.open(Screen::Apps(host));
+        f.settle();
+        f.l.ask(Dialog::GameMenu {
+            host,
+            game: GameTarget::Classic { app: 15 },
+        });
+        f.settle();
+        let commands = click_text(&mut f, "Open this when Nightjar starts");
+        assert!(commands.iter().any(|cmd| {
+            matches!(cmd, Command::OpenOnStart(Some(game)) if game.host == "Desk"
+                && game.install_id == "menu" && game.app_id == 15 && game.title == title)
+        }));
+    }
+}
