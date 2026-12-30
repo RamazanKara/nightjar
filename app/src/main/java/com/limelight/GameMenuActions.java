@@ -542,6 +542,8 @@ final class GameMenuActions {
         options.controllerMouseAvailable = game.controllerHandler != null && game.controllerHandler.hasControllers();
         options.controllerMouseOn = game.controllerHandler != null && game.controllerHandler.isMouseEmulationActive();
         options.cursorVisible = game.cursorVisible;
+        options.coverAvailable = game.coverControls != null && game.coverControls.offered();
+        options.coverEnabled = options.coverAvailable && game.coverControls.enabled();
         options.onscreenControls = game.prefConfig.onscreenController;
         boolean isTv = (game.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK)
@@ -687,6 +689,9 @@ final class GameMenuActions {
             case TOUCH_MODE: action = game.touchInput::showTouchModeDialog; break;
             case MOUSE_CURSOR: action = game.touchInput::toggleCursorVisibility; break;
             case CONTROLLER_MOUSE: action = () -> { if (game.controllerHandler != null) game.controllerHandler.toggleMouseEmulationFromMenu(); }; break;
+            case COVER_CONTROLS: action = () -> {
+                if (game.coverControls != null) game.coverControls.toggle();
+            }; break;
             case ONSCREEN_CONTROLS: action = () -> game.touchInput.setOnscreenControlsEnabled(!game.prefConfig.onscreenController); break;
             case CONTROLS_LAYOUT: action = game.touchInput::showControllerLayoutDialog; break;
             case MIC_BUTTON: action = () -> game.touchInput.setMicButtonShown(!game.prefConfig.micButton); break;

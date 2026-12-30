@@ -341,8 +341,15 @@ final class GameVideoOutput {
     }
 
     boolean hasPresentationDisplays() {
-        return ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
-                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
+        return presentationDisplays().length > 0;
+    }
+
+    // Some devices also advertise the active rear touch surface as a video destination.
+    private Display[] presentationDisplays() {
+        Display[] displays = ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
+                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if (game.coverControls == null || displays.length == 0) return displays;
+        return java.util.Arrays.stream(displays).filter(d -> !game.coverControls.owns(d)).toArray(Display[]::new);
     }
 
     // An external display appearing mid-stream. Registered next to Game's input display
@@ -381,7 +388,7 @@ final class GameVideoOutput {
         android.hardware.display.DisplayManager manager =
                 (android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         android.view.Display display = manager.getDisplay(displayId);
-        if (display == null || !display.isValid()
+        if (display == null || !display.isValid() || (game.coverControls != null && game.coverControls.owns(display))
                 || (display.getFlags() & Display.FLAG_PRESENTATION) == 0) return;
         LimeLog.info("External display " + displayId + " appeared: switching the stream's output to it");
         game.outputSwitchPending = true;
@@ -637,8 +644,7 @@ final class GameVideoOutput {
     }
 
     void showVideoOutputDialog() {
-        Display[] displays = ((android.hardware.display.DisplayManager)game.getSystemService(Context.DISPLAY_SERVICE))
-                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        Display[] displays = presentationDisplays();
         String[] labels = new String[displays.length + 1]; labels[0] = game.getString(R.string.desktop_output_device);
         for (int i = 0; i < displays.length; i++) labels[i + 1] = displays[i].getName();
         game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.desktop_output)

@@ -114,6 +114,10 @@ final class StreamMenuCatalog {
             }
             entries.add(entry(Section.INPUT, Item.ONSCREEN_CONTROLS, o.onscreenControls ?
                     R.string.stream_controls_hide : R.string.stream_controls_show, R.drawable.ic_gamepad, o.onscreenControls));
+            if (o.coverAvailable) {
+                entries.add(entry(Section.INPUT, Item.COVER_CONTROLS, R.string.cover_controls,
+                        R.drawable.ic_gamepad, o.coverEnabled));
+            }
             if (o.onscreenControls) {
                 entries.add(action(Section.INPUT, Item.CONTROLS_LAYOUT, R.string.stream_controls_layout, R.drawable.ic_edit));
             }
@@ -310,7 +314,7 @@ final class StreamMenuCatalog {
 
     /** What only a touch screen can use: a television's Control Center leaves it out. */
     static final java.util.Set<Item> TOUCH_ONLY = Collections.unmodifiableSet(java.util.EnumSet.of(Item.TOUCH_MODE,
-            Item.ONSCREEN_CONTROLS, Item.CONTROLS_LAYOUT, Item.MIC_BUTTON, Item.MENU_BUTTON, Item.GAME_CONTROLS,
+            Item.ONSCREEN_CONTROLS, Item.COVER_CONTROLS, Item.CONTROLS_LAYOUT, Item.MIC_BUTTON, Item.MENU_BUTTON, Item.GAME_CONTROLS,
             Item.ZOOM, Item.MAGNIFIER));
 
     static boolean television(Context context) {

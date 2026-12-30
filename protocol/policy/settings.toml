@@ -2797,6 +2797,15 @@ scope = "global"
 advice = "Open Button remapping, press a digital button and choose its output or Nothing, and choose what the controller connects as (Automatic, Xbox without motion or touchpad, PlayStation or Nintendo). Mappings default to the original button and Connect as to Automatic; both are saved per controller model and apply next stream."
 
 [[android_setting]]
+key = "cover_controls"
+search = ["rear triggers", "foldable", "back buttons"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Use the cover as four buttons while playing on the inner screen of a supported foldable. Leave it off to save power."
+
+[[android_setting]]
 key = "controller_test"
 search = ["controller not working", "button test"]
 category = "category_controller_main"

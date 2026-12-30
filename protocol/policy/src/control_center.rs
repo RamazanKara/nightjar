@@ -120,6 +120,7 @@ pub fn module_of(tile: &str) -> Option<Module> {
         | "clipboard_receive" => Module::Pc,
         "onscreen_controls"
         | "controls_layout"
+        | "cover_controls"
         | "menu_button"
         | "game_controls"
         | "usb_devices"

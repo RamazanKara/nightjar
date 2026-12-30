@@ -16,4 +16,7 @@
         <item>Toque desativado</item>
         <item>Trackpad (gestos de touchpad)</item>
     </string-array>
+    <string name="cover_controls">Controles na tela externa</string>
+    <string name="cover_hint">Use a tela externa como quatro botões enquanto joga na tela interna. Deixe-a desligada para economizar bateria.</string>
+    <string name="cover_unavailable">Os controles externos estão indisponíveis. Abra o celular por completo e tente novamente.</string>
 </resources>

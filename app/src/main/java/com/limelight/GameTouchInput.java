@@ -494,6 +494,7 @@ final class GameTouchInput {
             game.inputCaptureProvider.enableCapture();
         }
         else {
+            if (game.coverControls != null) game.coverControls.release();
             if (game.gameTouchControls != null) game.gameTouchControls.releaseInput();
             cancelTouchInput();
             game.keyboardInput.releaseKeyboardInput();

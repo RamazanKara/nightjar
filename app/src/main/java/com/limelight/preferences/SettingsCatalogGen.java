@@ -420,6 +420,7 @@ public class SettingsCatalogGen {
             {"checkbox_absolute_mouse_mode", "relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"},
             {"controllers", "gamepad", "multiplayer", "second player", "local coop"},
             {"controller_button_mapping", "remap", "rebind", "back buttons", "paddles", "swap buttons"},
+            {"cover_controls", "rear triggers", "foldable", "back buttons"},
             {"controller_test", "controller not working", "button test"},
             {"checkbox_show_onscreen_controls", "virtual gamepad", "touch controls", "virtual controller", "onscreen buttons"},
             {"checkbox_keyboard_follows_text_fields", "soft keyboard", "virtual keyboard", "typing"},
