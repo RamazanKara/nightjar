@@ -824,6 +824,11 @@ jobs:
           $busy = @(gh api 'repos/RamazanKara/Rubylight/actions/workflows/signing-check.yml/runs?per_page=100' --jq '.workflow_runs[] | select(.status != "completed") | .id')
           if ($LASTEXITCODE) { throw "Rubylight's runs can't be read. No login was used" }
           if ($busy) { throw "Never two logins at once: Rubylight's Signing check $($busy -join ', ') is not finished. No login was used. Re-run the failed jobs after its end" }
+      - name: No failed login that nobody cleared
+        if: ${{ env.SIGN == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/signing_logins.py
       - name: Log in to SimplySign
         if: ${{ env.SIGN == 'true' }}
         env:
