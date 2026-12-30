@@ -102,9 +102,13 @@ pub enum Action {
     Shortcut(Combo),
 }
 
+/// Time a short wheel tap stays down for games polling at 30–60 Hz.
+pub const RADIAL_START_TAP_HOLD: std::time::Duration = std::time::Duration::from_millis(55);
+
 /// A HID batch can include several controllers before the main loop sees the first press.
 #[derive(Default)]
 pub(crate) struct WheelCapture {
+    pub(crate) local_only: bool,
     pub(crate) button: u32,
     pub(crate) owner: Option<u32>,
 }

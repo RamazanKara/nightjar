@@ -304,6 +304,7 @@ impl Sc26Manager {
                     touches,
                     send_accel,
                     send_gyro,
+                    ..
                 } => {
                     let (kind, caps, allowed_buttons) =
                         sc26_arrival_spec(effective_connect_as(connect_as, forced_ctype), motion);
@@ -580,7 +581,7 @@ impl Sc26Manager {
     pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
         for c in &mut self.controllers {
             c.chord.sent = Report::default();
-            c.chord.radial_tap = 0;
+            c.chord.radial_tap = None;
             c.chord.raw_buttons = 0;
             c.chord.back_waiting = false;
             c.chord.guide = Guide::Up;

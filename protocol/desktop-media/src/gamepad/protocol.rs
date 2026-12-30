@@ -718,7 +718,13 @@ impl Gamepads {
         let back_as_guide = self.back_as_guide && !back_opens_menu;
         let back_bit = 1u32 << SDL_GAMEPAD_BUTTON_BACK.0;
         for ev in &mut drained.events {
-            let Sc26QueuedEvent::Input { index, decoded, .. } = ev else {
+            let Sc26QueuedEvent::Input {
+                index,
+                decoded,
+                radial_tap,
+                ..
+            } = ev
+            else {
                 continue;
             };
             let Some(c) = self.sc26.find_by_index_mut(*index) else {
@@ -751,6 +757,7 @@ impl Gamepads {
                 };
                 decoded.buttons |= tapped;
             }
+            decoded.buttons |= *radial_tap;
             c.map_input(decoded);
         }
     }
@@ -789,6 +796,7 @@ impl Gamepads {
                 index,
                 slot,
                 decoded,
+                radial_tap,
                 touches,
                 send_accel,
                 send_gyro,
@@ -975,6 +983,7 @@ impl Gamepads {
                         let mut first = *decoded;
                         (first.left_trigger, first.right_trigger) = old_triggers;
                         first.buttons = with_sdl_buttons(first.buttons, sdl_buttons, before);
+                        first.buttons |= *radial_tap;
                         c.map_input(&mut first);
                         leading.push((
                             place,
@@ -983,6 +992,7 @@ impl Gamepads {
                                 index: *index,
                                 slot: *slot,
                                 decoded: first,
+                                radial_tap: 0,
                                 touches: [None, None],
                                 send_accel: false,
                                 send_gyro: false,
@@ -994,6 +1004,7 @@ impl Gamepads {
                         action = Some(Action::Shortcut(combo));
                     }
                 }
+                decoded.buttons |= *radial_tap;
                 c.map_input(decoded);
             }
         }
@@ -2505,7 +2516,12 @@ mod tests {
                 let mut packet = make_report(seq, buttons);
                 packet[16..18].copy_from_slice(&i16::MAX.to_le_bytes());
                 st.lock().unwrap().reports.push_back(packet);
-                pads.set_sc26_radial_button(Some(selected), None);
+                let owner = pads
+                    .sc26
+                    .find_by_synthetic_id(id)
+                    .filter(|c| c.chord.radial_held != 0)
+                    .map(|_| id.0);
+                pads.set_sc26_radial_button(Some(selected), owner);
                 pads.poll_sc26_with_local_actions(Some(q), true, focused);
                 reports(q)
             };
@@ -2517,17 +2533,20 @@ mod tests {
             assert!(pads.take_sc26_events().iter().any(|e| unsafe {
                 e.r#type == SDL_EVENT_GAMEPAD_BUTTON_DOWN.0 && e.gbutton.button == selected.0 as u8
             }));
-            assert_eq!(pads.sc26_wheel_stick(id), Some((0.0, -1.0)));
+            assert_eq!(pads.take_sc26_wheel_stick(id), Some((0.0, -1.0)));
             // A short tap survives intervening physical reports until the scheduled release.
-            poll(&mut pads, &mut queue, 2, 0, true);
-            pads.sc26_radial_tap(id, selected, true, &mut queue);
-            assert!(reports(&mut queue).iter().any(|b| b & flag != 0));
+            let tap = poll(&mut pads, &mut queue, 2, 0, true);
+            assert!(tap.iter().any(|b| b & flag != 0));
+            assert!(pads.guide_waiting());
             assert!(
                 poll(&mut pads, &mut queue, 3, 0, true)
                     .iter()
                     .all(|b| b & flag != 0)
             );
-            pads.sc26_radial_tap(id, selected, false, &mut queue);
+            pads.guide_tick(
+                std::time::Instant::now() + std::time::Duration::from_millis(60),
+                &mut queue,
+            );
             assert!(reports(&mut queue).iter().any(|b| b & flag == 0));
             assert!(
                 poll(&mut pads, &mut queue, 4, other, true)
@@ -2546,13 +2565,16 @@ mod tests {
             #[cfg(target_os = "linux")]
             {
                 pads.local_steam_buttons = true;
-                pads.sc26_radial_tap(id, selected, true, &mut queue);
-                let tap = reports(&mut queue);
+                poll(&mut pads, &mut queue, 9, hid, true);
+                let tap = poll(&mut pads, &mut queue, 10, 0, true);
                 assert_eq!(
                     tap.iter().any(|b| b & flag != 0),
                     choice == HoldButton::Start,
                 );
-                pads.sc26_radial_tap(id, selected, false, &mut queue);
+                pads.guide_tick(
+                    std::time::Instant::now() + std::time::Duration::from_millis(60),
+                    &mut queue,
+                );
                 let _ = reports(&mut queue);
                 pads.local_steam_buttons = false;
             }
@@ -2562,6 +2584,101 @@ mod tests {
                     .iter()
                     .any(|b| b & flag != 0)
             );
+
+            let batch =
+                |pads: &mut Gamepads, q: &mut InputQueue, live: bool, inputs: &[(u32, i16)]| {
+                    let _ = pads.take_sc26_events();
+                    for (i, &(buttons, x)) in inputs.iter().enumerate() {
+                        let mut packet = make_report(i as u8 + 11, buttons);
+                        packet[14..16].copy_from_slice(&x.to_le_bytes());
+                        st.lock().unwrap().reports.push_back(packet);
+                    }
+                    pads.set_sc26_radial_button(live.then_some(selected), None);
+                    pads.poll_sc26_with_local_actions(Some(q), live, true);
+                    reports(q)
+                };
+            // A+Start is already sent even if A comes up in the same frame.
+            let a = sc26_btn::A;
+            let sent = batch(
+                &mut pads,
+                &mut queue,
+                true,
+                &[(0, 0), (a, 0), (a | hid, 0), (hid, 0)],
+            );
+            assert!(sent.iter().any(|b| b & flag != 0));
+            let presses = |pads: &mut Gamepads| {
+                pads.take_sc26_events()
+                    .iter()
+                    .filter(|e| unsafe {
+                        e.r#type == SDL_EVENT_GAMEPAD_BUTTON_DOWN.0
+                            && e.gbutton.button == selected.0 as u8
+                    })
+                    .count()
+            };
+            assert_eq!(presses(&mut pads), 0);
+            // A later button cannot turn a completed tap into a chord.
+            let sent = batch(
+                &mut pads,
+                &mut queue,
+                true,
+                &[(0, 0), (hid, 0), (0, 0), (a, 0)],
+            );
+            let tap = sent.iter().position(|b| b & flag != 0).unwrap();
+            let next = sent.iter().position(|b| b & super::button::A != 0).unwrap();
+            assert!(tap < next, "tap must precede A: {sent:?}");
+            assert_eq!(presses(&mut pads), 1);
+            assert!(!pads.has_other_button_held(id, selected));
+            let sent = batch(
+                &mut pads,
+                &mut queue,
+                true,
+                &[(0, 0), (hid, 0), (0, 0), (hid, 0), (0, 0)],
+            );
+            let mut taps: Vec<_> = sent.iter().map(|b| b & flag != 0).collect();
+            taps.dedup();
+            assert!(taps.ends_with(&[false, true, false, true]), "{sent:?}");
+            assert_eq!(presses(&mut pads), 2);
+
+            batch(&mut pads, &mut queue, true, &[(0, 0), (hid, 0)]);
+            pads.release(&mut queue);
+            let _ = reports(&mut queue);
+            // A resting stick cannot erase the trackpad's selection. Releasing both at
+            // once commits the final deflection, even with another report after release.
+            batch(&mut pads, &mut queue, false, &[(hid, 0), (hid, 12)]);
+            assert_eq!(pads.take_sc26_wheel_stick(id), None);
+            batch(
+                &mut pads,
+                &mut queue,
+                false,
+                &[(hid, i16::MAX), (0, 0), (0, i16::MIN)],
+            );
+            assert_eq!(pads.take_sc26_wheel_stick(id), Some((1., 0.)));
+            assert_eq!(pads.take_sc26_wheel_stick(id), None);
+            for (key, bit) in [
+                (sc26_btn::B, super::button::B),
+                (sc26_btn::DPAD_RIGHT, super::button::RIGHT),
+                (sc26_btn::R3, super::button::RS_CLK),
+                (
+                    sc26_btn::RIGHT_PAD_CLICK,
+                    rubylight_protocol::steam_controller::RIGHT_PAD_CLICK_FLAG,
+                ),
+            ] {
+                batch(&mut pads, &mut queue, false, &[(key, 0)]);
+                pads.finish_sc26_wheel();
+                let sent = batch(&mut pads, &mut queue, true, &[(key, 10000), (key, 20000)]);
+                assert!(sent.iter().all(|b| b & bit == 0));
+                let buttons = |pads: &Gamepads| {
+                    pads.sc26
+                        .find_by_synthetic_id(id)
+                        .unwrap()
+                        .last_input
+                        .buttons
+                };
+                assert_eq!(buttons(&pads) & bit, 0);
+                batch(&mut pads, &mut queue, true, &[(0, 0), (key, 0)]);
+                assert_ne!(buttons(&pads) & bit, 0);
+                batch(&mut pads, &mut queue, true, &[(0, 0)]);
+            }
         }
     }
 

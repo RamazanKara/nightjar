@@ -1273,11 +1273,10 @@ impl App {
         for event in &sc26_events {
             note_hand(streaming, &self.pads, event);
         }
-        // The driver emits only left-stick navigation events. Sample both sticks once per
-        // open frame, including a right-stick move arriving with the release that commits it.
+        // Apply the last change through the release report before committing the sector.
         if self.overlay.radial_wheel.phase() == nightjar_policy::radial_wheel::Phase::WheelOpen
             && let Some(owner) = self.overlay.radial_wheel.owner()
-            && let Some((x, y)) = self.pads.sc26_wheel_stick(SDL_JoystickID(owner))
+            && let Some((x, y)) = self.pads.take_sc26_wheel_stick(SDL_JoystickID(owner))
             && self.overlay.radial_wheel.update_stick(x, y)
         {
             streaming.needs_redraw = true;
@@ -3046,17 +3045,11 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
-        if self.pads.is_sc26(which) {
-            streaming
-                .session
-                .input(|q| self.pads.sc26_radial_tap(which, button, down, q));
-        } else {
-            let event = Self::synthetic_gamepad_button_event(which, button, down);
-            streaming.handle(&event, self.window, self.renderer, &mut self.pads);
-        }
+        let event = Self::synthetic_gamepad_button_event(which, button, down);
+        streaming.handle(&event, self.window, self.renderer, &mut self.pads);
     }
 
-    fn flush_pending_radial_start_tap(&mut self) {
+    pub(super) fn flush_pending_radial_start_tap(&mut self) {
         if let Some((which, button, _)) = self.overlay.pending_radial_start_tap.take() {
             self.send_radial_tap(which, button, false);
         }
@@ -3076,7 +3069,7 @@ impl App {
     /// Disconnect countdown enters or leaves visibility: releases held keys/mouse buttons/pads
     /// and pauses Steam Deck IMU + DirectMotion + SC26 HID forwarding on entry, and restores
     /// pre-overlay capture cleanly on exit.
-    fn sync_radial_overlay_isolation(&mut self) {
+    pub(super) fn sync_radial_overlay_isolation(&mut self) {
         let visible = self.overlay.radial_wheel.is_overlay_visible();
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
@@ -3093,6 +3086,7 @@ impl App {
             streaming.pause_deck_imu(&mut self.pads);
             streaming.set_radial_wheel_open(self.window, true);
         } else {
+            self.pads.finish_sc26_wheel();
             streaming.set_radial_wheel_open(self.window, false);
         }
         streaming.needs_redraw = true;
@@ -3242,6 +3236,9 @@ impl App {
                             now_ms,
                         ) {
                             StartUpAction::Pass => return false,
+                            // The HID report already sent the tap in order, before later
+                            // buttons from the same poll. Its controller tick releases it.
+                            StartUpAction::Tap if self.pads.is_sc26(gb.which) => return true,
                             StartUpAction::Tap => {
                                 // Send synthetic down immediately and defer release by ~55 ms so
                                 // games polling at 30-60 Hz reliably observe the short press.
@@ -4646,7 +4643,7 @@ pub(crate) fn route_stream_event_to_agent_banner(
 }
 
 /// Hold duration of a synthetic Start tap when the Hold-Start radial wheel releases early.
-pub(crate) const RADIAL_START_TAP_HOLD: Duration = Duration::from_millis(55);
+pub(crate) use nightjar_desktop_media::gamepad::RADIAL_START_TAP_HOLD;
 
 /// Explicit MCP error message when Linux KMS direct video scanout is active without readable
 /// composited frame readback.

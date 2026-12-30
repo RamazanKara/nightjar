@@ -1696,12 +1696,15 @@ impl App {
     /// Swaps the sides: the other side's stream and controllers become `App::streaming` and
     /// `App::pads`, so the app's frame and the Control Center act on it.
     pub(crate) fn split_swap(&mut self) {
-        let Some(split) = self.split.as_mut() else {
+        let Some(other) = self.split.as_mut().and_then(|split| split.other.take()) else {
             return;
         };
-        let Some(other) = split.other.take() else {
-            return;
-        };
+        // Finish on the old side. Its button-up will be routed to the other stream.
+        self.flush_pending_radial_start_tap();
+        if split_swap_wheel(&mut self.overlay) {
+            self.sync_radial_overlay_isolation();
+        }
+        let split = self.split.as_mut().expect("swapping two sides");
         let Some(current) = self.streaming.replace(other) else {
             return;
         };
@@ -2533,11 +2536,44 @@ pub(crate) fn split_wait(wait: stream::Wait, other: stream::Wait) -> stream::Wai
     }
 }
 
+fn split_swap_wheel(overlay: &mut super::overlay::StreamOverlay) -> bool {
+    overlay.pending_radial_action = None;
+    overlay.radial_wheel_pad_style = None;
+    overlay.radial_wheel.dismiss(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::launch_plan;
     use super::*;
     use config::WindowMode;
+
+    #[test]
+    fn split_swap_clears_the_first_pads_wheel_before_the_second_can_hold() {
+        use nightjar_policy::radial_wheel::{
+            HOLD_DELAY_MS, PollAction, StartDownAction, StartUpAction,
+        };
+        for open in [false, true] {
+            let mut overlay = super::super::overlay::StreamOverlay::default();
+            let wheel = &mut overlay.radial_wheel;
+            assert_eq!(
+                wheel.on_start_down(true, 1, false, 0),
+                StartDownAction::HoldStart
+            );
+            if open {
+                assert_eq!(wheel.poll(true, HOLD_DELAY_MS), PollAction::OpenWheel);
+            }
+            assert!(split_swap_wheel(&mut overlay));
+            let wheel = &mut overlay.radial_wheel;
+            assert_eq!(wheel.poll(true, 500), PollAction::None);
+            assert_eq!(
+                wheel.on_start_down(true, 2, false, 501),
+                StartDownAction::HoldStart
+            );
+            assert_eq!(wheel.on_start_up(1, 502), StartUpAction::Pass);
+            assert_eq!(wheel.on_start_up(2, 503), StartUpAction::Tap);
+        }
+    }
 
     const DISPLAY: (u32, u32) = (3840, 2160);
 
