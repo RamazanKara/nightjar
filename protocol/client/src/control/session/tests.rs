@@ -24,6 +24,7 @@ fn rubylight() -> HostCapabilities {
         ],
         client_roaming: false,
         direct_input: false,
+        progress_ping: false,
         cursor_shape_large: false,
         cursor_state: false,
     }
@@ -69,6 +70,28 @@ fn start_sends_start_messages_then_pings() {
     assert!(host_reads(&mut s).is_empty());
     s.poll(t0 + PERIODIC_PING_INTERVAL);
     assert_eq!(host_reads(&mut s).len(), 1);
+}
+
+#[test]
+fn progress_ping_requires_an_offer_and_a_received_frame() {
+    for offered in [false, true] {
+        let mut caps = rubylight();
+        caps.progress_ping = offered;
+        let mut s = ControlSession::new(caps, &KEY, SessionOptions::default());
+        let now = Instant::now();
+        s.start(now);
+        s.poll(now);
+        assert_eq!(host_reads(&mut s)[2].3, [4, 0, 0, 0, 0, 0, 0, 0]);
+        // Even a partial newer frame proves the video path is making progress.
+        s.frame_seen(0x12345678, now);
+        s.poll(now + PERIODIC_PING_INTERVAL);
+        let wire = if offered {
+            vec![4, 0, 0x78, 0x56, 0x34, 0x12, b'R', 1]
+        } else {
+            vec![4, 0, 0, 0, 0, 0, 0, 0]
+        };
+        assert_eq!(host_reads(&mut s), [(0, Delivery::Reliable, 0x0200, wire)]);
+    }
 }
 
 #[test]

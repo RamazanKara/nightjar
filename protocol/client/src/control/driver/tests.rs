@@ -474,6 +474,7 @@ fn a_connect_none_of_whose_datagrams_left_fails_with_the_error() {
         control_messages: Vec::new(),
         client_roaming: false,
         direct_input: false,
+        progress_ping: false,
         cursor_shape_large: false,
         cursor_state: false,
     };
@@ -918,6 +919,7 @@ fn control_connect_stops_promptly_on_interrupt() {
         control_messages: Vec::new(),
         client_roaming: false,
         direct_input: false,
+        progress_ping: false,
         cursor_shape_large: false,
         cursor_state: false,
     };

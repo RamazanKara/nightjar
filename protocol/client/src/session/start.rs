@@ -297,6 +297,7 @@ pub(super) fn start(
         control_messages: outcome.host_control_messages.clone(),
         client_roaming: outcome.host_roaming,
         direct_input: outcome.host_direct_input,
+        progress_ping: outcome.progress_ping,
         cursor_shape_large: config.cursor_shape_large,
         cursor_state: config.cursor_state,
     };

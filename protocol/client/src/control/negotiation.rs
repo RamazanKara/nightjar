@@ -38,6 +38,8 @@ pub struct HostCapabilities {
     pub client_roaming: bool,
     /// The host takes direct-UDP continuous input (`a=x-rl-direct-input`).
     pub direct_input: bool,
+    /// Both peers opted into Wi-Fi frame progress in the periodic ping.
+    pub progress_ping: bool,
     /// The host advertised `CursorShapeVersion` 2: it accepts a cursor request edge above 96
     /// and may send version 2 images carrying the original extent of a shrunk cursor.
     pub cursor_shape_large: bool,
@@ -125,6 +127,7 @@ mod tests {
             control_messages: vec![0x5531],
             client_roaming: false,
             direct_input: false,
+            progress_ping: false,
             cursor_shape_large: false,
             cursor_state: false,
         };
