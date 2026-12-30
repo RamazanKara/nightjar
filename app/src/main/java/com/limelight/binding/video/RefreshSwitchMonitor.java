@@ -6,6 +6,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
 
@@ -25,7 +26,9 @@ public final class RefreshSwitchMonitor {
     private final RefreshSwitchDiagnosis.Watcher watcher = new RefreshSwitchDiagnosis.Watcher();
     private RefreshSwitchDiagnosis.Result lastSettled;
     private String logged;
+    private static final long LIMIT_RECHECK_MS = 3000;
     private ContentObserver settingsObserver;
+    private long limitReadMs;
     private float cachedLimitHz = Float.NaN;
 
     public RefreshSwitchMonitor(Context context) {
@@ -116,6 +119,7 @@ public final class RefreshSwitchMonitor {
     /** Main thread. Register before reading so a change cannot fall between the two. */
     public void watchUserLimit() {
         if (settingsObserver != null) return;
+        cachedLimitHz = Float.NaN;
         settingsObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
             @Override public void onChange(boolean selfChange) { cachedLimitHz = Float.NaN; }
         };
@@ -124,7 +128,7 @@ public final class RefreshSwitchMonitor {
                 context.getContentResolver().registerContentObserver(Settings.System.getUriFor(key), false, settingsObserver);
             }
         } catch (RuntimeException unavailable) {
-            // ROMs that deny observation can still supply the initial value.
+            // Keep the periodic read even where the ROM refuses an observer.
             stopWatchingUserLimit();
         }
     }
@@ -142,7 +146,12 @@ public final class RefreshSwitchMonitor {
     }
 
     public float userLimitHz() {
-        if (Float.isNaN(cachedLimitHz)) cachedLimitHz = userLimitHz(context);
+        // Some vendors miss a notification, and delivery can wait behind other main-thread work.
+        long now = SystemClock.uptimeMillis();
+        if (Float.isNaN(cachedLimitHz) || now - limitReadMs >= LIMIT_RECHECK_MS) {
+            cachedLimitHz = userLimitHz(context);
+            limitReadMs = now;
+        }
         return cachedLimitHz;
     }
 
