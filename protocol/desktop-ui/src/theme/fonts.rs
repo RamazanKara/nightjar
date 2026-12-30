@@ -119,12 +119,17 @@ pub fn extra_scripts_key() -> egui::Id {
     egui::Id::unique("nightjar-extra-scripts")
 }
 
+fn first_letters_key() -> egui::Id {
+    egui::Id::unique("nightjar-first-letters")
+}
+
 /// Figtree and egui's fonts, and the style. [`fonts_for`] adds the system faces a language needs.
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(definitions(SystemFonts::default()));
     ctx.data_mut(|d| {
         d.remove::<Lang>(fonts_key());
         d.remove::<ScriptSet>(extra_scripts_key());
+        d.remove::<Lang>(first_letters_key());
     });
     set_look(ctx, high_contrast(), false);
 }
@@ -146,6 +151,7 @@ pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
         return;
     }
     let Some(system) = loaded(ctx, lang) else {
+        first_letters(ctx, lang, crate::platform_hooks::hooks().first_letters);
         // The loader requests a repaint too, but the launcher's loop sleeps until an SDL event.
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         return;
@@ -183,6 +189,30 @@ pub fn fonts_for_scripts(ctx: &egui::Context, lang: Lang, scripts: ScriptSet) {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|e| e.0 == lang || wanted.contains_lang(e.0));
+    }
+}
+
+/// Draws `lang` with `letters`' small faces, once, while the whole ones load: the interface then
+/// opens without empty boxes. [`fonts_key`] stays unset, as the language is not loaded yet.
+/// Call it during a pass: egui has no fonts before the first.
+pub(super) fn first_letters(
+    ctx: &egui::Context,
+    lang: Lang,
+    letters: fn(Lang) -> Option<SystemFonts>,
+) {
+    let key = first_letters_key();
+    if ctx.data(|d| d.get_temp::<Lang>(key)) == Some(lang) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, lang));
+    if let Some(system) = letters(lang) {
+        ctx.set_fonts(definitions(system));
+        // Fonts hold at once unless this pass has laid out text: then draw the frame again rather
+        // than show its boxes. Not otherwise, as a second pass brings its first sound forward,
+        // and opening the audio device holds up the frame.
+        if !ctx.fonts(|f| f.definitions().font_data.contains_key("system")) {
+            ctx.request_discard("first letters");
+        }
     }
 }
 

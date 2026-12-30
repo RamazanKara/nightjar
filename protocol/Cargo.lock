@@ -1719,6 +1719,7 @@ dependencies = [
  "accesskit_macos",
  "accesskit_unix",
  "accesskit_windows",
+ "core-graphics",
  "core-text",
  "directories",
  "egui",

@@ -371,7 +371,7 @@ pub struct Launcher {
     pub power: Vec<crate::power_types::Offer>,
     /// The system's preferred languages, for the Language setting's default.
     pub system_languages: Vec<String>,
-    /// Non-Latin-1 scripts required by shown PC names and game titles, cached by host/library signature.
+    /// Non-Latin-1 scripts required by shown PC names, game titles and collections, cached by host/library signature.
     title_scripts: (u64, crate::theme::ScriptSet),
     /// The look and motion egui's style was last built for.
     look: Option<(crate::theme::Look, bool)>,

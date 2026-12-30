@@ -45,6 +45,8 @@ mod network_test;
 #[cfg(any(target_os = "ios", target_os = "tvos", test))]
 mod one_pass;
 mod open_play;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
+mod outline_font;
 mod page_hosts;
 mod pictures;
 mod pin_clock;

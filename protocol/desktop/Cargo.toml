@@ -49,12 +49,16 @@ accesskit_windows = "0.35"
 sdl3-sys = { version = "0.7", default-features = false, features = ["use-pkg-config"] }
 accesskit_macos = "0.27"
 core-text = "22"
+# The outlines core-text returns (font_loader.rs); it builds on the same version.
+core-graphics = "0.25"
 objc2-app-kit = { version = "0.2", default-features = false, features = ["NSWorkspace", "NSAccessibility"] }
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 # Static libSDL3.a is linked by nightjar-desktop-media's build.rs from NIGHTJAR_IOS_DEPS_DIR.
 sdl3-sys = { version = "0.7", default-features = false, features = ["no-link"] }
 core-text = "22"
+# The outlines core-text returns (font_loader.rs); it builds on the same version.
+core-graphics = "0.25"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # Screen readers (a11y.rs): egui's AccessKit tree for VoiceOver on SDL's view. No tvOS adapter exists.

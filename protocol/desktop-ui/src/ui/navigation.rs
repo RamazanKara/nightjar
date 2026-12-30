@@ -1125,11 +1125,17 @@ fn collect_title_scripts(hosts: &Hosts) -> crate::theme::ScriptSet {
         if let Some(lib) = &host.native.library {
             for game in &lib.games {
                 set.merge(crate::theme::scripts_for_text(&game.title));
+                for name in &game.collections {
+                    set.merge(crate::theme::scripts_for_text(name));
+                }
             }
         }
         if let Some(lib) = &host.classic {
             for game in &lib.games {
                 set.merge(crate::theme::scripts_for_text(&game.title));
+                for name in &game.collections {
+                    set.merge(crate::theme::scripts_for_text(name));
+                }
             }
         }
     }

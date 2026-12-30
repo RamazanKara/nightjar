@@ -838,6 +838,10 @@ pub(crate) fn register_hooks() {
             font_loader::system_fonts,
             font_loader::is_usable_outline_face,
         )),
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        first_letters: font_loader::first_letters,
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
+        first_letters: |_| None,
     });
 }
 

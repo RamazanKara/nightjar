@@ -953,6 +953,46 @@ fn the_fonts_follow_the_language_once_per_change() {
 }
 
 #[test]
+fn a_languages_first_letters_draw_before_its_whole_faces_are_there() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    fn letters(_: Lang) -> Option<SystemFonts> {
+        ASKED.fetch_add(1, Ordering::Relaxed);
+        Some(SystemFonts {
+            regular: Some(egui::FontData::from_static(FIGTREE)),
+            ..SystemFonts::default()
+        })
+    }
+    let ctx = egui::Context::default();
+    apply(&ctx);
+    let has_face = || ctx.fonts(|f| f.definitions().font_data.contains_key("system"));
+    // `text` stands for something the frame draws before the fonts are chosen.
+    let frame = |text: bool| {
+        let mut passes = Vec::new();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            if text {
+                ui.label("Nightjar");
+            }
+            fonts::first_letters(&ctx, Lang::ZhHans, letters);
+            passes.push(has_face());
+        })
+        .textures_delta
+        .clear();
+        passes
+    };
+    assert_eq!(frame(false), [true], "at once, in one pass");
+    assert_eq!(frame(false), [true]);
+    assert_eq!(ASKED.load(Ordering::Relaxed), 1, "asked once per language");
+    apply(&ctx);
+    assert_eq!(frame(true), [false, true], "the frame is drawn again");
+    assert_eq!(ASKED.load(Ordering::Relaxed), 2);
+    // The language still counts as loading, so the whole faces replace these.
+    assert_eq!(ctx.data(|d| d.get_temp::<Lang>(fonts_key())), None);
+    fonts::first_letters(&ctx, Lang::ZhHant, letters);
+    assert_eq!(ASKED.load(Ordering::Relaxed), 3);
+}
+
+#[test]
 fn title_script_detection_picks_matching_fallback_and_skips_ascii() {
     assert_eq!(scripts_for_text("Cyberpunk 2077"), ScriptSet::default());
     let mut mixed = scripts_for_text("デスクトップ");

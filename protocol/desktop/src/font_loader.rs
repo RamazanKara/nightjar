@@ -269,11 +269,62 @@ mod faces {
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 fn load(&name: &Face) -> Option<FontData> {
-    use skrifa::{MetadataProvider, string::StringId};
-    let font = core_text::font::new_from_name(name, 14.0).ok()?;
-    if font.postscript_name() != name {
+    let font = named(name)?;
+    // Without Extension A's rare Han and everything past U+FFFF, which would only take longer.
+    let units = || (0x20..0x3400).chain(0x4E00..0xA000).chain(0xF900..0xFFF0);
+    has_outlines(&font)
+        .then(|| load_file(&font, name))
+        .flatten()
+        .or_else(|| load_outlines(&font, units().collect()))
+}
+
+/// The faces for `lang` with only the letters of its own texts, when the whole ones would come
+/// from [`load_outlines`]: about a thousand characters instead of 22,000, so they are there for
+/// the first frame.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub fn first_letters(lang: Lang) -> Option<SystemFonts> {
+    let fallback = fallback(lang)?;
+    let font = fallback.regular.iter().find_map(|name| named(name))?;
+    if has_outlines(&font) {
         return None;
     }
+    let units: std::collections::BTreeSet<u16> = lang
+        .texts()
+        .chain([lang.name()])
+        .flat_map(str::encode_utf16)
+        .filter(|unit| *unit >= 0x20)
+        .collect();
+    let units: Vec<u16> = units.into_iter().collect();
+    let semibold = fallback.semibold.iter().find_map(|name| named(name));
+    Some(SystemFonts {
+        ahead: fallback.ahead,
+        semibold: semibold.and_then(|font| load_outlines(&font, units.clone())),
+        regular: load_outlines(&font, units),
+        emoji: None,
+    })
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+fn named(name: &str) -> Option<core_text::font::CTFont> {
+    // CoreText answers an unknown name with some other font.
+    core_text::font::new_from_name(name, 14.0)
+        .ok()
+        .filter(|font| font.postscript_name() == name)
+}
+
+/// Whether `font` has outlines egui reads. iOS 18's PingFang has only Apple's `hvgl` ones: its
+/// 60 MB file is of no use.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+fn has_outlines(font: &core_text::font::CTFont) -> bool {
+    [*b"glyf", *b"CFF ", *b"CFF2"]
+        .into_iter()
+        .any(|tag| font.has_table(u32::from_be_bytes(tag)))
+}
+
+/// The face called `name` in `font`'s own file.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+fn load_file(font: &core_text::font::CTFont, name: &str) -> Option<FontData> {
+    use skrifa::{MetadataProvider, string::StringId};
     let bytes = std::fs::read(font.url()?.to_path()?).ok()?;
     let index = skrifa::raw::FileRef::new(&bytes)
         .ok()?
@@ -285,6 +336,62 @@ fn load(&name: &Face) -> Option<FontData> {
             })
         })?;
     face_data(bytes, index.try_into().ok()?)
+}
+
+/// `font` rebuilt from the outlines CoreText draws, for a file egui cannot read. `units` are the
+/// characters it gets, in ascending order; surrogates are skipped.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+fn load_outlines(font: &core_text::font::CTFont, units: Vec<u16>) -> Option<FontData> {
+    use crate::outline_font::{Outline, OutlineFont};
+    use core_graphics::{
+        geometry::{CG_AFFINE_TRANSFORM_IDENTITY, CGSize},
+        path::CGPathElementType,
+    };
+    // At this size a point is one font unit.
+    let em = font.units_per_em();
+    let font = font.clone_with_font_size(f64::from(em));
+    let mut built = OutlineFont::new(
+        u16::try_from(em).ok()?,
+        font.ascent().round() as i16,
+        -font.descent().round() as i16,
+        font.leading().round() as i16,
+    );
+    let count = isize::try_from(units.len()).ok()?;
+    let mut glyphs = vec![0u16; units.len()];
+    let mut advances = vec![CGSize::new(0.0, 0.0); units.len()];
+    // SAFETY: each array holds `count` items. The first call answers false when some characters
+    // have no glyph and leaves 0 for those.
+    unsafe {
+        font.get_glyphs_for_characters(units.as_ptr(), glyphs.as_mut_ptr(), count);
+        font.get_advances_for_glyphs(
+            core_text::font_descriptor::kCTFontOrientationHorizontal,
+            glyphs.as_ptr(),
+            advances.as_mut_ptr(),
+            count,
+        );
+    }
+    for ((unit, glyph), advance) in units.into_iter().zip(glyphs).zip(advances) {
+        let Some(c) = char::from_u32(unit.into()).filter(|_| glyph != 0) else {
+            continue;
+        };
+        let outline = std::cell::RefCell::new(Outline::default());
+        // A space has no path.
+        if let Ok(path) = font.create_path_for_glyph(glyph, &CG_AFFINE_TRANSFORM_IDENTITY) {
+            path.apply(&|element| {
+                let p = |i: usize| (element.points()[i].x, element.points()[i].y);
+                let mut outline = outline.borrow_mut();
+                match element.element_type {
+                    CGPathElementType::MoveToPoint => outline.move_to(p(0)),
+                    CGPathElementType::AddLineToPoint => outline.line_to(p(0)),
+                    CGPathElementType::AddQuadCurveToPoint => outline.quad_to(p(0), p(1)),
+                    CGPathElementType::AddCurveToPoint => outline.cubic_to(p(0), p(1), p(2)),
+                    CGPathElementType::CloseSubpath => {}
+                }
+            });
+        }
+        built.add(c, advance.width.round() as u16, outline.into_inner());
+    }
+    face_data(built.build()?, 0)
 }
 
 /// Noto ships in most distributions (fonts-noto-core, fonts-noto-cjk); DejaVu is the older default.

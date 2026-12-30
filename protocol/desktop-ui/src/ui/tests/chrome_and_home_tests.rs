@@ -1446,3 +1446,19 @@ fn tv_first_shelf_names_and_running_status_clear_the_button_hints() {
         }
     }
 }
+
+/// A collection named in another script loads that script's face, though every title is in English.
+#[test]
+fn a_collections_name_brings_the_face_for_its_script() {
+    let mut f = home_with_games(1);
+    f.settle();
+    assert_eq!(f.l.title_scripts.1, crate::theme::ScriptSet::default());
+    let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+    library.games[0].collections = vec!["R\u{661f}".into()];
+    library.revision.push('2');
+    f.settle();
+    assert_eq!(
+        f.l.title_scripts.1,
+        crate::theme::scripts_for_text("\u{661f}")
+    );
+}

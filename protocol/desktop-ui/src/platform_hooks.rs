@@ -12,7 +12,8 @@ use std::sync::{Arc, OnceLock};
 use crate::conn_test::Outcome as ConnTestOutcome;
 use crate::hosts::Waker;
 use crate::pin_lock::PinStoreBackend;
-use crate::theme::{FontLoaderFn, FontValidateFn};
+use crate::strings::Lang;
+use crate::theme::{FontLoaderFn, FontValidateFn, SystemFonts};
 
 /// Proleptic Gregorian civil date to days since 1970-01-01 (Howard Hinnant algorithm).
 pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
@@ -126,6 +127,9 @@ pub struct PlatformHooks {
     pub pin_store: Option<PinStoreHook>,
     /// OS system font discovery and face validator (`(loader, validator)`).
     pub font_loader: Option<(FontLoaderFn, FontValidateFn)>,
+    /// The letters of a language's own texts, when `font_loader` takes long to bring all of them.
+    /// Runs on the UI thread, so it must answer within a few frames.
+    pub first_letters: fn(Lang) -> Option<SystemFonts>,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -169,6 +173,7 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     conn_test_start: crate::conn_test::default_start,
     pin_store: None,
     font_loader: None,
+    first_letters: |_| None,
 };
 
 impl Default for PlatformHooks {
