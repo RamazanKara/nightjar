@@ -30,6 +30,11 @@ Thanks to **Slowie** (@dwojc6), who brought 120 Hz to Apple TV ([#474](https://g
 
 Thanks to **cliwen21** (@cliwen21), whose fix keeps Home at one size on Apple TV ([#475](https://github.com/RamazanKara/Rubylight/pull/475)).
 
+### A new version every week
+
+- **Weekly, for everyone.** From now on, Nightjar and Rubylight get a new version every week. You no longer wait long for a fix.
+- **Daily, for the curious.** Beta releases come out every day with the newest features and fixes. Expect a rough edge now and then: they’re made for experienced players who don’t mind one. Turn on **Settings → App → Beta releases**, and Nightjar offers them to you. Turn it off, and you go on with the next weekly version. You find the switch in every copy that updates itself. Copies from Google Play, Flatpak and other stores stay with full versions. Rubylight has the same switch.
+
 ### What’s new
 
 - **Your connection is checked before you press Play.** While you choose a game at home, Nightjar finds out how much your connection can carry. With **Auto**, even the first stream then starts with a bitrate that fits, and climbs as far as the network allows. On a simulated 9 Mbit/s line, the picture stood still for 0.19 seconds over the whole start instead of 1.07. Update Rubylight too.
@@ -57,7 +62,7 @@ Thanks to **cliwen21** (@cliwen21), whose fix keeps Home at one size on Apple TV
 - **Sound a little sooner, or steadier.** On Windows, and on Linux with PipeWire, **Settings → Audio → Sound output delay** can bring the sound about 5 ms sooner (**Short**), or help if it crackles (**Normal**).
 - **Linux desktops with AMD graphics: steady clocks.** **Settings → Expert → AMD stable clocks** can shorten the decode time of HEVC streams in 1440p and 4K at 60 fps. It uses more power. AMD settings only show with an AMD card.
 - **Mac: help when a Steam Controller stops working after an update.** Nightjar shows how to give it access again. You find the help any time under **Settings → Controller → Steam Controller access** ([#508](https://github.com/RamazanKara/nightjar/issues/508)). Thanks to **NickMagic25** (@NickMagic25, [#441](https://github.com/RamazanKara/Rubylight/pull/441)).
-- **LG TVs: Display phase lock.** Turn it on under **Settings → Display & image**, and compatible PCs send each picture in time with your TV. It’s off at first, because it’s extra work for the TV. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#455](https://github.com/RamazanKara/Rubylight/pull/455)).
+- **LG TVs: Display phase lock.** Turn it on under **Settings → Display & image**, and compatible PCs send each picture in time with your TV. It’s off at first, because it’s extra work for the TV. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#455](https://github.com/RamazanKara/Rubylight/pull/455)). It also works on TVs that report their refresh rate in another way. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#483](https://github.com/RamazanKara/Rubylight/pull/483)).
 - **LG TVs: a smoother mouse with the controller.** It follows small stick movements and updates up to 250 times a second. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#471](https://github.com/RamazanKara/Rubylight/pull/471)).
 - **LG TVs: see where a delay comes from.** The statistics show how long pictures take to reach the TV’s player, and compatible PCs add their own times. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#470](https://github.com/RamazanKara/Rubylight/pull/470)).
 - **LG TVs: HDR that fits your TV.** On webOS 5 or later, **Settings → Video → HDR display calibration** shows its test pictures in HDR, so games on a compatible PC can match how dark and bright your TV gets. If the TV can’t show them in HDR, you see a preview. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#473](https://github.com/RamazanKara/Rubylight/pull/473)).

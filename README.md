@@ -350,6 +350,8 @@ On a Rubylight PC, the launch curtain, clips and pausing a game are off until yo
 
 Grab the package for your screen from the [latest release](https://github.com/RamazanKara/nightjar/releases/latest) (checksums in `SHA256SUMS-<version>.txt`, for Apple devices in `SHA256SUMS-<version>-apple.txt`). Check [system requirements](#requirements) before installing.
 
+**A new version comes out every week.** Beta releases come out every day for experienced players who want the newest features first and don’t mind a rough edge: turn on **Settings → App → Beta releases**. Copies from Google Play, Flatpak and other stores stay with full versions.
+
 | Device | Installation |
 | --- | --- |
 | Android phones, tablets &amp; handhelds | Install from [Google Play](https://play.google.com/store/apps/details?id=com.butterpollo.client) or download [nightjar.apk](https://github.com/RamazanKara/nightjar/releases/latest/download/nightjar.apk). |
