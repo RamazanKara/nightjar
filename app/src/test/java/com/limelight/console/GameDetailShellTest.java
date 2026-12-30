@@ -179,6 +179,20 @@ public class GameDetailShellTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    public void gamePageNamesTheLivePcEvenBeforeHomeHasRun() throws Exception {
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            page.render(running(), towerRunning());
+            assertEquals("Tower, " + page.getString(R.string.pc_status_online),
+                    page.findViewById(R.id.home_pc).getContentDescription());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     public void aRunningGameSaysSoOverItsTitleAndOffersResumeAndQuit() throws Exception {
         ActivityController<Detail> controller = detail();
         try {

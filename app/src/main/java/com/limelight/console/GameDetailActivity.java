@@ -696,6 +696,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     @VisibleForTesting
     void render(GameDetailModel m, ComputerDetails computer) {
         this.model = m;
+        // A direct launch can have only the last PC's name in the shell, without a fresh status.
+        PcPicker.show(this, m.hostUuid, m.hostName, m.hostOnline);
         // A wake or a start that ended is drawn here: a turn it kept waiting is followed now.
         if (heldNow != laidOutFor) followTurnSoon();
         views.render(m, computer);
