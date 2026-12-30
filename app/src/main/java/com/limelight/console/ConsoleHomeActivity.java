@@ -524,7 +524,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     }
 
     private void setUpSearch(ConsoleHomeAdapter.Listener listener) {
-        searchEnv = new ShelfAdapter.Env(this, covers, feed::host, listener);
+        searchEnv = new ShelfAdapter.Env(list.getContext(), covers, feed::host, listener);
         search = focus.setUpSearch(this, searchEnv, () -> model, destinations);
     }
 

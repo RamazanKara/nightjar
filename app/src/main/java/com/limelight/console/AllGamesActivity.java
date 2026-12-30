@@ -124,7 +124,7 @@ public class AllGamesActivity extends LibraryActivity {
         ShellBar.installBackToTop(this, list);
 
         feed = new HostFeed(this, this);
-        env = new ShelfAdapter.Env(this, null, feed::host, new ConsoleHomeAdapter.Listener() {
+        env = new ShelfAdapter.Env(list.getContext(), null, feed::host, new ConsoleHomeAdapter.Listener() {
             @Override public void onGame(HomeModel.GameCard card) { GameOpener.open(opener, worker, card); }
             @Override public void onGameMenu(HomeModel.GameCard card) { askFavourite(card); }
             @Override public void onGameToggleFavourite(HomeModel.GameCard card) { setFavourite(card, !card.favourite); }

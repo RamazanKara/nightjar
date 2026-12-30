@@ -341,7 +341,10 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
 
     @Override
     public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-        if (holder instanceof ShelfAdapter.CardHolder) ((ShelfAdapter.CardHolder) holder).clearMark();
+        if (holder instanceof ShelfAdapter.CardHolder) {
+            ((ShelfAdapter.CardHolder) holder).releaseTile();
+            ((ShelfAdapter.CardHolder) holder).clearMark();
+        }
         super.onViewRecycled(holder);
     }
 

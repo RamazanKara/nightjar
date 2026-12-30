@@ -49,7 +49,8 @@ public class PosterImageView extends AppCompatImageView {
     protected void onDraw(Canvas canvas) {
         if (needsPlaceholder()) canvas.drawColor(placeholder);
         Drawable art = getDrawable();
-        if (cropBelowTitle && art != null && art.getIntrinsicWidth() > 0 && getScaleType() == ScaleType.CENTER_CROP) {
+        if (cropBelowTitle && art != null && art.getIntrinsicWidth() > 0
+                && art.getIntrinsicHeight() > art.getIntrinsicWidth() && getScaleType() == ScaleType.CENTER_CROP) {
             float overflow = (float) getWidth() * art.getIntrinsicHeight() / art.getIntrinsicWidth() - getHeight();
             if (overflow > 0) {
                 int save = canvas.save();

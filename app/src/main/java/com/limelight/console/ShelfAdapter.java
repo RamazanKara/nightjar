@@ -168,6 +168,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
 
     @Override
     public void onViewRecycled(@NonNull CardHolder holder) {
+        holder.releaseTile();
         holder.clearMark();
         super.onViewRecycled(holder);
     }
@@ -234,6 +235,12 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         private boolean moreMarked;
 
         private final boolean nameOver, banner;
+        private BannerTile tile;
+
+        void releaseTile() {
+            if (tile != null) tile.cancel();
+            tile = null;
+        }
         private final boolean compact;
 
         CardHolder(Env env, View view, boolean cover) {
@@ -353,7 +360,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             image.setColorFilter(cover && card.notInstalled() ? NOT_INSTALLED : null);
             // A cover crops to fill its poster, whatever its shape (ArtFit).
             ArtFit.reset(image);
-            if (banner) image.setTag(R.id.console_cover_frame, card);
+            releaseTile();
             if (card.appId == 0) {
                 // A game not added has no app id, so no cover the host can send: its title on the poster's surface.
                 image.setTag(null);
@@ -365,7 +372,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
                 ComputerDetails pc = env.hosts.apply(card.hostUuid);
                 env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
-                if (banner) PluginLibrary.banner(env.covers, pc, app, card, image, imageText);
+                if (banner) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
+                        image, imageText, itemView.getLayoutParams().width);
             }
             String where = whereOf(context, card);
             title.setText(card.title);

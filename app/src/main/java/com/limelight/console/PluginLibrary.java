@@ -8,14 +8,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.limelight.R;
-import com.limelight.grid.assets.CachedAppAssetLoader;
-import com.limelight.nvstream.http.ComputerDetails;
-import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.PageMetrics;
 import com.limelight.ui.PluginContext;
 
@@ -49,21 +44,6 @@ final class PluginLibrary {
             case "square": return com.limelight.ui.GlassForm.of(plugin) == com.limelight.ui.GlassForm.TELEVISION ? 1f : 1.12f;
             default: return 1f;
         }
-    }
-
-    /** Share the stage's bounded loader and discard answers for recycled cards. */
-    static void banner(CoverLoaders covers, ComputerDetails pc, NvApp app, HomeModel.GameCard game,
-                       ImageView image, TextView fallback) {
-        HeroArtLoader loader = covers.heroArt();
-        if (!loader.mayHave(pc, app, game.source) && loader.peek(pc, app, game.source) == null) return;
-        loader.load(pc, app, game.source, wide -> {
-            if (wide == null || image.getTag(R.id.console_cover_frame) != game) return;
-            CachedAppAssetLoader.clearBoundView(image);
-            image.setTag(null);
-            image.setVisibility(View.VISIBLE);
-            image.setImageBitmap(wide);
-            fallback.setVisibility(View.GONE);
-        });
     }
 
     static int height(Context context, int width) {
