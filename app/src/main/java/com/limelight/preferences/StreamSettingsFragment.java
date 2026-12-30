@@ -25,7 +25,6 @@ import androidx.lifecycle.Observer;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
-import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.computers.PrivateNetworks;
 import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.ui.NavigationDialogBuilder;
@@ -666,33 +665,12 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         recommendedReset = null;
     }
 
-    /** The Screen row: the size and rate the simple layer streams at, read when the page opens. */
+    /** The Screen row says what the next stream asks for: Video, a profile or another screen may have changed it. */
     void updateSimpleScreenSummary() {
         PreferenceScreen screen = getPreferenceScreen();
         Preference row = screen == null ? null : screen.findPreference("simple_screen");
-        if (row == null) return;
-        android.app.Activity activity = getActivity();
-        String nativeResolution = null;
-        float maxRefresh = 60f;
-        if (activity instanceof StreamSettings) {
-            StreamSettingsDisplayOptions.DisplayCapabilities caps =
-                    ((StreamSettings) activity).nav.displayCapabilities;
-            if (caps != null) {
-                nativeResolution = caps.panelResolution;
-                maxRefresh = caps.maxSupportedFps;
-            }
-        }
-        if (nativeResolution == null) {
-            nativeResolution = PreferenceConfiguration.nativeResolution(activity);
-        }
-        if (nativeResolution == null) return;
-        if (maxRefresh <= 0f) {
-            maxRefresh = DisplayFrameRatePolicy.maxRefreshRate(PreferenceConfiguration.activeDisplay(activity));
-        }
-        int refresh = DisplayFrameRatePolicy.streamFrameRate(maxRefresh);
-        row.setSummary(getString(R.string.simple_screen_value,
-                PreferenceConfiguration.getWidthFromResolutionString(nativeResolution),
-                PreferenceConfiguration.getHeightFromResolutionString(nativeResolution), refresh));
+        String value = row == null ? null : ScreenRow.value(getActivity());
+        if (value != null) row.setSummary(value);
     }
 
     @Override

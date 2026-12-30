@@ -1515,7 +1515,7 @@
 ["Best", "Найкраще"]
 ["Save data", "Економія даних"]
 ["Screen", "Екран"]
-["Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.", "Використовує нативну роздільність і частоту оновлення цього дисплея. Якщо трансляція смикається, зменште їх у розділі «Відео»."]
+["Use this screen’s size and refresh rate or choose your own.", "Використовуйте розмір і частоту оновлення цього екрана або виберіть власні."]
 ["Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.", "Авто використовує VRR, коли доступно, або V-Sync без розривів. Збалансовано дотримується частоти потоку з найсвіжішим кадром. Максимально плавно надає пріоритет рівному руху з додатковою затримкою; Низька затримка вимикає V-Sync і VRR, щоб показувати кадри одразу."]
 ["Controls stream bitrate. Best uses more bandwidth for a sharper image; Save data uses less and scales quality down on weak networks.", "Керує бітрейтом потоку. Найкраще використовує більше каналу для чіткішого зображення; Економія даних витрачає менше й знижує якість у слабкій мережі."]
 ["Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.", "Вмикає яскравіші світлі ділянки та насиченіші кольори на екранах HDR. Авто вмикає HDR лише за підтримки екрана, декодера та ПК."]

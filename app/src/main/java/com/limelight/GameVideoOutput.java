@@ -14,6 +14,7 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.HostDisplayChoice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.StreamRate;
 import com.limelight.preferences.StreamScreen;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.PictureInPicturePolicy;
@@ -267,19 +268,10 @@ final class GameVideoOutput {
     }
 
     void updateDisplayRefreshConfig(Display display) {
-        game.prefConfig.resolveVrrForDisplay(display, game.requestedFrameRate);
-        game.panelMaxRefreshRate = DisplayFrameRatePolicy.maxRefreshRate(display,
-                game.prefConfig.width, game.prefConfig.height);
-        boolean arrSupported = DisplayFrameRatePolicy.arrDisplay(display);
-        game.useArr = DisplayFrameRatePolicy.useAdaptiveRefreshRate(
-                Build.VERSION.SDK_INT, game.prefConfig.vrr, arrSupported);
-        game.vrrRefreshRate = DisplayFrameRatePolicy.vrrRefreshRate(game.prefConfig.vrr, game.useArr,
-                game.requestedFrameRate, game.panelMaxRefreshRate,
-                DisplayFrameRatePolicy.maxRefreshRate(display), game.prefConfig.unlockFps);
-        if (game.prefConfig.vrr) {
-            game.prefConfig.fps = DisplayFrameRatePolicy.streamFrameRate(game.vrrRefreshRate);
-            game.prefConfig.launchRefreshRateX100 = Math.max(100, Math.min(100000, Math.round(game.vrrRefreshRate * 100)));
-        }
+        StreamRate rate = StreamRate.apply(game.prefConfig, display, game.requestedFrameRate);
+        game.panelMaxRefreshRate = rate.panelMaxHz;
+        game.useArr = rate.adaptive;
+        game.vrrRefreshRate = rate.vrrHz;
         game.fpsFollowsDisplay = DisplayFrameRatePolicy.fpsFollowsDisplay(game.prefConfig.vrr,
                 game.prefConfig.fps, DisplayFrameRatePolicy.maxRefreshRate(display));
     }

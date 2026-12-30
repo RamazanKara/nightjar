@@ -2332,7 +2332,7 @@ category = "category_simple_main"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "This device's own resolution and refresh rate, which the simple layer always streams at. Lower the resolution under Video if the stream stutters; the row then shows Custom. Read-only."
+advice = "The resolution and frame rate the next stream asks for: this device's own until you change them under Video. Then it shows Custom with your values, and the profile's name where a profile sets them. A PC or game with its own values still uses those. Tap it to open Video."
 
 [[android_setting]]
 key = "simple_hdr"

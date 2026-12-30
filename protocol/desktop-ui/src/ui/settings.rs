@@ -526,6 +526,8 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) taps_kept: bool,
     pub(super) wayland: bool,
     pub(super) layered: bool,
+    /// The profile the next stream uses, on the main settings.
+    pub(super) profile: Option<crate::config::Profile>,
     /// The live overlay follows the launcher's zoom even in a scoped editor.
     pub(super) ui_zoom: u32,
     /// The controller remaps of the PC or game the page is for.
@@ -1463,6 +1465,9 @@ impl Launcher {
             h.info.as_ref().is_some_and(|i| i.pyrowave_burst_probe) || h.record.pace.is_some()
         });
         let open_game = self.open_game.as_ref().map(|g| g.title.clone());
+        // As `active_profile`, beside the parts of self borrowed above.
+        let network = self.network.kind(&self.profiles.home_wifi);
+        let profile = self.profiles.profile(network).filter(|_| !layered).cloned();
         let (custom_size_on, custom_fps_on) = (&mut self.custom_size, &mut self.custom_fps);
         let confirm_reset = &mut self.settings_view.confirm_reset;
         let test_pc = &mut self.settings_view.test_pc;
@@ -1535,6 +1540,7 @@ impl Launcher {
                 taps_kept,
                 wayland,
                 layered,
+                profile,
                 ui_zoom,
                 layers: &layers,
                 open,

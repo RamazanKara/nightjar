@@ -1515,7 +1515,7 @@
 ["Best", "最佳"]
 ["Save data", "節省資料"]
 ["Screen", "螢幕"]
-["Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.", "使用此顯示器的原生解析度與更新率。如果串流卡頓，請在「視訊」中調低。"]
+["Use this screen’s size and refresh rate or choose your own.", "使用此螢幕的尺寸和更新頻率，或自行選擇。"]
 ["Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.", "自動會在可用時使用 VRR，否則使用無撕裂 V-Sync。平衡會以最新影格配合串流影格率。最流暢以額外延遲優先確保畫面均勻流暢；低延遲會關閉 V-Sync 與 VRR 以立即顯示影格。"]
 ["Controls stream bitrate. Best uses more bandwidth for a sharper image; Save data uses less and scales quality down on weak networks.", "控制串流位元速率。最佳會使用更多頻寬以獲得更銳利的畫面；節省資料會降低頻寬，並在網路較弱時自動調降畫質。"]
 ["Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.", "在 HDR 顯示器上呈現更明亮的亮部與更豐富的色彩。「自動」只在螢幕、解碼器與電腦皆支援時開啟 HDR。"]
