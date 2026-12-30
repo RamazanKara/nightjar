@@ -217,6 +217,8 @@ Every other host, and a host that cannot resize a running stream, keeps the stre
 
 ## Foldables
 
+On supported Android foldables, [Cover controls](controls.md#cover-controls) turns the screen behind the game into four buttons. This leaves the video on the inner screen.
+
 With **Resolution → Screen size**, a stream follows a foldable. When you open or close it, Nightjar asks for the picture in the other screen's size, and the stream keeps running.
 
 A PC that supports it then changes its virtual display to that screen's size as well, so games and the desktop fill the screen instead of keeping the shape the stream started with. Nightjar names both screens when the stream starts, waits until the new screen has been in use for half a second, and tells the PC only after a picture of the new size was drawn on it. Opening and closing the device quickly takes the request back.

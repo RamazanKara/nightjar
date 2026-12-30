@@ -430,6 +430,14 @@ On Android, long-press **Remote Monitor** in the PC’s app list and choose **St
 
 On every host except NVIDIA GameStream, **Open the PC's web UI** in an online PC's settings opens the host's web UI in your browser, at its default port six above the PC's HTTPS port. Manage applications, paired devices and host settings there. The web UI uses its own login; pairing does not sign you in. Remote access needs a reachable web UI port, which is separate from the streaming ports. The dialog's address can be selected and copied if no browser is available.
 
+## Cover controls
+
+On Android foldables that offer a rear presentation, open the phone and choose **Settings → Controller → Cover controls**. Turn it on and choose the button and size for each corner of the cover. The percentages shrink each zone toward its center so you can leave space for your grip. During play, switch the controls on or off under **Control Center → More → Controller**. They start off because powering the second screen uses more battery and the phone may raise the inner screen’s refresh rate.
+
+Hold the phone with the game facing you. From that position the top left and right zones are LT and RT (L2 and R2), with LB and RB (L1 and R1) below them. Press for a full trigger, slide up to ease off and back down to press harder. A finger keeps its button until you lift it. Broad contacts are ignored. The controls follow the on-screen controller’s opacity and press vibration and share its player slot, even if the front buttons are hidden.
+
+The phone decides when both screens can run together. Open it fully if the option disappears when partly folded. Cover controls pause in picture-in-picture and are unavailable with Dual screen, split streams or video on an external display. The outer panel must accept touch during presentation. Android 17 and later must also report a separate touchscreen for the second display. A camera preview alone does not establish support.
+
 ## On-screen controls
 
 Turn on **Settings → Touch & keyboard → Show on-screen controls**, or use **On-screen controls** in the Control Center under **More → Controller**. The virtual gamepad supports opacity, press vibration, a Guide button and an L3/R3-only layout. **Vibrate on press** makes the controller's buttons and sticks, the WASD stick, the PC keyboard's keys and the trackpads' taps and mouse buttons vibrate when pressed. This press feedback follows the phone's touch feedback setting. With on-screen controls on, the same switch also lets a game's rumble vibrate the phone when no physical controller takes it, whatever the touch feedback setting.
