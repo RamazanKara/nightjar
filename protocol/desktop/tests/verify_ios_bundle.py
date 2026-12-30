@@ -192,13 +192,19 @@ def check_binary(binary, *, platform, arch, max_minos):
         check_weak_link(binary, "ActivityKit")
 
 
+# What ios_bridge/tv_mode.m leaves in a program: the interface's names, then its own.
+UNDOCUMENTED = ("CADisplay", "TVOut", "setCurrentMode:", "hdrMode", "NightjarTvMode")
+UNDOCUMENTED_SYMBOLS = ("nj_tv_mode", "nj_tv_modes", "nj_tv_set_mode", "nj_tv_hold", "nj_tv_keep", "nj_tv_kept")
+
+
 def check_undocumented(data, *, app_store):
     """The interface behind Apple TV's 120 Hz output (ios_bridge/tv_mode.m): in the downloads, in no build for
-    the App Store. Whole strings, as CADisplayLink is an interface of its own."""
-    found = [name for name in ("CADisplay", "TVOut") if f"\0{name}\0".encode() in data]
+    the App Store. To the end of each string, as CADisplayLink is an interface of its own. What comes before
+    is no matter: the first string of a section follows anything. package-ios.py checks its builds with this."""
+    found = [name for name in UNDOCUMENTED + UNDOCUMENTED_SYMBOLS if f"{name}\0".encode() in data]
     if app_store and found:
         raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
-    if not app_store and len(found) != 2:
+    if not app_store and not set(UNDOCUMENTED) <= set(found):
         raise ValueError("The Apple TV app lacks its switch to 120 Hz: built with NIGHTJAR_APP_STORE=1?")
 
 

@@ -43,11 +43,13 @@ In HDR calibration, adjust with the clickpad, press **Select** to advance or **M
 
 If your TV takes 1080p or 1440p at 120 Hz from the Apple TV, a stream at 120 fps switches it to that mode. The TV may go black for a moment. When you leave the stream or Nightjar, the mode the TV had before comes back.
 
-- Under **Settings › Video** or **Display & image**, choose the **1080p at 120 fps** or **1440p at 120 fps** preset. They show up when the connected TV has the mode. They set HEVC in SDR, Low latency and automatic bitrate, and turn off V-Sync, VRR, 4:4:4, Frame generation and Frame Warp. You see every change before you select **Apply**, and **Undo** takes it back.
+- Under **Settings › Video** or **Display & image**, choose the **1080p at 120 fps** or **1440p at 120 fps** preset. They show up when the connected TV has the mode. They set HEVC in SDR, Low latency with V-Sync and automatic bitrate, and turn off 4:4:4, Frame generation and Frame Warp. You see every change before you select **Apply**, and **Undo** takes it back.
 - Or choose the resolution and 120 fps yourself, for all PCs, one PC or one game. Streams up to 1080p use the 1080p mode, larger ones up to 1440p the 1440p mode. **Match Frame Rate** does not have to be on. HDR works where the TV has the same mode in HDR10.
 - Choose 60 fps if you want the TV to stay in its usual mode.
 
 At 4K the Apple TV stays at 60 Hz. If the TV does not take the mode, the stream goes on in the usual one. The detailed statistics overlay shows the mode in its **HDMI** line.
+
+**If the picture stays black, press Home** on the remote (the TV button). That gives the TV its earlier mode back. Then choose 60 fps for that TV. Siri, the Control Center and the app switcher leave the TV at 120 Hz, because each change of its mode costs a black screen. If you close Nightjar from the app switcher, it puts the earlier mode back when you next open it.
 
 Apple does not document these modes. Nightjar switches to them through a tvOS interface (`CADisplay`) that Apple may change, so a tvOS update can take 120 Hz away. Streams then run as they do on a 60 Hz TV.
 
@@ -101,7 +103,7 @@ python3 desktop/package-ios.py --tvos --ipa --app-store
 python3 desktop/tests/verify_ios_bundle.py --platform tvos --app-store target/aarch64-apple-tvos/release/Nightjar-*-tvos-arm64.ipa
 ```
 
-It leaves `desktop-media/src/ios_bridge/tv_mode.m` out, the only file that names the interface. The presets for 120 fps don't show, and streams use Match Content alone. With plain Cargo, set `NIGHTJAR_APP_STORE=1`.
+It leaves `desktop-media/src/ios_bridge/tv_mode.m` out, the only file that names the interface. The packager stops if the app still contains any of its names. The presets for 120 fps don't show, and streams use Match Content alone. With plain Cargo, set `NIGHTJAR_APP_STORE=1`.
 
 ## Top Shelf
 
