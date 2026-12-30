@@ -2156,3 +2156,35 @@ fn radial_wheel_only_queues_the_selected_button_during_present() {
         }
     }
 }
+
+#[test]
+fn split_park_releases_the_wheel_button_during_present() {
+    for button in [SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_GUIDE] {
+        let shared = test_shared(true);
+        let mut pads = Gamepads::default();
+        pads.push_test_mouse_pad((0, 0), (0, 0));
+        assert_eq!(
+            shared.input.with_input(|q| pads.toggle_mouse(q)),
+            Some(false)
+        );
+        lock(&shared.frozen).pads = Some(Lent(pads));
+        lock(&shared.frozen).rules = Some(PRESENTING);
+        shared
+            .radial_button
+            .store(button.0 as u32, Ordering::Release);
+        shared.set_primary(false);
+        for down in [true, false] {
+            let mut ev = event(if down {
+                SDL_EVENT_GAMEPAD_BUTTON_DOWN
+            } else {
+                SDL_EVENT_GAMEPAD_BUTTON_UP
+            });
+            ev.gbutton.which = SDL_JoystickID(1);
+            ev.gbutton.button = button.0 as u8;
+            ev.gbutton.down = down;
+            // SAFETY: a complete button event.
+            assert!(!unsafe { route_with_now(&shared, &mut ev, Instant::now) });
+        }
+        assert_eq!(shared.radial_button.load(Ordering::Acquire), u32::MAX);
+    }
+}
