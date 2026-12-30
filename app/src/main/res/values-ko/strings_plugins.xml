@@ -44,4 +44,5 @@
     <string name="plugin_correction">대비를 높이기 위해 %1$s 색상을 %2$s에서 %3$s 값으로 바꿨습니다.</string>
     <string name="plugin_alike">라이브러리의 비슷한 게임</string>
     <string name="plugin_yours">내 게임</string>
+    <string name="plugin_inactive">사용 안 함</string>
 </resources>

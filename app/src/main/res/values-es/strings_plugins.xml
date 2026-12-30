@@ -44,4 +44,5 @@
     <string name="plugin_correction">Para mejorar el contraste, %1$s pasó de %2$s a %3$s.</string>
     <string name="plugin_alike">Juegos similares de tu biblioteca</string>
     <string name="plugin_yours">Tus juegos</string>
+    <string name="plugin_inactive">Sin usar</string>
 </resources>

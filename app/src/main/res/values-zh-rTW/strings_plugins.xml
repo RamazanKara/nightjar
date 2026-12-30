@@ -44,4 +44,5 @@
     <string name="plugin_correction">為維持對比度，已將 %1$s 從 %2$s 改為 %3$s。</string>
     <string name="plugin_alike">收藏庫中的類似遊戲</string>
     <string name="plugin_yours">你的遊戲</string>
+    <string name="plugin_inactive">未使用</string>
 </resources>

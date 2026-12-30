@@ -44,4 +44,5 @@
     <string name="plugin_correction">Để tăng độ tương phản, %1$s đã đổi từ %2$s sang %3$s.</string>
     <string name="plugin_alike">Trò chơi tương tự trong thư viện</string>
     <string name="plugin_yours">Trò chơi của bạn</string>
+    <string name="plugin_inactive">Không dùng</string>
 </resources>

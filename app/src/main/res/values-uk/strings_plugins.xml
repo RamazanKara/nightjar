@@ -44,4 +44,5 @@
     <string name="plugin_correction">Для кращого контрасту колір %1$s змінено з %2$s на %3$s.</string>
     <string name="plugin_alike">Схожі ігри у вашій бібліотеці</string>
     <string name="plugin_yours">Ваші ігри</string>
+    <string name="plugin_inactive">Не використовується</string>
 </resources>

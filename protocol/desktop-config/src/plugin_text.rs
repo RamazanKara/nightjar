@@ -10,6 +10,7 @@ pub const INTRO: &str =
 pub const OWN: &str = en("Nightjar's own look");
 pub const OWN_SUMMARY: &str = en("The look Nightjar comes with.");
 pub const ACTIVE: &str = en("In use");
+pub const INACTIVE: &str = en("Not in use");
 pub const NEW: &str = en("New");
 pub const NEEDS: &str = en("Needs a newer Nightjar");
 pub const TRY: &str = en("Try it");

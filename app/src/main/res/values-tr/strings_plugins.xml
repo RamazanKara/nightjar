@@ -44,4 +44,5 @@
     <string name="plugin_correction">Kontrast için %1$s rengi %2$s yerine %3$s oldu.</string>
     <string name="plugin_alike">Kütüphanenizdeki benzer oyunlar</string>
     <string name="plugin_yours">Oyunlarınız</string>
+    <string name="plugin_inactive">Kullanımda değil</string>
 </resources>

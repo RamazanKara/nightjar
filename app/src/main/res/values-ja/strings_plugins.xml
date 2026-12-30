@@ -44,4 +44,5 @@
     <string name="plugin_correction">コントラストを保つため、%1$s を %2$s から %3$s に変更しました。</string>
     <string name="plugin_alike">ライブラリ内の似たゲーム</string>
     <string name="plugin_yours">あなたのゲーム</string>
+    <string name="plugin_inactive">未使用</string>
 </resources>
