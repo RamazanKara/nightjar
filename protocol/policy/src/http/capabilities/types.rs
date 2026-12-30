@@ -150,6 +150,8 @@ pub enum Feature {
     /// screen over the stream until the game's window is in front. Only while the host's
     /// `launch_curtain` setting is on.
     LaunchCurtain,
+    /// Check whether an imminent Auto stream fits the selected path.
+    AutoRateCheck,
     /// Host Hub Sync (native `hub.sync`): profiles, input decks, cover ETags, and host override summaries.
     HubSync,
     /// Couch Party Audio (`PartyAudioVersion` 1, the version this client parses, and native
@@ -233,7 +235,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 90] = [
+    pub const ALL: [Feature; 91] = [
         Feature::Permissions,
         Feature::OtpPairing,
         Feature::Clipboard,
@@ -299,6 +301,7 @@ impl Feature {
         Feature::AwayWakeRelay,
         Feature::StreamDoctorV2,
         Feature::LaunchCurtain,
+        Feature::AutoRateCheck,
         Feature::HubSync,
         Feature::PartyAudio,
         Feature::Gf16Fec,
@@ -518,6 +521,10 @@ pub struct Evidence {
     pub launch_curtain_version: i32,
     /// `session.launch_curtain` in native features.
     pub launch_curtain_offered: bool,
+    /// Version in serverinfo, absent on older PCs.
+    pub auto_rate_check_version: i32,
+    /// Also available via Native v1.
+    pub auto_rate_check_offered: bool,
     /// `audio.headphone_surround` in native features.
     pub headphone_surround_offered: bool,
     /// `hub.sync` in native features.

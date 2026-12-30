@@ -93,6 +93,8 @@ pub struct LaunchRequest {
     /// state (`rlLaunchCurtain=1`, control message 0x5548), so the client can cover the PC's
     /// desktop and launchers until the game is in front. Only a stream with a picture asks.
     pub launch_curtain: bool,
+    /// Only a new, eligible Auto launch may use a check on this path.
+    pub auto_rate: Option<nightjar_policy::rate_check::AutoRate>,
     /// Opts this stream into Couch Party Audio control sync (`rlPartyAudio=1`, `0x554C`) when
     /// the host advertises [`Feature::PartyAudio`].
     pub party_audio: bool,
@@ -175,6 +177,7 @@ impl Default for LaunchRequest {
             session_switch: false,
             clipboard_sync: false,
             launch_curtain: false,
+            auto_rate: None,
             party_audio: false,
             motion_cover: false,
             headphone_surround: None,
