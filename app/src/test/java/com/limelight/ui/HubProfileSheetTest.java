@@ -130,6 +130,20 @@ public class HubProfileSheetTest {
         }
     }
 
+    /** PCs up to 8.1.7 send the force switch, later ones the setting it became. */
+    @Test
+    public void aVirtualDisplayHasItsNameFromAnOlderAndANewerPc() {
+        try (var controller = Robolectric.buildActivity(ToolbarIconTintTest.Screen.class).setup().visible()) {
+            sync(HOST_UUID, overrides(1042, "dd_activate_virtual_display", 1043, "virtual_display_mode"));
+            ActionSheet sheet = HubProfileSheet.buildSheet(controller.get(), pc());
+            sheet.show();
+            List<String> rows = new ArrayList<>();
+            for (MaterialButton button : buttons(sheet.getWindow().getDecorView())) rows.add(button.getText().toString());
+            assertEquals(List.of("Adventure\nVirtual display", "Racing Game\nVirtual display"), rows);
+            sheet.dismiss();
+        }
+    }
+
     /** No Nightjar sends a profile. One a PC holds all the same is no reason for the sheet, and is not offered in it. */
     @Test
     public void aPcThatHasSetNothingHasNothingToOpen() {
