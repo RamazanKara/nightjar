@@ -327,6 +327,13 @@ pub fn leads() -> bool {
     with_current(|warp| warp.is_some_and(FrameWarp::leads))
 }
 
+/// Keep negative mask sentinels in the low word. In particular, cover arms the
+/// presenter with WARP_NO_MASK even when there is no input prediction.
+pub fn gles_draw_result(code: i32) -> i64 {
+    let leading = code != WARP_INACTIVE && leads();
+    i64::from(code as u32) | (i64::from(leading) << 32)
+}
+
 /// Whether the shift may change without new input: the tracked right stick is deflected, whose
 /// turn grows, or the picture on the screen may have to stand in for a later one that is missing
 /// (motion cover); false without a stream.

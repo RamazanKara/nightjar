@@ -1133,7 +1133,15 @@ fn gyro_only_lock_leads_once_a_model_is_there() {
 
 #[test]
 fn lock_lost_in_mid_stream_fades_without_a_jump_or_early_rule_change() {
-    let warp = FrameWarp::asking(None, 0, true, false);
+    check_lock_loss(false);
+    check_lock_loss(true);
+}
+
+fn check_lock_loss(cover: bool) {
+    let warp = FrameWarp::asking(None, 0, true, cover);
+    let learning = Instant::now();
+    assert_eq!(warp.warp_at(4, learning).armed, cover);
+    assert!(!warp.leads_at(learning));
     warp.on_model(model(true, false));
     warp.note_mouse(100, 40);
     warp.on_tags(&tags(&[Tag {
@@ -1176,6 +1184,7 @@ fn lock_lost_in_mid_stream_fades_without_a_jump_or_early_rule_change() {
 
     let end_at = half_at + FADE / 2 + Duration::from_millis(1);
     let end = warp.warp_at(5, end_at);
+    assert_eq!(end.armed, cover);
     assert!(!end.active);
     assert_eq!(end.pixels, [0.0, 0.0]);
     assert!(
