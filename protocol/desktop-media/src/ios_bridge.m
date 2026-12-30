@@ -643,6 +643,128 @@ void nj_ios_request_orientation(void *ui_window, int32_t mode) {
 // ---------------------------------------------------------------------------
 
 #if TARGET_OS_TV
+// Experimental tvOS port based on lajoerkk/moonlight-120hz (9397c4c).
+// Keep private display objects on the main thread. Only publish verified rates to Rust.
+#import <stdatomic.h>
+#import <objc/message.h>
+static _Atomic(float) njVerifiedHz;
+// Static strings only. The renderer can read diagnostics without touching UIKit.
+static _Atomic(const char *) njStatus = "No 120 Hz request";
+const char *nj_tv_mode_status(void) {
+    return atomic_load(&njStatus);
+}
+static NSObject *njOutput, *njSavedMode;
+static NSUInteger njGeneration;
+
+float nj_tv_verified_hz(void) {
+    return atomic_load(&njVerifiedHz);
+}
+
+static BOOL njSameMode(id a, id b) {
+    for (NSString *key in @[@"width", @"height", @"hdrMode", @"refreshRate"]) {
+        if (![[a valueForKey:key] isEqual:[b valueForKey:key]]) return NO;
+    }
+    return YES;
+}
+
+static void njRestoreMode(void) {
+    if (!njSavedMode) return;
+    atomic_store(&njVerifiedHz, 0);
+    NSUInteger generation = ++njGeneration;
+    @try {
+        [njOutput setValue:njSavedMode forKey:@"currentMode"];
+    } @catch (NSException *e) {
+        NSLog(@"Nightjar HDMI restore: %@", e.reason);
+    }
+    // Retry after the link settles, unless another stream has already started.
+    for (NSNumber *delay in @[@0.35, @1.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            if (generation != njGeneration || !njSavedMode) return;
+            @try {
+                if (njSameMode([njOutput valueForKey:@"currentMode"], njSavedMode)) {
+                    njOutput = njSavedMode = nil;
+                } else {
+                    [njOutput setValue:njSavedMode forKey:@"currentMode"];
+                }
+            } @catch (NSException *e) {
+                NSLog(@"Nightjar HDMI retry: %@", e.reason);
+            }
+        });
+    }
+}
+
+static BOOL njTryFastMode(UIWindow *window, int w, int h, BOOL hdr) {
+    atomic_store(&njStatus, "App in background");
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return NO;
+    atomic_store(&njStatus, "CADisplay unavailable");
+    @try {
+        Class cls = NSClassFromString(@"CADisplay");
+        SEL displays = NSSelectorFromString(@"displays");
+        if (![cls respondsToSelector:displays]) return NO;
+        NSArray *outputs = ((id (*)(id, SEL))objc_msgSend)(cls, displays);
+        atomic_store(&njStatus, "TVOut unavailable");
+        for (NSObject *screen in outputs) {
+            if (![[screen valueForKey:@"name"] isEqual:@"TVOut"] ||
+                ![screen respondsToSelector:NSSelectorFromString(@"setCurrentMode:")]) continue;
+            NSObject *current = [screen valueForKey:@"currentMode"];
+            if (!current) continue;
+            atomic_store(&njStatus, hdr ? "No matching 120 Hz HDR10 mode" : "No matching 120 Hz SDR mode");
+            for (NSObject *mode in [screen valueForKey:@"availableModes"]) {
+                double hz = [[mode valueForKey:@"refreshRate"] doubleValue];
+                if (!(fabs(hz - 120) < 0.2) ||
+                    [[mode valueForKey:@"width"] intValue] != w ||
+                    [[mode valueForKey:@"height"] intValue] != h ||
+                    ![[[mode valueForKey:@"hdrMode"] description] isEqual:(hdr ? @"HDR10" : @"SDR")]) continue;
+                static dispatch_once_t once;
+                dispatch_once(&once, ^{
+                    for (NSString *name in @[UIApplicationDidEnterBackgroundNotification,
+                                             UIApplicationWillTerminateNotification,
+                                             UISceneDidEnterBackgroundNotification]) {
+                        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil
+                            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                                njRestoreMode();
+                            }];
+                    }
+                });
+                if (!njSavedMode || njOutput != screen) njSavedMode = current;
+                njOutput = screen;
+                NSUInteger generation = ++njGeneration;
+                atomic_store(&njVerifiedHz, 0);
+                atomic_store(&njStatus, "Requesting 120 Hz");
+                if (window.avDisplayManager.preferredDisplayCriteria)
+                    window.avDisplayManager.preferredDisplayCriteria = nil;
+                [screen setValue:mode forKey:@"currentMode"];
+                for (NSNumber *delay in @[@0.1, @0.6, @2.0, @5.0]) {
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                                   dispatch_get_main_queue(), ^{
+                        if (generation != njGeneration) return;
+                        @try {
+                            id actual = [screen valueForKey:@"currentMode"];
+                            BOOL ok = njSameMode(actual, mode);
+                            atomic_store(&njStatus, ok ? (hdr ? "120 Hz HDR10 verified" : "120 Hz SDR verified")
+                                                      : "120 Hz switch not confirmed");
+                            atomic_store(&njVerifiedHz, ok ? (float)hz : 0);
+                            NSLog(@"Nightjar HDMI %@x%@ @ %@ Hz %@", [actual valueForKey:@"width"],
+                                  [actual valueForKey:@"height"], [actual valueForKey:@"refreshRate"],
+                                  [actual valueForKey:@"hdrMode"]);
+                            if (!ok && delay.doubleValue >= 5) njRestoreMode();
+                        } @catch (NSException *e) {
+                            atomic_store(&njStatus, "HDMI readback failed");
+                            njRestoreMode();
+                        }
+                    });
+                }
+                return YES;
+            }
+        }
+    } @catch (NSException *e) {
+        atomic_store(&njStatus, "tvOS display API error");
+        NSLog(@"Nightjar HDMI request: %@", e.reason);
+    }
+    return NO;
+}
+
 void nj_tv_display(
     void *ui_window, bool *eligible, bool *matching, float *headroom, float *max_fps
 ) {
@@ -666,6 +788,12 @@ bool nj_tv_set_display_criteria(
         if (!window) {
             return false;
         }
+        if (active && fabsf(refresh_hz - 120) < 0.2f &&
+            ((width == 1920 && height == 1080) || (width == 2560 && height == 1440)) &&
+            njTryFastMode(window, width, height, hdr)) return true;
+        if (!active || fabsf(refresh_hz - 120) >= 0.2f)
+            atomic_store(&njStatus, "No 120 Hz request");
+        njRestoreMode();
         if (!active) {
             window.avDisplayManager.preferredDisplayCriteria = nil;
             return true;

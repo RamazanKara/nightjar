@@ -58,6 +58,15 @@ static bool nj_macos_14_or_newer(void) {
 }
 
 - (void)onDisplayLink:(CADisplayLink *)sender {
+#if TARGET_OS_TV
+    extern float nj_tv_verified_hz(void);
+    float hz = nj_tv_verified_hz();
+    if (hz > 0 && sender.preferredFrameRateRange.maximum < 119) {
+        sender.preferredFrameRateRange = CAFrameRateRangeMake(120, 120, 120);
+    } else if (hz == 0 && sender.preferredFrameRateRange.minimum == 120) {
+        sender.preferredFrameRateRange = CAFrameRateRangeDefault;
+    }
+#endif
     double ts = sender.timestamp;
     double target = sender.targetTimestamp;
     double dur = sender.duration;

@@ -100,7 +100,7 @@ impl DisplayCriteria {
 /// - SDR streams request SDR (`Rec.709`) at the negotiated dimensions and fractional refresh rate
 ///   whenever Match Content is enabled (`tv.matching`) and the stream has a valid frame rate, so
 ///   Apple TV's **Match Frame Rate** works independently of HDR without forcing HDR output.
-/// - Without Match Content on an SDR stream, `None` leaves the TV's mode untouched.
+/// - Without Match Content, only 1080p and 1440p 120 fps SDR streams opt into HDMI switching.
 fn criteria_for_stream(
     tv: Tv,
     fixed_hdr_mode: bool,
@@ -109,10 +109,20 @@ fn criteria_for_stream(
     fps_millihz: u32,
     hdr: bool,
 ) -> Option<DisplayCriteria> {
+    // Encoded dimensions can be smaller than the HDMI raster with upscaling.
+    // Only the output request changes. Keep the decoder and host at the stream size.
+    let (width, height) = if fps_millihz.abs_diff(120_000) < 200 {
+        crate::stream::tv_output_size(width, height)
+    } else {
+        (width, height)
+    };
     if hdr {
         reachable(tv, fixed_hdr_mode)
             .then(|| DisplayCriteria::for_stream(width, height, fps_millihz, true, tv.max_fps))
-    } else if tv.matching && fps_millihz >= 1000 {
+    } else if (tv.matching && fps_millihz >= 1000)
+        || (matches!((width, height), (1920, 1080) | (2560, 1440))
+            && fps_millihz.abs_diff(120_000) < 200)
+    {
         Some(DisplayCriteria::for_stream(
             width,
             height,
@@ -429,6 +439,35 @@ mod tests {
         assert_eq!(hdr_5994.height, 1440);
         assert!((hdr_5994.refresh_hz - 59.94).abs() < 0.0005);
         assert!(hdr_5994.hdr);
+    }
+
+    #[test]
+    fn experimental_sdr_switch_is_limited_to_120_hz_modes() {
+        let screen = tv(false, false, 1.0, 60.0);
+        for (w, h, rate, requested) in [
+            (960, 540, 120_000, true),
+            (1280, 720, 119_880, true),
+            (960, 540, 60_000, false),
+            (1920, 1080, 120_000, true),
+            (2560, 1440, 119_880, true),
+            (3840, 2160, 120_000, false),
+            (1920, 1080, 60_000, false),
+            (2560, 1440, 90_000, false),
+        ] {
+            let mode = criteria_for_stream(screen, false, w, h, rate, false);
+            assert_eq!(mode.is_some(), requested);
+        }
+    }
+
+    #[test]
+    fn upscaled_video_uses_a_real_hdmi_raster_only_at_120() {
+        let screen = tv(true, true, 1.0, 60.0);
+        for hdr in [false, true] {
+            let output = criteria_for_stream(screen, false, 960, 540, 120_000, hdr).unwrap();
+            assert_eq!((output.width, output.height, output.hdr), (1920, 1080, hdr));
+            let normal = criteria_for_stream(screen, false, 960, 540, 60_000, hdr).unwrap();
+            assert_eq!((normal.width, normal.height), (960, 540));
+        }
     }
 
     #[test]

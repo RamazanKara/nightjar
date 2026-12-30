@@ -222,6 +222,16 @@ mod planes_gpu;
 pub mod ui_pq;
 // Linux-only Vulkan video decode/present tests (`vulkan_video` is stubbed on macOS/iOS).
 mod negotiate;
+
+/// Map a scaled stream to the smallest supported 120 Hz output that fits it.
+#[cfg(any(target_os = "tvos", test))]
+pub(crate) fn tv_output_size(w: i32, h: i32) -> (i32, i32) {
+    match (w, h) {
+        (1..=1920, 1..=1080) => (1920, 1080),
+        (1..=2560, 1..=1440) => (2560, 1440),
+        _ => (w, h),
+    }
+}
 #[cfg(all(test, target_os = "linux"))]
 mod vulkan_tests_unix;
 pub use negotiate::hlg_requested;
