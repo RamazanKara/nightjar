@@ -451,7 +451,7 @@ public class StreamSettings extends NightjarActivity {
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_stream_settings);
+        setLauncherContent(R.layout.activity_stream_settings);
         twoPane = findViewById(R.id.settings_sections) != null;
         if (twoPane) {
             getWindow().getDecorView().getViewTreeObserver().addOnTouchModeChangeListener(inTouchMode -> {

@@ -252,7 +252,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         // Once per phone and app version; a task brought back with Home in front never creates the PC list, which asks too.
         final android.content.Context app = getApplicationContext();
         AppStart.whenUsable(() -> DecoderBenchmark.runIfNeeded(app));
-        setContentView(R.layout.activity_console_home);
+        setLauncherContent(R.layout.activity_console_home);
         UiHelper.notifyNewRootView(this);
 
         TopAppBar.configure(this, R.id.console_toolbar, getString(R.string.console_title), 0);

@@ -103,7 +103,7 @@ public class AllGamesActivity extends LibraryActivity {
         String requested = state != null ? state.getString(EXTRA_FILTER) : getIntent().getStringExtra(EXTRA_FILTER);
         if (requested != null) filter = requested;
         if (state != null) focusedKey = state.getString(STATE_FOCUSED);
-        setContentView(R.layout.activity_all_games);
+        setLauncherContent(R.layout.activity_all_games);
         UiHelper.notifyNewRootView(this);
         view = HomeView.read(PreferenceManager.getDefaultSharedPreferences(this), isTelevision());
 

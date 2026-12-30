@@ -49,6 +49,13 @@ public final class DemoLauncherActivity extends Activity {
                 .putString(com.limelight.ui.Motion.REDUCE_MOTION, getIntent().getBooleanExtra("reduced", false)
                         ? com.limelight.ui.Motion.REDUCE : com.limelight.ui.Motion.FOLLOW_SYSTEM)
                 .apply();
+        // Exercise the same policy with the demo's own preferences. Leave the normal startup path alone.
+        String plugin = getIntent().getStringExtra("plugin");
+        if (plugin != null && com.limelight.ui.PluginSession.supported()) {
+            DemoContext demo = new DemoContext(this);
+            com.limelight.ui.PluginSession.choose(demo, getIntent().getBooleanExtra("trial", false) ? "try" : "use",
+                    plugin.equals("own") ? "" : plugin, getIntent().getStringExtra("palette"));
+        }
         String view = getIntent().getStringExtra("view");
         if (view != null) {
             String[] parts = view.split(",");

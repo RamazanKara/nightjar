@@ -496,7 +496,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_app_view);
+        setLauncherContent(R.layout.activity_app_view);
         viewChrome.setUpChrome();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { viewChrome.navigateBack(); }

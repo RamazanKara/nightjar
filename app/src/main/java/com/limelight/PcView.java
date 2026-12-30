@@ -175,7 +175,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
     }
 
     private void initializeViews() {
-        setContentView(R.layout.activity_pc_view);
+        setLauncherContent(R.layout.activity_pc_view);
 
         UiHelper.notifyNewRootView(this);
 

@@ -48,7 +48,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
      * must not change size between its tabs. Without the compact size, the screen itself.
      */
     public android.content.Context fullSizeContext() {
-        if (fullSize == null) return this;
+        if (fullSize == null) return pageContext == null ? this : pageContext;
         // The screen's theme, overlays included, on the full-size resources. Only a TV's screen is compact.
         android.view.ContextThemeWrapper wrapper = new android.view.ContextThemeWrapper(this, AppTheme.televisionTheme(this));
         wrapper.applyOverrideConfiguration(fullSize);
@@ -71,6 +71,8 @@ public abstract class NightjarActivity extends AppCompatActivity {
         super.onCreate(state);
         InterfaceSounds.follow(getWindow());
         form = GlassForm.of(this);
+        PluginSession.start(this);
+        pluginRevision = PluginSession.revision();
     }
 
     /** From Android 14 on the pages get Back here and never as a key. */
@@ -83,6 +85,39 @@ public abstract class NightjarActivity extends AppCompatActivity {
     }
 
     private BackSounds backSounds;
+
+    private int pluginRevision;
+    private android.content.Context pageContext;
+    private PluginTrial trial;
+
+    /** Only the views of launcher pages use the wrapper. Dialogs and setup receive this activity. */
+    protected final void setLauncherContent(int layout) {
+        pageContext = PluginSession.wrap(this);
+        if (pageContext == this) {
+            setContentView(layout);
+        } else {
+            android.view.ViewGroup root = findViewById(android.R.id.content);
+            setContentView(getLayoutInflater().cloneInContext(pageContext).inflate(layout, root, false));
+        }
+    }
+
+    @Override protected void onPostCreate(Bundle state) {
+        super.onPostCreate(state);
+        if (shellDestination != null && PluginSession.trial()) trial = new PluginTrial(this);
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (trial != null) PluginSession.event(this, "input", null);
+    }
+
+    void refreshPlugin() {
+        if (pluginRevision != PluginSession.revision() && !recreatingForTheme && !recreatingForForm
+                && !isDestroyed() && !isFinishing() && !(this instanceof OwnLookActivity)) {
+            recreatingForTheme = true;
+            recreate();
+        }
+    }
 
     /** What Android calls for a Back that nothing on the page took. */
     @Override
@@ -156,6 +191,8 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        PluginSession.resume(this);
+        refreshPlugin();
         // Back on this screen: L1/R1 and L2/R2 may step again.
         shoulderStepping = false;
         resetTriggers();
@@ -181,6 +218,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        PluginSession.pause(this);
         UpdateInstallReceiver.screenPaused();
         if (rumblePermission != null) rumblePermission.pause();
         dpadEchoes.reset();
@@ -191,6 +229,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         PreferenceManager.getDefaultSharedPreferences(this).unregisterOnSharedPreferenceChangeListener(appearanceListener);
+        PluginSession.stop(this);
         super.onStop();
     }
 
@@ -249,6 +288,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     /** A pad that reports its D-pad as keys and as a hat must not move the focus twice. */
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (trial != null && trial.key(event)) return true;
         return dpadEchoes.drop(event) || shoulderStep(event) || super.dispatchKeyEvent(event);
     }
 

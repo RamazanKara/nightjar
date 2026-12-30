@@ -261,7 +261,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         }
         laidOutFor = getResources().getConfiguration().orientation;
         heldNow = laidOutFor;
-        setContentView(R.layout.activity_game_detail);
+        setLauncherContent(R.layout.activity_game_detail);
         UiHelper.notifyNewRootView(this);
         ShellBar.install(this, ShellBar.Destination.HOME);
         views.bind(this::onEnd, this::onFavourite, this::onUpdate);
