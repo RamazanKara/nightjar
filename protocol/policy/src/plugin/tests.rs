@@ -80,6 +80,32 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
     (luma(a).max(luma(b)) + 0.05) / (luma(a).min(luma(b)) + 0.05)
 }
 
+fn painted(ground: Rgb, ink: Rgb, alpha: u8) -> Rgb {
+    let fraction = f64::from(alpha) / 255.;
+    let [r, g, b] = [16, 8, 0].map(|shift: u32| {
+        let from = f64::from((ground.0 >> shift) & 255);
+        let to = f64::from((ink.0 >> shift) & 255);
+        (from + (to - from) * fraction).round() as u32
+    });
+    Rgb((r << 16) | (g << 8) | b)
+}
+
+#[test]
+fn high_score_keeps_the_pink_grid_at_both_painted_opacities() {
+    let plugin = bundled("high-score").unwrap();
+    for palette in &plugin.palettes {
+        let l = plugin.resolve(&palette.id, &Options::default()).unwrap();
+        let bg = l.parts.background;
+        assert_eq!(bg.ink, Some(Rgb(0xff3fa4)));
+        let colors = l.colors.unwrap();
+        for alpha in [0x2b, 0x22] {
+            let floor = painted(bg.to_night.unwrap(), bg.ink.unwrap(), alpha);
+            assert!(contrast(colors.text, floor) > 10.);
+            assert!(contrast(colors.quiet, floor) > 4.5);
+        }
+    }
+}
+
 #[test]
 fn random_sevens_end_readable_on_all_supported_pairs() {
     let mut seed = 7;
@@ -110,7 +136,10 @@ fn random_sevens_end_readable_on_all_supported_pairs() {
             c.control,
             c.selected,
             bg.to.unwrap(),
-            bg.ink.unwrap(),
+            painted(bg.to.unwrap(), bg.ink.unwrap(), 0x2b),
+            painted(c.canvas, bg.ink.unwrap(), 0x2b),
+            painted(bg.to.unwrap(), bg.ink.unwrap(), 0x22),
+            painted(c.canvas, bg.ink.unwrap(), 0x22),
         ] {
             assert!(if day {
                 contrast(g, Rgb(0)) >= 13.5
@@ -377,6 +406,7 @@ fn a_day_gradient_never_replaces_the_night_canvas() {
         look.parts.background.to_night,
         Some(look.colors.unwrap().canvas)
     );
+    v["background"]["kind"] = json!("floor");
     v["background"]["toNight"] = json!("#FFFFFF");
     v["background"]["ink"] = json!("#FFFFFF");
     let p = read(v.to_string().as_bytes()).unwrap();

@@ -58,8 +58,8 @@ impl Rgb {
         Self::from_lab(std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
     }
 
-    fn adjust(self, up: bool, fade: f64, ok: impl Fn(f64) -> bool) -> Self {
-        if ok(self.luma()) {
+    fn adjust(self, up: bool, fade: f64, ok: impl Fn(Self) -> bool) -> Self {
+        if ok(self) {
             return self;
         }
         let [l, a, b] = self.lab();
@@ -71,26 +71,39 @@ impl Rgb {
                 a * k,
                 b * k,
             ]);
-            if ok(x.luma()) {
+            if ok(x) {
                 return x;
             }
         }
         if up { WHITE } else { BLACK }
     }
 
+    fn safe_ground(self, day: bool) -> bool {
+        if day {
+            ratio(self.luma(), 0.) >= 13.5
+        } else {
+            ratio(self.luma(), 1.) >= 10.
+        }
+    }
+
     fn held(self, day: bool) -> Self {
-        self.adjust(day, 1., |y| {
-            if day {
-                ratio(y, 0.) >= 13.5
-            } else {
-                ratio(y, 1.) >= 10.
-            }
-        })
+        self.adjust(day, 1., |color| color.safe_ground(day))
+    }
+
+    // The grid uses ordinary sRGB alpha blending, unlike palette mixing in OKLab.
+    fn over(self, ground: Self, alpha: u32) -> Self {
+        let channel = |shift: u32| {
+            let fg = (self.0 >> shift) & 255;
+            let bg = (ground.0 >> shift) & 255;
+            (fg * alpha + bg * (255 - alpha) + 127) / 255
+        };
+        Self(channel(16) << 16 | channel(8) << 8 | channel(0))
     }
 
     fn readable<const N: usize>(self, on: [Rgb; N], least: f64) -> Self {
         let grounds = on.map(Self::luma);
-        self.adjust(grounds[0] < 0.18, 0.6, |y| {
+        self.adjust(grounds[0] < 0.18, 0.6, |color| {
+            let y = color.luma();
             grounds.iter().all(|&g| ratio(y, g) >= least)
         })
     }
@@ -118,7 +131,7 @@ pub(super) fn derive(
     let control = fix("control", s.control, s.control.held(day));
     let selected = fix("selected", s.selected, s.selected.held(day));
     let mut stop = canvas;
-    let mut ink = canvas;
+    let mut grid = [canvas; 4];
     if backdrop.kind != Background::Plain {
         let (field, value) = if day {
             ("background.to", backdrop.to)
@@ -129,14 +142,30 @@ pub(super) fn derive(
         stop = fix(field, value, value.held(day));
         backdrop.to = Some(stop);
         backdrop.to_night = Some(stop);
-        if let Some(value) = backdrop.ink {
-            ink = fix("background.ink", value, value.held(day));
-            backdrop.ink = Some(ink);
+        if backdrop.kind == Background::Floor
+            && let Some(value) = backdrop.ink
+        {
+            // Home and the game page, at both ends of the gradient.
+            let painted = |ink: Rgb| {
+                [
+                    ink.over(canvas, 0x2b),
+                    ink.over(stop, 0x2b),
+                    ink.over(canvas, 0x22),
+                    ink.over(stop, 0x22),
+                ]
+            };
+            let ink = value.adjust(day, 1., |candidate| {
+                painted(candidate).into_iter().all(|c| c.safe_ground(day))
+            });
+            backdrop.ink = Some(fix("background.ink", value, ink));
+            grid = painted(ink);
         }
     } else {
         *backdrop = Backdrop::default();
     }
-    let grounds = [canvas, surface, control, selected, stop, ink];
+    let grounds = [
+        canvas, surface, control, selected, stop, grid[0], grid[1], grid[2], grid[3],
+    ];
     let primary = s.text.readable(grounds, 7.);
     let accent = fix("accent", s.accent, s.accent.readable([canvas, surface], 3.));
     let on_accent = [WHITE, if day { s.text } else { canvas }]
@@ -160,7 +189,10 @@ pub(super) fn derive(
         control,
         selected,
         stop,
-        ink,
+        grid[0],
+        grid[1],
+        grid[2],
+        grid[3],
         accent_soft,
         danger_soft,
     ];
