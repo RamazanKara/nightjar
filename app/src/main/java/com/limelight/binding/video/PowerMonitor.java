@@ -27,7 +27,8 @@ final class PowerMonitor implements AutoCloseable {
     private static final long LEAST_MICROAMPERES = 10_000;
 
     private final Context context;
-    private final BatteryManager battery;
+    private BatteryManager battery;
+    private boolean batteryAbsent;
     private final long handle = NightjarPolicyJni.powerCreate();
     private final HandleReaper.Token reaper =
             HandleReaper.register(this, handle, NightjarPolicyJni::powerDestroy);
@@ -37,11 +38,10 @@ final class PowerMonitor implements AutoCloseable {
 
     PowerMonitor(Context context) {
         this.context = context.getApplicationContext() == null ? context : context.getApplicationContext();
-        battery = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
     }
 
     /** Once a second. {@code throttled}: Android says that heat slows the device down. */
-    void tick(boolean throttled, int level, boolean protection) {
+    void tick(boolean throttled, int level, boolean protection, boolean overlay) {
         long nowMs = SystemClock.uptimeMillis();
         // Some devices forecast a hot phone for hours without ever throttling.
         int actual = throttled ? ThermalMonitor.HOT : ThermalMonitor.NORMAL;
@@ -50,14 +50,28 @@ final class PowerMonitor implements AutoCloseable {
             LimeLog.warning("This device slows itself down because of heat");
             heatNotice = true;
         }
-        if (battery == null || nowMs - readAtMs < READ_MS) return;
+        if (batteryAbsent) return;
+        if (!overlay) {
+            if (readAtMs >= 0) NightjarPolicyJni.powerAdd(handle, nowMs, false, -1, -1);
+            readAtMs = -READ_MS;
+            return;
+        }
+        if (nowMs - readAtMs < READ_MS) return;
         readAtMs = nowMs;
         try {
             Intent state = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            boolean onBattery = state != null && state.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true) &&
-                    state.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) == 0;
-            int millivolts = state == null ? 0 : state.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
-            NightjarPolicyJni.powerAdd(handle, nowMs, onBattery,
+            batteryAbsent = state != null && !state.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true);
+            if (batteryAbsent || state == null || state.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) != 0) {
+                NightjarPolicyJni.powerAdd(handle, nowMs, false, -1, -1);
+                return;
+            }
+            if (battery == null) battery = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+            if (battery == null) {
+                batteryAbsent = true;
+                return;
+            }
+            int millivolts = state.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            NightjarPolicyJni.powerAdd(handle, nowMs, true,
                     drawMw(battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), millivolts),
                     leftMwh(battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), millivolts));
         } catch (RuntimeException e) {

@@ -1,7 +1,5 @@
 package com.limelight.binding.video;
 
-import java.io.BufferedWriter;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -101,7 +99,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     /** A picture of this stream went to the screen ({@link #hasShownVideo}). */
     volatile boolean pictureShown;
     final Object codecRecoveryMonitor = new Object(), vsyncMonitor = new Object();
-    long hangResetTimeoutMs = MediaCodecRecovery.HANG_RESET_TIMEOUT_MS, streamStartMs = -1, streamStartUptimeMs, latencyCsvBytes, balancedOnOutput, balancedOnVsync, vulkanOutputs, phaseReports;
+    long hangResetTimeoutMs = MediaCodecRecovery.HANG_RESET_TIMEOUT_MS, streamStartMs = -1, streamStartUptimeMs, balancedOnOutput, balancedOnVsync, vulkanOutputs, phaseReports;
     volatile long vsyncTimeNs, vsyncIntervalNs, vsyncPresentationDeadlineNs, appVsyncOffsetNs;
     volatile boolean hangResetPending, restartWithoutVendorKeys, recoveryAfterFailure, heatHoldsBitrate, heatEasesLoad, hostFrameTimes, hostPhaseLock, submitHints;
     volatile long inputWaitSinceMs = -1, lastVideoFrameTimeMs;
@@ -141,7 +139,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     final WrittenTimes writtenTimes = new WrittenTimes();
     Handler latencyHandler;
     volatile Handler renderCallbackHandler;
-    BufferedWriter latencyCsv;
     volatile List<String> lowLatencyKeysVendor = new ArrayList<>();
     PreferenceConfiguration prefs;
     final IntRing outputBufferQueue = new IntRing();
@@ -196,6 +193,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                      String glRenderer, PerfOverlayListener perfListener, Display outputDisplay) {
         this.outputDisplay = outputDisplay;
         this.outputVsyncAvailable = outputDisplay.getDisplayId() == Display.DEFAULT_DISPLAY;
+        telemetry.recording = new LatencyRecording(activity);
         this.frameLatencyStats = new FrameLatencyStats(prefs.vrr);
         this.frameLatencyStats.setCompositorWatch(this.compositorWatch);
         codecSelector.init(activity, prefs, crashListener, consecutiveCrashCount, requestedHdr,
@@ -710,9 +708,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return result;
     }
 
-    private void openLatencyCsv() throws IOException { telemetry.openLatencyCsv(); }
-    private void flushLatencyCsv() { telemetry.flushLatencyCsv(); }
-    private boolean closeLatencyCsv() { return telemetry.closeLatencyCsv(); }
     private boolean doCodecRecoveryIfRequired(int quiescenceFlag) { return recovery.doCodecRecoveryIfRequired(quiescenceFlag); }
     private boolean handleDecoderException(IllegalStateException e) { return recovery.handleDecoderException(e); }
     private void recordVendorKeyHang() { recovery.recordVendorKeyHang(); }

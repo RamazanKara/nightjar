@@ -7,9 +7,8 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 
 /**
- * How close the phone is to thermal throttling, polled at most every two seconds because
- * Android rate-limits headroom queries. Throttled clocks show up as late frames, so the
- * stream backs off before that happens.
+ * Read current throttling every two seconds. Allow ten seconds between headroom
+ * forecasts so Android versions with the slower rate limit can keep answering.
  */
 public final class ThermalMonitor {
     public static final int NORMAL = 0;
@@ -19,11 +18,13 @@ public final class ThermalMonitor {
     static final float WARM_HEADROOM = 0.75f;
     static final float HOT_HEADROOM = 0.9f;
     private static final long POLL_MS = 2000;
+    private static final long HEADROOM_MS = 10_000;
     private static final int FORECAST_SECONDS = 10;
 
     private final PowerManager powerManager;
     private final boolean television;
     private long lastPollMs = -POLL_MS;
+    private long lastHeadroomMs = -HEADROOM_MS;
     private int level = NORMAL;
     private float headroom = Float.NaN;
     private boolean throttled;
@@ -40,7 +41,8 @@ public final class ThermalMonitor {
                 now - lastPollMs < POLL_MS) return level;
         lastPollMs = now;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && now - lastHeadroomMs >= HEADROOM_MS) {
+                lastHeadroomMs = now;
                 float forecast = powerManager.getThermalHeadroom(FORECAST_SECONDS);
                 // NaN means unsupported or polled too soon; keep the last reading.
                 if (!Float.isNaN(forecast)) headroom = forecast;

@@ -1,7 +1,10 @@
 package com.limelight.binding.video;
 
 import android.content.Context;
+import android.database.ContentObserver;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Display;
@@ -22,6 +25,8 @@ public final class RefreshSwitchMonitor {
     private final RefreshSwitchDiagnosis.Watcher watcher = new RefreshSwitchDiagnosis.Watcher();
     private RefreshSwitchDiagnosis.Result lastSettled;
     private String logged;
+    private ContentObserver settingsObserver;
+    private float cachedLimitHz = Float.NaN;
 
     public RefreshSwitchMonitor(Context context) {
         this.context = context.getApplicationContext() != null ? context.getApplicationContext() : context;
@@ -106,6 +111,39 @@ public final class RefreshSwitchMonitor {
             }
         }
         return new RefreshSwitchDiagnosis.Conditions(batterySaver, thermalCritical, userLimitHz);
+    }
+
+    /** Main thread. Register before reading so a change cannot fall between the two. */
+    public void watchUserLimit() {
+        if (settingsObserver != null) return;
+        settingsObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override public void onChange(boolean selfChange) { cachedLimitHz = Float.NaN; }
+        };
+        try {
+            for (String key : new String[]{"peak_refresh_rate", "min_refresh_rate"}) {
+                context.getContentResolver().registerContentObserver(Settings.System.getUriFor(key), false, settingsObserver);
+            }
+        } catch (RuntimeException unavailable) {
+            // ROMs that deny observation can still supply the initial value.
+            stopWatchingUserLimit();
+        }
+    }
+
+    public void stopWatchingUserLimit() {
+        if (settingsObserver != null) {
+            try {
+                context.getContentResolver().unregisterContentObserver(settingsObserver);
+            } catch (RuntimeException ignored) {
+                // A denied registration may have left no observer to remove.
+            }
+            settingsObserver = null;
+        }
+        cachedLimitHz = Float.NaN;
+    }
+
+    public float userLimitHz() {
+        if (Float.isNaN(cachedLimitHz)) cachedLimitHz = userLimitHz(context);
+        return cachedLimitHz;
     }
 
     /** The user's Smooth display or refresh rate choice as Android goes by it, 0 when there is none or it can't be read. */

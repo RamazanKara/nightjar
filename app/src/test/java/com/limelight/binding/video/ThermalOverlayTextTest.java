@@ -2,7 +2,13 @@ package com.limelight.binding.video;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Resources;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -28,6 +34,8 @@ import java.time.Duration;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** The overlay says what heat does to the stream only when it does something, in every language. */
@@ -134,15 +142,66 @@ public class ThermalOverlayTextTest {
         }
     }
 
+    @Test public void openingTheOverlayMidStreamShowsBatteryDrawOnTheNextTick() {
+        int[] reads = {0};
+        Context device = new ContextWrapper(activity.get()) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+                reads[0]++;
+                return new Intent(Intent.ACTION_BATTERY_CHANGED)
+                        .putExtra(BatteryManager.EXTRA_PRESENT, true)
+                        .putExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                        .putExtra(BatteryManager.EXTRA_VOLTAGE, 4000);
+            }
+        };
+        Shadows.shadowOf((BatteryManager) device.getSystemService(Context.BATTERY_SERVICE))
+                .setIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW, -1_000_000);
+        try (PowerMonitor monitor = new PowerMonitor(device)) {
+            monitor.tick(false, ThermalMonitor.NORMAL, false, false);
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(30));
+            assertEquals(0, reads[0]);
+            for (int open = 1; open <= 2; open++) {
+                monitor.tick(false, ThermalMonitor.NORMAL, false, true);
+                assertEquals(open, reads[0]);
+                assertNotNull(monitor.line());
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+                monitor.tick(false, ThermalMonitor.NORMAL, false, false);
+                assertEquals(open, reads[0]);
+                assertNull(monitor.line());
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+            }
+        }
+    }
+
+    @Test public void aClosedOverlayAndABatterylessDeviceNeedNoBatteryPolling() {
+        int[] reads = {0};
+        Context device = new ContextWrapper(activity.get()) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+                reads[0]++;
+                return new Intent(Intent.ACTION_BATTERY_CHANGED).putExtra(BatteryManager.EXTRA_PRESENT, false);
+            }
+        };
+        try (PowerMonitor monitor = new PowerMonitor(device)) {
+            monitor.tick(true, ThermalMonitor.HOT, false, false);
+            assertEquals(0, reads[0]);
+            monitor.tick(true, ThermalMonitor.HOT, false, true);
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(15));
+            monitor.tick(true, ThermalMonitor.HOT, false, true);
+            assertEquals(1, reads[0]);
+            assertTrue(monitor.resting());
+        }
+    }
+
     private void assertRest(float forecast, int status, boolean protection, boolean expected) {
         try (PowerMonitor monitor = new PowerMonitor(activity.get())) {
             boolean throttled = ThermalMonitor.throttles(forecast, status);
             int level = ThermalMonitor.levelFor(forecast, status);
-            monitor.tick(throttled, level, protection);
+            monitor.tick(throttled, level, protection, false);
             assertFalse(monitor.resting());
             for (int i = 0; i < 60; i++) {
                 ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
-                monitor.tick(throttled, level, protection);
+                monitor.tick(throttled, level, protection, false);
                 assertEquals(expected, monitor.resting());
             }
         }
