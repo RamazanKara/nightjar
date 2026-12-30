@@ -857,6 +857,14 @@ impl<I: InputSink> Shared<I> {
 }
 
 impl<I> Shared<I> {
+    fn set_primary(&self, primary: bool) {
+        if !primary {
+            // The other side has no wheel processing after the swap.
+            self.radial_button.store(u32::MAX, Ordering::Release);
+        }
+        self.primary.store(primary, Ordering::Release);
+    }
+
     fn set_active(&self, active: bool) {
         if self.active.swap(active, Ordering::AcqRel) != active {
             // What the mouse reported before the change belongs to the other mode.
@@ -2273,7 +2281,7 @@ impl DirectMotion {
     /// Split screen: whether this stream takes the keyboard and mouse (and every controller no
     /// other stream holds) in the filter.
     pub fn set_primary(&self, primary: bool) {
-        self.shared.primary.store(primary, Ordering::Release);
+        self.shared.set_primary(primary);
     }
 
     /// Split screen: the controllers this stream holds, whose events its filter takes.

@@ -148,6 +148,8 @@ pub struct Gamepads {
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
+    /// Split Screen routes the other side straight to its gamepads, outside the wheel.
+    parked: bool,
     /// Leave Steam and Quick Access with Game Mode, even with direct HID forced.
     #[cfg(target_os = "linux")]
     local_steam_buttons: bool,
@@ -474,6 +476,7 @@ impl Gamepads {
     /// lets those controllers wake the launcher too.
     pub fn for_second_side(&self, settings: &crate::config::Settings) -> Self {
         let mut pads = Self {
+            parked: true,
             mappings: self.mappings.clone(),
             #[cfg(target_os = "macos")]
             apple_puck: self.apple_puck.for_second_side(),
@@ -510,6 +513,7 @@ impl Gamepads {
         for id in std::mem::take(&mut others.apple_puck.held) {
             self.hold_apple_puck(id);
         }
+        self.parked = false;
         self.leave_sc26(false);
     }
 
@@ -560,12 +564,30 @@ impl Gamepads {
         self.forced_ctype = forced_ctype;
         self.sc26.set_forced_ctype(forced_ctype);
         self.assign_slots();
-        self.guide_hold = (settings.guide_hold_ms > 0
-            && !nightjar_policy::radial_wheel::suppresses_guide_menu_hold(
-                settings.gamepad_radial_wheel,
-                settings.gamepad_radial_wheel_button,
-            ))
-            .then(|| std::time::Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.configure_guide(settings);
+    }
+
+    /// The presenting side has the quick wheel. The other keeps Hold Guide
+    /// for its Control Center, even when the wheel took over that shortcut.
+    pub fn set_split_parked(&mut self, parked: bool, settings: &crate::config::Settings) {
+        self.parked = parked;
+        if parked {
+            self.set_sc26_radial_button(None, None);
+        }
+        self.configure_guide(settings);
+    }
+
+    fn configure_guide(&mut self, settings: &crate::config::Settings) {
+        use nightjar_policy::radial_wheel::{HOLD_DELAY_MS, suppresses_guide_menu_hold};
+        let wheel = suppresses_guide_menu_hold(
+            settings.gamepad_radial_wheel,
+            settings.gamepad_radial_wheel_button,
+        );
+        self.guide_hold = match (wheel, self.parked, settings.guide_hold_ms) {
+            (true, false, _) | (false, _, 0) => None,
+            (true, true, 0) => Some(std::time::Duration::from_millis(HOLD_DELAY_MS)),
+            (_, _, ms) => Some(std::time::Duration::from_millis(ms.into())),
+        };
         if self.guide_hold.is_none() {
             // Turned off mid-press: the held Guide is forgotten (the PC never had it), a tap still goes up on the tick.
             for pad in &mut self.pads {

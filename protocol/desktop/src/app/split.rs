@@ -1141,8 +1141,10 @@ impl App {
         };
         // A side waiting aside (from before the start ran beside the stream) plays again.
         if let Some(other) = split.other.take() {
-            self.streaming = Some(other);
             std::mem::swap(&mut self.pads, &mut split.other_pads);
+            self.pads.set_split_parked(false, &other.0.settings);
+            other.0.direct_motion.set_primary(true);
+            self.streaming = Some(other);
             split.current = side.other();
         }
         let after = aftermath::after(split.sides(self.streaming.is_some()), Event::NotStarted);
@@ -1221,6 +1223,7 @@ impl App {
         if self.streaming.is_none() && split.introduced && split.current != side {
             // The other side's stream ended meanwhile, and its controllers are still here.
             split.park_pads(&mut self.pads, side);
+            self.pads.set_split_parked(false, settings);
             return;
         }
         if split.other.is_some() || self.streaming.is_none() {
@@ -1232,6 +1235,7 @@ impl App {
             split.other_pads = self.pads.for_second_side(settings);
         }
         split.park_pads(&mut self.pads, side);
+        self.pads.set_split_parked(false, settings);
         let goes_back = split.keyboard_goes_back(side);
         split.other = self.streaming.take();
         if let Some((s, _)) = split.other.as_mut() {
@@ -1256,6 +1260,10 @@ impl App {
         }
         self.streaming = split.other.take();
         std::mem::swap(&mut self.pads, &mut split.other_pads);
+        if let Some((s, _)) = &self.streaming {
+            self.pads.set_split_parked(false, &s.settings);
+            s.direct_motion.set_primary(true);
+        }
         split.current = split.current.other();
         // The selector had every input. It is away with the side, and this one plays on.
         let captured = std::mem::take(&mut split.keeps_capture)
@@ -1708,6 +1716,10 @@ impl App {
         if split_swap_wheel(&mut self.overlay) {
             self.sync_radial_overlay_isolation();
         }
+        if let Some((s, _)) = &self.streaming {
+            s.direct_motion.set_primary(false);
+            self.pads.set_split_parked(true, &s.settings);
+        }
     }
 
     /// Swaps the sides: the other side's stream and controllers become `App::streaming` and
@@ -1736,6 +1748,7 @@ impl App {
         }
         // The keyboard and mouse stay in the game where they were in one.
         if let Some((s, _)) = self.streaming.as_mut() {
+            self.pads.set_split_parked(false, &s.settings);
             if captured {
                 s.set_capture(window, true);
             }
@@ -2305,6 +2318,7 @@ impl App {
         }
         let others = std::mem::take(&mut split.other_pads);
         if let Some((s, _)) = self.streaming.as_mut() {
+            s.direct_motion.set_primary(true);
             // No panel holds its input, or lets it past one, any more.
             s.set_split_input_held(false);
             s.set_split_pads_play(false);
