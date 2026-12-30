@@ -326,6 +326,8 @@ public class PyroWaveFrameWarpWiringTest {
         String bridge = read("src/main/jni/vulkan/vulkan_bridge.cpp");
         assertTrue(bridge.contains("if (!outputSurface) {\n        return 0;\n    }"));
         assertTrue(bridge.contains("if (bytes) {\n            renderer->setHdrMode("));
-        assertTrue(bridge.contains("if (!renderer || !out || env->GetArrayLength(out) < 6) {"));
+        // The counters each of these copies out must fit the array it was given.
+        assertTrue(bridge.contains("if (!renderer || !out || env->GetArrayLength(out) < 5) {"));
+        assertTrue(bridge.contains("if (!renderer || !out || env->GetArrayLength(out) < 9) {"));
     }
 }
