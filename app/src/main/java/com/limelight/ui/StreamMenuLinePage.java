@@ -387,11 +387,15 @@ final class StreamMenuLinePage {
         return askedKbps > 0 ? askedKbps : applied;
     }
 
+    private LiveBitrate mode(Options o) {
+        return auto(o) ? LiveBitrate.AUTO : o.keepBitrateOn ? LiveBitrate.KEEP : LiveBitrate.MANUAL;
+    }
+
     /** Remembers what is set now: Undo brings it back. */
     void remember(Options o) {
         see(o);
         startKbps = kbps(o);
-        startMode = auto(o) ? LiveBitrate.AUTO : o.keepBitrateOn ? LiveBitrate.KEEP : LiveBitrate.MANUAL;
+        startMode = mode(o);
         startFrames = generates(o) ? o.frameGeneration.on() : null;
         sent = false;
     }
@@ -493,7 +497,7 @@ final class StreamMenuLinePage {
 
     private boolean changed(Options o) {
         if (startFrames != null && o.frameGeneration != null && o.frameGeneration.on() != startFrames) return true;
-        if (auto(o) != (startMode == LiveBitrate.AUTO)) return true;
+        if (mode(o) != startMode) return true;
         return !auto(o) && track.slider.getPosition() != Math.min(track.slider.getMax(), BitrateSlider.progress(startKbps, pyroWave));
     }
 
@@ -519,7 +523,7 @@ final class StreamMenuLinePage {
         boolean automatic = startMode == LiveBitrate.AUTO;
         // Drops a step that has not settled: that one was never sent.
         BitrateSlider.moveTo(track.slider, automatic ? o.bitrateKbps : startKbps, pyroWave);
-        if (auto(o) != automatic || (!automatic && kbps(o) != startKbps)) {
+        if (mode(o) != startMode || (!automatic && kbps(o) != startKbps)) {
             restore(o, startMode, automatic && !sent ? 0 : startKbps);
             // Until the PC has all of it, the slider shows what it goes back to.
             askedKbps = automatic ? 0 : startKbps;
@@ -536,7 +540,7 @@ final class StreamMenuLinePage {
             o.bitrateRestore.accept(mode, kbps);
             return;
         }
-        if (mode != LiveBitrate.AUTO && auto(o) && o.bitrateModeChange != null) o.bitrateModeChange.accept(mode);
+        if (mode != LiveBitrate.AUTO && mode(o) != mode && o.bitrateModeChange != null) o.bitrateModeChange.accept(mode);
         if (kbps > 0 && kbps != kbps(o)) o.bitrateChange.applyAsInt(kbps);
         if (mode == LiveBitrate.AUTO && o.bitrateModeChange != null) o.bitrateModeChange.accept(mode);
     }

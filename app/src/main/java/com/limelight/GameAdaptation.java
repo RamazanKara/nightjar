@@ -294,7 +294,9 @@ final class GameAdaptation {
      */
     void restoreLiveBitrate(LiveBitrate mode, int kbps) {
         undoMode = null;
-        if (mode != LiveBitrate.AUTO && automaticBitrateOn()) chooseLiveBitrate(mode);
+        if (mode != LiveBitrate.AUTO && (automaticBitrateOn() || keepBitrateShown() != (mode == LiveBitrate.KEEP))) {
+            chooseLiveBitrate(mode);
+        }
         // With a request on its way the rate shown now may not stay: the one to bring back goes out after it all the same.
         boolean onItsWay = game.rateChanges != null ? game.rateChanges.nextExpiryMs() > 0 : game.hostActionInProgress;
         int now = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;

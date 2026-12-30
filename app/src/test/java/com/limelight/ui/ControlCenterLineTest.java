@@ -287,6 +287,25 @@ public class ControlCenterLineTest {
     // --- The row
 
     @Test
+    public void undoRestoresKeepAfterTurningAutoOnAndBackOffAtTheSameRate() throws Exception {
+        StreamMenu.Options state = Stream.full();
+        state.keepBitrateOn = true;
+        try (Stream stream = new Stream(state)) {
+            stream.click(RATE_CHANGE);
+            MaterialButton auto = stream.menu.row(AUTOMATIC_BITRATE);
+            auto.performClick();
+            auto.performClick();
+            assertFalse(state.automaticBitrateOn);
+            assertFalse(state.keepBitrateOn);
+            MaterialButton undo = stream.line().endTiles().get(0);
+            assertTrue(undo.isEnabled());
+            undo.performClick();
+            assertTrue(state.keepBitrateOn);
+            assertFalse(undo.isEnabled());
+        }
+    }
+
+    @Test
     public void theRowHasReturnInItsExactMiddleAndEverythingInTheDesignsOrder() throws Exception {
         // A TV has room for four beside Return, a small handheld for three before it; what is needed least stays behind More.
         List<StreamMenu.Item> tv = new ArrayList<>(ROW), small = new ArrayList<>(ROW);
