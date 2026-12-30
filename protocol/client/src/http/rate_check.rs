@@ -257,3 +257,63 @@ impl HostClient {
         answer
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_fresh_matching_page_can_supply_one_launch() {
+        let pc = HostClient::new_unauthenticated("127.0.0.1", 47989, "test").unwrap();
+        let cert = b"rate check fixture".to_vec();
+        pc.pin_server_certificate_der(Some(cert.clone()));
+        let plan = AutoRate {
+            path: "home".into(),
+            link_mbps: 1000,
+            wanted_kbps: 28_284,
+            ..Default::default()
+        };
+        for (case, expected) in [
+            ("same", true),
+            ("different network", false),
+            ("different link", false),
+            ("remote", false),
+            ("unknown", false),
+            ("expired", false),
+            ("higher", false),
+            ("lower", true),
+            ("limited higher", true),
+            ("limited lower", false),
+        ] {
+            let mut wish = plan.clone();
+            let mut at = Instant::now();
+            let answer = if case.starts_with("limited") {
+                Answer::Limited(9000)
+            } else {
+                Answer::Fits
+            };
+            match case {
+                "different network" => wish.path = "away".into(),
+                "different link" => wish.link_mbps = 100,
+                "remote" => wish.remote = true,
+                "unknown" => wish.path.clear(),
+                "expired" => at -= wire::FRESH,
+                "higher" | "limited higher" => wish.wanted_kbps += 1,
+                "lower" | "limited lower" => wish.wanted_kbps -= 1,
+                _ => {}
+            }
+            CHECKS.lock().unwrap().push(Entry {
+                pc: cert.clone(),
+                plan: plan.clone(),
+                at,
+                answer: Some(("1234".into(), answer)),
+            });
+            for ticket in [expected, false] {
+                let mut query = String::new();
+                assert!(pc.take_auto_rate(Some(&wish), &mut query));
+                assert_eq!(query.contains("rlAutoRateTicket=1234"), ticket, "{case}");
+                assert!(!query.contains("home") && !query.contains("away"));
+            }
+        }
+    }
+}
