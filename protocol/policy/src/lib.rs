@@ -71,6 +71,7 @@ pub mod pyrowave;
 pub mod quality;
 pub mod quick_suspend;
 pub mod radial_wheel;
+pub mod rate_check;
 pub mod reanchor_gate;
 pub mod recovery;
 pub mod resolution_scale;

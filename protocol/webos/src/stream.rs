@@ -172,6 +172,13 @@ pub struct LaunchIntent {
     pub control_tile: bool,
 }
 
+impl LaunchIntent {
+    fn fresh_game(self) -> bool {
+        !self.join_running && !self.resume_only && !self.confirm_replace && !self.continue_here
+            && !self.control_tile
+    }
+}
+
 /// What a stream needs to start.
 pub struct Request {
     pub session_id: u64,
@@ -1186,7 +1193,26 @@ fn connect(
         None
     };
     let video_capabilities = webos_video_capabilities(legacy_ndl);
+    // webOS exposes the medium and speed, but no reliable data cost or connection
+    // identity. Never probe a page there. A fresh launch can still use the paired offer.
+    let auto_rate = (request.auto_rate
+        && info.capabilities.has(Feature::AutoRateCheck)
+        && request.intent.fresh_game()
+        && !automatic
+        && request.pause.is_none()
+        && info.current_game == 0
+        && info.current_game_uuid.as_deref().is_none_or(str::is_empty)
+        && request.app.control == nightjar_core::http::AppControl::None)
+        .then(|| nightjar_policy::rate_check::AutoRate {
+            wanted_kbps: settings.bitrate_kbps,
+            remote: request.address.parse().ok().is_none_or(|ip| {
+                nightjar_core::internet::is_tunnel(ip) || !nightjar_core::session::is_private(ip)
+            }),
+            link_mbps: network.wired_link_mbps(),
+            ..Default::default()
+        });
     let launch = LaunchRequest {
+        auto_rate,
         // Without RFI the control stream never acknowledges long-term references.
         acked_ltr: decoder_supports_rfi(offer.formats, video_capabilities),
         app_id: request.app.id,
@@ -1633,6 +1659,22 @@ pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>)
 mod tests {
     use super::*;
     use nightjar_policy::http::AppControl;
+
+    #[test]
+    fn only_a_fresh_game_can_ask_for_an_auto_rate_check() {
+        let game = LaunchIntent { ask_first: true, ..Default::default() };
+        assert!(game.fresh_game());
+        assert!(LaunchIntent::default().fresh_game());
+        for excluded in [
+            LaunchIntent { join_running: true, ..game },
+            LaunchIntent { resume_only: true, ..game },
+            LaunchIntent { continue_here: true, ..game },
+            LaunchIntent { confirm_replace: true, ..game },
+            LaunchIntent { control_tile: true, ..game },
+        ] {
+            assert!(!excluded.fresh_game());
+        }
+    }
 
     #[test]
     fn the_end_of_a_stream_shows_what_the_pc_answered_without_asking_again() {

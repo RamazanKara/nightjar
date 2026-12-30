@@ -306,7 +306,14 @@ impl HostClientCanceller {
         self.0.cancel();
     }
 
-    /// Whether [`Self::cancel`] or [`super::HostClient::cancel_pending_requests`] was triggered.
+    /// Signal a short-lived worker to stop without blocking on socket
+    /// shutdown. Outstanding I/O keeps its deadline. Use [`Self::cancel`]
+    /// when the caller must interrupt a blocking read.
+    pub fn cancel_nowait(&self) {
+        self.0.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether [`Self::cancel`], [`Self::cancel_nowait`] or [`super::HostClient::cancel_pending_requests`] was triggered.
     pub fn is_cancelled(&self) -> bool {
         self.0.is_cancelled()
     }
@@ -719,7 +726,7 @@ pub(crate) fn probe_stream(
     )
 }
 
-fn send_inner(
+pub(super) fn send_inner(
     method: Option<&str>,
     request: &Request<'_>,
     cancel: &Cancel,

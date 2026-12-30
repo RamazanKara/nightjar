@@ -45,6 +45,8 @@ public final class WiredLink {
         final boolean wifi, cellular;
         /** Prefix length of the best route to the host on this network; 0 is the default route. */
         final int prefixLength;
+        long networkHandle;
+        boolean unmetered;
 
         Route(String interfaceName, boolean ethernet, boolean vpn, boolean active, int prefixLength) {
             this(interfaceName, ethernet, vpn, active, prefixLength, false, false);
@@ -95,11 +97,29 @@ public final class WiredLink {
         /** The route is Wi-Fi (not Ethernet and not cellular-only), for Wi-Fi keep-awake. */
         public final boolean wifi;
 
+        /** Identity for a short-lived check, from the very same route as the port hint. */
+        public final long networkHandle;
+        public final boolean unmetered, cellular, remote;
+
+        /** A non-default or ambiguous route must never borrow the cost of the default one. */
+        public boolean allowsIdleCheck() {
+            return networkHandle != 0 && unmetered && !cellular;
+        }
+
         public Hints(int mbps, boolean wireless) {
             this(mbps, wireless, wireless);
         }
 
         public Hints(int mbps, boolean wireless, boolean wifi) {
+            this(mbps, wireless, wifi, null);
+        }
+
+        Hints(int mbps, boolean wireless, boolean wifi, Route route) {
+            networkHandle = route == null || !route.active ? 0 : route.networkHandle;
+            unmetered = route != null && !route.vpn && route.unmetered && (route.ethernet || route.wifi);
+            cellular = route != null && route.cellular;
+            remote = route != null && (route.vpn || route.cellular
+                    || route.prefixLength == 0 && route.interfaceName != null);
             this.mbps = mbps;
             this.wireless = wireless;
             this.wifi = wifi;
@@ -126,7 +146,8 @@ public final class WiredLink {
         try {
             InetAddress address = InetAddress.getByName(host);
             List<Route> routes = routesTo(context, address);
-            return new Hints(mbpsToward(routes, WiredLink::sysfsMbps), wirelessToward(routes), wifiToward(routes));
+            return new Hints(mbpsToward(routes, WiredLink::sysfsMbps), wirelessToward(routes), wifiToward(routes),
+                    bestRoute(routes));
         } catch (IOException | RuntimeException e) {
             // Unresolvable name, no permission or a connectivity service that is gone: no hints.
             return new Hints(0, false, false);
@@ -191,13 +212,16 @@ public final class WiredLink {
                         }
                     }
                     if (prefix >= 0) {
-                        routes.add(new Route(properties.getInterfaceName(),
+                        Route path = new Route(properties.getInterfaceName(),
                                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
                                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
                                         !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
                                 network.equals(active), prefix,
                                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
-                                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)));
+                                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR));
+                        path.networkHandle = network.getNetworkHandle();
+                        path.unmetered = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+                        routes.add(path);
                     }
                 }
             }
@@ -362,10 +386,15 @@ public final class WiredLink {
         if (capabilities == null) {
             return new ArrayList<>();
         }
-        return activeNetworkRoute(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+        List<Route> routes = activeNetworkRoute(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+        for (Route route : routes) {
+            route.networkHandle = active.getNetworkHandle();
+            route.unmetered = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        }
+        return routes;
     }
 
     /**

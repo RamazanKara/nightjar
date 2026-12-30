@@ -231,7 +231,7 @@ public class NvConnectionPacketSizeTest {
     }
 
     /** Makes a network of {@code type} the default one, on a LAN; the type is its netId here. */
-    private static Network useNetwork(int type) {
+    static Network useNetwork(int type) {
         ConnectivityManager connMgr = (ConnectivityManager) RuntimeEnvironment.getApplication()
                 .getSystemService(Context.CONNECTIVITY_SERVICE);
         ShadowConnectivityManager shadow = Shadows.shadowOf(connMgr);

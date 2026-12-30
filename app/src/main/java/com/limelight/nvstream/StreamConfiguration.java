@@ -4,6 +4,8 @@ import com.limelight.nvstream.http.FecChoice;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.HostDisplayChoice;
+import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.utils.HdrBrightness;
 import com.limelight.utils.HdrCalibrationStore;
 
@@ -196,6 +198,14 @@ public class StreamConfiguration {
             return this;
         }
         
+        /** The resolved Auto or chosen budget, shared by a page preview and the actual start. */
+        public Builder setStartBitrate(PreferenceConfiguration prefs, boolean small, boolean freshPicture) {
+            return setBitrate(small ? NightjarPolicyJni.INPUT_ONLY_SMALL_BITRATE_KBPS : prefs.bitrate)
+                    .setProbeFirstBitrate(false)
+                    .setAutomaticBitrate(!small && prefs.automaticBitrate)
+                    .setMeasuredStart(freshPicture && !prefs.keepBitrate);
+        }
+
         public StreamConfiguration.Builder setBitrate(int bitrate) {
             config.bitrate = bitrate;
             return this;

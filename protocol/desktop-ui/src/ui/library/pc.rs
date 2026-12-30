@@ -68,6 +68,10 @@ impl Launcher {
             )
     }
 
+    pub(in crate::ui) fn focused_app(&self) -> Option<i32> {
+        self.focused_key.as_deref()?.strip_prefix("app:")?.parse().ok()
+    }
+
     /// What a TV's head says of a PC's list: how many covers it has, and the one that has the focus with the
     /// word that would stand under it.
     pub(in crate::ui) fn apps_named(&self, view: &View<'_>, id: u64) -> (usize, Option<Named>) {
@@ -78,11 +82,7 @@ impl Launcher {
             return (0, None);
         };
         let count = self.pc_list(view, host, apps).indices.len();
-        let focused = self
-            .focused_key
-            .as_deref()
-            .and_then(|key| key.strip_prefix("app:"))
-            .and_then(|id| id.parse::<i32>().ok())
+        let focused = self.focused_app()
             .and_then(|id| apps.iter().find(|app| app.id == id))
             .map(|app| {
                 let running = running_app_id(host) == Some(app.id);

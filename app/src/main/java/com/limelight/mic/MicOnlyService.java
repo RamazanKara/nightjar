@@ -203,6 +203,8 @@ public class MicOnlyService extends Service {
             main.post(() -> stopSelf(startId));
             return START_NOT_STICKY;
         }
+        // Audio can stay connected while a different PC's game library is in front.
+        com.limelight.nvstream.AutoRateCheck.streamOpened();
         running = true;
         if (speakers) speakersPc = intent.getStringExtra(EXTRA_PC_UUID);
         X509Certificate cert = null;
@@ -342,6 +344,7 @@ public class MicOnlyService extends Service {
         connection = null;
         lastMessage = null;
         if (session != null) session.end();
+        if (running) com.limelight.nvstream.AutoRateCheck.streamClosed();
         running = false;
         speakersPc = null;
         if (closing != null) {

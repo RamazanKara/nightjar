@@ -1152,7 +1152,12 @@ public class ComputerManagerService extends Service {
     public class ApplistPoller {
         private Thread thread;
         private final ComputerDetails computer;
-        private long pollerHandle;
+        private volatile long pollerHandle;
+
+        public boolean busy() {
+            long h = pollerHandle;
+            return h == 0 || NightjarHostsJni.applistPollerBusy(h);
+        }
         private boolean startFailedNoEndpoint;
 
         public ApplistPoller(ComputerDetails computer) { this.computer = computer; }
@@ -1162,7 +1167,10 @@ public class ComputerManagerService extends Service {
 
         public void pollNow() {
             long h = pollerHandle;
-            if (h != 0) NightjarHostsJni.applistPollerPollNow(h);
+            if (h != 0) {
+                com.limelight.nvstream.AutoRateCheck.libraryRequest(computer.uuid);
+                NightjarHostsJni.applistPollerPollNow(h);
+            }
         }
 
         private boolean isCurrentWorker() { return thread == Thread.currentThread() && !Thread.currentThread().isInterrupted(); }
@@ -1197,6 +1205,7 @@ public class ComputerManagerService extends Service {
                 return;
             }
             startFailedNoEndpoint = false;
+            com.limelight.nvstream.AutoRateCheck.libraryRequest(computer.uuid);
             final long h = NightjarHostsJni.applistPollerStart(
                     handle, computer.uuid, addr.address, addr.port, computer.httpsPort, cert);
             if (h == 0) {

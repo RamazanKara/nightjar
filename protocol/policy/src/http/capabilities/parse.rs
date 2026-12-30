@@ -106,6 +106,7 @@ impl Evidence {
             quick_suspend_version: -1,
             stream_dvr_version: -1,
             launch_curtain_version: -1,
+            auto_rate_check_version: -1,
             party_audio_version: -1,
             nvidia_enhancements: 0,
             internet_play_version: -1,
@@ -197,6 +198,9 @@ impl Evidence {
                     e.stream_dvr_version = unsigned(&text, 0xFFFF) as i32
                 }
                 "LaunchCurtainVersion" => e.launch_curtain_version = unsigned(&text, 0xFFFF) as i32,
+                "AutoRateCheckVersion" => {
+                    e.auto_rate_check_version = unsigned(&text, 0xFFFF) as i32
+                }
                 rubylight_protocol::party_audio::SERVERINFO_FIELD => {
                     e.party_audio_version = unsigned(&text, 0xFFFF) as i32
                 }

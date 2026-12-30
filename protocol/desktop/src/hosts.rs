@@ -502,6 +502,7 @@ impl Hosts {
             classic: None,
             native_epoch: 0,
             library_reads: Default::default(),
+            library_jobs: Default::default(),
             internet_polls: Default::default(),
             native_seq: 0,
             interrupted_native_seq: 0,

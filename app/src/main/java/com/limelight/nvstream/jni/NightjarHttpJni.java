@@ -43,6 +43,8 @@ public final class NightjarHttpJni {
                                            String deviceName);
     public static native void clientDestroy(long handle);
     public static native void clientCancelPendingRequests(long handle);
+    public static native void clientCancelAutoRate(long handle);
+    public static native boolean clientCheckAutoRate(long handle, String capsJson, String planJson);
     public static native void clientSetServerCertDer(long handle, byte[] certDer);
     public static native void setSecondScreen(boolean secondScreen);
 

@@ -818,6 +818,18 @@ impl App {
     }
 
     pub(super) fn handle_launcher_event(&mut self, event: &SDL_Event) {
+        // SAFETY: the event type is the first member of every SDL event.
+        let kind = SDL_EventType(unsafe { event.r#type });
+        if needs_launcher_focus(kind, false)
+            || matches!(kind, SDL_EVENT_MOUSE_MOTION | SDL_EVENT_MOUSE_WHEEL
+                | SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP)
+        {
+            self.rate_page.input(Instant::now());
+        } else if matches!(kind, SDL_EVENT_WINDOW_FOCUS_LOST | SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_OCCLUDED)
+        {
+            self.rate_page.interrupt();
+        }
         if cfg!(target_os = "tvos") && nightjar_desktop_media::siri_remote::pointer_select(event) {
             return;
         }
@@ -908,11 +920,11 @@ impl App {
                 self.launcher.input_source = source;
             }
         }
-        // SAFETY: reading the event type.
-        let kind = SDL_EventType(unsafe { event.r#type });
         // A pointer that only moves takes no ring from the keys.
         self.launcher.clicked |= kind == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        self.note_gamepad_activity(event);
+        if self.note_gamepad_activity(event) && kind == SDL_EVENT_GAMEPAD_AXIS_MOTION {
+            self.rate_page.input(Instant::now());
+        }
         self.note_render_device(kind);
         self.note_display_colors(kind);
         if kind == SDL_EVENT_SYSTEM_THEME_CHANGED {
@@ -1312,6 +1324,9 @@ impl App {
             let sc26_pointer = self.pads.take_sc26_pointer_events();
             sc26_event = self.launcher_gamepad_allowed()
                 && (!sc26_events.is_empty() || !sc26_pointer.is_empty());
+            if sc26_event {
+                self.rate_page.input(Instant::now());
+            }
             self.handle_sc26_launcher_events(&sc26_events);
             self.handle_sc26_launcher_pointer(&sc26_pointer);
         } else {
@@ -1392,6 +1407,7 @@ impl App {
             repaint_in,
             next_host_poll,
         });
+        let timeout = self.rate_page.limit_wait(now, timeout);
         let wake_before = LAUNCHER_WAKE_EVENTS.with(Cell::get);
         if self.wait_launcher_events(timeout, seen) {
             state_changed = true;
@@ -1501,6 +1517,9 @@ impl App {
             if network != self.launcher.network {
                 state_changed = true;
             }
+            if self.launcher.network.unmetered_path != network.unmetered_path {
+                self.rate_page.interrupt();
+            }
             self.launcher.network = network;
         }
         // A start's decoder checks, run on a worker since the last frame.
@@ -1509,6 +1528,9 @@ impl App {
             && let Ok(network) = receiver.try_recv()
         {
             state_changed = true;
+            if self.launcher.network.unmetered_path != network.unmetered_path {
+                self.rate_page.interrupt();
+            }
             self.launcher.network = network;
             self.network_query = None;
             if let Some((host, app, resume, kind)) = self.network_launch.take() {
@@ -1685,6 +1707,19 @@ impl App {
         let had_pending_end = self.pending_end.is_some();
         self.show_pending_end();
         self.tip_step();
+        // SAFETY: SDL window flags are read on the launcher thread.
+        let flags = unsafe { SDL_GetWindowFlags(self.window) };
+        let visible = if cfg!(any(target_os = "ios", target_os = "tvos")) {
+            window_shown(flags) && flags & SDL_WINDOW_OCCLUDED == 0
+        } else {
+            animations_seen(flags) && controllers_focused(flags)
+        };
+        let idle = visible && self.launcher_idle_for_question()
+            && matches!(self.launcher.dialog, Dialog::None)
+            && self.network_test.is_none() && self.link_page.is_none()
+            && !self.stick_nav.any_held() && !sc26_event
+            && !self.gui.ctx.input(|i| i.pointer.any_down());
+        self.check_rate_when_idle(idle);
         if had_pending_end && self.pending_end.is_none() {
             state_changed = true;
         }

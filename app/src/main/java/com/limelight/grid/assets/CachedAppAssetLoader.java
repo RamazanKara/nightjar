@@ -115,6 +115,15 @@ public class CachedAppAssetLoader {
         return ChosenPictures.isOwnTile(key) || withoutArt.contains(key);
     }
 
+    /** A disk miss can enqueue a host fetch. Include it until the view has its answer. */
+    public boolean coversPending() {
+        return busy(cacheExecutor) || busy(networkExecutor) || busy(foregroundExecutor);
+    }
+
+    private static boolean busy(ThreadPoolExecutor pool) {
+        return !pool.getQueue().isEmpty() || pool.getActiveCount() != 0;
+    }
+
     public void cancelBackgroundLoads() {
         cacheExecutor.getQueue().clear();
     }
@@ -147,6 +156,7 @@ public class CachedAppAssetLoader {
                 return null;
             }
 
+            com.limelight.nvstream.AutoRateCheck.libraryRequest(computer.uuid);
             InputStream in = networkLoader.getBitmapStream(tuple);
             if (in != null) {
                 // Write the stream straight to disk
@@ -274,6 +284,7 @@ public class CachedAppAssetLoader {
                 // Nothing on disk: the title stands in for the artwork unless the host sends some.
                 textView.setVisibility(View.VISIBLE);
                 try {
+                    com.limelight.nvstream.AutoRateCheck.libraryRequest(computer.uuid);
                     task.executeOnExecutor(networkExecutor, tuple);
                 } catch (RejectedExecutionException ignored) {
                     // Loader shut down concurrently.
