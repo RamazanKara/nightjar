@@ -418,6 +418,8 @@ Once heat has slowed the device down for ten seconds, a message says so, at most
 
 Unavailable measurements display **—**, not zero. Some devices or rendering paths cannot report display callbacks, and host processing requires host-provided data. **Measure input latency** runs a separate input-to-rendered-frame probe; neither overlay mode infers that measurement from the displayed stages. Optional [host hardware metrics](#host-hardware-metrics) appear separately from these timings.
 
+On Android, when a stream runs faster than the refresh rate the screen reports, Nightjar ignores uneven display timing. If display reports stop entirely while pictures are still going out, it tries to restore them twice for up to five seconds each.
+
 Debug groups diagnostics into Video, Network and Decode and scrolls on smaller screens. It adds timing percentiles, decoder settings, GPU driver and upscaling details where available. Existing Advanced selections become Debug. Statistics ends with a status line of lasting facts about the stream, such as HDR or a codec this PC or device lacks; each is also said once per PC as a message.
 
 **Stream & device diagnostics** in the Control Center (on Android under **Diagnostics**) is a report to read or copy during a stream. Its **Picture check** compares the size requested, received and drawn, and leaves out what it cannot know. A scale of 1:1 means one picture pixel for each screen pixel; reach that first when text looks soft, then try **4:4:4 full color**. Packed 4:4:4 travels as a larger coded picture that holds the color, which is not scaling. For games, look at frame rate, decode time and pacing first. On Android the report adds those rows while the performance overlay is on; the Picture check works without it.

@@ -211,6 +211,95 @@ fn remembered_probe_stops_once_on_suppression_or_reset() {
 }
 
 #[test]
+fn above_refresh_real_callbacks_with_skips_do_not_start_a_repair() {
+    // One second of Android tablet callback arrivals (120 fps, Ultra, frames 601–720).
+    // Replay every other callback to model 60 Hz, with one missing and one late.
+    const ARRIVALS_US: [u64; 60] = [
+        0, 19183, 33899, 56196, 70805, 87777, 104511, 121798, 142422, 153190, 172968, 189133,
+        204153, 221069, 238930, 255605, 271213, 288962, 302700, 321193, 340698, 353251, 372738,
+        387936, 408726, 422520, 440329, 454515, 496112, 503242, 512589, 528784, 548480, 563021,
+        579929, 603648, 622226, 628752, 645732, 663433, 681314, 697574, 714005, 730238, 744747,
+        762671, 780867, 797755, 813969, 829499, 847833, 864187, 880231, 897186, 910413, 927389,
+        948520, 961289, 982586, 997840,
+    ];
+    let mut watch = CompositorWatch::new();
+    watch.poll_for_refresh(SEC_NS, false, false, true);
+    for second in 1..=30 {
+        let start = second * SEC_NS;
+        for i in 0..120 {
+            watch.on_released(start + i * FRAME_120_NS, true);
+        }
+        for (i, us) in ARRIVALS_US.iter().enumerate() {
+            if i != 20 {
+                let t = start + us * 1000 + if i == 30 { 12_000_000 } else { 0 };
+                watch.on_rendered(t, t, t);
+            }
+        }
+        assert_eq!(
+            watch.poll_for_refresh(start + SEC_NS, false, false, true),
+            CompositorAction::None
+        );
+    }
+    assert!(watch.take_event().is_none());
+}
+
+#[test]
+fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
+    const FRAME: u64 = SEC_NS / 90;
+    let mut watch = CompositorWatch::new();
+    let mut now = SEC_NS;
+    watch.poll_for_refresh(now, false, false, true);
+    let mut actions = Vec::new();
+    for second in 1..=60 {
+        // Even extreme judder or one report a second is different from silence.
+        feed_second(
+            &mut watch,
+            now,
+            90,
+            |_| FRAME,
+            |i| {
+                (second <= 6 || (second <= 12 && i == 0)).then_some(if i % 2 == 0 {
+                    100_000
+                } else {
+                    2 * FRAME
+                })
+            },
+        );
+        now += SEC_NS;
+        let action = watch.poll_for_refresh(now, false, false, true);
+        if action != CompositorAction::None {
+            actions.push((second, action));
+        }
+    }
+    use CompositorAction::{KeepOn, Stop};
+    assert_eq!(
+        actions,
+        [(15, KeepOn), (20, Stop), (23, KeepOn), (28, Stop)]
+    );
+    assert!(!watch.is_locked_on());
+
+    // Back in range the same uneven callbacks can still trigger the ordinary pulse.
+    for i in 1..=4 {
+        feed_second(
+            &mut watch,
+            now,
+            90,
+            |_| FRAME,
+            |n| Some(if n % 2 == 0 { 100_000 } else { 2 * FRAME }),
+        );
+        now += SEC_NS;
+        assert_eq!(
+            watch.poll(now, false, false),
+            if i == 4 {
+                CompositorAction::Pulse
+            } else {
+                CompositorAction::None
+            }
+        );
+    }
+}
+
+#[test]
 fn trigger1_gives_up_if_hal_never_delivers_callbacks() {
     let mut w = CompositorWatch::new();
     let mut now = SEC_NS;
