@@ -94,9 +94,15 @@ public final class HomeView {
     }
 
     public void save(SharedPreferences prefs) {
-        prefs.edit().putString(KEY_LAYOUT, layout.name().toLowerCase(java.util.Locale.ROOT))
-                .putString(KEY_GROUP, group.name().toLowerCase(java.util.Locale.ROOT))
-                .putString(KEY_SIZE, size.name().toLowerCase(java.util.Locale.ROOT))
+        save(prefs, true, true);
+    }
+
+    /** Do not turn plugin defaults into a View choice when changing a different setting. */
+    void save(SharedPreferences prefs, boolean layoutChosen, boolean groupChosen) {
+        SharedPreferences.Editor edit = prefs.edit();
+        if (layoutChosen) edit.putString(KEY_LAYOUT, layout.name().toLowerCase(java.util.Locale.ROOT));
+        if (groupChosen) edit.putString(KEY_GROUP, group.name().toLowerCase(java.util.Locale.ROOT));
+        edit.putString(KEY_SIZE, size.name().toLowerCase(java.util.Locale.ROOT))
                 .putString(KEY_SORT, sort.name().toLowerCase(java.util.Locale.ROOT))
                 .putString(KEY_ORDER, order.name().toLowerCase(java.util.Locale.ROOT)).apply();
     }

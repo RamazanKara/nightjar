@@ -37,8 +37,10 @@ public final class HomeViewSheet {
         }
         final HomeView before = current.get();
         final Consumer<HomeView> persist = updated -> {
+            HomeView previous = current.get();
             setView.accept(updated);
-            updated.save(PreferenceManager.getDefaultSharedPreferences(activity));
+            updated.save(PreferenceManager.getDefaultSharedPreferences(activity),
+                    previous.layout != updated.layout, previous.group != updated.group);
         };
         // Off a phone the panel hangs under its button, at the end of the first heading.
         ActionSheet sheet = GlassForm.of(activity) == GlassForm.PHONE
@@ -64,6 +66,7 @@ public final class HomeViewSheet {
                 new int[] {R.string.home_view_layout_grid, R.string.home_view_layout_list, R.string.home_view_layout_rows},
                 current.get().layout.ordinal(), at -> {
                     HomeView next = current.get().with(HomeView.Layout.values()[at]);
+                    com.limelight.ui.PluginStore.saveLibrary(activity, next.layout.name().toLowerCase(java.util.Locale.ROOT));
                     persist.accept(next);
                     for (View part : sizeSection) {
                         part.setVisibility(next.layout == HomeView.Layout.LIST ? View.GONE : View.VISIBLE);

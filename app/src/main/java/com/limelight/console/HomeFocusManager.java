@@ -150,7 +150,7 @@ final class HomeFocusManager {
             }
         });
         list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitColumns(r - l));
-        ConsoleHomeListAdapter adapter = new ConsoleHomeListAdapter(activity, null, host.feed()::host, listener);
+        ConsoleHomeListAdapter adapter = new ConsoleHomeListAdapter(list.getContext(), null, host.feed()::host, listener);
         adapter.setListLayout(host.view().layout == HomeView.Layout.LIST);
         adapter.setWithStage(!host.isTelevision());
         host.setAdapter(adapter);
@@ -199,7 +199,7 @@ final class HomeFocusManager {
     void setUpShelves(ConsoleHomeAdapter.Listener listener) {
         Activity activity = host.activity();
         RecyclerView list = host.list();
-        ConsoleHomeAdapter shelves = new ConsoleHomeAdapter(activity, null, host.feed()::host, listener);
+        ConsoleHomeAdapter shelves = new ConsoleHomeAdapter(list.getContext(), null, host.feed()::host, listener);
         host.setShelves(shelves);
         ShelfLayoutManager rows = new ShelfLayoutManager(activity, LinearLayoutManager.VERTICAL,
                 () -> host.shelves().isFastTravel() || Motion.reduced(activity));
@@ -267,7 +267,7 @@ final class HomeFocusManager {
         Activity activity = host.activity();
         RecyclerView list = host.list();
         int content = widthPx - list.getPaddingLeft() - list.getPaddingRight();
-        int count = columnsFor(content, cardWidth(activity, host.view().coverScale(activity)));
+        int count = columnsFor(content, cardWidth(host.list().getContext(), host.view().coverScale(activity) * PluginLibrary.width(host.list().getContext())));
         int columnWidth = content / count;
         list.post(() -> {
             if (count != columns) {
