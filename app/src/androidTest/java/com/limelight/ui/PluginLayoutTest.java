@@ -189,11 +189,12 @@ public final class PluginLayoutTest extends Instrumentation {
                 "stream colours changed");
         int accent = dock.getColor(R.color.nj_surface_control_center_card_rim_on);
         int tile = dock.getColor(R.color.nj_surface_control_center_card_fill_on);
-        check(accent == dock.getColor(R.color.nj_color_moon), "active dock icon colour");
-        check(androidx.core.graphics.ColorUtils.calculateContrast(accent, tile) >= 4.5, "active dock label contrast");
+        check(accent == dock.getColor(R.color.nj_color_moon_ink), "active dock icon colour");
+        double label = androidx.core.graphics.ColorUtils.calculateContrast(accent, tile);
+        check(label >= 4.5, "active dock label contrast " + label);
         double ratio = androidx.core.graphics.ColorUtils.calculateContrast(warning, panel | 0xff000000);
         check(ratio >= 4.5, "stream warning contrast " + ratio);
-        Log.i("PluginLayout", current + " page minimum=" + minimum + " warning=" + ratio);
+        Log.i("PluginLayout", current + " page minimum=" + minimum + " warning=" + ratio + " active dock=" + label);
     }
 
     private static GameStage stage(Context context, boolean game, int width) {
