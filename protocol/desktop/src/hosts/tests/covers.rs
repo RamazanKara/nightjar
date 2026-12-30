@@ -377,7 +377,7 @@ fn covers_shown_in(
     let (store, dir) = art_store(name);
     let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
     let id = hosts.list[0].id;
-    for app in 1..=4 {
+    for &app in shown[0] {
         Arc::make_mut(&mut hosts.list[0].art_versions).insert(app, "v1".into());
         let (image, prepared, sized) = cover_from(Some(png([20, 200, 20])), 1.0);
         hosts
@@ -1427,7 +1427,7 @@ fn cover_conversion_preserves_rgb_and_premultiplies_alpha() {
 }
 
 #[test]
-fn only_small_memory_machines_release_offscreen_art_for_playback() {
+fn small_memory_desktops_release_offscreen_art_for_playback() {
     assert!(!trim_stream_art(0));
     assert!(!trim_stream_art(-1));
     assert!(!trim_stream_art(8192));
@@ -1437,7 +1437,7 @@ fn only_small_memory_machines_release_offscreen_art_for_playback() {
 
 #[test]
 fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_copies() {
-    let (mut hosts, ctx, _store, dir) = covers_shown_in("stream", &[&[1, 2, 3, 4], &[4]]);
+    let (mut hosts, ctx, _store, dir) = covers_shown_in("stream", &[&[1, 2, 3, 4, 5], &[4, 5]]);
     let pc = &hosts.list[0];
     let Art::Ready(other) = &pc.art[&2] else {
         unreachable!()
@@ -1448,6 +1448,7 @@ fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_co
     let pc = &mut hosts.list[0];
     assert!(matches!(pc.art[&1], Art::Ready(_)));
     assert!(matches!(pc.art[&4], Art::Ready(_)));
+    assert!(matches!(pc.art[&5], Art::Ready(_)));
     assert!(pc.art_dropped(2) && pc.art_dropped(3));
     assert!(ctx.tex_manager().read().meta(other).is_none());
     assert!(ctx.tex_manager().read().meta(soft).is_none());

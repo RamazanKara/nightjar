@@ -108,8 +108,8 @@ impl App {
         self.gui.cancel_launcher_nav();
         self.launcher.stream_takes_controllers();
         // SAFETY: SDL_GetSystemRAM has no preconditions and returns MiB.
-        if cfg!(target_os = "tvos")
-            || (!cfg!(target_os = "ios") && hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() }))
+        if cfg!(any(target_os = "ios", target_os = "tvos"))
+            || hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() })
         {
             self.hosts
                 .trim_for_stream(&self.gui.ctx, connecting.host_id, connecting.plan().app.id);
