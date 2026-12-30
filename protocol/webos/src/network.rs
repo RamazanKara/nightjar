@@ -4,7 +4,7 @@
 
 use nightjar_desktop_ui::network_types::Network;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Practical bulk Ethernet throughput ceiling (in Mbps) of a USB 2.0 High-Speed (480 Mbps raw)
 /// adapter such as an RTL8153 or AX88179 on a TV's USB 2.0 EHCI port. The Ethernet PHY reports
@@ -64,16 +64,12 @@ fn usb_device_speed(iface_path: &Path) -> Option<String> {
 }
 
 fn usb_speed_from_device(device: &Path) -> Option<String> {
-    let mut dir: PathBuf = device.to_path_buf();
-    for _ in 0..4 {
+    for dir in device.ancestors().take(4) {
         let is_usb_device = fs::read_to_string(dir.join("uevent"))
             .ok()
             .is_some_and(|s| s.lines().any(|line| line == "DEVTYPE=usb_device"));
         if is_usb_device {
             return fs::read_to_string(dir.join("speed")).ok();
-        }
-        if !dir.pop() {
-            break;
         }
     }
     None
@@ -125,8 +121,14 @@ mod tests {
         assert!(wifi.wifi);
         assert_eq!(wifi.link_mbps, 0);
         assert_eq!(classify(false, true, Some("100\n"), None).link_mbps, 100);
-        assert_eq!(classify(false, true, Some("-1"), Some("480")), Network::default());
-        assert_eq!(classify(false, false, Some("100"), None), Network::default());
+        assert_eq!(
+            classify(false, true, Some("-1"), Some("480")),
+            Network::default()
+        );
+        assert_eq!(
+            classify(false, false, Some("100"), None),
+            Network::default()
+        );
     }
 
     #[test]
@@ -162,20 +164,31 @@ mod tests {
 
     #[test]
     fn usb_speed_is_read_from_usb_device_ancestor() {
-        let root = std::env::temp_dir().join(format!("nightjar-webos-net-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "nightjar-webos-net-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
         let usb_dev = root.join("usb3/3-1");
         let usb_if = usb_dev.join("3-1:1.0");
         fs::create_dir_all(&usb_if).unwrap();
         fs::write(usb_dev.join("uevent"), "MAJOR=189\nDEVTYPE=usb_device\n").unwrap();
         fs::write(usb_dev.join("speed"), "480\n").unwrap();
-        fs::write(usb_if.join("uevent"), "DEVTYPE=usb_interface\nDRIVER=r8152\n").unwrap();
+        fs::write(
+            usb_if.join("uevent"),
+            "DEVTYPE=usb_interface\nDRIVER=r8152\n",
+        )
+        .unwrap();
         assert_eq!(usb_speed_from_device(&usb_if).as_deref(), Some("480\n"));
 
         let platform_dev = root.join("soc/c3700000.ethernet");
         fs::create_dir_all(&platform_dev).unwrap();
         fs::write(platform_dev.join("uevent"), "DRIVER=stmmaceth\n").unwrap();
         assert_eq!(usb_speed_from_device(&platform_dev), None);
-        let _ = fs::remove_dir_all(&root);
+        fs::remove_dir_all(root).unwrap();
     }
 }

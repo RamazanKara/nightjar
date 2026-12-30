@@ -1369,7 +1369,7 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
