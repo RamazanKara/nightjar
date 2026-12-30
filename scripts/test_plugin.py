@@ -23,13 +23,20 @@ class PluginFiles(unittest.TestCase):
         self.folder = Path(tmp.name) / "showcase"
         self.folder.mkdir()
         self.recipe = self.folder / "plugin.json"
-        self.recipe.write_bytes((plugin.PLUGINS / "showcase/plugin.json").read_bytes())
+        # No submitted file is read by this suite, even for an update to a built-in look.
+        night = dict.fromkeys(("canvas", "surface", "selected", "control"), "#121212")
+        night.update(text="#FFFFFF", quiet="#CCCCCC", accent="#FFDD55")
+        self.recipe.write_text(json.dumps({
+            "format": 1, "id": "showcase", "version": 1, "name": "Example", "author": "Test",
+            "license": "CC0-1.0", "summary": "A test.", "description": "A test plugin.",
+            "shape": {"control": 6}, "texts": {"de": {"palettes": {"ruby": "Rot"}}},
+            "palettes": [{"id": name, "name": name, "night": night} for name in ("ruby", "lime")],
+        }, indent=2), encoding="utf-8", newline="\n")
 
     def test_strict_files_before_cargo(self):
         with patch.object(plugin, 'cargo') as cargo:
-            for name in ('showcase', 'ledger', 'almanac', 'pebble', 'high-score'):
-                plugin.recipe(plugin.PLUGINS / name)
-            self.assertEqual(cargo.call_count, 5)
+            plugin.recipe(self.folder)
+            cargo.assert_called_once()
             data = json.loads(self.recipe.read_bytes())
             data['script'] = 'custom'
             self.recipe.write_text(json.dumps(data))
@@ -38,9 +45,9 @@ class PluginFiles(unittest.TestCase):
             self.recipe.write_bytes(b' ' * 16385)
             with self.assertRaises(ValueError):
                 plugin.recipe(self.folder)
-            self.assertEqual(cargo.call_count, 5)
+            cargo.assert_called_once()
 
-    def test_one_folder_when_main_moves(self):
+    def test_one_recipe_when_main_moves(self):
         # A GitHub pull_request checkout is a merge commit. Its first parent can be
         # newer than the event's base SHA. Only the contributor's change belongs to it.
         root = self.folder.parent
@@ -60,30 +67,50 @@ class PluginFiles(unittest.TestCase):
         git('commit', '--allow-empty', '-q', '-m', 'base')
         base = git('rev-parse', 'HEAD')
         recipe = target / 'plugin.json'
-        recipe.write_text('v1')
+        recipe.write_text('{"version": 1}')
         proposal = commit(base)
         recipe.unlink()
         (root / 'client/main.txt').write_text('upstream')
         advanced = commit(base)
-        recipe.write_text('v1')
+        recipe.write_text('{"version": 1}')
         merge = commit(advanced, proposal)
         git('update-ref', 'HEAD', merge)
-        with patch.object(plugin, 'ROOT', root), patch.object(plugin, 'PLUGINS', target.parent):
-            with self.assertRaisesRegex(ValueError, 'one plugin folder'):
-                plugin.submission_folder(base)
-            self.assertEqual(plugin.submission_folder('HEAD^1'), 'sample')
-            recipe.write_text('v2')
+        with patch.object(plugin, 'ROOT', root):
+            with self.assertRaisesRegex(ValueError, 'one plugin'):
+                plugin.submission(base)
+            self.assertEqual(plugin.submission('HEAD^1'), ('sample', 0))
+            recipe.write_text('{"version": 2}')
             update = commit(merge)
             git('update-ref', 'HEAD', update)
-            self.assertEqual(plugin.submission_folder('HEAD^1'), 'sample')
-            for path in ('client/other.txt', 'client/plugins/another/plugin.json'):
+            self.assertEqual(plugin.submission('HEAD^1'), ('sample', 1))
+            for path in ('client/other.txt', 'client/plugins/another/plugin.json',
+                         'client/plugins/sample/shots/tv-day-home.webp'):
                 other = root / path
                 other.parent.mkdir(parents=True, exist_ok=True)
                 other.write_text('unrelated')
                 git('update-ref', 'HEAD', commit(merge))
                 with self.assertRaisesRegex(ValueError, 'one plugin'):
-                    plugin.submission_folder('HEAD^1')
+                    plugin.submission('HEAD^1')
                 other.unlink()
+            recipe.unlink()
+            git('update-ref', 'HEAD', commit(merge))
+            with self.assertRaisesRegex(ValueError, 'Keep the original'):
+                plugin.submission('HEAD^1')
+            recipe.write_text('{"version": 1}')
+            other.write_bytes(b'picture only')
+            git('update-ref', 'HEAD', commit(merge))
+            with self.assertRaisesRegex(ValueError, 'Nightjar makes the pictures'):
+                plugin.submission('HEAD^1')
+
+    def test_update_must_raise_version(self):
+        with patch.object(plugin, 'cargo') as cargo:
+            for previous in (1, 2):
+                with self.assertRaisesRegex(ValueError, 'version: increase'):
+                    plugin.recipe(self.folder, previous)
+            cargo.assert_not_called()
+            self.recipe.write_text(json.dumps(dict(json.loads(self.recipe.read_bytes()), version=2)))
+            plugin.recipe(self.folder, 1)
+            cargo.assert_called_once()
 
     def test_errors_identify_the_field(self):
         raw = self.recipe.read_bytes()
@@ -108,7 +135,9 @@ class PluginFiles(unittest.TestCase):
         self.assertLessEqual(len(encoded), plugin.TARGET_SHOT)
         with Image.open(io.BytesIO(encoded)) as preview:
             self.assertEqual(preview.size, (640, 360))
-        self.assertLessEqual(6 * len(plugin.PREVIEWS) * plugin.TARGET_SHOT, 1_500_000)
+        max_bytes = len(plugin.PREVIEWS) * plugin.TARGET_SHOT + 65
+        self.assertLessEqual(max_bytes, 245_000)
+        self.assertLessEqual(6 * max_bytes, 1_500_000)
 
     def test_previews_and_hash(self):
         def fixture(*args, **kwargs):
@@ -120,28 +149,19 @@ class PluginFiles(unittest.TestCase):
                     Image.new('RGB', (32, 24), '#CE1E49').save(out / f'{form}-{mode}-{lang}-{page}.png')
         with patch.object(plugin, 'cargo', fixture):
             artifacts = self.folder.parent / 'artifacts'
-            with self.assertRaisesRegex(ValueError, 'Missing shots'):
-                plugin.check(self.folder, False, artifacts)
-            self.assertEqual(len(list((artifacts / 'showcase/shots').iterdir())), 17)
+            plugin.check(self.folder, False, artifacts)
+            self.assertEqual(len(list((artifacts / 'showcase').glob('*.png'))), 48)
+            self.assertFalse((self.folder / 'shots').exists())
+            stamp = hashlib.sha256(self.recipe.read_bytes()).hexdigest()
+            self.recipe.write_bytes(self.recipe.read_bytes().replace(b'\n', b'\r\n'))
             plugin.check(self.folder, True, None)
+            shots = self.folder / 'shots'
+            self.assertEqual(len(list(shots.glob('*.webp'))), 16)
+            self.assertEqual((shots / plugin.STAMP).read_bytes(), (stamp + '\n').encode())
+            # An updated recipe checks successfully over existing maintainer previews.
+            self.recipe.write_bytes(self.recipe.read_bytes().replace(b'Example', b'Example Two'))
             plugin.check(self.folder, False, None)
-            # Preserve the stamp and names, replace a valid picture with unrelated art.
-            path = self.folder / 'shots/tv-day-home.webp'
-            Image.new('RGB', (32, 24), '#0011ff').save(path)
-            with self.assertRaisesRegex(ValueError, 'tv-day-home.webp'):
-                plugin.check(self.folder, False, artifacts)
-            self.assertEqual(len(list((artifacts / 'showcase/fresh').glob('*.png'))), 48)
-            self.assertEqual(len(list((artifacts / 'showcase/submitted').glob('*.webp'))), 16)
-        stamp = hashlib.sha256(self.recipe.read_bytes()).hexdigest()
-        with self.assertRaisesRegex(ValueError, 'Stale'):
-            plugin.packaged(self.folder, 'old')
-        path = self.folder / 'shots/tv-day-home.webp'
-        path.write_bytes(b'x' * (plugin.MAX_SHOT + 1))
-        with self.assertRaisesRegex(ValueError, '40 KB'):
-            plugin.packaged(self.folder, stamp)
-        path.unlink()
-        with self.assertRaisesRegex(ValueError, 'Missing'):
-            plugin.packaged(self.folder, stamp)
+            self.assertEqual((shots / plugin.STAMP).read_bytes(), (stamp + '\n').encode())
 
 
 if __name__ == '__main__':

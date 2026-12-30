@@ -18,9 +18,8 @@ FORMS = ("phone", "tablet", "desktop", "tv")
 MODES = ("night", "day")
 PAGES = ("home", "game")
 PREVIEWS = tuple(itertools.product(FORMS, MODES, PAGES))
-MAX_SHOT = 40 * 1024
-# Six built-in sets of 16 pictures must fit together in 1.5 MB.
-TARGET_SHOT = 15 * 1024
+# Leave room for the stamp within 245,000 bytes per folder.
+TARGET_SHOT = 15_300
 STAMP = "plugin.sha256"
 ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
@@ -80,7 +79,7 @@ def check_fields(data):
     visit(data, "$")
 
 
-def recipe(folder):
+def recipe(folder, previous_version=0):
     """No executable input. Read at most one bounded ordinary file."""
     own = folder.name == "own"
     require(ID.fullmatch(folder.name) and not folder.is_symlink() and folder.is_dir(), "Invalid plugin folder")
@@ -105,6 +104,7 @@ def recipe(folder):
         raise ValueError(f"{error.json_path}: {detail}")
     require(data["id"] == folder.name, f"id: use the folder name {folder.name!r}")
     check_fields(data)
+    require(data["version"] > previous_version, f"version: increase it above {previous_version} for this update")
     cargo("run", "--locked", "--quiet", "-p", "nightjar-policy", "--example", "plugin_check", input=raw)
     return raw
 
@@ -120,7 +120,7 @@ def webp(png):
             image.save(out, format="WEBP", quality=quality, method=6)
             if out.tell() <= TARGET_SHOT:
                 return out.getvalue()
-    raise ValueError(f"Unable to fit {png.name} into 15 KiB")
+    raise ValueError(f"Unable to fit {png.name} into {TARGET_SHOT} bytes")
 
 
 def render(folder, out):
@@ -138,90 +138,48 @@ def render(folder, out):
                 im.verify()
 
 
-def packaged(folder, stamp):
-    from PIL import Image
-    shots = folder / "shots"
-    require(not shots.is_symlink() and shots.is_dir(), "Missing shots directory. Download shots from the plugin-renders artifact or run shots locally.")
-    expected = {"-".join(key) + ".webp" for key in PREVIEWS} | {STAMP}
-    require({p.name for p in shots.iterdir()} == expected, "Missing or unexpected files in shots")
-    for path in shots.iterdir():
-        require(not path.is_symlink() and path.is_file(), f"Not a regular file: {path.name}")
-        require(0 < path.stat().st_size <= MAX_SHOT, f"{path.name} is empty or over 40 KB")
-        if path.name == STAMP:
-            require(path.read_text(encoding="ascii").strip() == stamp, "Stale pictures. Run shots again.")
-        else:
-            with Image.open(path, formats=["WEBP"]) as image:
-                require(max(image.size) <= 960 and not image.is_animated, f"Invalid picture {path.name}")
-                image.load()
-
-
-def compare_previews(dest, out, artifacts):
-    """Ignore small differences in rasterization or WebP encoding across machines."""
-    from PIL import Image, ImageChops, ImageStat
-
-    def thumbnail(path):
-        with Image.open(path) as image:
-            return image.convert("RGB").resize((48, 48), Image.Resampling.BOX)
-
-    differences = []
-    for form, mode, page in PREVIEWS:
-        name = f"{form}-{mode}-{page}.webp"
-        supplied = dest / name
-        fresh = out / f"{form}-{mode}-en-{page}.png"
-        if artifacts:
-            submitted = artifacts / "submitted"
-            submitted.mkdir(exist_ok=True)
-            (submitted / name).write_bytes(supplied.read_bytes())
-        diff = ImageChops.difference(thumbnail(supplied), thumbnail(fresh))
-        mean = sum(ImageStat.Stat(diff).mean) / 3
-        pixels = diff.get_flattened_data() if hasattr(diff, "get_flattened_data") else diff.getdata()
-        changed = sum(max(rgb) > 48 for rgb in pixels) / (48 * 48)
-        if mean > 12 or changed > 0.20:
-            differences.append(f"{name} (mean {mean:.1f}, {changed:.0%} changed)")
-    require(not differences, "Previews differ from the demo library. Run shots again. " + ", ".join(differences))
-
-
 def write_shots(dest, out, stamp):
     dest.mkdir(parents=True, exist_ok=True)
-    require(not any(p.is_symlink() or not p.is_file() for p in dest.iterdir()), "Invalid shots entry")
+    expected = {"-".join(key) + ".webp" for key in PREVIEWS} | {STAMP}
+    for path in dest.iterdir():
+        require(path.name in expected and not path.is_symlink() and path.is_file(), f"Unexpected path {path}")
     for form, mode, page in PREVIEWS:
         png = out / f"{form}-{mode}-en-{page}.png"
         (dest / f"{form}-{mode}-{page}.webp").write_bytes(webp(png))
     (dest / STAMP).write_text(stamp + "\n", encoding="ascii", newline="\n")
 
 
-def check(folder, update, artifacts):
-    raw = recipe(folder)
-    stamp = hashlib.sha256(raw).hexdigest()
-    dest = folder / "shots"
+def check(folder, update, artifacts, previous_version=0):
+    raw = recipe(folder, previous_version)
     with tempfile.TemporaryDirectory(prefix="nightjar-plugins-", dir=ROOT / "client") as tmp:
         out = Path(tmp)
         render(folder, out)
-        if update:
-            write_shots(dest, out, stamp)
         if artifacts:
-            target = artifacts / folder.name / "fresh"
+            target = artifacts / folder.name
             target.mkdir(parents=True, exist_ok=True)
             for path in out.glob("*.png"):
                 (target / path.name).write_bytes(path.read_bytes())
-            # Browser-only authors can download the exact set even when their first check fails.
-            write_shots(target.parent / "shots", out, stamp)
-        packaged(folder, stamp)
-        compare_previews(dest, out, artifacts / folder.name if artifacts else None)
-    print(f"{folder.name} passed, {len(raw)} bytes, 48 renders, 16 packaged pictures")
+        if update:
+            stamp = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+            write_shots(folder / "shots", out, stamp)
+    print(f"{folder.name} passed, {len(raw)} bytes, 48 renders" + (", 16 packaged pictures" if update else ""))
 
 
-def submission_folder(base):
-    paths = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", base, "HEAD"],
-                                    cwd=ROOT).decode().split("\0")[:-1]
-    require(paths and all(re.fullmatch(r"client/plugins/[a-z][a-z0-9-]{0,31}/.+", p) for p in paths),
-            "Change one plugin folder only. Submit other files separately.")
-    ids = {p.split("/")[2] for p in paths}
-    require(len(ids) == 1, "Submit one plugin per pull request")
-    name = ids.pop()
+def submission(base):
+    diff = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-status", "-z", base, "HEAD"], cwd=ROOT
+    ).decode().split("\0")[:-1]
+    require(len(diff) == 2, "Submit only one plugin.json file. Nightjar makes the pictures for you.")
+    status, path = diff
+    match = re.fullmatch(r"client/plugins/([a-z][a-z0-9-]{0,31})/plugin\.json", path)
+    require(match, "Submit only plugin.json. Nightjar makes the pictures for you.")
+    require(status in ("A", "M"), "Keep the original folder and its plugin.json")
+    name = match[1]
     require(name not in {"own", "nightjar"}, "id: own and nightjar are reserved")
-    require((PLUGINS / name / "plugin.json").is_file(), "Keep the original folder and its plugin.json")
-    return name
+    if status == "A":
+        return name, 0
+    original = subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=ROOT)
+    return name, json.loads(original)["version"]
 
 
 def main():
@@ -233,15 +191,19 @@ def main():
     target.add_argument("--added-since")
     parser.add_argument("--artifacts", type=Path)
     args = parser.parse_args()
+    previous_version = 0
     if args.all:
         names = sorted({"own"} | {p.name for p in PLUGINS.iterdir() if p.is_dir()})
+    elif args.added_since:
+        name, previous_version = submission(args.added_since)
+        names = [name]
     else:
-        names = [submission_folder(args.added_since) if args.added_since else args.id]
+        names = [args.id]
     for name in names:
         require(name and ID.fullmatch(name), "Provide an id")
-        if name == "own" and args.command == "shots":
+        if name == "own":
             (PLUGINS / "own").mkdir(exist_ok=True)
-        check(PLUGINS / name, args.command == "shots", args.artifacts)
+        check(PLUGINS / name, args.command == "shots", args.artifacts, previous_version)
 
 
 if __name__ == "__main__":
