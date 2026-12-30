@@ -63,6 +63,7 @@ class WrittenTimes {
     interface Screen {
         long intervalNs();
         long deadlineNs();
+        default boolean usesWriteLead() { return true; }
     }
 
     // Counted over all streams: an answer that comes after its stream's end belongs to nobody.
@@ -91,6 +92,7 @@ class WrittenTimes {
     private Screen screen;
     private volatile int takenOpen, cameLater, answered;
     private boolean logged;
+    private boolean forceProbe;
 
     /** The view the pictures go to; null when there is none to ask (TextureView). */
     void setView(SurfaceView view) {
@@ -98,9 +100,11 @@ class WrittenTimes {
     }
 
     /** A stream starts. {@code benchmarkLagNs}: what the decoder test found for this decoder, 0 for nothing. */
-    void start(long benchmarkLagNs, Screen screen) {
+    void start(long benchmarkLagNs, Screen screen, boolean eligible) {
         SurfaceView target = view;
-        boolean on = target != null && MediaCodecHelper.debugSwitch(SWITCH, true);
+        String setting = MediaCodecHelper.debugProperty(SWITCH);
+        forceProbe = "1".equals(setting);
+        boolean on = target != null && (forceProbe || (eligible && !"0".equals(setting)));
         start(on ? benchmarkLagNs : 0, on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 WindowDataspace.load() ? new SurfaceProbe(target) : null, screen);
     }
@@ -183,6 +187,8 @@ class WrittenTimes {
                 take(answer[1], answer[2]);
             }
         }
+        // Display timing arrives after start and can change during playback.
+        if (!forceProbe && !screen.usesWriteLead()) return;
         if (askedId != 0 && nowNs - askedNs < FORGET_NS) return;
         askedId = 0;
         int id;

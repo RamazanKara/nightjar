@@ -810,7 +810,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         sourceBeatEnabled = MediaCodecHelper.debugSwitch("source_beat", true);
         bunchesEnabled = MediaCodecHelper.debugSwitch("balanced_bunches", true);
         startHostFrameClock(trackContentRate, clockSync);
-        writtenTimes.start(benchmarkedLagNs(), vsyncPacer);
+        boolean measureWrites = configuredFormat != null && VendorLowLatencyKeys.asksForOutputFence(configuredFormat)
+                && vulkanRenderer == null && upscaler == null && outputVsyncAvailable && !prefs.ultraLowLatency;
+        writtenTimes.start(measureWrites ? benchmarkedLagNs() : 0, vsyncPacer, measureWrites);
         if (asyncMode.isActive()) {
             asyncMode.commitMode();
             asyncMode.startPerformanceHints();
