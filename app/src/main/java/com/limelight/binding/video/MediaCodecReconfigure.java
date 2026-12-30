@@ -223,6 +223,14 @@ final class MediaCodecReconfigure {
         return alignment > 1 ? (value + alignment - 1) / alignment * alignment : value;
     }
 
+    // GLES textures and packed chroma geometry belong to the starting size. Check the
+    // decoder's combined maximum without scheduling a resize or showing a refusal.
+    boolean canRotateInPlace(int width, int height) {
+        ReconfigureCaps published = publishedReconfigureCaps();
+        return published != null && r.packing == null && r.upscaler == null
+                && resizeRequest(published, width, height) != null;
+    }
+
     boolean prepareForReconfigure(int width, int height) {
         if (r.decoderFailure != null || r.stopping) return false;
         // Read first: the configure that published it saw packing set up.
@@ -231,9 +239,14 @@ final class MediaCodecReconfigure {
             MoonBridge.bridgeClDisplayMessage("Reconnect to change the logical size of a packed full-chroma stream.");
             return false;
         }
-        if (published == null) {
-            return false;
-        }
+        if (published == null) return false;
+        ResizeRequest request = resizeRequest(published, width, height);
+        if (request == null) return false;
+        pendingResize.set(request);
+        return true;
+    }
+
+    private ResizeRequest resizeRequest(ReconfigureCaps published, int width, int height) {
         // A request the input thread has not applied yet already raised the maximum.
         ResizeRequest waiting = pendingResize.get();
         int[] max = StreamResizePolicy.coveringMax(r.maxDecodeWidth, r.maxDecodeHeight, width, height);
@@ -241,10 +254,9 @@ final class MediaCodecReconfigure {
         if (!published.caps.isSizeSupported(width, height) || !published.caps.isSizeSupported(max[0], max[1])) {
             LimeLog.warning("Decoder cannot switch to " + width + "x" + height + " within " +
                     max[0] + "x" + max[1]);
-            return false;
+            return null;
         }
-        pendingResize.set(new ResizeRequest(width, height, max[0], max[1], waiting));
-        return true;
+        return new ResizeRequest(width, height, max[0], max[1], waiting);
     }
 
     void cancelReconfigure() {
