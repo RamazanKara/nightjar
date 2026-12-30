@@ -1183,3 +1183,130 @@ fn check_pq_draw(matrix: i32) {
         SDL_Quit();
     }
 }
+
+/// Sample all sixteen Bayer phases per step, on both the code and linear-light paths.
+#[test]
+#[ignore = "needs a Vulkan device and SDL's offscreen video driver"]
+fn direct_dark_ramp_dithers_only_ten_bit_sources() {
+    const WIDTH: usize = 65 * 4;
+    let _sdl = crate::sdl::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // SAFETY: all resources belong to this thread, and the plane buffers outlive their uploads.
+    unsafe {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, c"offscreen".as_ptr());
+        assert!(SDL_Init(SDL_INIT_VIDEO), "{}", crate::sdl::error());
+        let window = SDL_CreateWindow(c"Dither".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = crate::sdl::create_renderer(window, true);
+        assert!(!renderer.is_null(), "{}", crate::sdl::error());
+        let target = SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_TARGET,
+            WIDTH as i32,
+            4,
+        );
+        let dst = SDL_FRect {
+            x: 0.0,
+            y: 0.0,
+            w: WIDTH as f32,
+            h: 4.0,
+        };
+        let mut worst = 0.0f32;
+        for ten in [false, true] {
+            let code = |step: usize| if ten { 64 + step } else { 16 + step };
+            let pack = |code: usize| {
+                if ten {
+                    ((code as u16) << 6).to_le_bytes().to_vec()
+                } else {
+                    vec![code as u8]
+                }
+            };
+            let mut luma: Vec<_> = (0..WIDTH * 4)
+                .flat_map(|i| pack(code(i % WIDTH / 4)))
+                .collect();
+            let mut chroma = pack(if ten { 512 } else { 128 }).repeat(WIDTH * 2);
+            let mut info = picture(
+                if ten { FRAME_P010 } else { FRAME_NV12 },
+                &mut luma,
+                &mut chroma,
+                WIDTH as i32 * if ten { 2 } else { 1 },
+            );
+            (info.width, info.height, info.color_space, info.color_trc) = (WIDTH as i32, 4, 1, 1);
+            let layout = PlanarLayout::of_semi_planar(&info).unwrap();
+            let parameters =
+                super::super::present::planar_parameters(&info, layout, false, 1.0, 1.0);
+            let mut pass = PlanesPass::for_frames(renderer, layout).unwrap();
+            pass.draw_frame(renderer, ptr::null_mut(), &info, &parameters)
+                .unwrap();
+            for color_scale in [1.0, 0.5] {
+                let look = SdlLook {
+                    linear_output: false,
+                    color_scale,
+                    ..SDR
+                };
+                assert!(SDL_SetRenderTarget(renderer, target));
+                pass.draw_direct(renderer, &parameters, &dst, (WIDTH as i32, 4), look)
+                    .unwrap();
+                let read = SDL_RenderReadPixels(renderer, ptr::null());
+                assert!(!read.is_null(), "{}", crate::sdl::error());
+                let mut error = 0.0;
+                for step in 0..65 {
+                    let v = step as f32 / if ten { 876.0 } else { 219.0 };
+                    let linear = if v <= 0.04045 {
+                        v / 12.92
+                    } else {
+                        ((v + 0.055) / 1.055).powf(2.4)
+                    };
+                    let expected = 255.0
+                        * shader_output(
+                            [linear; 3],
+                            &direct_uniforms(&parameters, &dst, (0, 0), (WIDTH as i32, 4), look),
+                        )[0];
+                    let mut sum = 0;
+                    for y in 0..4 {
+                        for x in 0..4 {
+                            let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
+                            assert!(SDL_ReadSurfacePixel(
+                                read,
+                                step * 4 + x,
+                                y,
+                                &mut r,
+                                &mut g,
+                                &mut b,
+                                &mut a
+                            ));
+                            if !ten {
+                                assert_eq!(
+                                    [r, g, b, a],
+                                    [
+                                        expected.round() as u8,
+                                        expected.round() as u8,
+                                        expected.round() as u8,
+                                        255
+                                    ]
+                                );
+                            }
+                            sum += u32::from(g);
+                        }
+                    }
+                    error += (sum as f32 / 16.0 - expected).abs();
+                }
+                SDL_DestroySurface(read);
+                assert!(SDL_SetRenderTarget(renderer, ptr::null_mut()));
+                eprintln!(
+                    "ten={ten} scale={color_scale} mean error {} LSB",
+                    error / 65.0
+                );
+                if ten {
+                    worst = worst.max(error / 65.0);
+                }
+            }
+        }
+        SDL_DestroyTexture(target);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        assert!(worst < 0.03, "mean quantization error {worst}");
+    }
+}
