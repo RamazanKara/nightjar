@@ -57,6 +57,8 @@ public final class ControlCenterFavorites {
 
     public static ActionSheet create(Context context, Activity activity) {
         ActionSheet sheet = new ActionSheet(context, activity.getString(R.string.title_control_center_favorites));
+        // Over a stream the context is only a theme: focus, the fold, a TV's edges and hidden bars ask the owner.
+        sheet.setOwnerActivity(activity);
         sheet.subtitle().setSingleLine(false);
         sheet.subtitle().setMaxLines(3);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);

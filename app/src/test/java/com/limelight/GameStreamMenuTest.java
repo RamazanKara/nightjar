@@ -251,6 +251,9 @@ public class GameStreamMenuTest {
             assertEquals(1, game.suppressPipRefCount);
             assertFalse(menu.sheet().isShowing());
             android.app.Dialog editor = game.streamMenu;
+            assertSame(game, editor.getOwnerActivity());
+            View body = ReflectionHelpers.getField(editor, "body");
+            assertNotNull("keeps clear of the fold and a TV's edges", body.getTag(R.id.adaptive_layout));
             if (visit == 0) {
                 game.steerStreamMenu(android.view.KeyEvent.KEYCODE_BUTTON_B);
                 idle();
