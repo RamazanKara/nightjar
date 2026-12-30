@@ -869,17 +869,12 @@ public class MoonBridge implements MoonBridgeConstants {
         if (NightjarJni.isAvailable()) NightjarJni.frameWarpNoteFrame(ptsUs, frame);
     }
 
-    public static int frameWarpForPts(long ptsUs, float[] out) {
-        return NightjarJni.isAvailable() ? NightjarJni.frameWarpForPts(ptsUs, out) : FRAME_WARP_INACTIVE;
+    public static long frameWarpForPts(long ptsUs, float[] out) {
+        return NightjarJni.isAvailable() ? NightjarJni.frameWarpForPts(ptsUs, out) : Integer.toUnsignedLong(FRAME_WARP_INACTIVE);
     }
 
     public static int frameWarpPeekForPts(long ptsUs, float[] out) {
         return NightjarJni.isAvailable() ? NightjarJni.frameWarpPeekForPts(ptsUs, out) : FRAME_WARP_INACTIVE;
-    }
-
-    /** True when input prediction was requested, false for motion cover alone. */
-    public static boolean frameWarpFollowsInput() {
-        return frameWarpRequested;
     }
 
     public static long frameWarpInputState() {

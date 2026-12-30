@@ -445,20 +445,20 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_frameWarpNote
 
 /// The shift for the picture queued with `pts_us`, drawn now: `out` gets uv x, uv y, px x, px y,
 /// the lens terms k.x, k.y, n.x, n.y and the shader row (`frame_warp::WARP_FLOATS` floats), and
-/// the return is the HUD mask generation, -1 without a mask or -2 to draw it as it is
-/// (also when `out` is shorter).
+/// the low word is the HUD mask generation, -1 without a mask or -2 to draw it as it is
+/// (also when `out` is shorter). Bit 32 carries the live input lead for this draw.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_frameWarpForPts(
     env: JNIEnv,
     _: JClass,
     pts_us: jlong,
     out: JFloatArray,
-) -> jint {
+) -> jlong {
     let (code, values) = frame_warp::warp_for(frame_warp::frame_for_pts(pts_us));
     if !bridge::write_floats(&env, &out, &values) {
-        return frame_warp::WARP_INACTIVE;
+        return jlong::from(frame_warp::WARP_INACTIVE as u32);
     }
-    code
+    frame_warp::gles_draw_result(code)
 }
 
 /// As `frameWarpForPts`, without counting it in the statistics: whether the GLES presenter

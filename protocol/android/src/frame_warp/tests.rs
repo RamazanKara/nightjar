@@ -587,6 +587,17 @@ fn the_c_table_reports_leads_only_where_frame_warp_moves_the_camera() {
     warp.on_model(model(true, false));
     assert_eq!((API.leads)(), 1, "mouse lock");
 
+    let both = FrameWarp::asking(None, MASK_MAX_WIDTH, true, true);
+    begin(Some(both.clone()));
+    let code = warp_for(Some(1)).0;
+    assert_eq!(code, WARP_NO_MASK);
+    assert_eq!(gles_draw_result(code) >> 32, 0, "armed but learning");
+    both.on_model(model(true, false));
+    let locked = gles_draw_result(warp_for(Some(2)).0);
+    assert_eq!(locked as i32, WARP_NO_MASK);
+    assert_eq!(locked >> 32, 1, "locked with cover");
+    assert_eq!(gles_draw_result(WARP_INACTIVE) >> 32, 0);
+
     // Gyro-only lock leads once a model is present.
     let gyro = FrameWarp::asking(Some(0), MASK_MAX_WIDTH, true, false);
     begin(Some(gyro.clone()));
