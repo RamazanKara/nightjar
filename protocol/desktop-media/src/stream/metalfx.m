@@ -148,7 +148,9 @@ static id<MTLComputePipelineState> nj_conversion_pipeline(id<MTLDevice> device) 
     "kernel void yuv(texture2d<float, access::read> y [[texture(0)]], texture2d<float, access::sample> uv [[texture(1)]], texture2d<float, access::write> rgb [[texture(2)]], constant float4 *p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {"
     "if (xy.x >= rgb.get_width() || xy.y >= rgb.get_height() || xy.x >= y.get_width() || xy.y >= y.get_height()) return;"
     "constexpr sampler sm(coord::normalized, address::clamp_to_edge, filter::linear);"
-    "float2 pos=(float2(xy)+0.5f)/float2(y.get_width(),y.get_height());"
+    // Half-resolution UV may extend into decoder padding. Clamp to the last visible sample.
+    "float2 last=ceil(0.5f*float2(rgb.get_width(),rgb.get_height()))-0.5f;"
+    "float2 pos=min((float2(xy)+p[2].xy)*0.5f,last)/float2(uv.get_width(),uv.get_height());"
     "float l=(y.read(xy).r-p[0].x)*p[0].y; float2 c=(uv.sample(sm,pos).rg-p[0].z)*p[0].w;"
     "rgb.write(float4(saturate(float3(l+p[1].x*c.y,l+p[1].y*c.x+p[1].z*c.y,l+p[1].w*c.x)),1.0f),xy);}";
     NSError *error = nil;
@@ -201,6 +203,30 @@ void *nj_metalfx_new(void *layer, void *shared_queue, int iw, int ih, int ow, in
     }
 }
 
+// The progressive picture uses the top-field attachment. Keep the stream's
+// horizontal siting (left by default) if the decoder provides no location.
+static void nj_chroma_offsets(CVPixelBufferRef buffer, float *offset) {
+    CFTypeRef location = CVBufferCopyAttachment(buffer, kCVImageBufferChromaLocationTopFieldKey, NULL);
+    if (!location) return;
+    if (CFEqual(location, kCVImageBufferChromaLocation_Left) ||
+        CFEqual(location, kCVImageBufferChromaLocation_TopLeft) ||
+        CFEqual(location, kCVImageBufferChromaLocation_BottomLeft)) {
+        offset[0] = 1.0f;
+    } else if (CFEqual(location, kCVImageBufferChromaLocation_Center) ||
+               CFEqual(location, kCVImageBufferChromaLocation_Top) ||
+               CFEqual(location, kCVImageBufferChromaLocation_Bottom)) {
+        offset[0] = 0.5f;
+    }
+    if (CFEqual(location, kCVImageBufferChromaLocation_TopLeft) ||
+        CFEqual(location, kCVImageBufferChromaLocation_Top)) {
+        offset[1] = 1.0f;
+    } else if (CFEqual(location, kCVImageBufferChromaLocation_BottomLeft) ||
+               CFEqual(location, kCVImageBufferChromaLocation_Bottom)) {
+        offset[1] = 0.0f;
+    }
+    CFRelease(location);
+}
+
 // Writes into the next ring slot and returns its index (0..NJ_RING-1), or -1 on failure. There is
 // no CPU pixel readback; the wait keeps SDL's queue from reading the image before it is written.
 int nj_metalfx_draw(void *context, void *input, const float *parameters, double *gpu_ms) {
@@ -248,7 +274,10 @@ int nj_metalfx_draw(void *context, void *input, const float *parameters, double 
             [e setTexture:CVMetalTextureGetTexture(planes[0]) atIndex:0];
             [e setTexture:CVMetalTextureGetTexture(planes[1]) atIndex:1];
             [e setTexture:s.rgb atIndex:2];
-            [e setBytes:parameters length:8 * sizeof(float) atIndex:0];
+            float params[12] = {0};
+            memcpy(params, parameters, 10 * sizeof(float));
+            nj_chroma_offsets(buffer, &params[8]);
+            [e setBytes:params length:sizeof(params) atIndex:0];
             [e dispatchThreads:MTLSizeMake(s.rgb.width, s.rgb.height, 1)
          threadsPerThreadgroup:nj_metalfx_threadgroup_size(s.convert)];
             [e endEncoding];

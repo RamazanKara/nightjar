@@ -242,9 +242,12 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         return inputSurface;
     }
 
-    /** Whether a cropped edge ends half a texel inside: bilinear sampling, which does not clamp. */
-    boolean insetsCroppedEdges() {
-        return packing == null && mode == UpscalingPolicy.Mode.BILINEAR;
+    // Clamp taps, not the crop. This also covers a resized viewport and the magnifier.
+    private void setBilinearBounds(int program) {
+        if (packing == null && mode == UpscalingPolicy.Mode.BILINEAR) {
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(program, "halfTexel"),
+                    0.5f / pictureWidth, 0.5f / pictureHeight);
+        }
     }
 
     void setPictureCrop(float[] crop) {
@@ -482,6 +485,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         GLES30.glUseProgram(upscaleProgram);
         GLES30.glUniform1i(GLES30.glGetUniformLocation(upscaleProgram, "source"), 0);
         transformUniform = GLES30.glGetUniformLocation(upscaleProgram, "textureTransform");
+        setBilinearBounds(upscaleProgram);
         if (frameWarp) {
             initializeFrameWarp();
             if (tenBit) updateHdr();
@@ -580,6 +584,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         GLES30.glUseProgram(prog);
         GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "source"), 0);
         lutTransformUniform = GLES30.glGetUniformLocation(prog, "textureTransform");
+        setBilinearBounds(prog);
         if (frameWarp) {
             lutWarpUniform = GLES30.glGetUniformLocation(prog, "warp");
             lutLensUniform = GLES30.glGetUniformLocation(prog, "lens");

@@ -920,7 +920,7 @@ final class MediaCodecVulkanHelper {
         // AV1 from AMD encoders arrives with its alignment padding uncropped; the upscaler samples
         // the stream's part of it, and only a picture of another size ends upscaling.
         float[] crop = UpscalingPolicy.checkOutputFormat(r.outputFormat, r.packing != null, r.initialWidth, r.initialHeight,
-                current.insetsCroppedEdges(), Boolean.TRUE.equals(r.currentHdrMode), r.codecSelector.sdr10,
+                Boolean.TRUE.equals(r.currentHdrMode), r.codecSelector.sdr10,
                 current.drawsPqWarp(), r.upscalingPolicy);
         if (crop == null) return;
         current.setPictureCrop(crop);

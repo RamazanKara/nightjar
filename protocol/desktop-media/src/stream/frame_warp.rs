@@ -352,7 +352,7 @@ pub fn hud_areas(mask: &Mask, limit: usize) -> Vec<[f32; 4]> {
 }
 
 mod mesh;
-pub use mesh::{Corner, Mesh, render_texture, unshifted};
+pub use mesh::{Corner, Mesh, render_flipped, render_texture, unshifted};
 #[cfg(test)]
 use mesh::{LENS_ERROR, MAX_LENS_CELLS, lens_bend, lens_cells};
 

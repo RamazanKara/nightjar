@@ -1,4 +1,5 @@
 // CDF 9/7 lifting follows Themaister/pyrowave a0d2e71 (MIT, Hans-Kristian Arntzen).
+// Modified 2026-12-30 for RamazanKara/Rubylight: dither ten-bit planes on eight-bit sRGB output.
 // Modified 2026-12-21 for RamazanKara/Rubylight to skip unused loads and redundant transfers.
 #ifdef VULKAN
 Texture2D<float4> source : register(t0, space2);
@@ -218,6 +219,13 @@ float orderedDither(float2 position) {
     uint2 p = uint2(position) & 3;
     return (bayer[p.y * 4 + p.x] + 0.5) / 16.0;
 }
+// Dither after Frame Warp's fade, as in planes_direct.hlsl. Leave eight-bit
+// inputs and linear or HDR targets untouched.
+float4 finishSrgb(float3 rgb, float2 position) {
+    if ((flags & (16 | 64)) != 0)
+        rgb = saturate(rgb + (orderedDither(position) - 0.5) / 255.0);
+    return float4(rgb, 1);
+}
 // Flag 8192: the scanout present pass's gamma 2.2 encode (scanout_present.hlsl, exactly): scRGB
 // to BT.2020 nits, then gamma 2.2 over minNits..peak with half a 10-bit step of ordered dither.
 float3 gamma22FromScrgb(float3 linear709, float2 position) {
@@ -263,7 +271,7 @@ float4 planesDirect(float2 position) {
     // agree. sRGB fades after encoding, PQ fades in linear light.
     [branch] if (tonemap2 <= 0) {
         if ((flags & 1024) != 0 && srgbInput() && outputScale == 1)
-            return float4(code * fade, 1);
+            return finishSrgb(code * fade, position);
         // Keep the full conversion for HLG, gamma 2.2, and high-chroma
         // samples where rounding the two matrices can affect near-black PQ.
         if ((flags & (2 | 128 | 4096 | 8192)) == (2 | 4096) && outputScale == sdrWhite && fade == 1) {
@@ -281,7 +289,7 @@ float4 planesDirect(float2 position) {
     rgb *= outputScale;
     if ((flags & 8192) != 0) return float4(gamma22FromScrgb(rgb * fade, position), 1);
     if ((flags & 4096) != 0) return float4(pqFromScrgb(rgb * fade), 1);
-    if ((flags & 1024) != 0) rgb = saturate(srgbFromLinear(rgb));
+    if ((flags & 1024) != 0) return finishSrgb(saturate(srgbFromLinear(rgb)) * fade, position);
     return float4(rgb * fade, 1);
 }
 #endif

@@ -3,6 +3,7 @@
 precision highp float;
 uniform highp samplerExternalOES source;
 uniform mat4 textureTransform;
+uniform vec2 halfTexel;
 #ifdef LUT3D
 uniform highp sampler3D colorLut;
 uniform int lutEnabled;
@@ -22,7 +23,8 @@ vec3 applyLut3D(vec3 c) {
 #endif
 
 void main() {
-    vec3 rgb = texture(source, (textureTransform * vec4(uv, 0.0, 1.0)).xy).rgb;
+    vec2 at = clamp(uv, halfTexel, 1.0 - halfTexel);
+    vec3 rgb = texture(source, (textureTransform * vec4(at, 0.0, 1.0)).xy).rgb;
 #ifdef LUT3D
     if (lutEnabled != 0) rgb = applyLut3D(rgb);
 #endif

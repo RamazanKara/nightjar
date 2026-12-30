@@ -12,6 +12,7 @@
 precision highp float;
 uniform highp samplerExternalOES source;
 uniform mat4 textureTransform;
+uniform vec2 halfTexel;
 // xy: the shift of the picture's centre as fractions of its width and height; z: 1 to keep the mask's cells unshifted.
 uniform vec3 warp;
 // The lens terms the rest of the picture is turned through: xy = k, zw = [h00, h11] (0, 0, 1, 1 for a flat picture).
@@ -114,10 +115,11 @@ void main() {
             }
         }
     }
+    at = clamp(at, halfTexel, 1.0 - halfTexel);
     vec3 rgb = texture(source, (textureTransform * vec4(at, 0.0, 1.0)).xy).rgb;
     if (borderTangent.x != 0.0 || borderTangent.y != 0.0) {
-        vec2 a0 = clamp(at - borderTangent, 0.0, 1.0);
-        vec2 a1 = clamp(at + borderTangent, 0.0, 1.0);
+        vec2 a0 = clamp(at - borderTangent, halfTexel, 1.0 - halfTexel);
+        vec2 a1 = clamp(at + borderTangent, halfTexel, 1.0 - halfTexel);
         vec3 s0 = texture(source, (textureTransform * vec4(a0, 0.0, 1.0)).xy).rgb;
         vec3 s1 = texture(source, (textureTransform * vec4(a1, 0.0, 1.0)).xy).rgb;
         rgb = rgb * 0.5 + (s0 + s1) * 0.25;

@@ -43,6 +43,11 @@ public class UpscalingShaderTest {
 
     @Test
     public void frameWarpReadsTheMaskWhereThePixelIsThenFillsAndProbes() throws Exception {
+        for (String name : new String[] {"bilinear.frag", "warp.frag"}) {
+            String shader = source(name);
+            int clamp = shader.indexOf(", halfTexel, 1.0 - halfTexel);");
+            assertTrue(clamp >= 0 && shader.indexOf("textureTransform * vec4(at, 0.0, 1.0)") > clamp);
+        }
         String warp = source("warp.frag");
         assertTrue(warp.contains("uniform vec3 warp;"));
         assertTrue(warp.contains("uniform vec4 lens;"));
@@ -234,6 +239,21 @@ public class UpscalingShaderTest {
                 scaledSdr > 0 && linearMix > scaledSdr && scaledLut > linearMix && scaledToPq > scaledLut);
         String warp = source("warp.frag");
         assertTrue("warp LUT must run after edge fade", warp.contains("applyLut3D(rgb * fade)"));
+    }
+
+    @Test
+    public void packedSdrOnPqUsesVulkanReferenceWhiteWithoutRescalingTheLut() throws Exception {
+        String packed = source("packed444.frag");
+        String vulkan = Files.readString(Path.of("src/main/jni/vulkan/vulkan_renderer_internal.h"));
+        var white = Pattern.compile("const float sdrWhiteNits = ([0-9.]+);").matcher(packed);
+        assertTrue(white.find());
+        assertTrue(vulkan.contains("kSdrWhiteNits = " + white.group(1) + "f;"));
+        assertTrue(packed.contains("return sdrWhiteNits * mat3("));
+        assertTrue(packed.contains("return sdrWhiteNits * rgb;"));
+        assertTrue(packed.contains("linear2020 / sdrWhiteNits"));
+        double p = Math.pow(Double.parseDouble(white.group(1)) / 10000.0, 0.1593017578125);
+        double pq = Math.pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
+        assertEquals(594, Math.round(1023 * pq));
     }
 
     private int occurrences(String text, String token) {
