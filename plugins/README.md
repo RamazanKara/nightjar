@@ -13,6 +13,8 @@ python3 client/scripts/plugin.py shots my-look
 python3 client/scripts/plugin.py check my-look
 ```
 
+`shots` automatically uses Nightjar’s [invented games](../app/src/debug/java/com/limelight/demo/DemoConsole.java) and [demo covers](../scripts/demo/) to keep real game titles and logos out of pull requests.
+
 ## Write the file
 
 Keep `plugin.json` within 16,384 UTF-8 bytes. Ids start with a lowercase ASCII letter and contain up to 32 lowercase letters, digits and hyphens. `own` and `nightjar` are reserved. Start `version` at 1. Set `needs` only when your plugin depends on a specific version of the parts list. Older clients ignore unknown fields and keep their own part for a name they don't know. The submission check is stricter so a typo cannot ship by accident.
