@@ -437,6 +437,23 @@ pub(crate) fn get(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Er
     send(request, cancel, None)
 }
 
+/// A GET whose answer may take as long as it needs, with or without a stated length: only a
+/// stall of the read timeout ends it. A host may pace a large clipboard image for minutes.
+pub(crate) fn get_while_moving(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Error> {
+    connection(
+        request,
+        &[cancel],
+        Deadline::idle(request),
+        Some(write_timeout(request)),
+        &request_head(request, None),
+        None,
+        |stream, _| {
+            stream.flush().map_err(io_tls_error)?;
+            read_response_with_headers(stream, request.body_limit, &mut |_, _| Ok(()))
+        },
+    )
+}
+
 /// A POST body and its media type.
 #[derive(Clone, Copy)]
 pub(crate) struct Body<'a> {
@@ -622,14 +639,19 @@ pub(crate) fn probe(
     send_inner(None, request, cancel, &[], None, Some(timeout), headers)
 }
 
+/// Hands the body over as it arrives, with or without a stated length. `timeout` bounds the
+/// whole answer; without one it fails only once nothing moved for the read timeout.
 pub(crate) fn probe_stream(
     request: &Request<'_>,
     cancel: &Cancel,
-    timeout: Duration,
+    timeout: Option<Duration>,
     headers: &mut HeaderHook<'_>,
     on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
 ) -> Result<u64, Error> {
-    let deadline = Deadline::At(std::time::Instant::now() + timeout);
+    let deadline = timeout.map_or_else(
+        || Deadline::idle(request),
+        |timeout| Deadline::At(std::time::Instant::now() + timeout),
+    );
     let head_str = request_head(request, None);
     let too_large = || {
         Error::Malformed(format!(

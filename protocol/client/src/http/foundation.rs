@@ -437,7 +437,7 @@ impl HostClient {
                 body_limit: bytes as usize,
             },
             &self.cancel,
-            PROBE_TIMEOUT,
+            Some(PROBE_TIMEOUT),
             &mut |status, headers, _| {
                 check_probe_head(status, headers, &nonce)?;
                 body_started = Some(Instant::now());
