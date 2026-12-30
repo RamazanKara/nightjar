@@ -1,0 +1,16 @@
+{ "format": 1, "id": "showcase", "version": 1, "name": "Showcase", "author": "RamazanKara",
+  "license": "CC0-1.0", "best": ["tv", "handheld"],
+  "summary": "One game, one big Play button.",
+  "description": "Your last game fills the whole screen, with one round Play button in the middle that is already selected. Press down once and the games you play now slide in as a single row. Made for the couch and a remote.",
+  "palettes": [
+    { "id": "ruby", "name": "Ruby",
+      "night": { "canvas": "#060608", "surface": "#141419", "control": "#23232B", "selected": "#33333D", "text": "#FFFFFF", "quiet": "#CFCFD8", "accent": "#CE1E49" } },
+    { "id": "amber", "name": "Amber",
+      "night": { "canvas": "#080603", "surface": "#17130C", "control": "#292318", "selected": "#393122", "text": "#FFFAF0", "quiet": "#D8CFBE", "accent": "#F2A71B" } },
+    { "id": "teal", "name": "Teal",
+      "night": { "canvas": "#030708", "surface": "#0D1618", "control": "#192629", "selected": "#25363A", "text": "#F2FEFF", "quiet": "#BDD2D5", "accent": "#0E8C8C" } } ],
+  "shape": { "control": "round", "surface": 24, "cover": 14, "line": 0 },
+  "space": "roomy", "type": { "titles": "figtree", "text": "figtree" },
+  "background": { "kind": "plain" }, "focus": { "ring": "text", "grow": 1.04 }, "motion": "calm", "sounds": "glass",
+  "home": { "stage": "center", "rows": ["yours", "all"], "library": "rows", "covers": "wide", "names": "over", "tv": { "bar": "hidden" } },
+  "game": { "stage": "center", "facts": "tiles", "blocks": ["stream", "about"], "tv": { "bar": "hidden" } } }

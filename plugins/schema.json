@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nightjar plugin, format 1, parts 1",
+  "description": "Authoring schema. At most 16384 UTF-8 bytes. Readers ignore unknown fields.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "colors": {
+      "type": "object",
+      "properties": {
+        "canvas": {"$ref": "#/$defs/color"},
+        "surface": {"$ref": "#/$defs/color"},
+        "control": {"$ref": "#/$defs/color"},
+        "selected": {"$ref": "#/$defs/color"},
+        "text": {"$ref": "#/$defs/color"},
+        "quiet": {"$ref": "#/$defs/color"},
+        "accent": {"$ref": "#/$defs/color"}
+      },
+      "required": ["canvas", "surface", "control", "selected", "text", "quiet", "accent"],
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "night": {"$ref": "#/$defs/colors"},
+        "day": {"$ref": "#/$defs/colors"}
+      },
+      "required": ["id", "name", "night"],
+      "additionalProperties": false
+    },
+    "texts": {
+      "type": "object",
+      "properties": {
+        "summary": {"type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "description": {"type": "string", "minLength": 1, "maxLength": 420, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+        "palettes": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "shape": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "oneOf": [
+            {"type": "integer", "minimum": 0, "maximum": 26},
+            {"const": "round"}
+          ]
+        },
+        "surface": {"type": "integer", "minimum": 0, "maximum": 32},
+        "cover": {"type": "integer", "minimum": 0, "maximum": 26},
+        "line": {"type": "integer", "minimum": 0, "maximum": 2}
+      },
+      "additionalProperties": false
+    },
+    "type": {
+      "type": "object",
+      "properties": {
+        "titles": {"enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "text": {"enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]}
+      },
+      "additionalProperties": false
+    },
+    "background": {
+      "type": "object",
+      "properties": {
+        "kind": {"enum": ["plain", "glow", "floor"]},
+        "to": {"$ref": "#/$defs/color"},
+        "toNight": {"$ref": "#/$defs/color"},
+        "ink": {"$ref": "#/$defs/color"}
+      },
+      "additionalProperties": false
+    },
+    "focus": {
+      "type": "object",
+      "properties": {
+        "ring": {"enum": ["text", "accent"]},
+        "grow": {"type": "number", "minimum": 1, "maximum": 1.06}
+      },
+      "additionalProperties": false
+    },
+    "home": {
+      "type": "object",
+      "properties": {
+        "stage": {"enum": ["side", "center", "beside", "line"]},
+        "picture": {"enum": ["wide", "cover", "square"]},
+        "at": {"enum": ["start", "end"]},
+        "panel": {"type": "boolean"},
+        "facts": {"enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"enum": ["visible", "hidden"]},
+        "about": {"type": "boolean"},
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["recent", "stores", "yours", "all", "library"]}
+        },
+        "library": {"enum": ["rows", "grid", "list"]},
+        "covers": {"enum": ["poster", "wide", "square"]},
+        "names": {"enum": ["under", "over"]}
+      },
+      "additionalProperties": false
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "stage": {"enum": ["side", "center", "beside", "line"]},
+        "picture": {"enum": ["wide", "cover", "square"]},
+        "at": {"enum": ["start", "end"]},
+        "panel": {"type": "boolean"},
+        "facts": {"enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"enum": ["visible", "hidden"]},
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["stream", "about", "ratings", "time", "alike"]}
+        }
+      },
+      "additionalProperties": false
+    },
+    "form": {
+      "type": "object",
+      "properties": {
+        "motion": {"enum": ["regular", "calm", "quick", "none"]},
+        "sounds": {"enum": ["facet", "glass", "wood", "arcade"]},
+        "space": {"enum": ["regular", "compact", "roomy"]},
+        "shape": {"$ref": "#/$defs/shape"},
+        "type": {"$ref": "#/$defs/type"},
+        "background": {"$ref": "#/$defs/background"},
+        "focus": {"$ref": "#/$defs/focus"},
+        "home": {"$ref": "#/$defs/home"},
+        "game": {"$ref": "#/$defs/game"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "format": {"const": 1},
+    "id": {
+      "allOf": [
+        {"$ref": "#/$defs/id"},
+        {
+          "not": {"const": "nightjar"}
+        }
+      ]
+    },
+    "version": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "needs": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "name": {"type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "author": {"type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "idea": {"type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "license": {"const": "CC0-1.0"},
+    "best": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {"enum": ["phone", "tablet", "desktop", "tv", "handheld"]}
+    },
+    "summary": {"type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "description": {"type": "string", "minLength": 1, "maxLength": 420, "pattern": "^[^<>/\\\\\\u0000-\\u001f]+$"},
+    "palettes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {"$ref": "#/$defs/palette"}
+    },
+    "texts": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]{1,16}$"
+      },
+      "additionalProperties": {"$ref": "#/$defs/texts"}
+    },
+    "motion": {"enum": ["regular", "calm", "quick", "none"]},
+    "sounds": {"enum": ["facet", "glass", "wood", "arcade"]},
+    "space": {"enum": ["regular", "compact", "roomy"]},
+    "shape": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "oneOf": [
+            {"type": "integer", "minimum": 0, "maximum": 26},
+            {"const": "round"}
+          ]
+        },
+        "surface": {"type": "integer", "minimum": 0, "maximum": 32},
+        "cover": {"type": "integer", "minimum": 0, "maximum": 26},
+        "line": {"type": "integer", "minimum": 0, "maximum": 2},
+        "phone": {"$ref": "#/$defs/shape"},
+        "tablet": {"$ref": "#/$defs/shape"},
+        "desktop": {"$ref": "#/$defs/shape"},
+        "tv": {"$ref": "#/$defs/shape"}
+      },
+      "additionalProperties": false
+    },
+    "type": {
+      "type": "object",
+      "properties": {
+        "titles": {"enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "text": {"enum": ["figtree", "system", "serif", "rounded", "mono", "pixel"]},
+        "phone": {"$ref": "#/$defs/type"},
+        "tablet": {"$ref": "#/$defs/type"},
+        "desktop": {"$ref": "#/$defs/type"},
+        "tv": {"$ref": "#/$defs/type"}
+      },
+      "additionalProperties": false
+    },
+    "background": {
+      "type": "object",
+      "properties": {
+        "kind": {"enum": ["plain", "glow", "floor"]},
+        "to": {"$ref": "#/$defs/color"},
+        "toNight": {"$ref": "#/$defs/color"},
+        "ink": {"$ref": "#/$defs/color"},
+        "phone": {"$ref": "#/$defs/background"},
+        "tablet": {"$ref": "#/$defs/background"},
+        "desktop": {"$ref": "#/$defs/background"},
+        "tv": {"$ref": "#/$defs/background"}
+      },
+      "additionalProperties": false
+    },
+    "focus": {
+      "type": "object",
+      "properties": {
+        "ring": {"enum": ["text", "accent"]},
+        "grow": {"type": "number", "minimum": 1, "maximum": 1.06},
+        "phone": {"$ref": "#/$defs/focus"},
+        "tablet": {"$ref": "#/$defs/focus"},
+        "desktop": {"$ref": "#/$defs/focus"},
+        "tv": {"$ref": "#/$defs/focus"}
+      },
+      "additionalProperties": false
+    },
+    "home": {
+      "type": "object",
+      "properties": {
+        "stage": {"enum": ["side", "center", "beside", "line"]},
+        "picture": {"enum": ["wide", "cover", "square"]},
+        "at": {"enum": ["start", "end"]},
+        "panel": {"type": "boolean"},
+        "facts": {"enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"enum": ["visible", "hidden"]},
+        "about": {"type": "boolean"},
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["recent", "stores", "yours", "all", "library"]}
+        },
+        "library": {"enum": ["rows", "grid", "list"]},
+        "covers": {"enum": ["poster", "wide", "square"]},
+        "names": {"enum": ["under", "over"]},
+        "phone": {"$ref": "#/$defs/home"},
+        "tablet": {"$ref": "#/$defs/home"},
+        "desktop": {"$ref": "#/$defs/home"},
+        "tv": {"$ref": "#/$defs/home"}
+      },
+      "additionalProperties": false
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "stage": {"enum": ["side", "center", "beside", "line"]},
+        "picture": {"enum": ["wide", "cover", "square"]},
+        "at": {"enum": ["start", "end"]},
+        "panel": {"type": "boolean"},
+        "facts": {"enum": ["line", "chips", "tiles", "table", "none"]},
+        "bar": {"enum": ["visible", "hidden"]},
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {"enum": ["stream", "about", "ratings", "time", "alike"]}
+        },
+        "phone": {"$ref": "#/$defs/game"},
+        "tablet": {"$ref": "#/$defs/game"},
+        "desktop": {"$ref": "#/$defs/game"},
+        "tv": {"$ref": "#/$defs/game"}
+      },
+      "additionalProperties": false
+    },
+    "phone": {"$ref": "#/$defs/form"},
+    "tablet": {"$ref": "#/$defs/form"},
+    "desktop": {"$ref": "#/$defs/form"},
+    "tv": {"$ref": "#/$defs/form"}
+  },
+  "required": ["format", "id", "version", "name", "author", "license", "summary", "description", "palettes"],
+  "additionalProperties": false
+}

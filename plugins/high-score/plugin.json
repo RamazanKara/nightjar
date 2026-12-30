@@ -1,0 +1,14 @@
+{ "format": 1, "id": "high-score", "version": 1, "name": "High Score", "author": "RamazanKara",
+  "license": "CC0-1.0", "best": ["handheld", "desktop", "tv"],
+  "summary": "Bright lines, square corners, an arcade at night.",
+  "description": "Your library as an old arcade: square covers in thick frames, pixel letters, a glowing floor under everything and short, quick sounds. Always dark, as an arcade should be.",
+  "palettes": [
+    { "id": "coin", "name": "Coin",
+      "night": { "canvas": "#070512", "surface": "#120D26", "control": "#221A45", "selected": "#33276A", "text": "#FDFBFF", "quiet": "#CFC6EE", "accent": "#FFD935" } },
+    { "id": "laser", "name": "Laser",
+      "night": { "canvas": "#030B12", "surface": "#081925", "control": "#0F2C3F", "selected": "#174059", "text": "#F4FDFF", "quiet": "#B8DCE8", "accent": "#2FE6F5" } } ],
+  "shape": { "control": 0, "surface": 0, "cover": 0, "line": 2 },
+  "space": "regular", "type": { "titles": "pixel", "text": "mono" },
+  "background": { "kind": "floor", "to": "#2A0F52", "ink": "#FF3FA4" }, "focus": { "ring": "accent", "grow": 1.06 }, "motion": "quick", "sounds": "arcade",
+  "home": { "stage": "beside", "picture": "wide", "at": "end", "facts": "line", "rows": ["recent", "stores"], "library": "rows", "covers": "square", "names": "under" },
+  "game": { "stage": "beside", "picture": "wide", "at": "end", "facts": "tiles", "blocks": ["stream", "about"] } }

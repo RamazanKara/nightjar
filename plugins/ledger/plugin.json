@@ -1,0 +1,18 @@
+{ "format": 1, "id": "ledger", "version": 1, "name": "Ledger", "author": "RamazanKara",
+  "license": "CC0-1.0", "best": ["desktop", "handheld", "tv"],
+  "summary": "Your whole library as one quick list.",
+  "description": "No big pictures, no scrolling sideways: every game is one line with its store, play time and the last time you played. The fastest way through a large library, and the lightest look for older TVs and phones.",
+  "palettes": [
+    { "id": "green", "name": "Green",
+      "night": { "canvas": "#080C09", "surface": "#0F1511", "control": "#1C2620", "selected": "#26352C", "text": "#DDF6E3", "quiet": "#A5C8AF", "accent": "#4ADE80" },
+      "day":   { "canvas": "#F7F8F3", "surface": "#FFFFFF", "control": "#E6EAE0", "selected": "#D7DFD1", "text": "#17201A", "quiet": "#45524A", "accent": "#12733A" } },
+    { "id": "amber", "name": "Amber",
+      "night": { "canvas": "#0C0903", "surface": "#161107", "control": "#281F0E", "selected": "#372B14", "text": "#FFE9C2", "quiet": "#D3B988", "accent": "#FFB52E" },
+      "day":   { "canvas": "#FAF6EC", "surface": "#FFFFFF", "control": "#EEE5D0", "selected": "#E2D6B9", "text": "#241B0B", "quiet": "#574930", "accent": "#8A5300" } },
+    { "id": "white", "name": "White",
+      "night": { "canvas": "#0A0A0B", "surface": "#131315", "control": "#232326", "selected": "#313136", "text": "#F2F2F4", "quiet": "#BDBDC4", "accent": "#F2F2F4" } } ],
+  "shape": { "control": 3, "surface": 3, "cover": 3, "line": 1 },
+  "space": "compact", "type": { "titles": "mono", "text": "mono" },
+  "background": { "kind": "plain" }, "focus": { "ring": "accent", "grow": 1 }, "motion": "none", "sounds": "facet",
+  "home": { "stage": "line", "rows": ["library"], "library": "list" },
+  "game": { "stage": "line", "facts": "table", "blocks": ["stream", "about"] } }
