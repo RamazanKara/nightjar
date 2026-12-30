@@ -172,6 +172,7 @@ public final class NightjarSessionJni {
             LinkProbe hostCallback);
 
     public static native int pyroWaveStartKbps(
+            boolean chosen,
             int negotiatedFormats,
             int configuredKbps,
             boolean automaticBitrate,

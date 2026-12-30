@@ -730,3 +730,19 @@ fn transact_aborts_promptly_when_interrupted_during_retry_or_wait() {
     });
     assert!(start.elapsed() < Duration::from_secs(1));
 }
+
+#[test]
+fn pyrowave_withdrawn_at_describe_uses_the_standard_rate_in_announce() {
+    let mut launch = params(None);
+    launch.server_codec_mode_support |= SCM_PYROWAVE;
+    launch.config.supported_video_formats |= VIDEO_FORMAT_PYROWAVE;
+    launch.config.width = 1920;
+    launch.config.fps = 60;
+    launch.config.bitrate_kbps = 900_000;
+    let mut handshake = Handshake::new(launch).unwrap();
+    run(&mut handshake, sunshine_host);
+    let outcome = handshake.finish().unwrap();
+    assert_eq!(outcome.negotiated_video_format, VIDEO_FORMAT_H265_MAIN10);
+    assert_eq!(outcome.config.bitrate_kbps, 20_000);
+    assert!(outcome.sdp.contains("x-ml-video.configuredBitrateKbps:20000"));
+}

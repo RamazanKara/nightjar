@@ -567,11 +567,7 @@ final class NvConnectionPreflight {
 
         context.linkHints = WiredLink.hintsToward(appContext, context.serverAddress.address);
         RecentStreams.noteLink(context.linkHints);
-        context.startBitrateKbps = NightjarSessionJni.pyroWaveStartKbps(
-                context.negotiatedVideoFormats, context.streamConfig.getBitrate(),
-                context.streamConfig.isAutomaticBitrate(), context.negotiatedWidth,
-                context.negotiatedHeight, context.streamConfig.getRefreshRate(), context.linkHints.mbps,
-                context.streamConfig.getBitrateLimitKbps());
+        context.startBitrateKbps = NvConnection.pyroWaveStartKbps(context, context.linkHints.mbps);
         if ((context.negotiatedVideoFormats & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
             int[] notice = NightjarSessionJni.pyroWaveLinkNotice(
                     context.negotiatedVideoFormats, context.negotiatedWidth, context.negotiatedHeight,
