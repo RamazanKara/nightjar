@@ -611,6 +611,9 @@ android {
     namespace 'com.limelight'
 
     defaultConfig {
+        if (project.hasProperty("pluginLayoutTest")) {
+            testInstrumentationRunner "com.limelight.ui.PluginLayoutTest"
+        }
         applicationId "com.butterpollo.client"
         minSdk 25
         targetSdk 36
