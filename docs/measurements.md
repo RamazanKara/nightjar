@@ -8,6 +8,41 @@ build can differ. Measurements of the host and of both together are in Rubylight
 [measurement record](https://github.com/RamazanKara/Rubylight/blob/main/rust/PERFORMANCE.md).
 The frame pacing **Low latency** was called Lowest latency up to 8.1.2; it is the same mode.
 
+## Android stream health sampling
+
+On 30 December 2026 a POCO Pad M1 running Android 16 timed the Java stage summary from
+8.2.1 and a version with reusable arrays. The stream health worker reads the last two seconds
+once a second, even with the overlay closed. Previously it allocated and filtered up to ten
+600-entry arrays under the same lock used for frame input, output and display callbacks.
+Now it copies the samples and their times under that lock and filters and sorts them afterwards.
+The readers share about 94 KiB of scratch space per renderer. The window and the report stay the same.
+
+| Time holding the frame lock | Original, two runs | Reused arrays, two runs |
+|---|---|---|
+| Median | 109 and 118 µs | 20 and 21 µs |
+| 95th percentile | 178 and 204 µs | 23 and 22 µs |
+
+The isolated Java test ran on cores 0–3 in original, changed, changed, original order. Each run
+filled the rings with 6,020 synthetic 120 fps frames including host reports, warmed up with 150
+reads and timed 500 reads. JNI and watcher callbacks were stubbed. These times measure one
+summary, not the delay of every frame. They cannot establish a change in visible stutter.
+
+A second check used an optimized arm64 build of 8.2.1 with the two summary paths selectable,
+a 240 Hz moving test picture on a Windows host with phase lock active, Balanced pacing,
+2560×1600 HEVC at 120 fps, and the overlay closed. Four short Wi-Fi streams in the same order
+showed 14, 16, 9 and 9 extra refreshes respectively in 7.6 seconds each. SurfaceFlinger reported
+hardware composition for the video and the app window. The decoder echoed the planned timestamps,
+so the counts use the SurfaceView’s actual presentation timestamps. The stream health and latency
+threads together took about 0.03 CPU ms per requested frame in both versions under Perfetto.
+In the central seven seconds of each trace, Android recorded eight waits behind the original
+stage summary (up to 1.52 ms) and none behind the revised one. Other waits remained, including
+three behind the frame-rate read in one revised run.
+
+At 60 fps H.264 on the same 120 Hz screen, skipping the Java host timing reports in a test build
+left 72 extra refreshes across two samples, the same count as keeping them over a similar 17 seconds.
+That counts time beyond two refreshes per picture, including three-refresh steps paired with shorter
+ones. These short tests show no consistent gain from losing the host-side breakdown of a late frame.
+
 ## Real VRR
 
 <p align="center">
