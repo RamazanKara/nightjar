@@ -12,7 +12,6 @@ import com.limelight.nvstream.AutoRateCheck;
 public abstract class RateCheckPage extends NightjarActivity {
     private static final long QUIET_MS = 600;
     private static final long FRESH_MS = 60_000;
-    private static final long COOLDOWN_MS = 5000;
     private static final int MAX_RETRIES = 2;
     // A long download is a reason to skip a page check. Never keep waking an unattended TV.
     private static final long MAX_LOAD_MS = 10_000;
@@ -34,6 +33,7 @@ public abstract class RateCheckPage extends NightjarActivity {
     private void whenQuiet() {
         pending = false;
         if (!visiting || touching || !hasWindowFocus() || isFinishing() || hasBlockingOverlay() || check != null) return;
+        readyAt = Math.max(readyAt, AutoRateCheck.nextPageCheckAt());
         if (SystemClock.uptimeMillis() < readyAt) {
             rateTargetReady();
             return;
@@ -50,7 +50,7 @@ public abstract class RateCheckPage extends NightjarActivity {
         if (!visiting || check != job || retries >= MAX_RETRIES) return;
         retries++;
         check = null;
-        retryAt = SystemClock.uptimeMillis() + COOLDOWN_MS;
+        retryAt = SystemClock.uptimeMillis() + AutoRateCheck.COOLDOWN_MS;
         activityChanged();
     }
 

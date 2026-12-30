@@ -32,6 +32,15 @@ import java.util.function.Supplier;
 
 public final class AutoRateCheck {
     private static final AtomicReference<AutoRateCheck> ACTIVE = new AtomicReference<>();
+    // A worker can belong to a page that is already gone. Start this clock at the
+    // request, after service and route discovery, so the next page can wait it out.
+    public static final long COOLDOWN_MS = 5000;
+    private static volatile long nextPageCheckAt;
+
+    public static long nextPageCheckAt() {
+        return nextPageCheckAt;
+    }
+
     private final WeakReference<Consumer<AutoRateCheck>> interrupted;
 
     public AutoRateCheck() {
@@ -187,6 +196,7 @@ public final class AutoRateCheck {
                         || !app.getSystemService(PowerManager.class).isInteractive()
                         || cancelled) return;
                 long started = android.os.SystemClock.elapsedRealtime();
+                nextPageCheckAt = android.os.SystemClock.uptimeMillis() + COOLDOWN_MS;
                 ready = client.checkAutoRate(pc.caps, plan);
                 LimeLog.info("Auto page check " + (ready ? "ready" : cancelled ? "cancelled" : "inconclusive")
                         + " after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms at " + kbps + " kbps");

@@ -7,7 +7,12 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.preference.PreferenceManager;
 
+import com.limelight.grid.assets.CachedAppAssetLoader;
+import com.limelight.grid.assets.DiskAssetLoader;
+import com.limelight.grid.assets.MemoryAssetLoader;
+import com.limelight.grid.assets.NetworkAssetLoader;
 import com.limelight.nativeapi.NativeApiFixtures;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.http.TestHosts;
@@ -32,6 +37,33 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk = 28, application = Application.class)
 public class AutoRateCheckTest {
     @Test public void arrivingAtPlayCancelsWithoutWaitingForTheService() throws Exception {
+        assertCancellation(false);
+    }
+
+    @Test public void aLateCoverReachesTheNetworkAndCancelsTheCheckWithoutWaiting() throws Exception {
+        assertCancellation(true);
+    }
+
+    private static void requestCover(Application app, ComputerDetails pc) throws InterruptedException {
+        CountDownLatch fetching = new CountDownLatch(1);
+        NetworkAssetLoader network = new NetworkAssetLoader(app, "test") {
+            @Override public java.io.InputStream getBitmapStream(CachedAppAssetLoader.LoaderTuple tuple) {
+                tuple.hostHasNoCover = true;
+                fetching.countDown();
+                return null;
+            }
+        };
+        CachedAppAssetLoader loader = new CachedAppAssetLoader(pc, 1, network, new MemoryAssetLoader(),
+                new DiskAssetLoader(app), null);
+        try {
+            loader.queueCacheLoad(new NvApp("Late cover", 729, false));
+            assertTrue(fetching.await(3, TimeUnit.SECONDS));
+        } finally {
+            loader.shutdown();
+        }
+    }
+
+    private static void assertCancellation(boolean lateCover) throws Exception {
         try (var screen = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity page = screen.get();
             Application app = page.getApplication();
@@ -76,7 +108,8 @@ public class AutoRateCheckTest {
                 }, null));
                 assertTrue(waiting.await(5, TimeUnit.SECONDS));
                 assertNotSame(Thread.currentThread(), worker.get());
-                AutoRateCheck.streamOpened();
+                if (lateCover) requestCover(app, pc);
+                else AutoRateCheck.streamOpened();
                 try {
                     assertTrue(worker.get().isAlive());
                     result.countDown();
@@ -84,9 +117,9 @@ public class AutoRateCheckTest {
                     assertFalse(worker.get().isAlive());
                     assertSame(check, stopped.get());
                     java.lang.ref.Reference.reachabilityFence(callback);
-                    assertFalse(new AutoRateCheck().start(page, pc, () -> null, null));
+                    if (!lateCover) assertFalse(new AutoRateCheck().start(page, pc, () -> null, null));
                 } finally {
-                    AutoRateCheck.streamClosed();
+                    if (!lateCover) AutoRateCheck.streamClosed();
                 }
             } finally {
                 result.countDown();

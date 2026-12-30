@@ -18,6 +18,7 @@ struct Cancel {
     stopped: AtomicBool,
     finished: AtomicBool,
     http: OnceLock<HostClientCanceller>,
+    requested: OnceLock<Instant>,
 }
 
 impl Cancel {
@@ -60,10 +61,12 @@ impl Page {
             // Stopping the request may itself wake the worker and mark it finished.
             let running = !worker.finished.load(Ordering::Acquire);
             worker.stop();
+            // The next page may need a higher rate than a completed answer covers.
+            // Carry the actual request deadline across navigation, even after success.
+            self.retry_at = Some(worker.requested.get().copied().unwrap_or(now) + COOLDOWN);
             if self.retries < 2 && running {
                 self.retries += 1;
                 self.spent = None;
-                self.retry_at = Some(now + COOLDOWN);
             }
         }
     }
@@ -100,7 +103,6 @@ impl Page {
             if self.screen != Some(screen) {
                 self.spent = None;
                 self.repeated = false;
-                self.retry_at = None;
                 self.retries = 0;
             }
             self.screen = Some(screen);
@@ -194,6 +196,7 @@ impl App {
                 {
                     let _ = worker.http.set(client.canceller());
                     if !worker.stopped.load(Ordering::Acquire) {
+                        let _ = worker.requested.set(Instant::now());
                         client.check_auto_rate(&caps, &plan);
                     }
                 }
@@ -205,6 +208,36 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_a_game_one_second_later_waits_out_the_original_request_deadline() {
+        for finished in [false, true] {
+            let mut page = Page::default();
+            let at = Instant::now();
+            let pc = Screen::Home;
+            let target = Some((1, Some(7)));
+            assert!(!page.due(at, pc, target, false));
+            let started = at + QUIET;
+            assert!(page.due(started, pc, target, false));
+            let job = Arc::new(Cancel::default());
+            job.requested.set(started).unwrap();
+            job.finished.store(finished, Ordering::Release);
+            page.worker = Some(job);
+            page.spent = Some(started);
+            let open = started + Duration::from_secs(1);
+            page.input(open);
+            let game = Screen::Game { host: 1, app: 7 };
+            assert!(!page.due(open, game, target, false));
+            assert!(!page.due(
+                started + COOLDOWN - Duration::from_millis(1),
+                game,
+                target,
+                false
+            ));
+            assert!(page.due(started + COOLDOWN, game, target, false));
+            assert_eq!(page.retries, 0);
+        }
+    }
 
     #[test]
     fn touch_or_late_cover_during_the_worker_gives_back_at_most_two_tries() {

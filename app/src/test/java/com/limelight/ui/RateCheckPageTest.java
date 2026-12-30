@@ -133,6 +133,26 @@ public class RateCheckPageTest {
         }
     }
 
+    @Test public void aGameOpenedOneSecondIntoTheHomeCheckWaitsOutTheRemainingFour() {
+        try (var home = Robolectric.buildActivity(Library.class).setup().visible()) {
+            waitMs(600);
+            assertEquals(1, home.get().calls);
+            // The fake worker reaches the HTTP request now, on the same clock as the page.
+            org.robolectric.util.ReflectionHelpers.setStaticField(AutoRateCheck.class,
+                    "nextPageCheckAt", android.os.SystemClock.uptimeMillis() + 5000);
+            waitMs(1000);
+            home.pause();
+            try (var game = Robolectric.buildActivity(Library.class).setup().visible()) {
+                waitMs(3999);
+                assertEquals(0, game.get().calls);
+                waitMs(1);
+                assertEquals(1, game.get().calls);
+            }
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(AutoRateCheck.class, "nextPageCheckAt", 0L);
+        }
+    }
+
     @Test public void touchDuringTheCheckAllowsTwoSpacedRetriesAndNoMore() {
         try (var screen = Robolectric.buildActivity(Library.class).setup().visible()) {
             Library page = screen.get();
