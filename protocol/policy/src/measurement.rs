@@ -1,9 +1,12 @@
 //! Local launch evidence. Choose one measured, negotiable combination or leave Auto alone.
-use crate::simple_profile::{Codec, Pacing};
+pub use crate::simple_profile::{Codec, Pacing};
 use serde::{Deserialize, Serialize};
 
+mod bridge;
+mod store;
 #[cfg(test)]
 mod tests;
+pub use store::*;
 
 pub const VERSION: u32 = 1;
 
@@ -132,6 +135,7 @@ pub enum Reason {
     FrameBudget,
     LinkBudget,
     FewerMisses,
+    Faster,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,6 +283,7 @@ fn choose(q: &Request) -> Option<Decision> {
                 Reason::FrameBudget => c.time,
                 Reason::LinkBudget => c.wire,
                 Reason::FewerMisses => c.misses,
+                Reason::Faster => c.time,
             };
             let score = (
                 m.fps,
@@ -317,6 +322,9 @@ pub fn decide(q: &Request) -> Decision {
 }
 
 pub fn call(json: &str) -> String {
+    if let Some(response) = bridge::call(json) {
+        return response;
+    }
     serde_json::from_str::<Request>(json)
         .map(|q| decide(&q))
         .map_or_else(
