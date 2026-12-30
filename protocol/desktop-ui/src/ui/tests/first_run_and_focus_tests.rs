@@ -184,7 +184,8 @@ fn page_screenshots() {
             hosts.list[0].info = Some(answer(true, 7));
             hosts.list[0].apps = Apps::Loaded(Arc::new(games.clone()));
             for game in &games {
-                Arc::make_mut(&mut hosts.list[0].art).insert(game.id, crate::hosts_model::Art::Missing);
+                Arc::make_mut(&mut hosts.list[0].art)
+                    .insert(game.id, crate::hosts_model::Art::Missing);
             }
             hosts.list[1].reach = Reach::Offline;
             hosts.list[2].reach = Reach::Online;
