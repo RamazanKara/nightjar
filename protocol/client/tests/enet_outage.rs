@@ -791,12 +791,13 @@ fn transfer(
     let urgent = match traffic {
         Traffic::Bulk => &[][..],
         _ if from_host => &[0, 0],
-        _ => &[1, 5],
+        // Touch at 120 Hz during a 40 ms RTT, plus a recovery request.
+        _ => &[1, 1, 1, 1, 1, 0],
     };
     for &channel in urgent {
         sender
             .peer_mut(id)
-            .send(channel, &Packet::reliable(&[9; 32][..]))
+            .send(channel, &Packet::reliable(&[9; 64][..]))
             .unwrap();
     }
     sender.flush();
@@ -808,7 +809,7 @@ fn transfer(
     };
     let mut large = received
         .iter()
-        .filter(|(_, p)| p.len() > 32)
+        .filter(|(_, p)| p.len() > 64)
         .map(|(_, p)| p);
     for frame in frames {
         assert_eq!(large.next(), Some(frame));
@@ -816,7 +817,7 @@ fn transfer(
     assert_eq!(received.len(), frames.len() + urgent.len());
     let waits: Vec<_> = received
         .iter()
-        .filter(|(_, p)| p.len() == 32)
+        .filter(|(_, p)| p.len() == 64)
         .map(|(at, _)| at - sent)
         .collect();
     println!(

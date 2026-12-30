@@ -2242,10 +2242,10 @@ unsafe fn enet_protocol_check_outgoing_commands<S: Socket>(
                 let window_size: u32 = ((*peer).packet_throttle)
                     .wrapping_mul((*peer).window_size)
                     .wrapping_div(PEER_PACKET_THROTTLE_SCALE as i32 as u32);
-                // Rubylight: reserve up to 256 bytes for input and picture requests.
+                // Rubylight: reserve up to 1 KiB for input and picture requests.
                 // Always allow one MTU so a throttled transfer makes progress.
                 let limit = if bulk {
-                    window_size - window_size / 256
+                    window_size - window_size / 64
                 } else {
                     window_size
                 };
