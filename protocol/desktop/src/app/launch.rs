@@ -462,7 +462,9 @@ impl App {
         kind: LaunchKind,
         from: LaunchFrom,
     ) {
-        self.rate_page.interrupt();
+        // Dropping the visit signals its worker. Returning from play opens a new visit
+        // even when the launcher returns to this same PC.
+        self.rate_page = Default::default();
         let busy = self.launch_pending();
         // A new start asks for full chroma as its settings say, and waits for the HDR report anew.
         if !busy {

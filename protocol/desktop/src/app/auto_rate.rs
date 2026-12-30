@@ -172,6 +172,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn launch_cancels_the_worker_and_returning_to_the_same_pc_can_check_again() {
+        let start = Instant::now();
+        let mut page = Page::default();
+        let pc = Screen::Apps(1);
+        let target = Some((1, Some(7)));
+        assert!(!page.due(start, pc, target));
+        assert!(page.due(start + QUIET, pc, target));
+        let running = Arc::new(Cancel::default());
+        page.worker = Some(running.clone());
+        page.spent = true;
+        page = Page::default();
+        assert!(running.stopped.load(Ordering::Acquire));
+        let back = start + Duration::from_secs(90);
+        assert!(!page.due(back, pc, target));
+        assert!(page.due(back + QUIET, pc, target));
+    }
+
+    #[test]
     fn input_and_navigation_restart_the_delay_without_looping_on_a_spent_page() {
         let start = Instant::now();
         let mut page = Page::default();

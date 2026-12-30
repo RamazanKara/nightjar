@@ -484,7 +484,7 @@ Choose **Bitrate** in **Quick settings** or **Video**. The same choice controls 
 
 While you choose a game, Nightjar can check whether the connection can carry the rate Auto would choose. A compatible paired PC sends about a quarter second of test traffic. If that rate proves too high, the PC can start lower and raise it as the connection allows. This works even on your first stream. Pressing Start cancels any unfinished page check.
 
-The page check runs once after you pause on a PC or game, only on an unmetered connection. It skips mobile data, unknown costs, Data Saver and LG TVs. A new stream can still use a check offered by the PC at launch. Manual or fixed rates, PyroWave, resumed games, guests, split screen and second streams keep their usual start.
+The page check runs once after you pause on a PC or game, only on an unmetered connection. It skips mobile data, unknown costs, Data Saver and LG TVs. If there is no fresh answer and you start over the internet or the last stream had to slow down right away, the PC can offer a check during startup. Nightjar allows up to 0.3 seconds for this while the PC prepares the stream. Manual or fixed rates, PyroWave, resumed games, guests, split screen and second streams keep their usual start.
 
 ### Bitrate, frame rate and error correction with a Rubylight PC
 
