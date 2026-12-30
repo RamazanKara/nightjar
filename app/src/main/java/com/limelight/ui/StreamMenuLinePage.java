@@ -315,7 +315,9 @@ final class StreamMenuLinePage {
             curtain.setEnabled(StreamMenuModulePage.privacyCurtainEnabled(o));
             curtain.setChecked(active);
             curtain.setIconResource(active ? R.drawable.ic_visibility_off : R.drawable.ic_visibility);
-            ControlCenterCards.write(curtain, curtain.label(), ControlCenterCards.switchState(activity, active));
+            CharSequence coverage = StreamMenuModulePage.privacyCurtainStateText(activity, o);
+            ControlCenterCards.write(curtain, curtain.label(), coverage);
+            curtain.setSaid(curtain.label() + ", " + coverage);
         }
         if (picture != null) ControlCenterCards.write(picture, picture.label(), rate(o));
         if (track != null) showBitrate(o);

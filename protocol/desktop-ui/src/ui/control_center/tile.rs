@@ -62,7 +62,10 @@ impl<'a> Item<'a> {
 
     /// The name and all that is said about it, for a screen reader.
     fn said(&self) -> String {
-        let state = self.state.as_deref().filter(|_| self.on.is_none());
+        let state = self
+            .state
+            .as_deref()
+            .filter(|_| self.on.is_none() || self.id == "privacy_curtain");
         let more = [state, self.keys.as_deref()];
         let mut said = self.label.to_owned();
         for part in more.into_iter().flatten() {

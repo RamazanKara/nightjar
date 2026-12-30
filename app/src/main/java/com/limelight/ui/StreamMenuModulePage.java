@@ -395,7 +395,7 @@ final class StreamMenuModulePage {
                     curtainActive);
             privacyCurtainCard = ControlCenterCards.card(context, curtainEntry.icon,
                     activity.getString(R.string.stream_privacy_curtain),
-                    privacyCurtainStateText(o), curtainActive, null, capsShown, view.windowHeightDp());
+                    privacyCurtainStateText(activity, o), curtainActive, null, capsShown, view.windowHeightDp());
             privacyCurtainCard.setEnabled(privacyCurtainEnabled(o));
             names.put(curtainEntry.item, activity.getString(R.string.stream_privacy_curtain));
             host.put(curtainEntry, privacyCurtainCard);
@@ -579,13 +579,16 @@ final class StreamMenuModulePage {
         return !o.privacyCurtainBusy && (o.privacyCurtainStatus != null || o.privacyCurtainUnread);
     }
 
-    private CharSequence privacyCurtainStateText(Options o) {
+    static CharSequence privacyCurtainStateText(android.content.Context activity, Options o) {
         if (o.privacyCurtainStatus == null) {
             return activity.getString(o.privacyCurtainUnread
                     ? R.string.stream_privacy_curtain_unread
                     : R.string.stream_privacy_curtain_checking);
         }
-        if (o.privacyCurtainStatus.monitorsTotal > 0 && !o.privacyCurtainStatus.emergencyDismissed) {
+        if (o.privacyCurtainStatus.emergencyDismissed) {
+            return activity.getString(R.string.stream_privacy_curtain_dismissed);
+        }
+        if (o.privacyCurtainStatus.monitorsTotal > 0) {
             return activity.getString(R.string.stream_privacy_curtain_count,
                     o.privacyCurtainStatus.monitorsCovered, o.privacyCurtainStatus.monitorsTotal);
         }
@@ -649,7 +652,7 @@ final class StreamMenuModulePage {
         privacyCurtainCard.setIconResource(active ? R.drawable.ic_visibility_off : R.drawable.ic_visibility);
         ControlCenterCards.write(privacyCurtainCard,
                 activity.getString(R.string.stream_privacy_curtain),
-                privacyCurtainStateText(o));
+                privacyCurtainStateText(activity, o));
     }
 
     /** Refreshes the Switch display row value in place after a display switch completes. */

@@ -7,6 +7,7 @@ import android.preference.PreferenceManager;
 
 import com.limelight.R;
 import com.limelight.backup.ClientBackupManager;
+import com.limelight.nativeapi.NativePrivacyCurtain;
 import org.robolectric.RuntimeEnvironment;
 import com.limelight.nvstream.http.NvApp;
 
@@ -54,6 +55,14 @@ public class ControlCenterFavoritesTest {
         }
     }
 
+    private static void assertCurtain(StreamMenu menu, boolean active, String words) {
+        menu.refresh();
+        var pin = (TileGrid.Tile) menu.row(PRIVACY_CURTAIN);
+        assertEquals(active, pin.isChecked());
+        assertEquals(words, pin.state().toString());
+        assertTrue(pin.getContentDescription().toString().contains(words));
+    }
+
     @Test public void visibleActionsRunAndMissingOnesReturnWithoutAReset() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
@@ -80,6 +89,19 @@ public class ControlCenterFavoritesTest {
                 menu.refresh();
                 assertNotNull(menu.row(MICROPHONE));
                 assertFalse(menu.row(PRIVACY_CURTAIN).isEnabled());
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_checking));
+                state.privacyCurtainUnread = true;
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_unread));
+                state.privacyCurtainUnread = false;
+                var blank = NativePrivacyCurtain.Mode.BLANK;
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 1, 2, false);
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_count, 1, 2));
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, true, true, 2, 2, true);
+                assertCurtain(menu, false, activity.getString(R.string.stream_privacy_curtain_dismissed));
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 1);
+                assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_blank));
+                state.privacyCurtainStatus = new NativePrivacyCurtain.Status(blank, true, false, true, 2, 2, true);
+                assertCurtain(menu, true, activity.getString(R.string.stream_privacy_curtain_count, 2, 2));
                 assertEquals(saved, prefs.getString(ControlCenterFavorites.KEY, ""));
                 menu.sheet().dismiss();
             } finally {

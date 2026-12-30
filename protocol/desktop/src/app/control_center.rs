@@ -545,7 +545,7 @@ pub(crate) fn show(
             .control_center_favorites
             .contains("privacy_curtain")
             .then(|| {
-                pages::curtain_tile(
+                pages::curtain_pin(
                     overlay.privacy_curtain.status.as_ref(),
                     overlay.privacy_curtain.loading,
                     overlay.privacy_curtain.toggling,
@@ -738,7 +738,7 @@ fn notice(
 /// What the drawer shows around the pages, from the stream as it is now.
 struct Around<'a> {
     favorites: String,
-    curtain: Option<stream_menu::AppTile<'static>>,
+    curtain: Option<(stream_menu::AppTile<'static>, Option<String>)>,
     now: stream_menu::Now,
     vitals: center::Vitals,
     notice: Option<String>,
@@ -851,7 +851,7 @@ fn drawer(
     let shown = match menu.center.view() {
         center::View::Row if on_module => {
             let mut row = stream_menu::row(ctx, dock, &around.now, quits, back, &around.favorites);
-            if let Some(card) = around.curtain
+            if let Some((card, coverage)) = &around.curtain
                 && let Some(pin) = row
                     .left
                     .iter_mut()
@@ -860,7 +860,7 @@ fn drawer(
             {
                 pin.label = card.label;
                 pin.enabled = card.enabled;
-                pin.state = card.state.map(Into::into);
+                pin.state = coverage.as_deref().or(card.state).map(Into::into);
                 pin.on = card.on;
             }
             row.notice = around.notice.as_deref();

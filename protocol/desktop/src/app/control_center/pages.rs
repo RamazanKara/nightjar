@@ -1596,6 +1596,26 @@ pub(super) fn curtain_tile(
     }
 }
 
+/// The first row has no coverage notes below the tile.
+pub(super) fn curtain_pin(
+    status: Option<&nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus>,
+    loading: bool,
+    toggling: bool,
+    failed: bool,
+) -> (AppTile<'static>, Option<String>) {
+    let tile = curtain_tile(status, loading, toggling, failed);
+    let coverage = status.and_then(|s| {
+        if s.emergency_dismissed {
+            Some(tr(strings::en("Dismissed on the PC.")).to_owned())
+        } else if toggling {
+            None
+        } else {
+            overlay::curtain_count(s)
+        }
+    });
+    (tile, coverage)
+}
+
 /// What the curtain's tile has no room for.
 fn curtain_notes(
     ui: &mut egui::Ui,
@@ -1714,6 +1734,47 @@ mod control_center_80_shots {
     };
     use nightjar_policy::control_center::{Gates, Surface};
     use nightjar_policy::stream_menu::Offer;
+
+    #[test]
+    fn curtain_pin_distinguishes_coverage_and_legacy_acknowledgement() {
+        fn pin(s: Option<&PrivacyCurtainStatus>) -> (AppTile<'static>, Option<String>) {
+            curtain_pin(s, false, false, false)
+        }
+        assert_eq!(pin(None).0.state, Some(tr("Checking…")));
+        assert_eq!(
+            curtain_pin(None, false, false, true).0.state,
+            Some(tr("Retry"))
+        );
+        let mut status = PrivacyCurtainStatus {
+            mode: PrivacyCurtainMode::Blank,
+            active: true,
+            emergency_dismissed: false,
+            can_toggle: true,
+            monitors_covered: 1,
+            monitors_total: Some(2),
+            coverage_complete: Some(false),
+        };
+        let (tile, count) = pin(Some(&status));
+        assert_eq!(tile.on, Some(false));
+        assert!(count.unwrap().contains("1/2"));
+        status.monitors_covered = 2;
+        status.coverage_complete = Some(true);
+        assert_eq!(pin(Some(&status)).0.on, Some(true));
+        status.emergency_dismissed = true;
+        let (tile, text) = pin(Some(&status));
+        assert_eq!(tile.on, Some(false));
+        assert_eq!(
+            text.as_deref(),
+            Some(tr(strings::en("Dismissed on the PC.")))
+        );
+        status.emergency_dismissed = false;
+        status.monitors_total = None;
+        status.coverage_complete = None;
+        let (tile, count) = pin(Some(&status));
+        assert_eq!(tile.on, Some(true));
+        assert_eq!(tile.state, Some(tr(strings::en("Blank"))));
+        assert!(count.is_none());
+    }
 
     /// Visual review screenshots of Desktop Control Center 8.0 features:
     /// `NIGHTJAR_SHOTS=/tmp/desktop-features-review cargo test -p nightjar-desktop control_center_80_features_screenshots -- --ignored`.
