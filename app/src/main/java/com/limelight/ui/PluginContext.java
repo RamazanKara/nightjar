@@ -29,7 +29,8 @@ public final class PluginContext extends ContextThemeWrapper {
 
     @RequiresApi(30)
     PluginContext(Context base, JSONObject look) throws Exception {
-        super(base, 0);
+        super(base, AppTheme.isOledBlack(base) ? R.style.OledBlackTheme
+                : look.getBoolean("day") ? R.style.AppTheme : R.style.DarkTheme);
         JSONObject parts = look.getJSONObject("parts");
         home = parts.getJSONObject("home");
         game = parts.getJSONObject("game");
@@ -41,8 +42,9 @@ public final class PluginContext extends ContextThemeWrapper {
         still = "none".equals(parts.getString("motion"));
         applyOverrideConfiguration(new Configuration());
         Loader.install(this, look);
-        // Force a new theme only after the overlay has its own ResourcesImpl.
-        getTheme().setTo(base.getTheme());
+        // Theme.setTo between two different AssetManagers can drop AppCompat attributes.
+        // Reapply the base style on these resources, then add the player's accessibility overlays.
+        AppTheme.applyOverlays(base, getTheme());
     }
 
     public static PluginContext of(Context context) {

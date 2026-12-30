@@ -97,7 +97,18 @@ public abstract class NightjarActivity extends AppCompatActivity {
             setContentView(layout);
         } else {
             android.view.ViewGroup root = findViewById(android.R.id.content);
-            setContentView(getLayoutInflater().cloneInContext(pageContext).inflate(layout, root, false));
+            android.view.View page;
+            try {
+                page = getLayoutInflater().cloneInContext(pageContext).inflate(layout, root, false);
+            } catch (android.view.InflateException | LinkageError failure) {
+                android.util.Log.w("Plugins", "Cannot inflate plugin page", failure);
+                pageContext = this;
+                PluginSession.fail(this);
+                pluginRevision = PluginSession.revision();
+                setContentView(layout);
+                return;
+            }
+            setContentView(page);
         }
     }
 
