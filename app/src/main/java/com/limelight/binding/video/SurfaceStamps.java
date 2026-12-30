@@ -7,9 +7,13 @@ final class SurfaceStamps {
     // At 60 Hz leave space even in a four-picture pool. Balanced on faster panels can
     // legitimately have four or more pictures booked, including its turn of reserve.
     private static final int SMALL_LIMIT = 3;
-    private static final long MAX_DISPLAY_NS = 80_000_000L; // 30 on 60 can need 60 ms
+    // Give a transient shortage about 30 s. Reopen one place per 100 ms so that a
+    // real shortage can show up again before we try another. Five steps fit in 30 s.
+    private static final long RETRY_NS = 29_000_000_000L;
+    private static final long PROBE_NS = 100_000_000L;
     private final long[] pending = new long[8];
-    private int size, limit = pending.length;
+    private int size, proven, limit = pending.length;
+    private long retryNs;
     private int peak, lastInputs;
     private long lastOutputNs;
     private long longestNs, displayLeadNs;
@@ -25,7 +29,7 @@ final class SurfaceStamps {
         int cap = refreshNs > 0 && refreshNs <= VsyncTimeline.MAX_SHORT_TURN_NS ? limit : SMALL_LIMIT;
         // PC frame timing and an explicit audio offset have their own time limits. They still
         // use the same surface buffers, so the count check applies to them too.
-        if (disabled || size >= cap || (displayClock && leadNs > MAX_DISPLAY_NS)) {
+        if (disabled || size >= cap || (displayClock && leadNs > Math.max(80_000_000L, 3 * refreshNs))) {
             bypassed++;
             worstBypassedNs = Math.max(worstBypassedNs, leadNs);
             return false;
@@ -44,17 +48,26 @@ final class SurfaceStamps {
         // and drain. Check before expiring: did a whole frame go by with all these buffers
         // still out, then output resume just as the first one came due? Require continued
         // input too, so a pause in the stream does not by itself shrink the pool.
-        if (size > SMALL_LIMIT && lastOutputNs != 0 && inputs - lastInputs >= 2 && fpsMilliHz > 0) {
+        if (limit < pending.length && nowNs >= retryNs) {
+            limit++;
+            retryNs = nowNs + PROBE_NS;
+        }
+        if (size > SMALL_LIMIT && size > proven && lastOutputNs != 0 &&
+                inputs - lastInputs >= 2 && fpsMilliHz > 0) {
             long periodNs = 1_000_000_000_000L / fpsMilliHz;
             long firstNs = pending[0];
             for (int i = 1; i < size; i++) firstNs = Math.min(firstNs, pending[i]);
             if (firstNs > lastOutputNs + periodNs && nowNs >= firstNs && nowNs - firstNs <= periodNs) {
                 limit = Math.min(limit, size - 1);
+                retryNs = nowNs + RETRY_NS;
             }
         }
         lastOutputNs = nowNs;
         lastInputs = inputs;
         expire(nowNs);
+        // An output with N times still pending proves room for at least N + 1 pictures.
+        // Later jitter at that depth cannot be evidence of a smaller pool.
+        proven = Math.max(proven, size);
         peak = size;
         longestNs = remainingNs(nowNs);
         displayLeadNs = 0;
@@ -84,8 +97,8 @@ final class SurfaceStamps {
     synchronized String onStall(long nowNs, boolean inputTimeout, int fpsMilliHz) {
         expire(nowNs);
         // A stall after a normal handoff is not evidence against pacing. Require both a
-        // crowded Surface and a display lead beyond two stream frames (at least 40 ms).
-        long normalNs = fpsMilliHz > 0 ? Math.max(40_000_000L, 2_000_000_000_000L / fpsMilliHz) : 40_000_000L;
+        // crowded Surface and a display lead beyond two stream frames (at least 50 ms).
+        long normalNs = fpsMilliHz > 0 ? Math.max(50_000_000L, 2_000_000_000_000L / fpsMilliHz) : 50_000_000L;
         boolean pressure = peak >= SMALL_LIMIT && displayLeadNs > normalNs;
         if (pressure) disabled = true;
         String snapshot = String.format(Locale.ROOT, "%d ahead, worst %.2f ms, peak %d ahead, %.2f ms",
@@ -115,6 +128,7 @@ final class SurfaceStamps {
         lastOutputNs = 0;
         displayLeadNs = longestNs = 0;
         if (newStream) {
+            proven = 0;
             limit = pending.length;
             disabled = false;
             stall = timeout = null;

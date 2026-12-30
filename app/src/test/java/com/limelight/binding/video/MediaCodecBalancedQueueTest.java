@@ -173,6 +173,68 @@ public class MediaCodecBalancedQueueTest {
         }
     }
 
+    @Test public void aRecordedHiccupCannotUnlearnSpaceTheDecoderAlreadyDemonstrated() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        // Two excerpts of a 120-on-120 Balanced capture, times relative to each burst.
+        // Six earlier pictures were still pending when another output arrived.
+        long base = 1_000_000_000L;
+        for (long release : new long[]{230_885, 1_834_583, 2_934_479, 3_785_364, 4_461_041, 5_640_521}) {
+            long due = release == 230_885 ? 16_731_856L : 25_065_188L;
+            assertTrue(stamps.reserve(base + release, base + due, true, FRAME_NS));
+        }
+        stamps.onOutput(base + 8_594_010L, 1, 120_000);
+        // Later a 14.48 ms output gap included two inputs and the first release came due.
+        // That coincidence used to lower the limit to three for the rest of the stream.
+        base += 10_000_000_000L;
+        long[][] burst = {
+                // output, inputs, release, requested display time
+                {0, 0, 170_000, 15_127_237},
+                {3_069_270, 1, 3_302_708, 23_460_569},
+                {3_428_125, 1, 4_541_093, 23_461_354},
+                {6_344_062, 1, 6_728_697, 31_794_686},
+                {20_824_895, 3, 21_051_614, 40_128_817}
+        };
+        for (long[] row : burst) {
+            stamps.onOutput(base + row[0], 1000 + (int) row[1], 120_000);
+            assertTrue(stamps.reserve(base + row[2], base + row[3], true, FRAME_NS));
+        }
+        assertEquals("", stamps.report());
+    }
+
+    @Test public void aLearnedLimitRetriesOnePlaceAtATimeAndLearnsAgain() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        long now = 1_000_000_000L;
+        for (int burst = 0; burst < 2; burst++) {
+            for (int i = 0; i < 4; i++) {
+                stamps.onOutput(now, 2000 * burst + i, 120_000);
+                assertTrue(stamps.reserve(now, now + 9 * FRAME_NS, true, FRAME_NS));
+                now += FRAME_NS;
+            }
+            now += 5 * FRAME_NS;
+            stamps.onOutput(now, 2000 * burst + 9, 120_000);
+            assertTrue(stamps.report().contains("limit 3"));
+            if (burst == 0) {
+                stamps.onOutput(now + 28_000_000_000L, 900, 120_000);
+                assertTrue(stamps.report().contains("limit 3"));
+                stamps.onOutput(now + 29_000_000_000L, 901, 120_000);
+                assertTrue(stamps.report().contains("limit 4"));
+                for (int i = 1; i <= 120; i++) {
+                    stamps.onOutput(now + 29_000_000_000L + i * FRAME_NS, 901 + i, 120_000);
+                }
+                assertEquals("", stamps.report());
+                now += 30_000_000_000L;
+            }
+        }
+    }
+
+    @Test public void slowPanelsHaveThreeRefreshesForDisplayTimes() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        long now = 1_000_000_000L;
+        assertTrue(stamps.reserve(now, now + 95_000_000L, true, now / 30));
+        assertFalse(stamps.reserve(now, now + 101_000_000L, true, now / 30));
+        assertFalse(stamps.reserve(now, now + 81_000_000L, true, now / 60));
+    }
+
     @Test public void gapWithoutContinuingInputKeepsTheFastScreenLimitAndClearsOldPeaks() throws Exception {
         try (Fixture f = new Fixture(1, new IntRing())) {
             f.direct(120);
@@ -227,7 +289,7 @@ public class MediaCodecBalancedQueueTest {
     }
 
     @Test public void aRealStallSeesTheLeadThatExpiredBeforeTheWatchdog() throws Exception {
-        for (long lead : new long[] {25_000_000L, 45_000_000L}) {
+        for (long lead : new long[] {25_000_000L, 45_000_000L, 55_000_000L}) {
             try (Fixture f = new Fixture(1, new IntRing())) {
                 f.direct(120);
                 MediaCodecDecoderRenderer r = f.renderer;
@@ -248,7 +310,7 @@ public class MediaCodecBalancedQueueTest {
                 String peak = "0 ahead, worst 0.00 ms, peak 4 ahead, " + lead / 1_000_000L + ".00 ms";
                 assertTrue(report, report.contains("stall IDR " + peak));
                 assertTrue(report, report.contains("input timeout " + peak));
-                assertEquals(report, lead > 35_000_000L, report.contains("holds off"));
+                assertEquals(report, lead > 50_000_000L, report.contains("holds off"));
             }
         }
     }
@@ -261,7 +323,7 @@ public class MediaCodecBalancedQueueTest {
             r.testClockNs = base;
             r.framePresenter.releaseOutputFrame(0, base + 10_000_000L);
             r.framePresenter.releaseOutputFrame(1, base + 30_000_000L);
-            r.framePresenter.releaseOutputFrame(2, base + 45_000_000L);
+            r.framePresenter.releaseOutputFrame(2, base + 55_000_000L);
             r.framePresenter.releaseOutputFrame(3, base + 40_000_000L);
             assertEquals("leave one free", base, (long) f.state.releaseTimestamps.get(3));
             r.testClockNs += 10_000_000L;
@@ -273,7 +335,7 @@ public class MediaCodecBalancedQueueTest {
             r.stopping = true; // Exercise the timeout entry point without starting another codec.
             r.recovery.resetHungDecoder(5000);
             String report = r.framePresenter.surfaceStamps.report();
-            assertTrue(report, report.contains("stall IDR 2 ahead, worst 35.00 ms"));
+            assertTrue(report, report.contains("stall IDR 2 ahead, worst 45.00 ms"));
             assertTrue(report, report.contains("input timeout 0 ahead, worst 0.00 ms"));
             assertTrue(report, report.contains("holds off"));
             r.streamStartMs = 0;
