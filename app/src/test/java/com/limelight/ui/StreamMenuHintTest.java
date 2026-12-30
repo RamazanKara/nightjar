@@ -114,6 +114,29 @@ public class StreamMenuHintTest {
     }
 
     @Test
+    @Config(sdk = 28, qualifiers = "television")
+    public void onlyTheFirstPieTvStreamSuggestsGameMode() {
+        Context app = RuntimeEnvironment.getApplication();
+        assertTrue(StreamMenuHint.manualGameMode(app));
+        StreamMenuHint.suggestGameMode(app, new StreamMessages(app));
+        StreamMenuHint.suggestGameMode(app, new StreamMessages(app));
+        assertEquals(1, org.robolectric.shadows.ShadowToast.shownToastCount());
+        assertFalse(StreamMenuHint.seen(app));
+    }
+
+    @Test
+    @Config(sdk = 28, qualifiers = "normal")
+    public void piePhonesGetNoTvHint() {
+        assertFalse(StreamMenuHint.manualGameMode(RuntimeEnvironment.getApplication()));
+    }
+
+    @Test
+    @Config(sdk = 29, qualifiers = "television")
+    public void newerTvsKeepAutomaticGameMode() {
+        assertFalse(StreamMenuHint.manualGameMode(RuntimeEnvironment.getApplication()));
+    }
+
+    @Test
     public void theSeenFlagIsStoredOnce() {
         Context app = RuntimeEnvironment.getApplication();
         assertFalse(StreamMenuHint.seen(app));

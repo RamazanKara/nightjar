@@ -426,6 +426,10 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// macOS: "Don't show this again" was chosen on the Steam Controller's Input Monitoring help, so
+    /// it no longer opens by itself. Settings → Controller still shows it and turns it back on. No
+    /// setting, as `settings_more_open`.
+    pub input_monitoring_help_hidden: bool,
     /// Offer a one-click return to FFmpeg on the first stream decoded natively.
     pub native_decoders_note: bool,
     /// Frame pacing was Low latency when Balanced became the default (Windows), and nothing says

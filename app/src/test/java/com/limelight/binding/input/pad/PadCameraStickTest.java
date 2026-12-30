@@ -30,6 +30,31 @@ public class PadCameraStickTest {
         return PadCameraStick.GAME_DEADZONE + (1 - PadCameraStick.GAME_DEADZONE) * push;
     }
 
+    /** Same 60 dp, sampled at 100 Hz. Integrate a game's 10% deadzone and squared response,
+     * in equivalent milliseconds at full stick. The reference is Nightjar 8.2.0. */
+    @Test public void fastSwipesSpendMoreOfTheSameTimeTurningAtFullSpeed() {
+        int[] duration = {400, 200, 100, 60, 40, 20, 10};
+        float[] before = {98.2f, 192.8f, 133.3f, 113.5f, 104.1f, 94.9f, 90.2f};
+        int[] tailBefore = {39, 49, 91, 111, 122, 133, 138};
+        for (int i = 0; i < duration.length; i++) {
+            int swipe = duration[i], end = 0;
+            stick.stop();
+            double turn = 0;
+            for (int t = 0; t < swipe + 250; t++) {
+                if (t <= swipe && t % 10 == 0) move(t == 0 ? 0 : 600f / swipe, 0, 10);
+                if (t == swipe) stick.lift(0, true);
+                double speed = Math.max(0, (stick.x() - .1) / .9);
+                turn += speed * speed;
+                if (stick.isTurning()) end = t + 1;
+                stick.tick(1_000_000L);
+            }
+            String label = swipe + " ms swipe turned " + turn + " with " + (end - swipe) + " ms tail";
+            if (swipe >= 200) assertEquals(label, before[i], turn, 4);
+            else assertTrue(label, turn >= before[i] * 1.12);
+            assertTrue(label, end - swipe <= tailBefore[i] + 2);
+        }
+    }
+
     @Test public void theFingersSpeedIsThePush() {
         // 1 dp every 10 ms is 100 dp/s, a third of the speed that reaches the rim.
         for (int i = 0; i < 10; i++) move(1, 0, 10);

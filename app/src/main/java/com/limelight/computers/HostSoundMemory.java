@@ -7,6 +7,9 @@ import androidx.annotation.VisibleForTesting;
 import com.limelight.nvstream.jni.NightjarHostsJni;
 import com.limelight.preferences.StreamNetwork;
 
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -26,6 +29,9 @@ public final class HostSoundMemory {
     private static final ExecutorService FILES = new ThreadPoolExecutor(0, 1, 5, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(), task -> new Thread(task, "Sound memory"));
 
+    // A queued save must not recreate metadata after HostManager removes the PC.
+    private static final Set<HostSoundMemory> ACTIVE = Collections.newSetFromMap(new WeakHashMap<>());
+    private int openingNetwork;
     private final Context context;
     private final String hostUuid;
     private final int usualMs;
@@ -42,8 +48,12 @@ public final class HostSoundMemory {
     /** The sound comes out of {@code output} now: the level to start at there in ms, 0 for none. */
     public synchronized int levelMs(String output) {
         if (handle < 0) {
-            handle = hostUuid == null ? 0 : NightjarHostsJni.soundMemoryOpen(
-                    HostMetaStores.open(context), hostUuid, network(), usualMs);
+            openingNetwork = network();
+            synchronized (ACTIVE) {
+                handle = hostUuid == null ? 0 : NightjarHostsJni.soundMemoryOpen(
+                        HostMetaStores.open(context), hostUuid, openingNetwork, usualMs);
+                if (handle > 0) ACTIVE.add(this);
+            }
         }
         return NightjarHostsJni.soundMemoryLevelMs(handle, output, nowSeconds());
     }
@@ -57,14 +67,32 @@ public final class HostSoundMemory {
     public synchronized void second(int levelMs, boolean longPause) {
         if (handle <= 0 || !NightjarHostsJni.soundMemorySecond(handle, levelMs, longPause, nowSeconds())) return;
         long stream = handle;
-        FILES.execute(() -> NightjarHostsJni.soundMemorySave(stream));
+        FILES.execute(() -> {
+            // The reserve was learned over a minute. Don't attribute a mixed sample to either route.
+            int current = network();
+            synchronized (ACTIVE) {
+                if (current != openingNetwork) ACTIVE.remove(this);
+                if (ACTIVE.contains(this)) NightjarHostsJni.soundMemorySave(stream);
+            }
+        });
+    }
+
+    static void beforeRemoval(String uuid) {
+        synchronized (ACTIVE) {
+            ACTIVE.removeIf(memory -> uuid.equals(memory.hostUuid));
+        }
     }
 
     /** The stream ended. What it settled on is written first. */
     public synchronized void close() {
         long stream = handle;
         handle = 0;
-        if (stream > 0) FILES.execute(() -> NightjarHostsJni.soundMemoryClose(stream));
+        if (stream > 0) FILES.execute(() -> {
+            synchronized (ACTIVE) {
+                ACTIVE.remove(this);
+            }
+            NightjarHostsJni.soundMemoryClose(stream);
+        });
     }
 
     private int network() {

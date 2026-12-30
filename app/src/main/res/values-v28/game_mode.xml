@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only Android 9 skips the legacy flag. Automatic Game mode breaks HDR on some TVs (#487). -->
+    <bool name="legacy_game_flag">false</bool>
+</resources>

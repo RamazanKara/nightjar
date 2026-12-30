@@ -89,6 +89,8 @@ final class StreamRateChanges {
         final boolean takeover;
         // The query: asks for nothing, so the PC answers with the stream's bitrate in its own unit.
         final boolean query;
+        // A temporary app-switch cut never becomes the stream's remembered bitrate.
+        boolean background;
         final long sentMs;
         // This stream's requests in the order they went out.
         final long order;
@@ -146,6 +148,16 @@ final class StreamRateChanges {
         if (!sender.send(serial, bitrateKbps, fpsMillihz)) return false;
         outstanding.put(serial, new Request(true, nowMs, ++lastOrder));
         manualOutstanding++;
+        return true;
+    }
+
+    boolean lowerWhileAway(int kbps, long nowMs) {
+        if (kbps <= 2000 || !outstanding.isEmpty() || automatic != null) return false;
+        int serial = nextSerial();
+        if (!sender.send(serial, 2000, 0)) return false;
+        Request cut = new Request(false, nowMs, ++lastOrder);
+        cut.background = true;
+        outstanding.put(serial, cut);
         return true;
     }
 
@@ -242,6 +254,7 @@ final class StreamRateChanges {
     Outcome onResult(RateChangeResult result, long nowMs) {
         Request request = outstanding.remove(result.serial);
         if (request == null) return new Outcome(Answer.UNKNOWN, false);
+        if (request.background) return new Outcome(Answer.STALE, false);
         // Only a new bitrate asked for alone is answered at once. With a frame rate the answer waits for the switch and
         // names the bitrate from when the request came, and a refused bitrate set none: one set since stays.
         boolean setAtOnce = result.bitrateChanged() && result.fpsStatus == RateChangeResult.STATUS_UNCHANGED;

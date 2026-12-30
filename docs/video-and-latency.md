@@ -204,7 +204,7 @@ On Android, **Picture position** (**Settings → Display & image**, and on the C
 
 | Choice | Screen | Stream shape |
 | --- | --- | --- |
-| Automatic (default) | Phones in landscape; the others turn freely. | Unchanged. |
+| Automatic (default) | Phones in landscape; the others turn freely. | On tablets using the screen resolution, the virtual display turns too. Foldables keep their own screen settings. |
 | Landscape | Locked to landscape, either way up, within the system rotation lock. | Unchanged. |
 | Reverse landscape | Locked to landscape, upside down. | Unchanged. |
 | Landscape (either side) | Landscape, turning over with the phone even when the system rotation lock is on, so a controller that plugs in on either side works. Never portrait. | Unchanged. |
@@ -213,7 +213,9 @@ On Android, **Picture position** (**Settings → Display & image**, and on the C
 
 Only a host that draws the stream on its own virtual display can give it a portrait shape (Apollo, Rubylight and Vibepollo with the virtual display on; see [host support](PARITY-MATRIX.md)). With **Rotate with device**, Nightjar then asks the host for the turned size during the stream, through the same in-place resize used for foldables. A turn waits one second for the device to settle, so turning the phone over and straight back sends nothing. As for foldables, the decoder is readied for the new size before the host is asked, and nothing waits on the video path. A fixed resolution is turned as it is (1920×1080 becomes 1080×1920); a native one follows the panel. Sizes are rounded down to even numbers and to the decoder's alignment, and shrunk with their shape kept if the decoder cannot take the turned size at full height.
 
-Every other host, and a host that cannot resize a running stream, keeps the stream's size: the picture is placed in the turned screen by [Video scaling](#video-scaling), with bars or cropping as chosen, and Nightjar says so once per stream. The same notice appears if the device's decoder cannot switch to the turned size. A stream on an external display ignores the phone's orientation, and the setting is hidden on TVs.
+With the screen resolution and a virtual display requested for this stream, Nightjar briefly reconnects to the running game if the host or decoder cannot resize in place. This only happens after a turn in full screen. It never starts a game.
+
+For other hosts or fixed sizes without in-place resizing, the picture is placed in the turned screen by [Video scaling](#video-scaling), with bars or cropping as chosen, and Nightjar says so once per stream. The same notice appears if the device's decoder cannot switch to the turned size. A stream on an external display ignores the phone's orientation, and the setting is hidden on TVs.
 
 ## Foldables
 
@@ -374,7 +376,7 @@ Android's own spatial sound costs time, because Android places surround only fro
 
 **Mute in background** (**Settings → Audio**, off by default) silences a visible stream when its window loses focus on desktop or another app takes the lead in Android split screen, a freeform window or picture-in-picture. Sound returns in step with the picture. On desktop, `--mute-on-focus-loss` sets it for one run.
 
-<a id="switching-apps-on-android"></a>**Switching apps on Android.** When another app covers a running game, Nightjar keeps the stream connected for up to two minutes. Video still uses data. Sound, microphone, clipboard sync and controls pause until you return. Tap the stream notification to return or choose **Leave** to close the stream and keep the game running on the PC. You can also return through Recents.
+<a id="switching-apps-on-android"></a>**Switching apps on Android.** When another app covers a running game, Nightjar keeps the stream connected for up to two minutes. Video still uses data. When Nightjar already holds a fixed bitrate on a PC with live rate control, it asks for at most 2 Mbps after a second away and restores the previous rate on return. Automatic bitrate stays with its current controller. Sound, microphone, clipboard sync and controls pause until you return. Tap the stream notification to return or choose **Leave** to close the stream and keep the game running on the PC. You can also return through Recents.
 
 Locking the device ends the wait. Nightjar uses its normal reconnect behavior if Android or the video decoder cannot keep the stream open. This also applies with an app PIN lock, two streams, an external display or USB forwarding. Picture-in-picture keeps its own behavior.
 

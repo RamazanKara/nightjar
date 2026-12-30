@@ -30,6 +30,7 @@ public class HelpTopicsActivityTest {
     public void topicsAreBundledAndEachLinksToItsWebPage() {
         try (ActivityController<HelpTopicsActivity> controller = Robolectric.buildActivity(HelpTopicsActivity.class).setup()) {
             HelpTopicsActivity page = controller.get();
+            assertEquals(View.GONE, page.findViewById(R.id.help_game_mode).getVisibility());
             assertEquals(page.getString(R.string.help),
                     ((MaterialToolbar) page.findViewById(R.id.page_toolbar)).getTitle().toString());
             String[][] links = {
@@ -64,6 +65,7 @@ public class HelpTopicsActivityTest {
     @Test @Config(qualifiers = "television")
     public void onATvTheLinksKeepRoomInsideTheirRing() {
         try (ActivityController<HelpTopicsActivity> controller = Robolectric.buildActivity(HelpTopicsActivity.class).setup()) {
+            assertEquals(View.VISIBLE, controller.get().findViewById(R.id.help_game_mode).getVisibility());
             View link = controller.get().findViewById(R.id.help_pairing_link);
             assertTrue("the label clears the ring's rounded end",
                     link.getPaddingStart() >= 8 * link.getResources().getDisplayMetrics().density);

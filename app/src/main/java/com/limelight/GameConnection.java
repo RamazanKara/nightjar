@@ -764,6 +764,9 @@ final class GameConnection {
                 }
             }
             if (game.app.getRole() != NvApp.Role.INPUT_ONLY && !game.app.isControlAction()) {
+                if (game.app.getRole() == NvApp.Role.STREAM && !DualScreen.isSecond(game.getIntent())) {
+                    StreamMenuHint.suggestGameMode(game, game.messages);
+                }
                 game.displayCapsReporter = new DisplayCapsReporter(MoonBridge::sendDisplayCaps);
                 game.videoOutput.reportDisplayCaps();
             }

@@ -174,6 +174,18 @@ public class ResourceConfigurationTest {
     }
 
     @Test
+    public void onlyPieDropsTheLegacyGameFlag() throws Exception {
+        Element app = (Element) read("AndroidManifest.xml").getElementsByTagName("application").item(0);
+        assertEquals("game", app.getAttributeNS(ANDROID, "appCategory"));
+        assertEquals("@bool/legacy_game_flag", app.getAttributeNS(ANDROID, "isGame"));
+        for (String version : new String[] {"", "-v28", "-v29"}) {
+            Element flag = (Element) read("res/values" + version + "/game_mode.xml").getElementsByTagName("bool").item(0);
+            assertEquals("legacy_game_flag", flag.getAttribute("name"));
+            assertEquals(version.equals("-v28") ? "false" : "true", flag.getTextContent());
+        }
+    }
+
+    @Test
     public void installLocationIsDeclaredOnTheManifest() throws Exception {
         Document manifest = read("AndroidManifest.xml");
         assertEquals("auto", manifest.getDocumentElement().getAttributeNS(ANDROID, "installLocation"));

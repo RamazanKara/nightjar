@@ -15,4 +15,5 @@
     <string name="help_problems_link">Troubleshooting guide</string>
     <string name="help_report_body">Share a log with personal details removed. Nothing is sent until you pick an app to share it with.</string>
     <string name="help_report_link">What to include</string>
+    <string name="tv_game_picture_mode">For the lowest input delay, set your TV’s picture mode to Game.</string>
 </resources>

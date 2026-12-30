@@ -144,6 +144,23 @@ fn press(pad: u32, button: i32, down: bool) -> SDL_Event {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn game_mode_can_keep_steam_buttons_without_losing_back_as_guide() {
+    let mut s = Stream::new(1);
+    s.pads.pads[0].steam_virtual = true;
+    s.pads.local_steam_buttons = true;
+    s.pads.back_as_guide = true;
+    for key in [SDL_GAMEPAD_BUTTON_GUIDE.0, SDL_GAMEPAD_BUTTON_MISC1.0] {
+        s.down(key);
+        s.up(key);
+    }
+    assert!(s.sent().iter().all(|buttons| *buttons == 0));
+    s.down(SELECT);
+    s.up(SELECT);
+    assert!(s.sent().contains(&button::SPECIAL));
+}
+
 const FIRED: Option<Action> = Some(Action::Shortcut(Combo::X));
 
 #[test]
@@ -456,6 +473,16 @@ fn a_steam_controller_read_directly_follows_the_same_rules() {
         s.pads
             .poll_sc26_with_local_actions(Some(&mut s.queue), true, local)
     };
+    #[cfg(target_os = "linux")]
+    {
+        s.pads.local_steam_buttons = true;
+        for local in [true, false] {
+            report(&mut s, sc26_btn::STEAM | sc26_btn::QAM | sc26_btn::L, local);
+            report(&mut s, 0, local);
+            let sent = s.sent();
+            assert!(sent.ends_with(&[button::LB, 0]), "{sent:?}");
+        }
+    }
     // MENU is Select.
     let (select, x, lb) = (sc26_btn::MENU, sc26_btn::X, sc26_btn::L);
 

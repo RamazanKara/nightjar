@@ -737,6 +737,61 @@ impl Launcher {
                     });
                 });
             }
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring { help } => {
+                modal(ctx, "input-monitoring", |ui| {
+                    fit_width(ui, 480.0);
+                    dialog_title(ui, tr("Steam Controller access"));
+                    if *help == InputMonitoringHelp::Granted {
+                        ui.label(tr(
+                            "Input Monitoring is on, so Nightjar can read your Steam Controller.",
+                        ));
+                    } else {
+                        ui.label(tr("macOS requires Input Monitoring for Nightjar to read your Steam Controller."));
+                    }
+                    if *help == InputMonitoringHelp::Settings {
+                        ui.add_space(space::M);
+                        ui.label(tr("In System Settings › Privacy & Security › Input Monitoring, turn on Nightjar. If it’s already on, remove the entry with − and add this copy with +. Use Show in Finder to locate it."));
+                    }
+                    dialog_buttons(ui, |ui| {
+                        let primary = primary_button(
+                            ui,
+                            if *help == InputMonitoringHelp::Request {
+                                en("Request access")
+                            } else {
+                                en("Open System Settings")
+                            },
+                        );
+                        if focus_first {
+                            primary.request_focus();
+                            focused = true;
+                        }
+                        if primary.clicked() {
+                            if *help == InputMonitoringHelp::Request {
+                                commands.push(Command::RequestInputMonitoring);
+                                *help = InputMonitoringHelp::Settings;
+                            } else {
+                                commands.push(Command::OpenInputMonitoring);
+                            }
+                        }
+                        if *help == InputMonitoringHelp::Granted {
+                            close |= quiet_button(ui, "Close").clicked();
+                            return;
+                        }
+                        if *help == InputMonitoringHelp::Settings
+                            && quiet_button(ui, "Show in Finder").clicked()
+                        {
+                            commands.push(Command::RevealNightjar);
+                        }
+                        if quiet_button(ui, "Don’t show this again").clicked() {
+                            self.settings.input_monitoring_help_hidden = true;
+                            commands.push(Command::SaveSettings);
+                            close = true;
+                        }
+                        close |= quiet_button(ui, "Later").clicked();
+                    });
+                });
+            }
             Dialog::ConfirmUsbGiveBack { count } => {
                 let count = *count;
                 modal(ctx, "confirm-usb-give-back", |ui| {

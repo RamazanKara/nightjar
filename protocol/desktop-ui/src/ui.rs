@@ -122,6 +122,8 @@ pub mod tv_stream {
 }
 pub(crate) use icons::Icon;
 use navigation::page_area;
+#[cfg(target_os = "macos")]
+pub use types::InputMonitoringHelp;
 pub use types::{
     AssistClick, AssistView, Command, ConnectingView, ControllerScope, Dialog, GUIDES,
     HubConflictChoice, McpBridgeStatus, Screen, UpdateCheckStatus, View, WakeAvailability,

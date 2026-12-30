@@ -6,6 +6,40 @@ use std::cell::Cell;
 use super::*;
 use nightjar_desktop_media::shortcuts_runtime::ButtonSdlExt;
 
+#[cfg(target_os = "macos")]
+use nightjar_desktop_media::steam_controller_2026::input_monitoring;
+
+#[cfg(target_os = "macos")]
+pub(super) fn show_input_monitoring_help(
+    launcher: &mut Launcher,
+    action: input_monitoring::Action,
+) {
+    use input_monitoring::Action;
+    let help = match action {
+        Action::Request => ui::InputMonitoringHelp::Request,
+        Action::Settings => ui::InputMonitoringHelp::Settings,
+        Action::Granted => ui::InputMonitoringHelp::Granted,
+    };
+    launcher.ask(Dialog::InputMonitoring { help });
+}
+
+#[cfg(target_os = "macos")]
+fn offer_input_monitoring_help(
+    launcher: &mut Launcher,
+    take_action: impl FnOnce() -> Option<input_monitoring::Action>,
+) -> bool {
+    if !launcher.settings.controllers || launcher.settings.input_monitoring_help_hidden {
+        return false;
+    }
+    // Granted is a status page only when the user opens help from Settings.
+    use input_monitoring::Action;
+    let Some(action @ (Action::Request | Action::Settings)) = take_action() else {
+        return false;
+    };
+    show_input_monitoring_help(launcher, action);
+    true
+}
+
 mod helpers;
 pub(crate) use helpers::{
     FolderPick, StickNav, TriggerNav, animations_seen, controllers_focused,
@@ -1217,9 +1251,8 @@ impl App {
 
     /// Whether the player is just in the launcher: nothing streams, starts, ends or waits, nothing
     /// was opened from outside for one stream, and an answer can be saved.
-    fn may_ask_about_pacing(&mut self) -> bool {
-        self.launcher.settings.balanced_pacing_notice
-            && self.streaming.is_none()
+    fn launcher_idle_for_question(&mut self) -> bool {
+        self.streaming.is_none()
             && self.split.is_none()
             && !self.start_waits()
             && self.pending_replace.is_none()
@@ -1977,7 +2010,20 @@ impl App {
         if had_second_screen != self.second_screen.is_some() {
             state_changed = true;
         }
-        if self.may_ask_about_pacing() {
+        #[cfg(target_os = "macos")]
+        if input_monitoring::pending()
+            && self.gui.window_focused()
+            && matches!(self.launcher.dialog, Dialog::None)
+            && matches!(
+                self.launcher.screen,
+                Screen::Home | Screen::Hosts | Screen::Apps(_) | Screen::Controllers
+            )
+            && self.launcher_idle_for_question()
+        {
+            state_changed |=
+                offer_input_monitoring_help(&mut self.launcher, input_monitoring::take_action);
+        }
+        if self.launcher.settings.balanced_pacing_notice && self.launcher_idle_for_question() {
             state_changed |= self.launcher.ask_balanced_pacing();
         }
         let was_streaming = self.streaming.is_some();
@@ -2542,6 +2588,9 @@ pub(crate) fn finish_folder_pick(
         )
     })
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod input_monitoring_tests;
 
 #[cfg(test)]
 mod focus_tests;

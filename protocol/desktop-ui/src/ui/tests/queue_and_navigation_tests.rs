@@ -1585,3 +1585,87 @@ fn keeping_another_game_open_requires_a_separate_explicit_answer() {
         assert!(f.no_dialog());
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn input_monitoring_leaves_restart_to_macos() {
+    use crate::ui::InputMonitoringHelp::{Granted, Request, Settings};
+
+    fn click(f: &mut Frames, label: &str) -> Vec<Command> {
+        f.settle();
+        click_text(f, label)
+    }
+    let shown = |f: &Frames, words: &str| f.drawn.iter().any(|text| text.contains(words));
+
+    let mut f = Frames::new(record("Desk", true, false), Reach::Online);
+    f.l.ask(Dialog::InputMonitoring { help: Request });
+    assert!(matches!(
+        click(&mut f, "Request access").as_slice(),
+        [Command::RequestInputMonitoring]
+    ));
+    assert!(matches!(
+        f.l.dialog,
+        Dialog::InputMonitoring { help: Settings }
+    ));
+    assert!(matches!(
+        click(&mut f, "Open System Settings").as_slice(),
+        [Command::OpenInputMonitoring]
+    ));
+    assert!(matches!(
+        click(&mut f, "Show in Finder").as_slice(),
+        [Command::RevealNightjar]
+    ));
+    assert!(!shown(&f, "Restart Nightjar"));
+    assert!(click(&mut f, "Later").is_empty());
+    assert!(f.no_dialog());
+
+    // Only "Don't show this again" changes the preference, on both states without access.
+    for help in [Request, Settings] {
+        f.l.settings.input_monitoring_help_hidden = false;
+        f.l.ask(Dialog::InputMonitoring { help });
+        f.settle();
+        f.press(Key::Escape);
+        assert!(f.no_dialog());
+        assert!(!f.l.settings.input_monitoring_help_hidden);
+        f.l.ask(Dialog::InputMonitoring { help });
+        assert!(matches!(
+            click(&mut f, "Don’t show this again").as_slice(),
+            [Command::SaveSettings]
+        ));
+        assert!(f.no_dialog());
+        assert!(f.l.settings.input_monitoring_help_hidden);
+    }
+
+    f.l.ask(Dialog::InputMonitoring { help: Granted });
+    f.settle();
+    assert!(shown(&f, "Input Monitoring is on"));
+    assert!(!shown(&f, "Don’t show this again") && !shown(&f, "Show in Finder"));
+    assert!(matches!(
+        click(&mut f, "Open System Settings").as_slice(),
+        [Command::OpenInputMonitoring]
+    ));
+    assert!(click(&mut f, "Close").is_empty());
+    assert!(f.no_dialog());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn input_monitoring_later_closes_without_silencing_future_reminders() {
+    use crate::ui::InputMonitoringHelp::{Request, Settings};
+
+    for help in [Request, Settings] {
+        let mut f = Frames::new(record("Desk", true, false), Reach::Online);
+        f.l.settings.controllers = true;
+        f.l.settings.input_monitoring_help_hidden = false;
+        f.l.ask(Dialog::InputMonitoring { help });
+        f.settle();
+        assert!(click_text(&mut f, "Later").is_empty());
+        assert!(f.no_dialog());
+
+        // Even an unrelated save at shutdown must leave reminders enabled.
+        let saved = serde_json::to_vec(&f.l.settings).unwrap();
+        let restored: crate::config::Settings = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.controllers);
+        assert!(!restored.input_monitoring_help_hidden);
+    }
+}

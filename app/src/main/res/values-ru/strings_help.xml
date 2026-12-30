@@ -14,4 +14,5 @@
     <string name="help_problems_link">Устранение неполадок</string>
     <string name="help_report_body">Поделитесь журналом без личных данных. Ничего не отправляется, пока вы не выберете приложение для отправки.</string>
     <string name="help_report_link">Что указать</string>
+    <string name="tv_game_picture_mode">Чтобы свести задержку ввода к минимуму, выберите на телевизоре игровой режим изображения.</string>
 </resources>

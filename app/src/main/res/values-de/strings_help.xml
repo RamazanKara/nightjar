@@ -15,4 +15,5 @@
     <string name="help_problems_link">Anleitung zur Fehlerbehebung</string>
     <string name="help_report_body">Teile ein Protokoll ohne persönliche Angaben. Es wird erst gesendet, wenn du eine App zum Teilen auswählst.</string>
     <string name="help_report_link">Was hineingehört</string>
+    <string name="tv_game_picture_mode">Für die geringste Eingabeverzögerung wähle am Fernseher den Bildmodus „Spiel“.</string>
 </resources>

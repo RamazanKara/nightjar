@@ -19,6 +19,8 @@ final class GameBackground {
     private final Runnable timeout = this::expire;
     private long deadline;
     private boolean stopped;
+    private int restoreKbps;
+    private final Runnable lowerBitrate = this::lowerBitrate;
     private boolean detached;
     private ActivityManager.AppTask shownTask;
 
@@ -52,9 +54,22 @@ final class GameBackground {
             return false;
         }
         game.lifecycle.silenceForAppSwitch();
+        game.bitrateHandler.postDelayed(lowerBitrate, 1000);
         game.bitrateHandler.postDelayed(timeout, GRACE_MS);
         showLiveTask();
         return true;
+    }
+
+    private void lowerBitrate() {
+        // A 0x553C write takes bitrate control until disconnect. Only borrow an already
+        // client-held bitrate, never displace the PC's or the player's automatic controller.
+        if (held() && !game.foreground && game.connected && game.rateChanges != null
+                && game.bitrateKept && game.adaptation.clientTookBitrate && !game.hostActionInProgress
+                && !game.adaptation.automaticBitrateOn() && game.adaptiveQuality == null
+                && game.rateChanges.lowerWhileAway(game.currentBitrate, SystemClock.uptimeMillis())) {
+            restoreKbps = game.currentBitrate;
+            game.adaptation.scheduleRateChangeExpiry();
+        }
     }
 
     boolean onStop() {
@@ -91,6 +106,13 @@ final class GameBackground {
                 || !game.isScreenInteractive() || game.isKeyguardLocked()) {
             expire();
         } else if (!detached) {
+            if (restoreKbps > 0 && game.rateChanges != null) {
+                if (game.rateChanges.sendTakeover(restoreKbps, SystemClock.uptimeMillis())) {
+                    game.adaptation.scheduleRateChangeExpiry();
+                } else {
+                    LimeLog.warning("Could not restore the stream bitrate after app switch");
+                }
+            }
             clear();
             game.lifecycle.restoreAfterAppSwitch();
         }
@@ -128,6 +150,8 @@ final class GameBackground {
 
     private void clear() {
         deadline = 0;
+        restoreKbps = 0;
+        game.bitrateHandler.removeCallbacks(lowerBitrate);
         detached = false;
         game.bitrateHandler.removeCallbacks(timeout);
         GameBackgroundService.stop(game, this);

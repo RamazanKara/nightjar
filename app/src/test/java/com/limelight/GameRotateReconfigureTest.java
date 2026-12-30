@@ -75,6 +75,37 @@ public class GameRotateReconfigureTest {
         assertTrue(ReconfigureBridge.requests.isEmpty());
     }
 
+    @Test
+    public void automaticFollowsOnlyAScreenSizedTabletVirtualDisplay() {
+        int auto = StreamOrientation.AUTO;
+        assertEquals(StreamOrientation.ROTATE, StreamOrientation.forStream(auto, true, true, true, false));
+        assertEquals(auto, StreamOrientation.forStream(auto, false, true, true, false));
+        assertEquals(auto, StreamOrientation.forStream(auto, true, false, true, false));
+        assertEquals(auto, StreamOrientation.forStream(auto, true, true, false, false));
+        assertEquals(auto, StreamOrientation.forStream(auto, true, true, true, true));
+    }
+
+    @Test
+    public void onlyOneResumeForARealTurnThatCannotResize() {
+        Game game = connectedRotateStream(1080, 1920);
+        game.foreground = true;
+        game.app = new com.limelight.nvstream.http.NvApp("Game", 42, false);
+        game.prefConfig.resolutionFollowsScreen = true;
+        game.reconfigureRequester.start(1080, 1920, 60000, 1080, 1920, 60000);
+        GameVideoReconfigure check = new GameVideoReconfigure(game, game.videoOutput);
+        assertFalse(check.takeRotationResume(false, true));
+        check.noteRotationWithoutReconfigure();
+        assertFalse("turned back", check.takeRotationResume(false, false));
+        check.noteRotationWithoutReconfigure();
+        assertFalse("resize in place", check.takeRotationResume(true, true));
+        check.noteRotationWithoutReconfigure();
+        assertTrue(check.takeRotationResume(false, true));
+        assertFalse("already handled", check.takeRotationResume(false, true));
+        game.prefConfig.resolutionFollowsScreen = false;
+        check.noteRotationWithoutReconfigure();
+        assertFalse("fixed size", check.takeRotationResume(false, true));
+    }
+
     private static class Renderer extends MediaCodecDecoderRenderer {
         private final int width, height;
 

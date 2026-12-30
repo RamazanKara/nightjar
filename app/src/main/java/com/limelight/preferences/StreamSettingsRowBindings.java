@@ -403,6 +403,10 @@ final class StreamSettingsRowBindings {
                     dialog.dismiss();
                 }).setNegativeButton(android.R.string.cancel, null);
         if (onHelp != null) builder.setNeutralButton(R.string.help, null);
+        if (title == SwitchPairChoice.SYSTEM_KEYS.title && com.limelight.BuildConfig.KEYBOARD_ACCESSIBILITY) {
+            builder.setPositiveButton(R.string.system_keys_open_accessibility_settings,
+                    (dialog, which) -> SwitchPairChoice.openAccessibilitySettings(activity));
+        }
         AlertDialog picker = builder.create();
         UiHelper.showDialog(activity, picker);
         if (onHelp != null) {
