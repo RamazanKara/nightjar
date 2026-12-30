@@ -10,7 +10,7 @@
 //! it hands completed frames and control-stream signals to a [`VideoSink`].
 //! Modified 2026-12-21 for in-place receive buffers in RamazanKara's
 //! Rubylight (<https://github.com/RamazanKara/Rubylight>). On 2026-12-29, add the decoded
-//! key frame signal for paced recovery.
+//! key frame signal for paced recovery. On 2026-12-30, identify frames skipped before startup.
 
 pub mod crop;
 mod decrypt;
@@ -1354,6 +1354,10 @@ impl VideoReceiver {
     /// this number (under [`is_before32`]).
     pub(crate) fn last_drop_boundary(&self) -> Option<u32> {
         self.depacketizer.last_drop_boundary()
+    }
+
+    pub(crate) fn first_skipped(&self) -> Option<u32> {
+        self.depacketizer.first_skipped
     }
 
     pub fn stats(&self) -> VideoStats {

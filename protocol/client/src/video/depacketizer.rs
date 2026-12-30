@@ -1,6 +1,8 @@
 //! Frame reassembly from the RTP queue's ordered packets: frame headers, Annex B parsing for
 //! H.264 and HEVC, the IDR and RFI wait states, and loss reporting. Port of
 //! `VideoDepacketizer.c` and Nightjar's `android_depacketizer.c` (PyroWave record envelopes).
+//! Modified 2026-12-30 for [Rubylight](https://github.com/RamazanKara/Rubylight)
+//! to record the first whole frame skipped during startup.
 
 mod annexb;
 mod pyrowave;
@@ -74,6 +76,8 @@ pub(super) struct Depacketizer {
     drop_state_pending: bool,
     idr_frame_processed: bool,
     consecutive_frame_drops: u32,
+    /// A frame whose final block reached us intact, yet could not end the IDR wait.
+    pub(super) first_skipped: Option<u32>,
     /// The decode queue overflowed and since then only whole frames were dropped, waiting for
     /// the key frame it requested: those are the decoder's backlog, not network loss. Any other
     /// drop (a lost or abandoned frame) ends it.
@@ -169,6 +173,7 @@ impl Depacketizer {
             drop_state_pending: false,
             idr_frame_processed: false,
             consecutive_frame_drops: 0,
+            first_skipped: None,
             decoder_overflow: false,
             pyro_last_block: 0,
             pyro_last_block_ended: false,
@@ -579,6 +584,7 @@ impl Depacketizer {
 
             if self.waiting_for_idr_frame || self.waiting_for_ref_inval_frame {
                 if self.waiting_for_idr_frame {
+                    self.first_skipped.get_or_insert(frame_index);
                     // Request the key frame only once a frame arrived whole, when the network
                     // has likely recovered.
                     if self.waiting_for_next_successful_frame {
@@ -785,6 +791,7 @@ impl Depacketizer {
         self.next_frame_number = frame_index.wrapping_add(1);
         if self.waiting_for_idr_frame || self.waiting_for_ref_inval_frame {
             if self.waiting_for_idr_frame {
+                self.first_skipped.get_or_insert(frame_index);
                 if self.waiting_for_next_successful_frame {
                     io.sink.signal(VideoSignal::RequestIdr);
                 }

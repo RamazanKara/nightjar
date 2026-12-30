@@ -1,4 +1,5 @@
 //! Control-stream FEC reporting, frame-loss accounting, and Frame Warp dispatch helpers for [`ControlSession`].
+//! Modified 2026-12-30 for [Rubylight](https://github.com/RamazanKara/Rubylight) to report HEVC startup waits.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -65,6 +66,8 @@ const FEC_SUMMARY_INTERVAL: Duration = Duration::from_millis(1000);
 #[derive(Default)]
 pub(super) struct FecReports {
     tally: FecTally,
+    /// Set only while HEVC startup is stuck. Zero means no whole frame was skipped yet.
+    hevc_wait: Option<u16>,
     epoch: Option<Instant>,
     /// The tally's interval start, mirrored because the tally keeps it private: set by its first
     /// block and restarted by each report, which is when the tally's own start restarts.
@@ -281,6 +284,10 @@ impl ControlSession {
         }
     }
 
+    pub(crate) fn hevc_wait(&mut self, skipped: Option<u16>) {
+        self.fec_reports.hevc_wait = skipped;
+    }
+
     /// Counts a finished video FEC block toward the next 0x5539 report, for a host that
     /// announced it.
     pub fn fec_block(&mut self, block: FecBlock, now: Instant) {
@@ -320,7 +327,18 @@ impl ControlSession {
         if let Some(report) = report {
             self.fec_reports.since = Some(now);
             self.fec_reports.lost = false;
-            self.queue(&ClientMessage::FecReport(report));
+            // fec_block starts the tally only for a host offering 0x5539.
+            let message = ClientMessage::FecReport(report);
+            if let Some(skipped) = self.fec_reports.hevc_wait {
+                self.push(
+                    ptype::FEC_REPORT,
+                    &report.encode_hevc_wait(skipped),
+                    message.channel(),
+                    message.delivery(),
+                );
+            } else {
+                self.queue(&message);
+            }
         }
     }
 

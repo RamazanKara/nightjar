@@ -8,7 +8,7 @@
 //! to document the padded Wi-Fi return packet, and 2026-12-22 to repeat a lost recovery request
 //! while only Wi-Fi keep-awake packets arrive. On 2026-12-24, publish packet-only changes
 //! without taking the statistics lock. On 2026-12-29, report decoded key frames to cancel
-//! pending retries on sessions that pace recovery requests.
+//! pending retries on sessions that pace recovery requests. On 2026-12-30, report HEVC startup waits.
 
 mod queue;
 mod refresh;
@@ -632,10 +632,15 @@ fn receive_thread(
     let mut signals = Vec::new();
     let waiting_since = Instant::now();
     let mut first_data: Option<Instant> = None;
-    let (encrypted, max_datagram) = {
+    let mut reported_wait = false;
+    let (encrypted, max_datagram, hevc) = {
         let receiver = lock(&shared.receiver);
         let encrypted = receiver.config().encryption_key.is_some();
-        (encrypted, receiver.max_datagram_size())
+        (
+            encrypted,
+            receiver.max_datagram_size(),
+            receiver.config().format & crate::video::VIDEO_FORMAT_MASK_H265 != 0,
+        )
     };
     let mut batch = net::BatchReceiver::new(&socket, max_datagram, coalescing);
     if !coalescing {
@@ -756,32 +761,45 @@ fn receive_thread(
                 session.terminate(error::NO_VIDEO_TRAFFIC);
                 break;
             }
-            if let Some(first) = first_data
-                && !shared.key_frame.load(Ordering::Relaxed)
-                && first.elapsed() >= FIRST_FRAME_TIMEOUT
-            {
-                session.log("Terminating connection due to lack of a successful video frame");
-                session.terminate(error::NO_VIDEO_FRAME);
-                break;
-            }
-            continue;
+        } else {
+            idle.video();
+            session.received(real_bytes);
+            first_data.get_or_insert_with(|| {
+                session.log(&format!(
+                    "Received first video packet after {} ms",
+                    waiting_since.elapsed().as_millis()
+                ));
+                if let Some((timeline, _)) = &shared.launch {
+                    timeline.mark("first packet");
+                }
+                Instant::now()
+            });
         }
-        idle.video();
-        session.received(real_bytes);
-        let first = *first_data.get_or_insert_with(|| {
-            session.log(&format!(
-                "Received first video packet after {} ms",
-                waiting_since.elapsed().as_millis()
-            ));
-            if let Some((timeline, _)) = &shared.launch {
-                timeline.mark("first packet");
+        // Use the very same pre-decode condition as NO_VIDEO_FRAME. A decoder
+        // asking for a second IDR or withholding an LTR ack is not this failure.
+        if let Some(first) = first_data {
+            if !shared.key_frame.load(Ordering::Relaxed) {
+                let elapsed = first.elapsed();
+                if elapsed >= FIRST_FRAME_TIMEOUT {
+                    session.log("Terminating connection due to lack of a successful video frame");
+                    session.terminate(error::NO_VIDEO_FRAME);
+                    break;
+                }
+                if hevc && !reported_wait && elapsed >= Duration::from_secs(2) {
+                    let skipped = lock(&shared.receiver)
+                        .first_skipped()
+                        .and_then(|frame| u16::try_from(frame).ok())
+                        .unwrap_or(0);
+                    control.with_session_quiet(|s| s.hevc_wait(Some(skipped)));
+                    reported_wait = true;
+                }
+            } else if reported_wait {
+                control.with_session_quiet(|s| s.hevc_wait(None));
+                reported_wait = false;
             }
-            Instant::now()
-        });
-        if !shared.key_frame.load(Ordering::Relaxed) && first.elapsed() >= FIRST_FRAME_TIMEOUT {
-            session.log("Terminating connection due to lack of a successful video frame");
-            session.terminate(error::NO_VIDEO_FRAME);
-            break;
+        }
+        if !has_real {
+            continue;
         }
         reorder_deadline = receive_batch_stamped_inner(
             ReceiveBatchCtx {

@@ -239,3 +239,44 @@ fn frames_without_sei_are_unchanged() {
     assert_eq!(frames[1].frame_type, FrameType::P);
     assert_eq!(&frames[1].data()[..p_slice.len()], &p[p_slice]);
 }
+
+#[test]
+fn hevc_start_distinguishes_a_missing_packet_from_a_whole_frame_without_a_key_slice() {
+    let mut host = Host::with_packet_size(1392);
+    let mut rx = VideoReceiver::new(VideoConfig {
+        packet_size: 1392,
+        ..config(HEVC)
+    });
+    let mut events = Vec::new();
+    let mut bytes = hevc_idr();
+    bytes.resize(2206, 0x80);
+    let first = host.frame(&bytes, 2);
+    rx.receive(&first[0], 1_000_000, &mut events);
+    assert_eq!(rx.first_skipped(), None);
+    let mut rejected = bytes.clone();
+    // An IDR marker on the packet cannot make an inter slice an entry point.
+    let at = rejected
+        .windows(5)
+        .position(|w| w == [0, 0, 0, 1, 0x26])
+        .unwrap();
+    rejected[at + 4] = 0x02;
+    for p in host.frame(&rejected, 2) {
+        rx.receive(&p, 1_500_000, &mut events);
+    }
+    // Frame 2 waits in the reorder queue until the missing shard of
+    // frame 1 has had its grace period, just as on an idle receive.
+    assert_eq!(rx.first_skipped(), None);
+    rx.expire_reorder(1_501_000, &mut events);
+    let blocks = fec_blocks(&events);
+    assert!(blocks.iter().any(|b| b.frame == 1 && b.unrecovered));
+    assert!(blocks.iter().any(|b| b.frame == 2 && !b.unrecovered));
+    assert!(frames(&events).is_empty());
+    assert_eq!(rx.first_skipped(), Some(2));
+    for p in host.frame(&bytes, 2) {
+        rx.receive(&p, 2_000_000, &mut events);
+    }
+    let frames = frames(&events);
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0].number, 3);
+    assert_eq!(frames[0].frame_type, FrameType::Idr);
+}
