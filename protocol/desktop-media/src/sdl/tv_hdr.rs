@@ -141,17 +141,22 @@ enum CriteriaAction {
 #[derive(Default)]
 struct CriteriaTracker {
     active: Option<DisplayCriteria>,
+    /// The app was in the background since: the window still has `active`, the TV may not.
+    unsure: bool,
 }
 
 impl CriteriaTracker {
     const fn new() -> Self {
-        Self { active: None }
+        Self {
+            active: None,
+            unsure: false,
+        }
     }
 
     fn plan(&self, wanted: Option<DisplayCriteria>) -> CriteriaAction {
         match (self.active, wanted) {
             (None, None) => CriteriaAction::Keep,
-            (Some(cur), Some(next)) if cur.matches(next) => CriteriaAction::Keep,
+            (Some(cur), Some(next)) if !self.unsure && cur.matches(next) => CriteriaAction::Keep,
             (_, Some(next)) => CriteriaAction::Set(next),
             (Some(_), None) => CriteriaAction::Clear,
         }
@@ -159,10 +164,12 @@ impl CriteriaTracker {
 
     fn note_applied(&mut self, applied: Option<DisplayCriteria>) {
         self.active = applied;
+        self.unsure = false;
     }
 
+    /// The next request is applied even if it is the same one, and leaving still clears it.
     fn forget(&mut self) {
-        self.active = None;
+        self.unsure = true;
     }
 }
 
@@ -453,6 +460,12 @@ mod tests {
         tracker.note_applied(Some(stream_5994));
         tracker.forget();
         assert_eq!(tracker.plan(Some(stream_5994)), CriteriaAction::Set(stream_5994));
+
+        // What ended while the app was in the background still gives the TV its own mode back.
+        assert_eq!(tracker.plan(None), CriteriaAction::Clear);
+        tracker.note_applied(None);
+        tracker.forget();
+        assert_eq!(tracker.plan(None), CriteriaAction::Keep, "nothing was asked for");
     }
 
     #[test]

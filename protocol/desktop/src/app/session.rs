@@ -3419,11 +3419,13 @@ impl App {
         ) {
             return;
         }
+        if let Some(page) = control_center::wheel_page(id) {
+            s.toggle_menu(self.window, &mut self.pads);
+            self.overlay.menu.page = page;
+            s.needs_redraw = true;
+            return;
+        }
         match id {
-            "shortcuts" => {
-                s.toggle_menu(self.window, &mut self.pads);
-                self.overlay.menu.page = stream_menu::Page::Shortcuts;
-            }
             "bitrate" => {
                 s.toggle_menu(self.window, &mut self.pads);
                 self.overlay.menu.tune(&self.gui.ctx);
