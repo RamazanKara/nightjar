@@ -19,6 +19,9 @@ pub struct SessionGuests {
     /// Host control.
     #[serde(default)]
     pub manage: bool,
+    /// No guest can join without a change. Only useful with negotiated guest notices.
+    #[serde(default)]
+    pub quiet: bool,
     /// The caller's own guest id, when it is a guest of the running game.
     #[serde(default)]
     pub you: Option<u32>,

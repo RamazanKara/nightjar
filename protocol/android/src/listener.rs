@@ -895,6 +895,7 @@ impl Listener for Events {
                 ];
                 b.post(m.dvr_clip, &args);
             }
+            ControlEvent::GuestsChanged => b.post(m.guests_changed, &[]),
             // The curtain's rules run here (launch_curtain.rs); Java reads the result.
             ControlEvent::LaunchCurtain(state) => crate::launch_curtain::heard(b, state),
             ControlEvent::PartyAudio(state) => {

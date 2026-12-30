@@ -353,6 +353,7 @@ type Seen = (usize, String, String);
 #[derive(Clone, Copy)]
 enum Reply {
     Answers,
+    QuietGuests,
     /// Answers this late, and does nothing else meanwhile.
     Late(Duration),
     /// Closes the connection without a word.
@@ -413,7 +414,7 @@ fn keeping_host(
                 let reply = answers[seen.len()];
                 seen.push((connection, path, field));
                 match reply {
-                    Answers => {}
+                    Answers | Reply::QuietGuests => {}
                     Late(by) => std::thread::sleep(by),
                     Drops => break,
                     Never => {
@@ -424,6 +425,10 @@ fn keeping_host(
                 }
                 let body = if head.starts_with("GET /launch?") || head.starts_with("GET /resume?") {
                     r#"<root status_code="200"><gamesession>1</gamesession><resume>1</resume></root>"#
+                } else if matches!(reply, Reply::QuietGuests) {
+                    r#"{"policy":"off","manage":true,"quiet":true}"#
+                } else if head.starts_with("GET /api/native/v1/session/guests?") {
+                    r#"{"policy":"off","manage":true,"quiet":false}"#
                 } else {
                     serverinfo::tests::RUBYLIGHT
                 };
@@ -504,6 +509,53 @@ fn a_launchs_requests_share_a_connection_once_the_pc_says_it_keeps_them() {
             // The launch is the connection's last request.
             seen(2, "launch", "close"),
             seen(3, "serverinfo", "keep-alive"),
+        ]
+    );
+}
+
+#[test]
+fn guest_reads_share_one_worker_and_keep_the_connection_until_quiet() {
+    let (client, server) = keeping_host(
+        "Keep-Alive: timeout=10\r\n",
+        &[Answers, Answers, Answers, Reply::QuietGuests, Answers],
+    );
+    classic(&client, "serverinfo").unwrap();
+    let client = Arc::new(client);
+    let mut reader = GuestReader::new(true);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut worker = None;
+    let start = Instant::now();
+    for i in 0..4 {
+        let tx = tx.clone();
+        let now = start + Duration::from_secs(i * 2);
+        assert!(reader.due(now));
+        assert!(reader.request(
+            false,
+            || Some(client.clone()),
+            move |answer| {
+                tx.send((std::thread::current().id(), answer)).unwrap();
+            }
+        ));
+        let (thread, answer) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(*worker.get_or_insert(thread), thread);
+        let GuestsAnswer::Read(Ok(list)) = answer else {
+            panic!("guest list missing")
+        };
+        assert!(list.manage);
+        reader.answered(now, &list);
+        assert_eq!(list.quiet, i == 2);
+        assert!(!reader.due(now + Duration::from_millis(1_999)));
+        client.close_kept(); // The Android pool puts the client away between calls.
+        reader.changed();
+    }
+    assert_eq!(
+        server.join().unwrap(),
+        [
+            seen(1, "serverinfo", "close"),
+            seen(2, "api", "keep-alive"),
+            seen(2, "api", "keep-alive"),
+            seen(2, "api", "keep-alive"),
+            seen(3, "api", "keep-alive"),
         ]
     );
 }

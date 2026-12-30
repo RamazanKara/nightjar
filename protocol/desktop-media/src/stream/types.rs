@@ -330,6 +330,7 @@ pub struct Facts {
     pub quick_suspend: bool,
     /// The host follows the game's start for a launch curtain (0x5548), as this launch asked.
     pub launch_curtain: bool,
+    pub guests_changed: bool,
     pub clock_sync: bool,
     /// Negotiated capture-start video header extension (`x-ss-video.captureTiming:1` /
     /// `x-ml-video.captureTiming:1`) for Vibepollo & Rubylight capture-to-display latency.

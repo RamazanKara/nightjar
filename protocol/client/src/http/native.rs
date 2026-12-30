@@ -125,7 +125,24 @@ impl HostClient {
         };
         let method = if body.is_some() { "POST" } else { "GET" };
         let body = body.map(Body::json);
-        let response = transport::send_request(method, &request, &self.cancel, headers, body)?;
+        // The guest list is read-only. Reuse its authenticated connection only for
+        // this GET, with the same pin and advertised idle limit as serverinfo.
+        let response = if path.ends_with("/session/guests")
+            && headers.is_empty()
+            && body.is_none()
+            && let Some(tls) = &request.tls
+            && let Some(idle) = transport::idle_time(
+                request.host,
+                request.port,
+                &self.server_certificate_der().unwrap_or_default(),
+            ) {
+            self.guest_connection
+                .get_or_init(Box::default)
+                .get(&request, tls, &self.cancel, transport::After::Keep(idle))?
+                .0
+        } else {
+            transport::send_request(method, &request, &self.cancel, headers, body)?
+        };
         Ok((response, path))
     }
 
@@ -544,10 +561,17 @@ impl HostClient {
         )
     }
 
-    /// The running game's guests and the joins waiting. Only when the capabilities list
-    /// `session.guests`.
+    /// The running game's guests and pending joins, including a friend invited
+    /// while guest joining is off.
     pub fn session_guests(&self) -> Result<SessionGuests, Error> {
-        self.native("session/guests", None, MAX_JSON_BYTES, READ_TIMEOUT)
+        let list: SessionGuests =
+            self.native("session/guests", None, MAX_JSON_BYTES, READ_TIMEOUT)?;
+        if list.quiet
+            && let Some(connection) = self.guest_connection.get()
+        {
+            connection.clear();
+        }
+        Ok(list)
     }
 
     /// Answers a join or manages a guest, as the device playing (or one with Host control).

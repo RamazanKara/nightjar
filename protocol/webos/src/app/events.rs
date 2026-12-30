@@ -547,6 +547,9 @@ impl<'a> App<'a> {
                     curtain_native,
                     ..Overlay::default()
                 };
+                self.overlay.guests.reader = nightjar_core::http::GuestReader::new(
+                    running.media.offers(rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
+                );
                 self.overlay.suspend.offered = running
                     .media
                     .offers(rubylight_protocol::quick_suspend::QUICK_SUSPEND_MESSAGE_TYPE);
@@ -791,6 +794,11 @@ impl<'a> App<'a> {
             Event::PageAnswered => self.dirty = true,
             Event::Toast(text) => self.toast(text),
             Event::SaveFailed { what, error } => self.save_failed(what, &error),
+            Event::GuestsChanged { session_id } => {
+                if self.is_running_session(session_id) {
+                    self.overlay.guests.reader.changed();
+                }
+            }
             Event::Guests { session_id, answer } => {
                 if !self.is_running_session(session_id) {
                     return;

@@ -460,6 +460,11 @@ public class MoonBridge implements MoonBridgeConstants {
         if (listener != null) listener.clipboardSyncRefused(reason);
     }
 
+    public static void bridgeClGuestsChanged() {
+        NvConnectionListener listener = connectionListener;
+        if (listener != null) listener.guestsChanged();
+    }
+
     // The launch curtain changed: CurtainBridge.state() says how.
     public static void bridgeClLaunchCurtain() {
         NvConnectionListener listener = connectionListener;

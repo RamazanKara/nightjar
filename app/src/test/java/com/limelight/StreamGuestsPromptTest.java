@@ -33,6 +33,67 @@ import java.util.concurrent.atomic.AtomicLong;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class)
 public class StreamGuestsPromptTest {
+    private StreamGuests twoFriends(Game game, NativeApiClient api) {
+        game.setTheme(androidx.appcompat.R.style.Theme_AppCompat);
+        game.foreground = true;
+        StreamGuests guests = new StreamGuests(game, api);
+        ReflectionHelpers.setField(guests, "polling", new Thread());
+        NativeGuests.Request one = new NativeGuests.Request(7, "One", 42);
+        NativeGuests.Request two = new NativeGuests.Request(8, "Two", 42);
+        NativeGuests list = new NativeGuests(true, -1, -1, "PC", NativeGuests.CONTROLLER,
+                4, 1, -1, java.util.Collections.emptyList(), java.util.Arrays.asList(one, two));
+        ReflectionHelpers.setField(guests, "latest", list);
+        guests.askAbout(one);
+        ShadowLooper.idleMainLooper();
+        AlertDialog first = ReflectionHelpers.getField(guests, "prompt");
+        first.cancel();
+        ShadowLooper.idleMainLooper();
+        assertFalse(first.isShowing());
+        AlertDialog second = ReflectionHelpers.getField(guests, "prompt");
+        assertNotNull(second);
+        assertTrue(second.isShowing());
+        assertEquals(Integer.valueOf(8), ReflectionHelpers.getField(guests, "promptFor"));
+        return guests;
+    }
+
+    @Test
+    public void closingTheFirstPromptImmediatelyAsksAboutTheNextFriend() {
+        StreamGuests guests = twoFriends(Robolectric.buildActivity(Game.class).get(), null);
+        AlertDialog second = ReflectionHelpers.getField(guests, "prompt");
+        second.cancel();
+        ShadowLooper.idleMainLooper();
+        assertNull(ReflectionHelpers.getField(guests, "prompt"));
+        guests.stop();
+    }
+
+    @Test
+    public void aLateFailureForOneFriendDoesNotLoseTheNextQuestion() throws Exception {
+        Game game = Robolectric.buildActivity(Game.class).get();
+        NativeApiClient api = new NativeApiClient((host, op, arg) ->
+                "{\"error\":{\"kind\":\"api\",\"message\":\"Gone\",\"http_status\":404,\"code\":\"not_found\"}}", null);
+        StreamGuests guests = twoFriends(game, api);
+        AlertDialog second = ReflectionHelpers.getField(guests, "prompt");
+        java.util.Set<Integer> asked = ReflectionHelpers.getField(guests, "asked");
+        // The answer for One fails after Two is already on screen.
+        ReflectionHelpers.callInstanceMethod(guests, "act", ReflectionHelpers.ClassParameter.from(String.class, "approve"),
+                ReflectionHelpers.ClassParameter.from(int.class, 7), ReflectionHelpers.ClassParameter.from(String.class, null));
+        for (int i = 0; i < 200 && asked.contains(7); i++) {
+            ShadowLooper.idleMainLooper();
+            if (asked.contains(7)) Thread.sleep(10);
+        }
+        assertFalse(asked.contains(7));
+        assertTrue(second.isShowing());
+        assertEquals(second, game.streamMenu);
+        // If a different dialog does displace Two, the next list can ask about Two again.
+        game.menuActions.showStreamDialog(new AlertDialog.Builder(game).setMessage("Menu").create());
+        ShadowLooper.idleMainLooper();
+        assertFalse(asked.contains(8));
+        NativeGuests read = ReflectionHelpers.getField(guests, "latest");
+        assertTrue(StreamGuests.toAsk(read, asked).contains(read.waiting.get(1)));
+        guests.stop();
+        game.streamMenu.dismiss();
+    }
+
     @Test
     public void promptFocusesDenyFirstAndIgnoresClicksDuringInitialSecond() throws Exception {
         Game game = Robolectric.buildActivity(Game.class).get();

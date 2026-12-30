@@ -122,6 +122,7 @@ impl Evidence {
             pairing_guide_version: -1,
             wifi_keepawake_version: -1,
             screen_change_version: -1,
+            guests_changed_version: -1,
             ..Default::default()
         };
         let (mut encoder, mut initial_encoder) = (false, false);
@@ -246,6 +247,9 @@ impl Evidence {
                 }
                 rubylight_protocol::wifi_keepawake::SERVERINFO_FIELD => {
                     e.wifi_keepawake_version = unsigned(&text, 0xFFFF) as i32
+                }
+                rubylight_protocol::guests_changed::SERVERINFO_FIELD => {
+                    e.guests_changed_version = unsigned(&text, 0xFFFF) as i32
                 }
                 rubylight_protocol::screen_change::SERVERINFO_FIELD => {
                     e.screen_change_version = unsigned(&text, 0xFFFF) as i32

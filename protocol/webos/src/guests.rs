@@ -2,12 +2,11 @@
 //! desktop keeps them (`desktop-media/src/stream/guests.rs`): a device that wants to join opens
 //! the stream controls on their Guests page with Let in and Deny; the Guests page also changes
 //! what each guest may do, hands over the keyboard and mouse, kicks or blocks a guest and makes an
-//! invite to play over the internet. Read every 2 s while this TV manages the guests, every 10 s
-//! otherwise, and never on a PC that doesn't offer them.
+//! invite to play over the internet. Read on changes with newer hosts, periodically with older ones.
 
 use std::time::{Duration, Instant};
 
-use nightjar_core::http::{GUESTS_POLL_MS, GuestAction, HostClient, InviteCreate, InviteCreated, SessionGuests};
+use nightjar_core::http::{GUESTS_POLL_MS, GuestAction, GuestReader, HostClient, InviteCreate, InviteCreated, SessionGuests};
 use nightjar_desktop_config::strings::trf;
 
 use crate::power::native_error;
@@ -15,16 +14,7 @@ use crate::power::native_error;
 /// How often a device that doesn't manage the guests looks again: it may become the device playing.
 const IDLE_POLL: Duration = Duration::from_secs(10);
 
-/// What came back from the PC.
-pub enum GuestsAnswer {
-    /// The PC doesn't offer guests: it is not asked again in this stream.
-    NotOffered,
-    Read(Result<SessionGuests, String>),
-    Changed(Result<SessionGuests, String>),
-    /// Whether this device may make invites to play over the internet.
-    MayInvite(bool),
-    Invite(Result<InviteCreated, String>),
-}
+pub use nightjar_core::http::GuestsAnswer;
 
 #[derive(Default)]
 pub enum Invite {
@@ -46,7 +36,7 @@ pub struct Guests {
     busy: bool,
     /// An action pressed while a read or another action was out: sent once that answers.
     pending: Option<GuestAction>,
-    next: Option<Instant>,
+    pub reader: GuestReader,
     may_invite: bool,
     pub invite: Invite,
 }
@@ -102,7 +92,7 @@ impl Guests {
             }
             GuestsAnswer::Read(Ok(read)) | GuestsAnswer::Changed(Ok(read)) => {
                 self.offered = Some(true);
-                self.next = Some(now + poll_after(Some(&read)));
+                self.reader.answered(now, &read);
                 let new: Vec<(u32, String)> = read
                     .new_requests(&self.announced)
                     .map(|r| (r.id, r.name.clone()))
@@ -125,7 +115,7 @@ impl Guests {
             }
             GuestsAnswer::Read(Err(error)) => {
                 crate::logf!("guests not read: {error}");
-                self.next = Some(now + poll_after(self.read.as_ref()));
+                self.reader.retry(now + poll_after(self.read.as_ref()));
                 Vec::new()
             }
             GuestsAnswer::Changed(Err(error)) => vec![trf("Could not change the guests: {}", &[&error])],
@@ -138,7 +128,7 @@ impl Guests {
         let due = self.offered != Some(false)
             && !self.busy
             && self.pending.is_none()
-            && self.next.is_none_or(|next| now >= next);
+            && self.reader.due(now);
         if due {
             self.busy = true;
         }
@@ -148,7 +138,7 @@ impl Guests {
     /// A read that could not start after all.
     pub fn read_failed(&mut self) {
         self.busy = false;
-        self.next = Some(Instant::now() + IDLE_POLL);
+        self.reader.retry(Instant::now() + IDLE_POLL);
     }
 
     /// The name of a join request that came in since the last call.
@@ -170,20 +160,6 @@ impl Guests {
     pub fn take_pending(&mut self) -> Option<GuestAction> {
         if self.busy { None } else { self.pending.take() }
     }
-}
-
-/// One read on a worker: the capabilities first (once per stream), then the guests.
-pub fn read(client: &HostClient, offered: Option<bool>, send: impl Fn(GuestsAnswer)) {
-    if offered.is_none() {
-        match client.native_capabilities_with_files() {
-            Ok(caps) if !caps.has_guests_to_read() => {
-                return send(GuestsAnswer::NotOffered);
-            }
-            Ok(caps) => send(GuestsAnswer::MayInvite(caps.may_invite())),
-            Err(e) => return send(GuestsAnswer::Read(Err(e.to_string()))),
-        }
-    }
-    send(GuestsAnswer::Read(client.session_guests().map_err(|e| e.to_string())));
 }
 
 pub fn act(client: &HostClient, action: &GuestAction) -> GuestsAnswer {

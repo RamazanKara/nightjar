@@ -873,6 +873,9 @@ pub(crate) fn connect(
         quick_suspend: outcome
             .host_control_messages
             .contains(&rubylight_protocol::quick_suspend::QUICK_SUSPEND_MESSAGE_TYPE),
+        guests_changed: outcome
+            .host_control_messages
+            .contains(&rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
         launch_curtain: outcome
             .host_control_messages
             .contains(&rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE),

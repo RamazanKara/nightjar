@@ -333,6 +333,7 @@ impl Streaming {
             connecting.plan.display_id.clone(),
             connecting.plan.display_name.clone(),
         );
+        let guests_changed = facts.guests_changed;
         let mut streaming = Self {
             remote_pointer,
             audio_session: connecting.audio_session.take(),
@@ -503,7 +504,7 @@ impl Streaming {
             lateness: late_input::Lateness::default(),
             host_audio: Default::default(),
             spatial_sound,
-            guests: Default::default(),
+            guests: guests::Guests::new(guests_changed),
             quick_suspend,
             curtain,
             pending_command: None,

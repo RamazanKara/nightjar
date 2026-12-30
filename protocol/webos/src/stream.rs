@@ -642,6 +642,9 @@ impl Listener for EventListener {
                 logf!("host HDR mode: {enabled}");
                 self.media.set_hdr(enabled, metadata);
             }
+            ControlEvent::GuestsChanged => {
+                send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
+            }
             ControlEvent::LaunchCurtain(state) => {
                 send_event(
                     &self.events,

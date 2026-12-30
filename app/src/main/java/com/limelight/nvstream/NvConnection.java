@@ -77,6 +77,7 @@ public class NvConnection {
 
     NativeApiTransport nativeApiTransport = new JniNativeApiTransport();
     volatile boolean nativeHostControl, nativeRestorePc, nativeCouchMenu, nativeUsbForwarding;
+    volatile boolean nativeMayInvite;
     volatile boolean nativeImageClipboard, nativeSessionGuests, nativeNightMode, nativeHeadphoneSurround;
     volatile boolean nativeQuickSuspend;
 
@@ -850,6 +851,7 @@ public class NvConnection {
     public boolean askedForClipboardSync() { return context.hostCaps != null && NvHTTP.asksClipboardSync(context); }
     public boolean hasImageClipboard() { return nativeImageClipboard; }
     public boolean offersSessionGuests() { return nativeSessionGuests; }
+    public boolean mayInviteGuests() { return nativeMayInvite; }
     public boolean offersQuickSuspend() { return nativeQuickSuspend; }
     public void openHostMenu() throws IOException { NvConnectionActions.openHostMenu(this); }
     public NativeAudio hostAudio() throws IOException { return NvConnectionActions.hostAudio(this); }

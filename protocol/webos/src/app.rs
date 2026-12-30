@@ -310,6 +310,7 @@ pub enum Event {
         kind: u8,
         rate_hz: u16,
     },
+    GuestsChanged { session_id: u64 },
     /// The PC's guests on this game, read or changed.
     Guests {
         session_id: u64,
@@ -373,6 +374,7 @@ impl Event {
             | Event::LinkNotice { session_id, .. }
             | Event::RateChange { session_id, .. }
             | Event::Curtain { session_id, .. }
+            | Event::GuestsChanged { session_id }
             | Event::Guests { session_id, .. }
             | Event::Doctor { session_id, .. }
             | Event::HostAudio { session_id, .. }
