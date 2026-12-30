@@ -331,6 +331,14 @@ fn webos_audio_capabilities(legacy: bool) -> u32 {
     if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
 }
 
+fn wired_speed_log(mbps: i32) -> String {
+    if mbps > 0 {
+        format!("link {mbps} Mbps")
+    } else {
+        "wired speed unknown".into()
+    }
+}
+
 /// Host pacing hints (`pyrowaveLinkMbps` and `clientWireless`) derived from the TV's active
 /// network interface and the host's capabilities.
 fn webos_link_hints(
@@ -1416,11 +1424,12 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
         settings.bitrate_kbps,
+        wired_speed_log(pyrowave_link_mbps),
         settings.error_correction
     );
     let session = Session::start(
@@ -2282,6 +2291,8 @@ mod tests {
 
     #[test]
     fn webos_link_hints_and_gf16_match_network_and_ndl_generation() {
+        assert_eq!(wired_speed_log(0), "wired speed unknown");
+        assert_eq!(wired_speed_log(100), "link 100 Mbps");
         use nightjar_desktop_ui::network_types::Network;
 
         let wired = Network {

@@ -107,6 +107,7 @@ impl MenuPage {
 
 pub(super) struct Overlay {
     pub(super) open: bool,
+    pub(super) pointer: super::input::PointerHide,
     pub(super) center: center::State,
     pub(super) page: MenuPage,
     /// Focus the page's first control on the next frame (just opened or changed).
@@ -178,6 +179,7 @@ impl Default for Overlay {
     fn default() -> Self {
         Self {
             open: false,
+            pointer: Default::default(),
             center: center::State::default(),
             page: MenuPage::Grid,
             focus_first: true,
