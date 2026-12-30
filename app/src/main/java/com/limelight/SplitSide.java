@@ -1,3 +1,4 @@
+/** Coordinates a player's stream and input with the other half of a split screen. */
 package com.limelight;
 
 import android.app.Dialog;
@@ -536,6 +537,9 @@ final class SplitSide implements ServiceConnection {
         }
     }
 
+    // The Control Center reuses its window after a settings picker. Route each input only once.
+    private interface RoutedCallback extends Window.Callback {}
+
     /**
      * Has {@code dialog} ask {@link #route} about each key and stick first: its window gets every controller's while
      * it has the focus, and the side that did not open it plays on.
@@ -547,8 +551,9 @@ final class SplitSide implements ServiceConnection {
             GameSplitTvSecond.place(game, window, false);
         }
         Window.Callback own = window.getCallback();
-        window.setCallback((Window.Callback) Proxy.newProxyInstance(Window.Callback.class.getClassLoader(),
-                new Class<?>[] {Window.Callback.class}, (proxy, method, args) -> {
+        if (own instanceof RoutedCallback) return;
+        window.setCallback((Window.Callback) Proxy.newProxyInstance(RoutedCallback.class.getClassLoader(),
+                new Class<?>[] {RoutedCallback.class}, (proxy, method, args) -> {
                     String name = method.getName();
                     if ((name.equals("dispatchKeyEvent") || name.equals("dispatchGenericMotionEvent"))
                             && route((InputEvent) args[0], true)) return true;

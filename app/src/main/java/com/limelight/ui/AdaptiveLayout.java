@@ -1,3 +1,4 @@
+/** Lays out Nightjar windows around system bars, cutouts and hinges. */
 package com.limelight.ui;
 
 import android.app.Activity;
@@ -174,8 +175,15 @@ public final class AdaptiveLayout {
             types = ((StreamWindow) activity).usesFullDisplayForVideo() ? 0 : WindowInsetsCompat.Type.displayCutout();
         }
         Insets insets = windowInsets.getInsets(types);
-        if (types == WindowInsetsCompat.Type.displayCutout() && ((StreamWindow) activity).keepsCornersClear()) {
-            insets = safeFitArea(insets);
+        if (types == WindowInsetsCompat.Type.displayCutout()) {
+            StreamWindow stream = (StreamWindow) activity;
+            if (stream.keepsCornersClear()) {
+                insets = safeFitArea(insets);
+            } else if (fold == null && (insets.left > 0 || insets.right > 0) && fitsFullWidth(stream, insets)) {
+                // A widescreen picture on an unfolded phone already has room above and below.
+                // Reserving a strip beside the camera would shrink it and shift it off centre.
+                insets = Insets.of(0, insets.top, 0, insets.bottom);
+            }
         }
         if (!handleSystemInsets) {
             // Material accounts for system bars, but a landscape camera cutout may extend farther.
@@ -217,6 +225,18 @@ public final class AdaptiveLayout {
         Rect pane = usablePane(available, hinge, fold.getOrientation() == FoldingFeature.Orientation.VERTICAL,
                 ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
         setRootPadding(pane.left, pane.top, width - pane.right, height - pane.bottom);
+    }
+
+    private boolean fitsFullWidth(StreamWindow stream, Insets cutout) {
+        int width = root.getWidth(), height = root.getHeight();
+        if (width == 0 || height == 0) {
+            // The first inset dispatch precedes measurement. Size that very first frame correctly.
+            android.graphics.Point size = new android.graphics.Point();
+            activity.getWindowManager().getDefaultDisplay().getRealSize(size);
+            width = size.x;
+            height = size.y;
+        }
+        return stream.fitsFullWidth(width, height - cutout.top - cutout.bottom);
     }
 
     private void setRootPadding(int left, int top, int right, int bottom) {

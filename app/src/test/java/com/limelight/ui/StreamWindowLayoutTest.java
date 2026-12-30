@@ -1,3 +1,4 @@
+/** Exercises full-screen and windowed stream geometry, rotation and touch coordinates. */
 package com.limelight.ui;
 
 import android.app.Application;
@@ -40,6 +41,7 @@ public class StreamWindowLayoutTest {
     private static final int FOLD_CUTOUT = 54;
 
     private static Game foldStream(boolean followScreen, boolean stretch, int width, int height) {
+        ShadowDisplayManager.changeDisplay(Display.DEFAULT_DISPLAY, "w" + FOLD_WIDTH + "dp-h" + FOLD_HEIGHT + "dp-land-mdpi");
         Game game = game(followScreen);
         PreferenceConfiguration preferences = ReflectionHelpers.getField(game, "prefConfig");
         preferences.width = width;
@@ -139,10 +141,43 @@ public class StreamWindowLayoutTest {
             assertEquals(label, FOLD_WIDTH, video.getRight());
             assertEquals(label, FOLD_HEIGHT, video.getHeight());
         }
-        // A 16:9 preset keeps the cutout clear.
+    }
+
+    @Test
+    public void fitUsesTheWholeFoldWidthForWidescreenVideoOnEitherLandscapeSide() {
+        for (int[] size : new int[][] {{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}}) {
+            Game game = foldStream(false, false, size[0], size[1]);
+            useFoldPanelMode(game);
+            View root = root(game);
+            for (Insets cutout : new Insets[] {Insets.of(FOLD_CUTOUT, 0, 0, 0), Insets.of(0, 0, FOLD_CUTOUT, 0)}) {
+                StreamView video = layOutStream(game, root, cutout, false);
+                assertPadding(root, 0, 0, 0, 0);
+                assertEquals(0, video.getLeft());
+                assertEquals(FOLD_WIDTH, video.getRight());
+                assertEquals(Math.round(FOLD_WIDTH * 9f / 16), video.getHeight());
+                assertEquals((FOLD_HEIGHT - video.getHeight()) / 2, video.getTop());
+                assertEquals(0.5f, touch(game, root, FOLD_WIDTH / 2f, FOLD_HEIGHT / 2f)[0], 0.001f);
+            }
+        }
+    }
+
+    @Test
+    public void switchingBetweenFitAndSafeFitReappliesTheSideInsetToTheSameStream() {
         Game game = foldStream(false, false, 1920, 1080);
         useFoldPanelMode(game);
-        assertFalse(game.usesFullDisplayForVideo());
+        PreferenceConfiguration preferences = ReflectionHelpers.getField(game, "prefConfig");
+        View root = root(game);
+        Insets camera = Insets.of(FOLD_CUTOUT, 0, 0, 0);
+        layOutStream(game, root, camera, false);
+        preferences.setVideoScaling(VideoScaling.SAFE_FIT);
+        applyInsets(root, camera);
+        assertPadding(root, FOLD_CUTOUT, 0, 0, 0);
+        preferences.setVideoScaling(VideoScaling.FIT);
+        applyInsets(root, camera);
+        assertPadding(root, 0, 0, 0, 0);
+        preferences.setVideoScaling(VideoScaling.NATIVE);
+        applyInsets(root, camera);
+        assertPadding(root, FOLD_CUTOUT, 0, 0, 0);
     }
 
     @Test

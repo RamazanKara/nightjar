@@ -188,7 +188,9 @@ With VRR on, neither is used. On a display that doesn't follow VRR, the choice c
 | 1:1 pixels | One stream pixel per screen pixel, centred. A smaller stream gets a border; a larger one is cropped. |
 | Safe fit (Android) | Like Fit, but the whole picture stays clear of a camera cutout and rounded screen corners. |
 
-**Video position** (Centre or Top) places a Fit or 1:1 picture that leaves room: Top keeps the space below free, for the soft keyboard or the lower half of a half-folded phone. Fill and Stretch cover the whole screen, so the position changes nothing there. Fill and Stretch also use the area beside a camera cutout, like a stream at the panel's own size; Fit and 1:1 keep to the cutout-safe area. Picture-in-picture always shows the whole stream (Fit, or Stretch if chosen). The desktop offers Fit, Fill (crop), Stretch and 1:1 pixels.
+On Android, **Fit** uses the full width when the picture is wider than the screen. A 1920 × 1080 stream on an unfolded phone reaches both sides, including the camera edge, with space above and below. Choose **Safe fit** to keep the picture clear of the camera. Fill, Stretch and streams at the panel's own size also use the area beside the cutout.
+
+**Video position** (Centre or Top) places a Fit or 1:1 picture that leaves room. Top keeps the space below free for the soft keyboard or the lower half of a half-folded phone. Fill and Stretch cover the whole screen, so the position changes nothing there. Picture-in-picture always shows the whole stream (Fit, or Stretch if chosen). The desktop offers Fit, Fill (crop), Stretch and 1:1 pixels.
 
 Scaling is a view transform only: the decoder, its buffers and the frame path are unchanged, and touch, mouse, pinch zoom and the Local cursor map through it (see [touch mapping](controls.md#touch-mapping-and-video-scaling)). With an upscaler, Fill draws the cropped edges too, so it costs a little more GPU time than Fit; 1:1 shows the stream at its own size, so there is nothing to upscale.
 

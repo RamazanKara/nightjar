@@ -461,6 +461,7 @@ final class StreamMenuModulePage {
                 padPresetNameShown = o.activePadPresetName;
                 MenuRow presetRow = view.addStatusRow(group,
                         activity.getString(R.string.pad_preset_switch_title), o.activePadPresetName, null);
+                presetRow.setTag(R.string.pad_preset_switch_title);
                 presetRow.setOnClickListener(pressed -> o.padPresetSwitch.run());
             }
         }
