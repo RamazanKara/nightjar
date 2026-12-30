@@ -335,6 +335,47 @@ impl Launcher {
         let screen = ctx.content_rect();
         let form = Form::of(&ctx);
         self.search_in_bar = false;
+        if self.tv
+            && let Some(look) = &self.plugins.look
+        {
+            let recipe = match self.screen {
+                Screen::Home => Some(&look.parts.home),
+                Screen::Game { .. } => Some(&look.parts.game),
+                _ => None,
+            };
+            // Up from the top of the stage reveals navigation. It stays for a reader, pointer
+            // or while any item in the bar holds focus.
+            let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
+            let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
+            if hidden
+                && !blocked
+                && title
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
+            {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                self.restore_key = Some(Place::Games.focus_key());
+            }
+            if hidden
+                && !title
+                && self.restore_key.is_none()
+                && self
+                    .focused_key
+                    .as_deref()
+                    .is_none_or(|key| !key.starts_with("top-"))
+                && ctx
+                    .accesskit_node_builder(page.unique_id(), |_| ())
+                    .is_none()
+                && {
+                    let edge = frame::bar_end(&ctx);
+                    !ctx.input(|i| {
+                        i.key_pressed(Key::ArrowUp)
+                            || i.pointer.hover_pos().is_some_and(|p| p.y <= edge)
+                    })
+                }
+            {
+                return;
+            }
+        }
         if !blocked
             && !ctx.text_edit_focused()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::K))

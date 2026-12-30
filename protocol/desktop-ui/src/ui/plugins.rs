@@ -8,6 +8,7 @@ use nightjar_policy::plugin::{self as p, Event, Form, Reason};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod background;
 mod catalog;
 mod trial;
 pub use trial::hold_settings_key;
@@ -22,6 +23,7 @@ pub(super) struct Plugins {
     key: Option<Key>,
     pub(super) look: Option<Box<p::Look>>,
     prepared: Option<paint::Prepared>,
+    pub(super) background: Option<TextureHandle>,
     author: Option<Author>,
     library: Option<p::Library>,
     bar: trial::Bar,
@@ -342,6 +344,10 @@ impl Launcher {
                 }
             };
             plugins.prepared = plugins.look.as_deref().map(paint::Prepared::new);
+            plugins.background = plugins
+                .look
+                .as_deref()
+                .and_then(|l| background::make(ctx, l));
             self.look = None;
             ctx.data_mut(|d| d.remove::<Lang>(crate::theme::fonts_key()));
         }

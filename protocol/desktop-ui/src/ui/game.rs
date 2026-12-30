@@ -191,7 +191,13 @@ impl Launcher {
             lines,
             over: self.over_stage(ui.ctx()),
         }
-        .show(ui);
+        .on_page(
+            ui,
+            None,
+            self.plugins.look.as_deref(),
+            true,
+            view.hosts.facts(&facts_key),
+        );
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
         self.way_back(ui, view, placed.stage.top());
@@ -382,6 +388,11 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let room = placed.actions;
+        let gap = if self.plugins.look.is_some() {
+            18.
+        } else {
+            ACTION_GAP
+        };
         let height = Size::STAGE.height;
         let star = console::favourite_of(source, game);
         let starred = console::is_starred(source, game, &self.favourites);
@@ -393,11 +404,7 @@ impl Launcher {
         let star_said = tr(star_does);
         let star_icon = if starred { Icon::StarOn } else { Icon::Star };
         let retry = quiet(Icon::Refresh, tr("Try again"), tr("Try again"), placed);
-        let retry_w = if problem {
-            retry.width(ui) + ACTION_GAP
-        } else {
-            0.0
-        };
+        let retry_w = if problem { retry.width(ui) + gap } else { 0.0 };
         let target = GameTarget::Library {
             app: game.app_id,
             favourite: false,
@@ -430,26 +437,27 @@ impl Launcher {
         for (worded, rest) in [(true, words), (true, icons), (false, icons)] {
             ways.push(monitor_face(worded).into_iter().chain(rest).collect());
         }
+        let center = room.height() > height && !problem && monitor.is_none();
         let count = ways[0].len() as f32;
         let phone = Form::of(ui.ctx()) == Form::Phone;
         let whole = room.width() - retry_w;
-        let beside_icons = whole - count * (height + ACTION_GAP);
+        let beside_icons = whole - count * (height + gap);
         let most = if phone { whole } else { beside_icons };
         let main: MainAction = self.main_action(ui, host, game, state, most);
         let main_w = main.face().width(ui);
-        let under = phone && MainAction::least_width(ui, main.label) > beside_icons;
-        let share = (room.width() - (count - 1.0) * ACTION_GAP) / count;
+        let under = !center && phone && MainAction::least_width(ui, main.label) > beside_icons;
+        let share = (room.width() - (count - 1.0) * gap) / count;
         let fits = |faces: &[Face<'_>]| {
             let mut widths = faces.iter().map(|face| face.width(ui));
             if under {
                 widths.all(|width| width <= share)
             } else {
-                !phone && main_w + widths.sum::<f32>() + count * ACTION_GAP <= whole
+                !phone && main_w + widths.sum::<f32>() + count * gap <= whole
             }
         };
         let faces = ways
             .iter()
-            .find(|faces| fits(faces))
+            .find(|faces| !center && fits(faces))
             .unwrap_or_else(|| ways.last().expect("the icons"));
         let widths: Vec<f32> = faces
             .iter()
@@ -458,16 +466,27 @@ impl Launcher {
         let width = if under {
             whole
         } else {
-            let left = (whole - widths.iter().sum::<f32>() - count * ACTION_GAP).max(height);
+            let left = (whole - widths.iter().sum::<f32>() - count * gap).max(height);
             if phone { left } else { main_w.min(left) }
         };
         let mut next = room.min;
+        let mut index = 0;
         let mut place = |width: f32, on_next_row: bool| {
+            if center {
+                let x = 0.5 * (room.height() + height) + gap;
+                let (offset, edge) = match index {
+                    0 => (0., room.height()),
+                    1 => (-x, height),
+                    _ => (x, height),
+                };
+                index += 1;
+                return Rect::from_center_size(room.center() + vec2(offset, 0.), Vec2::splat(edge));
+            }
             if on_next_row {
-                next = pos2(room.left(), room.top() + height + ACTION_GAP);
+                next = pos2(room.left(), room.top() + height + gap);
             }
             let rect = Rect::from_min_size(next, vec2(width, height));
-            next.x = rect.right() + ACTION_GAP;
+            next.x = rect.right() + gap;
             rect
         };
 
@@ -476,7 +495,7 @@ impl Launcher {
             ui,
             play_rect,
             Id::unique("game-play"),
-            main.face().on_art(placed.over_art),
+            main.stage_face(ui, placed, center),
             main.enabled,
         );
         self.focus_item(&play, "play", main.enabled);
@@ -493,7 +512,7 @@ impl Launcher {
         // start.
         let mut first = !main.enabled;
         if problem {
-            let rect = place(retry_w - ACTION_GAP, false);
+            let rect = place(retry_w - gap, false);
             let r = button_in(ui, rect, Id::unique("game-retry"), retry, true);
             self.focus_item(&r, "game-retry", std::mem::take(&mut first));
             if r.clicked() {

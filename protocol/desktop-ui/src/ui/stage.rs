@@ -8,6 +8,7 @@ use super::*;
 
 mod art;
 mod movement;
+mod plugins;
 #[cfg(test)]
 pub(super) use art::words_scrim;
 use art::{Above, Fade};

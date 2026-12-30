@@ -1,0 +1,69 @@
+//! A single texture per resolved backdrop, independent of scrolling and window size.
+
+use super::{p, paint};
+use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
+
+const FLOOR_INK: f32 = 34. / 255.;
+
+pub(super) fn make(ctx: &Context, look: &p::Look) -> Option<TextureHandle> {
+    let back = &look.parts.background;
+    if back.kind == p::Background::Plain {
+        return None;
+    }
+    let c = look.colors?;
+    let start = paint::rgb(c.canvas);
+    let end = paint::rgb(back.to?);
+    let ink = paint::rgb(back.ink.unwrap_or(c.canvas));
+    const W: usize = 768;
+    const H: usize = 512;
+    let mut image = ColorImage::filled([W, H], start);
+    for (row, line) in image.pixels.chunks_exact_mut(W).enumerate() {
+        let y = row as f32 / H as f32;
+        for (col, pixel) in line.iter_mut().enumerate() {
+            let x = col as f32 / W as f32;
+            *pixel = match back.kind {
+                p::Background::Glow => start.lerp_to_gamma(
+                    end,
+                    (1. - ((x - 0.8).powi(2) + (y - 0.12).powi(2)).sqrt()).max(0.),
+                ),
+                p::Background::Floor => {
+                    let depth = ((y - 0.61) / 0.39).max(0.);
+                    let base = start.lerp_to_gamma(end, 1. - (y - 0.47).abs() * 1.7);
+                    let axis = |v: f32| (v - v.round()).abs();
+                    let line =
+                        axis((x - 0.5) * 12. / (0.2 + depth)).min(axis(14. * (1. - depth.sqrt())));
+                    base.lerp_to_gamma(ink, (1. - line * 20.).max(0.) * FLOOR_INK * depth.sqrt())
+                }
+                p::Background::Plain => Color32::TRANSPARENT,
+            };
+        }
+    }
+    Some(ctx.load_texture("look-background", image, TextureOptions::LINEAR))
+}
+
+#[test]
+fn plugin_floor_has_contrast_on_its_brightest_line() {
+    fn luminance(c: Color32) -> f32 {
+        let linear = |x: u8| {
+            let x = f32::from(x) / 255.;
+            if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+    }
+    let file = p::bundled("high-score").unwrap();
+    let card = file.card(p::Form::Desktop, "en");
+    for chip in &card.palettes {
+        let look = file.resolve(chip.id, &p::Options::default()).unwrap();
+        let colors = look.colors.unwrap();
+        let base = paint::rgb(look.parts.background.to.unwrap());
+        let peak = base.lerp_to_gamma(paint::rgb(look.parts.background.ink.unwrap()), FLOOR_INK);
+        for ink in [colors.text, colors.quiet, colors.accent_ink] {
+            let ratio = (luminance(paint::rgb(ink)) + 0.05) / (luminance(peak) + 0.05);
+            assert!(ratio >= 4.5, "{} {ratio}", chip.name);
+        }
+    }
+}

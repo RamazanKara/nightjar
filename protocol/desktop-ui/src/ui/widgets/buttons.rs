@@ -164,6 +164,9 @@ impl<'a> Face<'a> {
     }
 
     fn glyph(&self) -> f32 {
+        if self.words.is_empty() && self.size.height >= 80. {
+            return self.size.height * 0.44;
+        }
         if self.words.is_empty() {
             self.size.icon().max(LONE_ICON.min(self.size.height * 0.5))
         } else {
@@ -315,7 +318,9 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
         Tone::Quiet
     };
     let feel = glass::feel(ctx, response, 1.0, 1.0);
-    let rect = glass::scaled_rect(slot, feel.scale);
+    // A wide, focused action must leave room for the ring and the next button.
+    let scale = feel.scale.min(1. + 10. / slot.width().max(1.));
+    let rect = glass::scaled_rect(slot, scale);
     let ink = if enabled {
         tone.ink(feel.hovered || feel.focused || feel.pressed)
     } else {

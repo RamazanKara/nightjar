@@ -924,6 +924,16 @@ impl Launcher {
         frame::keep_hints(&ctx, self.wants_hints());
         frame::let_bar_slide(&ctx, self.lets_bar_slide());
         ui.painter().rect_filled(full, 0.0, frame::canvas(&ctx));
+        if matches!(self.screen, Screen::Home | Screen::Game { .. })
+            && let Some(image) = &self.plugins.background
+        {
+            ui.painter().image(
+                image.id(),
+                full,
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+        }
         let (left, right) = frame::margins(&ctx);
         let content = Rect::from_min_max(
             Pos2::new(full.left() + left, full.top() + frame::page_top(&ctx)),
