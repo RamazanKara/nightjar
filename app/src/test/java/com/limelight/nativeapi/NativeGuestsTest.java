@@ -71,4 +71,16 @@ public class NativeGuestsTest {
         assertEquals(0, NativeGuests.noticeText("Device disabled"));
         assertEquals(0, NativeGuests.noticeText(null));
     }
+
+    @Test
+    public void aGuestDoesNotGetInstructionsToChangeThePairing() {
+        for (String code : new String[]{"permission_required", "host_control_required"}) {
+            NativeApiException refusal = new NativeApiException(NativeApiException.Kind.API,
+                    "This action is unavailable while you play as a guest.", 403, code, null, 0);
+            assertEquals(R.string.session_error_guest_action, SessionErrorText.known(refusal));
+        }
+        NativeApiException ordinary = new NativeApiException(NativeApiException.Kind.API,
+                "Turn on Host control.", 403, "host_control_required", null, 0);
+        assertEquals(R.string.native_error_host_control, SessionErrorText.known(ordinary));
+    }
 }

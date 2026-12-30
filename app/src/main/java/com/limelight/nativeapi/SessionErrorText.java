@@ -14,6 +14,8 @@ public final class SessionErrorText {
     /** Word for word from the host (rust/host/stream/src/session_actions.rs), whose code covers other causes too. */
     static final String GUESTS_WATCHING = "Guests are watching the other device's stream.";
 
+    static final String GUEST_ACTION = "This action is unavailable while you play as a guest.";
+
     private SessionErrorText() {
     }
 
@@ -34,6 +36,10 @@ public final class SessionErrorText {
         if (error.isUnreachable()) return R.string.native_error_unreachable;
         String code = error.getCode();
         if (code == null) return 0;
+        if (("permission_required".equals(code) || "host_control_required".equals(code))
+                && GUEST_ACTION.equals(error.getMessage())) {
+            return R.string.session_error_guest_action;
+        }
         switch (code) {
             case "session_busy":
             case "temporarily_unavailable":
