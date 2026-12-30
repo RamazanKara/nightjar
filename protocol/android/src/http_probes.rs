@@ -14,7 +14,9 @@ use nightjar_core::http::{
 };
 use serde_json::{Value, json};
 
-use crate::http::{CLIENTS, caps_from_arg, error_json, invalid_client, new_jstring, ok_json};
+use crate::http::{
+    CLIENTS, caps_from_arg, error_json, invalid_client, new_jstring, ok_json, transfer_cancel,
+};
 use crate::native_api;
 
 fn reason_name(reason: Reason) -> &'static str {
@@ -248,6 +250,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_uploadCli
     handle: jlong,
     mime: JString,
     path: JString,
+    cancel_handle: jlong,
 ) -> jstring {
     let reply = match CLIENTS.get(handle) {
         Some(client) => {
@@ -263,7 +266,11 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_uploadCli
                 _ => "application/octet-stream",
             };
             match std::fs::read(std::path::Path::new(&path)) {
-                Ok(bytes) => match client.upload_clipboard_blob(static_mime, &bytes) {
+                Ok(bytes) => match client.upload_clipboard_blob(
+                    static_mime,
+                    &bytes,
+                    &transfer_cancel(cancel_handle),
+                ) {
                     Ok(blob) => ok_json(json!({
                         "id": blob.id,
                         "mime": blob.mime,
@@ -288,12 +295,13 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_downloadC
     handle: jlong,
     id: JString,
     dest_path: JString,
+    cancel_handle: jlong,
 ) -> jstring {
     let reply = match CLIENTS.get(handle) {
         Some(client) => {
             let id = native_api::string(&mut env, &id).unwrap_or_default();
             let dest_path = native_api::string(&mut env, &dest_path).unwrap_or_default();
-            match client.download_clipboard_blob(&id) {
+            match client.download_clipboard_blob(&id, &transfer_cancel(cancel_handle)) {
                 Ok((mime, bytes)) => {
                     match std::fs::write(std::path::Path::new(&dest_path), &bytes) {
                         Ok(()) => ok_json(mime),

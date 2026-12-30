@@ -1225,7 +1225,7 @@ fn clipboard_download_keeps_receiving_past_the_normal_request_deadline() {
         let mut request = transfer(&host_name, port, "api/v1/clipboard/blob/id");
         request.timeouts.connect = Duration::from_millis(250);
         request.timeouts.read = Some(Duration::from_millis(650));
-        let image = get_while_moving(&request, &Cancel::default()).unwrap();
+        let image = get_while_moving(&request, &Cancel::default(), &Cancel::default()).unwrap();
         assert_eq!(image.body, body, "chunked: {chunked}");
         server.join().unwrap();
     }
