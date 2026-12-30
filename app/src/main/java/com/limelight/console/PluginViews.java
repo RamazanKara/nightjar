@@ -20,7 +20,7 @@ public final class PluginViews {
                 : context.getSharedPreferences("NightjarView." + id, Context.MODE_PRIVATE);
     }
 
-    static HomeView read(Context context, boolean tv) {
+    public static HomeView read(Context context, boolean tv) {
         return pending != null ? pending : HomeView.read(prefs(context, PluginSession.id()), tv);
     }
 
@@ -37,7 +37,7 @@ public final class PluginViews {
         return group || prefs(context, PluginSession.id()).contains(HomeView.KEY_GROUP);
     }
 
-    static void save(Context context, HomeView before, HomeView value) {
+    public static void save(Context context, HomeView before, HomeView value) {
         boolean layoutChanged = before.layout != value.layout;
         boolean groupChanged = before.group != value.group;
         if (PluginSession.trial()) {
