@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an offline Nightjar plugin or render its packaged previews. See plugins/README.md."""
+"""Check an offline Nightjar plugin or render previews with the fixed demo library. See plugins/README.md."""
 import argparse
 import hashlib
 import io
@@ -88,6 +88,7 @@ def webp(png):
 
 
 def render(folder, out):
+    """plugin_pictures uses only the invented game records and artwork in the demo fixtures."""
     from PIL import Image
     env = dict(os.environ, NIGHTJAR_SHOTS=str(out),
                NIGHTJAR_PLUGIN="own" if folder.name == "own" else str(folder / "plugin.json"))

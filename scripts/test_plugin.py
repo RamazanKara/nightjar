@@ -8,7 +8,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import plugin
+if __package__:
+    from . import plugin
+else:
+    import plugin
 
 
 class PluginFiles(unittest.TestCase):
@@ -34,6 +37,18 @@ class PluginFiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plugin.recipe(self.folder)
             self.assertEqual(cargo.call_count, 5)
+
+    def test_submission_is_one_new_folder(self):
+        new = b'client/plugins/sample/plugin.json\0'
+        with patch.object(plugin.subprocess, 'check_output', side_effect=[new, b'']):
+            self.assertEqual(plugin.added_folder('base'), 'sample')
+        for change in (b'client/plugins/second/plugin.json\0', b'client/scripts/plugin.py\0'):
+            with patch.object(plugin.subprocess, 'check_output', return_value=new + change):
+                with self.assertRaises(ValueError):
+                    plugin.added_folder('base')
+        with patch.object(plugin.subprocess, 'check_output', side_effect=[new, b'exists']):
+            with self.assertRaisesRegex(ValueError, 'new folder'):
+                plugin.added_folder('base')
 
     def test_previews_and_hash(self):
         def fixture(*args, **kwargs):
