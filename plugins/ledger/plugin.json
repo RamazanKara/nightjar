@@ -14,7 +14,7 @@
   "shape": { "control": 3, "surface": 3, "cover": 3, "line": 1 },
   "space": "compact", "type": { "titles": "mono", "text": "mono" },
   "background": { "kind": "plain" }, "focus": { "ring": "accent", "grow": 1 }, "motion": "none", "sounds": "facet",
-  "home": { "stage": "line", "rows": ["library"], "library": "list" },
+  "home": { "stage": "line", "rows": ["favourites", "library"], "library": "list" },
   "game": { "stage": "line", "facts": "table", "blocks": ["stream", "about"] },
   "texts": {
     "de": {"summary": "Deine ganze Bibliothek als schnelle Liste.", "description": "Ohne große Bilder oder seitliches Scrollen. Jedes Spiel steht mit Shop, Spielzeit und letztem Start in einer Zeile. So findest du dich auch in großen Sammlungen schnell zurecht. Das schont ältere Fernseher und Handys.", "palettes": {"green": "Grün", "amber": "Bernstein", "white": "Weiß"}},

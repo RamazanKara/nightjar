@@ -48,7 +48,6 @@ fn rejects_or_bounds_arbitrary_bytes_and_damaged_files() {
         ("license", json!("other")),
         ("palettes", json!([])),
         ("palettes", json!(vec![file["palettes"][0].clone(); 7])),
-        ("shape", json!({"control":27})),
         ("focus", json!({"grow":1.061})),
     ] {
         let old = file[field].take();
@@ -97,8 +96,22 @@ fn random_sevens_end_readable_on_all_supported_pairs() {
         };
         let day = i % 2 == 0;
         let ring = if i % 4 < 2 { Ring::Accent } else { Ring::Text };
-        let c = colors::derive(s, day, ring, &mut Vec::new());
-        for g in [c.canvas, c.surface, c.control, c.selected] {
+        let mut bg = Backdrop {
+            kind: Background::Floor,
+            to: Some(next()),
+            to_night: Some(next()),
+            ink: Some(next()),
+        };
+        let c = colors::derive(s, day, ring, &mut bg, &mut Vec::new());
+        assert_eq!(bg.to, bg.to_night);
+        for g in [
+            c.canvas,
+            c.surface,
+            c.control,
+            c.selected,
+            bg.to.unwrap(),
+            bg.ink.unwrap(),
+        ] {
             assert!(if day {
                 contrast(g, Rgb(0)) >= 13.5
             } else {
@@ -109,6 +122,11 @@ fn random_sevens_end_readable_on_all_supported_pairs() {
             for ink in [c.quiet, c.ok, c.danger, c.accent_ink] {
                 assert!(contrast(ink, g) >= 4.5);
             }
+        }
+        for g in [c.accent_soft, c.danger_soft] {
+            assert!(contrast(c.text, g) >= 4.5);
+            assert!(contrast(c.quiet, g) >= 4.5);
+            assert!(contrast(c.accent_ink, g) >= 4.5);
         }
         for g in [c.canvas, c.surface, c.control] {
             assert!(contrast(c.faint, g) >= 4.5);
@@ -155,15 +173,9 @@ fn all_looks_preserve_sizes_and_player_overrides() {
                     assert_eq!(a.parts.motion, Motion::None);
                     o.high_contrast = false;
                     o.oled = true;
-                    assert_eq!(
-                        plugin
-                            .resolve(&palette.id, &o)
-                            .unwrap()
-                            .colors
-                            .unwrap()
-                            .canvas,
-                        Rgb(0)
-                    );
+                    let oled = plugin.resolve(&palette.id, &o).unwrap();
+                    assert_eq!(oled.colors.unwrap().canvas, Rgb(0));
+                    assert_eq!(oled.parts.background.kind, Background::Plain);
                 }
             }
         }
@@ -231,4 +243,86 @@ fn two_crashes_even_before_the_first_picture_but_not_clean_exits() {
     );
     assert!(s.apply(Event::Start, 8, false).is_none());
     assert!(s.saved.id.is_empty());
+}
+
+#[test]
+fn foreground_guard_ignores_background_evictions_but_counts_two_failed_starts() {
+    let mut s = State {
+        saved: choice(),
+        ..State::default()
+    };
+    for _ in 0..2 {
+        assert!(s.apply(Event::Start, 0, false).is_none());
+        s.apply(Event::Exit, 9_000, false);
+        s = serde_json::from_value(json!({"saved": s.saved, "guard":s.guard})).unwrap();
+    }
+    assert!(s.apply(Event::Start, 0, false).is_none());
+    assert_eq!(s.active().id, "showcase");
+    assert!(s.apply(Event::Start, 0, false).is_none());
+    assert_eq!(
+        s.apply(Event::Start, 0, false).unwrap().reason,
+        Reason::Crashes
+    );
+    assert!(s.active().id.is_empty());
+}
+
+#[test]
+fn future_parts_do_not_hide_a_card_or_the_way_back() {
+    let mut v: Value = serde_json::from_slice(BUNDLED[0].1).unwrap();
+    v["best"] = json!(["watch", "tv"]);
+    v["home"]["bar"] = json!("hidden");
+    v["game"]["bar"] = json!("hidden");
+    for control in [json!("future"), json!(27), json!(-1), json!(1.5)] {
+        v["shape"]["control"] = control;
+        let p = read(v.to_string().as_bytes()).unwrap();
+        assert_eq!(p.card(Form::Phone, "en").best, ["tv"]);
+        for form in [Form::Phone, Form::Tablet, Form::Desktop, Form::Tv] {
+            let parts = p
+                .resolve(
+                    "",
+                    &Options {
+                        form,
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+                .parts;
+            assert_eq!(parts.shape.control, Shape::default().control);
+            assert!(parts.home.rows.contains(&Row::Favourites));
+            let expected = if form == Form::Tv {
+                Bar::Hidden
+            } else {
+                Bar::Visible
+            };
+            assert_eq!(parts.home.bar, expected);
+            assert_eq!(parts.game.bar, expected);
+        }
+    }
+    v["needs"] = json!(PARTS + 1);
+    v["game"] = json!(["future"]);
+    let p = read(v.to_string().as_bytes()).unwrap();
+    assert!(!p.card(Form::Phone, "de").available);
+    assert_eq!(
+        p.resolve("", &Options::default()).unwrap_err(),
+        Reason::Needs
+    );
+}
+
+#[test]
+fn a_day_gradient_never_replaces_the_night_canvas() {
+    let mut v: Value = serde_json::from_slice(BUNDLED[0].1).unwrap();
+    v["background"] = json!({"kind":"glow","to":"#FFE3EC"});
+    let p = read(v.to_string().as_bytes()).unwrap();
+    let look = p.resolve("", &Options::default()).unwrap();
+    assert_eq!(
+        look.parts.background.to_night,
+        Some(look.colors.unwrap().canvas)
+    );
+    v["background"]["toNight"] = json!("#FFFFFF");
+    v["background"]["ink"] = json!("#FFFFFF");
+    let p = read(v.to_string().as_bytes()).unwrap();
+    let look = p.resolve("", &Options::default()).unwrap();
+    for field in ["background.toNight", "background.ink"] {
+        assert!(look.corrections.iter().any(|change| change.field == field));
+    }
 }

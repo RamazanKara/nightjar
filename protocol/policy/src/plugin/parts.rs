@@ -44,6 +44,7 @@ pub enum Form {
 #[serde(rename_all = "lowercase")]
 pub enum Row {
     Recent,
+    Favourites,
     Stores,
     Yours,
     All,

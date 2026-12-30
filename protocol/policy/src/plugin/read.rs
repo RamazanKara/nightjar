@@ -137,7 +137,7 @@ impl Plugin {
                 || parts.home.library != Library::Rows
                 || parts.home.covers != Covers::Poster
                 || parts.home.names != Names::Under
-                || parts.home.rows != [Row::Recent, Row::Stores]
+                || parts.home.rows != [Row::Recent, Row::Favourites, Row::Stores]
                 || parts.game.blocks != [Block::Stream, Block::About]
                 || parts.game.facts != Facts::Line,
             changes_sounds: parts.sounds != Sounds::Facet,
@@ -173,12 +173,6 @@ fn valid(p: &Plugin) -> bool {
         && label(&p.summary, 100)
         && label(&p.description, 420)
         && p.best.len() <= 5
-        && p.best.iter().all(|s| {
-            matches!(
-                s.as_str(),
-                "desktop" | "tv" | "handheld" | "tablet" | "phone"
-            )
-        })
         && (1..=MAX_PALETTES).contains(&p.palettes.len())
         && p.palettes.iter().enumerate().all(|(i, a)| {
             id(&a.id) && label(&a.name, 24) && p.palettes[..i].iter().all(|b| a.id != b.id)
@@ -230,23 +224,26 @@ fn parts(root: &Value, form: &str) -> Result<Parts, Reason> {
             }
         }
     }
-    if v["shape"]["control"] == "round" {
+    let control = &v["shape"]["control"];
+    if control == "round" {
         v["shape"]["control"] = json!(ROUND);
-    } else if v["shape"]["control"].as_u64().is_some_and(|r| r > 26) {
-        return Err(Reason::Invalid);
+    } else if control.is_string()
+        || (control.is_number() && !control.as_u64().is_some_and(|r| r <= 26))
+    {
+        v["shape"]["control"] = json!(Shape::default().control);
     }
     for (page, list, default, known) in [
         (
             "home",
             "rows",
-            json!(["recent", "stores"]),
-            ["recent", "stores", "yours", "all", "library"],
+            json!(["recent", "favourites", "stores"]),
+            &["recent", "favourites", "stores", "yours", "all", "library"][..],
         ),
         (
             "game",
             "blocks",
             json!(["stream", "about"]),
-            ["stream", "about", "ratings", "time", "alike"],
+            &["stream", "about", "ratings", "time", "alike"][..],
         ),
     ] {
         if let Some(value) = v[page].get_mut(list) {
@@ -292,10 +289,20 @@ pub fn read(bytes: &[u8]) -> Result<Plugin, Reason> {
         return Err(Reason::Format);
     }
     let mut p: Plugin = serde_json::from_value(root.clone()).map_err(|_| Reason::Invalid)?;
+    p.best.retain(|s| {
+        matches!(
+            s.as_str(),
+            "desktop" | "tv" | "handheld" | "tablet" | "phone"
+        )
+    });
     if p.format != FORMAT || !valid(&p) {
         return Err(Reason::Invalid);
     }
     p.size = bytes.len();
+    // A future recipe still has a format-1 card. Its parts may have entirely new types.
+    if p.needs > PARTS {
+        return Ok(p);
+    }
     p.parts = [
         parts(&root, "phone")?,
         parts(&root, "tablet")?,
@@ -322,11 +329,13 @@ fn format_one_keeps_unknown_parts_local() {
     v["home"]["stage"] = json!("future");
     v["home"]["rows"] = json!(["future"]);
     v["tablet"] = json!({"type":{"text":"mono"},"space":"compact","future":1});
-    v["needs"] = json!(PARTS + 1);
     let p = read(v.to_string().as_bytes()).unwrap();
-    assert!(!p.card(Form::Tv, "en").available);
+    assert!(p.card(Form::Tv, "en").available);
     assert_eq!(p.parts(Form::Tv).home.stage, Stage::Side);
-    assert_eq!(p.parts(Form::Tv).home.rows, [Row::Recent, Row::Stores]);
+    assert_eq!(
+        p.parts(Form::Tv).home.rows,
+        [Row::Recent, Row::Favourites, Row::Stores]
+    );
     assert_eq!(p.parts(Form::Tv).game.stage, Stage::Center);
     assert_eq!(p.parts(Form::Tablet).faces.text, Face::Mono);
     assert_eq!(p.parts(Form::Tablet).space, Space::Compact);
@@ -345,7 +354,10 @@ fn unknown_list_entries_do_not_discard_known_neighbors() {
         p.parts(Form::Phone).game.blocks,
         [Block::Time, Block::About]
     );
-    assert_eq!(p.parts(Form::Tv).home.rows, [Row::Recent, Row::Stores]);
+    assert_eq!(
+        p.parts(Form::Tv).home.rows,
+        [Row::Recent, Row::Favourites, Row::Stores]
+    );
     assert_eq!(p.parts(Form::Tv).game.blocks, [Block::Stream, Block::About]);
 }
 
