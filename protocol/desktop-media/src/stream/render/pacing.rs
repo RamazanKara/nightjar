@@ -913,6 +913,16 @@ impl Streaming {
         true
     }
 
+    /// Whether the display check saw this panel refresh on present, and the stream still paces for it.
+    pub(super) fn vrr_confirmed(&self) -> bool {
+        self.pacer.mode == PacingMode::HostTimes
+            && self.vrr.display_vrr()
+            && self
+                .race_probe
+                .as_ref()
+                .is_some_and(|probe| probe.verdict().refreshes_on_present())
+    }
+
     /// Whether Frame Warp shows the held picture again now, its shift having moved
     /// (`frame_warp::Repeat`): at most once a refresh, never into the refresh a picture that is
     /// waiting or expected is due for.
@@ -929,6 +939,7 @@ impl Streaming {
                 .and_then(|own| own.residual_shown(now)),
             refresh_us: refresh_period_us(refresh_hz),
             vsync: self.pacer.mode == PacingMode::Vsync,
+            vrr: self.vrr_confirmed(),
             next_picture_us,
         };
         let frame_us = self.pacer.frame_us();
