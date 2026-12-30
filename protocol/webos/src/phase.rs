@@ -2848,7 +2848,7 @@ mod tests {
                     },
                     Duration::from_secs(2),
                     connect_stream(client),
-                    Arc::new(move || ndl_read.render_buffer()),
+                    Arc::new(move || ndl_read.render_buffer_for(generation)),
                     move |_depth, _took| {
                         if stop_started_cb.load(Ordering::Acquire) {
                             post_stop_cb.fetch_add(1, Ordering::SeqCst);

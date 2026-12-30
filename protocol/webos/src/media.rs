@@ -848,7 +848,12 @@ impl NdlVideo {
                     && !phase.is_some_and(|bridge| bridge.is_polling_queue())
                 {
                     let asked = nightjar_core::session::now_us();
-                    if let Some(length) = ndl.render_buffer() {
+                    let depth = if phase.is_some() {
+                        ndl.render_buffer_for(self.shared.load_gen.load(Ordering::Acquire))
+                    } else {
+                        ndl.render_buffer()
+                    };
+                    if let Some(length) = depth {
                         let took = nightjar_core::session::now_us().saturating_sub(asked);
                         self.shared.queried(took);
                         self.shared.render_now.store(length, Ordering::Relaxed);

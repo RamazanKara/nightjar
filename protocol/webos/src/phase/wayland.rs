@@ -611,7 +611,7 @@ impl WaylandVsync {
         let read_queue: Arc<dyn Fn() -> Option<i32> + Send + Sync> = Arc::new(move || {
             ndl::ndl()
                 .ok()
-                .and_then(|n| n.render_buffer_for(Some(generation)))
+                .and_then(|n| n.render_buffer_for(generation))
         });
         Self::start_with(
             api,
@@ -667,7 +667,9 @@ impl WaylandVsync {
             Err(e) => {
                 logf!("phase lock: could not spawn ndl-qpoll ({e})");
                 stop.trigger();
-                let _ = vsync_thread.join();
+                // The worker owns its connection and may still be asking Luna
+                // for the output rate. It checks stop before connecting.
+                drop(vsync_thread);
                 bridge.on_vsync_stopped();
                 return None;
             }
