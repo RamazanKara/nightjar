@@ -44,6 +44,7 @@ pub struct Host {
     pub reach: Reach,
     pub info: Option<ServerInfo>,
     pub apps: Apps,
+    pub(crate) library_reads: nightjar_core::hosts::library::Library,
     pub art: Arc<HashMap<i32, Art>>,
     /// Wide hero key art fetched when `artwork.hero.is_some()` (or cached from SteamGridDB).
     pub hero_art: Arc<HashMap<i32, Art>>,
@@ -137,6 +138,7 @@ impl Host {
     pub(super) fn invalidate_identity(&mut self) {
         self.paired_poll_seq = 0;
         self.native_epoch += 1;
+        self.library_reads.cancel();
         std::mem::take(&mut self.internet_polls).cancel();
         nightjar_core::internet::end_beside(&self.record.unique_id);
     }

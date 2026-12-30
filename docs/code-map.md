@@ -43,6 +43,8 @@ Most features keep one name everywhere: `quick_suspend`, `dvr`, `party_audio`, `
 
 One PC can answer under several addresses and services: `protocol/policy/src/hosts/record.rs` checks the local key and the reported server ID, `protocol/client/src/hosts/siblings.rs` puts them together for every app (tests: `tests_siblings.rs` beside it, `protocol/desktop/src/hosts/tests/services.rs`).
 
+The game list can recover a lost route through [the shared library reader](../protocol/client/src/hosts/library.rs). Android and webOS use the host manager. Desktop commits the verified endpoint in `desktop/src/hosts/events.rs`. Run the `library` and `applist` tests in nightjar-core and nightjar-desktop.
+
 The library is merged and filtered in [policy](../protocol/policy/src/console/), cached by [`nightjar-core`](../protocol/client/src/console/repo.rs) and drawn by the [desktop](../protocol/desktop-ui/src/console.rs) and Android. The [reader](../protocol/policy/src/http/native_types.rs) and [writer](../protocol/policy/src/http/library_json.rs) keep a game's details across Android and the disk cache. From the Rubylight root: `python3 tools/dev.py check --local --paths client/protocol/policy/src/console client/protocol/client/src/console client/protocol/desktop-ui/src/console.rs`.
 
 ## The desktop app
