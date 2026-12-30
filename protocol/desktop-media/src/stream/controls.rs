@@ -935,12 +935,13 @@ impl Streaming {
 
     /// Negotiated stream video mode `(width, height, fps_millihz, hdr)` for display criteria
     /// matching (e.g. tvOS `AVDisplayCriteria`), reflecting both initial negotiation and live
-    /// mid-stream reconfigurations or fractional frame-rate changes.
+    /// mid-stream reconfigurations or fractional frame-rate changes. Never `requested_mode`: the
+    /// Control Center's size editor steps through rates there before one is applied, and a TV goes
+    /// dark for a moment at each change of its mode.
     pub fn negotiated_video_mode(&self) -> (i32, i32, u32, bool) {
-        let fps_millihz = if self.requested_mode.fps_millihz >= 1000 {
-            self.requested_mode.fps_millihz
-        } else {
-            self.facts.fps.max(0) as u32 * 1000
+        let fps_millihz = match self.shared.fps_millihz.load(Ordering::Relaxed) {
+            running @ 1000.. => running,
+            _ => self.facts.fps.max(0) as u32 * 1000,
         };
         (
             self.facts.width,
