@@ -42,6 +42,7 @@ mod launch_curtain;
 pub mod library_order;
 mod listener;
 pub mod mdns;
+pub mod measurement;
 pub mod native_api;
 pub mod open_play;
 mod opus;
