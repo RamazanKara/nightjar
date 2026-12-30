@@ -806,6 +806,10 @@ fn main() {
         }
     };
     let (args, second_screen_join) = second_screen::split_join(args);
+    let args = cli::appearance_args(args).unwrap_or_else(|e| {
+        eprintln!("nightjar: {e}");
+        std::process::exit(64);
+    });
     let usage_box = cli::shows_usage_box(cli::HAS_CONSOLE, &args);
     let (mut launch, link) = match cli::parse(args) {
         Ok(cli::Parsed::Gui) => (None, None),
@@ -1137,6 +1141,8 @@ fn init_app_inner(
     gui.set_refresh(display.refresh_hz);
     shortcuts::set_hotkeys(store.hotkeys());
     let mut launcher = Launcher::new(settings.clone(), profiles, store.shortcuts(), display);
+    let (own, folder) = cli::appearance();
+    launcher.start_plugins(&store, own, folder);
     launcher.pad_shortcuts = Some(store.pad_shortcuts());
     launcher.ios = cfg!(target_os = "ios");
     // The Apple TV app draws the webOS app's TV interface: a remote or a controller, no touch.

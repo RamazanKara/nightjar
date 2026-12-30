@@ -551,6 +551,12 @@ impl App {
                         },
                     };
                     if let Some(key) = key {
+                        if key == egui::Key::Enter
+                            && self.streaming.is_none()
+                            && self.gui.settings_select(true)
+                        {
+                            return true;
+                        }
                         self.push_nav(key);
                         if matches!(
                             key,
@@ -588,6 +594,17 @@ impl App {
                     false
                 }
                 SDL_EVENT_GAMEPAD_BUTTON_UP => {
+                    if self.streaming.is_none()
+                        && shortcuts::Button::from_sdl(SDL_GamepadButton(i32::from(
+                            event.gbutton.button,
+                        )))
+                        .and_then(|b| {
+                            shortcuts::pad_action(b, self.launcher.settings.swap_face_buttons)
+                        }) == Some(Action::Select)
+                        && self.gui.settings_select(false)
+                    {
+                        return true;
+                    }
                     self.nav_repeat.release(
                         event.gbutton.which.0,
                         nav_repeat::Input::Button(event.gbutton.button),

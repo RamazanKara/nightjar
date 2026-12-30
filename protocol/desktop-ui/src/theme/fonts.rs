@@ -8,15 +8,21 @@ use super::{FIGTREE, FIGTREE_BOLD, FIGTREE_SEMIBOLD, high_contrast, set_look};
 use crate::strings::Lang;
 
 pub fn bold(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("bold".into()))
+    FontId::new(
+        size,
+        super::plugin::family(2, FontFamily::Name("bold".into())),
+    )
 }
 
 pub fn semibold(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("semibold".into()))
+    FontId::new(
+        size,
+        super::plugin::family(1, FontFamily::Name("semibold".into())),
+    )
 }
 
 pub fn regular(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Proportional)
+    FontId::new(size, super::plugin::family(0, FontFamily::Proportional))
 }
 
 /// Additional script fallback faces needed for game titles or PC names whose script differs
@@ -493,5 +499,6 @@ pub fn definitions_with_extras(system: SystemFonts, extras: &[SystemFonts]) -> F
     fonts
         .families
         .insert(FontFamily::Name("bold".into()), bold_family);
+    super::plugin::add_fonts(&mut fonts);
     fonts
 }

@@ -483,6 +483,14 @@ impl<'a> App<'a> {
                 } else {
                     // The Controller test page shows what the controller sends.
                     self.pads.observe_button(which, button, down);
+                    if !self.streaming()
+                        && input::nav_for_button(button, self.launcher.settings.swap_face_buttons)
+                            == Some(Nav::Ok)
+                        && nightjar_desktop_ui::ui::hold_settings_key(&self.egui, down)
+                    {
+                        self.egui_key(Key::Enter, down, false);
+                        return;
+                    }
                     let tuning = self.overlay.open
                         && self.overlay.page == MenuPage::Grid
                         && self.overlay.center.view() == View::Tune;
@@ -703,6 +711,12 @@ impl<'a> App<'a> {
                         return;
                     }
                     if !down && self.keyboard.take_ok_release() {
+                        return;
+                    }
+                    if !self.streaming()
+                        && nightjar_desktop_ui::ui::hold_settings_key(&self.egui, down)
+                    {
+                        self.egui_key(Key::Enter, down, key.repeat);
                         return;
                     }
                     // Hold OK opens what the coloured keys do, which many remotes no longer have.

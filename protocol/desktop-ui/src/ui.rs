@@ -49,6 +49,8 @@ pub mod pc_keyboard;
 pub(crate) mod pcs;
 pub mod viewport_scale;
 pub use pcs::{DvrClipSource, DvrClips};
+mod plugins;
+pub use plugins::hold_settings_key;
 mod popover;
 pub mod radial_wheel;
 pub mod safe_area;
@@ -131,6 +133,7 @@ pub use types::{
 };
 
 pub struct Launcher {
+    plugins: plugins::Plugins,
     pub screen: Screen,
     pub dialog: Dialog,
     /// The current connection attempt is recovering a stream that was already running.
@@ -630,6 +633,7 @@ impl Launcher {
             identity_error: None,
             power: Vec::new(),
             system_languages: Vec::new(),
+            plugins: plugins::Plugins::default(),
             title_scripts: (0, crate::theme::ScriptSet::default()),
             look: None,
             system_light: false,
@@ -772,7 +776,7 @@ impl Launcher {
         if self.zoom_keys(&ctx) {
             commands.push(Command::SaveSettings);
         }
-        self.sync_look(&ctx, view.hosts);
+        self.sync_look(ui, view.hosts);
         self.drop_presses_for_the_game(&ctx, &view);
         self.follow_controller_test(&ctx, &view);
         // What had focus before this frame: a TV's arrows go from it (`gui::tv_focus`).
@@ -839,7 +843,7 @@ impl Launcher {
             if pin.up() {
                 ui.painter().rect_filled(ctx.content_rect(), 0.0, *NIGHT);
             }
-            if pin.ui(ui, &pcs, &mut commands) {
+            if crate::theme::plugin::original(|| pin.ui(ui, &pcs, &mut commands)) {
                 return commands;
             }
         }
@@ -866,7 +870,8 @@ impl Launcher {
             && !menu_open
             && !popover_open
             && !numpad_open
-            && !work_dialog_open;
+            && !work_dialog_open
+            && !self.plugin_escape(&ctx);
         let pad = std::mem::take(&mut self.pad_back);
         // From Play until the stream takes the window, or a failed start's card: the launch scene
         // covers the launcher whole.
@@ -934,7 +939,8 @@ impl Launcher {
         let ui = &mut child;
         self.cards.clear();
         self.pressed_key = None;
-        let blocked = self.centered_dialog()
+        let blocked = self.plugin_modal()
+            || self.centered_dialog()
             || numpad_open
             || view.connecting.is_some()
             || view.waking.is_some();
@@ -1120,7 +1126,7 @@ impl Launcher {
         }
         // A page action may just have opened a dialog, after the input check above.
         let centered = self.centered_dialog();
-        self.dialogs(&ctx, &view, &mut commands);
+        crate::theme::plugin::original(|| self.dialogs(&ctx, &view, &mut commands));
         self.wake_again(&ctx, &commands);
         numpad::show(&ctx);
         // Disabled controls are still readable. Hide the page and its navigation together.
@@ -1151,6 +1157,8 @@ impl Launcher {
             commands.push(Command::OpenFiles(host));
         }
         self.back_leaves = self.back_goes_home
+            && !self.plugin_modal()
+            && !self.trial_active()
             && self.on_first_page()
             && !self.panel_is_up(&view)
             && !egui::Popup::is_any_open(&ctx)
@@ -1173,6 +1181,9 @@ impl Launcher {
             self.draw_pc_recheck(&ctx, view.hosts);
         }
         self.draw_toast(&ctx);
+        if view.connecting.is_none() && view.waking.is_none() && !numpad::is_open(&ctx) {
+            self.plugin_bar(&ctx);
+        }
         feedback_hook::report_taps(&ctx);
         commands
     }

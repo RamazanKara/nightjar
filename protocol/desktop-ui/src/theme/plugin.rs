@@ -1,0 +1,184 @@
+//! A resolved launcher palette. Rendering only reads the current thread's prepared roles.
+
+use super::*;
+use nightjar_policy::plugin::{Colors, Face, Faces, Look as Recipe, Rgb, Shape};
+use std::cell::Cell;
+
+type Palette = [Color32; COUNT];
+
+#[derive(Clone, Copy)]
+pub(crate) struct Prepared {
+    palette: Option<&'static Palette>,
+    ring: Option<Color32>,
+    pub shape: Shape,
+    pub faces: Faces,
+    pub grow: f32,
+}
+
+thread_local! {
+    static ACTIVE: Cell<Option<Prepared>> = const { Cell::new(None) };
+}
+
+pub(crate) fn rgb(Rgb(value): Rgb) -> Color32 {
+    Color32::from_rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)
+}
+
+fn roles(c: Colors) -> Palette {
+    let mut p = NORMAL;
+    for (role, color) in [
+        (NIGHT, c.canvas),
+        (SURFACE_LOWEST, c.canvas),
+        (SURFACE_LOW, c.surface),
+        (SURFACE, c.surface),
+        (SURFACE_HIGH, c.control),
+        (SURFACE_HIGHEST, c.selected),
+        (SURFACE_BRIGHT, c.selected),
+        (ON_SURFACE, c.text),
+        (ON_SURFACE_VARIANT, c.quiet),
+        (OUTLINE, c.faint),
+        (OUTLINE_VARIANT, c.line),
+        (MOON, c.accent),
+        (ON_MOON, c.on_accent),
+        (ACCENT_TEXT, c.accent_ink),
+        (MOON_CONTAINER, c.accent_soft),
+        (ON_MOON_CONTAINER, c.accent_ink),
+        (ERROR, c.danger),
+        (ERROR_CONTAINER, c.danger_soft),
+        (ON_ERROR_CONTAINER, c.danger),
+        (OK, c.ok),
+        (WARN, c.accent_ink),
+        (PAPER, c.text),
+    ] {
+        p[usize::from(role.0)] = rgb(color);
+    }
+    p
+}
+
+// Role::deref lends out immutable references. Intern once per distinct set of colours, never
+// per frame, window or selection. Bound even an author's constantly rewritten preview file.
+fn intern(palette: Palette) -> Option<&'static Palette> {
+    static PALETTES: [OnceLock<Palette>; 1024] = [const { OnceLock::new() }; 1024];
+    PALETTES
+        .iter()
+        .map(|slot| slot.get_or_init(|| palette))
+        .find(|p| **p == palette)
+}
+
+impl Prepared {
+    pub(crate) fn new(look: &Recipe) -> Self {
+        Self {
+            palette: look.colors.and_then(|c| intern(roles(c))),
+            ring: look.colors.map(|c| rgb(c.ring)),
+            shape: look.parts.shape,
+            faces: look.parts.faces,
+            grow: look.parts.focus.grow,
+        }
+    }
+}
+
+pub(crate) fn active() -> Option<Prepared> {
+    ACTIVE.get()
+}
+
+pub(crate) fn palette() -> Option<&'static Palette> {
+    active().and_then(|p| p.palette)
+}
+
+/// One switch for every launcher surface, including temporary returns to Nightjar's own
+/// controls. The generated theme::plugin_metrics::set(look) belongs here after token conversion.
+pub(crate) fn set(value: Option<Prepared>) {
+    ACTIVE.set(value);
+}
+
+pub(crate) fn original<R>(draw: impl FnOnce() -> R) -> R {
+    let previous = ACTIVE.take();
+    let result = draw();
+    set(previous);
+    result
+}
+
+pub(super) fn shade(token: Shade) -> Option<Color32> {
+    let prepared = active()?;
+    let p = prepared.palette?;
+    let role = match token {
+        shade::COLOR_CANVAS | shade::FOCUS_GAP_COLOR => NIGHT,
+        shade::TINT_GROUP_FILL | shade::POPOVER_FILL | shade::COVER_PLACEHOLDER => SURFACE,
+        shade::TINT_CONTROL_FILL | shade::TINT_TRACK_FILL => SURFACE_HIGH,
+        shade::TINT_SELECTED_FILL | shade::TINT_SEG_ON_FILL | shade::POPOVER_SELECTED_FILL => {
+            SURFACE_HIGHEST
+        }
+        shade::TINT_SEPARATOR | shade::POPOVER_SEPARATOR => OUTLINE_VARIANT,
+        shade::FOCUS_RING_COLOR => return prepared.ring,
+        shade::COLOR_OK => OK,
+        shade::COLOR_OFFLINE => OUTLINE,
+        _ => return None,
+    };
+    Some(p[usize::from(role.0)])
+}
+
+pub(super) fn family(weight: usize, original: FontFamily) -> FontFamily {
+    let Some(p) = active() else { return original };
+    let face = if weight == 2 {
+        p.faces.titles
+    } else {
+        p.faces.text
+    };
+    if matches!(face, Face::Figtree | Face::System) {
+        return original;
+    }
+    FontFamily::Name(["plugin-body", "plugin-semi", "plugin-title"][weight].into())
+}
+
+/// Added to the normal system-script fallback chain only on a change of face. Keep the
+/// original families too, for dialogs, pairing and recovery in the same frame.
+pub(super) fn add_fonts(fonts: &mut egui::FontDefinitions) {
+    let Some(p) = active() else { return };
+    for (i, own) in [
+        FontFamily::Proportional,
+        FontFamily::Name("semibold".into()),
+        FontFamily::Name("bold".into()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let face = if i == 2 { p.faces.titles } else { p.faces.text };
+        let Some(bytes) = font(face, i) else { continue };
+        let name = ["plugin-body", "plugin-semi", "plugin-title"][i];
+        let mut chain = fonts.families[&own].clone();
+        chain.insert(0, name.into());
+        fonts
+            .font_data
+            .insert(name.into(), egui::FontData::from_static(bytes).into());
+        fonts.families.insert(FontFamily::Name(name.into()), chain);
+    }
+}
+
+fn font(face: Face, weight: usize) -> Option<&'static [u8]> {
+    macro_rules! file {
+        ($name:literal,$suffix:literal) => {
+            include_bytes!(concat!(
+                "../../../../app/src/main/res/font/plugin_",
+                $name,
+                "_",
+                $suffix,
+                ".ttf"
+            )) as &[u8]
+        };
+    }
+    macro_rules! styles {
+        ($name:literal) => {
+            [
+                file!($name, "400"),
+                file!($name, "600"),
+                file!($name, "700"),
+            ][weight]
+        };
+    }
+    Some(match face {
+        Face::Serif => styles!("serif"),
+        Face::Rounded => styles!("rounded"),
+        Face::Mono => styles!("mono"),
+        Face::Pixel => file!("pixel", "600"),
+        Face::Figtree | Face::System => return None,
+    })
+}

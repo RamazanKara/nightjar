@@ -569,7 +569,7 @@ impl Launcher {
             } else {
                 response.on_hover_text(tr(place.name()))
             };
-            if response.clicked() {
+            if self.activate_place(*place, &response) {
                 self.go_place(ui, *place, commands);
             }
         }

@@ -1,0 +1,331 @@
+//! Launcher-owned look selection, author preview and the two recovery paths. Only the
+//! launcher drives this state. A running game keeps its precomputed drawing resources.
+
+use super::*;
+use crate::{config::Store, strings::Lang, theme::plugin as paint};
+use nightjar_desktop_config::plugin_text as words;
+use nightjar_policy::plugin::{self as p, Event, Form, Reason};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+mod trial;
+pub use trial::hold_settings_key;
+
+#[derive(Default)]
+pub(super) struct Plugins {
+    store: Option<Store>,
+    state: p::State,
+    start: Option<Instant>,
+    pending: Option<p::Notice>,
+    key: Option<Key>,
+    pub(super) look: Option<Box<p::Look>>,
+    prepared: Option<paint::Prepared>,
+    author: Option<Author>,
+    library: Option<p::Library>,
+    bar: trial::Bar,
+    reader: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    form: Form,
+    language: Lang,
+    base: Look,
+    still: bool,
+    muted: bool,
+}
+
+impl Key {
+    fn options(self, library: Option<p::Library>) -> p::Options {
+        p::Options {
+            form: self.form,
+            language: code(self.language).into(),
+            day: self.base == Look::Day,
+            oled: self.base == Look::Oled,
+            high_contrast: self.base == Look::HighContrast,
+            reduced_motion: self.still,
+            muted: self.muted,
+            library,
+        }
+    }
+}
+
+fn code(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "en",
+        Lang::De => "de",
+        Lang::Es => "es",
+        Lang::Fr => "fr",
+        Lang::It => "it",
+        Lang::Ja => "ja",
+        Lang::Ko => "ko",
+        Lang::Pl => "pl",
+        Lang::PtBr => "pt-BR",
+        Lang::Ru => "ru",
+        Lang::Tr => "tr",
+        Lang::Uk => "uk",
+        Lang::Vi => "vi",
+        Lang::ZhHans => "zh-Hans",
+        Lang::ZhHant => "zh-Hant",
+    }
+}
+
+fn form(ctx: &egui::Context, ios: bool) -> Form {
+    match frame::Form::of(ctx) {
+        frame::Form::Tv => Form::Tv,
+        frame::Form::Phone => Form::Phone,
+        frame::Form::Handheld if ios => Form::Phone,
+        _ if ios => Form::Tablet,
+        _ => Form::Desktop,
+    }
+}
+
+const STORE_BUILD: bool = cfg!(any(target_os = "ios", target_os = "tvos"));
+pub(super) const TITLE: &str = if STORE_BUILD {
+    words::LOOKS
+} else {
+    words::TITLE
+};
+
+fn notice(n: &p::Notice) -> String {
+    let key = match n.reason {
+        Reason::TooLarge => words::TOO_LARGE,
+        Reason::Invalid => words::INVALID,
+        Reason::Format | Reason::Needs => words::NEEDS,
+        Reason::Missing => words::MISSING,
+        Reason::Crashes if STORE_BUILD => words::CRASHES_LOOKS,
+        Reason::Crashes => words::CRASHES,
+    };
+    trf(key, &[&n.name])
+}
+
+/// Poll only in author mode, and compare the bounded contents, including on filesystems
+/// with coarse modification times. An atomic editor rename is picked up on the next pass.
+struct Author {
+    path: PathBuf,
+    bytes: Option<Result<Vec<u8>, Reason>>,
+    next: Instant,
+}
+
+impl Author {
+    fn refresh(&mut self, ctx: &egui::Context) -> bool {
+        use std::io::Read;
+        let now = Instant::now();
+        if self.next > now {
+            ctx.request_repaint_after(self.next - now);
+            return false;
+        }
+        let bytes = std::fs::File::open(&self.path)
+            .map_err(|_| Reason::Missing)
+            .and_then(|file| {
+                let mut bytes = vec![];
+                file.take(p::MAX_BYTES as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| Reason::Invalid)?;
+                Ok(bytes)
+            });
+        self.next = now + Duration::from_millis(400);
+        ctx.request_repaint_after(self.next - now);
+        if self.bytes.as_ref() == Some(&bytes) {
+            return false;
+        }
+        self.bytes = Some(bytes);
+        true
+    }
+}
+
+impl Plugins {
+    fn now(&self) -> u64 {
+        self.start
+            .map_or(0, |time| time.elapsed().as_millis() as u64)
+    }
+
+    fn change(&mut self, event: Event) {
+        let start = matches!(event, Event::Start);
+        let saved = self.state.saved.clone();
+        let guard = self.state.guard.clone();
+        if let Some(n) = self.state.apply(event, self.now(), self.reader) {
+            self.pending = Some(n);
+        }
+        self.key = None;
+        let g = &self.state.guard;
+        if (start
+            || saved != self.state.saved
+            || guard.id != g.id
+            || guard.failures != g.failures
+            || guard.started_ms != g.started_ms)
+            && let Some(store) = &self.store
+            && let Err(e) = store.save_plugin_state(&self.state)
+        {
+            eprintln!("Nightjar: could not save appearance: {e}");
+        }
+    }
+
+    fn tick(&mut self, ctx: &egui::Context, reader: bool, pad: bool) {
+        self.reader = reader;
+        let now = self.now();
+        if let Some(started) = self.state.guard.started_ms {
+            let wait = (started + p::START_MS).saturating_sub(now);
+            if wait == 0 {
+                self.change(Event::Healthy);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(wait));
+            }
+        }
+        if self.state.trial.is_some() {
+            if pad || ctx.input(|i| !i.events.is_empty()) {
+                self.state.apply(Event::Input, now, reader);
+                if self.state.trial.is_none() {
+                    self.key = None;
+                    self.bar = trial::Bar::default();
+                }
+            }
+            if !reader && let Some(trial) = &self.state.trial {
+                let wait = (trial.last_input_ms + p::TRIAL_MS).saturating_sub(now);
+                if wait == 0 {
+                    self.state.apply(Event::Tick, now, false);
+                    self.key = None;
+                    self.bar = trial::Bar::default();
+                } else {
+                    ctx.request_repaint_after(Duration::from_millis(wait));
+                }
+            }
+        }
+    }
+
+    fn resolve(&self, options: &p::Options) -> Result<Option<p::Look>, Reason> {
+        if let Some(bytes) = self.author.as_ref().and_then(|a| a.bytes.as_ref()) {
+            return p::read(bytes.as_deref().map_err(|e| *e)?)?
+                .resolve("", options)
+                .map(Some);
+        }
+        if self.state.active().id.is_empty() {
+            return Ok(None);
+        }
+        p::resolve(self.state.active(), options)
+    }
+}
+
+impl Launcher {
+    /// Called once in the main window, after a possible backup restore and before first paint.
+    /// No policy or catalogue call on the ordinary, never-customised path.
+    pub fn start_plugins(&mut self, store: &Store, own: bool, folder: Option<PathBuf>) {
+        let plugins = &mut self.plugins;
+        plugins.state = store.plugin_state();
+        if !store.is_read_only() {
+            plugins.store = Some(store.clone());
+        }
+        if own {
+            plugins.change(Event::Own);
+        } else if let Some(folder) = folder {
+            plugins.author = Some(Author {
+                path: folder.join("plugin.json"),
+                bytes: None,
+                next: Instant::now(),
+            });
+        } else if !plugins.state.saved.id.is_empty() && !store.is_read_only() {
+            plugins.start = Some(Instant::now());
+            plugins.change(Event::Start);
+        } else {
+            plugins.state.guard = p::Guard::default();
+        }
+    }
+
+    pub fn finish_plugins(&mut self) {
+        if self.plugins.state.guard.started_ms.is_some() {
+            self.plugins.change(Event::Exit);
+        }
+    }
+
+    pub(super) fn sync_plugin(
+        &mut self,
+        ui: &Ui,
+        base: Look,
+        still: bool,
+        lang: Lang,
+    ) -> (Look, bool) {
+        let ctx = ui.ctx();
+        let plugins = &mut self.plugins;
+        if plugins.look.is_none()
+            && plugins.author.is_none()
+            && plugins.state.saved.id.is_empty()
+            && plugins.state.trial.is_none()
+            && plugins.pending.is_none()
+        {
+            return (base, still);
+        }
+        plugins.tick(
+            ctx,
+            ctx.accesskit_node_builder(ui.unique_id(), |_| ()).is_some(),
+            self.pad_pressed,
+        );
+        if plugins.author.as_mut().is_some_and(|a| a.refresh(ctx)) {
+            plugins.key = None;
+        }
+        let key = Key {
+            form: form(ctx, self.ios),
+            language: lang,
+            base,
+            still,
+            muted: !self.settings.ui_sounds,
+        };
+        let changed = plugins.key != Some(key);
+        if changed {
+            if plugins.library.is_none() {
+                plugins.library = plugins.store.as_ref().and_then(Store::plugin_library).or(
+                    match self.settings.home_layout {
+                        HomeLayout::List => Some(p::Library::List),
+                        HomeLayout::Grid => Some(p::Library::Grid),
+                        HomeLayout::Rows => None,
+                    },
+                );
+            }
+            plugins.key = Some(key);
+            plugins.look = match plugins.resolve(&key.options(plugins.library)) {
+                Ok(look) => look.map(Box::new),
+                Err(reason) => {
+                    let name = plugins.author.as_ref().map_or_else(
+                        || plugins.state.saved.name.clone(),
+                        |a| a.path.display().to_string(),
+                    );
+                    plugins.pending = Some(p::Notice { reason, name });
+                    if plugins.author.is_none() {
+                        plugins.change(Event::Own);
+                    }
+                    None
+                }
+            };
+            plugins.prepared = plugins.look.as_deref().map(paint::Prepared::new);
+            self.look = None;
+            ctx.data_mut(|d| d.remove::<Lang>(crate::theme::fonts_key()));
+        }
+        paint::set(plugins.prepared);
+        let mut message = plugins.pending.take().map(|n| notice(&n));
+        let mut effective = (base, still);
+        if let Some(look) = &plugins.look {
+            if !look.day && base == Look::Day {
+                effective.0 = Look::Night;
+            }
+            effective.1 |= look.parts.motion == p::Motion::None;
+            if changed && plugins.author.is_some() {
+                let corrections = look
+                    .corrections
+                    .iter()
+                    .map(|c| {
+                        let hex = |v: p::Rgb| format!("#{:06X}", v.0);
+                        trf(words::CORRECTION, &[&c.field, &hex(c.from), &hex(c.to)])
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if !corrections.is_empty() {
+                    eprintln!("{corrections}");
+                    message = Some(corrections);
+                }
+            }
+        }
+        if let Some(text) = message {
+            self.toast(text);
+        }
+        effective
+    }
+}

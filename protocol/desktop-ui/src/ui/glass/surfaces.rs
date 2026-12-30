@@ -294,6 +294,23 @@ fn hc_rim(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, width: f32) {
 /// A material of the design, opaque on every renderer: a control is a flat fill without an edge; a
 /// panel or menu stands one step up with a hairline. High contrast is black with a strong edge.
 pub fn surface(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, material: Material) {
+    if let Some(p) = crate::theme::plugin::active()
+        && !high_contrast()
+    {
+        let control = matches!(material, Material::Chrome | Material::Chip);
+        let fill = if control {
+            *crate::theme::SURFACE_HIGH
+        } else {
+            *crate::theme::SURFACE
+        };
+        solid(out, ctx, rect, r, fill);
+        if p.shape.line > 0 {
+            rim(out, ctx, rect, r, f32::from(p.shape.line), &|_| {
+                *crate::theme::OUTLINE_VARIANT
+            });
+        }
+        return;
+    }
     let r = r.min(match material {
         Material::Chrome | Material::Chip => t::RADIUS_CONTROL,
         Material::Panel => t::RADIUS_SHEET,
@@ -379,7 +396,11 @@ pub fn on_play() -> Color32 {
 
 /// The primary action: a flat ruby.
 pub fn play(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32) {
-    let r = r.min(t::RADIUS_CONTROL);
+    let r = if crate::theme::plugin::active().is_some() {
+        r
+    } else {
+        r.min(t::RADIUS_CONTROL)
+    };
     solid(out, ctx, rect, r, *crate::theme::MOON);
     if high_contrast() {
         hc_rim(out, ctx, rect, r, 1.5);
@@ -419,7 +440,7 @@ pub fn feel(ctx: &Context, response: &egui::Response, focus_scale: f32, hover_sc
     } else if pressed {
         t::PRESS_SCALE
     } else if focused {
-        focus_scale
+        crate::theme::plugin::active().map_or(focus_scale, |p| p.grow)
     } else if hovered {
         hover_scale
     } else {

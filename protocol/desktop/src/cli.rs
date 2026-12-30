@@ -44,6 +44,10 @@ use crate::config::{
     AudioChannels, CodecPreference, DecoderPreference, FramePacing, MouseMode, Settings, WindowMode,
 };
 
+mod appearance;
+pub(crate) use appearance::appearance;
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+pub(crate) use appearance::appearance_args;
 mod json;
 mod launch;
 pub use json::run as run_json;

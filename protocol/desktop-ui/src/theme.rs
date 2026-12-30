@@ -13,6 +13,7 @@ use crate::strings::Lang;
 use crate::ui::design_tokens as t;
 
 pub mod obsidian_ruby;
+pub(crate) mod plugin;
 
 /// A colour role. The palette behind it is the one of the [`Look`] in use (night, day, OLED black
 /// or high contrast), so drawing code names a role and never a colour. It derefs to the current
@@ -151,6 +152,11 @@ pub mod radius {
 pub const CONTROL_HEIGHT: f32 = t::SIZE_TOUCH_MIN;
 
 fn palette(look: Look) -> &'static [Color32; COUNT] {
+    if look != Look::HighContrast
+        && let Some(p) = plugin::palette()
+    {
+        return p;
+    }
     match look {
         Look::Night => &NORMAL,
         Look::Day => &DAY,
@@ -294,6 +300,7 @@ fn swap_over_video(over_video: bool) -> bool {
 /// video at first.
 #[cfg(any(test, feature = "test-support"))]
 pub fn own_palette() {
+    plugin::set(None);
     TEST_HIGH.with(|h| h.set(Some(false)));
     TEST_BASE.with(|b| b.set(Some(Look::Night)));
     TEST_OVER.with(|o| o.set(Some(false)));
@@ -343,7 +350,7 @@ impl Shade {
     }
 
     pub fn get(self) -> Color32 {
-        self.of(look())
+        plugin::shade(self).unwrap_or_else(|| self.of(look()))
     }
 
     pub const fn of(self, look: Look) -> Color32 {

@@ -347,7 +347,9 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
     );
     let label = ui.painter().layout_job(job);
     let content = icon_w + label.size().x + count_w;
-    let r = f32::from(radius::CONTROL);
+    let r = crate::theme::plugin::active().map_or(f32::from(radius::CONTROL), |p| {
+        f32::from(p.shape.control).min(rect.height() * 0.5)
+    });
     let mut shapes = Vec::new();
     if face.on_art && tone == Tone::Quiet && look() == Look::Day {
         let fill = design_tokens::DAY_TINT_GROUP_ON_ART_FILL;

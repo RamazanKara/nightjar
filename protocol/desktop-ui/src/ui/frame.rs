@@ -77,7 +77,7 @@ pub(super) fn is_narrow(ctx: &Context) -> bool {
 
 /// The colour every page stands on. A TV's is a step darker by night: its room is dark.
 pub(super) fn canvas(ctx: &Context) -> Color32 {
-    if safe_area::is_tv(ctx) && look() == Look::Night {
+    if safe_area::is_tv(ctx) && look() == Look::Night && crate::theme::plugin::palette().is_none() {
         t::COLOR_CANVAS_TV
     } else {
         *NIGHT

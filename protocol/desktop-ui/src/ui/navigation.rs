@@ -22,7 +22,8 @@ pub(super) fn takes_focus(response: &Response) -> bool {
 impl Launcher {
     /// Brings egui's style, the zoom and the language in line with the settings. Cheap when
     /// nothing changed: the style is rebuilt only for a new palette or motion setting.
-    pub(super) fn sync_look(&mut self, ctx: &egui::Context, hosts: &Hosts) {
+    pub(super) fn sync_look(&mut self, ui: &Ui, hosts: &Hosts) {
+        let ctx = ui.ctx();
         let s = &self.settings;
         let still = match s.reduce_motion {
             ReduceMotion::Reduce => true,
@@ -31,6 +32,9 @@ impl Launcher {
         };
         // The Theme setting's look, high contrast over it; a change shows on the next frame.
         let look = crate::theme::Look::of(s.theme, self.system_light, s.high_contrast);
+        let lang = crate::strings::resolve(s.language, &self.system_languages);
+        crate::strings::set(lang);
+        let (look, still) = self.sync_plugin(ui, look, still, lang);
         if self.look != Some((look, still)) {
             crate::theme::set_theme_look(ctx, look, still);
             if !still {
@@ -40,13 +44,16 @@ impl Launcher {
             self.look = Some((look, still));
         }
         // The stream's overlay runs without the launcher and resolves Auto itself (`Gui::follow_auto_zoom`).
-        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, crate::gui::AutoZoom(s.ui_zoom == 0)));
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::NULL,
+                crate::gui::AutoZoom(self.settings.ui_zoom == 0),
+            )
+        });
         let zoom = self.zoom_now(ctx) as f32 / 100.0;
         if (ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
             ctx.set_zoom_factor(zoom);
         }
-        let lang = crate::strings::resolve(s.language, &self.system_languages);
-        crate::strings::set(lang);
         let sig = hosts_script_sig(hosts);
         if sig != self.title_scripts.0 || sig == 0 {
             self.title_scripts = (sig, collect_title_scripts(hosts));
