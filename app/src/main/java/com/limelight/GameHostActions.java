@@ -297,7 +297,10 @@ final class GameHostActions {
                         boolean confirmed = curtainConfirmed(next, answer);
                         game.messages.alert(game.getString(confirmed ? R.string.stream_privacy_curtain_changed
                                         : R.string.stream_privacy_curtain_failed,
-                                privacyCurtainLabel(next)),
+                                answer != null && answer.monitorsTotal > 0
+                                        ? game.getString(R.string.stream_privacy_curtain_count,
+                                                answer.monitorsCovered, answer.monitorsTotal)
+                                        : privacyCurtainLabel(next)),
                                 confirmed ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG);
                     }
                 });
@@ -330,7 +333,7 @@ final class GameHostActions {
             return answer.mode == NativePrivacyCurtain.Mode.OFF
                     && !answer.active && answer.monitorsCovered == 0;
         }
-        return answer.mode == requested && answer.active && answer.monitorsCovered > 0;
+        return answer.mode == requested && answer.acknowledged();
     }
 
     private String privacyCurtainLabel(NativePrivacyCurtain.Mode mode) {

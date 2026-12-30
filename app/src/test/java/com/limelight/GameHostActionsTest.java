@@ -100,6 +100,9 @@ public class GameHostActionsTest {
             assertFalse(GameHostActions.curtainConfirmed(mode, new Status(mode, false, false, true, 1)));
             assertFalse(GameHostActions.curtainConfirmed(mode, new Status(mode, true, false, true, 0)));
             assertTrue(GameHostActions.curtainConfirmed(mode, new Status(mode, true, false, true, 1)));
+            assertFalse(GameHostActions.curtainConfirmed(mode, new Status(mode, true, false, true, 1, 2, false)));
+            assertFalse(GameHostActions.curtainConfirmed(mode, new Status(mode, true, false, true, 1, 2, true)));
+            assertTrue(GameHostActions.curtainConfirmed(mode, new Status(mode, true, false, true, 2, 2, true)));
         }
         assertTrue(GameHostActions.curtainConfirmed(Mode.OFF, new Status(Mode.OFF, false, false, true, 0)));
         assertFalse(GameHostActions.curtainConfirmed(Mode.OFF, new Status(Mode.BLANK, false, false, true, 0)));

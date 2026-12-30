@@ -1,3 +1,4 @@
+/** Offline stream sample with the same Control Center as a connected game. */
 package com.limelight.demo;
 
 import android.app.Activity;
@@ -389,7 +390,8 @@ public class DemoGameActivity extends Activity implements SurfaceHolder.Callback
             default:
                 break;
         }
-        if (menu != null) menu.sheet().dismiss();
+        Runnable refresh = menu != null && item.editsSetting() ? menu.returnToSetting() : null;
+        if (menu != null && refresh == null) menu.sheet().dismiss();
         switch (item) {
             case OVERLAY_OFF: overlayScroll.setVisibility(View.GONE); break;
             case OVERLAY_TOP_LEFT: setCorner(com.limelight.ui.OverlayPlacement.Corner.TOP_LEFT); break;
@@ -423,6 +425,7 @@ public class DemoGameActivity extends Activity implements SurfaceHolder.Callback
                 android.widget.Toast.makeText(this, R.string.demo_needs_host, android.widget.Toast.LENGTH_SHORT).show();
                 break;
         }
+        if (refresh != null) refresh.run();
     }
 
     @Override public void onBackPressed() {

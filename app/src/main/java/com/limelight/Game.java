@@ -1,3 +1,8 @@
+/**
+ * Based on Moonlight Android by Cameron Gutman and contributors (GPL-3.0).
+ * 2026-12-30 · RamazanKara's Rubylight (formerly Butterpollo) updated the stream layout for side cutouts.
+ * https://github.com/RamazanKara/Rubylight
+ */
 package com.limelight;
 
 import com.limelight.binding.input.ControllerHandler;
@@ -620,6 +625,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override public boolean isWindowedStream() { return videoOutput.isWindowedStream(); }
     protected boolean windowCoversDisplay() { return videoOutput.windowCoversDisplay(); }
     @Override public boolean usesFullDisplayForVideo() { return videoOutput.usesFullDisplayForVideo(); }
+    @Override public boolean fitsFullWidth(int width, int height) { return videoOutput.fitsFullWidth(width, height); }
     @Override public boolean keepsCornersClear() { return prefConfig != null && VideoScaling.keepsCornersClear(prefConfig.videoScaling); }
 
     @Override

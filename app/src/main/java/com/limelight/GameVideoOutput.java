@@ -1,3 +1,4 @@
+/** Nightjar's stream display, video sizing and window configuration. */
 package com.limelight;
 
 import com.limelight.binding.input.touch.TouchMode;
@@ -410,7 +411,7 @@ final class GameVideoOutput {
         game.prefConfig.setVideoScaling(mode);
         DualScreen.saveSettings(game, editor -> VideoScaling.save(editor, mode));
         applyVideoScaling();
-        // Fill and Stretch span the cutout too; the safe area follows.
+        // The new scaling mode can change which edges the picture uses.
         configureStreamWindow();
         updatePipAutoEnter();
     }
@@ -860,12 +861,17 @@ final class GameVideoOutput {
                 .equals(calculator.computeMaximumWindowMetrics(game).getBounds());
     }
 
-    /** Fullscreen native/fill video uses the complete panel; fixed presets retain a cutout-safe area. */
+    /** These streams use the whole panel on every edge, whatever the position of the cutout. */
     boolean usesFullDisplayForVideo() {
-        // Only the user's fill/follow choice or an exact panel size spans a notch, a preset one
-        // included (nativeResolutionStream leaves that out); the cutout-safe entry keeps clear of it.
         return game.prefConfig != null && !VideoScaling.keepsCornersClear(game.prefConfig.videoScaling) && (VideoScaling.coversArea(game.prefConfig.videoScaling) ||
                 game.prefConfig.resolutionFollowsScreen || shouldIgnoreInsetsForResolution(game.prefConfig.width, game.prefConfig.height));
+    }
+
+    /** Compare aspect ratios before reserving any strip beside the camera. */
+    boolean fitsFullWidth(int width, int height) {
+        PreferenceConfiguration video = game.prefConfig;
+        return video != null && video.videoScaling == VideoScaling.FIT && video.height > 0 &&
+                width > 0 && height > 0 && (long) video.width * height >= (long) video.height * width;
     }
 
     void configureStreamWindow() {

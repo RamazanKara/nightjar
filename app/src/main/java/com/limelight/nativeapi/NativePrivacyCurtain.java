@@ -60,8 +60,18 @@ public final class NativePrivacyCurtain {
         public final boolean emergencyDismissed;
         public final boolean canToggle;
         public final int monitorsCovered;
+        /** -1 on legacy hosts, which cannot verify complete coverage. */
+        public final int monitorsTotal;
+        public final boolean coverageComplete;
 
         public Status(Mode mode, boolean active, boolean emergencyDismissed, boolean canToggle, int monitorsCovered) {
+            this(mode, active, emergencyDismissed, canToggle, monitorsCovered, -1, false);
+        }
+
+        public Status(Mode mode, boolean active, boolean emergencyDismissed, boolean canToggle,
+                      int monitorsCovered, int monitorsTotal, boolean coverageComplete) {
+            this.monitorsTotal = monitorsTotal;
+            this.coverageComplete = coverageComplete;
             this.mode = mode == null ? Mode.UNKNOWN : mode;
             this.active = active;
             this.emergencyDismissed = emergencyDismissed;
@@ -77,7 +87,14 @@ public final class NativePrivacyCurtain {
                     isActive,
                     json.optBoolean("emergency_dismissed", false),
                     json.optBoolean("can_toggle", false),
-                    json.optInt("monitors_covered", 0));
+                    json.optInt("monitors_covered", 0),
+                    json.optInt("monitors_total", json.has("coverage_complete") ? 0 : -1),
+                    json.optBoolean("coverage_complete", false));
+        }
+
+        public boolean acknowledged() {
+            return active && !emergencyDismissed && monitorsCovered > 0
+                    && (monitorsTotal == -1 || (coverageComplete && monitorsCovered == monitorsTotal));
         }
 
         @Override
@@ -89,12 +106,14 @@ public final class NativePrivacyCurtain {
                     && active == that.active
                     && emergencyDismissed == that.emergencyDismissed
                     && canToggle == that.canToggle
-                    && monitorsCovered == that.monitorsCovered;
+                    && monitorsCovered == that.monitorsCovered
+                    && monitorsTotal == that.monitorsTotal
+                    && coverageComplete == that.coverageComplete;
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(mode, active, emergencyDismissed, canToggle, monitorsCovered);
+            return java.util.Objects.hash(mode, active, emergencyDismissed, canToggle, monitorsCovered, monitorsTotal, coverageComplete);
         }
     }
 

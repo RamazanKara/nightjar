@@ -173,4 +173,5 @@
     <string name="frame_generation_menu_title">Generación de fotogramas</string>
     <string name="frame_generation_source_device">Este dispositivo</string>
     <string name="frame_generation_source_pc">El PC</string>
+    <string name="stream_privacy_curtain_count">Monitores cubiertos %1$d/%2$d</string>
 </resources>

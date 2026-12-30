@@ -173,4 +173,5 @@
     <string name="frame_generation_menu_title">幀生成</string>
     <string name="frame_generation_source_device">這部裝置</string>
     <string name="frame_generation_source_pc">電腦</string>
+    <string name="stream_privacy_curtain_count">已遮蔽的顯示器 %1$d/%2$d</string>
 </resources>

@@ -1,7 +1,9 @@
+/** Tests for the in-stream menu's content, state and actions. */
 package com.limelight.ui;
 
 import android.app.Activity;
 import android.app.Application;
+import android.view.View;
 
 import com.limelight.R;
 import com.limelight.nativeapi.NativeApiFixtures;
@@ -36,6 +38,34 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class)
 public class StreamMenuTest {
+    @Test
+    public void returningFromSettingsWithoutCatalogItemsRestoresControllerFocus() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            StreamMenu.Options state = options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+            state.padPresetSwitch = state.overlayCustomize = () -> {};
+            StreamMenu menu = new StreamMenu(activity, () -> state, item -> {});
+            menu.show();
+            menu.select(ControlCenterModel.CONTROLLER);
+            assertPickerRestoresFocus(menu, R.string.pad_preset_switch_title);
+            menu.open(StreamMenu.Page.OVERLAY);
+            assertPickerRestoresFocus(menu, R.string.hud_customize_title);
+            menu.sheet().dismiss();
+        }
+    }
+
+    private static void assertPickerRestoresFocus(StreamMenu menu, int title) {
+        View row = menu.sheet().panel().findViewWithTag(title);
+        assertTrue(row.requestFocusFromTouch());
+        Runnable restore = menu.returnToSetting();
+        menu.sheet().dismiss();
+        restore.run();
+        menu.sheet().show();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        assertTrue(menu.sheet().panel().findViewWithTag(title).hasFocus());
+    }
+
     @Test public void curtainShowsExplicitFailedStateUntilAtLeastOneMonitorIsCovered() throws Exception {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
@@ -454,7 +484,7 @@ public class StreamMenuTest {
         StreamMenu.Entry hide = entry(StreamMenu.mainPage(options), MIC_BUTTON);
         assertEquals(StreamMenu.Section.INPUT, hide.section);
         assertEquals(R.string.stream_mic_button_hide, hide.label);
-        assertFalse("Showing or hiding the button closes the menu", hide.keepsMenuOpen());
+        assertTrue("Showing or hiding the button keeps the menu open", hide.keepsMenuOpen());
         options.micButtonShown = false;
         assertEquals(R.string.stream_mic_button_show, entry(StreamMenu.mainPage(options), MIC_BUTTON).label);
         // It is a touch control: nothing to tap without input.
