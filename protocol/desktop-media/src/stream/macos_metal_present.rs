@@ -55,6 +55,7 @@ pub mod native {
 
     unsafe extern "C" {
         fn nj_display_link_new(cocoa_window: *mut c_void) -> *mut c_void;
+        fn nj_display_link_pause(link: *mut c_void, paused: bool);
         fn nj_display_link_latest(link: *mut c_void, out: *mut NjDisplayLatch) -> bool;
         fn nj_display_link_media_time() -> f64;
         fn nj_display_link_free(link: *mut c_void);
@@ -128,6 +129,13 @@ pub mod native {
             // SAFETY: caller guarantees `cocoa_window` is a live `NSWindow` on the main thread.
             let raw = unsafe { nj_display_link_new(cocoa_window) };
             (!raw.is_null()).then_some(Self { raw })
+        }
+
+        /// Pause callbacks while the stream is hidden. On return the first draw can proceed
+        /// immediately, as at startup, even before a fresh timestamp arrives.
+        pub fn pause(&mut self, paused: bool) {
+            // SAFETY: this latch owns the live NJDisplayLink and stays on the main thread.
+            unsafe { nj_display_link_pause(self.raw, paused) };
         }
 
         /// Returns the latest display latch timing and current `CACurrentMediaTime()` in seconds.

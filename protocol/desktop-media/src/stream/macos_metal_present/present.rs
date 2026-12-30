@@ -92,6 +92,10 @@ impl Streaming {
         &mut self,
         renderer: *mut SDL_Renderer,
     ) -> Option<(i64, i64)> {
+        // A display change can drop the link while the window is still hidden.
+        if self.unseen.resting() {
+            return None;
+        }
         if !self.macos_display_link_probed {
             self.macos_display_link_probed = true;
             let native_window = self.native_window(renderer);

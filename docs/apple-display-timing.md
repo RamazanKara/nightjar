@@ -55,6 +55,10 @@ After 30 even seconds it shrinks a step. If that was too early, it waits twice a
 
 With a Rubylight PC that times pictures to the screen, they are aimed at 5.0 ms before the refresh at 120 Hz and 7.2 ms at 60 Hz (`deadline_before_refresh`), also when the display has refreshes to spare, and earlier where the display needs it.
 
+## When the window is hidden
+
+Nightjar pauses the stream’s display link when the window stops drawing because it is hidden or minimized, and when iOS or tvOS puts the app in the background. The first draw on return can use SDL immediately, before the next display timestamp arrives. While the window is visible the link keeps its full rate, even on a still desktop. On a 120 Hz screen, waking it only after a new picture arrives could cost a refresh (8.3 ms).
+
 ## Passes on iOS and tvOS
 
 SDL runs the app once per refresh there. During a stream a decoded picture or an input of a game controller also queues a pass on the main queue, one at a time (`OnePass`). The display link's passes continue for menus and animations. Nothing is queued without a stream or in the background. A keyboard's keys still wait for the display link's next pass.
