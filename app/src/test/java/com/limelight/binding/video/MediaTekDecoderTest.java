@@ -198,6 +198,25 @@ public class MediaTekDecoderTest {
     }
 
     @Test
+    public void aRateChangePreservesCustomFrameRateForDecoderRestartsUnlessFlagsWereDropped() {
+        for (String flags : new String[] {"frame-rate=30", "-frame-rate", "frame-rate=30;vendor.test.reject=1"}) {
+            FakeCodec.reset();
+            FakeCodec.refused = new String[] {"vendor.test.reject"};
+            try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+                MediaCodecDecoderRenderer renderer = stream(activity.get(), FULL_RATE, 30);
+                renderer.prefs.customDecoderFlags = flags;
+                assertEquals(0, renderer.initializeDecoder(false));
+                renderer.setStreamFrameRateMilliHz(60_000);
+                assertFalse(renderer.reconfigure.applyStreamChanges());
+                MediaFormat restart = renderer.configuredFormat;
+                assertEquals(60, restart.getInteger(MediaFormat.KEY_OPERATING_RATE));
+                if (flags.startsWith("-")) assertFalse(restart.containsKey(MediaFormat.KEY_FRAME_RATE));
+                else assertEquals(flags.contains("reject") ? 60 : 30, restart.getInteger(MediaFormat.KEY_FRAME_RATE));
+            }
+        }
+    }
+
+    @Test
     public void onlyAnAcceptedCustomOperatingRateStopsTrackingTheStream() {
         for (boolean reject : new boolean[] {false, true}) {
             FakeCodec.reset();

@@ -223,6 +223,22 @@ public class GameRateChangeTest {
     }
 
     @Test
+    public void undoCanRestoreKeepFromManualAtTheSameRate() {
+        h.prefs.rateChangeBitrate = true;
+        h.startStream(h.recording());
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.KEEP);
+        assertTrue(h.game.adaptation.keepBitrateShown());
+        applied(0, h.game.currentBitrate);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.AUTO);
+        assertTrue(h.game.adaptation.automaticBitrateOn());
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        assertFalse(h.game.adaptation.keepBitrateShown());
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.KEEP, h.game.currentBitrate);
+        assertTrue(h.game.adaptation.keepBitrateShown());
+        assertTrue(h.prefs.keepBitrate);
+    }
+
+    @Test
     public void theDialogSendsBitrateAndFrameRateInOneRequest() {
         h.startStream(h.recording());
         AlertDialog dialog = h.openDialog();
