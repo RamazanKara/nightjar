@@ -615,14 +615,19 @@ impl MediaShared {
         }
     }
 
-    /// Takes the latest outbound Phase Lock action for the UI thread to send on `Session`.
-    pub fn take_phase_action(&self) -> Option<PhaseAction> {
-        let bridge = self
+    /// Flushes all pending outbound Phase Lock actions for the UI thread (`Release` strictly before
+    /// any `Report`), expiring stale VSync/queue sources even during a video pause and preserving
+    /// any `Release` whose send returns `false`.
+    pub fn flush_phase_actions(&self, send: impl FnMut(PhaseAction) -> bool) {
+        let Some(bridge) = self
             .phase_bridge
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .clone()?;
-        bridge.take_action()
+            .clone()
+        else {
+            return;
+        };
+        bridge.flush_actions(send);
     }
 
     /// Stops the Wayland VSync thread and returns `true` when the host must receive an explicit

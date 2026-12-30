@@ -49,15 +49,18 @@ impl<'a> App<'a> {
             self.guide_check_until = None;
         }
         if let Some(running) = &self.running {
-            if let Some(action) = running.media.take_phase_action() {
+            running.media.flush_phase_actions(|action| {
                 let report = match action {
                     crate::phase::PhaseAction::Report(report) => report,
                     crate::phase::PhaseAction::Release => {
                         rubylight_protocol::phase_lock::Report::RELEASE
                     }
                 };
-                let _ = running.session.send(ClientMessage::PhaseLockReport(report));
-            }
+                running
+                    .session
+                    .send(ClientMessage::PhaseLockReport(report))
+                    .is_ok()
+            });
             if running.media.stalled() != self.overlay.stalled {
                 self.overlay.stalled = !self.overlay.stalled;
                 self.dirty = true;

@@ -1247,6 +1247,9 @@ pub(crate) mod test_support {
     pub static VIDEO_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
     pub static UNLOAD_SAW_VIDEO_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
     pub static BLOCK_VIDEO: AtomicBool = AtomicBool::new(false);
+    pub static RENDER_BUFFER_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+    pub static UNLOAD_SAW_RENDER_BUFFER_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+    pub static BLOCK_RENDER_BUFFER: AtomicBool = AtomicBool::new(false);
     pub static TIMED_PLAY: AtomicBool = AtomicBool::new(false);
 
     // Serialize tests that touch the static fake-NDL counters.
@@ -1302,6 +1305,9 @@ pub(crate) mod test_support {
         if VIDEO_IN_FLIGHT.load(Ordering::SeqCst) > 0 {
             UNLOAD_SAW_VIDEO_IN_FLIGHT.store(true, Ordering::SeqCst);
         }
+        if RENDER_BUFFER_IN_FLIGHT.load(Ordering::SeqCst) > 0 {
+            UNLOAD_SAW_RENDER_BUFFER_IN_FLIGHT.store(true, Ordering::SeqCst);
+        }
         // Real NDL's `DMPlayer::Unload` clears the stored frame-drop threshold.
         LAST_FRAME_DROP_THRESHOLD.store(0, Ordering::SeqCst);
         UNLOAD_CALLS.fetch_add(1, Ordering::SeqCst);
@@ -1338,6 +1344,11 @@ pub(crate) mod test_support {
         0
     }
     unsafe extern "C" fn fake_render_buffer(out: *mut c_int) -> c_int {
+        RENDER_BUFFER_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
+        while BLOCK_RENDER_BUFFER.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        RENDER_BUFFER_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
         // SAFETY: `out` points to a valid `c_int`.
         unsafe { *out = 2 };
         0
@@ -1426,6 +1437,9 @@ pub(crate) mod test_support {
         VIDEO_IN_FLIGHT.store(0, Ordering::SeqCst);
         UNLOAD_SAW_VIDEO_IN_FLIGHT.store(false, Ordering::SeqCst);
         BLOCK_VIDEO.store(false, Ordering::SeqCst);
+        RENDER_BUFFER_IN_FLIGHT.store(0, Ordering::SeqCst);
+        UNLOAD_SAW_RENDER_BUFFER_IN_FLIGHT.store(false, Ordering::SeqCst);
+        BLOCK_RENDER_BUFFER.store(false, Ordering::SeqCst);
         TIMED_PLAY.store(false, Ordering::SeqCst);
         Ndl::from_api(Api {
             _lib: None,

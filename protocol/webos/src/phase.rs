@@ -37,6 +37,9 @@ const MAX_REPORT_WINDOW_NS: i64 = 1_500_000_000;
 const GAP_RESET_NS: i64 = 250_000_000;
 /// Maximum age of the latest Wayland VSync tick before treating the reference clock as stale.
 pub const VSYNC_STALE_NS: i64 = 500_000_000;
+/// Maximum age of the latest successful `NDL_DirectVideoGetRenderBufferLength()` sample before
+/// treating the render-buffer queue source as lost.
+pub const QUEUE_STALE_NS: i64 = 500_000_000;
 /// Valid wire refresh period bounds (500 Hz .. 24 Hz, matching [`Report::decode`]).
 const MIN_PERIOD_NS: i64 = 2_000_000;
 const MAX_PERIOD_NS: i64 = 41_700_000;
@@ -107,8 +110,43 @@ pub enum PhaseAction {
 pub struct PhaseConfig {
     /// Negotiated stream frame rate (fps).
     pub stream_fps: u32,
-    /// TV panel refresh rate × 100 if reported by SDL-webOS, else `0`.
+    /// TV panel refresh rate × 100 as verified by SDL-webOS, else `0` (unreported).
     pub screen_rate_x100: u32,
+}
+
+/// Returns `true` only when `screen_rate_x100` is a verified TV panel refresh rate within the
+/// valid Phase Lock wire period bounds (24 Hz ..= 500 Hz). An unreported rate (`0`) is rejected
+/// rather than falling back to `stream_fps`.
+pub fn is_valid_panel_rate(screen_rate_x100: u32) -> bool {
+    if screen_rate_x100 == 0 {
+        return false;
+    }
+    let nominal_ns = 100_000_000_000_i64 / i64::from(screen_rate_x100);
+    (MIN_PERIOD_NS..=MAX_PERIOD_NS).contains(&nominal_ns)
+}
+
+/// Result of feeding one Wayland `wl_callback.done` arrival into [`VsyncEstimator`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickOutcome {
+    /// Still collecting startup baseline ticks (no clock ready yet).
+    Acquiring,
+    /// Locked and updated the display VSync clock.
+    Locked(VsyncClock),
+    /// Single premature wakeup ignored while staying locked.
+    Ignored,
+    /// Previously locked, then lost lock due to a prolonged gap, compositor rate change, or
+    /// incompatible refresh ratio; callers must clear any published clock.
+    Lost,
+}
+
+impl TickOutcome {
+    #[cfg(test)]
+    pub fn clock(self) -> Option<VsyncClock> {
+        match self {
+            Self::Locked(c) => Some(c),
+            Self::Acquiring | Self::Ignored | Self::Lost => None,
+        }
+    }
 }
 
 /// Derives the video-plane refresh period from the Wayland UI frame-callback period when the UI
@@ -176,6 +214,13 @@ pub struct VsyncEstimator {
     /// Consecutive ticks with `err > CLEAN_LATE_ERR_NS`; 1–2 in a row are ignored as transient
     /// scheduler preemption spikes, while 3+ indicate the PLL is drifting fast and must pull back.
     late_streak: u8,
+    /// Sliding timestamp ring used while locked to detect genuine compositor refresh-rate
+    /// switches (via median 4-tick chords) without false-triggering on scheduling latency shifts,
+    /// isolated skipped frames, or the lower-envelope PLL's positive wakeup offset.
+    recent_stamps: [i64; Self::RATE_RING],
+    /// Consecutive locked ticks whose median recent 4-tick chord deviates by >4% from
+    /// `ui_period_ns`; hitting [`Self::RATE_CHANGE_STREAK`] drops lock to re-acquire cleanly.
+    rate_mismatch_streak: u8,
 }
 
 impl VsyncEstimator {
@@ -184,6 +229,11 @@ impl VsyncEstimator {
     const INIT_STAMPS: usize = 46;
     const INIT_SKIP: usize = 10;
     const CHORD_SPAN: usize = 10;
+    /// Locked-state sliding ring for rate-change detection (16 timestamps -> 12 overlapping
+    /// 4-tick chords), dividing per-tick jitter by 4 and staying immune to isolated skipped frames
+    /// and >8 ms scheduling stalls while detecting 60↔50/120 Hz switches in ~14 ticks.
+    const RATE_RING: usize = 16;
+    const RATE_CHORD_SPAN: usize = 4;
     /// Initial locked ticks (~5 s at 60 Hz) with faster frequency pull-in before switching to
     /// narrow steady-state crystal tracking.
     const FAST_LOCK_TICKS: u32 = 300;
@@ -200,6 +250,9 @@ impl VsyncEstimator {
     /// Consecutive late ticks before assuming the learned period is slightly fast and re-engaging
     /// positive PLL tracking so `anchor_ns` can never permanently disconnect from hardware VSync.
     const LATE_STREAK_REENGAGE: u8 = 3;
+    /// Consecutive locked ticks whose median recent chord deviates >4% from `ui_period_ns` before
+    /// concluding the compositor switched refresh rate and dropping lock.
+    const RATE_CHANGE_STREAK: u8 = 4;
 
     pub fn new(target_rate_x100: u32) -> Self {
         Self {
@@ -210,6 +263,8 @@ impl VsyncEstimator {
             anchor_ns: 0,
             locked_ticks: 0,
             late_streak: 0,
+            recent_stamps: [0; Self::RATE_RING],
+            rate_mismatch_streak: 0,
         }
     }
 
@@ -220,34 +275,63 @@ impl VsyncEstimator {
         self.anchor_ns = now_ns;
         self.locked_ticks = 0;
         self.late_streak = 0;
+        self.recent_stamps = [0; Self::RATE_RING];
+        self.rate_mismatch_streak = 0;
     }
 
-    /// Records one `wl_callback.done` arrival timestamp (`now_ns`) and returns an updated
-    /// [`VsyncClock`] once the UI cadence has stabilized.
-    pub fn on_tick(&mut self, now_ns: i64) -> Option<VsyncClock> {
+    /// Pushes `now_ns` into the locked sliding ring and returns `true` when the median 4-tick
+    /// chord has deviated from `ui_period_ns` by more than 4% for [`Self::RATE_CHANGE_STREAK`]
+    /// consecutive ticks (indicating a genuine compositor cadence switch, not phase jitter).
+    fn record_recent_and_check_rate(&mut self, now_ns: i64) -> bool {
+        if now_ns <= self.recent_stamps[Self::RATE_RING - 1] {
+            self.rate_mismatch_streak = self.rate_mismatch_streak.saturating_add(1);
+            return self.rate_mismatch_streak >= Self::RATE_CHANGE_STREAK;
+        }
+        self.recent_stamps.copy_within(1.., 0);
+        self.recent_stamps[Self::RATE_RING - 1] = now_ns;
+
+        let span = Self::RATE_CHORD_SPAN as i64;
+        let mut chords = [0_i64; Self::RATE_RING - Self::RATE_CHORD_SPAN];
+        for (i, slot) in chords.iter_mut().enumerate() {
+            *slot = (self.recent_stamps[i + Self::RATE_CHORD_SPAN] - self.recent_stamps[i]) / span;
+        }
+        chords.sort_unstable();
+        let med_chord = chords[chords.len() / 2];
+
+        if (med_chord - self.ui_period_ns).abs() * 25 > self.ui_period_ns {
+            self.rate_mismatch_streak = self.rate_mismatch_streak.saturating_add(1);
+            self.rate_mismatch_streak >= Self::RATE_CHANGE_STREAK
+        } else {
+            self.rate_mismatch_streak = 0;
+            false
+        }
+    }
+
+    /// Records one `wl_callback.done` arrival timestamp (`now_ns`) and returns a [`TickOutcome`].
+    pub fn on_tick(&mut self, now_ns: i64) -> TickOutcome {
         if self.init_len == 0 && self.ui_period_ns == 0 {
             self.reset_startup(now_ns);
-            return None;
+            return TickOutcome::Acquiring;
         }
 
         // Startup phase: collect `INIT_STAMPS` consecutive plausible ticks and take the median
-        // 22-tick chord so a few delayed wakeups cannot bias the initial UI period.
+        // chord over the calmer tail so startup bursts cannot bias the initial UI period.
         if self.ui_period_ns == 0 {
             let prev = self.init_stamps[self.init_len - 1];
             let dt = now_ns - prev;
             if dt <= 0 || dt > Self::MAX_UI_PERIOD_NS * 2 {
                 self.reset_startup(now_ns);
-                return None;
+                return TickOutcome::Acquiring;
             }
             if dt < Self::MIN_UI_PERIOD_NS {
-                return None;
+                return TickOutcome::Acquiring;
             }
             if self.init_len < Self::INIT_STAMPS {
                 self.init_stamps[self.init_len] = now_ns;
                 self.init_len += 1;
             }
             if self.init_len < Self::INIT_STAMPS {
-                return None;
+                return TickOutcome::Acquiring;
             }
 
             let mut dts = [0_i64; Self::INIT_STAMPS - 1];
@@ -259,7 +343,7 @@ impl VsyncEstimator {
             let med_dt = sorted_dts[sorted_dts.len() / 2];
             if !(Self::MIN_UI_PERIOD_NS..=Self::MAX_UI_PERIOD_NS).contains(&med_dt) {
                 self.reset_startup(now_ns);
-                return None;
+                return TickOutcome::Acquiring;
             }
 
             // Reconstruct integer tick indices so any skipped startup callback never biases chords.
@@ -287,15 +371,18 @@ impl VsyncEstimator {
             }
             if valid == 0 {
                 self.reset_startup(now_ns);
-                return None;
+                return TickOutcome::Acquiring;
             }
             chords[..valid].sort_unstable();
             let measured = chords[valid / 2];
 
-            // If `measured` snaps cleanly to a standard video period (e.g. exact 120.00 Hz or
-            // 119.88 Hz), seed `ui_period_ns` with that exact integer multiple so startup chord
-            // jitter never introduces a multi-hundred-ppm initial drift.
-            let period_ns = derive_video_period(measured, self.target_rate_x100)?;
+            // If `measured` does not match `target_rate_x100` by an integer factor `1..=4`,
+            // reset startup so we never lock onto a mismatched/stale panel rate and can acquire
+            // cleanly if the compositor later switches to a matching cadence.
+            let Some(period_ns) = derive_video_period(measured, self.target_rate_x100) else {
+                self.reset_startup(now_ns);
+                return TickOutcome::Acquiring;
+            };
             let k = ((measured + period_ns / 2) / period_ns).clamp(1, 4);
             let seeded = k * period_ns;
             self.ui_period_ns = if (measured - seeded).abs() * 1000 <= seeded {
@@ -304,6 +391,9 @@ impl VsyncEstimator {
                 measured
             };
             self.late_streak = 0;
+            self.recent_stamps
+                .copy_from_slice(&self.init_stamps[Self::INIT_STAMPS - Self::RATE_RING..]);
+            self.rate_mismatch_streak = 0;
 
             // Anchor on the lower envelope across the startup window: scheduling latency is
             // strictly >= 0, so the minimum residual `(t_i - idx_i * ui_period_ns)` tracks true VSync.
@@ -315,7 +405,7 @@ impl VsyncEstimator {
                 }
             }
             self.anchor_ns = min_base + idx[Self::INIT_STAMPS - 1] * self.ui_period_ns;
-            return Some(VsyncClock {
+            return TickOutcome::Locked(VsyncClock {
                 anchor_ns: self.anchor_ns,
                 period_ns,
                 updated_ns: now_ns,
@@ -323,22 +413,32 @@ impl VsyncEstimator {
         }
 
         // Locked lower-envelope 2nd-order PLL: bridges occasional skipped callbacks (`n in 1..=60`)
-        // and ignores premature ticks (`n == 0`) or 1–2 tick late scheduling spikes without
-        // corrupting `ui_period_ns` or ever permanently disconnecting from hardware VSync.
+        // and ignores 1–2 tick late scheduling spikes without corrupting `ui_period_ns`, while
+        // dropping lock (`TickOutcome::Lost`) on prolonged gaps or genuine compositor rate shifts.
         let elapsed = now_ns - self.anchor_ns;
         if elapsed <= 0 {
-            return None;
+            if self.record_recent_and_check_rate(now_ns) {
+                self.reset_startup(now_ns);
+                return TickOutcome::Lost;
+            }
+            return TickOutcome::Ignored;
         }
         let n = (elapsed + self.ui_period_ns / 2) / self.ui_period_ns;
-        if n == 0 {
-            // Premature/back-to-back wakeup (< half a UI period after anchor): ignore without
-            // resetting the locked PLL.
-            return None;
-        }
         if n > Self::MAX_SKIPPED_TICKS {
-            // Prolonged pause (>1 s): re-acquire startup baseline cleanly.
+            // Prolonged pause (>1 s): drop lock and re-acquire startup baseline cleanly.
             self.reset_startup(now_ns);
-            return None;
+            return TickOutcome::Lost;
+        }
+        if self.record_recent_and_check_rate(now_ns) {
+            // Sustained >4% median chord shift indicates the compositor switched refresh rate
+            // (e.g. 60 ↔ 50 Hz or 60 ↔ 120 Hz): drop lock cleanly and re-acquire.
+            self.reset_startup(now_ns);
+            return TickOutcome::Lost;
+        }
+        if n == 0 {
+            // Premature/back-to-back wakeup (< half a UI period after anchor): isolated glitches
+            // are ignored, while a sustained faster cadence (e.g. 60 -> 120 Hz) is caught above.
+            return TickOutcome::Ignored;
         }
         let predicted = self.anchor_ns + n * self.ui_period_ns;
         let err = now_ns - predicted;
@@ -348,11 +448,7 @@ impl VsyncEstimator {
         } else {
             (1024, 100)
         };
-        if err < -(self.ui_period_ns / 3) {
-            // Large backward phase jump (rare compositor re-anchor): follow phase, keep period.
-            self.anchor_ns = now_ns;
-            self.late_streak = 0;
-        } else if err.abs() <= Self::CLEAN_LATE_ERR_NS {
+        if err.abs() <= Self::CLEAN_LATE_ERR_NS {
             // Clean wakeup within ±500 µs: symmetric 2nd-order PLL tracks exact crystal rate
             // without asymmetric frequency bias.
             self.late_streak = 0;
@@ -362,13 +458,18 @@ impl VsyncEstimator {
             if (Self::MIN_UI_PERIOD_NS..=Self::MAX_UI_PERIOD_NS).contains(&next_period) {
                 self.ui_period_ns = next_period;
             }
+        } else if err < -(self.ui_period_ns / 3) {
+            // Isolated backward phase jump (rare compositor re-anchor): follow phase.
+            self.anchor_ns = now_ns;
+            self.late_streak = 0;
         } else if err < 0 {
             // Significantly earlier than predicted (>500 µs): pull phase toward lower envelope.
-            self.late_streak = 0;
             self.anchor_ns = predicted + err / 2;
+            self.late_streak = 0;
         } else {
-            // Positive error > 500 µs: ignore 1–2 tick preemption spikes, but if 3+ consecutive
-            // ticks stay late then `predicted` is running fast of true VSync -> gently pull back.
+            // Positive error > 500 µs: ignore 1–2 tick preemption spikes, then gently pull back on
+            // a 3+ tick late streak so `anchor_ns` tracks shifts without ever dropping lock on
+            // steady-rate scheduling jitter.
             self.late_streak = self.late_streak.saturating_add(1);
             if self.late_streak >= Self::LATE_STREAK_REENGAGE {
                 let clamped_err = err.min(self.ui_period_ns / 4);
@@ -383,8 +484,11 @@ impl VsyncEstimator {
             }
         }
 
-        let period_ns = derive_video_period(self.ui_period_ns, self.target_rate_x100)?;
-        Some(VsyncClock {
+        let Some(period_ns) = derive_video_period(self.ui_period_ns, self.target_rate_x100) else {
+            self.reset_startup(now_ns);
+            return TickOutcome::Lost;
+        };
+        TickOutcome::Locked(VsyncClock {
             anchor_ns: self.anchor_ns,
             period_ns,
             updated_ns: now_ns,
@@ -403,6 +507,9 @@ pub struct PhaseTracker {
     stable_period_ns: i64,
     last_frame_ns: i64,
     last_report_ns: i64,
+    /// Timestamp of the latest successful `NDL_DirectVideoGetRenderBufferLength()` sample, used
+    /// to expire the queue source independently of VSync callbacks and video frames.
+    last_queue_ns: Option<i64>,
     /// Calibrated phase offset (in `[0, period)`) of the effective NDL submit latch deadline
     /// relative to `VsyncClock::anchor_ns`.
     latch_offset_ns: i64,
@@ -443,6 +550,7 @@ impl PhaseTracker {
             stable_period_ns: 0,
             last_frame_ns: 0,
             last_report_ns: 0,
+            last_queue_ns: None,
             latch_offset_ns: 0,
             floor_ns: 0,
             calibrated: false,
@@ -464,12 +572,13 @@ impl PhaseTracker {
         }
     }
 
-    /// Records one stratified `NDL_DirectVideoGetRenderBufferLength()` sample.
-    pub fn push_queue(&mut self, depth: i32) {
+    /// Records one stratified `NDL_DirectVideoGetRenderBufferLength()` sample at `now_ns`.
+    pub fn push_queue(&mut self, now_ns: i64, depth: i32) {
         let d = depth.max(0);
         self.q_sum = self.q_sum.saturating_add(d as u64);
         self.q_count = self.q_count.saturating_add(1);
         self.q_max = self.q_max.max(d);
+        self.last_queue_ns = Some(now_ns);
     }
 
     fn reset_window(&mut self, now_ns: i64) {
@@ -480,17 +589,84 @@ impl PhaseTracker {
         self.last_report_ns = now_ns;
     }
 
-    /// Releases the host if any report was previously sent and clears window state.
-    pub fn release(&mut self) -> Option<PhaseAction> {
+    /// Clears calibration, drain, and in-flight window state so reporting requires fresh
+    /// calibration once both sources are healthy again.
+    fn invalidate_calibration(&mut self) {
         self.window = SlackWindow::default();
         self.q_sum = 0;
         self.q_count = 0;
         self.q_max = 0;
         self.last_frame_ns = 0;
         self.last_report_ns = 0;
+        self.calibrated = false;
+        self.cal_windows = 0;
+        self.latch_offset_ns = 0;
+        self.draining = false;
+        self.last_draining = false;
+        self.drain_best_wait_ns = i64::MAX;
+        self.drain_stalled = 0;
+        self.prev_lock = None;
+        self.below_floor_streak = 0;
+        if self.stable_period_ns > 0 {
+            self.floor_ns =
+                DEFAULT_FLOOR_NS.min(self.stable_period_ns * DEFAULT_FLOOR_MAX_NUM / FLOOR_DEN);
+        }
+    }
+
+    /// Releases the host if any report was previously sent and invalidates calibration so a future
+    /// lock must recalibrate from fresh samples.
+    pub fn release(&mut self) -> Option<PhaseAction> {
+        self.invalidate_calibration();
         if self.reported {
             self.reported = false;
             Some(PhaseAction::Release)
+        } else {
+            None
+        }
+    }
+
+    fn fresh_vsync(now_ns: i64, vsync: Option<VsyncClock>) -> Option<VsyncClock> {
+        vsync.filter(|v| {
+            now_ns >= v.updated_ns
+                && now_ns - v.updated_ns <= VSYNC_STALE_NS
+                && (MIN_PERIOD_NS..=MAX_PERIOD_NS).contains(&v.period_ns)
+        })
+    }
+
+    pub fn is_queue_fresh(&self, now_ns: i64) -> bool {
+        self.last_queue_ns
+            .is_some_and(|t| now_ns >= t && now_ns - t <= QUEUE_STALE_NS)
+    }
+
+    /// Expires VSync and render-buffer queue sources independently without waiting for another
+    /// submitted picture, emitting a single [`PhaseAction::Release`] on loss even during a video
+    /// pause and requiring fresh calibration before reporting again.
+    pub fn check_health(&mut self, now_ns: i64, vsync: Option<VsyncClock>) -> Option<PhaseAction> {
+        if self.disabled_unresponsive {
+            return None;
+        }
+        let vsync_ok = Self::fresh_vsync(now_ns, vsync).is_some();
+        if !vsync_ok {
+            if self.calibrated || self.reported || !self.window.is_empty() {
+                return self.release();
+            }
+            return None;
+        }
+        if !self.is_queue_fresh(now_ns)
+            && (self.calibrated || self.reported || self.last_queue_ns.is_some())
+        {
+            self.last_queue_ns = None;
+            return self.release();
+        }
+        None
+    }
+
+    /// Called when the background queue sampler stops unexpectedly: clears queue freshness,
+    /// invalidates calibration, and emits a single release if previously reported.
+    pub fn on_queue_source_lost(&mut self) -> Option<PhaseAction> {
+        self.last_queue_ns = None;
+        if self.calibrated || self.reported || !self.window.is_empty() {
+            self.release()
         } else {
             None
         }
@@ -531,13 +707,13 @@ impl PhaseTracker {
         if self.disabled_unresponsive {
             return None;
         }
-        let Some(vsync) = vsync.filter(|v| {
-            submit_ns >= v.updated_ns
-                && submit_ns - v.updated_ns <= VSYNC_STALE_NS
-                && (MIN_PERIOD_NS..=MAX_PERIOD_NS).contains(&v.period_ns)
-        }) else {
+        let Some(vsync) = Self::fresh_vsync(submit_ns, vsync) else {
             return self.release();
         };
+        if (self.calibrated || self.reported) && !self.is_queue_fresh(submit_ns) {
+            self.last_queue_ns = None;
+            return self.release();
+        }
 
         if self.last_frame_ns == 0
             || submit_ns < self.last_frame_ns
@@ -551,20 +727,20 @@ impl PhaseTracker {
         } else {
             i64::MAX
         };
-        let period = if self.stable_period_ns == 0 || period_diff > PERIOD_SWITCH_THRESHOLD_NS {
-            if self.stable_period_ns != 0 {
-                self.reset_window(submit_ns);
-                self.calibrated = false;
-                self.cal_windows = 0;
-                self.draining = false;
-                self.drain_best_wait_ns = i64::MAX;
-                self.drain_stalled = 0;
-                self.prev_lock = None;
-                self.below_floor_streak = 0;
-            }
+        let period = if self.stable_period_ns == 0 {
             self.stable_period_ns = vsync.period_ns;
             self.floor_ns =
                 DEFAULT_FLOOR_NS.min(vsync.period_ns * DEFAULT_FLOOR_MAX_NUM / FLOOR_DEN);
+            vsync.period_ns
+        } else if period_diff > PERIOD_SWITCH_THRESHOLD_NS {
+            self.stable_period_ns = vsync.period_ns;
+            let action = self.release();
+            self.floor_ns =
+                DEFAULT_FLOOR_NS.min(vsync.period_ns * DEFAULT_FLOOR_MAX_NUM / FLOOR_DEN);
+            if action.is_some() {
+                return action;
+            }
+            self.reset_window(submit_ns);
             vsync.period_ns
         } else if self.window.is_empty() && period_diff > PERIOD_CONVERGE_THRESHOLD_NS {
             self.stable_period_ns = vsync.period_ns;
@@ -597,13 +773,13 @@ impl PhaseTracker {
 
         let mut report = self.window.report_over(MIN_REPORT_FRAMES, elapsed_ns)?;
 
-        if q_count < MIN_QUEUE_SAMPLES {
-            if !self.calibrated {
-                return None;
+        if q_count < MIN_QUEUE_SAMPLES || !self.is_queue_fresh(submit_ns) {
+            // Never emit corrections without fresh render-buffer queue evidence: invalidate
+            // calibration and emit a single Release if we had previously reported.
+            if !self.is_queue_fresh(submit_ns) {
+                self.last_queue_ns = None;
             }
-            report.lead_ns = i64::from(report.lead_ns).clamp(-period / 4, period / 2) as i32;
-            self.reported = true;
-            return Some(PhaseAction::Report(report));
+            return self.release();
         }
 
         // Little's Law: average decoded-frame occupancy inside NDL render buffer.
@@ -778,27 +954,79 @@ fn wrap_half(value: i64, period: i64) -> i64 {
     wrapped
 }
 
+struct BridgeState {
+    tracker: PhaseTracker,
+    /// Queued `Report::RELEASE` preserved until successfully sent or consumed by stop; never
+    /// overwritten by a subsequent `Report`.
+    pending_release: bool,
+    pending_report: Option<Report>,
+    stopped: bool,
+}
+
+impl BridgeState {
+    fn enqueue(&mut self, action: PhaseAction) -> bool {
+        if self.stopped {
+            return false;
+        }
+        match action {
+            PhaseAction::Release => {
+                self.pending_report = None;
+                let newly_queued = !self.pending_release;
+                self.pending_release = true;
+                newly_queued
+            }
+            PhaseAction::Report(report) => {
+                self.pending_report = Some(report);
+                true
+            }
+        }
+    }
+
+    fn pop_next(&mut self) -> Option<PhaseAction> {
+        if self.pending_release {
+            self.pending_release = false;
+            return Some(PhaseAction::Release);
+        }
+        self.pending_report.take().map(PhaseAction::Report)
+    }
+}
+
 /// Shared state connecting the Wayland VSync thread, `NdlVideo::submit`, and the UI flush loop.
 pub struct PhaseBridge {
     origin: Instant,
     clock: Mutex<Option<VsyncClock>>,
-    tracker: Mutex<PhaseTracker>,
-    pending: Mutex<Option<PhaseAction>>,
+    state: Mutex<BridgeState>,
+    /// True while the background driver is alive and accepting frame timestamps.
     active: AtomicBool,
+    /// True only while `ndl-qpoll` is actively sampling fresh queue depths against a fresh VSync
+    /// clock. Whenever false, `NdlVideo::submit` runs baseline ~4 Hz render-buffer polling.
+    polling_queue: AtomicBool,
+    on_wake: Arc<dyn Fn() + Send + Sync>,
     verbose: bool,
     logged_calibrated: AtomicBool,
     logged_unresponsive: AtomicBool,
 }
 
 impl PhaseBridge {
+    #[cfg(test)]
     pub fn new(config: PhaseConfig) -> Arc<Self> {
+        Self::new_with_wake(config, Arc::new(|| {}))
+    }
+
+    pub fn new_with_wake(config: PhaseConfig, on_wake: Arc<dyn Fn() + Send + Sync>) -> Arc<Self> {
         let verbose = std::env::var_os("NIGHTJAR_PHASE_LOG").is_some();
         Arc::new(Self {
             origin: Instant::now(),
             clock: Mutex::new(None),
-            tracker: Mutex::new(PhaseTracker::new(config.stream_fps)),
-            pending: Mutex::new(None),
+            state: Mutex::new(BridgeState {
+                tracker: PhaseTracker::new(config.stream_fps),
+                pending_release: false,
+                pending_report: None,
+                stopped: false,
+            }),
             active: AtomicBool::new(false),
+            polling_queue: AtomicBool::new(false),
+            on_wake,
             verbose,
             logged_calibrated: AtomicBool::new(false),
             logged_unresponsive: AtomicBool::new(false),
@@ -810,45 +1038,139 @@ impl PhaseBridge {
     }
 
     pub fn is_polling_queue(&self) -> bool {
-        self.active.load(Ordering::Relaxed)
+        self.polling_queue.load(Ordering::Acquire)
+    }
+
+    pub fn set_polling_queue(&self, polling: bool) {
+        let next = polling && self.active.load(Ordering::Acquire);
+        self.polling_queue.store(next, Ordering::Release);
     }
 
     pub fn update_clock(&self, clock: VsyncClock) {
         *self.clock.lock().unwrap_or_else(|p| p.into_inner()) = Some(clock);
     }
 
-    pub fn latest_clock(&self) -> Option<VsyncClock> {
-        *self.clock.lock().unwrap_or_else(|p| p.into_inner())
+    /// Returns the VSync clock only when it is still fresh at `now_ns`, clearing and returning
+    /// `None` once expired so callers never read a stale clock indefinitely.
+    pub fn fresh_clock(&self, now_ns: i64) -> Option<VsyncClock> {
+        let mut guard = self.clock.lock().unwrap_or_else(|p| p.into_inner());
+        let clock = (*guard)?;
+        if now_ns < clock.updated_ns
+            || now_ns - clock.updated_ns > VSYNC_STALE_NS
+            || !(MIN_PERIOD_NS..=MAX_PERIOD_NS).contains(&clock.period_ns)
+        {
+            *guard = None;
+            return None;
+        }
+        Some(clock)
+    }
+
+    /// Clears the cached VSync clock (e.g. on PLL lock loss or rate mismatch), resumes baseline
+    /// polling, and emits a single release if previously reported.
+    pub fn clear_clock(&self) {
+        *self.clock.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.polling_queue.store(false, Ordering::Release);
+        self.check_health();
+    }
+
+    /// Called when the `wl-vsync` thread exits (connect failure, handshake timeout, hangup, or
+    /// shutdown): deactivates the bridge, clears the clock, resumes baseline polling, and queues
+    /// a single release if previously reported.
+    pub fn on_vsync_stopped(&self) {
+        self.active.store(false, Ordering::Release);
+        self.polling_queue.store(false, Ordering::Release);
+        *self.clock.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.check_health();
+    }
+
+    /// Called when the `ndl-qpoll` thread exits: resumes baseline polling, invalidates
+    /// calibration, and queues a single release if previously reported.
+    pub fn on_qpoll_stopped(&self) {
+        self.polling_queue.store(false, Ordering::Release);
+        let wake = {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            if state.stopped {
+                false
+            } else if let Some(action) = state.tracker.on_queue_source_lost() {
+                state.enqueue(action)
+            } else {
+                false
+            }
+        };
+        if wake {
+            (self.on_wake)();
+        }
     }
 
     pub fn push_queue(&self, depth: i32) {
-        self.tracker
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push_queue(depth);
+        let now = self.now_ns();
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if !state.stopped {
+            state.tracker.push_queue(now, depth);
+        }
+    }
+
+    /// Expires VSync and render-buffer sources independently at the current time, resuming
+    /// baseline polling and queueing a single `Release` even when video frames have paused.
+    pub fn check_health(&self) -> bool {
+        let now = self.now_ns();
+        self.check_health_at(now)
+    }
+
+    fn check_health_at(&self, now_ns: i64) -> bool {
+        let vsync = self.fresh_clock(now_ns);
+        let wake = {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            if state.stopped {
+                return false;
+            }
+            if vsync.is_none() || !state.tracker.is_queue_fresh(now_ns) {
+                self.polling_queue.store(false, Ordering::Release);
+            }
+            if let Some(action) = state.tracker.check_health(now_ns, vsync) {
+                state.enqueue(action)
+            } else {
+                false
+            }
+        };
+        if wake {
+            (self.on_wake)();
+        }
+        wake
     }
 
     /// Called after each `NDL_DirectVideoPlay` succeeds. Enqueues any due report into the mailbox
     /// and returns `true` when the main thread should be woken to flush it.
     pub fn on_frame(&self) -> bool {
-        if !self.active.load(Ordering::Relaxed) {
+        if !self.active.load(Ordering::Acquire) {
             return false;
         }
         let now = self.now_ns();
-        let vsync = *self.clock.lock().unwrap_or_else(|p| p.into_inner());
-        let mut tracker = self.tracker.lock().unwrap_or_else(|p| p.into_inner());
-        let action = tracker.on_frame(now, vsync);
-        let wait_ns = tracker.last_wait_ns();
-        let draining = tracker.last_draining();
-        let offset_ns = tracker.latch_offset_ns();
-        let floor_ns = tracker.floor_ns();
-        let calibrated = tracker.is_calibrated();
-        let unresponsive = tracker.is_stalled();
-        drop(tracker);
+        self.on_frame_at(now)
+    }
+
+    fn on_frame_at(&self, now_ns: i64) -> bool {
+        let vsync = self.fresh_clock(now_ns);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if state.stopped {
+            return false;
+        }
+        let action = state.tracker.on_frame(now_ns, vsync);
+        if vsync.is_none() || !state.tracker.is_queue_fresh(now_ns) {
+            self.polling_queue.store(false, Ordering::Release);
+        }
+        let wait_ns = state.tracker.last_wait_ns();
+        let draining = state.tracker.last_draining();
+        let offset_ns = state.tracker.latch_offset_ns();
+        let floor_ns = state.tracker.floor_ns();
+        let calibrated = state.tracker.is_calibrated();
+        let unresponsive = state.tracker.is_stalled();
 
         let Some(action) = action else {
             return false;
         };
+        let wake = state.enqueue(action);
+        drop(state);
 
         #[cfg(target_os = "linux")]
         {
@@ -896,28 +1218,54 @@ impl PhaseBridge {
             unresponsive,
         );
 
-        *self.pending.lock().unwrap_or_else(|p| p.into_inner()) = Some(action);
-        true
+        wake
     }
 
-    /// Takes the newest pending outbound [`PhaseAction`] for the UI thread to send on `Session`.
+    /// Expires stale sources and flushes all pending outbound actions (`Release` strictly before
+    /// any `Report`). If sending a `Release` returns `false`, the `Release` is preserved in the
+    /// bridge so a later flush or teardown stop retries it.
+    pub fn flush_actions(&self, mut send: impl FnMut(PhaseAction) -> bool) {
+        self.check_health();
+        loop {
+            let action = {
+                let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+                state.pop_next()
+            };
+            let Some(action) = action else {
+                break;
+            };
+            if !send(action) {
+                if matches!(action, PhaseAction::Release) {
+                    let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+                    state.pending_release = true;
+                }
+                break;
+            }
+        }
+    }
+
+    /// Takes the next pending outbound [`PhaseAction`] (`Release` before `Report`).
+    #[cfg(test)]
     pub fn take_action(&self) -> Option<PhaseAction> {
-        self.pending
+        self.check_health();
+        self.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .take()
+            .pop_next()
     }
 
     /// Marks the bridge inactive and returns `true` if a final [`Report::RELEASE`] should be sent
-    /// before tearing down the session.
+    /// before tearing down the session — preserving any already-queued release that has not yet
+    /// been transmitted.
     pub fn stop_and_needs_release(&self) -> bool {
         self.active.store(false, Ordering::Release);
-        *self.pending.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        self.tracker
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .release()
-            .is_some()
+        self.polling_queue.store(false, Ordering::Release);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        state.stopped = true;
+        let had_queued_release = std::mem::take(&mut state.pending_release);
+        state.pending_report = None;
+        let tracker_needs_release = state.tracker.release().is_some();
+        had_queued_release || tracker_needs_release
     }
 }
 
@@ -934,18 +1282,23 @@ impl PhaseDriver {
         config: PhaseConfig,
         on_queue_sample: impl Fn(i32, u64) + Send + Sync + 'static,
     ) -> Option<Self> {
-        let bridge = PhaseBridge::new(config);
-        let target_rate_x100 = if config.screen_rate_x100 > 0 {
-            config.screen_rate_x100
-        } else {
-            config.stream_fps.saturating_mul(100)
-        };
-        let wayland = wayland::WaylandVsync::start(
-            bridge.clone(),
-            target_rate_x100,
-            Arc::new(on_queue_sample),
-        )?;
+        if !is_valid_panel_rate(config.screen_rate_x100) {
+            crate::logf!(
+                "phase lock: panel refresh rate unreported or invalid ({}); staying inactive",
+                config.screen_rate_x100
+            );
+            return None;
+        }
+        let bridge = PhaseBridge::new_with_wake(config, Arc::new(crate::sdl::wake));
         bridge.active.store(true, Ordering::Release);
+        let Some(wayland) = wayland::WaylandVsync::start(
+            bridge.clone(),
+            config.screen_rate_x100,
+            Arc::new(on_queue_sample),
+        ) else {
+            bridge.active.store(false, Ordering::Release);
+            return None;
+        };
         Some(Self {
             bridge,
             wayland: Mutex::new(Some(wayland)),
@@ -954,6 +1307,40 @@ impl PhaseDriver {
 
     pub fn bridge(&self) -> &Arc<PhaseBridge> {
         &self.bridge
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    fn start_for_test(
+        config: PhaseConfig,
+        handshake_timeout: std::time::Duration,
+        connect: Box<dyn FnOnce(&wayland::WlApi) -> *mut wayland::WlDisplay + Send>,
+        read_queue: Arc<dyn Fn() -> Option<i32> + Send + Sync>,
+        on_queue_sample: impl Fn(i32, u64) + Send + Sync + 'static,
+        on_wake: impl Fn() + Send + Sync + 'static,
+    ) -> Option<Self> {
+        if !is_valid_panel_rate(config.screen_rate_x100) {
+            return None;
+        }
+        let api = wayland::WlApi::load().ok()?;
+        let bridge = PhaseBridge::new_with_wake(config, Arc::new(on_wake));
+        bridge.active.store(true, Ordering::Release);
+        let Some(wayland) = wayland::WaylandVsync::start_with(
+            api,
+            bridge.clone(),
+            config.screen_rate_x100,
+            handshake_timeout,
+            connect,
+            read_queue,
+            Arc::new(on_queue_sample),
+        ) else {
+            bridge.active.store(false, Ordering::Release);
+            return None;
+        };
+        Some(Self {
+            bridge,
+            wayland: Mutex::new(Some(wayland)),
+        })
     }
 
     /// Stops the background Wayland VSync thread and returns `true` if a final [`Report::RELEASE`]
@@ -1096,6 +1483,8 @@ mod tests {
         assert_eq!(derive_video_period(16_666_667, 14_400), None);
         // 59.94 Hz panel with 59.94 Hz UI (within 333 ppm of NTSC 1000/1001)
         assert_eq!(derive_video_period(16_683_333, 6_000), Some(16_683_332));
+        // Unreported panel rate (0) -> rejected
+        assert_eq!(derive_video_period(16_666_667, 0), None);
     }
 
     #[test]
@@ -1113,7 +1502,7 @@ mod tests {
                 _ => (i % 3) * 40_000,
             };
             let true_edge = 1_000_000_000 + i * ui_period;
-            last = est.on_tick(true_edge + spike);
+            last = est.on_tick(true_edge + spike).clock();
             if i >= 200 {
                 let c = last.expect("must stay locked across 5000 ticks");
                 let phase_err = wrap_half(c.anchor_ns - true_edge, ui_period).abs();
@@ -1133,19 +1522,28 @@ mod tests {
         );
 
         // A premature/back-to-back tick (< half a UI period) is ignored without resetting lock.
-        assert!(est.on_tick(clock.updated_ns + 4_000_000).is_none());
+        assert_eq!(
+            est.on_tick(clock.updated_ns + 4_000_000),
+            TickOutcome::Ignored
+        );
 
         // A single skipped UI callback (2x ui_period) bridges cleanly without resetting.
         let bridged = est
             .on_tick(clock.updated_ns + 2 * ui_period)
+            .clock()
             .expect("single skipped tick must stay locked");
         assert_eq!(bridged.period_ns, 8_333_333, "{bridged:?}");
 
-        // A 1.2 s stall (> MAX_SKIPPED_TICKS) resets cleanly and re-acquires cleanly.
-        assert!(est.on_tick(bridged.updated_ns + 1_200_000_000).is_none());
+        // A 1.2 s stall (> MAX_SKIPPED_TICKS) emits Lost and re-acquires cleanly.
+        assert_eq!(
+            est.on_tick(bridged.updated_ns + 1_200_000_000),
+            TickOutcome::Lost
+        );
         let mut recovered = None;
         for i in 1..=50_i64 {
-            recovered = est.on_tick(bridged.updated_ns + 1_200_000_000 + i * ui_period);
+            recovered = est
+                .on_tick(bridged.updated_ns + 1_200_000_000 + i * ui_period)
+                .clock();
         }
         assert!(recovered.is_some());
 
@@ -1163,7 +1561,10 @@ mod tests {
             } else {
                 0
             };
-            if let Some(c) = est_step.on_tick(5_000_000_000 + t_idx * 16_666_667 + step) {
+            if let Some(c) = est_step
+                .on_tick(5_000_000_000 + t_idx * 16_666_667 + step)
+                .clock()
+            {
                 acquired = Some(c);
                 break;
             }
@@ -1219,6 +1620,8 @@ mod tests {
                         }
                     }
                 }
+                let jitter = ((f % 5) as i64 - 2) * 80_000; // ±160 µs arrival jitter
+                let submit_ns = tv.step_frame(host_interval + drift_per_frame) + jitter;
                 if f % 4 == 2 {
                     // One stratified queue probe every 4 frames (~15 samples per 500 ms window).
                     // Hardware `render_buffer` counts `hw_floor_ms + true_slack`.
@@ -1227,10 +1630,8 @@ mod tests {
                     let full = (w / tv.frame_period_ns as f64).floor() as i32;
                     let frac = w - f64::from(full) * tv.frame_period_ns as f64;
                     let pos = (stratum as f64 + 0.5) * (tv.frame_period_ns as f64) / 15.0;
-                    tracker.push_queue(full + i32::from(pos < frac));
+                    tracker.push_queue(submit_ns, full + i32::from(pos < frac));
                 }
-                let jitter = ((f % 5) as i64 - 2) * 80_000; // ±160 µs arrival jitter
-                let submit_ns = tv.step_frame(host_interval + drift_per_frame) + jitter;
                 let vsync = VsyncClock {
                     anchor_ns,
                     period_ns: period,
@@ -1272,17 +1673,17 @@ mod tests {
             let drift_per_frame = (period as f64) * drift_ppm * 1e-6;
 
             for f in 0..5400 {
+                let interval = host.next_interval_ns(period) as f64;
+                let jitter = ((f % 5) as i64 - 2) * 80_000;
+                let submit_ns = tv.step_frame(interval + drift_per_frame) + jitter;
                 if f % 4 == 2 {
                     let stratum = ((f / 4) % 15) as i64;
                     let w = tv.wait_ns.max(0.0) + hw_floor_ms * 1_000_000.0;
                     let full = (w / tv.frame_period_ns as f64).floor() as i32;
                     let frac = w - f64::from(full) * tv.frame_period_ns as f64;
                     let pos = (stratum as f64 + 0.5) * (tv.frame_period_ns as f64) / 15.0;
-                    tracker.push_queue(full + i32::from(pos < frac));
+                    tracker.push_queue(submit_ns, full + i32::from(pos < frac));
                 }
-                let interval = host.next_interval_ns(period) as f64;
-                let jitter = ((f % 5) as i64 - 2) * 80_000;
-                let submit_ns = tv.step_frame(interval + drift_per_frame) + jitter;
                 let vsync = VsyncClock {
                     anchor_ns,
                     period_ns: period,
@@ -1329,15 +1730,15 @@ mod tests {
         let mut host_interval = frame_period as f64;
 
         for f in 0..2400 {
+            let submit_ns = tv.step_frame(host_interval);
             if f % 2 == 1 {
                 let stratum = ((f / 2) % 15) as i64;
                 let w = tv.wait_ns.max(0.0) + 1_700_000.0;
                 let full = (w / tv.frame_period_ns as f64).floor() as i32;
                 let frac = w - f64::from(full) * tv.frame_period_ns as f64;
                 let pos = (stratum as f64 + 0.5) * (tv.frame_period_ns as f64) / 15.0;
-                tracker.push_queue(full + i32::from(pos < frac));
+                tracker.push_queue(submit_ns, full + i32::from(pos < frac));
             }
-            let submit_ns = tv.step_frame(host_interval);
             let vsync = VsyncClock {
                 anchor_ns,
                 period_ns: display_period,
@@ -1363,6 +1764,40 @@ mod tests {
         );
     }
 
+    /// Helper: feeds one 500 ms window of 120 fps frames with `q_samples` queue probes of `depth`
+    /// distributed across the window (mirroring ~50 Hz stratified polling).
+    fn run_window(
+        tracker: &mut PhaseTracker,
+        t: &mut i64,
+        anchor: i64,
+        period: i64,
+        q_samples: usize,
+        depth: i32,
+    ) -> Vec<PhaseAction> {
+        let mut actions = Vec::new();
+        let frames = 65usize;
+        let step = frames
+            .checked_div(q_samples)
+            .map_or(usize::MAX, |s| s.max(1));
+        let mut pushed = 0usize;
+        for f in 0..frames {
+            *t += period;
+            if pushed < q_samples && f.is_multiple_of(step) {
+                tracker.push_queue(*t, depth);
+                pushed += 1;
+            }
+            let vsync = VsyncClock {
+                anchor_ns: anchor,
+                period_ns: period,
+                updated_ns: *t,
+            };
+            if let Some(action) = tracker.on_frame(*t, Some(vsync)) {
+                actions.push(action);
+            }
+        }
+        actions
+    }
+
     #[test]
     fn stale_vsync_and_unresponsive_queue_emit_release() {
         let period = 8_333_333_i64;
@@ -1375,21 +1810,10 @@ mod tests {
         // stay silent forever while wait remains high.
         let mut post_release_reports = 0;
         for _ in 0..30 {
-            for f in 0..60 {
-                if f == 30 {
-                    for _ in 0..10 {
-                        tracker.push_queue(2);
-                    }
-                }
-                t += period;
-                let vsync = VsyncClock {
-                    anchor_ns: anchor,
-                    period_ns: period,
-                    updated_ns: t,
-                };
-                match tracker.on_frame(t, Some(vsync)) {
-                    Some(PhaseAction::Release) => released = true,
-                    Some(PhaseAction::Report(_)) if released => post_release_reports += 1,
+            for action in run_window(&mut tracker, &mut t, anchor, period, 10, 2) {
+                match action {
+                    PhaseAction::Release => released = true,
+                    PhaseAction::Report(_) if released => post_release_reports += 1,
                     _ => {}
                 }
             }
@@ -1404,27 +1828,8 @@ mod tests {
         // Fresh tracker: send one report, then let VSync go stale -> must emit Release once.
         let mut tracker = PhaseTracker::new(120);
         let mut t = anchor;
-        let mut sent = false;
-        for f in 0..65 {
-            if f == 30 {
-                for _ in 0..10 {
-                    tracker.push_queue(0);
-                }
-            }
-            t += period;
-            let vsync = VsyncClock {
-                anchor_ns: anchor,
-                period_ns: period,
-                updated_ns: t,
-            };
-            if matches!(
-                tracker.on_frame(t, Some(vsync)),
-                Some(PhaseAction::Report(_))
-            ) {
-                sent = true;
-            }
-        }
-        assert!(sent);
+        let actions = run_window(&mut tracker, &mut t, anchor, period, 10, 0);
+        assert!(actions.iter().any(|a| matches!(a, PhaseAction::Report(_))));
         let stale = VsyncClock {
             anchor_ns: anchor,
             period_ns: period,
@@ -1434,10 +1839,967 @@ mod tests {
             tracker.on_frame(t + VSYNC_STALE_NS + 1_000_000, Some(stale)),
             Some(PhaseAction::Release)
         );
+        assert!(!tracker.is_calibrated());
         // Second stale frame does not re-emit Release.
         assert_eq!(
             tracker.on_frame(t + VSYNC_STALE_NS + 2_000_000, Some(stale)),
             None
         );
+    }
+
+    #[test]
+    fn zero_queue_samples_after_calibration_releases_and_requires_fresh_calibration() {
+        let period = 8_333_333_i64;
+        let anchor = 1_000_000_000_i64;
+        let mut tracker = PhaseTracker::new(120);
+        let mut t = anchor;
+
+        // Calibrate and emit an initial report.
+        let first = run_window(&mut tracker, &mut t, anchor, period, 10, 0);
+        assert!(first.iter().any(|a| matches!(a, PhaseAction::Report(_))));
+        assert!(tracker.is_calibrated());
+        assert!(tracker.is_reported());
+
+        // Next window has ZERO successful queue reads while VSync stays fresh: must emit a single
+        // Release (never another Report!) and clear calibration.
+        let lost = run_window(&mut tracker, &mut t, anchor, period, 0, 0);
+        assert_eq!(lost, vec![PhaseAction::Release]);
+        assert!(!tracker.is_calibrated());
+        assert!(!tracker.is_reported());
+
+        // Subsequent windows with insufficient (< MIN_QUEUE_SAMPLES) queue reads stay completely
+        // silent (no duplicate Release, no Report).
+        let still_lost = run_window(&mut tracker, &mut t, anchor, period, 2, 0);
+        assert!(still_lost.is_empty(), "unexpected actions: {still_lost:?}");
+        assert!(!tracker.is_calibrated());
+
+        // Once queue samples return, the tracker must recalibrate cleanly before reporting again.
+        let mut recovered = Vec::new();
+        for _ in 0..2 {
+            recovered.extend(run_window(&mut tracker, &mut t, anchor, period, 10, 0));
+        }
+        assert!(tracker.is_calibrated());
+        assert!(
+            recovered
+                .iter()
+                .any(|a| matches!(a, PhaseAction::Report(_)))
+        );
+    }
+
+    #[test]
+    fn independent_source_loss_during_video_pause_emits_single_release_and_requires_recalibration()
+    {
+        let period = 8_333_333_i64;
+        let anchor = 1_000_000_000_i64;
+
+        // Case A: VSync expires during a video pause while queue reads continue.
+        let mut tracker = PhaseTracker::new(120);
+        let mut t = anchor;
+        let first = run_window(&mut tracker, &mut t, anchor, period, 10, 0);
+        assert!(first.iter().any(|a| matches!(a, PhaseAction::Report(_))));
+        let last_vsync = VsyncClock {
+            anchor_ns: anchor,
+            period_ns: period,
+            updated_ns: t,
+        };
+        // No more video frames (`on_frame` is not called); queue still ticks, VSync stops.
+        let pause_t = t + VSYNC_STALE_NS + 1_000_000;
+        tracker.push_queue(pause_t, 0);
+        assert_eq!(
+            tracker.check_health(pause_t, Some(last_vsync)),
+            Some(PhaseAction::Release),
+            "VSync expiry during video pause must emit a single Release immediately"
+        );
+        assert!(!tracker.is_calibrated());
+        assert_eq!(
+            tracker.check_health(pause_t + 20_000_000, Some(last_vsync)),
+            None,
+            "second health check must not duplicate Release"
+        );
+
+        // Case B: Queue reads expire during a video pause while VSync keeps ticking.
+        let mut tracker = PhaseTracker::new(120);
+        let mut t = anchor;
+        let first = run_window(&mut tracker, &mut t, anchor, period, 10, 0);
+        assert!(first.iter().any(|a| matches!(a, PhaseAction::Report(_))));
+        let pause_t = t + QUEUE_STALE_NS + 1_000_000;
+        let fresh_vsync = VsyncClock {
+            anchor_ns: anchor,
+            period_ns: period,
+            updated_ns: pause_t,
+        };
+        assert_eq!(
+            tracker.check_health(pause_t, Some(fresh_vsync)),
+            Some(PhaseAction::Release),
+            "queue expiry during video pause must emit a single Release immediately"
+        );
+        assert!(!tracker.is_calibrated());
+        assert_eq!(
+            tracker.check_health(pause_t + 20_000_000, Some(fresh_vsync)),
+            None,
+            "second health check must not duplicate Release"
+        );
+
+        // Case C: Bridge-level pause check expires fresh_clock, clears polling_queue, wakes UI,
+        // and emits a single Release without any submitted frames.
+        let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let wakes_cb = wakes.clone();
+        let bridge = PhaseBridge::new_with_wake(
+            PhaseConfig {
+                stream_fps: 120,
+                screen_rate_x100: 12_000,
+            },
+            Arc::new(move || {
+                wakes_cb.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        bridge.active.store(true, Ordering::Release);
+        let mut t = 1_000_000_000_i64;
+        let mut sent_report = false;
+        for f in 0..65 {
+            t += period;
+            bridge.update_clock(VsyncClock {
+                anchor_ns: anchor,
+                period_ns: period,
+                updated_ns: t,
+            });
+            if f % 4 == 0 {
+                {
+                    let mut state = bridge.state.lock().unwrap();
+                    state.tracker.push_queue(t, 0);
+                }
+                bridge.set_polling_queue(true);
+            }
+            if bridge.on_frame_at(t) {
+                let mut got = Vec::new();
+                let mut state = bridge.state.lock().unwrap();
+                while let Some(a) = state.pop_next() {
+                    got.push(a);
+                }
+                if got.iter().any(|a| matches!(a, PhaseAction::Report(_))) {
+                    sent_report = true;
+                }
+            }
+        }
+        assert!(sent_report);
+        assert!(bridge.is_polling_queue());
+        // Both pictures and VSync callbacks cease -> check_health_at expires clock, clears
+        // polling_queue so baseline polling resumes, wakes UI, and queues a single Release.
+        let expired_t = t + VSYNC_STALE_NS + 5_000_000;
+        assert!(bridge.check_health_at(expired_t));
+        assert!(!bridge.is_polling_queue());
+        assert!(bridge.fresh_clock(expired_t).is_none());
+        assert!(wakes.load(Ordering::SeqCst) >= 1);
+        assert!(!bridge.check_health_at(expired_t + 20_000_000));
+        let mut actions = Vec::new();
+        {
+            let mut state = bridge.state.lock().unwrap();
+            while let Some(a) = state.pop_next() {
+                actions.push(a);
+            }
+        }
+        assert_eq!(actions, vec![PhaseAction::Release]);
+    }
+
+    #[test]
+    fn queued_release_is_preserved_across_reports_failed_send_and_stop() {
+        let bridge = PhaseBridge::new(PhaseConfig {
+            stream_fps: 120,
+            screen_rate_x100: 12_000,
+        });
+        let sample_report = Report {
+            lead_ns: 2_000_000,
+            spread_ns: 200_000,
+            period_ns: 8_333_333,
+            frames: 60,
+        };
+
+        // 1. A queued Release must NOT be overwritten by a subsequent Report; Release drains first.
+        {
+            let mut state = bridge.state.lock().unwrap();
+            assert!(state.enqueue(PhaseAction::Release));
+            assert!(state.enqueue(PhaseAction::Report(sample_report)));
+        }
+        // 2. If sending the Release fails (`false`), it is preserved and blocks sending the Report.
+        let mut attempts = Vec::new();
+        bridge.flush_actions(|action| {
+            attempts.push(action);
+            false
+        });
+        assert_eq!(attempts, vec![PhaseAction::Release]);
+
+        // 3. On retry, Release succeeds first, then the queued Report is delivered in order.
+        let mut sent = Vec::new();
+        bridge.flush_actions(|action| {
+            sent.push(action);
+            true
+        });
+        assert_eq!(
+            sent,
+            vec![PhaseAction::Release, PhaseAction::Report(sample_report)]
+        );
+
+        // 4. A queued Release that has NOT yet been flushed must be preserved by
+        //    `stop_and_needs_release()`, even when `tracker.reported` is already `false`.
+        let bridge2 = PhaseBridge::new(PhaseConfig {
+            stream_fps: 120,
+            screen_rate_x100: 12_000,
+        });
+        {
+            let mut state = bridge2.state.lock().unwrap();
+            assert!(!state.tracker.is_reported());
+            assert!(state.enqueue(PhaseAction::Release));
+        }
+        assert!(
+            bridge2.stop_and_needs_release(),
+            "stop must preserve an unsent queued Release"
+        );
+        // Second stop must not duplicate Release.
+        assert!(!bridge2.stop_and_needs_release());
+
+        // 5. Once a queued Release has already been sent and no further report was emitted,
+        //    `stop_and_needs_release()` returns false.
+        let bridge3 = PhaseBridge::new(PhaseConfig {
+            stream_fps: 120,
+            screen_rate_x100: 12_000,
+        });
+        {
+            let mut state = bridge3.state.lock().unwrap();
+            assert!(state.enqueue(PhaseAction::Release));
+        }
+        assert_eq!(bridge3.take_action(), Some(PhaseAction::Release));
+        assert!(!bridge3.stop_and_needs_release());
+    }
+
+    #[test]
+    fn unreported_panel_rate_stays_inactive_even_for_120fps_stream() {
+        // 60 Hz TV that did not report SDL_webOSGetRefreshRate (`screen_rate_x100 == 0`) with a
+        // requested 120 fps stream MUST stay inactive rather than substituting stream FPS.
+        assert!(!is_valid_panel_rate(0));
+        assert!(!is_valid_panel_rate(1_000)); // 10 Hz < 24 Hz wire min
+        assert!(!is_valid_panel_rate(60_000)); // 600 Hz > 500 Hz wire max
+        assert!(is_valid_panel_rate(6_000));
+        assert!(is_valid_panel_rate(12_000));
+
+        #[cfg(target_os = "linux")]
+        {
+            let driver = PhaseDriver::start(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 0,
+                },
+                |_, _| {},
+            );
+            assert!(
+                driver.is_none(),
+                "PhaseDriver must stay inactive when panel refresh rate is unreported"
+            );
+        }
+    }
+
+    #[test]
+    fn stale_or_changed_rates_drop_lock_release_and_require_recalibration() {
+        // 1. VsyncEstimator locked at 60 Hz UI on a reported 120 Hz panel, then the compositor
+        //    switches to 50 Hz (incompatible with the stale 120 Hz panel rate): must emit Lost
+        //    promptly and refuse to re-lock against the mismatched rate.
+        let mut est = VsyncEstimator::new(12_000);
+        let mut t = 1_000_000_000_i64;
+        let mut locked = None;
+        for _ in 0..60 {
+            t += 16_666_667;
+            if let Some(c) = est.on_tick(t).clock() {
+                locked = Some(c);
+            }
+        }
+        assert_eq!(locked.expect("locked at 120 Hz").period_ns, 8_333_333);
+
+        let mut saw_lost = false;
+        let mut relocked_at_50 = false;
+        for _ in 0..80 {
+            t += 20_000_000; // 50 Hz UI
+            match est.on_tick(t) {
+                TickOutcome::Lost => saw_lost = true,
+                TickOutcome::Locked(_) if saw_lost => relocked_at_50 = true,
+                _ => {}
+            }
+        }
+        assert!(saw_lost, "60 Hz -> 50 Hz switch must drop lock promptly");
+        assert!(
+            !relocked_at_50,
+            "50 Hz UI must never re-lock against a stale 120 Hz panel rate"
+        );
+
+        // 2. VsyncEstimator locked at 60 Hz UI on 120 Hz panel, then compositor switches to 120 Hz
+        //    UI (compatible k = 1): drops lock cleanly and re-acquires 120 Hz.
+        let mut est2 = VsyncEstimator::new(12_000);
+        let mut t = 1_000_000_000_i64;
+        for _ in 0..60 {
+            t += 16_666_667;
+            est2.on_tick(t);
+        }
+        let mut saw_lost = false;
+        let mut relocked = None;
+        for _ in 0..80 {
+            t += 8_333_333; // 120 Hz UI
+            match est2.on_tick(t) {
+                TickOutcome::Lost => saw_lost = true,
+                TickOutcome::Locked(c) if saw_lost => relocked = Some(c),
+                _ => {}
+            }
+        }
+        assert!(saw_lost, "60 Hz -> 120 Hz switch must drop lock");
+        assert_eq!(
+            relocked.expect("must re-acquire 120 Hz UI").period_ns,
+            8_333_333
+        );
+
+        // 3. PhaseTracker calibrated and reporting at 120 Hz, then receives a changed panel period
+        //    (60 Hz): must immediately emit Release and require fresh calibration at 60 Hz.
+        let mut tracker = PhaseTracker::new(60);
+        let anchor = 1_000_000_000_i64;
+        let mut t = anchor;
+        let first = run_window(&mut tracker, &mut t, anchor, 8_333_333, 10, 0);
+        assert!(first.iter().any(|a| matches!(a, PhaseAction::Report(_))));
+        assert!(tracker.is_calibrated());
+
+        t += 16_666_667;
+        tracker.push_queue(t, 0);
+        let switched_clock = VsyncClock {
+            anchor_ns: anchor,
+            period_ns: 16_666_666,
+            updated_ns: t,
+        };
+        assert_eq!(
+            tracker.on_frame(t, Some(switched_clock)),
+            Some(PhaseAction::Release),
+            "period switch must immediately emit Release before recalibrating"
+        );
+        assert!(!tracker.is_calibrated());
+        assert!(!tracker.is_reported());
+
+        // Fresh calibration at 60 Hz produces a report carrying the new 16.67 ms period.
+        let mut new_report = None;
+        for f in 0..40 {
+            t += 16_666_667;
+            if f == 20 {
+                for _ in 0..10 {
+                    tracker.push_queue(t, 0);
+                }
+            }
+            let c = VsyncClock {
+                anchor_ns: anchor,
+                period_ns: 16_666_666,
+                updated_ns: t,
+            };
+            if let Some(PhaseAction::Report(r)) = tracker.on_frame(t, Some(c)) {
+                new_report = Some(r);
+            }
+        }
+        assert_eq!(
+            new_report.expect("recalibrated at 60 Hz").period_ns,
+            16_666_666
+        );
+    }
+
+    #[test]
+    fn vsync_estimator_stays_locked_under_jitter_and_lower_envelope_offset() {
+        // Real TV compositors (e.g. LG C1 under 4K120 decode) wake up with 0.5–1.5 ms scheduling
+        // jitter plus occasional early wakeups that pull the lower-envelope `anchor_ns` down, and
+        // occasional skipped callbacks. Steady 60 Hz must NEVER drop lock (`TickOutcome::Lost`).
+        let mut est = VsyncEstimator::new(12_000);
+        let ui_period = 16_666_667_i64;
+        let base = 1_000_000_000_i64;
+        let mut locked = false;
+
+        // Startup: tick 20 wakes up 1.2 ms earlier than typical wakeups so `min_base` starts
+        // 1.2 ms below normal wakeup times.
+        for i in 0..50_i64 {
+            let latency = if i == 20 { 0 } else { 1_200_000 };
+            if matches!(
+                est.on_tick(base + i * ui_period + latency),
+                TickOutcome::Locked(_)
+            ) {
+                locked = true;
+            }
+        }
+        assert!(locked, "should lock onto 60 Hz UI");
+
+        // Steady locked run: +1.2 ms offset, ±0.5 ms jitter, an early -1.2 ms spike, a +2 ms
+        // 15-tick decode-load latency shift, two +10 ms scheduling stalls, and isolated skipped
+        // frames -> zero lock drops.
+        let mut tick_idx = 50_i64;
+        let mut lost_count = 0usize;
+        for step in 0..300_i64 {
+            tick_idx += if step % 37 == 10 { 2 } else { 1 };
+            let jitter = ((step * 7) % 11 - 5) * 100_000; // ±500 µs
+            let latency = if step == 40 {
+                0 // sudden early wakeup pulling anchor_ns down
+            } else if step == 80 || step == 84 {
+                10_000_000 // >half-period scheduling stall pair
+            } else if (120..135).contains(&step) {
+                2_400_000 // sustained +2.4 ms compositor latency shift
+            } else {
+                1_200_000
+            };
+            let outcome = est.on_tick(base + tick_idx * ui_period + latency + jitter);
+            if matches!(outcome, TickOutcome::Lost) {
+                lost_count += 1;
+            }
+        }
+        assert_eq!(
+            lost_count, 0,
+            "steady 60 Hz with TV jitter and latency shifts must never drop lock"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    mod wayland_tests {
+        use super::*;
+        use std::io::{Read, Write};
+        use std::os::fd::IntoRawFd;
+        use std::os::unix::net::UnixStream;
+        use std::sync::atomic::AtomicUsize;
+        use std::time::Duration;
+
+        /// Encodes a Wayland wire message `[object_id, (size << 16) | opcode, payload...]`.
+        fn wl_msg(object_id: u32, opcode: u16, payload: &[u8]) -> Vec<u8> {
+            assert_eq!(payload.len() % 4, 0);
+            let size = (8 + payload.len()) as u32;
+            let mut out = Vec::with_capacity(size as usize);
+            out.extend_from_slice(&object_id.to_ne_bytes());
+            out.extend_from_slice(&((size << 16) | u32::from(opcode)).to_ne_bytes());
+            out.extend_from_slice(payload);
+            out
+        }
+
+        fn wl_send_global_compositor(stream: &mut UnixStream, registry_id: u32) -> bool {
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&1_u32.to_ne_bytes()); // name
+            payload.extend_from_slice(&14_u32.to_ne_bytes()); // strlen("wl_compositor\0")
+            payload.extend_from_slice(b"wl_compositor\0\0\0"); // 16 bytes (4-byte aligned)
+            payload.extend_from_slice(&3_u32.to_ne_bytes()); // version
+            stream.write_all(&wl_msg(registry_id, 0, &payload)).is_ok()
+        }
+
+        fn wl_send_callback_done(stream: &mut UnixStream, cb_id: u32, data: u32) -> bool {
+            let done = wl_msg(cb_id, 0, &data.to_ne_bytes());
+            let del = wl_msg(1, 1, &cb_id.to_ne_bytes());
+            stream.write_all(&done).is_ok() && stream.write_all(&del).is_ok()
+        }
+
+        fn read_wl_msg(stream: &mut UnixStream) -> Option<(u32, u16, Vec<u8>)> {
+            let mut hdr = [0u8; 8];
+            stream.read_exact(&mut hdr).ok()?;
+            let obj = u32::from_ne_bytes(hdr[0..4].try_into().unwrap());
+            let word1 = u32::from_ne_bytes(hdr[4..8].try_into().unwrap());
+            let size = (word1 >> 16) as usize;
+            let opcode = (word1 & 0xFFFF) as u16;
+            let payload_len = size.checked_sub(8)?;
+            let mut payload = vec![0u8; payload_len];
+            stream.read_exact(&mut payload).ok()?;
+            Some((obj, opcode, payload))
+        }
+
+        enum MockBehavior {
+            /// Complete registry handshake, then deliver `wl_callback.done` every `period` until
+            /// `hangup_flag` turns true (when set) or `stop_flag` turns true.
+            Tick {
+                period: Duration,
+                hangup_flag: Arc<AtomicBool>,
+            },
+            /// Complete registry handshake, accept `wl_surface.frame`, and deliver NO callbacks.
+            NoCallbacks,
+        }
+
+        /// Runs a minimal Wayland wire-protocol server over `server_stream` in a background thread.
+        fn spawn_mock_compositor(
+            mut server: UnixStream,
+            behavior: MockBehavior,
+            stop_server: Arc<AtomicBool>,
+        ) -> std::thread::JoinHandle<()> {
+            std::thread::spawn(move || {
+                let _ = server.set_read_timeout(Some(Duration::from_millis(20)));
+                let mut registry_id = 0_u32;
+                let mut compositor_id = 0_u32;
+                let mut surface_id = 0_u32;
+                let mut pending_frame_cb = 0_u32;
+                let mut next_tick = Instant::now();
+                let mut tick_ms: u32 = 1;
+
+                while !stop_server.load(Ordering::Acquire) {
+                    if let MockBehavior::Tick { hangup_flag, .. } = &behavior
+                        && hangup_flag.load(Ordering::Acquire)
+                    {
+                        break;
+                    }
+                    match read_wl_msg(&mut server) {
+                        Some((1, 1, payload)) if payload.len() >= 4 => {
+                            // wl_display.get_registry(new_id)
+                            registry_id = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                            if !wl_send_global_compositor(&mut server, registry_id) {
+                                break;
+                            }
+                        }
+                        Some((1, 0, payload)) if payload.len() >= 4 => {
+                            // wl_display.sync(new_id)
+                            let sync_id = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                            if !wl_send_callback_done(&mut server, sync_id, 0) {
+                                break;
+                            }
+                        }
+                        Some((obj, 0, payload)) if obj == registry_id && payload.len() >= 4 => {
+                            // wl_registry.bind(..., new_id at end)
+                            let tail = &payload[payload.len() - 4..];
+                            compositor_id = u32::from_ne_bytes(tail.try_into().unwrap());
+                        }
+                        Some((obj, 0, payload)) if obj == compositor_id && payload.len() >= 4 => {
+                            // wl_compositor.create_surface(new_id)
+                            surface_id = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        }
+                        Some((obj, 3, payload)) if obj == surface_id && payload.len() >= 4 => {
+                            // wl_surface.frame(new_id)
+                            pending_frame_cb =
+                                u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                        }
+                        Some((obj, 6, _)) if obj == surface_id => {
+                            // wl_surface.commit
+                            if pending_frame_cb != 0
+                                && let MockBehavior::Tick {
+                                    period,
+                                    hangup_flag,
+                                } = &behavior
+                            {
+                                let now = Instant::now();
+                                if next_tick > now {
+                                    let target = next_tick;
+                                    while Instant::now() < target
+                                        && !stop_server.load(Ordering::Acquire)
+                                        && !hangup_flag.load(Ordering::Acquire)
+                                    {
+                                        let rem = target.saturating_duration_since(Instant::now());
+                                        std::thread::sleep(rem.min(Duration::from_millis(2)));
+                                    }
+                                }
+                                if stop_server.load(Ordering::Acquire)
+                                    || hangup_flag.load(Ordering::Acquire)
+                                {
+                                    break;
+                                }
+                                next_tick += *period;
+                                if next_tick + *period < Instant::now() {
+                                    next_tick = Instant::now();
+                                }
+                                let cb = std::mem::take(&mut pending_frame_cb);
+                                tick_ms = tick_ms.wrapping_add(period.as_millis() as u32);
+                                if !wl_send_callback_done(&mut server, cb, tick_ms) {
+                                    break;
+                                }
+                            }
+                        }
+                        Some(_) => {}
+                        None => {
+                            // Either read timeout or peer closed; peek by checking if peer closed
+                            // only when not timed out — loop re-checks stop/hangup flags.
+                        }
+                    }
+                }
+                drop(server);
+            })
+        }
+
+        fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                if pred() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            pred()
+        }
+
+        fn connect_stream(
+            client: UnixStream,
+        ) -> Box<dyn FnOnce(&wayland::WlApi) -> *mut wayland::WlDisplay + Send> {
+            let raw_fd = client.into_raw_fd();
+            Box::new(move |api: &wayland::WlApi| {
+                // SAFETY: transfers ownership of `raw_fd` to `wl_display_connect_to_fd`.
+                let dpy = unsafe { api.connect_fd(raw_fd) };
+                if dpy.is_null() {
+                    // SAFETY: close fd on error so tests never leak descriptors.
+                    unsafe { libc::close(raw_fd) };
+                }
+                dpy
+            })
+        }
+
+        #[test]
+        fn wayland_never_replying_server_cancels_stop_promptly() {
+            let (client, _silent_server) = UnixStream::pair().expect("unix socket pair");
+            let driver = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(5),
+                connect_stream(client),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("libwayland-client.so.0 must load in test environment");
+
+            std::thread::sleep(Duration::from_millis(30));
+            assert!(
+                !driver.bridge().is_polling_queue(),
+                "baseline polling must not be suppressed before handshake + samples"
+            );
+
+            let started = Instant::now();
+            assert!(!driver.stop());
+            assert!(
+                started.elapsed() < Duration::from_secs(1),
+                "stop() blocked on silent Wayland server: {:?}",
+                started.elapsed()
+            );
+            assert!(!driver.bridge().is_polling_queue());
+        }
+
+        #[test]
+        fn wayland_never_replying_server_hits_handshake_deadline_and_leaves_baseline_polling() {
+            let (client, _silent_server) = UnixStream::pair().expect("unix socket pair");
+            let driver = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_millis(120),
+                connect_stream(client),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver start");
+
+            let bridge = driver.bridge().clone();
+            assert!(
+                wait_until(Duration::from_secs(2), || !bridge
+                    .active
+                    .load(Ordering::Acquire)),
+                "wl-vsync must exit once handshake deadline elapses"
+            );
+            assert!(!bridge.is_polling_queue());
+            assert!(bridge.fresh_clock(bridge.now_ns()).is_none());
+            assert!(!driver.stop());
+        }
+
+        #[test]
+        fn wayland_failed_connect_keeps_baseline_polling_active() {
+            let driver = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_millis(200),
+                Box::new(|_| std::ptr::null_mut()),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver start");
+
+            let bridge = driver.bridge().clone();
+            assert!(
+                wait_until(Duration::from_secs(1), || !bridge
+                    .active
+                    .load(Ordering::Acquire)),
+                "failed wl_display_connect must mark bridge inactive"
+            );
+            assert!(!bridge.is_polling_queue());
+            assert!(!driver.stop());
+        }
+
+        #[test]
+        fn wayland_compositor_delivering_no_callbacks_stays_inactive() {
+            let (client, server) = UnixStream::pair().expect("unix socket pair");
+            let stop_server = Arc::new(AtomicBool::new(false));
+            let server_handle =
+                spawn_mock_compositor(server, MockBehavior::NoCallbacks, stop_server.clone());
+
+            let driver = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(1),
+                connect_stream(client),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver start");
+
+            let bridge = driver.bridge().clone();
+            // Feed frames while compositor completes handshake but sends zero frame callbacks.
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(5));
+                assert!(!bridge.on_frame());
+            }
+            assert!(bridge.fresh_clock(bridge.now_ns()).is_none());
+            assert!(!bridge.is_polling_queue());
+            assert!(bridge.take_action().is_none());
+
+            let started = Instant::now();
+            assert!(!driver.stop());
+            assert!(started.elapsed() < Duration::from_secs(1));
+            stop_server.store(true, Ordering::Release);
+            let _ = server_handle.join();
+        }
+
+        #[test]
+        fn wayland_server_hangup_and_immediate_reconnect() {
+            // Part 1: Hangup immediately during handshake (no readable bytes -> POLLHUP/EOF).
+            let (client1, server1) = UnixStream::pair().expect("pair 1");
+            drop(server1);
+            let driver1 = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(2),
+                connect_stream(client1),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver 1");
+            let bridge1 = driver1.bridge().clone();
+            assert!(
+                wait_until(Duration::from_secs(1), || !bridge1
+                    .active
+                    .load(Ordering::Acquire)),
+                "hangup during handshake must exit promptly without spinning"
+            );
+            assert!(!bridge1.is_polling_queue());
+            assert!(!driver1.stop());
+
+            // Part 2: Immediate reconnect to a healthy 60 Hz mock compositor -> locks at 120 Hz,
+            // calibrates and reports, then compositor hangs up mid-stream -> releases once,
+            // resumes baseline polling, and reconnects cleanly a third time.
+            let (client2, server2) = UnixStream::pair().expect("pair 2");
+            let hangup2 = Arc::new(AtomicBool::new(false));
+            let stop2 = Arc::new(AtomicBool::new(false));
+            let srv2 = spawn_mock_compositor(
+                server2,
+                MockBehavior::Tick {
+                    period: Duration::from_micros(16_667),
+                    hangup_flag: hangup2.clone(),
+                },
+                stop2.clone(),
+            );
+            let wakes2 = Arc::new(AtomicUsize::new(0));
+            let wakes2_cb = wakes2.clone();
+            let driver2 = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(2),
+                connect_stream(client2),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                move || {
+                    wakes2_cb.fetch_add(1, Ordering::SeqCst);
+                },
+            )
+            .expect("driver 2");
+            let bridge2 = driver2.bridge().clone();
+            assert!(
+                wait_until(Duration::from_secs(3), || {
+                    bridge2.fresh_clock(bridge2.now_ns()).is_some() && bridge2.is_polling_queue()
+                }),
+                "reconnected compositor must lock VSync and start queue sampling"
+            );
+            let clock = bridge2.fresh_clock(bridge2.now_ns()).unwrap();
+            assert_eq!(clock.period_ns, 8_333_333);
+
+            // Feed enough frames ending at `now_ns()` to calibrate and flush one Report so
+            // `reported == true` before the server hangs up.
+            let end_t = bridge2.now_ns();
+            let mut got_report = false;
+            for f in 0..65 {
+                let t = end_t - (64 - f) * 8_333_333;
+                bridge2.update_clock(VsyncClock {
+                    anchor_ns: clock.anchor_ns,
+                    period_ns: clock.period_ns,
+                    updated_ns: t,
+                });
+                if f % 4 == 0 {
+                    let mut st = bridge2.state.lock().unwrap();
+                    st.tracker.push_queue(t, 0);
+                }
+                if bridge2.on_frame_at(t) {
+                    bridge2.flush_actions(|a| {
+                        if matches!(a, PhaseAction::Report(_)) {
+                            got_report = true;
+                        }
+                        true
+                    });
+                }
+            }
+            assert!(got_report, "expected calibrated report before hangup");
+
+            // Now hang up mid-stream with NO further frames arriving!
+            let wakes_before = wakes2.load(Ordering::SeqCst);
+            hangup2.store(true, Ordering::Release);
+            let _ = srv2.join();
+            assert!(
+                wait_until(Duration::from_secs(2), || !bridge2
+                    .active
+                    .load(Ordering::Acquire)),
+                "mid-stream hangup must exit wl-vsync promptly"
+            );
+            assert!(
+                !bridge2.is_polling_queue(),
+                "baseline polling must resume immediately after hangup"
+            );
+            assert!(bridge2.fresh_clock(bridge2.now_ns()).is_none());
+            assert!(wakes2.load(Ordering::SeqCst) > wakes_before);
+            let mut flushed = Vec::new();
+            bridge2.flush_actions(|a| {
+                flushed.push(a);
+                true
+            });
+            assert_eq!(
+                flushed,
+                vec![PhaseAction::Release],
+                "hangup during video pause must emit a single Release"
+            );
+            assert!(!driver2.stop());
+
+            // Part 3: Immediate reconnect right after mid-stream hangup succeeds cleanly.
+            let (client3, server3) = UnixStream::pair().expect("pair 3");
+            let stop3 = Arc::new(AtomicBool::new(false));
+            let srv3 = spawn_mock_compositor(
+                server3,
+                MockBehavior::Tick {
+                    period: Duration::from_micros(16_667),
+                    hangup_flag: Arc::new(AtomicBool::new(false)),
+                },
+                stop3.clone(),
+            );
+            let driver3 = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(2),
+                connect_stream(client3),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver 3");
+            let bridge3 = driver3.bridge().clone();
+            assert!(
+                wait_until(Duration::from_secs(3), || {
+                    bridge3.fresh_clock(bridge3.now_ns()).is_some() && bridge3.is_polling_queue()
+                }),
+                "immediate reconnect after mid-stream hangup must lock cleanly"
+            );
+            assert!(!driver3.stop());
+            stop3.store(true, Ordering::Release);
+            let _ = srv3.join();
+        }
+
+        #[test]
+        fn ndl_delayed_render_buffer_teardown_keeps_load_pinned() {
+            use crate::ndl::VIDEO_H265;
+            use crate::ndl::test_support::{
+                BLOCK_RENDER_BUFFER, RENDER_BUFFER_IN_FLIGHT, TEST_LOCK, UNLOAD_CALLS,
+                UNLOAD_SAW_RENDER_BUFFER_IN_FLIGHT, fake_ndl,
+            };
+
+            let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            let ndl = Arc::new(fake_ndl());
+            let generation = ndl.load(3840, 2160, VIDEO_H265, 2).expect("load");
+            BLOCK_RENDER_BUFFER.store(true, Ordering::SeqCst);
+
+            let (client, server) = UnixStream::pair().expect("unix socket pair");
+            let stop_server = Arc::new(AtomicBool::new(false));
+            let srv = spawn_mock_compositor(server, MockBehavior::NoCallbacks, stop_server.clone());
+
+            let post_stop_samples = Arc::new(AtomicUsize::new(0));
+            let stop_started = Arc::new(AtomicBool::new(false));
+            let post_stop_cb = post_stop_samples.clone();
+            let stop_started_cb = stop_started.clone();
+            let ndl_read = ndl.clone();
+
+            let driver = Arc::new(
+                PhaseDriver::start_for_test(
+                    PhaseConfig {
+                        stream_fps: 120,
+                        screen_rate_x100: 12_000,
+                    },
+                    Duration::from_secs(2),
+                    connect_stream(client),
+                    Arc::new(move || ndl_read.render_buffer()),
+                    move |_depth, _took| {
+                        if stop_started_cb.load(Ordering::Acquire) {
+                            post_stop_cb.fetch_add(1, Ordering::SeqCst);
+                        }
+                    },
+                    || {},
+                )
+                .expect("driver start"),
+            );
+
+            // Seed a fresh clock so `ndl-qpoll` immediately issues `ndl.render_buffer()`, which
+            // blocks inside the fake C symbol while holding `ndl.state.read()`.
+            let now = driver.bridge().now_ns();
+            driver.bridge().update_clock(VsyncClock {
+                anchor_ns: now,
+                period_ns: 8_333_333,
+                updated_ns: now,
+            });
+            assert!(
+                wait_until(Duration::from_secs(2), || {
+                    RENDER_BUFFER_IN_FLIGHT.load(Ordering::SeqCst) > 0
+                }),
+                "ndl-qpoll must enter delayed render_buffer() query"
+            );
+
+            // Start BOTH driver teardown and NDL unload concurrently while the query is delayed.
+            stop_started.store(true, Ordering::Release);
+            let driver_stop = driver.clone();
+            let stop_thread = std::thread::spawn(move || driver_stop.stop());
+            let ndl_unload = ndl.clone();
+            let unload_thread =
+                std::thread::spawn(move || ndl_unload.unload_generation(generation));
+
+            // While the synchronous NDL query is delayed, the load MUST stay pinned (unload blocked).
+            std::thread::sleep(Duration::from_millis(40));
+            assert_eq!(
+                UNLOAD_CALLS.load(Ordering::SeqCst),
+                0,
+                "NDL unload must wait while delayed render_buffer() pins the load"
+            );
+
+            // Release the delayed reply: both stop() and unload_generation() must finish cleanly
+            // without ever unloading mid-query or forwarding the late sample after stop.
+            BLOCK_RENDER_BUFFER.store(false, Ordering::SeqCst);
+            assert!(!stop_thread.join().expect("stop join"));
+            assert!(unload_thread.join().expect("unload join"));
+            assert!(!UNLOAD_SAW_RENDER_BUFFER_IN_FLIGHT.load(Ordering::SeqCst));
+            assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), 1);
+            assert_eq!(
+                post_stop_samples.load(Ordering::SeqCst),
+                0,
+                "late render_buffer() reply after stop must be discarded"
+            );
+
+            stop_server.store(true, Ordering::Release);
+            let _ = srv.join();
+        }
     }
 }
