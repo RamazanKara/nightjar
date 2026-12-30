@@ -185,8 +185,11 @@ bool nj_ios_display_info(void *ui_window, NJIosDisplayInfo *out) {
         out->is_pad = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad);
         out->reduce_motion = UIAccessibilityIsReduceMotionEnabled() ? true : false;
 #if !TARGET_OS_TV
-        // Both sizes are in points and follow the interface's orientation, so equal axes compare.
-        if (win.windowScene && screen == UIScreen.mainScreen) {
+        // Only for the caller's own window, on the screen its scene names: a window or screen found
+        // in its place says nothing about it. Both sizes are in points and follow the interface's
+        // orientation, so equal axes compare.
+        if (ui_window && win.windowScene && win.windowScene.screen == screen &&
+            screen == UIScreen.mainScreen) {
             CGSize window = win.bounds.size;
             CGSize full = screen.bounds.size;
             out->fills_screen = window.width > 0 && window.height > 0 &&

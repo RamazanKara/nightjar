@@ -228,6 +228,12 @@ impl Streaming {
         if display.refresh_hz != self.plan.display.refresh_hz {
             self.skipped.restart();
         }
+        self.display_change = settling_since(
+            self.display_change,
+            &self.plan.display,
+            &display,
+            Instant::now(),
+        );
         self.plan.display = display;
         let active = self.active_display();
         self.pacer
@@ -922,11 +928,107 @@ fn host_link_room_for_stream(
     }
 }
 
+/// Since when the display a change is waiting on has held still. Another size while it waits starts
+/// the wait over: an iPad that turns can report sizes on the way that no screen has, and nothing
+/// asks again once the right one is there. With no change waiting, a new size alone (Split View,
+/// Stage Manager) starts none, and a new refresh rate leaves the wait as it is.
+fn settling_since(
+    waiting: Option<Instant>,
+    before: &Display,
+    now_shown: &Display,
+    now: Instant,
+) -> Option<Instant> {
+    let same_size = (before.width, before.height) == (now_shown.width, now_shown.height);
+    waiting.map(|since| if same_size { since } else { now })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use nightjar_policy::choices::LowerBitrate;
     use rubylight_protocol::control::LinkReason;
+
+    fn sized(width: u32, height: u32) -> Display {
+        Display {
+            width,
+            height,
+            refresh_hz: 120.0,
+            refresh_reported: true,
+        }
+    }
+
+    #[test]
+    fn a_waiting_display_change_keeps_its_start_while_the_size_holds() {
+        let start = Instant::now();
+        let later = start + Duration::from_millis(100);
+        let native = sized(2420, 1668);
+        assert_eq!(
+            settling_since(Some(start), &native, &native, later),
+            Some(start)
+        );
+        let slower = Display {
+            refresh_hz: 60.0,
+            ..native
+        };
+        assert_eq!(
+            settling_since(Some(start), &native, &slower, later),
+            Some(start),
+            "only the refresh rate changed"
+        );
+    }
+
+    #[test]
+    fn another_size_starts_the_wait_of_a_display_change_over() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let native = sized(2420, 1668);
+        for (label, other) in [
+            ("width", sized(2421, 1668)),
+            ("height", sized(2420, 1669)),
+            ("turned", sized(1668, 2420)),
+        ] {
+            assert_eq!(
+                settling_since(Some(start), &native, &other, at(100)),
+                Some(at(100)),
+                "{label}"
+            );
+        }
+        // A size on the way that is gone again: both changes count, the last one is waited on.
+        let passing = sized(2421, 1668);
+        let mut since = Some(start);
+        let mut before = native;
+        for (ms, shown, expected) in [
+            (100, passing, 100),
+            (250, passing, 100),
+            (290, native, 290),
+            (400, native, 290),
+        ] {
+            since = settling_since(since, &before, &shown, at(ms));
+            before = shown;
+            assert_eq!(since, Some(at(expected)), "after {ms} ms");
+        }
+    }
+
+    #[test]
+    fn another_size_alone_waits_for_no_display_change() {
+        let now = Instant::now();
+        let (full, half) = (sized(2420, 1668), sized(1211, 1668));
+        assert_eq!(settling_since(None, &full, &half, now), None);
+        assert_eq!(settling_since(None, &full, &full, now), None);
+    }
+
+    /// The size before is the plan's, which the same pass overwrites.
+    #[test]
+    fn the_wait_compares_with_the_display_before_it_is_replaced() {
+        let source = include_str!("adaptation.rs");
+        let body = &source[source.find("pub fn follow_display(").unwrap()..];
+        let compared = body.find("self.display_change = settling_since(").unwrap();
+        let replaced = body.find("self.plan.display = display;").unwrap();
+        let sent = body
+            .find("at.elapsed() >= Duration::from_millis(300)")
+            .unwrap();
+        assert!(compared < replaced && replaced < sent);
+    }
 
     #[test]
     fn a_bitrate_set_while_the_pc_answers_goes_out_once_afterwards() {
