@@ -31,6 +31,7 @@ pub(super) struct Plugins {
     deferred: bool,
     save_error: Option<String>,
     bar: trial::Bar,
+    reserved: bool,
     reader: bool,
     paused: bool,
     backgrounded: bool,

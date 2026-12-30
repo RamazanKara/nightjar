@@ -118,7 +118,7 @@ fn running_is_said_only_while_the_pc_says_so() {
 }
 
 /// The PC with a live session on a different device, selecting a game other than the first.
-fn another_player() -> Frames {
+pub(super) fn another_player() -> Frames {
     let mut f = home_with_games(2);
     let pc = &mut f.hosts.list[0];
     let native = files::tests::native("\"session.continue_here\"", false, false);

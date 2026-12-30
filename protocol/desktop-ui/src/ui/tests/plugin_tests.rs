@@ -38,7 +38,7 @@ fn choice(id: &str) -> nightjar_policy::plugin::Choice {
 fn plugin_trial_is_local_survives_resize_and_can_be_reversed() {
     use nightjar_policy::plugin::Event;
     let mut f = scene("tv", [960., 540.], false);
-    f.settle();
+    demo_page(&mut f, demo::Page::Home);
     let own = *MOON;
     f.l.select_plugin(
         &f.ctx,
@@ -54,10 +54,36 @@ fn plugin_trial_is_local_survives_resize_and_can_be_reversed() {
     f.size = vec2(1280., 800.);
     f.settle();
     assert!(!f.ctx.memory(|m| m.has_focus(Id::unique("plugin-confirm"))));
-    pad_press(&mut f, Key::ArrowDown);
+    for _ in 0..3 {
+        pad_press(&mut f, Key::ArrowDown);
+        assert!(!f.l.plugins.focused_trial_bar(), "{:?}", f.l.focused_key);
+    }
+    for _ in 0..10 {
+        f.frame(vec![]);
+    }
+    let button = f.ctx.read_response(Id::unique("plugin-confirm")).unwrap();
+    let focused = f.ctx.memory(|m| m.focused()).unwrap();
+    let row = f.ctx.read_response(focused).unwrap().rect;
+    assert!(
+        row.bottom() <= frame::page_rect(&f.ctx).bottom() + 0.5,
+        "{row:?}"
+    );
+    assert!(frame::page_rect(&f.ctx).bottom() < button.rect.top());
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        f.shoot(std::path::Path::new(&dir), "tv-ledger-trial-row");
+    }
+    pad_press(&mut f, Key::Enter);
+    assert!(
+        matches!(f.l.screen, Screen::Game { .. }),
+        "{:?}",
+        f.l.screen
+    );
+    pad_press(&mut f, Key::Escape);
+    assert_eq!(f.l.screen, Screen::Home);
+    assert!(f.l.trial_active());
+    pad_press(&mut f, Key::Escape);
     assert!(f.l.trial_active());
     assert!(f.ctx.memory(|m| m.has_focus(Id::unique("plugin-confirm"))));
-    pad_press(&mut f, Key::ArrowUp);
     pad_press(&mut f, Key::Escape);
     f.settle();
     assert!(!f.l.trial_active());
@@ -586,10 +612,86 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
     assert!(store.plugin_state().guard.started_ms.is_some());
     f.l.finish_plugins();
     assert!(store.plugin_state().guard.started_ms.is_none());
+    let mut auto = scene("desktop", [1280., 800.], false);
+    auto.l.load_plugins(&store, false, None, true, true);
+    assert!(store.plugin_state().guard.started_ms.is_none());
+    auto.l.returned_to_launcher();
+    auto.settle();
+    assert_eq!(auto.l.plugins.look.as_ref().unwrap().choice.id, "showcase");
+    let marker = store.plugin_state().guard.started_ms;
+    assert!(marker.is_some());
+    let mut second = scene("desktop", [1280., 800.], false);
+    second.l.load_plugins(&store, false, None, false, false);
+    second.settle();
+    assert_eq!(
+        second.l.plugins.look.as_ref().unwrap().choice.id,
+        "showcase"
+    );
+    assert_eq!(store.plugin_state().guard.failures, 0);
+    second.l.select_plugin(
+        &second.ctx,
+        Event::Use {
+            choice: choice("ledger"),
+        },
+    );
+    assert_eq!(store.plugin_state().guard.started_ms, marker);
+    auto.l.finish_plugins();
+    assert_eq!(store.plugin_state().saved.id, "ledger");
+    let mut f = first();
+    f.l.settings.home_layout = HomeLayout::Grid;
+    f.l.settings.home_card_size = CardSize::Large;
+    f.settle();
+    assert_eq!(f.l.home_layout(), HomeLayout::List);
+    let mut edited = f.l.home_view();
+    assert_eq!(edited.size, CardSize::Medium);
+    edited.layout = HomeLayout::Rows;
+    edited.group = HomeGroup::Installation;
+    edited.sort = HomeSort::LastPlayed;
+    edited.order = HomeOrder::Descending;
+    f.l.change_view(edited, &mut Vec::new());
+    assert_eq!(store.plugin_view("ledger"), Some(edited));
+    for keep in [false, true] {
+        f.l.select_plugin(
+            &f.ctx,
+            Event::Try {
+                choice: choice("pebble"),
+            },
+        );
+        f.settle();
+        let mut v = f.l.home_view();
+        assert_eq!(v.layout, HomeLayout::Grid);
+        v.size = CardSize::Small;
+        v.layout = HomeLayout::List;
+        f.l.change_view(v, &mut Vec::new());
+        assert_eq!(f.l.home_view(), v);
+        assert!(store.plugin_view("pebble").is_none());
+        f.l.select_plugin(&f.ctx, if keep { Event::Keep } else { Event::Back });
+        f.settle();
+        assert_eq!(store.plugin_view("pebble"), keep.then_some(v));
+        assert_eq!(f.l.home_view(), if keep { v } else { edited });
+    }
+    f.l.select_plugin(&f.ctx, Event::Own);
+    f.settle();
+    assert_eq!(f.l.home_layout(), HomeLayout::Grid);
+    assert_eq!(f.l.home_view().size, CardSize::Large);
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Use {
+            choice: choice("showcase"),
+        },
+    );
+    f.l.finish_plugins();
     drop(first());
     assert!(store.plugin_state().guard.started_ms.is_some());
-    drop(first());
+    let mut retry = first();
     assert_eq!(store.plugin_state().guard.failures, 1);
+    retry.l.finish_plugins();
+    assert_eq!(store.plugin_state().guard.failures, 1);
+    assert_eq!(store.plugin_state().guard.started_ms, None);
+    retry.settle();
+    assert_eq!(store.plugin_state().guard.failures, 1);
+    assert!(store.plugin_state().guard.started_ms.is_some());
+    drop(retry);
     let mut restored = first();
     assert!(store.plugin_state().saved.id.is_empty());
     restored.settle();
@@ -704,5 +806,192 @@ fn plugin_first_shelf_leaves_the_running_caption_in_view() {
                     .collect::<Vec<_>>()
             );
         }
+    }
+}
+
+#[test]
+fn plugin_control_center_is_dark_even_from_a_day_launcher() {
+    use crate::theme::{self, plugin};
+    for (id, _) in nightjar_policy::plugin::BUNDLED {
+        for day in [false, true] {
+            let mut f = scene("desktop", [1280., 800.], day);
+            let normal = (*SURFACE, *WARN, *ERROR);
+            f.l.select_plugin(
+                &f.ctx,
+                nightjar_policy::plugin::Event::Use { choice: choice(id) },
+            );
+            f.settle();
+            theme::set_over_video(&f.ctx, true);
+            let fonts = theme::definitions(theme::SystemFonts::default());
+            {
+                let _menu = plugin::control_center();
+                assert_eq!((*SURFACE, *WARN, *ERROR), normal, "{id} day={day}");
+                assert_eq!(plugin::active().unwrap().spacing, 1.);
+                assert!(fonts.families.contains_key(&regular(14.).family));
+            }
+            theme::set_over_video(&f.ctx, false);
+            if f.l.plugins.background.is_some() {
+                let before = f.l.plugins.background.as_ref().unwrap().id();
+                f.l.renderer_changed(&f.ctx);
+                f.settle();
+                assert_ne!(before, f.l.plugins.background.as_ref().unwrap().id());
+            }
+        }
+    }
+}
+
+#[test]
+fn plugin_down_bypasses_unavailable_play() {
+    for (id, _) in nightjar_policy::plugin::BUNDLED {
+        for (form, size) in FORMS {
+            for reason in ["checking", "not installed", "list missing"] {
+                let mut f = scene(form, size, false);
+                let pc = &mut f.hosts.list[0];
+                match reason {
+                    "checking" => {
+                        pc.reach = Reach::Offline;
+                        pc.record.mac = None;
+                        pc.checking = true;
+                    }
+                    "not installed" => {
+                        pc.info.as_mut().unwrap().current_game = 0;
+                        let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+                        for game in &mut library.games {
+                            game.installed = Some(false);
+                            game.running = false;
+                        }
+                    }
+                    _ => pc.apps = Apps::Loaded(Arc::new(vec![])),
+                }
+                f.l.select_plugin(
+                    &f.ctx,
+                    nightjar_policy::plugin::Event::Use { choice: choice(id) },
+                );
+                demo_page(&mut f, demo::Page::Home);
+                let msg = format!("{form} {id} {reason}");
+                assert!(
+                    !navigation::takes_focus(
+                        &f.ctx.read_response(Id::unique("hero-play")).unwrap()
+                    ),
+                    "{msg}"
+                );
+                f.ctx
+                    .memory_mut(|m| m.request_focus(Id::unique("hero-cover")));
+                f.settle();
+                pad_press(&mut f, Key::ArrowDown);
+                assert!(
+                    f.ctx.memory(|m| ["hero-retry", "hero-options"]
+                        .iter()
+                        .any(|k| m.has_focus(Id::unique(*k)))),
+                    "{msg} {:?}",
+                    f.l.focused_key
+                );
+                if form == "tv" && *id == "showcase" {
+                    pad_press(&mut f, Key::ArrowUp);
+                    assert!(
+                        f.ctx.memory(|m| m.has_focus(chrome::Place::Games.id())),
+                        "{msg}"
+                    );
+                    pad_press(&mut f, Key::ArrowDown);
+                    assert!(
+                        f.ctx.memory(|m| ["hero-retry", "hero-options"]
+                            .iter()
+                            .any(|k| m.has_focus(Id::unique(*k)))),
+                        "{msg}"
+                    );
+                    demo_page(&mut f, demo::Page::Game);
+                    pad_press(&mut f, Key::ArrowUp);
+                    pad_press(&mut f, Key::ArrowDown);
+                    assert!(
+                        !f.l.focused_key
+                            .as_deref()
+                            .is_some_and(|k| k.starts_with("top-")),
+                        "{msg}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn plugin_trial_yields_back_to_connection_and_wake() {
+    let (mut f, _) = launching();
+    f.l.select_plugin(
+        &f.ctx,
+        nightjar_policy::plugin::Event::Try {
+            choice: choice("almanac"),
+        },
+    );
+    f.settle();
+    assert!(matches!(
+        f.press(Key::Escape).as_slice(),
+        [Command::CancelConnect]
+    ));
+    assert!(f.l.trial_active());
+    f.connecting = None;
+    f.waking = Some(WakingView::new("Desk"));
+    f.settle();
+    assert!(matches!(
+        f.press(Key::Escape).as_slice(),
+        [Command::CancelWake]
+    ));
+    assert!(f.l.trial_active());
+}
+
+#[test]
+fn plugin_another_players_running_game_preserves_takeover_and_options() {
+    for (id, _) in nightjar_policy::plugin::BUNDLED {
+        for (form, size) in FORMS {
+            let mut f = super::hero_stage_tests::another_player();
+            f.l.tv = form == "tv";
+            f.l.ios = matches!(form, "phone" | "tablet");
+            f.size = size.into();
+            f.l.select_plugin(
+                &f.ctx,
+                nightjar_policy::plugin::Event::Use { choice: choice(id) },
+            );
+            f.settle();
+            f.ctx
+                .memory_mut(|m| m.request_focus(Id::unique("hero-cover")));
+            f.settle();
+            pad_press(&mut f, Key::ArrowDown);
+            assert!(
+                f.ctx.memory(|m| m.has_focus(Id::unique("hero-play"))),
+                "{id} {form}"
+            );
+            pad_press(&mut f, Key::ArrowRight);
+            assert!(
+                f.ctx.memory(|m| m.has_focus(Id::unique("hero-options"))),
+                "{id} {form}"
+            );
+        }
+    }
+}
+
+#[test]
+fn plugin_trial_fits_long_italian_actions() {
+    for (form, size) in FORMS {
+        let mut f = scene(form, size, false);
+        f.l.settings.language = crate::config::Language::Italian;
+        f.l.select_plugin(
+            &f.ctx,
+            nightjar_policy::plugin::Event::Try {
+                choice: choice("almanac"),
+            },
+        );
+        demo_page(&mut f, demo::Page::Home);
+        let b = f
+            .ctx
+            .read_response(Id::unique("plugin-cancel"))
+            .unwrap()
+            .rect;
+        let label = tr(nightjar_desktop_config::plugin_text::BACK);
+        assert!(
+            f.placed
+                .iter()
+                .any(|(t, r, _)| t == label && b.expand(1.).contains_rect(*r)),
+            "{form} {label} {b:?}"
+        );
     }
 }

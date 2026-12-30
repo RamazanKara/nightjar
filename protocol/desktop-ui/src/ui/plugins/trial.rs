@@ -137,6 +137,10 @@ impl Launcher {
 
     pub(in crate::ui) fn plugin_bar(&mut self, ctx: &egui::Context) {
         let rescue = self.plugins.bar.rescue;
+        if self.plugins.state.trial.is_none() && self.plugins.reserved {
+            frame::trial_room(ctx, 0.);
+            self.plugins.reserved = false;
+        }
         if (!rescue && self.plugins.state.trial.is_none()) || !matches!(self.dialog, Dialog::None) {
             return;
         }
@@ -172,7 +176,7 @@ impl Launcher {
                 } else {
                     24. + safe_area::safe_area(ctx).bottom
                 };
-                egui::Area::new(Id::unique("keep-look"))
+                let shown = egui::Area::new(Id::unique("keep-look"))
                     .order(egui::Order::Foreground)
                     .anchor(Align2::CENTER_BOTTOM, [0., -bottom])
                     .movable(false)
@@ -183,8 +187,10 @@ impl Launcher {
                                 draw(ui)
                             })
                             .inner
-                    })
-                    .inner
+                    });
+                self.plugins.reserved = true;
+                frame::trial_room(ctx, bottom + shown.response.rect.height() + 12.);
+                shown.inner
             }
         });
         if let Some(event) = event {
