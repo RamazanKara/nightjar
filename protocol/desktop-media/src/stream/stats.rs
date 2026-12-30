@@ -1156,7 +1156,7 @@ impl Streaming {
         }
         // As on Android: no samples for input-only, or while a manual bitrate change or trial runs.
         if self.facts.role != AppRole::InputOnly && !(self.bitrate_busy && !self.adaptive_bitrate) {
-            // The doctor names heat; the bitrate and quality below don't act on it by themselves.
+            // The doctor and tips see even a brief peak.
             let warm = Stats {
                 thermal_level: heat.level(),
                 ..tick
@@ -1202,6 +1202,9 @@ impl Streaming {
                 }
             }
         }
+        // Only active automatic controllers read this tick. Manual settings and the PC's
+        // own bitrate controller keep their usual behaviour.
+        tick.thermal_level = self.power.adaptive_heat(now_us / 1000).level();
         let host_link_room = self.quality_policy.is_some() && self.host_link_has_room();
         let quality_target = self.quality_policy.as_mut().and_then(|policy| {
             if self.menu_visible || !self.focused || self.pending_mode.is_some() {
