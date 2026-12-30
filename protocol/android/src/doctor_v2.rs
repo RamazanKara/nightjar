@@ -15,7 +15,7 @@
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jstring};
+use jni::sys::{jboolean, jint, jstring};
 use nightjar_core::http::native_api::doctor::DoctorSnapshot;
 use nightjar_policy::channel_scan::Beat;
 use nightjar_policy::doctor_v2::{
@@ -284,7 +284,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetP
     dir: JString,
     pc: JString,
     network: JString,
-    link: jni::sys::jint,
+    link: jint,
     enabled: jboolean,
 ) {
     *NEXT_PATH.lock().unwrap() = (|| {
@@ -307,7 +307,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetP
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_packetTick(
     _: JNIEnv,
     _: JClass,
-    kbps: jni::sys::jint,
+    kbps: jint,
 ) -> jboolean {
     crate::engine::with_session(false, |session| session.sample_packets(kbps.max(0) as u32))
         as jboolean
