@@ -94,7 +94,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            5
+            plugin::BUNDLED.len()
         );
         let t = answer(
             r#"{"op":"event","event":{"action":"try","choice":{"id":"ledger"}},"now_ms":0}"#,

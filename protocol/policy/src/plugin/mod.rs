@@ -23,28 +23,7 @@ pub const TRIAL_MS: u64 = 30_000;
 pub const START_MS: u64 = 60_000;
 
 /// The catalogue is local. Resolving a saved choice only opens the matching entry.
-pub const BUNDLED: &[(&str, &[u8])] = &[
-    (
-        "showcase",
-        include_bytes!("../../../../plugins/showcase/plugin.json"),
-    ),
-    (
-        "almanac",
-        include_bytes!("../../../../plugins/almanac/plugin.json"),
-    ),
-    (
-        "high-score",
-        include_bytes!("../../../../plugins/high-score/plugin.json"),
-    ),
-    (
-        "pebble",
-        include_bytes!("../../../../plugins/pebble/plugin.json"),
-    ),
-    (
-        "ledger",
-        include_bytes!("../../../../plugins/ledger/plugin.json"),
-    ),
-];
+pub const BUNDLED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/plugins.rs"));
 
 pub fn bundled(id: &str) -> Result<Plugin, Reason> {
     let (_, bytes) = BUNDLED
