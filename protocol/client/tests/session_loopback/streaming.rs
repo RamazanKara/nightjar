@@ -1136,3 +1136,58 @@ fn the_first_picture_and_sound_do_not_wait_for_decoder_setup() {
         });
     }
 }
+
+#[test]
+fn shared_media_load_precedes_audio_on_first_surround_then_stereo() {
+    use nightjar_core::session::{AudioRenderer, AudioSetup, DecodeStatus, VideoDecoder};
+    use nightjar_core::video::Frame;
+    use std::sync::atomic::AtomicU8;
+
+    struct Load(Arc<AtomicU8>, u8);
+    impl VideoDecoder for Load {
+        fn setup(&mut self, _: &VideoSetup) -> Result<(), i32> {
+            // Like NDL, finish loading both tracks before reporting the new audio mode.
+            thread::sleep(Duration::from_millis(25));
+            self.0.store(self.1, Ordering::Release);
+            Ok(())
+        }
+        fn submit(&mut self, _: &Frame) -> DecodeStatus {
+            DecodeStatus::Ok
+        }
+    }
+    struct Sound(Arc<AtomicU8>);
+    impl AudioRenderer for Sound {
+        fn init(&mut self, setup: &AudioSetup) -> Result<(), i32> {
+            if self.0.load(Ordering::Acquire) != setup.configuration.channel_count {
+                return Err(-77);
+            }
+            Ok(())
+        }
+        fn play(&mut self, _: Option<&[u8]>) {}
+    }
+
+    let mode = Arc::new(AtomicU8::new(0));
+    for audio in [AudioConfiguration::SURROUND_51, AudioConfiguration::STEREO] {
+        let host = start_host(None);
+        let mut config = roaming_config();
+        config.stream.audio = audio;
+        let session = Session::start(
+            &HostInfo {
+                address: "127.0.0.1".into(),
+                app_version: "7.1.431.-1".into(),
+                rtsp_session_url: Some(format!("rtsp://127.0.0.1:{}", host.rtsp_port)),
+                server_codec_mode_support: SCM_H264,
+            },
+            config,
+            Box::new(Load(mode.clone(), audio.channel_count)),
+            Box::new(Sound(mode.clone())),
+            Arc::new(Recorder {
+                record: Arc::default(),
+                need_idr_at: None,
+            }),
+            &Interrupt::default(),
+        )
+        .unwrap();
+        session.stop();
+    }
+}

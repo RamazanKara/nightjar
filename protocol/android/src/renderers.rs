@@ -974,6 +974,10 @@ pub fn pcm_s24le(packet: Option<&[u8]>, pcm: &mut [i16]) -> usize {
 }
 
 impl AudioRenderer for Audio {
+    fn independent_init(&self) -> bool {
+        true
+    }
+
     fn init(&mut self, setup: &AudioSetup) -> Result<(), i32> {
         use rubylight_protocol::audio_ext::{CODEC_AC3, CODEC_EAC3, CODEC_OPUS, CODEC_PCM};
         let b = Arc::clone(&self.bridge);

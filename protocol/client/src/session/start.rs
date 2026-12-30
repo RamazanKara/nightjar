@@ -631,16 +631,19 @@ pub(super) fn start(
         let (mut video, pending) =
             video::VideoStream::listen(start, video_shared, parts.shared.clone(), control.clone())
                 .map_err(|e| video_fail(io_code(&e), e.to_string()))?;
-        // Keep decoder setup on the caller's thread. Audio init owns no
-        // live packets yet, so it can run alongside it. Failure to create
-        // a thread just leaves init for the ordinary audio stage below.
+        // A shared media load (webOS) establishes the audio mode in
+        // decoder.setup. Only an independent renderer may open concurrently.
         let result = std::thread::scope(|scope| {
-            let sound = std::thread::Builder::new()
-                .name("AudioInit".into())
-                .spawn_scoped(scope, || {
-                    timeline.step("audio", || renderer.init(&audio_setup))
-                })
-                .ok();
+            let sound = if renderer.independent_init() {
+                std::thread::Builder::new()
+                    .name("AudioInit".into())
+                    .spawn_scoped(scope, || {
+                        timeline.step("audio", || renderer.init(&audio_setup))
+                    })
+                    .ok()
+            } else {
+                None
+            };
             let result = timeline
                 .step("decoder", || decoder.setup(&setup))
                 .map_err(|code| video_fail(code, "the video decoder setup failed".into()))
