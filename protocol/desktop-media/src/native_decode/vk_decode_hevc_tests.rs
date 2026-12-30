@@ -1604,7 +1604,9 @@ fn std_ref_sets_compact_used_entries_in_signalled_order() {
 fn slice_packing_rebuilds_annex_b_at_phase1_ranges() {
     let (au, info) = first_picture();
     let mut packed = Vec::new();
-    let offsets = pack_hevc_slice_ranges(&au, &info, &mut packed).unwrap();
+    let mut offsets = Vec::new();
+    let ranges = info.slices.iter().map(|s| &s.nal_range);
+    pack_annex_b_slices(&au, ranges, &mut packed, &mut offsets).unwrap();
     assert_eq!(offsets.len(), info.slices.len());
     assert!(!offsets.is_empty());
     assert_eq!(offsets[0], 0);
@@ -2424,9 +2426,10 @@ fn session_fingerprint_verify_matches_and_catches_redefinitions_without_cloning(
 fn mapped_slice_packs_hevc_annex_b_with_tail_padding() {
     let (au, info) = first_picture();
     let mut expected = Vec::new();
-    let expected_offsets = pack_hevc_slice_ranges(&au, &info, &mut expected).unwrap();
-    let packed_len = annex_b_slices_len(&au, info.slices.iter().map(|s| &s.nal_range))
-        .expect("annex_b_slices_len succeeds");
+    let ranges = || info.slices.iter().map(|s| &s.nal_range);
+    let mut expected_offsets = Vec::new();
+    pack_annex_b_slices(&au, ranges(), &mut expected, &mut expected_offsets).unwrap();
+    let packed_len = annex_b_slices_len(&au, ranges()).expect("annex_b_slices_len succeeds");
     assert_eq!(packed_len, expected.len());
     let padded = padded_bitstream_size(packed_len, 128, packed_len + 256)
         .unwrap()
@@ -2434,7 +2437,8 @@ fn mapped_slice_packs_hevc_annex_b_with_tail_padding() {
     let mut staging = vec![0xBBu8; padded + 8];
     // SAFETY: `staging` owns writable bytes covering `padded + 8`.
     let mut mapped = unsafe { MappedSlice::new(staging.as_mut_ptr(), padded) };
-    let offsets = pack_hevc_slice_ranges(&au, &info, &mut mapped).unwrap();
+    let mut offsets = Vec::new();
+    pack_annex_b_slices(&au, ranges(), &mut mapped, &mut offsets).unwrap();
     mapped.zero_pad(padded);
     assert_eq!(offsets, expected_offsets);
     assert_eq!(&staging[..expected.len()], &expected[..]);

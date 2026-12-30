@@ -20,6 +20,7 @@ impl Drop for Tracked {
 struct Mock {
     log: Vec<String>,
     pending: Vec<usize>,
+    refuse_wait: bool,
     refuse_release: bool,
     combine_swap: bool,
 }
@@ -37,6 +38,9 @@ impl SampleGpu for Mock {
     }
     fn wait(&mut self, slot: usize) -> Result<(), String> {
         self.log.push(format!("wait {slot}"));
+        if self.refuse_wait {
+            return Err("timeout".into());
+        }
         self.complete(slot);
         Ok(())
     }
@@ -76,13 +80,13 @@ fn a_picture_is_released_only_after_the_next_draw_is_flushed() {
     sampled.show(&mut gpu, 0u32).unwrap();
     assert_eq!(
         gpu.log,
-        ["flush", "wait 0", "acquire 0"],
+        ["flush", "acquire 0"],
         "nothing is released with one picture"
     );
     sampled.show(&mut gpu, 1).unwrap();
     assert_eq!(
-        gpu.log[3..],
-        ["flush", "wait 1", "acquire 1", "release 0"],
+        gpu.log[2..],
+        ["flush", "acquire 1", "release 0"],
         "picture 0's release follows the flush that submits its draws"
     );
     assert_eq!(sampled.held(), 2);
@@ -96,10 +100,18 @@ fn replacing_a_shown_picture_uses_combined_swap() {
     };
     let mut sampled = Sampled::new(3);
     sampled.show(&mut gpu, 0u32).unwrap();
-    assert_eq!(gpu.log, ["flush", "wait 0", "acquire 0"]);
+    assert_eq!(gpu.log, ["flush", "acquire 0"]);
     sampled.show(&mut gpu, 1).unwrap();
-    assert_eq!(gpu.log[3..], ["flush", "wait 1", "swap 1 0"]);
+    assert_eq!(gpu.log[2..], ["flush", "swap 1 0"]);
     assert_eq!(sampled.held(), 2);
+
+    // Slot 0's fence is collected while showing slot 2. Reuse needs no further wait.
+    gpu.complete(0);
+    sampled.show(&mut gpu, 2).unwrap();
+    assert_eq!(sampled.held(), 2);
+    gpu.log.clear();
+    sampled.show(&mut gpu, 3).unwrap();
+    assert_eq!(gpu.log, ["flush", "swap 0 2"]);
 }
 
 #[test]
@@ -113,9 +125,21 @@ fn a_released_picture_waits_for_its_fence_before_the_decoder_gets_it_back() {
     sampled.show(&mut gpu, Tracked(2, dropped.clone())).unwrap();
     assert!(dropped.borrow().is_empty());
     assert_eq!(sampled.held(), 3, "shown picture plus two not yet returned");
-    gpu.complete(0);
-    // Slot 0's next use waits for it, and then picture 0 is dropped in place.
-    sampled.show(&mut gpu, Tracked(3, dropped.clone())).unwrap();
+    // A timeout leaves the same slot pending and the same picture shown.
+    gpu.refuse_wait = true;
+    gpu.log.clear();
+    let (picture, error) = sampled
+        .show(&mut gpu, Tracked(3, dropped.clone()))
+        .unwrap_err();
+    assert_eq!(error, "timeout");
+    assert_eq!(gpu.log, ["flush", "wait 0"]);
+    assert!(dropped.borrow().is_empty());
+    assert_eq!(sampled.held(), 3);
+
+    gpu.refuse_wait = false;
+    gpu.log.clear();
+    sampled.show(&mut gpu, picture).unwrap();
+    assert_eq!(gpu.log, ["flush", "wait 0", "acquire 0", "release 2"]);
     assert_eq!(*dropped.borrow(), vec![0]);
     assert_eq!(sampled.held(), 3);
 }
@@ -137,12 +161,15 @@ fn held_pictures_stay_within_the_slots() {
 #[test]
 fn a_picture_that_cannot_be_released_comes_back_with_the_error() {
     let mut gpu = Mock::default();
-    let mut sampled = Sampled::new(3);
+    let mut sampled = Sampled::new(2);
     sampled.show(&mut gpu, 0u32).unwrap();
+    sampled.show(&mut gpu, 1).unwrap();
     gpu.refuse_release = true;
-    let (picture, error) = sampled.show(&mut gpu, 1).unwrap_err();
-    assert_eq!(picture, 1, "the new picture is handed back unshown");
+    let (picture, error) = sampled.show(&mut gpu, 2).unwrap_err();
+    assert_eq!(picture, 2, "the new picture is handed back unshown");
     assert!(error.contains("lost"));
+    assert!(sampled.has_quarantined());
+    assert_eq!(sampled.held(), 1, "only picture 1 remains quarantined");
 }
 
 #[test]
@@ -772,6 +799,11 @@ fn multiplane_wrapped_textures_select_per_plane_vulkan_aspects() {
 #[test]
 fn sdl_vulkan_interop_patch_honors_wrapped_image_plane_aspect() {
     let patch = include_str!("../../../vendor/sdl3-src/patches/vulkan-interop.patch");
+    assert!(
+        patch.contains("VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO")
+            && patch.contains("sampledUsage.usage = VK_IMAGE_USAGE_SAMPLED_BIT"),
+        "sampling views must not inherit video decode usage from the image"
+    );
     let prop = crate::stream::pyrowave_sdk::zero_copy::TEXTURE_IMAGE_ASPECT_PROPERTY
         .to_str()
         .unwrap();

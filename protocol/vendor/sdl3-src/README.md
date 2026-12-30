@@ -24,7 +24,9 @@ either (libsdl-org/SDL issue 10876; pull request 14157 adds no Vulkan path).
   `SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_IMAGE_NUMBER`, which
   wraps an image the app owns in an `SDL_GPUTexture` (never cycled, moved, transitioned or freed
   by SDL), and `SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_IMAGE_ASPECT_NUMBER`, which selects a
-  plane aspect (`COLOR` or `PLANE_0..2`) when wrapping a multi-planar `VkImage`. The comments it adds to `SDL_gpu.h` are the contract.
+  plane aspect (`COLOR` or `PLANE_0..2`) when wrapping a multi-planar `VkImage`. As of 2026-12-30,
+  external sampler-only views request just `VK_IMAGE_USAGE_SAMPLED_BIT` so their R and RG plane
+  formats need no video decode support. The comments in `SDL_gpu.h` describe the contract.
 - `patches/pq-present.patch` (GPU renderer only) lets the app hand the renderer a SPIR-V
   vertex and fragment shader (`SDL.renderer.create.gpu.pq_vertex_spirv`/`_size` and
   `pq_fragment_spirv`/`_size`) with `SRGB_LINEAR` output: the renderer then draws into an

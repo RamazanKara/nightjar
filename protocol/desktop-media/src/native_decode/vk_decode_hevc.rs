@@ -99,10 +99,9 @@ use super::vk_common::{
     SubmitScratch,
 };
 use super::vk_decode::{
-    BitstreamSink, DecodedPicture, MappedSlice, OpenSource, OutputLease, OutputMode, Probe,
-    SharedDevice, VkDecodeError, WAIT, annex_b_slices_len, copy_queue_family,
-    fill_begin_reference_slots, padded_bitstream_size, probe_device_general,
-    probe_formats_for_profile,
+    DecodedPicture, MappedSlice, OpenSource, OutputLease, OutputMode, Probe, SharedDevice,
+    VkDecodeError, WAIT, annex_b_slices_len, copy_queue_family, fill_begin_reference_slots,
+    pack_annex_b_slices, padded_bitstream_size, probe_device_general, probe_formats_for_profile,
 };
 
 /// Device extensions an owned HEVC session is created with.
@@ -1772,30 +1771,6 @@ fn video_profile_hevc(
     ))
 }
 
-/// Appends one access unit's slice segments to `out` as Annex-B NAL units (fresh
-/// start codes, payload ranges verbatim) and returns each segment's offset in `out` —
-/// the `pSliceSegmentOffsets` the H.265 picture info points at, the same packing the
-/// H.264 path uses.
-fn pack_hevc_slice_ranges(
-    au: &[u8],
-    info: &HevcPictureInfo,
-    out: &mut impl BitstreamSink,
-) -> Result<Vec<u32>> {
-    let mut offsets = Vec::with_capacity(info.slices.len());
-    for slice in &info.slices {
-        let start = u32::try_from(out.byte_len()).map_err(|_| VkHevcDecodeError::Overflow)?;
-        offsets.push(start);
-        out.append(&[0, 0, 0, 1])
-            .ok_or(VkHevcDecodeError::Overflow)?;
-        out.append(
-            au.get(slice.nal_range.clone())
-                .ok_or(VkHevcDecodeError::Overflow)?,
-        )
-        .ok_or(VkHevcDecodeError::Overflow)?;
-    }
-    Ok(offsets)
-}
-
 /// `ue(v)` code length in bits (the `st_ref_pic_set` syntax count below).
 fn ue_bits(value: u32) -> u32 {
     let code_num = value + 1;
@@ -2277,6 +2252,7 @@ pub struct Session {
     /// decode, exactly when the synchronous timeline wait used to release it.
     pending_returns: std::collections::VecDeque<(u64, Arc<OutputLease>)>,
     core: SessionCore<StdVideoDecodeH265ReferenceInfo, vk::VideoDecodeH265DpbSlotInfoKHR<'static>>,
+    slice_offsets: Vec<u32>,
     /// Open-time parameter-set identity; any same-id redefinition refuses.
     opened_params: HevcParams,
     /// Pictures decoded with `pic_output_flag` clear (counted; see
@@ -2558,7 +2534,6 @@ impl Session {
                     output_features,
                     dpb_create_flags: dpb_props.image_create_flags,
                     dpb_extra_usage: vk::ImageUsageFlags::empty(),
-                    output_extra_usage: vk::ImageUsageFlags::empty(),
                     mode,
                     coded: session_coded,
                     display: (params.display_width, params.display_height),
@@ -2599,6 +2574,7 @@ impl Session {
             Ok(Self {
                 pending_returns: std::collections::VecDeque::new(),
                 core,
+                slice_offsets: Vec::new(),
                 opened_params,
                 not_for_output: 0,
                 // Capacity is the session slot count, so POC-table slots and image-pool
@@ -2682,8 +2658,8 @@ impl Session {
         }
         // Validate packed + aligned bitstream size before claiming a ring slot, then pack
         // directly into host-visible staging memory with no intermediate heap allocation.
-        let packed_len = annex_b_slices_len(au, info.slices.iter().map(|s| &s.nal_range))
-            .ok_or(VkHevcDecodeError::Overflow)?;
+        let ranges = || info.slices.iter().map(|s| &s.nal_range);
+        let packed_len = annex_b_slices_len(au, ranges()).ok_or(VkHevcDecodeError::Overflow)?;
         let padded = match padded_bitstream_size(
             packed_len,
             self.core.min_bitstream_size_alignment,
@@ -2720,7 +2696,7 @@ impl Session {
             self.core.generation,
             Arc::clone(&self.core.output_pool),
         ));
-        let slice_offsets = {
+        {
             // SAFETY: the staging buffer is `self.core.bitstream_capacity` bytes of host-visible,
             // coherent memory; `begin_decode_submit` above proved no GPU work reads this slot.
             let mut mapped = unsafe {
@@ -2729,10 +2705,9 @@ impl Session {
                     self.core.bitstream_capacity,
                 )
             };
-            let offsets = pack_hevc_slice_ranges(au, info, &mut mapped)?;
+            pack_annex_b_slices(au, ranges(), &mut mapped, &mut self.slice_offsets)?;
             mapped.zero_pad(padded);
-            offsets
-        };
+        }
         let slot_index = self.poc_dpb.apply(info, &refs)?;
         let references = listed_references(&self.poc_dpb, slot_index, &refs, active_references);
         self.core.submit_scratch.clear();
@@ -2826,7 +2801,7 @@ impl Session {
         let output_image = lease.image();
         let mut h265_picture = vk::VideoDecodeH265PictureInfoKHR::default()
             .std_picture_info(&std_picture)
-            .slice_segment_offsets(&slice_offsets);
+            .slice_segment_offsets(&self.slice_offsets);
         let mut decode_info = vk::VideoDecodeInfoKHR::default()
             .src_buffer(self.core.ring[ring_slot].bitstream_buffer)
             .src_buffer_offset(0)

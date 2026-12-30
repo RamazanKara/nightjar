@@ -7,7 +7,7 @@ use ash::vk;
 use sdl3_sys::everything::SDL_GPUDevice;
 
 use super::{VkFrame, frame_now, zero_copy};
-use crate::media::ffi::{AV_PIX_FMT_VULKAN, AVBufferRef, av_buffer_unref};
+use crate::media::ffi::{AV_PIX_FMT_VULKAN, AVBufferRef, AVHWFramesContext, av_buffer_unref};
 use crate::media::{Finish, Finished, Frame};
 
 unsafe extern "C" {
@@ -54,14 +54,13 @@ impl FinishDevice {
             if used == 0 {
                 return None;
             }
-            let frames = av_buffer_ref((*raw).hw_frames_ctx);
-            (!frames.is_null()).then(|| {
+            FramesRef::retain((*raw).hw_frames_ctx).map(|frames| {
                 Box::new(FrameFinish {
                     device: self.0.clone(),
                     semaphores,
                     values,
                     used,
-                    _frames: FramesRef(frames),
+                    _frames: frames,
                 }) as Box<dyn Finish>
             })
         }
@@ -91,14 +90,29 @@ impl Finish for FrameFinish {
 }
 
 /// A reference to FFmpeg's frames context.
-struct FramesRef(*mut AVBufferRef);
+pub(super) struct FramesRef(*mut AVBufferRef);
+
+impl FramesRef {
+    /// # Safety
+    /// The reference must point to a live AVHWFramesContext.
+    pub(super) unsafe fn retain(reference: *const AVBufferRef) -> Option<Self> {
+        // SAFETY: The caller holds a reference throughout the call.
+        let owned = unsafe { av_buffer_ref(reference) };
+        (!owned.is_null()).then(|| Self(owned))
+    }
+
+    pub(super) fn context(&self) -> *mut AVHWFramesContext {
+        // SAFETY: Our reference keeps the original context and its address alive.
+        unsafe { (*self.0).data.cast() }
+    }
+}
 
 // SAFETY: FFmpeg counts buffer references atomically, so any thread may let one go.
 unsafe impl Send for FramesRef {}
 
 impl Drop for FramesRef {
     fn drop(&mut self) {
-        // SAFETY: the one reference `finish` made.
+        // SAFETY: the one reference `retain` made.
         unsafe { av_buffer_unref(&mut self.0) };
     }
 }

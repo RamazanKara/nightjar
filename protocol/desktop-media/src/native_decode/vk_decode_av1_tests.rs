@@ -267,31 +267,18 @@ fn av1_10bit_clip_mirror_resolves_show_existing_to_the_shown_hint() {
     );
 }
 
-/// DPB pool images must never be created disjoint: they are bound with
-/// one whole-image memory, and a disjoint create flag in the probed
-/// supported-flags mask makes transfer copies out of the DPB read
-/// different bytes than the hardware decoder wrote (laptop AV1-10
-/// probe). The flags take the output pool's shape instead.
+/// A driver can allow mutable display images while advertising zero flags
+/// for reference pictures. Only a disjoint allocation conflicts with our bind.
 #[test]
-fn dpb_create_flags_strip_disjoint_and_match_output_shape() {
-    let bare = dpb_create_flags_for(vk::ImageCreateFlags::empty());
-    assert!(bare.contains(vk::ImageCreateFlags::MUTABLE_FORMAT));
-    assert!(bare.contains(vk::ImageCreateFlags::EXTENDED_USAGE));
-    assert!(!bare.contains(vk::ImageCreateFlags::DISJOINT));
-
-    let probed = dpb_create_flags_for(
-        vk::ImageCreateFlags::DISJOINT | vk::ImageCreateFlags::CUBE_COMPATIBLE,
-    );
-    assert!(
-        !probed.contains(vk::ImageCreateFlags::DISJOINT),
-        "DISJOINT is stripped even when the driver lists it as supported"
-    );
-    assert!(
-        probed.contains(vk::ImageCreateFlags::CUBE_COMPATIBLE),
-        "other probed bits survive"
-    );
-    assert!(probed.contains(vk::ImageCreateFlags::MUTABLE_FORMAT));
-    assert!(probed.contains(vk::ImageCreateFlags::EXTENDED_USAGE));
+fn dpb_create_flags_preserve_only_supported_non_disjoint_bits() {
+    for flags in [
+        vk::ImageCreateFlags::empty(),
+        vk::ImageCreateFlags::CUBE_COMPATIBLE,
+        vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE,
+    ] {
+        assert!(dpb_create_flags_for(flags) == flags);
+        assert!(dpb_create_flags_for(flags | vk::ImageCreateFlags::DISJOINT) == flags);
+    }
 }
 
 /// The retained-DST release rule (`Session::retained_dst`): a retained
@@ -3394,7 +3381,7 @@ fn vk_decode_av1_profile0_10bit_show_existing_probe() {
     let params = first.params.clone();
     assert_eq!(params.seq_profile, 0, "Profile 0 fixture");
     assert_eq!(params.bit_depth, 10, "10-bit fixture");
-    let mut session = match Session::open(&params, 8 << 20) {
+    let mut session = match Session::open_inner(&params, 8 << 20, OpenSource::Owned, true) {
         Ok(session) => session,
         Err(error) => {
             eprintln!("vk_decode_av1 show-existing probe: UNSUPPORTED here: {error}");

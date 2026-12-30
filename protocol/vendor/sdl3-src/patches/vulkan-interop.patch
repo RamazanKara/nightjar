@@ -1,6 +1,6 @@
 --- a/include/SDL3/SDL_gpu.h
 +++ b/include/SDL3/SDL_gpu.h
-@@ -2594,6 +2594,50 @@
+@@ -2594,6 +2594,62 @@
  #define SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING     "SDL.gpu.device.driver_version"
  #define SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING        "SDL.gpu.device.driver_info"
  
@@ -63,7 +63,7 @@
  
  /* State Creation */
  
-@@ -2851,6 +2895,24 @@
+@@ -2851,6 +2907,24 @@
  #define SDL_PROP_GPU_TEXTURE_CREATE_D3D12_CLEAR_STENCIL_NUMBER  "SDL.gpu.texture.create.d3d12.clear.stencil"
  #define SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING                 "SDL.gpu.texture.create.name"
  
@@ -98,7 +98,7 @@
      SDL_AtomicInt referenceCount;
  };
  
-@@ -1105,6 +1106,8 @@
+@@ -1105,6 +1106,9 @@
      VkPhysicalDeviceVulkan13Features desiredVulkan13DeviceFeatures;
  
      bool usesCustomVulkanOptions;
@@ -108,7 +108,7 @@
  
      Uint32 additionalDeviceExtensionCount;
      const char **additionalDeviceExtensionNames;
-@@ -1150,6 +1153,11 @@
+@@ -1150,6 +1154,13 @@
  
      Uint32 queueFamilyIndex;
      VkQueue unifiedQueue;
@@ -122,7 +122,7 @@
  
      VulkanCommandBuffer **submittedCommandBuffers;
      Uint32 submittedCommandBufferCount;
-@@ -3154,7 +3162,7 @@
+@@ -3154,7 +3165,7 @@
              NULL);
      }
  
@@ -131,7 +131,7 @@
          renderer->vkDestroyImage(
              renderer->logicalDevice,
              texture->image,
-@@ -5808,6 +5816,31 @@
+@@ -5808,6 +5819,31 @@
      imageCreateInfo.pQueueFamilyIndices = NULL;
      imageCreateInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -163,7 +163,7 @@
      vulkanResult = renderer->vkCreateImage(
          renderer->logicalDevice,
          &imageCreateInfo,
-@@ -5835,6 +5868,7 @@
+@@ -5835,11 +5871,20 @@
      }
  
      texture->usedRegion->vulkanTexture = texture; // lol
@@ -171,7 +171,21 @@
  
      if (createinfo->usage & (SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ)) {
  
-@@ -6952,7 +6986,7 @@
++        // Nightjar 2026-12-30: a sampled plane view must not inherit the
++        // combined image's video decode usage (VUID 08333).
++        VkImageViewUsageCreateInfo sampledUsage;
++        sampledUsage.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO;
++        sampledUsage.pNext = NULL;
++        sampledUsage.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+         imageViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+-        imageViewCreateInfo.pNext = NULL;
++        imageViewCreateInfo.pNext = (texture->externalImage && createinfo->usage == SDL_GPU_TEXTUREUSAGE_SAMPLER)
++                                        ? &sampledUsage
++                                        : NULL;
+         imageViewCreateInfo.flags = 0;
+         imageViewCreateInfo.image = texture->image;
+         imageViewCreateInfo.format = SDLToVK_TextureFormat[createinfo->format];
+@@ -6952,7 +6997,7 @@
          SDL_CopyProperties(createinfo->props, container->header.info.props);
      }
  
@@ -180,7 +194,7 @@
      container->activeTexture = texture;
      container->textureCapacity = 1;
      container->textureCount = 1;
-@@ -6971,7 +7005,8 @@
+@@ -6971,7 +7016,8 @@
      // Let's transition to the default barrier state, because for some reason Vulkan doesn't let us do that with initialLayout.
      // Only do this after "container" is set, so the texture
      // is fully initialized before any Submit that could trigger defrag.
@@ -190,7 +204,7 @@
          VulkanCommandBuffer *barrierCommandBuffer = (VulkanCommandBuffer *)VULKAN_AcquireCommandBuffer((SDL_GPURenderer *)renderer);
          VULKAN_INTERNAL_TextureTransitionToDefaultUsage(
              renderer,
-@@ -11896,6 +11931,8 @@
+@@ -11896,6 +11942,9 @@
  
  static void VULKAN_INTERNAL_AddOptInVulkanOptions(SDL_PropertiesID props, VulkanRenderer *renderer, VulkanFeatures *features)
  {
@@ -200,7 +214,7 @@
      if (SDL_HasProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER)) {
          SDL_GPUVulkanOptions *options = (SDL_GPUVulkanOptions *)SDL_GetPointerProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, NULL);
          if (options) {
-@@ -12500,6 +12537,9 @@
+@@ -12500,6 +12549,10 @@
  
      VkDeviceQueueCreateInfo queueCreateInfo;
      float queuePriority = 1.0f;
@@ -211,7 +225,7 @@
  
      queueCreateInfo.sType =
          VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-@@ -12553,8 +12593,64 @@
+@@ -12553,8 +12606,74 @@
          deviceCreateInfo.pNext = NULL;
      }
      deviceCreateInfo.flags = 0;
@@ -288,7 +302,7 @@
      deviceCreateInfo.enabledLayerCount = 0;
      deviceCreateInfo.ppEnabledLayerNames = NULL;
  
-@@ -12606,7 +12702,15 @@
+@@ -12606,5 +12725,12 @@
              featureList.pNext = &features->desiredVulkan11DeviceFeatures;
              features->desiredVulkan11DeviceFeatures.pNext = &features->desiredVulkan12DeviceFeatures;
              features->desiredVulkan12DeviceFeatures.pNext = minor > 2 ? &features->desiredVulkan13DeviceFeatures : NULL;
@@ -301,7 +315,7 @@
 +                features->desiredVulkan13DeviceFeatures.pNext = &opticalFlowFeatures;
 +            }
          } else {
-@@ -12655,9 +12751,15 @@
+@@ -12655,9 +12781,19 @@
      renderer->vkGetDeviceQueue(
          renderer->logicalDevice,
          renderer->queueFamilyIndex,
@@ -321,7 +335,7 @@
      return 1;
  }
  
-@@ -12948,6 +13050,20 @@
+@@ -12948,6 +13084,24 @@
      renderer->descriptorSetLayoutFetchLock = SDL_CreateMutex();
      renderer->windowLock = SDL_CreateMutex();
  

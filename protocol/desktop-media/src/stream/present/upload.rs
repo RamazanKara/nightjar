@@ -1190,28 +1190,8 @@ impl VideoTexture {
         lease: &std::sync::Arc<crate::native_decode::vk_decode::OutputLease>,
         meta: media::VkMeta,
     ) -> bool {
-        let coded = u32::try_from(meta.coded_width)
-            .ok()
-            .filter(|width| *width > 0)
-            .zip(
-                u32::try_from(meta.coded_height)
-                    .ok()
-                    .filter(|height| *height > 0),
-            );
-        let Some((coded_width, coded_height)) = coded else {
-            let detail = format!(
-                "native Vulkan picture has no usable coded size ({}x{})",
-                meta.coded_width, meta.coded_height
-            );
-            self.fail(detail.clone(), detail);
-            return false;
-        };
         let route = native_picture_route(NativePictureKind::Vk, meta.color_trc);
         let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, meta.color_trc);
-        self.hdr_frame = hdr && !route.is_hlg();
-        self.hlg_frame = route.is_hlg() && hdr;
-        self.dolby_vision_frame = meta.dolby_vision.is_some();
-        self.centred_chroma = meta.centred_chroma;
         // An HDR picture needs no HDR output (`planar_target`'s rule): SDL's
         // tone map brings it into SDR, an HLG one from the display below.
         // SAFETY: The live renderer belongs to the presenting thread.
@@ -1253,28 +1233,25 @@ impl VideoTexture {
             hlg_display.is_some(),
             meta.centred_chroma,
         );
-        let parameters = match hlg_display {
-            Some(display) => [
-                coded_width,
-                coded_height,
-                coded_width,
-                coded_height,
-                display.peak.to_bits(),
-                display.gamma.to_bits(),
-                flags,
-                (display.white / 80.0).to_bits(),
-            ],
-            None => [
-                coded_width,
-                coded_height,
-                coded_width,
-                coded_height,
-                0,
-                3,
-                flags,
-                white_level.to_bits(),
-            ],
+        let Some(parameters) = vk_linux_parameters(
+            (meta.width, meta.height),
+            (meta.coded_width, meta.coded_height),
+            flags,
+            white_level,
+            hlg_display,
+        ) else {
+            let detail = format!(
+                "invalid native Vulkan picture size {}x{} in a {}x{} image",
+                meta.width, meta.height, meta.coded_width, meta.coded_height
+            );
+            self.fail(detail.clone(), detail);
+            return false;
         };
+        let [_, _, coded_width, coded_height, ..] = parameters;
+        self.hdr_frame = hdr && !route.is_hlg();
+        self.hlg_frame = hlg_display.is_some();
+        self.dolby_vision_frame = meta.dolby_vision.is_some();
+        self.centred_chroma = meta.centred_chroma;
         if self
             .pyrowave_format
             .is_some_and(|previous| planar_format_changed(previous, parameters))
@@ -1284,8 +1261,8 @@ impl VideoTexture {
         if !self.ensure_with(
             renderer,
             SDL_PIXELFORMAT_RGBA64_FLOAT,
-            coded_width as i32,
-            coded_height as i32,
+            meta.coded_width,
+            meta.coded_height,
             SDL_COLORSPACE_SRGB_LINEAR,
             white_level,
             // An HLG picture's own peak over its white, which SDL tone maps
@@ -2961,6 +2938,39 @@ pub(crate) fn vk_format_is_444(format: ash::vk::Format) -> bool {
     )
 }
 
+/// The plane shader clamps bilinear 4:2:0 chroma to the visible picture. Using the
+/// coded extent for that clamp blends padding into the last visible row or column.
+#[cfg(target_os = "linux")]
+fn vk_linux_parameters(
+    (width, height): (i32, i32),
+    (coded_width, coded_height): (i32, i32),
+    flags: u32,
+    white_level: f32,
+    hlg: Option<crate::stream::hlg::HlgDisplay>,
+) -> Option<[u32; 8]> {
+    if !(1..=coded_width).contains(&width) || !(1..=coded_height).contains(&height) {
+        return None;
+    }
+    let (level, operation, white) = match hlg {
+        Some(display) => (
+            display.peak.to_bits(),
+            display.gamma.to_bits(),
+            display.white / 80.0,
+        ),
+        None => (0, 3, white_level),
+    };
+    Some([
+        width as u32,
+        height as u32,
+        coded_width as u32,
+        coded_height as u32,
+        level,
+        operation,
+        flags,
+        white.to_bits(),
+    ])
+}
+
 /// Shader uniform flags word for Linux native Vulkan video plane conversion.
 #[cfg(target_os = "linux")]
 pub(crate) fn vk_linux_flags(
@@ -3196,7 +3206,36 @@ mod d3d12_tests {
 mod vk_linux_tests {
     use ash::vk;
 
-    use super::{vk_format_is_444, vk_linux_flags};
+    use super::{vk_format_is_444, vk_linux_flags, vk_linux_parameters};
+
+    #[test]
+    fn vk_linux_chroma_clamps_to_the_picture_inside_the_coded_image() {
+        let flags = vk_linux_flags(false, false, 1, false, false, false, false);
+        let coded = (1920, 1088);
+        let sdr = vk_linux_parameters((1920, 1080), coded, flags, 1.0, None).unwrap();
+        assert_eq!(sdr, [1920, 1080, 1920, 1088, 0, 3, flags, 1.0f32.to_bits()]);
+
+        let pq = vk_linux_flags(false, true, 2, true, false, false, true);
+        let full = vk_linux_parameters(coded, coded, pq, 2.0, None).unwrap();
+        assert_eq!(full, [1920, 1088, 1920, 1088, 0, 3, pq, 2.0f32.to_bits()]);
+
+        let flags = vk_linux_flags(false, true, 2, true, false, true, true);
+        let display = crate::stream::hlg::hlg_display(1.0, 80.0);
+        let hlg = vk_linux_parameters((1918, 1080), coded, flags, 1.0, Some(display)).unwrap();
+        assert_eq!(&hlg[..4], &[1918, 1080, 1920, 1088]);
+        assert_eq!(hlg[4], display.peak.to_bits());
+        assert_eq!(hlg[5], display.gamma.to_bits());
+        assert_eq!(hlg[6], flags);
+        assert_eq!(hlg[7], (display.white / 80.0).to_bits());
+    }
+
+    #[test]
+    fn vk_linux_rejects_empty_or_out_of_bounds_picture_sizes() {
+        for visible in [(0, 1080), (1920, -1), (1921, 1080), (1920, 1089)] {
+            assert!(vk_linux_parameters(visible, (1920, 1088), 0, 1.0, None).is_none());
+        }
+        assert!(vk_linux_parameters((1, 1), (-1, 0), 0, 1.0, None).is_none());
+    }
 
     #[test]
     fn vk_format_is_444_matches_only_444_two_plane_formats() {
