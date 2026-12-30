@@ -174,7 +174,13 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        followForm();
+        formHandler.removeCallbacks(resize);
+        if (pageSize != null && isInMultiWindowMode()) {
+            // Keep the filled page under a moving divider. Rebuild once after the drag settles.
+            formHandler.postDelayed(resize, 250);
+        } else {
+            followForm();
+        }
     }
 
     /**
@@ -218,6 +224,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     }
 
     private final android.os.Handler formHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable resize = this::followForm;
     private boolean recreatingForForm;
 
     /** This screen is being laid out again for a new form: a subclass's own handling of the change has nothing left to do. */
