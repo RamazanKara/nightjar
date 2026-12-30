@@ -566,7 +566,7 @@ const MIC_STALLED_US: u64 = 250_000;
 #[derive(Clone, Copy, Default)]
 struct MicrophoneCheck {
     changed_us: u64,
-    bluetooth: bool,
+    route: i32,
     retried: bool,
 }
 
@@ -588,7 +588,7 @@ impl MicrophoneCheck {
             self.changed_us = changed_us;
             self.retried = false;
             if !self.changing() {
-                self.bluetooth = matches!(crate::ios_bridge::audio_route(), 4 | 5);
+                self.route = crate::ios_bridge::audio_route();
             }
         }
     }
@@ -640,7 +640,9 @@ fn direct_output(output: DirectOutput) -> Direct {
         return Direct::Reopen;
     }
     let checking = output.mobile && mic.checking(output.last_pull);
-    let timeout = if checking && !mic.bluetooth {
+    // Only wired headphones and the built-in output are known to start
+    // quickly. A switch can bring back AirPlay, HDMI or a car's receiver.
+    let timeout = if checking && matches!(mic.route, 1 | 2) {
         MIC_STALLED_US
     } else {
         DIRECT_STALLED_US
@@ -1322,8 +1324,7 @@ impl Audio {
                     // Starting the unit can itself block. Measure from when it
                     // actually opened, on the new route (including Bluetooth).
                     self.core_audio_excused_us = now_us();
-                    self.microphone_check.bluetooth =
-                        matches!(crate::ios_bridge::audio_route(), 4 | 5);
+                    self.microphone_check.route = crate::ios_bridge::audio_route();
                 }
                 self.core_audio = Some(output);
                 self.output_open(true);
@@ -1853,7 +1854,7 @@ mod direct_output_tests {
         outdated: false,
         microphone: MicrophoneCheck {
             changed_us: 0,
-            bluetooth: false,
+            route: 0,
             retried: false,
         },
         last_pull: 0,
@@ -1862,6 +1863,7 @@ mod direct_output_tests {
 
     const CHANGED: MicrophoneCheck = MicrophoneCheck {
         changed_us: 400_000,
+        route: 2,
         ..PHONE.microphone
     };
 
@@ -1916,14 +1918,27 @@ mod direct_output_tests {
 
     #[test]
     fn bluetooth_can_take_1200_ms_to_start_after_an_ios_mic_change() {
+        for route in [4, 5] {
+            check_slow_route(route);
+        }
+    }
+
+    #[test]
+    fn airplay_car_hdmi_and_unknown_routes_can_take_as_long_as_bluetooth() {
+        for route in [0, 3] {
+            check_slow_route(route);
+        }
+    }
+
+    fn check_slow_route(route: i32) {
         for retried in [false, true] {
-            let bluetooth = MicrophoneCheck {
-                bluetooth: true,
+            let microphone = MicrophoneCheck {
+                route,
                 retried,
                 ..CHANGED
             };
             let opening = DirectOutput {
-                microphone: bluetooth,
+                microphone,
                 last_pull: 500_000,
                 now: 1_700_000,
                 ..PHONE
