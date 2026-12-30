@@ -35,6 +35,321 @@ public class MediaCodecBalancedQueueTest {
     private static final int OLD = 10, SECOND = 11, NEW = 12;
     private static final long FRAME_NS = 1_000_000_000L / 120;
 
+    // The Surface keeps a buffer through its requested timestamp even if no render callback comes.
+    // Once every buffer is there, a decoder cannot give us another picture until one comes due.
+    @Test public void brokenDisplayTimingCannotTieUpEveryDecoderBuffer() throws Exception {
+        final long period = 1_000_000_000L / 60;
+        List<String> starved = new ArrayList<>();
+        for (boolean lock : new boolean[] {true, false}) {
+            for (int buffers = 4; buffers <= 8; buffers++) {
+                try (Fixture f = new Fixture(1, new IntRing())) {
+                    MediaCodecDecoderRenderer r = f.renderer;
+                    r.hostPhaseLock = lock;
+                    r.refreshSlotsEnabled = true;
+                    r.vsyncIntervalNs = period;
+                    r.vsyncTimeNs = f.firstVsync - period;
+                    f.state.outputs = new int[0];
+                    f.state.allowDiscard.countDown();
+                    int peak = 0, blocked = 0;
+                    long worst = 0;
+                    for (int tick = 0; tick < 80; tick++) {
+                        long now = f.firstVsync + tick * period;
+                        r.testClockNs = now;
+                        // Normal, a refresh too early, a bad static deadline, back to normal,
+                        // a jump in the display clock, then no more Choreographer callbacks.
+                        r.vsyncPresentationDeadlineNs = 2_000_000L + period *
+                                (tick < 8 ? 1 : tick < 16 ? 2 : tick < 32 ? 20 : 1);
+                        r.appVsyncOffsetNs = tick >= 44 && tick < 52 ? -20 * period : 0;
+                        int held = f.queue.size();
+                        for (long stamp : f.state.releaseTimestamps) if (stamp > now) held++;
+                        if (held < buffers) {
+                            int index = tick % buffers;
+                            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                            info.presentationTimeUs = now / 1000;
+                            f.state.stats.onDecoderInput(++r.numFramesIn, info.presentationTimeUs, now, now, now, (char) 0);
+                            r.framePresenter.handleDecodedOutput(index, now, info, now);
+                        } else {
+                            blocked++;
+                        }
+                        if (tick < 64) r.doFrame(now);
+                        int pending = 0;
+                        for (long stamp : f.state.releaseTimestamps) {
+                            if (stamp > now) pending++;
+                            worst = Math.max(worst, stamp - now);
+                        }
+                        peak = Math.max(peak, pending);
+                        if (tick < 16) {
+                            long expected = now + (tick < 8 ? 2 : 3) * period - period / 2;
+                            assertEquals(expected, (long) f.state.releaseTimestamps.get(tick));
+                        }
+                    }
+                    if (blocked != 0 || peak != 3 || worst > 80_000_000L) {
+                        starved.add("lock=" + lock + " buffers=" + buffers + " peak=" + peak +
+                                " ahead=" + worst + " blocked=" + blocked);
+                    }
+                    assertEquals(lock, r.balancedOnOutput > 0);
+                    assertEquals(!lock, r.balancedOnVsync > 0);
+                    assertEquals(lock ? 0 : 1, f.queue.size());
+                }
+            }
+        }
+        assertTrue(starved.toString(), starved.isEmpty());
+    }
+
+    @Test public void balancedPreservesTheSpareTurnAt120Hz() throws Exception {
+        steadyTurns(120, 4_000_000L, 3);
+    }
+
+    @Test public void balancedPreservesTheSpareTurnAt240Hz() throws Exception {
+        steadyTurns(240, 0, 4);
+    }
+
+    // Two pictures reach the same turn. The second takes a turn of reserve, and the next
+    // pictures keep it. At 120 Hz this is four outstanding timestamps, at 240 Hz five.
+    private void steadyTurns(int hz, long phase, int firstTurn) throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            f.direct(hz);
+            long period = f.renderer.vsyncIntervalNs;
+            int peak = 0;
+            for (int i = 0; i < 24; i++) {
+                long tick = f.firstVsync + Math.max(0, i - 1) * period;
+                long now = tick + phase + (i == 0 ? 0 : 1_000);
+                f.renderer.vsyncTimeNs = tick;
+                f.decode(i, now);
+                assertEquals("turn " + i, f.firstVsync + (firstTurn + i) * period - period / 2,
+                        (long) f.state.releaseTimestamps.get(i));
+                peak = Math.max(peak, f.ahead(now));
+            }
+            assertEquals(firstTurn + 1, peak);
+            assertEquals("", f.renderer.framePresenter.surfaceStamps.report());
+        }
+    }
+
+    @Test public void thirtyOnSixtyHasRoomForAFullFrameOfReserve() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            f.direct(60);
+            MediaCodecDecoderRenderer r = f.renderer;
+            r.setStreamFrameRateMilliHz(30_000);
+            for (int i = 0; i < 12; i++) {
+                long now = f.firstVsync + i * (1_000_000_000L / 30);
+                r.testClockNs = now;
+                r.framePresenter.noteDecoderOutput(i, now / 1000, now);
+                r.framePresenter.releaseOutputFrame(i, now + 60_000_000L);
+                assertEquals(now + 60_000_000L, (long) f.state.releaseTimestamps.get(i));
+            }
+            assertFalse(r.framePresenter.surfaceStamps.onStall(r.testClockNs + 250_000_000L, false, 30_000)
+                    .contains("holds off"));
+        }
+    }
+
+    @Test public void fastScreensLearnToKeepOneFreeWhenTheDecoderRunsDry() throws Exception {
+        for (int hz : new int[]{120, 240}) {
+            for (int buffers = 4; buffers <= 8; buffers++) {
+                try (Fixture f = new Fixture(1, new IntRing())) {
+                    f.direct(hz);
+                    MediaCodecDecoderRenderer r = f.renderer;
+                    long period = r.vsyncIntervalNs;
+                    int blocked = 0;
+                    for (int i = 0; i < 120; i++) {
+                        long now = f.firstVsync + i * period;
+                        r.testClockNs = now;
+                        r.lastVideoFrameTimeMs = i * 1000 / hz;
+                        assertFalse(r.recovery.consumeStallIdrRequest());
+                        r.numFramesIn++;
+                        // No poll timeout is needed. A sync dequeue can sleep for 50 ms.
+                        if (f.ahead(now) >= buffers) {
+                            blocked++;
+                        } else {
+                            r.framePresenter.noteDecoderOutput(i, now / 1000, now);
+                            r.numFramesOut++;
+                            r.framePresenter.releaseOutputFrame(i, now + 9 * period + 1);
+                        }
+                        if (i >= 10) assertTrue(hz + " Hz, pool " + buffers, f.ahead(now) < buffers);
+                    }
+                    assertEquals(10 - buffers, blocked);
+                    assertTrue(r.framePresenter.surfaceStamps.report().contains("limit " + (buffers - 1)));
+                }
+            }
+        }
+    }
+
+    @Test public void aRecordedHiccupCannotUnlearnSpaceTheDecoderAlreadyDemonstrated() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        // Two excerpts of a 120-on-120 Balanced capture, times relative to each burst.
+        // Six earlier pictures were still pending when another output arrived.
+        long base = 1_000_000_000L;
+        for (long release : new long[]{230_885, 1_834_583, 2_934_479, 3_785_364, 4_461_041, 5_640_521}) {
+            long due = release == 230_885 ? 16_731_856L : 25_065_188L;
+            assertTrue(stamps.reserve(base + release, base + due, true, FRAME_NS));
+        }
+        stamps.onOutput(base + 8_594_010L, 1, 120_000);
+        // Later a 14.48 ms output gap included two inputs and the first release came due.
+        // That coincidence used to lower the limit to three for the rest of the stream.
+        base += 10_000_000_000L;
+        long[][] burst = {
+                // output, inputs, release, requested display time
+                {0, 0, 170_000, 15_127_237},
+                {3_069_270, 1, 3_302_708, 23_460_569},
+                {3_428_125, 1, 4_541_093, 23_461_354},
+                {6_344_062, 1, 6_728_697, 31_794_686},
+                {20_824_895, 3, 21_051_614, 40_128_817}
+        };
+        for (long[] row : burst) {
+            stamps.onOutput(base + row[0], 1000 + (int) row[1], 120_000);
+            assertTrue(stamps.reserve(base + row[2], base + row[3], true, FRAME_NS));
+        }
+        assertEquals("", stamps.report());
+    }
+
+    @Test public void aLearnedLimitRetriesOnePlaceAtATimeAndLearnsAgain() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        long now = 1_000_000_000L;
+        for (int burst = 0; burst < 2; burst++) {
+            for (int i = 0; i < 4; i++) {
+                stamps.onOutput(now, 2000 * burst + i, 120_000);
+                assertTrue(stamps.reserve(now, now + 9 * FRAME_NS, true, FRAME_NS));
+                now += FRAME_NS;
+            }
+            now += 5 * FRAME_NS;
+            stamps.onOutput(now, 2000 * burst + 9, 120_000);
+            assertTrue(stamps.report().contains("limit 3"));
+            if (burst == 0) {
+                stamps.onOutput(now + 28_000_000_000L, 900, 120_000);
+                assertTrue(stamps.report().contains("limit 3"));
+                stamps.onOutput(now + 29_000_000_000L, 901, 120_000);
+                assertTrue(stamps.report().contains("limit 4"));
+                for (int i = 1; i <= 120; i++) {
+                    stamps.onOutput(now + 29_000_000_000L + i * FRAME_NS, 901 + i, 120_000);
+                }
+                assertEquals("", stamps.report());
+                now += 30_000_000_000L;
+            }
+        }
+    }
+
+    @Test public void slowPanelsHaveThreeRefreshesForDisplayTimes() {
+        SurfaceStamps stamps = new SurfaceStamps();
+        long now = 1_000_000_000L;
+        assertTrue(stamps.reserve(now, now + 95_000_000L, true, now / 30));
+        assertFalse(stamps.reserve(now, now + 101_000_000L, true, now / 30));
+        assertFalse(stamps.reserve(now, now + 81_000_000L, true, now / 60));
+    }
+
+    @Test public void gapWithoutContinuingInputKeepsTheFastScreenLimitAndClearsOldPeaks() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            f.direct(120);
+            MediaCodecDecoderRenderer r = f.renderer;
+            long now = f.firstVsync;
+            r.testClockNs = now;
+            r.framePresenter.noteDecoderOutput(0, now / 1000, now);
+            for (int i = 0; i < 4; i++) r.framePresenter.releaseOutputFrame(i, now + 55_000_000L);
+            now += 56_000_000L;
+            r.testClockNs = now;
+            r.numFramesIn++;
+            r.framePresenter.noteDecoderOutput(4, now / 1000, now);
+            for (int i = 4; i < 8; i++) r.framePresenter.releaseOutputFrame(i, now + 15_000_000L);
+            assertEquals(4, f.ahead(now));
+            String report = r.framePresenter.surfaceStamps.onStall(now + 250_000_000L, false, 120_000);
+            assertTrue(report, report.contains("peak 4 ahead, 15.00 ms"));
+            assertFalse(report, report.contains("holds off"));
+        }
+    }
+
+    @Test public void aSlowerStreamOnAFastScreenStillHasRoomForEight() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            f.direct(120);
+            f.renderer.setStreamFrameRateMilliHz(60_000);
+            f.renderer.testClockNs = f.firstVsync;
+            for (int i = 0; i < 9; i++) {
+                long due = f.firstVsync + 35_000_000L;
+                f.renderer.framePresenter.releaseOutputFrame(i, due);
+                assertEquals(i < 8 ? due : f.firstVsync, (long) f.state.releaseTimestamps.get(i));
+            }
+        }
+    }
+
+    @Test public void bypassDoesNotBookTheRejectedTurnInTheCsvOrTheGrid() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            f.direct(60);
+            MediaCodecDecoderRenderer r = f.renderer;
+            long now = f.firstVsync;
+            r.vsyncTimeNs = now;
+            r.vsyncPresentationDeadlineNs = 90_000_000L;
+            f.decode(0, now);
+            assertEquals(now, (long) f.state.releaseTimestamps.get(0));
+            assertFalse(r.refreshSlots.earliestClaimed(now, now, r.vsyncIntervalNs, 90_000_000L));
+            r.frameLatencyStats.discardPending("stream_ended");
+            java.io.StringWriter csv = new java.io.StringWriter();
+            r.frameLatencyStats.writeCsv(csv);
+            List<String> columns = Arrays.asList(FrameLatencyStats.CSV_HEADER.trim().split(","));
+            String[] row = csv.toString().trim().split(",", -1);
+            assertEquals(Long.toString(now), row[columns.indexOf("release_timestamp_ns")]);
+            assertEquals(Long.toString(now), row[columns.indexOf("handoff_ns")]);
+        }
+    }
+
+    @Test public void aRealStallSeesTheLeadThatExpiredBeforeTheWatchdog() throws Exception {
+        for (long lead : new long[] {25_000_000L, 45_000_000L, 55_000_000L}) {
+            try (Fixture f = new Fixture(1, new IntRing())) {
+                f.direct(120);
+                MediaCodecDecoderRenderer r = f.renderer;
+                r.numFramesOut = 1;
+                r.testClockNs = f.firstVsync;
+                for (int i = 0; i < 4; i++) r.framePresenter.releaseOutputFrame(i, f.firstVsync + lead);
+                r.recovery.onOutputPollTimeout();
+                for (int frame = 0; frame <= 30; frame++) {
+                    r.lastVideoFrameTimeMs = frame * 1000 / 120;
+                    r.testClockNs = f.firstVsync + r.lastVideoFrameTimeMs * 1_000_000L;
+                    r.numFramesIn = frame + 1;
+                    assertEquals(frame == 30, r.recovery.consumeStallIdrRequest());
+                }
+                r.testClockNs += 5_000_000_000L;
+                r.stopping = true;
+                r.recovery.resetHungDecoder(5000);
+                String report = r.framePresenter.surfaceStamps.report();
+                String peak = "0 ahead, worst 0.00 ms, peak 4 ahead, " + lead / 1_000_000L + ".00 ms";
+                assertTrue(report, report.contains("stall IDR " + peak));
+                assertTrue(report, report.contains("input timeout " + peak));
+                assertEquals(report, lead > 50_000_000L, report.contains("holds off"));
+            }
+        }
+    }
+
+    @Test public void stallSnapshotsCountUnexpiredStampsAndStopFurtherHoldsForThisStream() throws Exception {
+        try (Fixture f = new Fixture(1, new IntRing())) {
+            MediaCodecDecoderRenderer r = f.renderer;
+            f.direct(60);
+            long base = f.firstVsync;
+            r.testClockNs = base;
+            r.framePresenter.releaseOutputFrame(0, base + 10_000_000L);
+            r.framePresenter.releaseOutputFrame(1, base + 30_000_000L);
+            r.framePresenter.releaseOutputFrame(2, base + 55_000_000L);
+            r.framePresenter.releaseOutputFrame(3, base + 40_000_000L);
+            assertEquals("leave one free", base, (long) f.state.releaseTimestamps.get(3));
+            r.testClockNs += 10_000_000L;
+            r.recovery.pendingStallIdr.set(new MediaCodecRecovery.StallWindow(0, 0));
+            assertTrue(r.recovery.consumeStallIdrRequest());
+            r.framePresenter.releaseOutputFrame(3, base + 40_000_000L);
+            assertEquals(r.testClockNs, (long) f.state.releaseTimestamps.get(4));
+            r.testClockNs += 5_000_000_000L;
+            r.stopping = true; // Exercise the timeout entry point without starting another codec.
+            r.recovery.resetHungDecoder(5000);
+            String report = r.framePresenter.surfaceStamps.report();
+            assertTrue(report, report.contains("stall IDR 2 ahead, worst 45.00 ms"));
+            assertTrue(report, report.contains("input timeout 0 ahead, worst 0.00 ms"));
+            assertTrue(report, report.contains("holds off"));
+            r.streamStartMs = 0;
+            r.recovery.resetForSetup();
+            r.framePresenter.releaseOutputFrame(4, r.testClockNs + 10_000_000L);
+            assertEquals(r.testClockNs, (long) f.state.releaseTimestamps.get(5));
+            r.streamStartMs = -1;
+            r.recovery.resetForSetup();
+            assertEquals("", r.framePresenter.surfaceStamps.report());
+            r.framePresenter.releaseOutputFrame(5, r.testClockNs + 10_000_000L);
+            assertEquals(r.testClockNs + 10_000_000L, (long) f.state.releaseTimestamps.get(6));
+        }
+    }
+
     @Test public void replacementIsReadyWhileDiscardingTheOldOutputIsBlocked() throws Exception {
         try (Fixture fixture = new Fixture(1, new IntRing())) {
             fixture.seed(OLD);
@@ -144,8 +459,10 @@ public class MediaCodecBalancedQueueTest {
             for (int tick = 0; tick < aheadJitter.length; tick++) {
                 int id = 100 + tick;
                 expected.add(id);
-                fixture.seed(id);
                 long frameTimeNs = base + tick * FRAME_NS;
+                // Advance the release clock with the synthetic callbacks, one picture per refresh.
+                fixture.renderer.testClockNs = frameTimeNs;
+                fixture.seed(id);
                 long expectedPresentNs = frameTimeNs + aheadJitter[tick];
                 anchors[tick] = VsyncTimeline.anchorNs(expectedPresentNs, frameTimeNs, FRAME_NS);
                 fixture.renderer.onFrameTimeline(frameTimeNs, expectedPresentNs, expectedPresentNs - lead);
@@ -508,6 +825,30 @@ public class MediaCodecBalancedQueueTest {
             QueuedCodec.state = state;
             codec = MediaCodec.createDecoderByType("video/hevc");
             ReflectionHelpers.setField(renderer, "videoDecoder", codec);
+        }
+
+        void direct(int hz) {
+            renderer.hostPhaseLock = true;
+            renderer.refreshSlotsEnabled = true;
+            renderer.setStreamFrameRateMilliHz(hz * 1000);
+            renderer.vsyncIntervalNs = 1_000_000_000L / hz;
+            renderer.vsyncPresentationDeadlineNs = 12_300_000L;
+            state.outputs = new int[0];
+            state.allowDiscard.countDown();
+        }
+
+        void decode(int index, long now) {
+            renderer.testClockNs = now;
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            info.presentationTimeUs = now / 1000;
+            state.stats.onDecoderInput(++renderer.numFramesIn, info.presentationTimeUs, now, now, now, (char) 0);
+            renderer.framePresenter.handleDecodedOutput(index, now, info, now);
+        }
+
+        int ahead(long now) {
+            int held = 0;
+            for (long stamp : state.releaseTimestamps) if (stamp > now) held++;
+            return held;
         }
 
         void seed(int index) {
