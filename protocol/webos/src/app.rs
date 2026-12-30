@@ -126,7 +126,10 @@ pub struct AddedPc {
 pub enum Event {
     HostsChanged,
     /// What the TV says of its panel, which "native" streams follow.
-    Panel(Display),
+    Panel {
+        display: Display,
+        hdr: bool,
+    },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
     /// The answer to a PC added by hand, with the address as it was typed.
@@ -564,7 +567,8 @@ impl<'a> App<'a> {
         // The panel's size and rate arrive from a thread (`Event::Panel`); 4K60 until then,
         // or 1080p60 on a TV older than webOS 5, which its NDL tells where the version can't be
         // read.
-        let webos_major = match crate::ndl::media_path() {
+        let path = crate::ndl::media_path();
+        let webos_major = match path {
             crate::ndl::MediaPath::Legacy => Some(4),
             _ => crate::settings::webos_major(),
         };
@@ -587,7 +591,17 @@ impl<'a> App<'a> {
                 display.height,
                 display.refresh_hz
             );
-            send_event(&panel_tx, Event::Panel(display));
+            // Deliver the native size and rate without waiting for another Luna answer.
+            let report = |support| {
+                let hdr = crate::settings::recommended_hdr(path, display, support);
+                send_event(&panel_tx, Event::Panel { display, hdr });
+            };
+            report(None);
+            if path == crate::ndl::MediaPath::DirectMedia
+                && let Some(supported) = crate::settings::hdr10_support()
+            {
+                report(Some(supported));
+            }
         });
         crate::locale::ask(&tx);
         let display = crate::settings::tv_display(None, None, webos_major);
@@ -623,10 +637,7 @@ impl<'a> App<'a> {
         launcher.favourites = store.favourites();
         launcher.hidden_games = store.hidden_games();
         launcher.hidden_devices = store.hidden_devices();
-        // Every webOS TV that runs Nightjar shows HDR10: HDR's Auto turns it on, as on an HDR
-        // monitor.
-        launcher.hdr_display = true;
-        launcher.hdr_display_probe = Some(|| true);
+        launcher.hdr_display = crate::settings::recommended_hdr(path, display, None);
         launcher.input_source = InputSource::Remote;
         egui.options_mut(|o| o.zoom_with_keyboard = false);
         let waker: nightjar_desktop_config::hosts_types::Waker = Arc::new(|| {});

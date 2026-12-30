@@ -173,7 +173,11 @@ impl<'a> App<'a> {
         }
         match event {
             Event::HostsChanged => self.sync_model(),
-            Event::Panel(display) => self.launcher.display = display,
+            Event::Panel { display, hdr } => {
+                self.launcher.display = display;
+                self.launcher.hdr_display = hdr;
+                self.dirty = true;
+            }
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
                 self.dirty = true;
