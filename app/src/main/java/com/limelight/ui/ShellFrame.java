@@ -79,6 +79,7 @@ public final class ShellFrame extends GlassHost {
         barHeight = phone ? Math.max(bar.getLayoutParams().height, ShellItem.stackedHeight(getContext())) : bar.getLayoutParams().height;
         ((LayoutParams) bar.getLayoutParams()).gravity = phone ? Gravity.BOTTOM : Gravity.TOP;
         addView(bar);
+        if (overStage) PluginBackdrop.apply(this, bar, findViewById(R.id.detail_stage) != null, canvas);
         if (!phone && !overStage) bar.setBackgroundColor(canvas);
     }
 

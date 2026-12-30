@@ -85,7 +85,11 @@ final class StagePicture {
     void arrive(CoverGlide.Carried cover, String title) {
         com.limelight.ui.ArtFit.show(stage.coverImage(), cover.art);
         stage.coverText().setVisibility(android.view.View.GONE);
-        stage.showCover(cover.sharp);
+        stage.showCover(stage.plugin != null || cover.sharp);
+        if (stage.plugin != null && !stage.plugin.center) {
+            if (stage.plugin.wide && cover.wide != null) showWide(cover.wide);
+            return;
+        }
         if (cover.wide != null) stage.art().show(cover.key + ":wide", cover.wide, null, title, false);
         else stage.art().show(cover.key + ":" + cover.artKey + ":cover", null, cover.art, title, false);
     }
@@ -109,10 +113,17 @@ final class StagePicture {
         main.removeCallbacks(giveUp);
     }
 
+    private void showWide(Bitmap wide) {
+        stage.coverImage().setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        stage.coverImage().setImageBitmap(wide);
+        stage.coverText().setVisibility(android.view.View.GONE);
+    }
+
     private void find(boolean animate) {
         Subject game = now;
         CoverLoaders loaders = covers.get();
         if (game == null) return;
+        boolean fetchWide = artwork && (stage.plugin == null || stage.plugin.center || stage.plugin.wide);
         ComputerDetails pc = hosts.apply(game.hostUuid);
         NvApp app = CoverLoaders.appOf(game.title, game.appId, game.source);
         ComputerDetails host = game.appId == 0 || loaders == null ? null : loaders.coverHost(pc, app, game.source);
@@ -127,13 +138,17 @@ final class StagePicture {
             } else {
                 loaders.bind(host, app, stage.coverImage(), stage.coverText());
             }
-            if (loaders != null && artwork) askForWide(game, loaders, pc, app);
+            if (loaders != null && fetchWide) askForWide(game, loaders, pc, app);
         }
-        Bitmap wide = loaders == null || !artwork ? null : loaders.heroArt().peek(pc, app, game.source);
+        Bitmap wide = loaders == null || !fetchWide ? null : loaders.heroArt().peek(pc, app, game.source);
         Bitmap cover = loaders == null || wide != null ? null : loaders.peek(host, app);
         Bitmap current = wide != null ? wide : cover;
         stage.launchArt = current == null ? null : new GameLaunchArt(game, current);
-        stage.showCover(wide == null && !wideMayCome);
+        stage.showCover(stage.plugin != null || wide == null && !wideMayCome);
+        if (stage.plugin != null && !stage.plugin.center) {
+            if (wide != null) showWide(wide);
+            return;
+        }
         if (!artwork) {
             stage.art().clear(animate);
             return;
