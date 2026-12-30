@@ -16,4 +16,7 @@
         <item>Touch disattivato</item>
         <item>Trackpad (gesti touchpad)</item>
     </string-array>
+    <string name="cover_controls">Comandi sullo schermo esterno</string>
+    <string name="cover_hint">Usa lo schermo esterno come quattro pulsanti mentre giochi su quello interno. Lascialo spento per risparmiare batteria.</string>
+    <string name="cover_unavailable">Comandi esterni non disponibili. Apri completamente il telefono e riprova.</string>
 </resources>

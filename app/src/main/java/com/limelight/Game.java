@@ -187,6 +187,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final PointerMove pointerMove = new PointerMove();
 
     ControllerHandler controllerHandler;
+    com.limelight.binding.input.pad.CoverControls coverControls;
     com.limelight.binding.audio.AudioHapticsEngine audioHapticsEngine;
     com.limelight.binding.input.haptics.UsbWaveformCompanion usbWaveformCompanion;
     com.limelight.binding.input.haptics.UsbRumbleCompanion usbRumbleCompanion;
@@ -531,6 +532,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (coverControls != null) coverControls.release();
         lifecycle.onConfigurationChanged(newConfig);
     }
 
@@ -619,6 +621,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (coverControls != null) coverControls.sync();
         lifecycle.onWindowFocusChanged(hasFocus);
     }
 
@@ -637,6 +640,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
         super.onMultiWindowModeChanged(isInMultiWindowMode);
+        if (coverControls != null) coverControls.sync();
         lifecycle.onMultiWindowModeChanged(isInMultiWindowMode);
     }
 
@@ -669,6 +673,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onResume() {
         super.onResume();
+        if (coverControls != null) coverControls.resume(true);
         com.limelight.ui.UiSoundscape.suspendForStream(this);
         if (!playedOnWhilePaused) lifecycle.onResume();
         playedOnWhilePaused = false;
@@ -676,6 +681,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onPause() {
+        if (coverControls != null) coverControls.resume(false);
         playedOnWhilePaused = playsWhilePaused() && !isFinishing();
         if (!playedOnWhilePaused) lifecycle.onPause();
         super.onPause();

@@ -565,6 +565,18 @@ public class StreamMenuTest {
     }
 
     @Test
+    public void coverToggleNeedsBothRearPresentationAndInput() {
+        StreamMenu.Options o = options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+        assertFalse(items(StreamMenu.mainPage(o)).contains(COVER_CONTROLS));
+        o.coverAvailable = true;
+        assertEquals(Boolean.FALSE, entry(StreamMenu.mainPage(o), COVER_CONTROLS).checked);
+        o.coverEnabled = true;
+        assertEquals(Boolean.TRUE, entry(StreamMenu.mainPage(o), COVER_CONTROLS).checked);
+        o.canSendInput = false;
+        assertFalse(items(StreamMenu.mainPage(o)).contains(COVER_CONTROLS));
+    }
+
+    @Test
     public void everyExistingActionIsStillReachable() {
         Set<StreamMenu.Item> reachable = EnumSet.noneOf(StreamMenu.Item.class);
         for (NvApp.Role role : NvApp.Role.values()) {
@@ -572,6 +584,7 @@ public class StreamMenuTest {
             StreamMenu.Options withControl = options(nativeApiHost(), role);
             withControl.nativeHostControl = true;
             withControl.hostMenu = true;
+            withControl.coverAvailable = true;
             withControl.usbForwarding = true;
             withControl.imageClipboard = true;
             withControl.sessionGuests = true;

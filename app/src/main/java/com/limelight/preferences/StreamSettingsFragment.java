@@ -412,8 +412,11 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         applySettingRules(prefs, true);
     }
 
+    private final com.limelight.binding.input.pad.CoverArea coverArea = new com.limelight.binding.input.pad.CoverArea();
+
     /** The setting rules and groups only; callers call {@link #refreshState} or summary helpers explicitly. */
     void applySettingRules(SharedPreferences prefs, boolean attachGroups) {
+        setShown("cover_controls", coverArea.available());
         Context context = getActivity();
         setShown(SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
                 com.limelight.computers.WakeRelayHost.supported(context));
@@ -692,6 +695,12 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     @Override
     public void onResume() {
         super.onResume();
+        coverArea.watch(getActivity(), () -> {
+            if (isAdded() && setShown("cover_controls", coverArea.available())) {
+                placeRows();
+                if (!((StreamSettings) getActivity()).searchQuery.isEmpty()) filterPreferences();
+            }
+        });
         if (studioCard != null) studioCard.setActive(true);
         boolean firstResume = initialStateApplied;
         initialStateApplied = false;
@@ -777,6 +786,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
 
     @Override
     public void onPause() {
+        coverArea.stop();
         dismissRecommendedReset();
         if (studioCard != null) studioCard.setActive(false);
         getPreferenceManager().getSharedPreferences().unregisterOnSharedPreferenceChangeListener(summaryUpdater);
@@ -912,6 +922,10 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         }
         PreferenceScreen screen = getPreferenceScreen();
         SwitchPreference hdr = StreamSettingsRowBindings.bindRowsAndPruneHardware(this, screen, settings);
+        findPreference("cover_controls").setOnPreferenceClickListener(row -> {
+            com.limelight.binding.input.pad.CoverEditor.show(getActivity());
+            return true;
+        });
         StreamSettingsDisplayOptions.configureDisplayAndMediaCapabilities(this, hdr);
 
         for (int i = 0; i < screen.getPreferenceCount(); i++) {

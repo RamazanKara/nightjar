@@ -16,4 +16,7 @@
         <item>關閉觸控</item>
         <item>觸控板（觸控板手勢）</item>
     </string-array>
+    <string name="cover_controls">外螢幕按鍵</string>
+    <string name="cover_hint">在內螢幕玩遊戲時，將外螢幕當作四個按鍵。關閉可節省電量。</string>
+    <string name="cover_unavailable">外螢幕按鍵無法使用。請完全展開手機後再試一次。</string>
 </resources>

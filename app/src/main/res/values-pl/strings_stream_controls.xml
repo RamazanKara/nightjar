@@ -16,4 +16,7 @@
         <item>Dotyk wyłączony</item>
         <item>Touchpad (gesty jak w touchpadzie)</item>
     </string-array>
+    <string name="cover_controls">Przyciski na ekranie zewnętrznym</string>
+    <string name="cover_hint">Używaj ekranu zewnętrznego jako czterech przycisków podczas gry na ekranie wewnętrznym. Wyłącz go, aby oszczędzać baterię.</string>
+    <string name="cover_unavailable">Przyciski zewnętrzne są niedostępne. Rozłóż telefon do końca i spróbuj ponownie.</string>
 </resources>

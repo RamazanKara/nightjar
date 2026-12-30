@@ -16,4 +16,7 @@
         <item>Dokunma kapalı</item>
         <item>Trackpad (dokunmatik yüzey hareketleri)</item>
     </string-array>
+    <string name="cover_controls">Kapak ekranı tuşları</string>
+    <string name="cover_hint">İç ekranda oynarken kapak ekranını dört tuş olarak kullanın. Pil tasarrufu için kapalı bırakın.</string>
+    <string name="cover_unavailable">Kapak ekranı tuşları kullanılamıyor. Telefonu tamamen açıp tekrar deneyin.</string>
 </resources>

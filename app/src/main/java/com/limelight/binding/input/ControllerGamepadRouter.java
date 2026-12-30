@@ -61,6 +61,7 @@ final class ControllerGamepadRouter {
                 releaseUsbInput(context);
             }
         }
+        handler.coverState = 0;
         handler.layoutInputMap = 0;
         handler.layoutLeftTrigger = handler.layoutRightTrigger = 0;
         handler.layoutLeftStickX = handler.layoutLeftStickY = handler.layoutRightStickX = handler.layoutRightStickY = 0;
@@ -374,6 +375,9 @@ final class ControllerGamepadRouter {
             if (handler.defaultContext.controllerNumber == controllerNumber) {
                 count = packFusionContext(count, handler.defaultContext.inputMap, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
                         handler.defaultContext.leftStickX, handler.defaultContext.leftStickY, handler.defaultContext.rightStickX, handler.defaultContext.rightStickY);
+                long rear = handler.coverState;
+                if (rear != 0) count = packFusionContext(count, (int) rear, (byte) (rear >>> 32),
+                        (byte) (rear >>> 40), (short) 0, (short) 0, (short) 0, (short) 0);
                 count = packFusionContext(count, handler.layoutInputMap, handler.layoutLeftTrigger, handler.layoutRightTrigger,
                         handler.layoutLeftStickX, handler.layoutLeftStickY, handler.layoutRightStickX, handler.layoutRightStickY);
             }
