@@ -285,7 +285,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: protocol/target/ios-native/appletvos-*/prefix
-          key: tvos-media-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch', 'protocol/vendor/sdl3-src/patches/tvos-pq-present.patch', 'protocol/vendor/sdl3-src/patches/tvos-back-leaves.patch', 'protocol/vendor/sdl3-src/patches/tvos-remote-keys.patch') }}
+          key: tvos-media-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch', 'protocol/vendor/sdl3-src/patches/tvos-pq-present.patch', 'protocol/vendor/sdl3-src/patches/tvos-back-leaves.patch', 'protocol/vendor/sdl3-src/patches/tvos-remote-keys.patch', 'protocol/vendor/sdl3-src/patches/tvos-keyboard-text.patch') }}
       - name: Build and verify the Apple TV .ipa
         run: |
           python3 desktop/package-ios.py --tvos --ipa
