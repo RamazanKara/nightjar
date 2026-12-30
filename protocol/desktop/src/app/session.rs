@@ -1198,13 +1198,14 @@ impl App {
                 }
                 None => (safe, None),
             };
-            let below = if cfg!(target_os = "ios")
+            let may_be_below = cfg!(target_os = "ios")
                 && streaming.settings.osc_below
                 && !streaming.settings.osc_only_l3_r3
                 && !streaming.mobile.on_monitor
-                && self.split.is_none()
-                && (streaming.onscreen_pad_shown(&self.pads) || self.overlay.osc_editor.active)
-            {
+                && self.split.is_none();
+            let pad_shown = streaming.onscreen_pad_shown(&self.pads);
+            streaming.follow_controls(may_be_below && pad_shown);
+            let below = if may_be_below && (pad_shown || self.overlay.osc_editor.active) {
                 let (mut w, mut h) = (0, 0);
                 // SAFETY: live SDL window on the main thread.
                 unsafe { SDL_GetWindowSize(window, &mut w, &mut h) };

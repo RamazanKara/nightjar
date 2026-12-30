@@ -32,10 +32,14 @@ final class GameOnscreenControls {
     // one is here. They also step aside while the game buttons are moved: they lie above those buttons and would
     // take the drags.
     boolean onscreenControlsShown() {
+        return settingsShowControls() && !movingGameButtons();
+    }
+
+    private boolean settingsShowControls() {
         return game.prefConfig != null && PadVisibility.shouldShow(
                 game.prefConfig.onscreenController, game.prefConfig.oscAutoHideOnController, game.physicalControllerConnected,
                 game.prefConfig.sendControllers, touchControlsWithPad() || controllerBringsLayout(),
-                ModernController.isAutoHideDesktop(game), PadVisibility.isDesktopSession(game.app)) && !movingGameButtons();
+                ModernController.isAutoHideDesktop(game), PadVisibility.isDesktopSession(game.app));
     }
 
     /** A connected controller has an on-screen layout of its own (#154 / nightjar#282): the player keeps touch beside that pad. */
@@ -117,11 +121,15 @@ final class GameOnscreenControls {
 
     /** Whether this stream shows controls that belong below the picture, before asking for the room. */
     boolean wantsLowerPad() {
+        return settingsWantLowerPad() && !movingGameButtons();
+    }
+
+    private boolean settingsWantLowerPad() {
         return game.prefConfig.oscBelow && !game.prefConfig.onlyL3R3
                 && game.externalPresentation == null && !SplitScreen.isSide(game.getIntent())
                 && game.app != null && game.app.getRole() != NvApp.Role.REMOTE_MONITOR
                 && (!game.connected || (game.conn != null && game.conn.canSendInput()))
-                && onscreenControlsShown() && !controllerBringsLayout();
+                && settingsShowControls() && !controllerBringsLayout();
     }
 
     private float pixelsPerMm() {
@@ -132,7 +140,8 @@ final class GameOnscreenControls {
 
     /**
      * The size to start with where the resolution follows the screen: the space above the controls. The saved
-     * resolution stays, and a later turn or fold only scales the picture.
+     * resolution stays, and a later turn or fold only scales the picture. When the controls leave, the stream asks
+     * for its full size (GameVideoReconfigure.onControlsBelow).
      */
     int[] launchSize() {
         if (!game.nativeResolutionStream || game.adaptiveLayout == null || !wantsLowerPad() || controllerHidesThem()) return null;
@@ -163,6 +172,7 @@ final class GameOnscreenControls {
      * and all of its other overlays at window size. A turn inside the same mode only moves views. */
     void updatePlacement() {
         if (game.adaptiveLayout == null || game.prefConfig == null || game.streamView == null) return;
+        game.videoOutput.reconfigure.onControlsBelow(settingsWantLowerPad());
         if (!game.prefConfig.oscBelow && lower == null) return;
         float mm = pixelsPerMm();
         boolean below = wantsLowerPad() && game.adaptiveLayout.controlsBelow(game.prefConfig.width, game.prefConfig.height, mm, boxes);

@@ -220,6 +220,34 @@ public class GameModernControlsTouchTest {
         }
     }
 
+    /** What gives the picture the whole screen back, and what only looks like it. */
+    @Test public void theRoomForTheControlsGoesWithThemNotWithATurnOrAMenu() {
+        Game game = below();
+        game.conn = new GameTouchInputTest.RecordingConnection();
+        GameVideoReconfigure room = game.videoOutput.reconfigure;
+        game.videoOutput.padLaunchSize = room.controlsBelow = true;
+        game.setPhysicalControllerConnected(true);
+        assertFalse("a controller", room.controlsBelow);
+        game.setPhysicalControllerConnected(false);
+        assertTrue(room.controlsBelow);
+        game.touchInput.setOnscreenControlsEnabled(false);
+        assertFalse("the controls' switch", room.controlsBelow);
+        game.touchInput.setOnscreenControlsEnabled(true);
+        assertTrue(room.controlsBelow);
+        game.prefConfig.oscBelow = false;
+        game.onscreenControls.updatePlacement();
+        assertFalse("the option", room.controlsBelow);
+        switchBelow(game);
+        assertTrue(room.controlsBelow);
+
+        reconfigure(game, "w360dp-h780dp-port");
+        assertTrue("a turn", room.controlsBelow);
+        ReflectionHelpers.setField(game.gameTouchControls, "editing", true);
+        game.onGameButtonsEditing();
+        assertFalse(game.onscreenControlsShown());
+        assertTrue("moving the game's buttons", room.controlsBelow);
+    }
+
     /** A controller hides the controls once their editor closes, and leaving the stream or making it small closes it. */
     @Test public void leavingWithTheEditorOpenAndAControllerConnectedDoesNotCrash() {
         Game game = below();

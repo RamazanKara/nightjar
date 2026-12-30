@@ -214,8 +214,115 @@ public class GameRotateReconfigureTest {
         }
     }
 
+    /** A stream on an 800x400 screen that started at 800x240, above the on-screen controls. */
+    private static Game aboveControls() {
+        Game game = connectedRotateStream(800, 240);
+        game.streamOrientation = StreamOrientation.AUTO;
+        game.nativeResolutionStream = true;
+        game.videoOutput.padLaunchSize = true;
+        game.videoOutput.fullSizeLandscape = true;
+        game.videoOutput.reconfigure.controlsBelow = true;
+        return game;
+    }
+
+    private static void track(Game game) {
+        game.videoOutput.startReconfigureTracking();
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
+    }
+
+    private static void controls(Game game, boolean below, long thenMs) {
+        game.videoOutput.reconfigure.onControlsBelow(below);
+        ShadowLooper.idleMainLooper(thenMs, TimeUnit.MILLISECONDS);
+    }
+
+    private static void assertRequests(int[]... sizes) {
+        assertEquals(sizes.length, ReconfigureBridge.requests.size());
+        for (int i = 0; i < sizes.length; i++) assertArrayEquals(sizes[i], ReconfigureBridge.requests.get(i));
+    }
+
+    private static final int[] FULL = {800, 400, 60000}, ABOVE = {800, 240, 60000};
+
+    @Test
+    public void theStreamFillsTheScreenOnceTheControlsLeaveAndMakesRoomOnceTheyStay() {
+        Game game = aboveControls();
+        track(game);
+        assertRequests();
+        controls(game, false, 1000);
+        assertRequests(FULL);
+        controls(game, true, 9000);
+        assertRequests(FULL);
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
+        assertRequests(FULL, ABOVE);
+        ShadowLooper.idleMainLooper(60, TimeUnit.SECONDS);
+        assertRequests(FULL, ABOVE);
+    }
+
+    @Test
+    public void aControllerThatDropsAgainAndAgainChangesTheSizeOnceEachWayAtMost() {
+        Game game = aboveControls();
+        track(game);
+        for (int i = 0; i < 5; i++) {
+            controls(game, false, 1000);
+            controls(game, true, 1000);
+        }
+        assertRequests(FULL);
+        ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
+        assertRequests(FULL, ABOVE);
+
+        // Out for a moment while it was connected all along: nothing at all.
+        controls(game, false, 1000);
+        ReconfigureBridge.requests.clear();
+        for (int i = 0; i < 3; i++) {
+            controls(game, true, 2000);
+            controls(game, false, 1000);
+        }
+        ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS);
+        assertRequests();
+    }
+
+    @Test
+    public void aTurnWhileTheControlsAreThereOnlyScalesThePicture() {
+        Game game = aboveControls();
+        track(game);
+        game.videoOutput.scheduleReconfigureCheck();
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
+        assertRequests();
+    }
+
+    @Test
+    public void controlsThatLeftWhileTheStreamConnectedLeaveNoSmallPicture() {
+        Game game = aboveControls();
+        game.connected = false;
+        controls(game, false, 1000);
+        assertRequests();
+        game.connected = true;
+        track(game);
+        assertRequests(FULL);
+    }
+
+    @Test
+    public void aFixedSizeOrADecoderThatCannotChangeItIsLeftAlone() {
+        Game fixed = aboveControls();
+        fixed.nativeResolutionStream = false;
+        fixed.videoOutput.padLaunchSize = false;
+        fixed.videoOutput.reconfigure.controlsBelow = false;
+        track(fixed);
+        controls(fixed, true, 20_000);
+        controls(fixed, false, 20_000);
+        assertRequests();
+
+        // As with Vulkan rendering.
+        Game vulkan = aboveControls();
+        ((Renderer) vulkan.decoderRenderer).changesSize = false;
+        track(vulkan);
+        controls(vulkan, false, 20_000);
+        controls(vulkan, true, 20_000);
+        assertRequests();
+    }
+
     private static class Renderer extends MediaCodecDecoderRenderer {
         private final int width, height;
+        boolean changesSize = true;
 
         Renderer(Game activity, PreferenceConfiguration prefs, int width, int height) {
             super(activity, prefs, null, 0, false, false, "", null);
@@ -229,7 +336,7 @@ public class GameRotateReconfigureTest {
         }
 
         @Override public int[] getReconfigureLimits() {
-            return new int[] {4096, 4096, 2, 2};
+            return changesSize ? new int[] {4096, 4096, 2, 2} : null;
         }
 
         @Override public boolean prepareForReconfigure(int width, int height) {

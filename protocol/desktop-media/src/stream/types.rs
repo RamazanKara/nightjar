@@ -71,7 +71,8 @@ pub struct LaunchPlan {
     pub audio_only: Option<AudioOnly>,
     pub settings: Settings,
     /// iPhone and iPad: the automatic resolution is the space above the on-screen controls, and a
-    /// turn or fold scales the picture instead of asking for another size.
+    /// turn or fold scales the picture instead of asking for another size. Once the controls leave,
+    /// the stream asks for the whole screen (`Streaming::follow_controls`).
     pub above_pad: bool,
     pub identity: Arc<ClientIdentity>,
     pub display: Display,
