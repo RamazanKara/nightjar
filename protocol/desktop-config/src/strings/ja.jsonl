@@ -9,7 +9,7 @@
 ["Continue my last game", "前回のゲームを続ける"]
 ["A chosen game", "選んだゲーム"]
 ["Launch at sign-in", "サインイン時に起動"]
-["Open this when Nightjar starts", "Nightjarの起動時に開く"]
+["Open when Nightjar starts", "Nightjarの起動時に開く"]
 ["Stop opening this when Nightjar starts", "Nightjarの起動時に開かない"]
 ["Starting on {} in {}", "{0}で{1}秒後に開始"]
 ["Starting on {}", "{} で開始しています"]

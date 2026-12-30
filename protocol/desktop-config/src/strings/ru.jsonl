@@ -9,7 +9,7 @@
 ["Continue my last game", "Продолжить последнюю игру"]
 ["A chosen game", "Выбранная игра"]
 ["Launch at sign-in", "Запуск при входе"]
-["Open this when Nightjar starts", "Открывать при запуске Nightjar"]
+["Open when Nightjar starts", "Открывать при запуске Nightjar"]
 ["Stop opening this when Nightjar starts", "Не открывать при запуске Nightjar"]
 ["Starting on {} in {}", "Запуск на {0} через {1}"]
 ["Starting on {}", "Запуск на {}"]

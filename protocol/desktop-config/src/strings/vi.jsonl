@@ -9,7 +9,7 @@
 ["Continue my last game", "Tiếp tục trò chơi gần nhất"]
 ["A chosen game", "Một trò chơi đã chọn"]
 ["Launch at sign-in", "Mở khi đăng nhập"]
-["Open this when Nightjar starts", "Mở mục này khi Nightjar khởi động"]
+["Open when Nightjar starts", "Mở mục này khi Nightjar khởi động"]
 ["Stop opening this when Nightjar starts", "Không mở mục này khi Nightjar khởi động nữa"]
 ["Starting on {} in {}", "Bắt đầu trên {0} sau {1}"]
 ["Starting on {}", "Đang khởi động trên {}"]

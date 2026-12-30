@@ -9,7 +9,7 @@
 ["Continue my last game", "Reprendre mon dernier jeu"]
 ["A chosen game", "Un jeu choisi"]
 ["Launch at sign-in", "Lancer à l’ouverture de session"]
-["Open this when Nightjar starts", "Ouvrir au lancement de Nightjar"]
+["Open when Nightjar starts", "Ouvrir au lancement de Nightjar"]
 ["Stop opening this when Nightjar starts", "Ne plus ouvrir au lancement de Nightjar"]
 ["Starting on {} in {}", "Démarrage sur {0} dans {1}"]
 ["Starting on {}", "Démarrage sur {}"]

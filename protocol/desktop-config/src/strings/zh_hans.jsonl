@@ -9,7 +9,7 @@
 ["Continue my last game", "继续上次的游戏"]
 ["A chosen game", "选定的游戏"]
 ["Launch at sign-in", "登录时启动"]
-["Open this when Nightjar starts", "Nightjar 启动时打开"]
+["Open when Nightjar starts", "Nightjar 启动时打开"]
 ["Stop opening this when Nightjar starts", "Nightjar 启动时不再打开"]
 ["Starting on {} in {}", "{1} 秒后在 {0} 上启动"]
 ["Starting on {}", "正在 {} 上启动"]

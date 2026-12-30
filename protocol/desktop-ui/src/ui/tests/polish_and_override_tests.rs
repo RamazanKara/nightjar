@@ -117,7 +117,7 @@ fn the_library_page_opens_a_games_menu_with_play_and_its_settings() {
     assert!(
         shows(&f, "Play")
             && shows(&f, "Game settings")
-            && shows(&f, "Open this when Nightjar starts"),
+            && shows(&f, "Open when Nightjar starts"),
         "{:?}",
         f.drawn
     );
@@ -1063,6 +1063,13 @@ fn the_tv_game_menu_can_choose_playnite_or_a_game_for_startup() {
             vec![entry],
         );
         let host = f.hosts.list[0].id;
+        // A game kept for the settings picker is not active after choosing Home.
+        f.l.open_game = Some(crate::config::OpenGame {
+            host: "Desk".into(),
+            install_id: "menu".into(),
+            app_id: 15,
+            title: title.into(),
+        });
         f.l.tv = true;
         f.l.open(Screen::Apps(host));
         f.settle();
@@ -1071,7 +1078,7 @@ fn the_tv_game_menu_can_choose_playnite_or_a_game_for_startup() {
             game: GameTarget::Classic { app: 15 },
         });
         f.settle();
-        let commands = click_text(&mut f, "Open this when Nightjar starts");
+        let commands = click_text(&mut f, "Open when Nightjar starts");
         assert!(commands.iter().any(|cmd| {
             matches!(cmd, Command::OpenOnStart(Some(game)) if game.host == "Desk"
                 && game.install_id == "menu" && game.app_id == 15 && game.title == title)

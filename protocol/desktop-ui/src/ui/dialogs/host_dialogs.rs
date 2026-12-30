@@ -224,7 +224,9 @@ impl Launcher {
                             host,
                             game,
                             &self.favourites,
-                            self.open_game.as_ref(),
+                            self.open_game.as_ref().filter(|_| {
+                                self.settings.open_on_start == crate::config::OpenOnStart::Chosen
+                            }),
                         ));
                         let sources = self.library_sources(view.hosts);
                         // From a PC's own list it is for that PC's app alone.
