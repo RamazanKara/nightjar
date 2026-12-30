@@ -887,7 +887,7 @@ impl Launcher {
             escape
         };
         let escape = if view.waking.is_some() {
-            if escape {
+            if escape && self.trial_active() {
                 commands.push(Command::CancelWake);
             }
             false

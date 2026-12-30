@@ -1379,8 +1379,10 @@ fn init_app_inner(
     pads.configure(&settings);
     pads.set_sc26_waker(Some(waker.clone()));
     let shows_launcher = !cfg!(feature = "demo-library")
-        && cli.is_none()
-        && std::env::var_os("NIGHTJAR_AUTOSTREAM").is_none();
+        && open_play::shows_launcher(
+            cli.is_some(),
+            std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),
+        );
     let updates = update_check::Updates::start(
         settings.check_updates && shows_launcher,
         shows_launcher,
@@ -1391,6 +1393,7 @@ fn init_app_inner(
         &store,
         &mut launcher,
         &hosts,
+        shows_launcher,
         open_play::opened_by_player(
             by_command_line,
             std::env::var_os("NIGHTJAR_AUTOSTREAM").is_some(),
@@ -1398,17 +1401,6 @@ fn init_app_inner(
         ),
         started,
     );
-    // A saved choice also belongs to an automatic start or an additional window.
-    if !cfg!(feature = "demo-library") {
-        let (own, folder) = cli::appearance();
-        launcher.load_plugins(
-            &store,
-            own,
-            folder,
-            open_play.first_window(),
-            !shows_launcher || open_play.run.is_some(),
-        );
-    }
     let store_dir = store.dir().to_path_buf();
     let store_read_only = store.is_read_only();
     let mcp_settings_sig = (

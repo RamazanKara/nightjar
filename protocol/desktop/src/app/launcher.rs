@@ -2274,7 +2274,14 @@ impl App {
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
         let launcher = &mut self.launcher;
-        if self.open_play.run.is_none() && connecting.is_none() && waking.is_none() {
+        if self.open_play.run.is_none()
+            && connecting.is_none()
+            && waking.is_none()
+            && crate::open_play::shows_launcher(
+                self.cli.as_ref().is_some_and(|cli| cli.waits()),
+                self.autostream.is_some(),
+            )
+        {
             launcher.returned_to_launcher();
         }
         let hosts_view = self.hosts.ui_view();

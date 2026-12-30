@@ -937,6 +937,13 @@ fn plugin_trial_yields_back_to_connection_and_wake() {
         [Command::CancelWake]
     ));
     assert!(f.l.trial_active());
+    f.l.select_plugin(&f.ctx, nightjar_policy::plugin::Event::Back);
+    f.settle();
+    assert!(!f.l.trial_active());
+    assert!(
+        f.press(Key::Escape).is_empty(),
+        "ordinary Back must not cancel wake"
+    );
 }
 
 #[test]
