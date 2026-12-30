@@ -110,6 +110,9 @@ final class PluginTrial {
             tabs.getLocationInWindow(xy);
             bottom = Math.max(bottom, base - xy[1]);
         }
+        if (content instanceof ShellFrame && bar.getHeight() != 0) {
+            ((ShellFrame) content).trialFoot(bottom + bar.getHeight() + 2 * space);
+        }
         if (params.leftMargin == inset + edges.left && params.rightMargin == inset + edges.right
                 && params.bottomMargin == bottom + space) return;
         params.setMargins(inset + edges.left, 0, inset + edges.right, bottom + space);
