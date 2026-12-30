@@ -152,7 +152,7 @@ pub(super) fn label(s: &str, limit: usize) -> bool {
 
 fn valid(p: &Plugin) -> bool {
     id(&p.id)
-        && p.id != "nightjar"
+        && !matches!(p.id.as_str(), "nightjar" | "own")
         && p.version > 0
         && p.license == "CC0-1.0"
         && label(&p.name, 32)
@@ -237,21 +237,21 @@ fn parts(root: &Value, form: &str) -> Result<Parts, Reason> {
             ["stream", "about", "ratings", "time", "alike"],
         ),
     ] {
-        if let Some(items) = v[page].get(list) {
-            let items = items.as_array().ok_or(Reason::Invalid)?;
-            if items.is_empty()
-                || items.len() > 5
+        if let Some(value) = v[page].get_mut(list) {
+            let items = value.as_array_mut().ok_or(Reason::Invalid)?;
+            if !items.iter().all(Value::is_string) {
+                return Err(Reason::Invalid);
+            }
+            items.retain(|x| known.contains(&x.as_str().unwrap_or_default()));
+            if items.len() > known.len()
                 || items
                     .iter()
                     .enumerate()
-                    .any(|(i, a)| !a.is_string() || items[..i].contains(a))
+                    .any(|(i, a)| items[..i].contains(a))
             {
                 return Err(Reason::Invalid);
             }
-            if items
-                .iter()
-                .all(|x| known.contains(&x.as_str().unwrap_or_default()))
-            {
+            if !items.is_empty() {
                 continue;
             }
         }
@@ -319,4 +319,20 @@ fn format_one_keeps_unknown_parts_local() {
     assert_eq!(p.parts(Form::Tablet).faces.text, Face::Mono);
     assert_eq!(p.parts(Form::Tablet).space, Space::Compact);
     assert_eq!(p.parts(Form::Tv).space, Space::Roomy);
+}
+
+#[test]
+fn unknown_list_entries_do_not_discard_known_neighbors() {
+    let mut v: Value = serde_json::from_slice(BUNDLED[0].1).unwrap();
+    v["home"]["rows"] = json!(["all", "future", "recent"]);
+    v["game"]["blocks"] = json!(["new", "time", "other", "about"]);
+    v["tv"] = json!({"game":{"blocks":[]},"home":{"rows":["unknown"]}});
+    let p = read(v.to_string().as_bytes()).unwrap();
+    assert_eq!(p.parts(Form::Phone).home.rows, [Row::All, Row::Recent]);
+    assert_eq!(
+        p.parts(Form::Phone).game.blocks,
+        [Block::Time, Block::About]
+    );
+    assert_eq!(p.parts(Form::Tv).home.rows, [Row::Recent, Row::Stores]);
+    assert_eq!(p.parts(Form::Tv).game.blocks, [Block::Stream, Block::About]);
 }

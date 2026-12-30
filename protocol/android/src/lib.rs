@@ -47,6 +47,7 @@ pub mod open_play;
 mod opus;
 pub mod party_audio;
 pub mod pin;
+pub mod plugin;
 mod platform;
 pub mod policy;
 pub mod policy_connect;

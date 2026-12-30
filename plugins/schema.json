@@ -160,7 +160,7 @@
       "allOf": [
         {"$ref": "#/$defs/id"},
         {
-          "not": {"const": "nightjar"}
+          "not": {"enum": ["nightjar", "own"]}
         }
       ]
     },

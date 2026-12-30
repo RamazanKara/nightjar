@@ -13,6 +13,9 @@ public final class NightjarPolicyJni {
     private NightjarPolicyJni() {
     }
 
+    /** Offline plugin cards, look or lifecycle event as JSON. */
+    public static native String plugin(String request);
+
     // One choice for the starting target and adjustments. Zero means a computed target.
     public static native String bitrateMode(int targetKbps, String lower);
     public static native String bitrateAdjustment(String mode, int manualKbps);

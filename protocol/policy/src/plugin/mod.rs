@@ -1,11 +1,19 @@
 //! Offline, data-only looks shared by Nightjar's launchers. No filesystem, timers or drawing.
 
 mod api;
+mod colors;
 mod parts;
 mod read;
+mod resolve;
+mod state;
+
+#[cfg(test)]
+mod tests;
+
 pub use api::*;
 pub use parts::*;
 pub use read::{Card, Chip, Palette, Plugin, Reason, read};
+pub use resolve::resolve;
 
 pub const FORMAT: u32 = 1;
 pub const PARTS: u32 = 1;
