@@ -116,7 +116,13 @@ impl Store {
             .map(|i| self.entries.remove(i).1)
             .unwrap_or_default();
         if self.entries.len() >= 16 {
-            self.entries.remove(0);
+            // Evict ordinary evidence before an explicit Undo or ongoing trial.
+            let i = self
+                .entries
+                .iter()
+                .position(|(_, e)| !e.undone && !e.active && e.trial.blocked_until == 0)
+                .unwrap_or(0);
+            self.entries.remove(i);
         }
         self.entries.push((k.clone(), e));
         &mut self.entries.last_mut().unwrap().1
@@ -161,6 +167,12 @@ impl Store {
     ) -> Option<Probe> {
         if !self.enabled
             || spent_ms >= 4000
+            || self.get(k).is_some_and(|e| {
+                e.samples.len() >= 48
+                    && e.samples
+                        .iter()
+                        .all(|(at, _, _)| fresh(now, *at, 30 * 86400))
+            })
             || self.failed.len() >= 64
             || self.failed(k, b.path)
             || self

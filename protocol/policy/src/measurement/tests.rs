@@ -171,7 +171,7 @@ fn paired_evidence_and_immediate_rollback() {
 fn october_codec_replay() {
     let table: serde_json::Value =
         serde_json::from_str(include_str!("../../../../site/data/device-results.json")).unwrap();
-    let mut hits = [0; 3];
+    let mut hits = [0; 4];
     for entry in table["entries"]
         .as_array()
         .unwrap()
@@ -224,12 +224,26 @@ fn october_codec_replay() {
         q.record.pc = Some(pc);
         let picked = decide(&q).stream.unwrap_or(q.baseline).path.mode.codec;
         hits[2] += i32::from(picked == best.1);
+        // Remove the link to isolate Faster from the frame-budget rescue.
+        q.record.link = None;
+        let local = decide(&q).stream.unwrap_or(q.baseline).path.mode.codec;
+        hits[3] += i32::from(local == best.1);
+        let median = |id| {
+            q.record
+                .device
+                .samples
+                .iter()
+                .find(|s| s.path.mode.codec == id)
+                .unwrap()
+                .decode_us
+        };
+        assert!(median(picked) <= median(auto) && median(local) <= median(auto));
         println!(
             "{} {auto:?} -> {picked:?}, fastest {:?}",
             entry["name"], best.1
         );
     }
-    assert_eq!(hits, [5, 5, 6]);
+    assert_eq!(hits, [5, 5, 6, 6]);
 }
 
 fn caps() -> Caps {
