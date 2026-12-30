@@ -1,4 +1,4 @@
-/** Check after the library settles. Only real input after expiry can earn a second check. */
+/** Check after the library settles. Retry cancelled work and refresh an expired answer only on input. */
 package com.limelight.ui;
 
 import android.os.Handler;
@@ -12,6 +12,8 @@ import com.limelight.nvstream.AutoRateCheck;
 public abstract class RateCheckPage extends NightjarActivity {
     private static final long QUIET_MS = 600;
     private static final long FRESH_MS = 60_000;
+    private static final long COOLDOWN_MS = 5000;
+    private static final int MAX_RETRIES = 2;
     // A long download is a reason to skip a page check. Never keep waking an unattended TV.
     private static final long MAX_LOAD_MS = 10_000;
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -19,7 +21,10 @@ public abstract class RateCheckPage extends NightjarActivity {
     private final ViewTreeObserver.OnGlobalFocusChangeListener moving = (from, to) -> activityChanged();
     private boolean visiting, touching, pending;
     private boolean repeated, loading;
-    private long readyAt, expiresAt, loadingUntil;
+    private long readyAt, expiresAt, loadingUntil, retryAt;
+    private int retries;
+    private final java.util.function.Consumer<AutoRateCheck> interrupted =
+            job -> timer.post(() -> workerInterrupted(job));
     private AutoRateCheck check;
 
     protected abstract boolean checkSelectedPc(AutoRateCheck candidate);
@@ -33,11 +38,20 @@ public abstract class RateCheckPage extends NightjarActivity {
             rateTargetReady();
             return;
         }
-        AutoRateCheck candidate = new AutoRateCheck();
+        AutoRateCheck candidate = new AutoRateCheck(interrupted);
         if (checkSelectedPc(candidate)) {
             check = candidate;
             expiresAt = SystemClock.uptimeMillis() + FRESH_MS;
         }
+    }
+
+    /** Only the worker that actually stopped without an answer may give back this visit. */
+    final void workerInterrupted(AutoRateCheck job) {
+        if (!visiting || check != job || retries >= MAX_RETRIES) return;
+        retries++;
+        check = null;
+        retryAt = SystemClock.uptimeMillis() + COOLDOWN_MS;
+        activityChanged();
     }
 
     /** A slow first PC response can arrive after the initial timer. Polls never reset a spent visit. */
@@ -75,7 +89,7 @@ public abstract class RateCheckPage extends NightjarActivity {
             return;
         }
         // A fling advances the deadline without allocating a new callback per frame.
-        readyAt = SystemClock.uptimeMillis() + QUIET_MS;
+        readyAt = Math.max(retryAt, SystemClock.uptimeMillis() + QUIET_MS);
         loadingUntil = readyAt + MAX_LOAD_MS;
         rateTargetReady();
     }
@@ -115,6 +129,8 @@ public abstract class RateCheckPage extends NightjarActivity {
     @Override protected void onPause() {
         visiting = false;
         touching = pending = repeated = loading = false;
+        retries = 0;
+        retryAt = 0;
         timer.removeCallbacks(idle);
         ViewTreeObserver tree = getWindow().getDecorView().getViewTreeObserver();
         tree.removeOnScrollChangedListener(scrolling);

@@ -24,6 +24,7 @@ public class RateCheckPageTest {
     public static class Library extends RateCheckPage {
         int calls, visits;
         boolean loading;
+        AutoRateCheck current;
         boolean focused = true;
         @Override protected void onCreate(android.os.Bundle state) {
             setTheme(com.limelight.R.style.AppTheme);
@@ -34,6 +35,7 @@ public class RateCheckPageTest {
         @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
             visits++;
             if (!libraryQuiet(loading)) return false;
+            current = candidate;
             calls++;
             return true;
         }
@@ -128,6 +130,26 @@ public class RateCheckPageTest {
             page.rateInput();
             waitMs(1000);
             assertEquals(2, page.calls);
+        }
+    }
+
+    @Test public void touchDuringTheCheckAllowsTwoSpacedRetriesAndNoMore() {
+        try (var screen = Robolectric.buildActivity(Library.class).setup().visible()) {
+            Library page = screen.get();
+            waitMs(600);
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                assertEquals(attempt, page.calls);
+                AutoRateCheck old = page.current;
+                page.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0, 0, 0));
+                page.workerInterrupted(old); // Worker reports cancellation, without an answer.
+                page.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0));
+                waitMs(4999);
+                assertEquals(attempt, page.calls);
+                waitMs(1);
+                page.workerInterrupted(old); // A late callback cannot cancel the replacement.
+            }
+            waitMs(120_000);
+            assertEquals(3, page.calls);
         }
     }
 }

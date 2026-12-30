@@ -60,7 +60,9 @@ public class AutoRateCheckTest {
             CountDownLatch waiting = new CountDownLatch(1);
             CountDownLatch result = new CountDownLatch(1);
             AtomicReference<Thread> worker = new AtomicReference<>();
-            AutoRateCheck check = new AutoRateCheck();
+            AtomicReference<AutoRateCheck> stopped = new AtomicReference<>();
+            java.util.function.Consumer<AutoRateCheck> callback = stopped::set;
+            AutoRateCheck check = new AutoRateCheck(callback);
             try {
                 assertTrue(check.start(page, pc, () -> {
                     worker.set(Thread.currentThread());
@@ -80,6 +82,8 @@ public class AutoRateCheckTest {
                     result.countDown();
                     worker.get().join(3000);
                     assertFalse(worker.get().isAlive());
+                    assertSame(check, stopped.get());
+                    java.lang.ref.Reference.reachabilityFence(callback);
                     assertFalse(new AutoRateCheck().start(page, pc, () -> null, null));
                 } finally {
                     AutoRateCheck.streamClosed();

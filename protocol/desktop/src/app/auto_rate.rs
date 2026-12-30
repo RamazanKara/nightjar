@@ -10,11 +10,13 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+const COOLDOWN: Duration = Duration::from_secs(5);
 const QUIET: Duration = Duration::from_millis(600);
 
 #[derive(Default)]
 struct Cancel {
     stopped: AtomicBool,
+    finished: AtomicBool,
     http: OnceLock<HostClientCanceller>,
 }
 
@@ -34,6 +36,8 @@ pub(crate) struct Page {
     ready: Option<Instant>,
     spent: Option<Instant>,
     repeated: bool,
+    retries: u8,
+    retry_at: Option<Instant>,
     worker: Option<Arc<Cancel>>,
 }
 
@@ -47,14 +51,23 @@ impl Drop for Page {
 
 impl Page {
     pub(crate) fn interrupt(&mut self) {
+        self.interrupt_at(Instant::now());
+    }
+
+    fn interrupt_at(&mut self, now: Instant) {
         self.ready = None;
         if let Some(worker) = self.worker.take() {
             worker.stop();
+            if self.retries < 2 && !worker.finished.load(Ordering::Acquire) {
+                self.retries += 1;
+                self.spent = None;
+                self.retry_at = Some(now + COOLDOWN);
+            }
         }
     }
 
     pub(crate) fn input(&mut self, now: Instant) {
-        self.interrupt();
+        self.interrupt_at(now);
         if !self.repeated && self.spent.is_some_and(|at| now.duration_since(at) >= FRESH) {
             self.spent = None;
             self.repeated = true;
@@ -81,15 +94,18 @@ impl Page {
     ) -> bool {
         let target = target.filter(|_| !loading);
         if self.screen != Some(screen) || self.target != target {
-            self.interrupt();
+            self.interrupt_at(now);
             if self.screen != Some(screen) {
                 self.spent = None;
                 self.repeated = false;
+                self.retry_at = None;
+                self.retries = 0;
             }
             self.screen = Some(screen);
             self.target = target;
         }
-        target.is_some() && self.spent.is_none() && now >= *self.ready.get_or_insert(now + QUIET)
+        let quiet = (now + QUIET).max(self.retry_at.unwrap_or(now));
+        target.is_some() && self.spent.is_none() && now >= *self.ready.get_or_insert(quiet)
     }
 }
 
@@ -170,21 +186,16 @@ impl App {
         let _ = std::thread::Builder::new()
             .name("auto-bitrate".into())
             .spawn(move || {
-                let Some(plan) = stream::idle_auto_rate(&record, &settings, display, &network)
-                else {
-                    return;
-                };
-                if worker.stopped.load(Ordering::Acquire) {
-                    return;
+                if let Some(plan) = stream::idle_auto_rate(&record, &settings, display, &network)
+                    && !worker.stopped.load(Ordering::Acquire)
+                    && let Ok(client) = stream::host_client_for(&identity, &record, &record.address)
+                {
+                    let _ = worker.http.set(client.canceller());
+                    if !worker.stopped.load(Ordering::Acquire) {
+                        client.check_auto_rate(&caps, &plan);
+                    }
                 }
-                let Ok(client) = stream::host_client_for(&identity, &record, &record.address)
-                else {
-                    return;
-                };
-                let _ = worker.http.set(client.canceller());
-                if !worker.stopped.load(Ordering::Acquire) {
-                    client.check_auto_rate(&caps, &plan);
-                }
+                worker.finished.store(true, Ordering::Release);
             });
     }
 }
@@ -192,6 +203,30 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn touch_or_late_cover_during_the_worker_gives_back_at_most_two_tries() {
+        let mut page = Page::default();
+        let start = Instant::now();
+        let pc = Screen::Apps(1);
+        let target = Some((1, Some(7)));
+        assert!(!page.due(start, pc, target, false));
+        let mut now = start + QUIET;
+        for attempt in 0..3 {
+            assert!(page.due(now, pc, target, false));
+            page.worker = Some(Arc::new(Cancel::default()));
+            page.spent = Some(now);
+            if attempt == 1 {
+                assert!(!page.due(now, pc, target, true));
+            } else {
+                page.input(now);
+            }
+            assert!(!page.due(now, pc, target, false));
+            now += COOLDOWN;
+            assert!(!page.due(now - Duration::from_millis(1), pc, target, false));
+        }
+        assert!(!page.due(now + FRESH, pc, target, false));
+    }
 
     #[test]
     fn library_traffic_delays_the_whole_quiet_window_and_preempts_a_worker() {
@@ -268,6 +303,7 @@ mod tests {
         assert!(!page.due(start + QUIET, pc, target, false));
         assert!(page.due(start + QUIET * 2, pc, target, false));
         let worker = Arc::new(Cancel::default());
+        worker.finished.store(true, Ordering::Release);
         page.worker = Some(worker.clone());
         page.spent = Some(start + QUIET);
         page.interrupt();

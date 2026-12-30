@@ -26,10 +26,22 @@ import com.limelight.utils.WiredLink;
 
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.lang.ref.WeakReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class AutoRateCheck {
     private static final AtomicReference<AutoRateCheck> ACTIVE = new AtomicReference<>();
+    private final WeakReference<Consumer<AutoRateCheck>> interrupted;
+
+    public AutoRateCheck() {
+        this(null);
+    }
+
+    public AutoRateCheck(Consumer<AutoRateCheck> interrupted) {
+        this.interrupted = new WeakReference<>(interrupted);
+    }
+
     private String hostUuid;
     private volatile boolean cancelled;
     private volatile NvHTTP checking;
@@ -139,6 +151,7 @@ public final class AutoRateCheck {
     }
 
     private void run(Context app, ComputerDetails pc, Supplier<String> identity, NvApp game, Display display) {
+        boolean ready = false;
         ConnectivityManager cm = null;
         ConnectivityManager.NetworkCallback watch = null;
         try {
@@ -174,7 +187,7 @@ public final class AutoRateCheck {
                         || !app.getSystemService(PowerManager.class).isInteractive()
                         || cancelled) return;
                 long started = android.os.SystemClock.elapsedRealtime();
-                boolean ready = client.checkAutoRate(pc.caps, plan);
+                ready = client.checkAutoRate(pc.caps, plan);
                 LimeLog.info("Auto page check " + (ready ? "ready" : cancelled ? "cancelled" : "inconclusive")
                         + " after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms at " + kbps + " kbps");
             }
@@ -186,6 +199,9 @@ public final class AutoRateCheck {
                 try { cm.unregisterNetworkCallback(watch); } catch (RuntimeException unavailable) { }
             }
             ACTIVE.compareAndSet(this, null);
+            // A completed answer remains usable. A click never waits for this callback.
+            Consumer<AutoRateCheck> retry = interrupted.get();
+            if (cancelled && !ready && retry != null) retry.accept(this);
         }
     }
 }
