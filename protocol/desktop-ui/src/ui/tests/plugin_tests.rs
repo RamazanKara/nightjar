@@ -481,16 +481,27 @@ fn compare_original_look() {
 }
 
 /// Prebuilt test binary only, under the lab measurement lock. A scrolling workload
-/// measures the launcher and tessellation together, before any software or GPU raster.
+/// measures Home, Settings and the library with their tessellation, before any software or GPU raster.
+/// `NIGHTJAR_PLUGIN_SPEED` is the part of "<look> <page>" to measure, or empty for all of it.
 #[test]
 #[ignore = "launcher scroll comparison on an idle CPU"]
 fn measure_plugin_scroll() {
-    if std::env::var_os("NIGHTJAR_PLUGIN_SPEED").is_none() {
+    let Ok(only) = std::env::var("NIGHTJAR_PLUGIN_SPEED") else {
         return;
-    }
+    };
     use nightjar_policy::plugin::{self as p, Event};
     use std::time::Instant;
-    for id in std::iter::once("").chain(p::BUNDLED.iter().map(|(id, _)| *id)) {
+    let looks = std::iter::once("").chain(p::BUNDLED.iter().map(|(id, _)| *id));
+    let pages = [
+        ("home", demo::Page::Home),
+        ("settings", demo::Page::Settings),
+        ("library", demo::Page::AllGames),
+    ];
+    for (id, (name, page)) in looks.flat_map(|id| pages.map(|page| (id, page))) {
+        let label = format!("{} {name}", if id.is_empty() { "own" } else { id });
+        if !label.contains(&only) {
+            continue;
+        }
         let mut f = scene("tv", [960., 540.], false);
         f.shots = false;
         if !id.is_empty() {
@@ -499,8 +510,8 @@ fn measure_plugin_scroll() {
         let start = Instant::now();
         f.frame(Vec::new());
         let first = start.elapsed();
-        f.settle();
-        let mut times = Vec::new();
+        demo_page(&mut f, page);
+        let (mut times, mut vertices) = (Vec::new(), 0);
         for n in 0..264 {
             let at = Instant::now();
             let delta = if n / 24 % 2 == 0 { -26. } else { 26. };
@@ -514,21 +525,28 @@ fn measure_plugin_scroll() {
                     modifiers: egui::Modifiers::NONE,
                 },
             ]);
-            std::hint::black_box(
+            let drawn = std::hint::black_box(
                 f.ctx
                     .tessellate(std::mem::take(&mut f.shapes), f.ctx.pixels_per_point()),
             );
             if n >= 24 {
                 times.push(at.elapsed().as_micros());
+                vertices += drawn
+                    .iter()
+                    .map(|part| match &part.primitive {
+                        egui::epaint::Primitive::Mesh(mesh) => mesh.vertices.len(),
+                        egui::epaint::Primitive::Callback(_) => 0,
+                    })
+                    .sum::<usize>();
             }
         }
         times.sort_unstable();
         println!(
-            "{} first_us={} scroll_median_us={} p95_us={}",
-            if id.is_empty() { "own" } else { id },
+            "{label} first_us={} scroll_median_us={} p95_us={} vertices={}",
             first.as_micros(),
             times[120],
-            times[228]
+            times[228],
+            vertices / times.len()
         );
     }
 }
@@ -1016,5 +1034,80 @@ fn plugin_trial_fits_long_italian_actions() {
                 .any(|(t, r, _)| t == label && b.expand(1.).contains_rect(*r)),
             "{form} {label} {b:?}"
         );
+    }
+}
+
+#[test]
+fn plugin_sizes_leave_room_for_the_focus_ring_and_return_without_a_look() {
+    use crate::theme::{plugin as paint, plugin_metrics as sizes, radius, space};
+    use nightjar_policy::plugin::{self as p, Form, Options};
+    crate::theme::own_palette();
+    let steps = [
+        space::XS,
+        space::S,
+        space::M,
+        space::L,
+        space::XL,
+        space::XXL,
+        space::XXXL,
+    ];
+    let own = || {
+        assert_eq!(steps.map(sizes::gap), steps);
+        assert_eq!(sizes::control_u8(radius::CONTROL), radius::CONTROL);
+        assert_eq!(sizes::inset_u8(radius::SMALL), radius::SMALL);
+        assert_eq!(sizes::surface_u8(radius::SHEET), radius::SHEET);
+        assert_eq!(sizes::cover(12.0), 12.0);
+    };
+    own();
+    let ring =
+        crate::ui::design_tokens::FOCUS_GAP_TV + crate::ui::design_tokens::FOCUS_RING_WIDTH_TV;
+    for (id, _) in p::BUNDLED {
+        for form in [Form::Phone, Form::Tablet, Form::Desktop, Form::Tv] {
+            let options = Options {
+                form,
+                language: "en".into(),
+                ..Default::default()
+            };
+            let look = p::bundled(id).unwrap().resolve("", &options).unwrap();
+            paint::set(Some(paint::Prepared::new(&look, None)));
+            let gaps = steps.map(sizes::gap);
+            assert!(gaps[1] >= ring, "{id}: {gaps:?}");
+            assert!(gaps.is_sorted(), "{id}: {gaps:?}");
+            assert!(gaps.iter().all(|g| g.fract() == 0.0), "{id}: {gaps:?}");
+            // A round control is a pill as high as the stage's buttons, and no more on a tall card.
+            let corner = f32::from(sizes::control_u8(radius::CONTROL));
+            assert!(corner <= 32.0, "{id}: {corner}");
+            assert!(f32::from(sizes::inset_u8(radius::SMALL)) <= corner);
+            assert_eq!(paint::control(12.0, 200.0), corner);
+            paint::set(None);
+            own();
+        }
+    }
+}
+
+#[test]
+fn plugin_dialogs_keep_nightjars_faces_gaps_and_corners() {
+    use nightjar_policy::plugin::Event;
+    let mut f = scene("desktop", [1280., 800.], false);
+    demo_page(&mut f, demo::Page::Home);
+    let face = |ctx: &egui::Context| {
+        let style = ctx.global_style();
+        (
+            style.text_styles[&egui::TextStyle::Body].family.clone(),
+            style.spacing.item_spacing,
+            style.visuals.widgets.inactive.corner_radius,
+        )
+    };
+    let own = face(&f.ctx);
+    for id in ["ledger", "pebble"] {
+        f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
+        f.settle();
+        let look = face(&f.ctx);
+        assert_ne!(look.0, own.0, "{id}");
+        assert_ne!(look.1, own.1, "{id}");
+        assert_ne!(look.2, own.2, "{id}");
+        let ctx = f.ctx.clone();
+        crate::theme::plugin::original(&ctx, || assert_eq!(face(&ctx), own, "{id}"));
+        assert_eq!(face(&ctx), look, "{id}: the page has its look again");
     }
 }

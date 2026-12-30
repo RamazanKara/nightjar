@@ -843,7 +843,7 @@ impl Launcher {
             if pin.up() {
                 ui.painter().rect_filled(ctx.content_rect(), 0.0, *NIGHT);
             }
-            if crate::theme::plugin::original(|| pin.ui(ui, &pcs, &mut commands)) {
+            if crate::theme::plugin::original_in(ui, |ui| pin.ui(ui, &pcs, &mut commands)) {
                 return commands;
             }
         }
@@ -1149,7 +1149,7 @@ impl Launcher {
         }
         // A page action may just have opened a dialog, after the input check above.
         let centered = self.centered_dialog();
-        crate::theme::plugin::original(|| self.dialogs(&ctx, &view, &mut commands));
+        crate::theme::plugin::original(&ctx, || self.dialogs(&ctx, &view, &mut commands));
         self.wake_again(&ctx, &commands);
         numpad::show(&ctx);
         // Disabled controls are still readable. Hide the page and its navigation together.

@@ -166,7 +166,7 @@ impl Launcher {
             return;
         };
         let name = &look.choice.name;
-        let event = paint::original(|| {
+        let event = paint::original(ctx, || {
             let focus = std::mem::take(&mut self.plugins.bar.focus);
             let mut draw = |ui: &mut Ui| {
                 let (event, on_bar) = prompt(ui, name, rescue, focus);
