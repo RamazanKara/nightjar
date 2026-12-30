@@ -1804,7 +1804,7 @@ impl Streaming {
             }
             self.skipped_picture = picture;
             let (refresh_us, was_waiting) = (
-                (1_000_000.0 / self.plan.display.refresh_hz.max(1.0)) as u64,
+                (1_000_000.0 / self.active_refresh_hz().max(1.0)) as u64,
                 self.skipped.waits(),
             );
             if let Some(hold) =
@@ -1954,7 +1954,7 @@ impl Streaming {
             (p.decoded.number, p.decoded.rtp),
             flipped.issued_us,
             flipped.returned_us,
-            pump::refresh_period_us(self.plan.display.refresh_hz),
+            pump::refresh_period_us(self.active_refresh_hz()),
             told,
         );
     }

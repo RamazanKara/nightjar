@@ -1239,3 +1239,64 @@ fn about_names_the_package_managers_command() {
         "Installed with Flatpak. Update it with: flatpak update"
     );
 }
+
+#[test]
+fn apple_tv_120_presets_apply_fixed_video_and_stay_out_of_game_settings() {
+    let mut f = settings_read_with(Settings {
+        native_scale: 50,
+        hdr: true,
+        bitrate_kbps: 5000,
+        controllers: false,
+        ..Settings::default()
+    });
+    f.l.tv = true;
+    f.l.apple_tv = false;
+    in_section(&mut f, "Display & image");
+    open_folds(&mut f);
+    assert!(!shows(&f, "1080p at 120 fps"));
+    f.l.apple_tv = true;
+    in_section(&mut f, "Display & image");
+    open_folds(&mut f);
+    assert!(shows(&f, "Presets") && shows(&f, "Native (recommended)"));
+    assert!(!shows(&f, "120 Hz presets"));
+    click_text(&mut f, "1080p at 120 fps");
+    f.settle();
+    click_text(&mut f, "Apply");
+    f.settle();
+    let s = &f.l.settings;
+    assert_eq!((s.width, s.height, s.native_scale, s.fps), (1920, 1080, 100, 120));
+    assert_eq!(s.codec, CodecPreference::Hevc);
+    assert!(!s.hdr && !s.sdr_10bit && !s.prefer_yuv444 && !s.vsync && !s.controllers);
+    assert_eq!(s.bitrate_kbps, 0);
+    assert_eq!(s.upscaling, crate::config::Upscaling::Bilinear);
+    in_section(&mut f, "Video");
+    assert!(shows(&f, "1080p at 120 fps") && shows(&f, "1440p at 120 fps"));
+    assert!(!shows(&f, "120 Hz presets"));
+    let id = f.hosts.list[0].id;
+    f.l.open_app_settings(id, &f.hosts.list[0], game(7));
+    for section in ["Video", "Display & image"] {
+        in_section(&mut f, section);
+        open_folds(&mut f);
+        assert!(!shows(&f, "Presets"));
+        assert!(!shows(&f, "1080p at 120 fps"));
+        assert!(!shows(&f, "1440p at 120 fps"));
+        assert!(shows(&f, if section == "Video" { "Resolution" } else { "Video scaling" }));
+    }
+    f.l.go(Screen::HostSettings(id));
+    f.settle();
+    in_section(&mut f, "Display & image");
+    open_folds(&mut f);
+    click_text(&mut f, "1440p at 120 fps");
+    f.settle();
+    click_text(&mut f, "Apply");
+    f.settle();
+    let host = f.l.edit_overrides.apply(&Settings::default());
+    assert_eq!((host.width, host.height, host.fps), (2560, 1440, 120));
+    assert_eq!(host.codec, CodecPreference::Hevc);
+    assert!(!host.hdr && !host.vsync);
+    assert_eq!(f.l.settings.width, 1920);
+    click_text(&mut f, "Undo");
+    f.settle();
+    assert!(f.l.edit_overrides.is_empty());
+    assert_eq!(f.l.edit_settings.width, 1920);
+}

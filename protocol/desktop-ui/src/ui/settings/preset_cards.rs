@@ -5,6 +5,103 @@
 
 use super::*;
 
+// The same keys identify the active preset and pin it to a PC, game or profile.
+const TV_120_KEYS: &[&str] = &[
+    "width",
+    "height",
+    "native_scale",
+    "fps",
+    "codec",
+    "hdr",
+    "sdr_10bit",
+    "prefer_yuv444",
+    "bitrate_kbps",
+    "lower_bitrate",
+    "adaptive_quality",
+    "upscaling",
+    "frame_pacing",
+    "vsync",
+    "vrr",
+    "frame_generation",
+    "frame_warp",
+    "motion_cover",
+];
+
+fn apply_tv_120(s: &mut Settings, width: u32, height: u32) {
+    (s.width, s.height, s.native_scale, s.fps) = (width, height, 100, 120);
+    s.codec = crate::config::CodecPreference::Hevc;
+    (s.hdr, s.sdr_10bit, s.prefer_yuv444) = (false, false, false);
+    s.bitrate_kbps = 0;
+    s.lower_bitrate = nightjar_policy::choices::LowerBitrate::Off;
+    s.adaptive_quality = crate::config::QualityMode::Off;
+    s.upscaling = crate::config::Upscaling::Bilinear;
+    s.frame_pacing = FramePacing::Latency;
+    (s.vsync, s.vrr) = (false, false);
+    s.frame_generation = crate::config::FrameGeneration::Off;
+    (s.frame_warp, s.motion_cover) = (false, false);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Choice {
+    Standard(Preset),
+    FullHd,
+    QuadHd,
+}
+
+impl From<Preset> for Choice {
+    fn from(preset: Preset) -> Self {
+        Self::Standard(preset)
+    }
+}
+
+impl Choice {
+    const FAST: [Self; 2] = [Self::FullHd, Self::QuadHd];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Standard(p) => preset_label(p),
+            Self::FullHd => "1080p at 120 fps",
+            Self::QuadHd => "1440p at 120 fps",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Standard(p) => preset_key(p),
+            Self::FullHd => "preset-1080p120",
+            Self::QuadHd => "preset-1440p120",
+        }
+    }
+
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Standard(_) => &CHANGES,
+            _ => TV_120_KEYS,
+        }
+    }
+
+    fn apply(self, s: &mut Settings, hz: Option<f32>) {
+        match self {
+            Self::Standard(p) => apply_preset(s, p, hz),
+            Self::FullHd => apply_tv_120(s, 1920, 1080),
+            Self::QuadHd => apply_tv_120(s, 2560, 1440),
+        }
+    }
+}
+
+const FAST_LINES: [(&str, &str, bool); 10] = [
+    ("codec", "Video codec", true),
+    ("hdr", "HDR", true),
+    ("sdr_10bit", "10-bit SDR", false),
+    ("prefer_yuv444", "4:4:4 full color", false),
+    ("lower_bitrate", "Lower bitrate", false),
+    ("adaptive_quality", "Adaptive quality", false),
+    ("frame_generation", "Frame generation", false),
+    ("frame_warp", "Frame Warp", false),
+    ("motion_cover", "Smooth over lost frames", false),
+    ("upscaling", "Upscaling", true),
+];
+
 /// What a preset replaces: [`choices::PRESET_KEYS`] and the switch that goes with V-Sync.
 const CHANGES: [&str; 11] = [
     "width",
@@ -36,12 +133,13 @@ const LINES: [(&str, &str, bool); 8] = [
 #[derive(Default)]
 pub(in crate::ui) struct PresetCards {
     /// The preset whose values show beside the present ones.
-    pub(in crate::ui) draft: Option<Preset>,
+    pub(in crate::ui) draft: Option<Choice>,
     undo: Option<Undo>,
     /// The comparison came or went, and what the focus and the page go to with it.
     land: Option<Land>,
     /// The frame the cards were last drawn in.
     drawn: u64,
+    scope: Option<Screen>,
 }
 
 struct Undo {
@@ -50,7 +148,7 @@ struct Undo {
     /// The stream settings as the preset left them.
     after: (u64, u64),
     custom: (Option<Screen>, Option<Screen>),
-    preset: Preset,
+    preset: Choice,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,7 +158,7 @@ enum Land {
         focus: bool,
     },
     Undo,
-    Card(Preset),
+    Card(Choice),
 }
 
 impl PresetCards {
@@ -92,7 +190,7 @@ struct Line {
 
 /// A card's words, laid out for its width.
 struct Card {
-    preset: Preset,
+    preset: Choice,
     lines: Vec<std::sync::Arc<egui::Galley>>,
 }
 
@@ -102,9 +200,21 @@ const GAP: f32 = space::S;
 const MARK: f32 = 18.0;
 
 impl Launcher {
-    fn preset_lines(&self, preset: Preset, vrr_capable: bool) -> Vec<Line> {
-        let mut then = self.settings.clone();
-        apply_preset(&mut then, preset, self.display.reported_refresh_hz());
+    fn card_settings(&self) -> &Settings {
+        if self.screen == Screen::Settings {
+            &self.settings
+        } else {
+            &self.edit_settings
+        }
+    }
+
+    fn offers_fast_cards(&self) -> bool {
+        self.apple_tv && matches!(self.settings_view.section, "Video" | "Display & image")
+    }
+
+    fn preset_lines(&self, preset: Choice, vrr_capable: bool) -> Vec<Line> {
+        let mut then = self.card_settings().clone();
+        preset.apply(&mut then, self.display.reported_refresh_hz());
         let value = |key: &str, s: &Settings| {
             // None of these names a controller's button.
             let style = crate::glyphs::Style::Xbox;
@@ -112,9 +222,17 @@ impl Launcher {
         };
         LINES
             .into_iter()
-            .filter(|&(key, ..)| key != "vrr" || vrr_capable)
+            .filter(|&(key, ..)| match preset {
+                Choice::Standard(_) => key != "vrr" || vrr_capable,
+                _ => !matches!(key, "fractional_vsync" | "upscaling"),
+            })
+            .chain(
+                FAST_LINES
+                    .into_iter()
+                    .filter(|_| !matches!(preset, Choice::Standard(_))),
+            )
             .filter_map(|(key, name, always)| {
-                let (now, then) = (value(key, &self.settings), value(key, &then));
+                let (now, then) = (value(key, self.card_settings()), value(key, &then));
                 (always || now != then).then_some(Line { name, now, then })
             })
             .collect()
@@ -123,21 +241,49 @@ impl Launcher {
     /// The cards, and under them the comparison or the way back.
     pub(super) fn presets_row(&mut self, ui: &mut Ui, commands: &mut Vec<Command>) {
         let frame = ui.ctx().cumulative_frame_nr();
-        let digest = self.settings.keys_digest(&CHANGES);
+        let fast = self.offers_fast_cards();
         let cards = &mut self.settings_view.presets;
-        // Back on the page after another one.
         cards.leave_before(frame.saturating_sub(1));
+        if cards.scope != Some(self.screen) {
+            *cards = PresetCards::default();
+            cards.scope = Some(self.screen);
+        }
         cards.drawn = frame;
-        if cards.undo.as_ref().is_some_and(|undo| undo.after != digest) {
+        let settings = if self.screen == Screen::Settings {
+            &self.settings
+        } else {
+            &self.edit_settings
+        };
+        if cards
+            .undo
+            .as_ref()
+            .is_some_and(|u| u.after != settings.keys_digest(u.preset.keys()))
+        {
             cards.undo = None;
         }
         let vrr_capable = self.vrr_capable();
-        let chosen = presets::chosen(&preset_current(
-            &self.settings,
-            vrr_capable,
-            self.display.reported_refresh_hz(),
-        ));
-        let value = chosen.map_or_else(|| tr("Custom").to_owned(), preset_value);
+        let hz = self.display.reported_refresh_hz();
+        let chosen = Choice::FAST
+            .into_iter()
+            .find(|choice| {
+                if !fast {
+                    return false;
+                }
+                let mut target = settings.clone();
+                choice.apply(&mut target, hz);
+                settings.keys_digest(TV_120_KEYS) == target.keys_digest(TV_120_KEYS)
+            })
+            .or_else(|| {
+                if self.screen != Screen::Settings {
+                    return None;
+                }
+                presets::chosen(&preset_current(settings, vrr_capable, hz)).map(Choice::Standard)
+            });
+        let value = match chosen {
+            Some(Choice::Standard(p)) => preset_value(p),
+            Some(choice) => choice.label().to_owned(),
+            None => tr("Custom").to_owned(),
+        };
         group_row(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(
@@ -160,15 +306,17 @@ impl Launcher {
             } else if self.settings_view.presets.undo.is_some() {
                 self.preset_undo(ui, commands);
             }
-            ui.label(
+            if self.screen == Screen::Settings {
+                ui.label(
                 RichText::new(tr("Native suits games. Desktop text suits reading and work; for sharper colored text, also turn on 4:4:4 full color where available."))
                     .font(regular(text::CAPTION))
                     .color(ON_SURFACE_VARIANT),
             );
+            }
         });
     }
 
-    fn preset_grid(&mut self, ui: &mut Ui, chosen: Option<Preset>) {
+    fn preset_grid(&mut self, ui: &mut Ui, chosen: Option<Choice>) {
         let draft = self.settings_view.presets.draft;
         let width = ui.available_width();
         let per_line = match width {
@@ -181,12 +329,20 @@ impl Launcher {
         // An Apple TV runs on mains power: nothing for Battery saver to save.
         let offered = Preset::ALL
             .into_iter()
-            .filter(|preset| !(cfg!(target_os = "tvos") && *preset == Preset::BatterySaver));
+            .filter(|p| {
+                self.screen == Screen::Settings && !(self.apple_tv && *p == Preset::BatterySaver)
+            })
+            .map(Choice::Standard)
+            .chain(
+                Choice::FAST
+                    .into_iter()
+                    .filter(|_| self.offers_fast_cards()),
+            );
         // One size for all the names: the smaller one where a name would need a second line.
-        let fits = |preset: Preset| {
+        let fits = |preset: Choice| {
             ui.painter()
                 .layout_no_wrap(
-                    tr(preset_label(preset)).to_owned(),
+                    tr(preset.label()).to_owned(),
                     semibold(text::CONTROL),
                     Color32::PLACEHOLDER,
                 )
@@ -201,8 +357,8 @@ impl Launcher {
         });
         let cards: Vec<Card> = offered
             .map(|preset| {
-                let mut s = self.settings.clone();
-                apply_preset(&mut s, preset, self.display.reported_refresh_hz());
+                let mut s = self.card_settings().clone();
+                preset.apply(&mut s, self.display.reported_refresh_hz());
                 let (w, h, fps, _) = stream_mode(&s, self.display);
                 let picture = format!("{w} × {h} · {}", trf("{} fps", &[&fps]));
                 let pacing = tr(s.frame_pacing.label());
@@ -211,12 +367,7 @@ impl Launcher {
                 };
                 let quiet = *ON_SURFACE_VARIANT;
                 let lines = vec![
-                    line(
-                        tr(preset_label(preset)),
-                        name_font.clone(),
-                        *ON_SURFACE,
-                        room,
-                    ),
+                    line(tr(preset.label()), name_font.clone(), *ON_SURFACE, room),
                     line(&picture, regular(text::CAPTION), quiet, room - MARK - 4.0),
                     line(pacing, regular(text::CAPTION), quiet, room),
                 ];
@@ -250,10 +401,10 @@ impl Launcher {
             let current =
                 draft.unwrap_or(preset) == preset && (draft.is_some() || chosen == Some(preset));
             let response = ui
-                .interact(at, Id::unique(preset_key(preset)), Sense::click())
+                .interact(at, Id::unique(preset.key()), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             response.widget_info(|| {
-                let name = tr(preset_label(preset));
+                let name = tr(preset.label());
                 egui::WidgetInfo::selected(egui::Role::RadioButton, true, current, name)
             });
             ui.ctx()
@@ -267,7 +418,7 @@ impl Launcher {
                 current,
                 chosen == Some(preset),
             );
-            self.focus_item(&response, preset_key(preset), false);
+            self.focus_item(&response, preset.key(), false);
             let view = &mut self.settings_view.presets;
             if view.land == Some(Land::Card(preset)) {
                 view.land = None;
@@ -286,7 +437,7 @@ impl Launcher {
     fn preset_comparison(
         &mut self,
         ui: &mut Ui,
-        preset: Preset,
+        preset: Choice,
         vrr_capable: bool,
         commands: &mut Vec<Command>,
     ) {
@@ -389,7 +540,7 @@ impl Launcher {
             .map(|line| format!("{}: {} → {}", tr(line.name), line.now, line.then));
         let said = said.collect::<Vec<_>>().join(", ");
         ui.ctx().accesskit_node_builder(apply.id, |node| {
-            node.set_label(format!("{}: {}", tr("Apply"), tr(preset_label(preset))));
+            node.set_label(format!("{}: {}", tr("Apply"), tr(preset.label())));
             node.set_description(said);
         });
         self.focus_item(&apply, "preset-apply", false);
@@ -410,20 +561,32 @@ impl Launcher {
             }
         } else if apply.clicked() {
             let mut before = Overrides::default();
-            before.capture(&self.settings, &CHANGES);
+            let layered = self.screen != Screen::Settings;
+            if layered {
+                before = self.edit_overrides.clone();
+            } else {
+                before.capture(&self.settings, preset.keys());
+            }
             let custom = (self.custom_size.take(), self.custom_fps.take());
             let hz = self.display.reported_refresh_hz();
-            apply_preset(&mut self.settings, preset, hz);
+            if layered {
+                preset.apply(&mut self.edit_settings, hz);
+                self.edit_overrides
+                    .capture(&self.edit_settings, preset.keys());
+            } else {
+                preset.apply(&mut self.settings, hz);
+            }
+            let after = self.card_settings().keys_digest(preset.keys());
             let view = &mut self.settings_view.presets;
             view.draft = None;
             view.undo = Some(Undo {
                 before,
-                after: self.settings.keys_digest(&CHANGES),
+                after,
                 custom,
                 preset,
             });
             view.land = apply.has_focus().then_some(Land::Undo);
-            commands.push(Command::SaveSettings);
+            commands.extend(self.screen.save_command());
         }
     }
 
@@ -458,9 +621,17 @@ impl Launcher {
             && let Some(undo) = view.undo.take()
         {
             view.land = button.has_focus().then_some(Land::Card(undo.preset));
-            self.settings = undo.before.apply(&self.settings);
+            if self.screen == Screen::Settings {
+                self.settings = undo.before.apply(&self.settings);
+            } else {
+                for key in undo.preset.keys() {
+                    self.edit_overrides
+                        .set(key, undo.before.value(key).cloned());
+                }
+                self.edit_settings = self.edit_overrides.apply(&self.inherited_settings);
+            }
             (self.custom_size, self.custom_fps) = undo.custom;
-            commands.push(Command::SaveSettings);
+            commands.extend(self.screen.save_command());
         }
     }
 

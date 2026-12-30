@@ -1058,9 +1058,13 @@ impl Launcher {
             self.open(Screen::Profiles);
             return;
         }
-        // Android's Presets, under the section's title and above the rows they change; a PC's,
-        // game's or profile's settings, a search and "Customized only" have none.
-        if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
+        // Games inherit preset values and expose only individual setting overrides.
+        let tv_cards = self.apple_tv
+            && !matches!(self.screen, Screen::AppSettings(_))
+            && matches!(self.settings_view.section, "Video" | "Display & image");
+        if !self.settings_view.listing()
+            && (tv_cards || (!layered && preset_section(self.settings_view.section)))
+        {
             self.presets_row(&mut column, commands);
             // A card of its own: the rows' group would otherwise join it.
             column.add_space(space::L);

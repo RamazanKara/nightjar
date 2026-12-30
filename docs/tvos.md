@@ -119,3 +119,35 @@ With a signing tool, keep the app extension when it asks. By hand, put each prof
 - If the Siri Remote stops responding while a Bluetooth keyboard is connected, use **Control+Option+Shift+Tab** on the keyboard to open the Control Center. Disconnect the keyboard to return to the remote.
 - If a 4K TV stays at 1080p after waking, reopen Nightjar once the TV is ready.
 - If the cards do not appear, move Nightjar to the top row of the Home Screen and focus it. If the static picture stays, check that the extension was kept and signed with its own tvOS profile. The verifier prints the signature, entitlement names and whether a profile is present for both bundles.
+
+## Experimental 120 Hz HDMI build
+
+Nightjar adapts [Moonlight 120Hz](https://github.com/lajoerkk/moonlight-120hz/tree/9397c4cb32b2d4619e8ce38739a5aaed34737852)
+to Nightjar's tvOS display bridge. It uses undocumented CADisplay APIs. A tvOS update may change or remove them.
+
+In **Video** or **Display & image**, open the **1080p at 120 fps** or **1440p at 120 fps**
+card in **Presets**. Review the changes and select **Apply**. The checkmark identifies the
+matching preset in both tabs. **Undo** restores the previous settings.
+Check the HDMI row during playback to confirm the actual refresh rate.
+
+Each preset uses a fixed resolution, 120 fps, HEVC 8-bit SDR 4:2:0, automatic bitrate,
+Bilinear scaling and low latency. It switches off reduced bitrate, adaptive quality, V-Sync,
+VRR, frame generation, Frame Warp and lost-frame smoothing. Game settings inherit the selected values.
+You can override individual settings for a game. Preset cards are hidden on game pages.
+
+For manual setup, choose 1920 × 1080 or 2560 × 1440 below the Native percentage choices in Video → Resolution.
+Percentage choices use the launch resolution for the session so an HDMI switch cannot apply the scale twice.
+Adaptive quality can still change the stream size independently.
+
+Choose 120 fps. Streams up to 1920 × 1080 (including 960 × 540) request 1080p output.
+Larger streams up to 2560 × 1440 request 1440p. Start with HEVC, Bilinear upscaling and HDR off.
+The negotiated stream mode triggers the request even when Match Frame Rate is off. Only an exact
+resolution and dynamic range match at 120 or 119.88 Hz qualifies. HDR10 requires Nightjar's existing
+HDR support. If no mode matches, standard display matching applies and the stream can still send 120 fps.
+Select 60 fps to disable the experiment.
+
+Check the debug overlay HDMI row for the target and tvOS readback status. Compare the TV's input
+information with Nightjar's Screen and shown-frame statistics separately.
+Verify that disconnecting and pressing Home return the display to its menu mode. Test resume as well.
+The single-profile build omits Top Shelf and the optional private network SDKs. For that variant,
+use the build and verification commands above with --no-top-shelf and leave RUBYLIGHT_NETWORK_SDKS unset.

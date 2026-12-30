@@ -608,6 +608,23 @@ impl Streaming {
                 codec_name(f.format)
             ),
         );
+        #[cfg(target_os = "tvos")]
+        {
+            unsafe extern "C" {
+                fn nj_tv_mode_status() -> *const std::ffi::c_char;
+            }
+            let (w, h, rate, _) = self.negotiated_video_mode();
+            let fast = rate.abs_diff(120_000) < 200;
+            let (w, h) = if fast { tv_output_size(w, h) } else { (w, h) };
+            // SAFETY: bridge returns a non-null process-lifetime C string.
+            let status = unsafe { std::ffi::CStr::from_ptr(nj_tv_mode_status()) };
+            let message = if fast && !matches!((w, h), (1920, 1080) | (2560, 1440)) {
+                "Choose 1080p or 1440p"
+            } else {
+                status.to_str().unwrap_or("Unknown")
+            };
+            lines.plain("HDMI", format!("{w}×{h} target · {message}"));
+        }
         // Packed 4:4:4 in HDR: whether the picture follows each scene (HDR10+), or why not.
         let hdr = self.texture.is_hdr();
         let peak = self.texture.packed_peak();
@@ -979,7 +996,7 @@ impl Streaming {
         let measures = overlay::Measures {
             rendered_fps,
             received_fps,
-            refresh_hz: self.plan.display.reported_refresh_hz(),
+            refresh_hz: self.active_display().reported_refresh_hz(),
             video_mbps: (received > 0)
                 .then(|| {
                     overlay::video_mbps(video_bytes.saturating_sub(self.last_video_bytes), secs)
@@ -1784,10 +1801,11 @@ impl Streaming {
     /// embedded in in-stream problem reports.
     pub fn diagnostics_text(&self, client_version: &str, client_renderer: &str) -> String {
         let decoder = lock(&self.shared.decoder).debug_label();
-        let display = self.plan.display.reported_refresh_hz().map(|hz| {
+        let output = self.active_display();
+        let display = output.reported_refresh_hz().map(|hz| {
             format!(
                 "{} × {} @ {:.2} Hz",
-                self.plan.display.width, self.plan.display.height, hz
+                output.width, output.height, hz
             )
         });
         let client = ClientDiagnostics {
