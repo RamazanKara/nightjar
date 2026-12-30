@@ -90,6 +90,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "renderer" | "display_output" | "amd_low_latency_decode" => cfg!(target_os = "linux"),
         "local_steam_buttons" => cfg!(target_os = "linux"),
+        "sound_period" => (crate::platform_hooks::hooks().sound_period)(),
         "steam_controller_direct" => {
             cfg!(any(target_os = "linux", windows, target_os = "macos"))
         }
@@ -1842,4 +1843,41 @@ fn steam_button_and_amd_clock_rows_show_only_where_they_work() {
     for (key, value) in saved.as_object().unwrap() {
         assert_eq!(&back[key], value, "{key}");
     }
+}
+
+/// "Sound output delay" is offered where the sound system takes it, on a computer only, and is saved
+/// under its own name.
+#[test]
+fn sound_output_delay_shows_only_where_it_does_something() {
+    use crate::config::SoundPeriod;
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (screen, tv, offered, muted) in [
+        (Screen::Settings, false, true, false),
+        (Screen::Settings, false, false, false),
+        (Screen::Settings, false, true, true),
+        (Screen::Settings, true, true, false),
+        (Screen::HostSettings(id), false, true, false),
+    ] {
+        crate::platform_hooks::offer_sound_period_for_test(offered);
+        f.l.settings.mute_audio = muted;
+        f.l.tv = tv;
+        f.l.go(screen);
+        f.l.settings_view.section = "Audio";
+        f.settle();
+        assert_eq!(
+            setting_keys(&f).contains(&"sound_period"),
+            offered && !tv && !muted && screen == Screen::Settings,
+            "{screen:?}, TV {tv}, offered {offered}, muted {muted}"
+        );
+    }
+    assert_eq!(Settings::default().sound_period, SoundPeriod::Automatic);
+    let saved: Settings =
+        serde_json::from_value(serde_json::json!({"sound_period": "Short"})).unwrap();
+    assert_eq!(saved.sound_period, SoundPeriod::Short);
+    assert_eq!(
+        serde_json::to_value(&saved).unwrap()["sound_period"],
+        "Short"
+    );
 }

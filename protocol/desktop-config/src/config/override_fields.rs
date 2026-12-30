@@ -234,6 +234,7 @@ settings_fields!(
     plain audio,
     plain audio_output_device,
     plain sound_buffer,
+    plain sound_period,
     plain window_mode,
     plain video_scaling,
     plain frame_pacing,

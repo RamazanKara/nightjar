@@ -124,6 +124,8 @@ fn cached_device_list(
     guard.1.clone()
 }
 
+pub use pipeline::sound_period_offered;
+
 pub fn audio_playback_devices() -> Vec<String> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<(u64, Vec<String>)>> =
         std::sync::OnceLock::new();

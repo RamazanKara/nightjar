@@ -4897,6 +4897,14 @@ override_allowed = false
 android_key = "list_sound_buffer"
 
 [[desktop_setting]]
+key = "sound_period"
+search = ["crackle", "stutter", "audio delay", "audio latency"]
+rust_type = "SoundPeriod"
+default_expr = "SoundPeriod::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "window_mode"
 search = ["full screen", "borderless", "exclusive fullscreen", "windowed"]
 rust_type = "WindowMode"

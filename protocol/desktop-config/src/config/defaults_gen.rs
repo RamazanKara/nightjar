@@ -7,7 +7,7 @@ use super::{
     GamepadMenuCombo, GamepadQuitCombo, GraphicsCard, HomeGroup, HomeLayout, HomeOrder,
     HomeSort, HostDisplay, Language, MicEcho, MouseMode, NativeDecoding, OpenOnStart,
     OverlayCorner, OverlayMode, PyroWaveDecoder, QualityMode, ReduceMotion, Renderer, Settings,
-    SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,
+    SoundPeriod, SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,
 };
 
 pub use nightjar_policy::settings_catalog_gen::{
@@ -41,6 +41,7 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "mute_on_focus_loss",
     "audio_passthrough",
     "sound_buffer",
+    "sound_period",
     "window_mode",
     "windowed_launcher",
     "video_scaling",
@@ -402,6 +403,7 @@ pub(super) fn default_settings() -> Settings {
         mute_on_focus_loss: false,
         audio_passthrough: false,
         sound_buffer: nightjar_policy::audio_reserve::SoundBuffer::Automatic,
+        sound_period: SoundPeriod::Automatic,
         window_mode: WindowMode::Borderless,
         windowed_launcher: cfg!(target_os = "macos"),
         video_scaling: VideoScaling::Fit,

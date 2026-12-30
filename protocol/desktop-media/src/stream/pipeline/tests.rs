@@ -454,10 +454,8 @@ fn a_muted_stream_opens_no_audio_output() {
         audio_renderer(
             shared.clone(),
             0,
+            &crate::config::Settings::default(),
             false,
-            String::new(),
-            false,
-            0,
             SoundMemory::default()
         )
         .init(&audio_setup(CODEC_AC3)),
@@ -467,10 +465,11 @@ fn a_muted_stream_opens_no_audio_output() {
         let mut muted = audio_renderer(
             shared.clone(),
             0,
-            true,
-            String::new(),
+            &crate::config::Settings {
+                mute_audio: true,
+                ..Default::default()
+            },
             false,
-            0,
             SoundMemory::default(),
         );
         assert_eq!(muted.init(&audio_setup(codec)), Ok(()), "codec {codec}");
