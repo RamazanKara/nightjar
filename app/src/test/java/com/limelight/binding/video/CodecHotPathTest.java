@@ -270,6 +270,6 @@ public class CodecHotPathTest {
             assertTrue("proguard-rules.pro missing keep rule: " + expectedRule,
                     keptMoonBridge.contains(expectedRule));
         }
-        assertEquals("expected 4 fast callbacks in bridge.rs", 4, found);
+        assertEquals("expected 5 fast callbacks in bridge.rs", 5, found);
     }
 }

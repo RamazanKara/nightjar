@@ -125,6 +125,7 @@ public class HostCapabilitiesContractTest {
             case WORKSTATION_AGENT: return "workstation_agent";
             case GAME_UPDATES: return "game_updates";
             case SCREEN_CHANGE: return "screen_change";
+            case GUESTS_CHANGED: return "guests_changed";
             default: return null;
         }
     }
