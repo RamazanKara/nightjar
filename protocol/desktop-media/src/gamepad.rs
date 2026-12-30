@@ -137,6 +137,9 @@ pub struct Gamepads {
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
+    /// Leave Steam and Quick Access with Game Mode, even with direct HID forced.
+    #[cfg(target_os = "linux")]
+    local_steam_buttons: bool,
     /// "Back button as Guide" (never with `back_opens_menu`, [`PadSettings`]).
     back_as_guide: bool,
     /// The settings' dead zones, for a mapping without its own.
@@ -506,6 +509,11 @@ impl Gamepads {
                     "nightjar: Steam Controller direct HID skipped (Steam Input manages it; set {SC26_HID_ENV}=1 to force)"
                 );
             });
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.local_steam_buttons =
+                std::env::var("NIGHTJAR_LOCAL_STEAM_BUTTONS").as_deref() == Ok("1");
         }
         self.sc26_disabled = !settings.controllers || !direct_allowed || self.sc26_elsewhere;
         if self.sc26_disabled {
@@ -1169,8 +1177,19 @@ impl Gamepads {
             match kind {
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                     let b = event.gbutton;
+                    #[cfg(target_os = "linux")]
+                    let system_button = self.local_steam_buttons
+                        && (i32::from(b.button) == SDL_GAMEPAD_BUTTON_GUIDE.0
+                            || i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC1.0);
                     let peers = self.peers(b.which, queue.controller_identity());
                     let pad = self.find(b.which)?;
+                    #[cfg(target_os = "linux")]
+                    if system_button
+                        && (pad.is_steam_virtual()
+                            || steam_deck_imu::is_steam_deck_pad(pad.usb_id, &pad.name))
+                    {
+                        return None;
+                    }
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_button(b.button, b.down, b.timestamp);
                     }

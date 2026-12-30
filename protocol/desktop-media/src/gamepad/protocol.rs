@@ -505,6 +505,16 @@ impl Gamepads {
 
         let mut action = None;
         if send_live {
+            // Before Guide hold, shortcut handling and mapping. A different button mapped to
+            // Guide can still reach the PC. Local navigation reports are separate.
+            #[cfg(target_os = "linux")]
+            if self.local_steam_buttons {
+                for event in &mut drained.events {
+                    if let Sc26QueuedEvent::Input { decoded, .. } = event {
+                        decoded.buttons &= !(button::SPECIAL | button::MISC);
+                    }
+                }
+            }
             if local_actions {
                 action = self.apply_sc26_live_chords(&mut drained);
             } else {
