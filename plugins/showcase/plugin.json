@@ -1,4 +1,4 @@
-{ "format": 1, "id": "showcase", "version": 1, "name": "Showcase", "author": "RamazanKara",
+{ "format": 1, "id": "showcase", "version": 1, "name": "Showcase", "author": "RamazanKara", "idea": "freender",
   "license": "CC0-1.0", "best": ["tv", "handheld"],
   "summary": "One game, one big Play button.",
   "description": "Your last game fills the screen. The round Play button in the center is already selected. Your recent games sit in one row below. Made for the couch and a remote.",
