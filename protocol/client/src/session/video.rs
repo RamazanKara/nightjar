@@ -627,6 +627,21 @@ impl IdleTimer {
     }
 }
 
+/// The oldest video packet (or `count` if none) and the video byte count.
+/// A fresh tail can share a read with several pictures waiting for the decoder.
+fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize) {
+    let mut first = count;
+    let mut bytes = 0;
+    for i in 0..count {
+        let datagram = batch.datagram(i);
+        if !rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
+            first = first.min(i);
+            bytes += datagram.len();
+        }
+    }
+    (first, bytes)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn receive_thread(
     mut socket: UdpSocket,
@@ -746,15 +761,8 @@ fn receive_thread(
             socket = next;
             continue;
         }
-        let mut real_bytes = 0usize;
-        let mut has_real = false;
-        for i in 0..count {
-            let datagram = batch.datagram(i);
-            if !rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
-                real_bytes += datagram.len();
-                has_real = true;
-            }
-        }
+        let (first, real_bytes) = video_datagrams(&batch, count);
+        let has_real = first < count;
         if !has_real {
             if reorder_deadline.is_some_and(|due| now_us() >= due) {
                 reorder_deadline = receive_batch_stamped_inner(
@@ -801,7 +809,7 @@ fn receive_thread(
         } else {
             idle.video();
             if let Some(progress) = direct.as_mut().and_then(|d| d.progress.as_mut())
-                && let Some(behind) = progress.received(batch.queued_us(count - 1))
+                && let Some(behind) = progress.received(batch.queued_us(first))
             {
                 control.with_session_quiet(|s| s.video_backlogged = behind);
             }

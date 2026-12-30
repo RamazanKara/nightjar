@@ -785,3 +785,35 @@ fn partial_video_stream_abandonment_latches_on_shared_for_parts_teardown() {
     );
     let _ = release.send(());
 }
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+#[test]
+fn progress_ping_uses_the_oldest_video_in_a_batch_and_skips_keepalives() {
+    let _ = now_us();
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
+    let mut batch = net::BatchReceiver::new(&socket, 1500, false);
+    assert_eq!(batch.receive(&socket).unwrap(), 0); // Enable kernel timestamps.
+    let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let to = socket.local_addr().unwrap();
+    let mut reader = sink::Progress::new(60);
+    for held in [true, false] {
+        sender
+            .send_to(&rubylight_protocol::wifi_keepawake::DATAGRAM, to)
+            .unwrap();
+        if held {
+            for picture in 1..=5 {
+                sender.send_to(&[picture; 100], to).unwrap();
+            }
+        }
+        // Either the decoder holds up the reader or no video has arrived yet.
+        std::thread::sleep(Duration::from_millis(120));
+        sender.send_to(&[6; 100], to).unwrap();
+        let count = batch.receive(&socket).unwrap();
+        let (first, bytes) = video_datagrams(&batch, count);
+        assert_eq!((first, bytes), (1, if held { 600 } else { 100 }));
+        assert_eq!(reader.received(batch.queued_us(first)), Some(held));
+    }
+}
