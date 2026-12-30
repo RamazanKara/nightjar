@@ -1343,6 +1343,12 @@ fn connect(
         unbatched_input: true,
         decode_queue_bound: 2,
         idr_request_interval: WEBOS_IDR_REQUEST_INTERVAL,
+        packet_path: Some(nightjar_core::session::PacketPath::new(
+            &crate::paths::data_dir(),
+            &request.uuid,
+            nightjar_desktop_config::tips::network_mark(&network, &request.address),
+            network.link_mbps,
+        )),
         timeline,
         input_only: role == AppRole::InputOnly,
         remote_monitor: role == AppRole::RemoteMonitor,

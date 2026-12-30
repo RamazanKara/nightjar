@@ -126,6 +126,11 @@ pub struct Look {
 }
 
 impl Streaming {
+    /// Start or undo the path-specific trial before requesting a resume.
+    pub fn change_packets(&self) -> bool {
+        self.session.change_packets()
+    }
+
     /// The host offers its doctor for this stream.
     fn doctor_offered(&self) -> bool {
         self.facts.role != AppRole::InputOnly
@@ -306,8 +311,10 @@ impl Streaming {
         let still_ms = self
             .last_arrival
             .map(|(_, at)| session::now_us().saturating_sub(at) / 1000);
-        let diagnosis = policy::frozen(still_ms)
+        let mut diagnosis = policy::frozen(still_ms)
             .unwrap_or_else(|| policy::diagnose(&report, host, &stream, &device, &can));
+        self.session
+            .packet_diagnosis(&mut diagnosis, &report, device.wireless);
         let mut technical = doctor::report_text(&report);
         let wlan_hint = self.doctor.wlan_streaming_hint();
         let hints = [

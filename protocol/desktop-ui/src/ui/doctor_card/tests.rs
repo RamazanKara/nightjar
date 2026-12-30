@@ -44,6 +44,7 @@ fn diagnosis(cause: RootCause, stage: Stage, key: KeyNumber) -> Diagnosis {
         remedies: Vec::new(),
         advice: Vec::new(),
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: false,
     }
 }
@@ -472,6 +473,7 @@ fn overload() -> Diagnosis {
             Advice::EaseThePc,
         ],
         upscaler: UpscalerVerdict::Fine,
+        packets: None,
         host_measured: true,
         ..diagnosis(RootCause::HostOverload, Stage::HostEncode, keys()[4])
     }

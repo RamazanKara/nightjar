@@ -1143,6 +1143,13 @@ impl<'a> App<'a> {
             ..Default::default()
         };
         self.overlay.health.add(&sample);
+        if running
+            .session
+            .packet_tick(stats.video, self.overlay.bitrate_kbps, sample.now_ms)
+        {
+            self.reconnect();
+            return;
+        }
         if self.launcher.settings.stream_tips {
             let large_kbps = self
                 .overlay

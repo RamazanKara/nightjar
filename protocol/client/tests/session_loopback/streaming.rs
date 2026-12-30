@@ -869,3 +869,122 @@ fn forged_encrypted_video_datagram_does_not_move_transport_feedback_base() {
     });
     assert_eq!(record.lock().unwrap().terminated, None);
 }
+
+#[test]
+fn doctor_packet_trial_recovers_a_route_that_drops_large_datagrams() {
+    use nightjar_core::session::PacketPath;
+    use nightjar_policy::doctor_v2::{
+        self, ActiveUpscaler, DeviceFacts, Platform, StreamFacts, packets::Status,
+    };
+    use nightjar_policy::health::StreamHealth;
+    use nightjar_policy::stats::Stats;
+    let dir = std::env::temp_dir().join(format!("packet-trial-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A logical second of moving video. The route passes the short one-packet frames,
+    // but loses every full-size datagram of the larger frames in two bursts.
+    // With an external UDP size filter in an isolated namespace, send everything
+    // and require exactly the same receiver counts as the in-process filter.
+    let external = std::env::var_os("NIGHTJAR_TEST_UDP_1250").is_some();
+    for (pass, expected) in [1392, 1200, 1200, 1392].into_iter().enumerate() {
+        let host = start_host(None);
+        let mut config = roaming_config();
+        config.location = Location::Local;
+        config.stream.packet_size = 1392;
+        config.packet_path = Some(PacketPath::new(&dir, "pc", "wifi".into(), 100));
+        let record = Arc::new(Mutex::new(Record::default()));
+        let session = start_session(&host, config, &record);
+        assert_eq!(session.outcome().config.packet_size, expected);
+        if pass >= 2 {
+            if pass == 2 {
+                assert!(session.change_packets());
+            }
+            session.stop();
+            continue;
+        }
+        let peer = host.peer(Media::Video);
+        let mut packets = Packetizer {
+            seq: 100,
+            spi: 0,
+            frame: 1,
+        };
+        let mut health = StreamHealth::default();
+        let mut total = 0;
+        session.packet_tick(session.stats().video, 20000, 0);
+        for second in 1..=15 {
+            for frame in 0..30 {
+                let large = matches!(second, 4 | 11) && (5..15).contains(&frame);
+                let mut payload = h264_idr();
+                if !large {
+                    payload.truncate(500);
+                }
+                let data = packets.frame_sized(&payload, 2, expected as usize);
+                for (n, mut datagram) in data.into_iter().enumerate() {
+                    if !large && n == 0 {
+                        datagram.truncate(payload.len() + 40);
+                    }
+                    if external || datagram.len() <= 1250 {
+                        host.video.send_to(&datagram, peer).unwrap();
+                    }
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+            until("last short frame after the burst", || {
+                session.stats().video.newest_frame >= second * 30
+            });
+            let now_ms = u64::from(second) * 1000;
+            let video = session.stats().video;
+            let received = video.frames_completed - total;
+            total = video.frames_completed;
+            let dropped = 30 - received;
+            assert!(!session.packet_tick(video, 20000, now_ms));
+            health.add(&Stats {
+                now_ms,
+                recent_video: true,
+                fps: 30,
+                loss_percent: Some(dropped as f32 * 100. / 30.),
+                ..Default::default()
+            });
+        }
+        assert_eq!(total, if pass == 0 { 430 } else { 450 });
+        let report = health.report(15000);
+        let mut diagnosis = doctor_v2::diagnose(
+            &report,
+            None,
+            &StreamFacts {
+                width: 1280,
+                height: 720,
+                fps: 30,
+                hdr: false,
+                ten_bit: false,
+                pyrowave: false,
+                packed_from_memory: false,
+                screen_width: 1280,
+                screen_height: 720,
+            },
+            &DeviceFacts {
+                platform: Platform::Linux,
+                constrained: false,
+                metalfx: false,
+                upscaler: ActiveUpscaler::Off,
+                receive_buffer: None,
+                wireless: false,
+                wifi_keepawake_active: false,
+            },
+            &Default::default(),
+        );
+        session.packet_diagnosis(&mut diagnosis, &report, false);
+        assert_eq!(
+            diagnosis.packets,
+            Some(if pass == 0 {
+                Status::Offer
+            } else {
+                Status::Helped
+            })
+        );
+        if pass == 0 {
+            assert!(session.change_packets());
+        }
+        session.stop();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

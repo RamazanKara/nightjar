@@ -162,7 +162,7 @@ fn peer(host: &HostRecord) -> String {
 
 /// The network toward `address`: its kind, its name where the system tells it, and the part of the
 /// address that names the network. Only its mark is kept.
-fn network_mark(network: &Network, address: &str) -> String {
+pub fn network_mark(network: &Network, address: &str) -> String {
     let address = address.trim_matches(['[', ']']);
     let prefix = match address.parse() {
         Ok(std::net::IpAddr::V4(ip)) => {

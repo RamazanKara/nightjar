@@ -1405,6 +1405,11 @@ fn doctor(ui: &mut egui::Ui, s: &mut Streaming, window: *mut SDL_Window) {
         colour: &look.colour,
     };
     match doctor_card::show(ui, &view) {
+        Some(Asked::ChangePackets) => {
+            if s.change_packets() {
+                reconnect(s);
+            }
+        }
         Some(Asked::Apply(remedy)) => s.doctor_pick(Pick::Apply(remedy)),
         Some(Asked::UndoBitrate) => s.doctor_pick(Pick::UndoBitrate),
         Some(Asked::UndoWifiKeepAwake) => s.doctor_pick(Pick::UndoWifiKeepAwake),

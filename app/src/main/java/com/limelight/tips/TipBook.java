@@ -94,7 +94,11 @@ public final class TipBook {
 
     /** A local mark for the path to this PC. Never look up a name or wait for a fresh test on launch. */
     public static String network(Context context, String address) {
-        if (!enabled(context)) return null;
+        return enabled(context) ? networkMark(context, address) : null;
+    }
+
+    /** The same private network identity for an explicit Stream Doctor trial, even with tips off. */
+    public static String networkMark(Context context, String address) {
         try {
             TipPlace.Way way = TipPlace.way(context, NumericAddress.parse(address));
             return way == null || TipPlace.UNKNOWN.equals(way.link) || way.mark.isEmpty() ? null : way.mark;

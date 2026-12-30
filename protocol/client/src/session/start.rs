@@ -179,6 +179,14 @@ pub(super) fn start(
     parts.local = Some(local);
     listener.stage_complete(Stage::NameResolution);
     decide_location(config.location, remote.ip(), &mut config.stream);
+    if !config.input_only
+        && config.stream.location == StreamLocation::Local
+        && config.stream.supported_video_formats & sdp::VIDEO_FORMAT_MASK_PYROWAVE == 0
+        && let Some(path) = config.packet_path.take()
+    {
+        *parts.packet_trial.get_mut().unwrap() =
+            super::packet_trial::Trial::start(path, &mut config.stream.packet_size);
+    }
     if !config.input_only && config.stream.recv_buf_kib == 0 {
         let asked = crate::video::recv_buffer_size(
             config.stream.bitrate_kbps.max(0) as u32,

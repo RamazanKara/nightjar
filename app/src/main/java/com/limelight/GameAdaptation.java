@@ -113,6 +113,14 @@ final class GameAdaptation {
                     return taken;
                 }, sample -> {
                     game.streamHealth.add(sample);
+                    com.limelight.utils.WifiFacts wifi = game.wifiDiagnostics == null ? null : game.wifiDiagnostics.latest();
+                    int kbps = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
+                    int link = wifi == null ? 0 : wifi.rxMbps > 0 ? wifi.rxMbps : wifi.linkMbps;
+                    boolean weak = wifi != null && (wifi.weakSignal() || (link > 0 && kbps >= link * 1000L));
+                    if (com.limelight.nvstream.jni.NightjarPolicyJni.packetTick(weak ? 0 : kbps)) {
+                        game.streamRecovery.reconnectStream(false, true);
+                        return;
+                    }
                     game.streamTips.sample(sample);
                     if (sample.fresh && sample.lossPercent > 0) smoothNetworkLoss();
                 })) {

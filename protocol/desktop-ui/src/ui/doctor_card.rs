@@ -51,6 +51,7 @@ pub struct View<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Apply(Remedy),
+    ChangePackets,
     UndoBitrate,
     UndoWifiKeepAwake,
     UndoResolution,
@@ -199,6 +200,33 @@ pub fn show(ui: &mut Ui, view: &View<'_>) -> Option<Action> {
         .iter()
         .map(|remedy| (copy::remedy(remedy), Action::Apply(*remedy)))
         .collect();
+    use nightjar_policy::doctor_v2::packets::Status;
+    if let Some(status) = d.packets {
+        let line = match status {
+            Status::Offer => {
+                wanted.push((
+                    tr("Try smaller packets and reconnect").into(),
+                    Action::ChangePackets,
+                ));
+                None
+            }
+            Status::Watching => Some(tr("Comparing network drops. Keep playing.")),
+            Status::Helped | Status::Saved => {
+                wanted.push((
+                    tr("Restore Auto and reconnect").into(),
+                    Action::ChangePackets,
+                ));
+                Some(tr(
+                    "Smaller packets helped. Saved for this PC on this network.",
+                ))
+            }
+            Status::NoBetter => Some(tr("Smaller packets did not help. Auto restored.")),
+            Status::Inconclusive => Some(tr("Too little data to compare. Auto restored.")),
+        };
+        if let Some(line) = line {
+            words(ui, line, regular(text::LABEL), quiet);
+        }
+    }
     for (shown, label, undo) in [
         (
             view.undo_wifi_keepawake,

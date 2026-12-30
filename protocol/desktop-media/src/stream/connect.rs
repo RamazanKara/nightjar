@@ -434,6 +434,7 @@ pub(super) fn session_config(
         cursor_state: false,
         // Set by the caller: once the route is known, and as it connects.
         jumbo_path: None,
+        packet_path: None,
         timeline: Default::default(),
     }
 }
