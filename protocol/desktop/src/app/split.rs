@@ -112,6 +112,11 @@ impl SplitScreen {
         self.assignments.keyboard_mouse() == returning
     }
 
+    fn park_pads(&mut self, pads: &mut Gamepads, returning: Side) {
+        std::mem::swap(pads, &mut self.other_pads);
+        self.current = returning;
+    }
+
     /// A side's stream size.
     pub(crate) fn side_size(&self) -> (u32, u32) {
         policy::side_size(self.full, self.setup.layout)
@@ -1215,21 +1220,22 @@ impl App {
         };
         if self.streaming.is_none() && split.introduced && split.current != side {
             // The other side's stream ended meanwhile, and its controllers are still here.
-            std::mem::swap(&mut self.pads, &mut split.other_pads);
-            split.current = side;
+            split.park_pads(&mut self.pads, side);
             return;
         }
         if split.other.is_some() || self.streaming.is_none() {
             return;
         }
+        self.split_finish_wheel();
+        let split = self.split.as_mut().expect("parking the presenting side");
         if !split.introduced {
             split.other_pads = self.pads.for_second_side(settings);
         }
-        std::mem::swap(&mut self.pads, &mut split.other_pads);
+        split.park_pads(&mut self.pads, side);
         let goes_back = split.keyboard_goes_back(side);
         split.other = self.streaming.take();
-        split.current = side;
         if let Some((s, _)) = split.other.as_mut() {
+            debug_assert!(!s.is_radial_wheel_open());
             s.steps_aside();
             // Key releases follow the keyboard: nothing stays down on the PC it leaves.
             if goes_back {
@@ -1693,17 +1699,22 @@ impl App {
         }
     }
 
+    /// Release the tap and restore controller forwarding while the outgoing side still
+    /// owns its pads. A parked stream keeps playing without another overlay update.
+    fn split_finish_wheel(&mut self) {
+        self.flush_pending_radial_start_tap();
+        if split_swap_wheel(&mut self.overlay) {
+            self.sync_radial_overlay_isolation();
+        }
+    }
+
     /// Swaps the sides: the other side's stream and controllers become `App::streaming` and
     /// `App::pads`, so the app's frame and the Control Center act on it.
     pub(crate) fn split_swap(&mut self) {
         let Some(other) = self.split.as_mut().and_then(|split| split.other.take()) else {
             return;
         };
-        // Finish on the old side. Its button-up will be routed to the other stream.
-        self.flush_pending_radial_start_tap();
-        if split_swap_wheel(&mut self.overlay) {
-            self.sync_radial_overlay_isolation();
-        }
+        self.split_finish_wheel();
         let split = self.split.as_mut().expect("swapping two sides");
         let Some(current) = self.streaming.replace(other) else {
             return;
@@ -2572,6 +2583,38 @@ mod tests {
             );
             assert_eq!(wheel.on_start_up(1, 502), StartUpAction::Pass);
             assert_eq!(wheel.on_start_up(2, 503), StartUpAction::Tap);
+        }
+    }
+
+    #[test]
+    fn split_park_releases_the_wheel_when_the_keyboard_side_reconnects() {
+        use nightjar_policy::radial_wheel::{HOLD_DELAY_MS, PollAction, Sector};
+
+        for countdown in [false, true] {
+            let mut split = split(false, true);
+            split.assignments.place(Input::KeyboardMouse, Side::Second);
+            split.starting = Some(Side::Second);
+            let returning = split.starting.unwrap();
+            assert!(split.keyboard_goes_back(returning));
+            let mut overlay = super::super::overlay::StreamOverlay::default();
+            let wheel = &mut overlay.radial_wheel;
+            wheel.on_start_down(true, 1, false, 0);
+            assert_eq!(wheel.poll(true, HOLD_DELAY_MS), PollAction::OpenWheel);
+            if countdown {
+                wheel.start_disconnect_countdown(Sector::Disconnect.place(), 500);
+            }
+            let mut capture = stream::OverlayCaptureState::default();
+            capture.set_radial_wheel(wheel.is_overlay_visible(), true, false);
+            assert!(capture.any_open());
+
+            // The parked side has no more overlay frames to restore its capture.
+            assert!(split_swap_wheel(&mut overlay));
+            let visible = overlay.radial_wheel.is_overlay_visible();
+            assert_eq!(capture.set_radial_wheel(visible, false, false), Some(true));
+            split.park_pads(&mut Gamepads::default(), returning);
+            assert_eq!(split.current, Side::Second);
+            assert!(!capture.any_open());
+            assert_eq!(overlay.radial_wheel.owner(), None);
         }
     }
 
