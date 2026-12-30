@@ -525,6 +525,7 @@ impl Evidence {
             Feature::DvrDownload => self.native_feature(self.dvr_download_offered, None),
             Feature::WorkstationAgent => self.native_feature(self.workstation_agent_offered, None),
             Feature::GameUpdates => self.native_feature(self.game_updates_offered, None),
+            Feature::GuestLaunch => self.serverinfo_version(self.guest_launch_version),
             Feature::ScreenChange => self.serverinfo_version_known(
                 self.screen_change_version,
                 i32::from(rubylight_protocol::screen_change::SERVERINFO_VERSION),

@@ -508,7 +508,8 @@ final class NvConnectionPreflight {
                 app.setAppId(details.runningGameId);
             } else if (!shortcut && app.isInitialized() && app.getControl() == NvApp.Control.NONE
                     && context.streamConfig.getPauseAndPlay() == null
-                    && details.caps.has(HostCapabilities.Feature.LAUNCH_BY_UUID)) {
+                    && details.caps.has(HostCapabilities.Feature.LAUNCH_BY_UUID)
+                    && details.caps.has(HostCapabilities.Feature.GUEST_LAUNCH)) {
                 // A game from our own list already has its UUID. Leave out the old number:
                 // the PC might have assigned it to a different game since we opened the list.
                 // Pause and Play still needs a current numeric target.

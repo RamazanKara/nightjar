@@ -1343,6 +1343,25 @@ fn numbered_input_needs_its_serverinfo_version() {
 }
 
 #[test]
+fn guest_launch_requires_an_explicit_serverinfo_offer() {
+    let xml =
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+    for (field, offered) in [
+        ("", false),
+        ("<GuestLaunchVersion>0</GuestLaunchVersion>", false),
+        ("<GuestLaunchVersion>1</GuestLaunchVersion>", true),
+    ] {
+        let caps = HostCapabilities::from_server_info_xml(
+            &xml.replace("</root>", &format!("{field}</root>")),
+        )
+        .unwrap();
+        assert_eq!(caps.has(Feature::GuestLaunch), offered);
+        let saved = caps.to_versioned_json().unwrap();
+        assert_eq!(HostCapabilities::from_versioned_json(&saved), caps);
+    }
+}
+
+#[test]
 fn screen_change_needs_exactly_the_version_this_client_speaks() {
     let xml =
         include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");

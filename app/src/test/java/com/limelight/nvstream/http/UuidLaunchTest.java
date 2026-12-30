@@ -202,15 +202,20 @@ public class UuidLaunchTest {
 
     @Test
     public void aRenumberedTileSkipsOnlyTheLookupTheHostCanDo() throws Exception {
-        for (String host : new String[] {"apollo", "vibepollo", "rubylight"}) {
+        for (String host : new String[] {"apollo", "vibepollo", "rubylight", "updated"}) {
             for (boolean shortcut : new boolean[] {false, true}) {
                 resetHost();
                 FakeHost.listed = new NvApp("Game", 99, false);
                 FakeHost.listed.setAppUuid(UUID);
                 NvApp tile = new NvApp("Game", 73, false);
                 tile.setAppUuid(UUID);
-                start(serverInfo(host, true, false), tile, shortcut ? "Game" : null);
-                boolean lookup = shortcut || host.equals("apollo");
+                boolean updated = host.equals("updated");
+                String info = serverInfo(updated ? "rubylight" : host, true, false);
+                if (updated) {
+                    info = info.replace("</root>", "<GuestLaunchVersion>1</GuestLaunchVersion></root>");
+                }
+                start(info, tile, shortcut ? "Game" : null);
+                boolean lookup = shortcut || !updated;
                 assertEquals(host, lookup ? 1 : 0, FakeHost.lookups);
                 assertEquals(host, List.of("launch"), FakeHost.requests);
                 Uri query = FakeHost.launches.get(0);

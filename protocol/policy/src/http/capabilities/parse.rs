@@ -121,6 +121,7 @@ impl Evidence {
             pairing_guide_version: -1,
             wifi_keepawake_version: -1,
             screen_change_version: -1,
+            guest_launch_version: -1,
             ..Default::default()
         };
         let (mut encoder, mut initial_encoder) = (false, false);
@@ -250,6 +251,7 @@ impl Evidence {
                 "PowerActionVersion" => e.power_action_version = unsigned(&text, 0xFFFF) as i32,
                 "SleepSupported" => e.sleep_supported = flag(&text) == Some(true),
                 "SleepAllowed" => e.sleep_allowed = flag(&text) == Some(true),
+                "GuestLaunchVersion" => e.guest_launch_version = unsigned(&text, 0xFFFF) as i32,
                 "currentgameuuid" => e.current_game_uuid = true,
                 "GameQuitTarget" => e.game_quit_target = Some(text),
                 _ => {}
