@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Java side of the native Vulkan video renderer (app/src/main/jni/vulkan).
  * Adapted from MoreOrLessSoftware/moonlight-android. Modified 2026-12-30 for
- * RamazanKara/Rubylight to report persistent HDR dataspace mismatches and remove duplicate latency counters.
+ * RamazanKara/Rubylight to follow Phone performance hints, report persistent HDR dataspace mismatches and remove duplicate latency counters.
  *
  * The decoder renders into {@link #getDecoderSurface()}. Native code imports each decoded
  * frame into Vulkan without a copy, converts and dithers it, and presents it on the output
@@ -137,6 +137,7 @@ public class VulkanRendererBridge {
     // handle and decoderSurface are used under the gate's lock once the renderer is running
     private final RendererGate gate = new RendererGate();
     private long handle;
+    private long hintTargetNs;
     private Surface decoderSurface;
     private GpuDriverStore.Driver activeCustomDriver;
     private Context activeDriverContext;
@@ -467,6 +468,19 @@ public class VulkanRendererBridge {
         try {
             if (handle != 0) {
                 nativeSetAdaptiveRefresh(handle, adaptive);
+            }
+        } finally {
+            gate.exit();
+        }
+    }
+
+    /** Zero releases the session, including while Android reports a warm or hot device. */
+    void setPerformanceHints(long targetNs) {
+        if (!gate.enter()) return;
+        try {
+            if (handle != 0 && hintTargetNs != targetNs) {
+                hintTargetNs = targetNs;
+                nativeSetPerformanceHints(handle, targetNs);
             }
         } finally {
             gate.exit();
@@ -929,6 +943,7 @@ public class VulkanRendererBridge {
     private static native int nativeHdr10PlusState(long handle);
     private static native void nativeSetJitterBuffer(long handle, int jitterBuffer);
     private static native void nativeSetAdaptiveRefresh(long handle, boolean adaptive);
+    private static native void nativeSetPerformanceHints(long handle, long targetNs);
     private static native void nativeSetStreamFrameRateMilliHz(long handle, int fpsMilliHz);
     private static native void nativeSetVsyncOffset(long handle, long offsetNs);
     private static native int nativeTakePresentedFrames(long handle);

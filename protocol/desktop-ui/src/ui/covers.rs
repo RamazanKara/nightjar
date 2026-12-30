@@ -136,6 +136,9 @@ fn tile_icon(title: &str) -> Option<Icon> {
     match title.as_str() {
         "desktop" => Some(Icon::Monitor),
         "big picture" | "steam big picture" => Some(Icon::Gamepad),
+        "playnite (fullscreen)" | "playnite fullscreen" | "playnite big picture" => {
+            Some(Icon::Grid)
+        }
         _ => None,
     }
 }

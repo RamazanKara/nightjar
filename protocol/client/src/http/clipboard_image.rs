@@ -158,38 +158,6 @@ fn validate_clipboard_blob_id(id: &str) -> Result<(), ImageClipboardError> {
     Ok(())
 }
 
-/// Only a stall ends a paced download. Validate the size before collecting
-/// the one copy required for the client's clipboard.
-pub(super) fn download_body(
-    request: &Request<'_>,
-    cancel: &transport::Cancel,
-) -> Result<transport::Response, Error> {
-    let mut bytes = Vec::new();
-    let mut response = transport::download_checked(
-        request,
-        cancel,
-        &[],
-        &Default::default(),
-        &mut |_, _| {},
-        |_, length| {
-            if length > request.body_limit as u64 {
-                return Err(Error::Malformed(
-                    "clipboard response exceeds its size limit".into(),
-                ));
-            }
-            Ok(())
-        },
-        |chunk| {
-            bytes.extend_from_slice(chunk);
-            Ok(())
-        },
-    )?;
-    if (200..=299).contains(&response.status) {
-        response.body = bytes;
-    }
-    Ok(response)
-}
-
 impl HostClient {
     fn clipboard_image_request(&self, png: Option<&[u8]>) -> Result<transport::Response, Error> {
         let target = self.url_target("actions/clipboard", Some("type=png"));
@@ -205,7 +173,7 @@ impl HostClient {
             body_limit: MAX_CLIPBOARD_IMAGE_BYTES + 1,
         };
         let Some(png) = png else {
-            return download_body(&request, &self.cancel);
+            return transport::get_while_moving(&request, &self.cancel);
         };
         // Streamed like a file: a host that refuses the image (413, 403) before reading it
         // closes the connection, and its answer, not the failed write, is what comes back.
@@ -296,7 +264,7 @@ impl HostClient {
             },
             body_limit: MAX_CLIPBOARD_IMAGE_BYTES + 1,
         };
-        let resp = download_body(&request, &self.cancel)?;
+        let resp = transport::get_while_moving(&request, &self.cancel)?;
         if resp.status != 200 {
             return Err(refused(resp.status, resp.reason));
         }
@@ -349,7 +317,7 @@ impl HostClient {
                 },
                 body_limit: 1024,
             };
-            let resp = download_body(&request, &self.cancel)?;
+            let resp = transport::get_while_moving(&request, &self.cancel)?;
             if resp.status != 200 && resp.status != 206 {
                 return Err(refused(resp.status, resp.reason));
             }
@@ -520,20 +488,24 @@ impl HostClient {
         let mut head_buf: Vec<u8> = Vec::with_capacity(24);
         let mut header_checked = false;
         let mut total: u64 = 0;
-        let result = transport::download_checked(
+        let result = transport::probe_stream(
             &request,
             &self.cancel,
-            &[],
-            &Default::default(),
-            &mut |_, _| {},
-            |head, len| {
-                if head.status != 200 {
+            None,
+            &mut |status, headers, _| {
+                if status == 404 {
+                    return Err(Error::NotFound("/actions/clipboard".into()));
+                }
+                if status != 200 {
                     return Err(Error::Status {
-                        code: i32::from(head.status),
+                        code: i32::from(status),
                         message: String::new(),
                     });
                 }
-                let content_type = head.header("Content-Type");
+                let content_type = headers
+                    .iter()
+                    .find(|(n, _)| n.eq_ignore_ascii_case("Content-Type"))
+                    .map(|(_, v)| v.as_str());
                 let is_png = content_type.is_some_and(|mime| {
                     mime.split(';')
                         .next()
@@ -547,14 +519,19 @@ impl HostClient {
                         content_type.unwrap_or_default()
                     )));
                 }
-                if len > MAX_CLIPBOARD_IMAGE_BYTES as u64 {
+                if let Some(len) = headers
+                    .iter()
+                    .find(|(n, _)| n.eq_ignore_ascii_case("Content-Length"))
+                    .and_then(|(_, v)| v.parse::<u64>().ok())
+                    && len > MAX_CLIPBOARD_IMAGE_BYTES as u64
+                {
                     return Err(Error::InvalidArgument(format!(
                         "too_large:The PC's image has {len} bytes, over {MAX_CLIPBOARD_IMAGE_BYTES}"
                     )));
                 }
                 Ok(())
             },
-            |chunk| {
+            &mut |chunk| {
                 total += chunk.len() as u64;
                 if total > MAX_CLIPBOARD_IMAGE_BYTES as u64 {
                     return Err(Error::InvalidArgument(format!(
@@ -585,10 +562,6 @@ impl HostClient {
             },
         );
         match result {
-            Ok(response) if response.status == 404 => Ok(None),
-            Ok(response) if response.status != 200 => {
-                Err(refused(response.status, response.reason))
-            }
             Ok(_) => {
                 if !header_checked {
                     png_size(&head_buf)?;

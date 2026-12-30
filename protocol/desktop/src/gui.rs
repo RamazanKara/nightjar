@@ -1416,6 +1416,12 @@ impl Gui {
         ((w, h), scale * self.ctx.zoom_factor())
     }
 
+    /// A frame without an overlay supersedes even a cached toast or menu.
+    #[cfg(target_os = "windows")]
+    pub fn overlay_hidden(&mut self) {
+        self.overlay.digest = None;
+    }
+
     /// The digest of the overlay pass that drew last, if any.
     pub fn overlay_shown(&self) -> Option<u64> {
         self.overlay.digest

@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Latenz-CSV konnte nicht gespeichert werden.</string>
     <string name="latency_csv_lost">Verlorene CSV-Zeilen: %1$d</string>
     <string name="title_phone_performance_hints">Leistungshinweise an Android</string>
-    <string name="summary_phone_performance_hints">Meldet Dekodierzeiten an Android, damit es den CPU-Takt erhöht, wenn das Dekodieren nicht hinterherkommt. Standardmäßig aus; zum Ausprobieren einschalten, falls das passiert.</string>
+    <string name="summary_phone_performance_hints">Melde Android die Dekodierzeit. Vulkan erhält zum Zeichnen die Zeit zwischen zwei Bildern statt 2 ms.</string>
     <string name="title_fractional_vsync">Fraktionales V-Sync</string>
     <string name="summary_fractional_vsync">Zeigt auf Displays mit fester Bildwiederholrate, die mit dem 2- bis 4-Fachen der Stream-fps laufen (z. B. 60 fps bei 120 Hz), jedes Bild gleich lang. Das verringert Ruckeln bei etwas mehr Verzögerung. Ohne Wirkung und ohne Verzögerung bei gleicher Rate, bei anderen Verhältnissen und bei VRR.</string>
     <string name="stream_menu">Stream</string>

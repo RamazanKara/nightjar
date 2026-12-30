@@ -163,6 +163,18 @@ public class OpenPlayTest {
     }
 
     @Test
+    public void theMenuCanReactivatePlayniteAfterSwitchingToHome() {
+        android.content.SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(context);
+        String choose = OpenPlay.menuLabel(context, "pc", 15, "menu");
+        OpenPlay.toggle(context, "pc", "Desk", 15, "menu", "Playnite (Fullscreen)");
+        settings.edit().putString(OpenPlay.SETTING, "pcs").commit();
+        assertEquals(choose, OpenPlay.menuLabel(context, "pc", 15, "menu"));
+        OpenPlay.toggle(context, "pc", "Desk", 15, "menu", "Playnite (Fullscreen)");
+        assertEquals("chosen", settings.getString(OpenPlay.SETTING, null));
+        assertEquals(15, OpenPlay.atEntry(context, launcher(), false, true).getIntExtra(GameDetailActivity.EXTRA_APP_ID, 0));
+    }
+
+    @Test
     public void aChosenGameCarriesItsStableIdAndAnOlderSaveOpensWithout() {
         OpenPlay.toggle(context, "pc", "Desk", 9, "t-hades", "Hades");
         assertEquals("t-hades", OpenPlay.atEntry(context, launcher(), false, true).getStringExtra(GameDetailActivity.EXTRA_STABLE_ID));

@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Не вдалося зберегти CSV затримки.</string>
     <string name="latency_csv_lost">Рядків CSV втрачено через чергу: %1$d</string>
     <string name="title_phone_performance_hints">Підказки продуктивності телефона</string>
-    <string name="summary_phone_performance_hints">Передавати час декодування в Android для підсилення частот CPU при відставанні декодера. Типово вимкнено; увімкніть для перевірки, якщо декодер не встигає.</string>
+    <string name="summary_phone_performance_hints">Повідомляти Android час декодування. Змінити цільовий час відтворення у Vulkan із 2 мс на інтервал між кадрами.</string>
     <string name="title_fractional_vsync">Дробова V-Sync</string>
     <string name="summary_fractional_vsync">На екранах із фіксованою частотою, у 2–4 рази вищою за fps трансляції (наприклад, 60 fps на 120 Гц), показує кожен кадр однаково довго: менше ривків, але трохи більша затримка. На екранах 1:1, із некратною частотою або VRR нічого не змінює й не додає затримки.</string>
     <string name="stream_menu">Трансляція</string>

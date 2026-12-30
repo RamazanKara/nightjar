@@ -1104,7 +1104,7 @@ impl<'a> App<'a> {
             }
             Some("controller_settings") => {
                 // Disconnect: the game keeps running on the PC.
-                self.end_stream(false, None);
+                self.leave_stream(false);
                 self.launcher.open_settings_section("Controller");
             }
             Some("picture") => self.menu_chosen(Chosen::Tile("overlay")),

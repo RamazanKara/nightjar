@@ -1799,6 +1799,8 @@ pub(crate) fn draw_overlay(
         if std::mem::take(&mut overlay.open_soft_keyboard) {
             s.open_screen_keyboard(window);
         }
+        #[cfg(target_os = "windows")]
+        gui.overlay_hidden();
         s.kms_overlay_hidden();
         return false;
     }

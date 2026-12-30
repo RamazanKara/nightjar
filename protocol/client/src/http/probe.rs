@@ -245,7 +245,7 @@ impl HostClient {
                 body_limit: bytes,
             },
             &self.cancel,
-            longest,
+            Some(longest),
             &mut |status, headers, _| {
                 status_ok(status)?;
                 let get = |name: &str| {

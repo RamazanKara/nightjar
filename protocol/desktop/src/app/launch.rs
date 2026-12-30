@@ -1024,7 +1024,7 @@ impl App {
             .open_play
             .run
             .as_ref()
-            .and_then(|run| run.shortcut_refusal(host, &app, resume, self.full_chroma_off))
+            .and_then(|run| crate::open_play::shortcut_refusal(run, host, &app, resume, self.full_chroma_off))
         {
             self.open_play_stop(why);
             return;

@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Nie udało się zapisać CSV opóźnień.</string>
     <string name="latency_csv_lost">Wiersze CSV utracone przez zaległości: %1$d</string>
     <string name="title_phone_performance_hints">Wskazówki wydajności telefonu</string>
-    <string name="summary_phone_performance_hints">Zgłaszaj czasy dekodowania systemowi Android, aby przyspieszał CPU, gdy dekodowanie nie nadąża. Domyślnie wyłączone; wypróbuj, jeśli dekodowanie nie nadąża.</string>
+    <string name="summary_phone_performance_hints">Podawaj Androidowi czas dekodowania. Ustaw docelowy czas renderowania w Vulkanie na odstęp między klatkami zamiast 2 ms.</string>
     <string name="title_fractional_vsync">Ułamkowy V-Sync</string>
     <string name="summary_fractional_vsync">Na ekranach ze stałym odświeżaniem 2–4 razy wyższym niż fps strumienia (np. 60 fps na 120 Hz) wyświetla każdą klatkę równie długo, co zmniejsza zacięcia kosztem niewielkiego opóźnienia. Nie działa i nie dodaje opóźnienia, gdy odświeżanie jest równe fps lub nie jest jego wielokrotnością, ani na ekranach z VRR.</string>
     <string name="stream_menu">Strumień</string>

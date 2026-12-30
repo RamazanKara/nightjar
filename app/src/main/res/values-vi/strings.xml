@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">Không thể lưu CSV độ trễ.</string>
     <string name="latency_csv_lost">Số dòng CSV bị mất do tồn đọng: %1$d</string>
     <string name="title_phone_performance_hints">Gợi ý hiệu năng của điện thoại</string>
-    <string name="summary_phone_performance_hints">Báo thời gian giải mã cho Android để tăng xung CPU khi giải mã chậm nhịp. Mặc định tắt; bật lên để thử khi giải mã bị chậm.</string>
+    <string name="summary_phone_performance_hints">Báo thời gian giải mã cho Android. Với Vulkan, dùng khoảng thời gian giữa hai khung hình làm mục tiêu kết xuất thay cho 2 ms.</string>
     <string name="title_fractional_vsync">V-Sync phân số</string>
     <string name="summary_fractional_vsync">Giữ mỗi khung hình đều nhau trên màn hình tần số cố định chạy ở 2x-4x fps luồng (như 60 fps trên 120 Hz) để giảm giật với thêm chút độ trễ. Không có tác dụng hay độ trễ trên màn hình 1:1, không bội số hoặc VRR.</string>
     <string name="stream_menu">Stream</string>
