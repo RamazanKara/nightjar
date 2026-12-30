@@ -438,7 +438,12 @@ impl App {
 
     /// Routes synthetic SC26 gamepad transitions into Control Center navigation or Launch Curtain
     /// dismissal/chords while cleaning up stick/repeat state on SC26 unplug.
-    pub(crate) fn dispatch_sc26_stream_events(&mut self, events: &[SDL_Event], route_local: bool) {
+    pub(crate) fn dispatch_sc26_stream_events(
+        &mut self,
+        events: &[SDL_Event],
+        route_local: bool,
+        wheel_armed: bool,
+    ) {
         if !route_local {
             self.stick_nav.clear();
             self.nav_repeat.clear();
@@ -450,7 +455,20 @@ impl App {
                 let pad_id = unsafe { event.gdevice.which.0 };
                 self.stick_nav.remove_pad(pad_id);
                 self.nav_repeat.remove_pad(pad_id);
+                self.remove_radial_pad(pad_id);
                 self.cancel_sc26_stream_pointer_buttons();
+                continue;
+            }
+            // Physical button edges are emitted even while HID reports go straight to the PC.
+            // Always consume an owner's release, including after the window lost focus.
+            if matches!(
+                kind,
+                SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP
+            ) && (self.overlay.radial_wheel.phase()
+                != nightjar_policy::radial_wheel::Phase::Idle
+                || (wheel_armed && kind == SDL_EVENT_GAMEPAD_BUTTON_DOWN))
+                && self.dispatch_radial_wheel_event(event, kind, false)
+            {
                 continue;
             }
             if !route_local {

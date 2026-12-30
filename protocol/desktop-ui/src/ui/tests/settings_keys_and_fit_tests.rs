@@ -824,7 +824,7 @@ fn auto_is_the_size_a_tvs_app_names() {
     f.l.settings.ui_zoom = 115;
     f.settle();
     assert_eq!(f.ctx.zoom_factor(), 1.15);
-    f.l.settings = crate::ui::settings::reset_to_defaults(&f.l.settings);
+    f.l.settings = crate::ui::settings::reset_to_defaults(&f.l.settings, false);
     f.settle();
     assert_eq!(f.ctx.zoom_factor(), 1.5);
 }

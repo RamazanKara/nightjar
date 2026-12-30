@@ -689,6 +689,16 @@ public class HostCapabilitiesTest {
     }
 
     @Test
+    public void onlyHostDefaultInheritsThePcsVirtualDisplayForRotation() {
+        String fields = "<VirtualDisplayCapable>true</VirtualDisplayCapable>";
+        assertFalse(caps(fields).virtualDisplayDefault());
+        HostCapabilities offered = caps(fields + "<VirtualDisplayDefault>true</VirtualDisplayDefault>");
+        assertTrue(HostCapabilities.fromJson(offered.toJson()).virtualDisplayDefault());
+        assertTrue(com.limelight.preferences.HostDisplayChoice.HOST_DEFAULT.requestsVirtualDisplay(offered.virtualDisplayDefault()));
+        assertFalse(com.limelight.preferences.HostDisplayChoice.PHYSICAL.requestsVirtualDisplay(offered.virtualDisplayDefault()));
+    }
+
+    @Test
     public void displayModesNeedRubylight221AndAWorkingVirtualDisplay() {
         String fields = "<VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>true</VirtualDisplayDriverReady>";
         for (String version : new String[] {"2.2.0", "2.2.1-rc.3", "2.2.1-beta.3", "2.0.0-rc.19", "1.0", "test"}) {

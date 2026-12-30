@@ -39,9 +39,11 @@ abstract class ModernControllerHarness {
     PreferenceConfiguration prefs;
     /** The pointer touchpad's output, recorded by the tests. */
     final List<int[]> pointerMoves = new ArrayList<>();
+    final List<int[]> cameraMoves = new ArrayList<>();
     final List<Integer> pointerButtons = new ArrayList<>();
     final List<int[]> pointerScrolls = new ArrayList<>();
     final ModernController.PointerSink pointerSink = new ModernController.PointerSink() {
+        @Override public void aim(int dx, int dy) { cameraMoves.add(new int[] {dx, dy}); }
         @Override public void move(int dx, int dy) { pointerMoves.add(new int[] {dx, dy}); }
         @Override public void button(int button, boolean down) { pointerButtons.add(down ? button : -button); }
         @Override public void scroll(int vertical, int horizontal) { pointerScrolls.add(new int[] {vertical, horizontal}); }
@@ -62,6 +64,7 @@ abstract class ModernControllerHarness {
         prefs.showGuideButton = true;
         prefs.showTouchpadButton = true;
         pointerMoves.clear();
+        cameraMoves.clear();
         pointerButtons.clear();
         pointerScrolls.clear();
         // The editor's panel settles at once, so sizes and places are read as they end up.

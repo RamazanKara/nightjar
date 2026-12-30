@@ -1307,6 +1307,11 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
         return Math.min(r.writtenTimes.leadNs(heldNs, r.vsyncPresentationDeadlineNs), r.vsyncIntervalNs / 2);
     }
 
+    @Override public boolean usesWriteLead() {
+        return r.vsyncIntervalNs > 0 && !streamExceedsDisplayRefresh() && !adaptiveInUse() &&
+                (r.hostPhaseLock || beatFits());
+    }
+
     @Override public long intervalNs() {
         return r.vsyncIntervalNs;
     }

@@ -43,6 +43,28 @@ final class TouchPresetTransfer {
 
     private TouchPresetTransfer() {}
 
+    // 8.1 and 8.2 require layout text to round-trip exactly. Their importer discards the
+    // file-local row IDs after remapping links, so carry the two orientation flags there.
+    private static final String RELATIVE = "|aim=relative|";
+
+    private static String cameraSuffix(Map<String, ?> snapshot, String id) {
+        Object land = snapshot.get(layoutKey(id, true)), port = snapshot.get(layoutKey(id, false));
+        boolean l = land instanceof String && ((String) land).contains(RELATIVE);
+        boolean p = port instanceof String && ((String) port).contains(RELATIVE);
+        return l ? (p ? "_both" : "_land") : (p ? "_port" : "");
+    }
+
+    private static String exportLayout(String wire, Map<String, String> ids, Set<String> referenced) throws IOException {
+        return wire == null ? null : checkedLayout(wire, ids, referenced).replace(RELATIVE, "|");
+    }
+
+    private static String restoreUnits(String wire, boolean relative) throws IOException {
+        if (!relative || wire == null) return wire;
+        String result = PadLayout.parse(wire + "|aim=relative").serialize();
+        require(result.length() <= MAX_LAYOUT);
+        return result;
+    }
+
     static final class MissingTarget extends IOException {
         MissingTarget(String id) {
             super(id);
@@ -68,7 +90,7 @@ final class TouchPresetTransfer {
         Map<String, String> ids = new HashMap<>();
         for (PadNamedPresets.Entry entry : entries) {
             // Local IDs can retain an earlier name after rename. Only share row references.
-            require(ids.put(entry.id, "_" + ids.size()) == null);
+            require(ids.put(entry.id, "_" + ids.size() + cameraSuffix(snapshot, entry.id)) == null);
         }
         JSONArray rows = new JSONArray();
         Set<String> referenced = new TreeSet<>();
@@ -84,7 +106,7 @@ final class TouchPresetTransfer {
                 remaining -= (land == null ? 0 : land.length()) + (port == null ? 0 : port.length());
                 require(remaining >= 0);
                 rows.put(new JSONArray().put(ids.get(entry.id)).put(entry.name).put(entry.updatedAtMs)
-                        .put(checkedLayout(land, ids, referenced)).put(checkedLayout(port, ids, referenced)));
+                        .put(exportLayout(land, ids, referenced)).put(exportLayout(port, ids, referenced)));
             } catch (MissingTarget e) {
                 throw e;
             } catch (IOException e) {
@@ -158,7 +180,7 @@ final class TouchPresetTransfer {
                     id = UUID.randomUUID().toString().replace("-", "");
                 } while (id.equals(source) || ids.containsValue(id) || !available(store, id));
                 ids.put(source, id);
-                additions.add(new Addition(id, name, uniqueName(names, name), updated, land, port));
+                additions.add(new Addition(source, id, name, uniqueName(names, name), updated, land, port));
             }
             in.endArray();
             if (in.hasNext()) {
@@ -179,8 +201,11 @@ final class TouchPresetTransfer {
         Set<String> referenced = new TreeSet<>();
         // All IDs must be allocated before resolving forward references and cycles.
         for (Addition addition : additions) {
-            addition.land = checkedLayout(addition.land, ids, referenced);
-            addition.port = checkedLayout(addition.port, ids, referenced);
+            boolean both = addition.source.endsWith("_both");
+            addition.land = restoreUnits(checkedLayout(addition.land, ids, referenced),
+                    both || addition.source.endsWith("_land"));
+            addition.port = restoreUnits(checkedLayout(addition.port, ids, referenced),
+                    both || addition.source.endsWith("_port"));
         }
         require(referenced.containsAll(pictures.keySet()));
         return new Preview(additions, pictures);
@@ -301,12 +326,13 @@ final class TouchPresetTransfer {
     }
 
     private static final class Addition {
-        final String id, original, name;
+        final String source, id, original, name;
         final long updated;
         String land, port;
 
-        Addition(String id, String original, String name, long updated, String land, String port) {
+        Addition(String source, String id, String original, String name, long updated, String land, String port) {
             this.id = id;
+            this.source = source;
             this.original = original;
             this.name = name;
             this.updated = updated;

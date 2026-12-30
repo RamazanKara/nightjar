@@ -141,7 +141,8 @@ public class PadGyroIntegrationTest extends ModernControllerHarness {
         assertTrue(overlay.aimForwarder().begin(43, 0, 0));
         turn();
         assertEquals(2, overlay.aimForwarder().activeCount());
-        assertEquals(10, pointerMoves.get(0)[0]);
+        assertEquals(10, cameraMoves.get(0)[0]);
+        assertTrue(pointerMoves.isEmpty());
         press(b, MotionEvent.ACTION_CANCEL);
         assertNull(listener());
         assertFalse(sensors.hasListener(first));
@@ -149,7 +150,7 @@ public class PadGyroIntegrationTest extends ModernControllerHarness {
         post(first, -1);
         post(first, -1);
         ShadowLooper.idleMainLooper();
-        assertEquals(1, pointerMoves.size());
+        assertEquals(1, cameraMoves.size());
         playing = false;
         post(listener(), -1);
         ShadowLooper.idleMainLooper();
@@ -174,7 +175,8 @@ public class PadGyroIntegrationTest extends ModernControllerHarness {
         press(a, MotionEvent.ACTION_UP);
         assertSame("Still on without a finger", first, listener());
         turn();
-        assertEquals(10, pointerMoves.get(0)[0]);
+        assertEquals(10, cameraMoves.get(0)[0]);
+        assertTrue(pointerMoves.isEmpty());
         // Two of them: the gyro goes with the last one.
         tap(b);
         tap(a);
@@ -226,7 +228,7 @@ public class PadGyroIntegrationTest extends ModernControllerHarness {
         assertNotNull(listener());
         assertEquals("The trigger is pressed too", 255, last()[5]);
         turn();
-        assertFalse(pointerMoves.isEmpty());
+        assertFalse(cameraMoves.isEmpty());
         press(pad.view(chosen[0]), MotionEvent.ACTION_UP);
         assertNull(listener());
         tap(pad.view(chosen[1]));
@@ -334,7 +336,7 @@ public class PadGyroIntegrationTest extends ModernControllerHarness {
         assertTrue(last()[4] > 0);
         save(false, PadGyroConfig.always());
         turn();
-        assertFalse(pointerMoves.isEmpty());
+        assertFalse(cameraMoves.isEmpty());
     }
 
     @Test public void hideEditAndStopInvalidateQueuedInputAndCenterStick() {

@@ -361,7 +361,7 @@ impl Sc26Manager {
         c.prev_local_axes = [0; 4];
         c.local_pad_contacts = [None; 2];
         c.prev_local_pad_clicks = 0;
-        c.suppressed_pad_clicks = 0;
+        c.suppressed_buttons = 0;
         c.chord = Sc26ChordState::default();
         eprintln!("nightjar: {}", c.arrival_line());
         drained.linked_any = true;
@@ -691,7 +691,8 @@ impl Sc26Manager {
         }
         let (kind, caps, allowed_buttons) = c.arrival_spec(forced_ctype, motion);
         let mut input = c.last_input;
-        input.buttons = buttons_override & !c.suppressed_pad_clicks;
+        input.buttons = (buttons_override | c.chord.radial_tap.map_or(0, |(bit, _)| bit))
+            & !c.suppressed_buttons;
         c.map_input(&mut input);
         let buttons = sc26_hid::filter_button_flags(
             kind,
@@ -725,6 +726,10 @@ impl Sc26Manager {
         self.forced_ctype = CTYPE_UNKNOWN;
         for c in &mut self.controllers {
             c.announced = false;
+            c.chord.radial_tap = None;
+            c.chord.radial_held = 0;
+            c.chord.radial_stick = None;
+            c.suppressed_buttons = 0;
             c.chord.sent = Report::default();
             c.needs_probe = c.linked;
             c.accel_rate_hz = 0;

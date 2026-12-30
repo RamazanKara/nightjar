@@ -12,7 +12,6 @@ use crate::live_glass::{Chain, LIVE_BACKDROP, Stage};
 impl Gui {
     /// A stream can run without another egui paint for hours. Release GPU textures
     /// whose last handle was dropped without waiting for that paint's free list.
-    #[cfg(target_os = "tvos")]
     pub(crate) fn release_unused_textures(&mut self) {
         let manager = self.ctx.tex_manager();
         let unused: Vec<_> = {

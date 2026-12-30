@@ -112,6 +112,27 @@ public class TouchPresetTransferTest {
         assertEquals(layout.serialize(), PadNamedPresets.readLayout(store, id, true).serialize());
     }
 
+    @Test public void cameraUnitsSurviveTransferWithoutChangingLegacyLayoutText() throws Exception {
+        PadLayout fresh = new PadLayout();
+        fresh.addTouchZone(new PadTouchZone());
+        String old = fresh.serialize().replace("|aim=relative", "");
+        for (boolean land : new boolean[]{true, false}) {
+            store.edit().clear().commit();
+            PadNamedPresets.Entry entry = PadNamedPresets.create(store, "Aim", land, fresh);
+            PadNamedPresets.save(store, entry.id, entry.name, !land, PadLayout.parse(old));
+            String file = TouchPresetTransfer.export(store, password);
+            String payload = new String(BackupCrypto.decrypt(file, password), StandardCharsets.UTF_8);
+            JSONArray row = new JSONObject(payload).getJSONArray("touchPresetsV1").getJSONArray(0);
+            assertEquals(PadNamedPresets.sanitizeId(row.getString(0)), row.getString(0));
+            assertEquals(old, row.getString(3));
+            assertEquals(old, row.getString(4));
+            TouchPresetTransfer.prepare(store, file, password).apply(store);
+            String copy = PadNamedPresets.findByName(store, "Aim (2)").id;
+            assertEquals(fresh.serialize(), PadNamedPresets.readLayout(store, copy, land).serialize());
+            assertEquals(old, PadNamedPresets.readLayout(store, copy, !land).serialize());
+        }
+    }
+
     @Test
     public void gyroHoldKeepsItsButtonAndSensitivityAcrossPresetTransfer() throws Exception {
         PadLayout layout = PadLayout.parse("v1|zone=zone1,look_stick,0.5000,0.0000,1.0000,1.0000,"
