@@ -408,16 +408,19 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     /**
      * The decoder's part of the output {@link com.limelight.TvCompositorHistory} remembers; null when frame callbacks
      * don't describe the screen, which they do only when the codec outputs straight to it. It names what decides how
-     * the TV composes the picture: the decoder, whose buffers it takes, their bit depth, and their size, which says
-     * whether they are scaled. The frame rate and the pacing only decide when a picture is handed over. A TV that
-     * needed the layer at 60 fps needs it at 90 too, also above the refresh rate it reports (nightjar#379).
+     * the TV composes the picture: the decoder, whose buffers it takes, their bit depth, whether they carry full
+     * color (4:4:4), and their size, which says whether they are scaled. The frame rate and the pacing only decide
+     * when a picture is handed over, so they are left out: a TV that needed the layer at 60 fps starts with it at 90
+     * too, also above the refresh rate it reports (nightjar#379). The other way round, a TV that needs it only at 90
+     * also starts with it at 60. That lasts seven days at most, as a start with the layer never renews the record.
      */
     public String directCompositorTarget() {
         String decoder = activeDecoderName;
         if (decoder == null || !session.frameRenderedListenerSet || vulkanRenderer != null
                 || upscaler != null || packing != null) return null;
         int bits = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 ? 10 : 8;
-        return decoder + "|" + bits + "|" + initialWidth + "x" + initialHeight;
+        String chroma = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) != 0 ? "444" : "420";
+        return decoder + "|" + bits + "|" + chroma + "|" + initialWidth + "x" + initialHeight;
     }
     public void setRenderTarget(Surface renderTarget, int width, int height) {
         frameLatencyStats.resetDisplayedIntervals();

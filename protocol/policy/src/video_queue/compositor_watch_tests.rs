@@ -300,39 +300,73 @@ fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
     }
 }
 
-/// nightjar#379: a display that leaves out what it has no refresh for is healthy, so the
-/// remembered layer stays; one that shows a fraction of its refreshes is not.
+/// Runs a remembered or an ordinary probe above the refresh rate to its end, polled every
+/// `bucket_secs`: whether the callbacks count as recovered, and whether a remembered one failed.
+fn probe_above_refresh(remembered: bool, fps: u32, shown: u32, bucket_secs: u64) -> (bool, bool) {
+    let mut w = CompositorWatch::new();
+    let mut now = 10 * SEC_NS;
+    if remembered {
+        assert!(w.start_remembered_probe(now));
+    } else {
+        for _ in 0..7 {
+            feed_second(&mut w, now, fps, |_| SEC_NS / u64::from(fps), |_| None);
+            now += SEC_NS;
+            if w.poll_for_refresh(now, false, false, true) == CompositorAction::KeepOn {
+                break;
+            }
+        }
+        assert!(matches!(w.state, State::ProbingTrigger1 { .. }));
+    }
+    let mut stopped = false;
+    while matches!(w.state, State::ProbingTrigger1 { .. }) {
+        for i in 0..fps * bucket_secs as u32 {
+            let t = now + u64::from(i) * SEC_NS / u64::from(fps);
+            w.on_released(t, true);
+            if i * shown / fps != (i + 1) * shown / fps {
+                w.on_rendered(t, t, t);
+            }
+        }
+        now += bucket_secs * SEC_NS;
+        stopped = w.poll_for_refresh(now, false, false, true) == CompositorAction::Stop;
+    }
+    let kept = w.is_callback_recovery_locked();
+    assert_eq!(stopped, !kept, "{shown} of {fps}, every {bucket_secs} s");
+    (kept, w.remembered_probe_failed())
+}
+
+/// nightjar#379: a display that leaves out what it has no refresh for is healthy, so the layer
+/// stays; one that shows a fraction of its refreshes is not, and the next attempt may follow. A
+/// late poll gathers more pictures, and they must not pass for a higher rate.
 #[test]
-fn remembered_probe_above_refresh_asks_for_what_the_screen_can_show() {
+fn a_probe_above_refresh_asks_for_what_the_screen_can_show() {
     // Streamed fps, callbacks a second, kept.
     for (fps, shown, kept) in [
         (90u32, 90u32, true),
         (90, 52, true),
         (120, 59, true),
         (240, 60, true),
-        (90, 29, false),
-        (240, 20, false),
+        (90, 31, false),
+        (90, 12, false),
+        (240, 40, false),
         (90, 0, false),
     ] {
-        let mut w = CompositorWatch::new();
-        let mut now = 10 * SEC_NS;
-        assert!(w.start_remembered_probe(now));
-        let mut stopped = false;
-        for _ in 0..5 {
-            for i in 0..fps {
-                let t = now + u64::from(i) * SEC_NS / u64::from(fps);
-                w.on_released(t, true);
-                if i * shown / fps != (i + 1) * shown / fps {
-                    w.on_rendered(t, t, t);
-                }
+        for bucket_secs in [1, 3] {
+            for remembered in [false, true] {
+                assert_eq!(
+                    probe_above_refresh(remembered, fps, shown, bucket_secs),
+                    (kept, remembered && !kept),
+                    "{shown} of {fps}, every {bucket_secs} s, remembered: {remembered}"
+                );
             }
-            now += SEC_NS;
-            stopped |= w.poll_for_refresh(now, false, false, true) == CompositorAction::Stop;
         }
-        let case = format!("{shown} of {fps}");
-        assert_eq!(w.is_callback_recovery_locked(), kept, "{case}");
-        assert_eq!(stopped, !kept, "{case}");
-        assert_eq!(w.remembered_probe_failed(), !kept, "{case}");
+    }
+}
+
+/// A PC that shows a still picture sends too little to judge the display by.
+#[test]
+fn a_quiet_start_is_no_failure_of_the_remembered_probe() {
+    for shown in [0, 10] {
+        assert_eq!(probe_above_refresh(true, 10, shown, 1), (false, false));
     }
 }
 

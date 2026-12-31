@@ -540,25 +540,43 @@ public class GameTvDisplayCompatibilityTest {
         }
     }
 
+    /** The PC may show a still picture for the whole probe: only a layer that failed with pictures loses its record. */
     @Test
     public void aRememberedLayerThatBringsNoCallbacksForgetsItsRecord() {
+        for (int pictures : new int[] {0, 60}) {
+            Game game = onATv(90_000, PreferenceConfiguration.FRAME_PACING_BALANCED);
+            start(game);
+            String target = target(game);
+            long now = System.currentTimeMillis();
+            TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 2);
+            TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 1);
+            com.limelight.binding.video.CompositorWatch watch =
+                    ReflectionHelpers.getField(game.decoderRenderer, "compositorWatch");
+            long begun = System.nanoTime() - TimeUnit.SECONDS.toNanos(6);
+            assertTrue(watch.startRememberedProbe(begun));
+            for (int i = 1; i <= pictures; i++) watch.onReleased(begun + TimeUnit.MILLISECONDS.toNanos(16L * i), true);
+            watch.poll(begun + TimeUnit.SECONDS.toNanos(1), false, false);
+            GameVideoRefresh refresh = game.videoOutput.refresh;
+            ReflectionHelpers.setField(refresh, "callbackProbeTarget", target);
+            ReflectionHelpers.setField(refresh, "rememberedProbe", true);
+            game.videoOutput.setAutoCompositorKeepalive(true);
+            assertTrue(game.videoOutput.compositorHeartbeat.usesSurfaceControl());
+            ReflectionHelpers.callInstanceMethod(refresh, "checkCompositorWatch");
+            assertNull(game.videoOutput.compositorHeartbeat);
+            assertEquals(pictures + " pictures", pictures == 0,
+                    TvCompositorHistory.proven(game.tombstonePrefs, target, now));
+            TvCompositorHistory.forget(game.tombstonePrefs, target);
+        }
+    }
+
+    /** An app update must not ask for the evidence again, and a mode's number can change by itself. */
+    @Test
+    public void theRememberedOutputNamesTheFirmwareTheModeAndTheDecoderAndNothingElse() {
         Game game = onATv(90_000, PreferenceConfiguration.FRAME_PACING_BALANCED);
-        start(game);
-        String target = target(game);
-        long now = System.currentTimeMillis();
-        TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 2);
-        TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 1);
-        com.limelight.binding.video.CompositorWatch watch =
-                ReflectionHelpers.getField(game.decoderRenderer, "compositorWatch");
-        assertTrue(watch.startRememberedProbe(System.nanoTime() - TimeUnit.SECONDS.toNanos(6)));
-        GameVideoRefresh refresh = game.videoOutput.refresh;
-        ReflectionHelpers.setField(refresh, "callbackProbeTarget", target);
-        ReflectionHelpers.setField(refresh, "rememberedProbe", true);
-        game.videoOutput.setAutoCompositorKeepalive(true);
-        assertTrue(game.videoOutput.compositorHeartbeat.usesSurfaceControl());
-        ReflectionHelpers.callInstanceMethod(refresh, "checkCompositorWatch");
-        assertNull(game.videoOutput.compositorHeartbeat);
-        assertFalse(TvCompositorHistory.proven(game.tombstonePrefs, target, now));
+        android.view.Display.Mode mode = game.videoOutput.getVideoDisplay().getMode();
+        assertEquals(android.os.Build.FINGERPRINT + "|" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight()
+                + "@" + mode.getRefreshRate() + "|" + game.decoderRenderer.directCompositorTarget(), target(game));
+        assertTrue(game.decoderRenderer.directCompositorTarget().startsWith("c2.test.hevc|8|420|"));
     }
 
     @Test
@@ -583,6 +601,10 @@ public class GameTvDisplayCompatibilityTest {
         ReflectionHelpers.setField(renderer, "videoFormat",
                 com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_MAIN10);
         assertNotEquals("10-bit pictures take another way", avc, renderer.directCompositorTarget());
+        String tenBit = renderer.directCompositorTarget();
+        ReflectionHelpers.setField(renderer, "videoFormat",
+                com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_REXT10_444);
+        assertNotEquals("and so does full color", tenBit, renderer.directCompositorTarget());
     }
 
     @Test

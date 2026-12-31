@@ -59,13 +59,17 @@ public class CompositorWatchTest {
     }
 
     @Test
-    public void rememberedProbeExpiresWithoutReleasesViaJni() {
-        try (CompositorWatch watch = new CompositorWatch()) {
-            assertTrue(watch.startRememberedProbe(SEC));
-            assertEquals(CompositorWatch.ACTION_STOP, watch.poll(6 * SEC, false, false));
-            assertFalse(watch.isCallbackRecoveryLocked());
-            assertTrue(watch.rememberedProbeFailed());
-            assertEquals(CompositorWatch.ACTION_NONE, watch.poll(7 * SEC, false, false));
+    public void rememberedProbeExpiresAndFailsOnlyWithPicturesToJudgeByViaJni() {
+        for (boolean pictures : new boolean[] {false, true}) {
+            try (CompositorWatch watch = new CompositorWatch()) {
+                assertTrue(watch.startRememberedProbe(SEC));
+                if (pictures) feedSecond(watch, SEC, true, false);
+                assertEquals(CompositorWatch.ACTION_NONE, watch.poll(2 * SEC, false, false));
+                assertEquals(CompositorWatch.ACTION_STOP, watch.poll(6 * SEC, false, false));
+                assertFalse(watch.isCallbackRecoveryLocked());
+                assertEquals(pictures, watch.rememberedProbeFailed());
+                assertEquals(CompositorWatch.ACTION_NONE, watch.poll(7 * SEC, false, false));
+            }
         }
     }
 
