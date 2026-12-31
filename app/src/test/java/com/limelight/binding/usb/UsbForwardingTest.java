@@ -655,6 +655,8 @@ public class UsbForwardingTest {
         worker.runAll();
         assertEquals(text(R.string.usb_forwarding_failed, "Drawing Tablet", text(R.string.usb_forwarding_code_device)),
                 messages.get(messages.size() - 1));
+        // The worker then tells the PC, too.
+        worker.runAll();
         assertEquals(Collections.singletonList(7), bridge.detached);
         assertFalse(forwarding.isForwarded(tablet));
         assertTrue(bridge.resumed.isEmpty());
