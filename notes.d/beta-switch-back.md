@@ -1,2 +1,2 @@
-## en
-- Turning beta versions off again takes the offered beta away at once.
+## desktop
+- Turning **Beta releases** off again takes the offered beta away at once.
