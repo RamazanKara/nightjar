@@ -20,6 +20,9 @@ public final class AudioPassthrough {
     public static final int CODEC_AC3 = 4;
     public static final int CODEC_EAC3 = 8;
 
+    /** The setting's choice of AC3 inside {@link Spdif} bursts. */
+    public static final String SPDIF_FORMAT = "ac3_spdif";
+
     /** The host's PCM, AC3 and E-AC3 all run at 48 kHz. */
     static final int SAMPLE_RATE = 48000;
     /** The largest AC3 or E-AC3 frame the Rust engine hands on, in bytes. */
@@ -39,7 +42,7 @@ public final class AudioPassthrough {
 
     /** Unknown saved values keep the native Automatic ordering. */
     public static int selectedCodec(String format) {
-        if ("ac3".equals(format)) return CODEC_AC3;
+        if ("ac3".equals(format) || SPDIF_FORMAT.equals(format)) return CODEC_AC3;
         if ("eac3".equals(format)) return CODEC_EAC3;
         return 0;
     }
@@ -50,9 +53,28 @@ public final class AudioPassthrough {
         return channels == 2 || channels == 6 ? playable & selected : 0;
     }
 
+    /** Whether the route takes {@link Spdif} bursts, so AC3 in place of {@link #playableCodecs}. */
+    public static boolean takesSpdif() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+        return takesSpdif(select(Build.VERSION.SDK_INT, AudioPassthrough::directPlayback, AudioPassthrough::directSupport));
+    }
+
+    static boolean takesSpdif(DirectPlayback direct) {
+        return direct.supports(AudioFormat.ENCODING_IEC61937, AudioFormat.CHANNEL_OUT_STEREO);
+    }
+
     /** Require the preferred device to name the encoding. Empty rate/count lists allow any. */
     static boolean supportsOutput(int codec, int channels, int[] encodings, int[] rates, int[] counts) {
-        return contains(encodings, encoding(codec))
+        return takes(encoding(codec), channels, encodings, rates, counts);
+    }
+
+    /** As above for {@link Spdif} bursts, which are stereo whatever they carry. */
+    static boolean supportsSpdif(int[] encodings, int[] rates, int[] counts) {
+        return takes(AudioFormat.ENCODING_IEC61937, 2, encodings, rates, counts);
+    }
+
+    private static boolean takes(int encoding, int channels, int[] encodings, int[] rates, int[] counts) {
+        return contains(encodings, encoding)
                 && (rates.length == 0 || contains(rates, SAMPLE_RATE))
                 && (counts.length == 0 || contains(counts, channels));
     }

@@ -309,6 +309,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean audioPassthrough;
     /** One Dolby codec bit, or zero for Automatic. */
     public int audioPassthroughCodec;
+    /** AC3 goes out in IEC 61937 bursts, for optical and older ARC receivers. */
+    public boolean audioPassthroughSpdif;
     public boolean reduceRefreshRate;
     public boolean fullRange;
     public boolean gamepadMotionSensors;

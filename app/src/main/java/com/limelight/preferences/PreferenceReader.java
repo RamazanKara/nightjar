@@ -489,6 +489,8 @@ final class PreferenceReader {
         config.audioPassthroughCodec = config.audioPassthrough
                 ? AudioPassthrough.selectedCodec(FoldedChoice.AUDIO_PASSTHROUGH.valueWhileOn(prefs))
                 : 0;
+        config.audioPassthroughSpdif = config.audioPassthrough
+                && AudioPassthrough.SPDIF_FORMAT.equals(FoldedChoice.AUDIO_PASSTHROUGH.valueWhileOn(prefs));
         config.muteAudio = prefs.getBoolean(MUTE_AUDIO_PREF_STRING, false);
         config.muteOnFocusLoss = prefs.getBoolean(MUTE_ON_FOCUS_LOSS_PREF_STRING, false);
         // Anything but the chosen value pauses: nobody's private call reaches the PC by accident.

@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
 import android.media.AudioTrack;
 
 import com.limelight.R;
@@ -724,6 +725,7 @@ public class AndroidAudioRendererTest {
 
     private static final class RecordingEncodedRenderer extends AndroidAudioRenderer {
         final List<String> events = java.util.Collections.synchronizedList(new ArrayList<>());
+        int[] created;
         Runnable onCreate;
         Runnable onWrite;
         Runnable onPauseAndFlush;
@@ -735,6 +737,7 @@ public class AndroidAudioRendererTest {
 
         @Override AudioTrack createEncodedTrack(int encoding, int channelMask, int bufferBytes) {
             events.add("create");
+            created = new int[] {encoding, channelMask, bufferBytes};
             if (onCreate != null) {
                 onCreate.run();
             }
@@ -765,6 +768,24 @@ public class AndroidAudioRendererTest {
 
         @Override int pendingAudioMs() {
             return 0;
+        }
+    }
+
+    /** Surround for an optical receiver leaves the device as stereo, in whole bursts. */
+    @Test public void opticalPassthroughOpensAStereoCarrierForSurround() {
+        com.limelight.nvstream.jni.MoonBridge.AudioConfiguration surround =
+                new com.limelight.nvstream.jni.MoonBridge.AudioConfiguration(6, 0x3F);
+        for (boolean spdif : new boolean[] {true, false}) {
+            RecordingEncodedRenderer renderer = new RecordingEncodedRenderer();
+            renderer.setSpdif(spdif);
+            assertEquals(0, renderer.setupEncoded(surround, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3));
+            assertEquals(spdif ? AudioFormat.ENCODING_IEC61937 : AudioFormat.ENCODING_AC3, renderer.created[0]);
+            assertEquals(spdif ? AudioFormat.CHANNEL_OUT_STEREO : AudioFormat.CHANNEL_OUT_5POINT1, renderer.created[1]);
+            if (spdif) {
+                assertEquals(0, renderer.created[2] % Spdif.BURST_BYTES);
+                assertTrue(renderer.created[2] >= 4 * Spdif.BURST_BYTES);
+            }
+            renderer.cleanup();
         }
     }
 

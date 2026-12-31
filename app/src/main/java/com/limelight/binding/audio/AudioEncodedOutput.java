@@ -1,6 +1,7 @@
 package com.limelight.binding.audio;
 
 import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.os.Build;
 
@@ -31,6 +32,8 @@ final class AudioEncodedOutput {
     private int writesInFlight;
     private boolean flushBeforeResume;
     private int codec, bufferBytes;
+    volatile boolean spdif;
+    private final short[] burst = new short[Spdif.BURST_WORDS];
     // A passthrough output that cannot be rebuilt says so once per stream, not once a second.
     private boolean failureShown;
     private long nextRecreateAt, nextWriteWarningAt;
@@ -68,12 +71,14 @@ final class AudioEncodedOutput {
     private int buildTrack() {
         // setup checked already; this keeps the route-change rebuild on Android 10 too.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return failed("needs Android 10 or later");
-        int encoding = AudioPassthrough.encoding(codec);
-        int mask = AudioPassthrough.channelMask(renderer.channels);
+        int encoding = spdif ? AudioFormat.ENCODING_IEC61937 : AudioPassthrough.encoding(codec);
+        int mask = spdif ? AudioFormat.CHANNEL_OUT_STEREO : AudioPassthrough.channelMask(renderer.channels);
         AudioTrack created;
         try {
-            bufferBytes = Math.max(AudioTrack.getMinBufferSize(renderer.sampleRate, mask, encoding),
-                    2 * AudioPassthrough.MAX_FRAME_BYTES);
+            int least = AudioTrack.getMinBufferSize(renderer.sampleRate, mask, encoding);
+            // Whole bursts, and four of them: a receiver that runs dry goes silent until it finds the format again.
+            bufferBytes = spdif ? Math.max(4, (least + Spdif.BURST_BYTES - 1) / Spdif.BURST_BYTES) * Spdif.BURST_BYTES
+                    : Math.max(least, 2 * AudioPassthrough.MAX_FRAME_BYTES);
             created = renderer.createEncodedTrack(encoding, mask, bufferBytes);
         } catch (RuntimeException e) {
             synchronized (muteLock) {
@@ -95,7 +100,7 @@ final class AudioEncodedOutput {
                 mutedPaused = false;
             }
         }
-        LimeLog.info("Audio output: " + AudioPassthrough.names(codec) + " passthrough, " + renderer.channels + " channels");
+        LimeLog.info("Audio output: " + AudioPassthrough.names(codec) + (spdif ? " passthrough in IEC 61937, " : " passthrough, ") + renderer.channels + " channels");
         report();
         return 0;
     }
@@ -127,7 +132,7 @@ final class AudioEncodedOutput {
             } catch (RuntimeException ignored) {}
         }
         ProblemReport.setAudioDiagnostics("AudioTrack passthrough: codec=" + AudioPassthrough.names(codec) +
-                ", channels=" + renderer.channels + ", bufferBytes=" + bufferBytes +
+                ", channels=" + renderer.channels + (spdif ? " in IEC 61937" : "") + ", bufferBytes=" + bufferBytes +
                 ", route=" + AudioDiagnostics.route(routed, new int[0]) + ", " +
                 AudioDiagnostics.drops(renderer.lateDropped, renderer.droppedWrites));
     }
@@ -269,6 +274,11 @@ final class AudioEncodedOutput {
     int write(byte[] frame, int length) {
         AudioTrack current = track;
         if (current == null) return AudioTrack.ERROR_DEAD_OBJECT;
+        if (spdif) {
+            if (!Spdif.pack(frame, length, burst)) return 0;
+            int written = current.write(burst, 0, burst.length, AudioTrack.WRITE_BLOCKING);
+            return written == burst.length ? length : Math.min(written, 0);
+        }
         return current.write(frame, 0, length, AudioTrack.WRITE_BLOCKING);
     }
 

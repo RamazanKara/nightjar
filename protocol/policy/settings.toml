@@ -4000,7 +4000,7 @@ xml_default = "off"
 scope = "global"
 desktop_key = "audio_passthrough"
 picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
-advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
+advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. If an optical or older ARC receiver plays only stereo, choose Dolby Digital for optical or ARC, listed only where the output takes it. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
 
 [[android_setting]]
 key = "list_sound_buffer"

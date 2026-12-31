@@ -59,6 +59,11 @@ public class SettingsMigrationsAndChoicesTest {
         PreferenceConfiguration eac3 = PreferenceConfiguration.readPreferences(app);
         assertTrue(eac3.audioPassthrough);
         assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_EAC3, eac3.audioPassthroughCodec);
+        assertFalse(eac3.audioPassthroughSpdif);
+        prefs().edit().putString("list_audio_passthrough_format", "ac3_spdif").commit();
+        PreferenceConfiguration optical = PreferenceConfiguration.readPreferences(app);
+        assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_AC3, optical.audioPassthroughCodec);
+        assertTrue(optical.audioPassthroughSpdif);
     }
 
     /** A TV's menu may run without HDR while the stream's mode has it. */

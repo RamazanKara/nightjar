@@ -231,13 +231,19 @@ public class AndroidAudioRenderer implements AudioRenderer {
         return AudioOutputSupport.findPreferredOutputDevice(context, audioOutputDevice);
     }
 
+    /** Dolby Digital goes out in {@link Spdif} bursts. Before the stream starts. */
+    public void setSpdif(boolean spdif) {
+        encodedOutput.spdif = spdif;
+    }
+
     /** The direct playback probe describes Android's media route, before setPreferredDevice(). */
     public boolean preferredOutputSupports(int codec, int channels) {
         AudioDeviceInfo device = preferredOutputDevice();
         if (device == null) return AudioOutputSupport.OUTPUT_AUTO.equals(audioOutputDevice);
         try {
-            return AudioPassthrough.supportsOutput(codec, channels,
-                    device.getEncodings(), device.getSampleRates(), device.getChannelCounts());
+            int[] encodings = device.getEncodings(), rates = device.getSampleRates(), counts = device.getChannelCounts();
+            return encodedOutput.spdif ? AudioPassthrough.supportsSpdif(encodings, rates, counts)
+                    : AudioPassthrough.supportsOutput(codec, channels, encodings, rates, counts);
         } catch (RuntimeException unavailable) {
             return false;
         }

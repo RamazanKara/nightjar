@@ -155,7 +155,7 @@ Android needs no scan-line check: SurfaceFlinger never flips mid-scan.
 | --- | --- | --- | --- | --- |
 | Stereo, 5.1, 7.1 and loss concealment | Yes | Yes | Yes | |
 | 7.1.4 (12 channels) | Yes | Yes | No | Offered when the output has 12 channels and the PC reports 7.1.4. Windows plays it through WASAPI; SDL, used on Linux, opens at most 8 channels. |
-| Audio passthrough | Yes | Partial | Partial | Android offers Automatic, Dolby Digital only or Dolby Digital Plus only. Automatic also supports PCM. Desktop supports PCM. |
+| Audio passthrough | Yes | Partial | Partial | Android offers Automatic, Dolby Digital only, Dolby Digital Plus only, or Dolby Digital for optical and older ARC receivers where the output takes it. Automatic also supports PCM. Desktop supports PCM. |
 | Couch Party Audio (`0x554C`) | Yes | Yes | Yes | Game/voice balance, voice ducking (Off, Subtle -6 dB, Clear -12 dB), per-guest volume/mute/stereo pan, and PC speaker mirroring for the session owner in the Control Center's **Audio** section (Rubylight 7.0+). |
 | Per-game "Play audio on the PC too" | Yes | Yes | Yes | Per-PC, per-profile and per-game audio routing override without changing the global setting. |
 | Microphone | Yes | Yes | Yes | |
