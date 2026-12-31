@@ -405,6 +405,13 @@ impl VideoDecoder {
             return sw.send(data, pts, self.lent.as_ref());
         }
         let data = if self.trims_padding { access_unit(data) } else { data };
+        let picture = self.joined_head.as_mut().and_then(|head| crate::av1_join::join_split_frame(data, head));
+        if let Some(picture) = picture {
+            let head = self.joined_head.take().unwrap_or_default();
+            let status = self.copy_packet(&head, picture, pts);
+            self.joined_head = Some(head);
+            return status;
+        }
         let Ok(length) = i32::try_from(data.len()) else {
             return -1;
         };
@@ -425,9 +432,19 @@ impl VideoDecoder {
                 return status;
             }
         }
+        self.copy_packet(&[], data, pts)
+    }
+
+    /// Sends `head` and `data` as one packet, copied into a pooled buffer.
+    fn copy_packet(&mut self, head: &[u8], data: &[u8], pts: i64) -> i32 {
+        let filled = head.len() + data.len();
+        let Ok(length) = i32::try_from(filled) else {
+            return -1;
+        };
+        let padding = AV_INPUT_BUFFER_PADDING_SIZE as usize;
         unsafe {
             av_packet_unref(self.packet);
-            let needed = data.len() + padding;
+            let needed = filled + padding;
             if needed > self.pool_size {
                 // Buffers the decoder still holds go back to the old pool, which frees itself
                 // once they are all back.
@@ -448,9 +465,10 @@ impl VideoDecoder {
             packet.buf = buffer;
             packet.data = (*buffer).data;
             packet.size = length;
-            ptr::copy_nonoverlapping(data.as_ptr(), packet.data, data.len());
+            ptr::copy_nonoverlapping(head.as_ptr(), packet.data, head.len());
+            ptr::copy_nonoverlapping(data.as_ptr(), packet.data.add(head.len()), data.len());
             // The buffer can hold an earlier, longer frame, and the decoder reads into the padding.
-            ptr::write_bytes(packet.data.add(data.len()), 0, padding);
+            ptr::write_bytes(packet.data.add(filled), 0, padding);
             packet.pts = pts;
             avcodec_send_packet(self.context, self.packet)
         }

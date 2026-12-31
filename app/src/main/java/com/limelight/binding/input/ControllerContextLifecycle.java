@@ -5,7 +5,6 @@ import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.hardware.BatteryState;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.hardware.lights.Light;
@@ -39,6 +38,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Handles {@link ControllerHandler.InputDeviceContext} and {@link ControllerHandler.UsbDeviceContext}
  * arrivals, battery polling, RGB LED sessions, context migration on device reconfiguration, and
  * teardown for {@link ControllerHandler}.
+ *
+ * <p>Android's own controllers are not asked for their battery, from Moonlight V+ (qiin2333, GPL-3.0), commit a15a1abd (#1016).
  */
 final class ControllerContextLifecycle {
     private final ControllerHandler handler;
@@ -274,15 +275,11 @@ final class ControllerContextLifecycle {
         return cached != 0;
     }
 
-    // A generic InputDevice battery query can stall the entire input service (#73).
-    // Only sample at controller arrival or reconfiguration, never on a timer.
-    @TargetApi(Build.VERSION_CODES.S)
-    private static ControllerHandler.BatteryReading readPadBattery(InputDevice device) {
-        BatteryState state = device.getBatteryState();
-        return state != null && state.isPresent()
-                ? new ControllerHandler.BatteryReading(state.getStatus(), state.getCapacity()) : null;
-    }
-
+    // Android's own InputDevice.getBatteryState() is never asked. While a slow pad answers, Android 12 and 13
+    // stop all touch, keys and pads (InputReader and EventHub hold their locks across the read), and later
+    // versions still hold up the power button and a starting pen stroke (BatteryController's lock). No thread or
+    // moment of ours avoids that, and the freeze can last over ten seconds (nightjar#73, moonlight-android#1395).
+    // From Moonlight V+ (qiin2333, GPL-3.0), commit a15a1abd (#1016): only SHIELD's own service is read.
     final SceManager.SceDeviceListener shieldBatteryListener = new SceManager.SceDeviceListener() {
         private void refresh(int id) {
             handler.backgroundThreadHandler.post(() -> {
@@ -530,15 +527,15 @@ final class ControllerContextLifecycle {
     // A result from a still-connected pad can finish while another arrival is being sampled.
     // Retain it for that decision, without querying Android again or sending a stale result.
     private boolean finishPadSample(ControllerHandler.InputDeviceContext context, long token,
-                                    ControllerHandler.BatteryReading reading, boolean ownBattery, boolean failed) {
+                                    ControllerHandler.BatteryReading reading, boolean ownBattery) {
         synchronized (batteryOwners) {
             if (token != context.batteryReadToken || !canSample(context, false)) return false;
             context.batterySample = BatterySample.IDLE;
-            if (!failed) context.hasPadBattery = ownBattery;
+            context.hasPadBattery = ownBattery;
             context.padReading = reading;
             short slot = context.controllerNumber;
             ControllerHandler.GenericControllerContext winner = selectBatteryOwner(slot, context);
-            if (winner == context) return !failed;
+            if (winner == context) return true;
             resumeBattery(winner);
             return false;
         }
@@ -557,25 +554,16 @@ final class ControllerContextLifecycle {
         boolean shield = context.inputDevice != null && handler.sceManager.isRecognizedDevice(context.inputDevice);
         if (shield) {
             battery = readShieldBattery(context);
-        } else if (!deviceOnly && context.inputDevice != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                battery = readPadBattery(context.inputDevice);
-            } catch (RuntimeException unavailable) {
-                // A failed service call says nothing about whether this pad has a battery.
-                finishPadSample(context, token, null, false, true);
-                return;
-            }
         }
-        boolean ownBattery = shield || battery != null;
-        if (!deviceOnly && !finishPadSample(context, token, battery, ownBattery, false)) return;
-        if (!ownBattery && handler.prefConfig.reportDeviceBattery) {
+        if (!deviceOnly && !finishPadSample(context, token, battery, shield)) return;
+        if (!shield && handler.prefConfig.reportDeviceBattery) {
             battery = readDeviceBattery(handler.activityContext);
         }
 
         synchronized (batteryOwners) {
             if (token != context.batteryReadToken || !ownsBatterySlot(context) || !canSample(context, deviceOnly)) return;
             if (battery != null) handler.sendControllerBatteryPacket(context, battery);
-            if (!ownBattery && battery != null) {
+            if (!shield && battery != null) {
                 schedulePhonePoll(context.deviceBatteryUpdateRunnable, ControllerHandler.BATTERY_RECHECK_INTERVAL_MS);
             } else {
                 handler.backgroundThreadHandler.removeCallbacks(context.deviceBatteryUpdateRunnable);

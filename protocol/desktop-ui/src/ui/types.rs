@@ -391,6 +391,8 @@ pub enum Command {
     SearchAgain,
     /// The failed start's card: the same start again.
     RetryLaunch,
+    /// The card of a start refused for want of HDR: the same start, this once in SDR.
+    RetryLaunchInSdr,
     /// The failed start's card: test whether this network lets a stream's ports out.
     TestConnection,
     /// Star the game, or take its star off.

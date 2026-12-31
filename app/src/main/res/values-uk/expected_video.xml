@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">Екран залишається на %2$s Гц замість запитаних %1$s Гц. Android не називає причину (режими: %3$s Гц).</string>
     <string name="stream_vrr_arr_half_rate">Екран показує лише %1$d з %2$d fps: Android обмежує його половиною частоти трансляції.</string>
     <string name="stream_hdr_mode_unsupported">Цей режим екрана не підтримує HDR, тому трансляція йде в SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Цей екран показує HDR лише за %1$s Гц, тому трансляція йде на %1$s Гц замість %2$s Гц. Щоб отримати вищу частоту, вимкніть HDR.</string>
     <string name="stream_hdr_not_negotiated">HDR запитано, але ПК не надіслав HDR-відео, тому трансляція йде в SDR.</string>
     <string name="stream_hdr_host_sdr">HDR запитано, але ПК повідомляє про SDR. Увімкніть у Windows HDR для дисплея, який транслюється.</string>
     <string name="stream_hdr_no_metadata">HDR увімкнено, але ПК не надіслав дані мастерингу, тому яскравість може виглядати неправильно.</string>

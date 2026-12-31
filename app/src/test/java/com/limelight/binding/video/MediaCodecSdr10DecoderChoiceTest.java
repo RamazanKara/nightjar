@@ -165,6 +165,41 @@ public class MediaCodecSdr10DecoderChoiceTest {
         });
     }
 
+    /** Many older decoders show HDR10 and name only Main10. Auto can't know; a player who turned HDR on gets it. */
+    @Test
+    public void hdrTurnedOnTakesADecoderThatNamesOnlyMain10() {
+        ShadowMediaCodecList.addCodec(decoder(MAIN10_HEVC, HEVC, CodecProfileLevel.HEVCProfileMain10));
+        withRenderers(activity -> {
+            assertEquals(MoonBridge.VIDEO_FORMAT_H265_MAIN10, hdrFormats(activity.get(), true));
+            assertEquals(0, hdrFormats(activity.get(), false));
+        });
+    }
+
+    @Test
+    public void aDecoderThatNamesHdr10StaysTheOneForHdr() {
+        ShadowMediaCodecList.addCodec(decoder(MAIN10_HEVC, HEVC, CodecProfileLevel.HEVCProfileMain10));
+        ShadowMediaCodecList.addCodec(decoder(EIGHT_BIT_HEVC, HEVC, CodecProfileLevel.HEVCProfileMain,
+                CodecProfileLevel.HEVCProfileMain10HDR10));
+        withRenderers(activity -> {
+            for (boolean chosen : new boolean[] {true, false}) {
+                assertEquals(EIGHT_BIT_HEVC, name(field(hdrRenderer(activity.get(), chosen), "hevcDecoder")));
+                assertEquals(MoonBridge.VIDEO_FORMAT_H265_MAIN10, hdrFormats(activity.get(), chosen));
+            }
+        });
+    }
+
+    private static MediaCodecDecoderRenderer hdrRenderer(Activity activity, boolean chosen) {
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.videoFormat = PreferenceConfiguration.FormatOption.AUTO;
+        prefs.enableHdr = true;
+        prefs.hdrChosen = chosen;
+        return new MediaCodecDecoderRenderer(activity, prefs, null, 0, false, true, "", null);
+    }
+
+    private static int hdrFormats(Activity activity, boolean chosen) {
+        return hdrRenderer(activity, chosen).getSupportedVideoFormats(true, false) & MoonBridge.VIDEO_FORMAT_MASK_10BIT;
+    }
+
     private static int slices(int capabilities) {
         return capabilities >>> 24;
     }

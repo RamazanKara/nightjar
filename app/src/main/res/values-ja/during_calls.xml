@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">通話中の動作</string>
-    <string name="summary_list_during_calls">「プレイを続ける」では、ボイスチャットなど他のアプリの通話中もゲームの音声とマイクを使えます。ただし、Android がマイクを通話専用にする場合があります。電話の通話中は常に両方が一時停止します。</string>
+    <string name="summary_list_during_calls">「プレイを続ける」では、ボイスチャットなど他のアプリの通話中もゲームの音声とマイクを使えます。ただし、Android がマイクを通話専用にする場合があります。電話の通話中は常に両方が一時停止します。「プレイを続ける」以外では、アシスタントやナビアプリが話している間もゲームの音が小さくなります。</string>
     <string name="during_calls_pause">音声とマイクを一時停止</string>
     <string name="during_calls_keep">プレイを続ける</string>
     <string name="call_paused_stream">通話中のため、ゲームの音声とマイクを一時停止しています</string>
+    <string name="spoken_over_stream">アシスタントやナビが話している間、ゲームの音を小さくします。音声設定の「通話中の動作」でオフにできます。</string>
 </resources>

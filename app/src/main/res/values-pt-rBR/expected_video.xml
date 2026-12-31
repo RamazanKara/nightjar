@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">A tela fica em %2$s Hz em vez dos %1$s Hz pedidos. O Android não informa o motivo (modos: %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">A tela mostra só %1$d de %2$d fps: o Android a limita à metade da taxa da transmissão.</string>
     <string name="stream_hdr_mode_unsupported">Este modo de tela não consegue mostrar HDR, então a transmissão está em SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Esta tela só mostra HDR a %1$s Hz, então o stream roda a %1$s Hz em vez de %2$s Hz. Desative o HDR para ter a taxa mais alta.</string>
     <string name="stream_hdr_not_negotiated">O HDR foi pedido, mas o PC não enviou vídeo HDR, então a transmissão está em SDR.</string>
     <string name="stream_hdr_host_sdr">O HDR foi pedido, mas o PC informa SDR. Ative o HDR no Windows para a tela transmitida.</string>
     <string name="stream_hdr_no_metadata">O HDR está ativo, mas o PC não enviou dados de masterização, então o brilho pode parecer errado.</string>

@@ -56,7 +56,7 @@ public class AndroidNativePointerCaptureProvider extends AndroidPointerIconCaptu
             // Only skip on non ChromeOS devices cause the ChromeOS pointer else
             // gets disabled removing relative mouse capabilities
             // on Chromebooks with touchscreens
-            if (device.supportsSource(InputDevice.SOURCE_TOUCHSCREEN) && !isChromeOs) {
+            if (device.supportsSource(InputDevice.SOURCE_TOUCHSCREEN) && !isChromeOs && !isKeyboardWithTouchpad(device)) {
                 continue;
             }
 
@@ -68,6 +68,16 @@ public class AndroidNativePointerCaptureProvider extends AndroidPointerIconCaptu
         }
 
         return false;
+    }
+
+    /**
+     * A keyboard cover that reports itself as touchscreen, keyboard, mouse and touchpad at once. Without capture its
+     * touchpad loses taps, two-finger scrolling and gestures. The Samsung device above names no touchpad here.
+     * From Moonlight V+ (Yundi339, GPL-3.0), commit 10efaffc (#1117).
+     */
+    private static boolean isKeyboardWithTouchpad(InputDevice device) {
+        return device.supportsSource(InputDevice.SOURCE_TOUCHPAD) && device.supportsSource(InputDevice.SOURCE_KEYBOARD)
+                && device.supportsSource(InputDevice.SOURCE_MOUSE);
     }
 
     @Override
