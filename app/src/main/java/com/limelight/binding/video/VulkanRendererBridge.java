@@ -88,7 +88,7 @@ public class VulkanRendererBridge {
                            String customHooksDir, String customDriverDir, String customDriverName) {
             return nativeCreate(output, streamWidth, streamHeight, streamFps, framePacing, jitterBuffer, ditherMode,
                     colorspace, fullRange, tenBit, hlg, displayRefreshHz, codec, decoderName, traceDirectory,
-                    frontBuffer, linearMark(appContext), com.limelight.BuildConfig.VERSION_CODE, frameWarpApi,
+                    frontBuffer, linearMark(appContext), BUILD, frameWarpApi,
                     frameGenApi, customHooksDir, customDriverDir, customDriverName);
         }
 
@@ -104,6 +104,9 @@ public class VulkanRendererBridge {
     };
 
     static volatile NativeOps nativeOps = DEFAULT_NATIVE_OPS;
+
+    /** Names this build in the mark of {@link #linearMark}. By its name: every beta has the version code of the release before. */
+    private static final int BUILD = com.limelight.BuildConfig.VERSION_NAME.hashCode();
 
     /** Where the native side notes that it began setting the linear front buffer up; it stands there after a crash. */
     static String linearMark(Context context) {

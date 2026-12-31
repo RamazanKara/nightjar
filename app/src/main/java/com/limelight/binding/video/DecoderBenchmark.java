@@ -364,7 +364,7 @@ public final class DecoderBenchmark {
     }
 
     private static String key(int hevcLowLatencyMode, int mtkLowLatencyMode, String quarantinedDecoders) {
-        String base = Build.FINGERPRINT + "|" + BuildConfig.VERSION_CODE + "|hevc-low-latency-off=" +
+        String base = Build.FINGERPRINT + "|" + BuildConfig.VERSION_NAME + "|hevc-low-latency-off=" +
                 (hevcLowLatencyMode == PreferenceConfiguration.HEVC_LOW_LATENCY_OFF) +
                 (hevcLowLatencyMode == PreferenceConfiguration.HEVC_LOW_LATENCY_ON ? "|hevc-low-latency-on" : "");
         if (mtkLowLatencyMode == PreferenceConfiguration.MTK_LOW_LATENCY_BOOST) {
