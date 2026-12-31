@@ -137,8 +137,7 @@ final class NvConnectionActions {
             connection = conn.http;
         }
         try {
-            String reason = connection.probePairedComputer().hostLastFailure;
-            return reason == null || reason.isEmpty() ? null : reason;
+            return connection.probePairedComputer().hostLastFailure;
         } catch (IOException | XmlPullParserException e) {
             LimeLog.warning("The host's failure reason could not be read: " + e);
             return null;
@@ -327,6 +326,7 @@ final class NvConnectionActions {
                                 conn.nativeCouchMenu =
                                         capabilities.has(NativeCapabilities.COUCH_MENU);
                                 conn.nativeUsbForwarding = capabilities.offersUsbForwarding();
+                                conn.nativeUsbMissing = capabilities.usbMissing();
                                 conn.nativeImageClipboard =
                                         capabilities.has(NativeCapabilities.CLIPBOARD_IMAGE);
                                 conn.nativeMayInvite = capabilities.mayInvite();

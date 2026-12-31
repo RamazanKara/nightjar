@@ -1,12 +1,11 @@
-//! Stub USB forwarding module for iOS, where raw USB device access (IOKit USB / libusb)
-//! is unavailable to sandboxed applications. Matches the public surface of `usb.rs`.
+//! Stub USB forwarding module for iPhone, iPad and Apple TV, where raw USB device access (IOKit
+//! USB / libusb) is unavailable to sandboxed applications. Matches the public surface of `usb.rs`.
 
 use std::sync::Arc;
 
+use nightjar_core::http::native_api::usb::UsbHostState;
 use nightjar_core::http::{Availability, HostCapabilities, NativeCapabilities};
 use nightjar_core::usb::{Attachment, Forwarder, Phase, UsbDevice, UsbMessage};
-
-use crate::strings::en;
 
 /// Formats a `vid:pid` identifier matching Android/Desktop `usb_auto` entries.
 pub fn auto_key(vid: u16, pid: u16) -> String {
@@ -175,7 +174,12 @@ impl Panel {
 
     pub fn detach(&mut self, _request_id: u32) {}
 
-    pub fn on_message(&self, _message: UsbMessage) {}
+    #[must_use]
+    pub fn on_message(&self, _message: UsbMessage) -> Option<Attachment> {
+        None
+    }
+
+    pub fn open_again(&self, _waited: Attachment) {}
 }
 
 impl Drop for Panel {
@@ -184,15 +188,30 @@ impl Drop for Panel {
     }
 }
 
-pub fn availability(
-    _caps: &HostCapabilities,
-    _native: Option<Result<NativeCapabilities, String>>,
-) -> Availability {
-    Availability::Unsupported(None)
+/// What the PC says about USB devices from here: never asked, as none leaves these devices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub availability: Availability,
+    pub state: Option<UsbHostState>,
 }
 
-pub fn refusal(_availability: Availability) -> Option<&'static str> {
-    Some(en("The PC does not forward USB devices."))
+impl Offer {
+    pub const NONE: Self = Self {
+        availability: Availability::Unsupported(None),
+        state: None,
+    };
+}
+
+pub fn offer(
+    _caps: &HostCapabilities,
+    _native: Option<Result<NativeCapabilities, String>>,
+) -> Offer {
+    Offer::NONE
+}
+
+/// Nothing to say about a feature these devices don't have.
+pub fn refusal(_offer: Offer) -> Option<&'static str> {
+    None
 }
 
 pub fn phase_label(_phase: &Phase) -> String {

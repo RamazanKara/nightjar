@@ -1,6 +1,6 @@
 //! Host worker events (`Event`), per-PC background worker lanes, mDNS discovery, STUN lookup and polling.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Instant;
@@ -397,7 +397,7 @@ pub enum Event {
     },
     Discovered {
         name: String,
-        addresses: Vec<IpAddr>,
+        addresses: Vec<String>,
         port: u16,
     },
     /// A Rubylight answered on a port beside the typed address's usual one; None once all of
@@ -618,6 +618,12 @@ pub enum Event {
         id: u64,
         name: String,
         result: Result<UpdateStep, String>,
+    },
+    /// Set up for USB devices: `SettingUp` while the PC installs its driver, then how it ended.
+    UsbSetup {
+        id: u64,
+        name: String,
+        result: Result<nightjar_core::http::native_api::usb::UsbHostState, String>,
     },
     /// The PC answered (or not) to being asked to drop this device. The pin is gone either way.
     Unpaired {
@@ -879,7 +885,7 @@ impl Hosts {
                             if sender
                                 .send(Event::Discovered {
                                     name,
-                                    addresses: vec![IpAddr::V4(ip)],
+                                    addresses: vec![ip.to_string()],
                                     port: 47989,
                                 })
                                 .is_err()
@@ -992,14 +998,9 @@ impl Hosts {
                 while let Ok(event) = receiver.recv() {
                     if let mdns_sd::ServiceEvent::ServiceResolved(service) = event {
                         MDNS_FOUND.store(true, std::sync::atomic::Ordering::Release);
-                        let mut addresses: Vec<IpAddr> = service
-                            .addresses
-                            .iter()
-                            .map(|a| a.to_ip_addr())
-                            .filter(|a| !a.is_loopback())
-                            .collect();
-                        // IPv4 first: link-local IPv6 needs a scope the HTTP client may lack.
-                        addresses.sort_by_key(|a| !a.is_ipv4());
+                        let addresses = nightjar_policy::hosts::announced_addresses(
+                            service.addresses.iter().map(ToString::to_string),
+                        );
                         let name = service
                             .fullname
                             .split("._nvstream")
@@ -1270,6 +1271,7 @@ impl Hosts {
                     addresses.retain(|a| !announced.contains(a));
                     addresses.splice(..0, announced.iter().cloned());
                 }
+                link_local_last(&mut addresses);
                 addresses
             };
             if !record.unique_id.is_empty() {
@@ -1519,7 +1521,14 @@ pub(super) fn lan_check_addresses(record: &HostRecord, announced: &[String]) -> 
             addresses.push(address);
         }
     }
+    link_local_last(&mut addresses);
     addresses
+}
+
+/// One network card of this device alone reaches a link-local address: asked early, it would win
+/// against an address that works from every network.
+fn link_local_last(addresses: &mut [String]) {
+    addresses.sort_by_key(|a| nightjar_policy::hosts::is_link_local(a));
 }
 
 /// The PC's stored internet play reply, read again.

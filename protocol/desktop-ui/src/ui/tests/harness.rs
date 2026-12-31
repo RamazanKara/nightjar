@@ -503,6 +503,16 @@ pub(super) fn every_state() -> Vec<State> {
                 Vec::new(),
             )
         },
+        State {
+            native: Some((usb_native(UsbHostState::NeedsSetup), None)),
+            ..state(
+                "usb setup",
+                record("Couch PC", true, false),
+                Reach::Online,
+                Some(answer(true, 0)),
+                Vec::new(),
+            )
+        },
         // Lists Restart PC and Shut down PC, not selectable, with the reason; no update without Host control.
         State {
             native: Some(power_native(false, false)),
@@ -569,6 +579,14 @@ pub(super) fn power_native(
         install_now: false,
     };
     (capabilities, Some(update))
+}
+
+/// A native PC that says where it stands with USB devices.
+pub(super) fn usb_native(state: UsbHostState) -> nightjar_policy::http::NativeCapabilities {
+    let (mut native, _) = power_native(false, false);
+    native.capabilities.features = vec!["usb".into()];
+    native.capabilities.usb = Some(rubylight_native_api::usb::UsbHost { version: 2, state });
+    native
 }
 
 /// A native PC's answer with its native read merged in: `session.mic_only` listed, with or
@@ -855,7 +873,7 @@ pub(super) fn tv_request(id: &str) -> nightjar_policy::http::PairingRequest {
     nightjar_policy::http::PairingRequest {
         id: id.into(),
         name: "TV".into(),
-        address: "192.168.4.116".into(),
+        address: "192.168.6.116".into(),
         age_seconds: 3,
     }
 }

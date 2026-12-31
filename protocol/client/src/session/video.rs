@@ -43,7 +43,8 @@ use crate::video::Frame;
 use crate::video::{FrameType, ReceiveDatagram, VideoReceiver, VideoSignal, VideoStats};
 
 /// No video packet, or no complete key frame after the first packet, for this long ends the
-/// stream (`FIRST_FRAME_TIMEOUT_SEC`).
+/// stream (`FIRST_FRAME_TIMEOUT_SEC`). [`super::SessionConfig::first_video_wait`] may give the
+/// first packet longer.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -419,6 +420,8 @@ pub struct VideoStart {
     pub idr_request_interval: Duration,
     /// Optional interval for padded `RLKA` returns on the video UDP socket.
     pub uplink_keepawake: Option<Duration>,
+    /// How long to wait for the first packet ([`super::SessionConfig::first_video_wait`]).
+    pub first_video_wait: Duration,
 }
 
 /// The running video stream.
@@ -470,6 +473,11 @@ impl VideoStream {
         let coalescing = start.receive_coalescing;
         let fps = start.fps;
         let idr_request_interval = start.idr_request_interval;
+        let first_video_wait = if start.first_video_wait.is_zero() {
+            FIRST_FRAME_TIMEOUT
+        } else {
+            start.first_video_wait
+        };
         if !session.decode_priority {
             session.log("Decode priority is off for this stream (setting or switch)");
         }
@@ -489,6 +497,7 @@ impl VideoStream {
                     )),
                     fps,
                     coalescing,
+                    first_video_wait,
                 )
             },
         )?);
@@ -662,6 +671,7 @@ fn receive_thread(
     )>,
     fps: i32,
     coalescing: bool,
+    first_video_wait: Duration,
 ) -> Option<Box<dyn VideoDecoder>> {
     let mut signals = Vec::new();
     let mut direct = None;
@@ -803,7 +813,7 @@ fn receive_thread(
             if !signals.is_empty() {
                 route(&control, &mut signals);
             }
-            if first_data.is_none() && waiting_since.elapsed() >= FIRST_FRAME_TIMEOUT {
+            if first_data.is_none() && waiting_since.elapsed() >= first_video_wait {
                 session.log(&format!(
                     "Terminating connection due to lack of video traffic (local={:?}, peer={:?})",
                     socket.local_addr().ok(),

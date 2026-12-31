@@ -261,7 +261,7 @@ final class GameMenuActions {
         game.lifecycle.silenceControllerSpeaker();
         com.limelight.binding.audio.AndroidAudioRenderer audio = game.audioRenderer;
         if (audio != null) {
-            audio.setLocalVolume(clamped / 100f);
+            audio.setLocalVolume(game.lifecycle.streamVolume());
             audio.setLocalMuted(game.localStreamMuted);
         }
     }
@@ -491,7 +491,7 @@ final class GameMenuActions {
         options.nativeHostControl = game.conn.hasNativeHostControl();
         options.nativeRestorePc = game.conn.offersRestorePc();
         options.hostMenu = game.conn.hasNativeCouchMenu();
-        options.usbForwarding = game.prefConfig.usbForwarding && game.conn.offersUsbForwarding();
+        options.usbForwarding = hostActions.showsUsbDevices();
         options.imageClipboard = game.conn.hasImageClipboard();
         options.sessionGuests = game.streamGuests != null && game.streamGuests.manages();
         options.microphoneOffered = game.conn.getMicrophoneStatus().canMute();

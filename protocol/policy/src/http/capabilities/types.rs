@@ -1,5 +1,7 @@
 //! Core capability enums, permission masks, and parsed serverinfo [`Evidence`].
 
+use rubylight_native_api::usb::UsbHostState;
+
 /// The host software, for labels and wire-format quirks. Never gates a feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Family {
@@ -363,6 +365,9 @@ pub enum Reason {
     FilePermission,
     /// The host forwards USB devices but has not allowed it for this device.
     UsbPermission,
+    /// The host takes USB devices once somebody pressed Set up, its driver is installed, it
+    /// restarted or its owner turned USB on again: [`Evidence::usb_state`] says which.
+    UsbSetup,
     /// The host shares folders but has granted this device none.
     FolderPermission,
 }
@@ -480,6 +485,8 @@ pub struct Evidence {
     pub nvidia_enhancements: u8,
     /// `HdrDynamicControl`: the host honours `rlHdrDynamic` (`rubylight_protocol::hdr`).
     pub hdr_dynamic_control: bool,
+    /// `RustHostLastFailure` is there, with a reason or empty: the host keeps why a stream failed.
+    pub failure_reason: bool,
     /// -1 without `RustHostInternetPlayVersion` (paired serverinfo only), 0 when the host has
     /// Play over the internet off.
     pub internet_play_version: i32,
@@ -489,6 +496,9 @@ pub struct Evidence {
     /// and `shared_folders` permissions.
     pub usb_offered: bool,
     pub usb_permission: bool,
+    /// Where the host stands with USB devices from this device; None from one that never takes
+    /// any and from one before that tells, whose `usb` feature and permission decide alone.
+    pub usb_state: Option<UsbHostState>,
     pub image_clipboard_offered: bool,
     pub folders_offered: bool,
     pub folder_permission: bool,

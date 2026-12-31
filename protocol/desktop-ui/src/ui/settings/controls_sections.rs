@@ -1173,13 +1173,29 @@ pub(super) fn draw_controls_sections(
     rows.always();
     let compact =
         super::tv::overlay_mode(rows.tv, s.overlay_mode) == crate::config::OverlayMode::Compact;
-    rows.applies(s.overlay && compact || s.dual_screen, || {
-        if s.overlay {
-            not_used_with(tr(s.overlay_mode.label()))
+    let (shown, used, mode) = (
+        s.overlay,
+        s.overlay && compact || s.dual_screen,
+        s.overlay_mode,
+    );
+    let unused = move || {
+        if shown {
+            not_used_with(tr(mode.label()))
         } else {
             trf("Not used without {}", &[&tr("Performance overlay")])
         }
-    });
+    };
+    rows.applies(used, unused);
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["compact_overlay_metrics"],
+        "Visible metrics",
+        "What the compact performance overlay shows. More values explain more but cover more of the game.",
+        |ui, s| overlay_metrics_list(ui, "overlay-metrics", None, &mut s.compact_overlay_metrics),
+    );
+    rows.applies(used, unused);
     setting_row(
         ui,
         s,
@@ -1199,17 +1215,6 @@ pub(super) fn draw_controls_sections(
         "Shows a draggable translucent ruby button inside the stream window to open the Control Center on click. Auto-hides in Captured mouse mode or when unfocused.",
         |ui, s| toggle(ui, &mut s.floating_stream_button),
     );
-    if rows.ios {
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["floating_button_stick_clicks"],
-            "L3+R3 for the floating button",
-            "Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.",
-            |ui, s| toggle(ui, &mut s.floating_button_stick_clicks),
-        );
-    }
     setting_row(
         ui,
         s,

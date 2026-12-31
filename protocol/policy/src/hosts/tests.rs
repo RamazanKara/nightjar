@@ -56,12 +56,12 @@ fn alias_normalization_respects_codepoints_and_own_name() {
 
 #[test]
 fn notices_packed_modes_and_capability_snapshot_behave_consistently() {
-    assert_eq!(HostNotice::all_count_check(), 19);
+    assert_eq!(HostNotice::all_count_check(), 18);
     let mut notices = HostNoticesState::default();
     assert!(notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(!notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.claim("other", HostNotice::VirtualDisplayUnavailable.as_str()));
-    assert!(notices.reset_everywhere(HostNotice::VirtualDisplayUnavailable.as_str()));
+    assert!(notices.reset("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.forget("pc"));
 
@@ -120,7 +120,6 @@ impl HostNotice {
             Self::Sdr10HostHdr,
             Self::VulkanHdr10PlusRefused,
             Self::VulkanBehind,
-            Self::PackedUnavailable,
             Self::NativeTouchpadUnavailable,
         ]
         .iter()
@@ -574,6 +573,55 @@ fn sync_slots_from_shared_never_promotes_other_addresses_ipv6_with_default_port(
     sync_shared_from_slots(&mut shared, &slots);
     assert_eq!(shared.address, "", "primary address must stay empty");
     assert_eq!(shared.other_addresses, vec!["2001:db8::42".to_string()]);
+}
+
+#[test]
+fn announced_addresses_are_tried_in_one_order_and_keep_the_zone_they_need() {
+    let mut said = [
+        "fe80::2%en0",
+        "169.254.3.4",
+        "2001:db8::7",
+        "::1",
+        "127.0.0.1",
+        "203.0.113.5",
+        "192.168.1.50",
+        "fd00::7%en0",
+        "192.168.1.50",
+        "fe80::4%",
+        "192.168.1.51%en0",
+        "not-an-ip",
+    ]
+    .map(String::from);
+    for _ in 0..said.len() {
+        said.rotate_left(1);
+        assert_eq!(
+            super::announced_addresses(said.clone()),
+            [
+                "192.168.1.50",
+                "203.0.113.5",
+                "2001:db8::7",
+                "fd00::7",
+                "169.254.3.4",
+                "fe80::2%en0",
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_link_local_address_with_its_zone_is_an_ipv6_endpoint() {
+    let shared = SharedHostFields {
+        address: "fe80::2%en0".into(),
+        ..Default::default()
+    };
+    let mut slots = super::HostSlots::default();
+    super::sync_slots_from_shared(&shared, &mut slots);
+    assert_eq!(slots.local, None);
+    assert_eq!(slots.ipv6.unwrap().address, "fe80::2%en0");
+    assert!(super::is_link_local("fe80::2%en0") && super::is_link_local("fe80::2"));
+    for other in ["169.254.3.4", "fd00::7", "2001:db8::7", "desk.local", ""] {
+        assert!(!super::is_link_local(other), "{other}");
+    }
 }
 
 #[test]

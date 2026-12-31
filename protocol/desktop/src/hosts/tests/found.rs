@@ -118,7 +118,7 @@ fn found_pcs_are_asked_a_few_at_a_time_and_saved_ones_at_once() {
 fn only_so_many_addresses_of_one_announcement_are_taken() {
     let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
     let id = hosts.list[0].id;
-    let many: Vec<IpAddr> = (1..=200).map(|n| IpAddr::from([198, 51, 100, n])).collect();
+    let many: Vec<String> = (1..=200).map(|n| format!("198.51.100.{n}")).collect();
     hosts.apply_discovery("PC".into(), many.clone(), 0);
     assert!(hosts.get(id).unwrap().announced.is_empty());
     let found = &hosts.list[1];
@@ -126,7 +126,7 @@ fn only_so_many_addresses_of_one_announcement_are_taken() {
     let found = found.id;
     // Announced again with the same first address and new others, before it answered.
     let mut others = many[100..].to_vec();
-    others.insert(0, many[0]);
+    others.insert(0, many[0].clone());
     hosts.apply_discovery("PC".into(), others, 0);
     let host = hosts.get(found).unwrap();
     assert!(host.announced.len() + host.record.other_addresses.len() <= MOST_ADDRESSES);

@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Nie można połączyć się z komputerem. Sprawdź, czy jego aplikacja do strumieniowania działa, czy oba urządzenia się widzą i czy zapora komputera zezwala na strumieniowanie. Potem spróbuj ponownie.</string>
     <string name="startup_permission_denied">Komputer odrzucił to żądanie. W interfejsie WWW komputera włącz to urządzenie i zezwól na podgląd lub uruchamianie aplikacji.</string>
-    <string name="startup_host_error">Komputer nie mógł uruchomić tego strumienia.\n\nBłąd %1$d</string>
+    <string name="startup_host_error">Komputer nie mógł rozpocząć tej transmisji.\nSprawdź aplikację do transmisji na komputerze (błąd %1$d).</string>
     <string name="startup_invalid_host">Komputer zwrócił nieprawidłową wersję serwera. Zaktualizuj lub uruchom ponownie jego aplikację do strumieniowania i spróbuj jeszcze raz.</string>
     <string name="startup_virtual_display_unavailable">Ten komputer nie ma ekranu wirtualnego, więc strumieniuje własny ekran.</string>
     <string name="startup_not_paired">To urządzenie nie jest już sparowane. Wróć do listy komputerów i sparuj je ponownie.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Działania komputera</string>
     <string name="app_details">Nazwa: %1$s\nObsługa HDR: %2$s\nID aplikacji: %3$d</string>
     <string name="app_hdr_unknown">Nieznana</string>
-    <string name="startup_stream_blocked">Komputer odpowiedział, ale strumień nie mógł się z nim połączyć. Prawdopodobnie blokuje go zapora.</string>
+    <string name="startup_stream_blocked">Komputer odpowiedział, ale strumień nie mógł się z nim połączyć. Prawdopodobnie blokuje go zapora.\nZezwól aplikacji do transmisji w zaporze komputera i spróbuj ponownie.</string>
 </resources>

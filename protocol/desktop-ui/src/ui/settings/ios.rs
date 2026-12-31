@@ -11,15 +11,18 @@ use super::en;
 const HIDDEN: &[&str] = &[
     // Video
     "native_decoding",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     // Display & image
     "window_mode",
+    // iOS puts the app to sleep with the screen, which ends the stream.
+    "screen_timeout_minutes",
     // Controller: USB forwarding, wired DualSense HID audio, and background window input are desktop-only.
     "background_controllers",
     "local_steam_buttons",
+    "steam_game_layout",
     "steam_controller_direct",
     "controller_audio",
-    "usb_forwarding",
     "usb_auto_forwarding",
     // Mouse & keyboard: desktop window confinement, side mouse buttons, desktop hotkeys.
     "right_drag_camera",
@@ -53,7 +56,6 @@ const HIDDEN: &[&str] = &[
     "display_output",
     "amd_low_latency_decode",
     "amd_stable_clocks",
-    "steamos_dock_vrr_recovery",
     // An agent's program would run on this device beside Nightjar, where no app can reach another's.
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
@@ -75,8 +77,6 @@ pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "safe_area_fit",
     "flip_screen",
     "external_display",
-    "home_button_home_screen",
-    "floating_button_stick_clicks",
     "show_onscreen_controls",
     "osc_below",
     "osc_auto_hide",
@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn ios_hides_desktop_only_and_marks_mobile_rows() {
         assert!(hides("window_mode"));
-        assert!(hides("usb_forwarding"));
+        assert!(hides("usb_auto_forwarding"));
         assert!(hides("minimize_to_tray"));
         assert!(hides("native_decoding"));
         assert!(!hides("hdr"));

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">PC không thể bắt đầu stream này.\n\n%1$s (lỗi %2$d)</string>
+    <string name="startup_host_message">PC không thể bắt đầu luồng phát này.\nPC báo: %1$s (lỗi %2$d)</string>
     <string name="startup_launch_cancelled">Đã hủy khởi chạy.</string>
     <string name="startup_confirmation_timed_out">Bạn chưa xác nhận kịp thời. Hãy khởi động lại.</string>
     <string name="startup_confirmation_rejected">Phiên trên PC đã thay đổi trước khi bạn xác nhận. Hãy khởi động lại.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Không thể bắt đầu phát video trên thiết bị này.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Thiết bị này không thể phát video này.\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave ở %1$d × %2$d và %3$d fps cần %4$d Mbps trong khi kết nối này hỗ trợ %5$d Mbps.</string>
-    <string name="startup_not_started">Không thể bắt đầu stream.\n\nLỗi %1$s</string>
+    <string name="startup_not_started">Không thể bắt đầu luồng phát.\nKiểm tra xem Nightjar và ứng dụng phát trên PC đã cập nhật chưa (lỗi %1$s).</string>
     <string name="startup_audio_failed">Không thể bắt đầu âm thanh trên thiết bị này. Hãy kiểm tra đầu ra âm thanh rồi thử lại.</string>
+    <string name="no_picture_blocked">PC đã trả lời nhưng tường lửa hoặc router đang chặn stream.\nHãy cho phép ứng dụng phát trong tường lửa của PC rồi thử lại.</string>
+    <string name="no_picture_pc_failed">PC không thể gửi hình ảnh.\nHãy thử lại. Nếu vẫn xảy ra, hãy khởi động lại PC và cập nhật trình điều khiển đồ họa.</string>
+    <string name="no_picture_lost">PC không báo lỗi nhưng không có hình ảnh nào đến đây.\nCó thể VPN hoặc router đang chặn. Hãy thử không dùng VPN hoặc dùng mạng khác.</string>
 </resources>

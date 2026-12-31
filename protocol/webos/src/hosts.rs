@@ -3,7 +3,7 @@
 //! quitting, waking) on worker threads that report back as [`Event`]s.
 
 use std::collections::{HashMap, HashSet};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -20,8 +20,8 @@ use nightjar_desktop_config::failure_text;
 use nightjar_desktop_config::strings::{en, tr};
 use nightjar_desktop_ui::cover_queue::CoverQueue;
 use nightjar_desktop_ui::hosts as words;
-use nightjar_policy::hosts::DEFAULT_HTTP_PORT;
-use nightjar_policy::hosts::pairing::PairFailureKind;
+use nightjar_policy::hosts::pairing::{PairFailureKind, UnpairFailureKind};
+use nightjar_policy::hosts::{DEFAULT_HTTP_PORT, HostReachState};
 use nightjar_policy::http::{App, ServerInfo};
 
 use crate::app::{AddedPc, Event, send_event};
@@ -240,6 +240,13 @@ impl CoverJob {
     }
 }
 
+/// The saved PCs, without those only ever discovered that are long gone.
+fn open_list(dir: &Path) -> std::io::Result<HostManager> {
+    // A list that can't be written stays as it is.
+    let _ = HostManager::drop_stale_discoveries(dir, &[]);
+    HostManager::open(dir, None)
+}
+
 // Explicit polls bypass the host manager's pause, even on a worker that was already running.
 fn refresh_if_visible(manager: &HostManager, uuid: &str) {
     if !crate::app::in_background() {
@@ -250,7 +257,7 @@ fn refresh_if_visible(manager: &HostManager, uuid: &str) {
 impl Hosts {
     pub fn open(events: Sender<Event>) -> Result<Self, String> {
         let dir = crate::paths::data_dir();
-        let manager = HostManager::open(&dir, None).map_err(|e| e.to_string())?;
+        let manager = open_list(&dir).map_err(|e| e.to_string())?;
         manager.pool().set_device_name(crate::DEVICE_NAME);
         let tx = events.clone();
         manager.set_listener(Some(Arc::new(move |_snapshot: &HostSnapshot| {
@@ -408,36 +415,19 @@ impl Hosts {
                     let mdns_sd::ServiceEvent::ServiceResolved(service) = event else {
                         continue;
                     };
-                    let mut addresses: Vec<IpAddr> = service
-                        .addresses
-                        .iter()
-                        .map(|a| a.to_ip_addr())
-                        .filter(|a| !a.is_loopback())
-                        .collect();
-                    addresses.sort_by_key(|a| !a.is_ipv4());
-                    let Some(address) = addresses.first().map(ToString::to_string) else {
-                        continue;
-                    };
-                    let found = EndpointSlot {
-                        address: address.clone(),
-                        port: service.port,
-                    };
+                    let addresses = nightjar_policy::hosts::announced_addresses(
+                        service.addresses.iter().map(ToString::to_string),
+                    );
+                    let port = service.port;
                     if removed
                         .lock()
                         .unwrap_or_else(|p| p.into_inner())
-                        .contains(&found)
+                        .iter()
+                        .any(|at| at.port == port && addresses.contains(&at.address))
                     {
                         continue;
                     }
-                    add_in_background(
-                        &manager,
-                        &adding,
-                        &events,
-                        address,
-                        service.port,
-                        false,
-                        false,
-                    );
+                    discover_in_background(&manager, &adding, &events, addresses, port);
                 }
             })
             .map(drop)
@@ -454,7 +444,6 @@ impl Hosts {
             &self.events,
             address,
             port,
-            true,
             no_port,
         );
     }
@@ -475,6 +464,16 @@ impl Hosts {
     /// Pairs with a PIN the person types into the PC (Sunshine's PIN page), or with the one-time PIN
     /// and passphrase the PC's web page made. Ends the pairing before.
     pub fn pair(&self, uuid: &str, secret: PairSecret) {
+        self.begin_pairing(uuid, secret, false);
+    }
+
+    /// [`Self::pair`] with a PC that has a new certificate ([`Self::pair_again`] found it): it is
+    /// asked without the saved one, which stays until the PIN was right.
+    pub fn pair_renewed(&self, uuid: &str, secret: PairSecret) {
+        self.begin_pairing(uuid, secret, true);
+    }
+
+    fn begin_pairing(&self, uuid: &str, secret: PairSecret, renewed: bool) {
         let manager = self.manager.clone();
         let events = self.events.clone();
         let uuid = uuid.to_owned();
@@ -485,8 +484,13 @@ impl Hosts {
             let result = reach
                 .ok_or_else(|| tr("This PC is no longer in your list.").to_owned())
                 .and_then(|reach| {
-                    pair_selected(&manager, &pairing, attempt, &reach, |client| {
-                        execute_pair_for_entry(client, &secret, &reach.entry, false)
+                    let asked = if renewed {
+                        without_pin(&reach)
+                    } else {
+                        reach.clone()
+                    };
+                    pair_selected(&manager, &pairing, attempt, (&reach, &asked), |client| {
+                        execute_pair_for_entry(client, &secret, &asked.entry, false)
                             .map_err(|kind| pair_failure(kind, client.take_pairing_refusal()))
                     })
                 });
@@ -502,6 +506,34 @@ impl Hosts {
                     result,
                 },
             );
+        });
+    }
+
+    /// Asks who answers at the PC's address now that its certificate does not match any more: the PC
+    /// itself is paired again (`Event::PairAgain`), another one is added beside it.
+    pub fn pair_again(&self, uuid: &str) {
+        let Some(pc) = self.manager.get_snapshot(uuid) else {
+            return;
+        };
+        let manager = self.manager.clone();
+        let adding = self.adding.clone();
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let answer = request_client(&manager, &without_pin(&pc))
+                .and_then(|client| client.server_info_http(true).map_err(|e| request_text(&e)));
+            match answer {
+                Ok(info) if info.unique_id == pc.entry.server_id() => {
+                    let uuid = pc.entry.shared.unique_id;
+                    send_event(&events, Event::PairAgain { uuid });
+                }
+                Ok(_) => {
+                    let EndpointSlot { address, port } = pc.request_endpoint();
+                    add_in_background(&manager, &adding, &events, address, port, false);
+                }
+                Err(text) => {
+                    send_event(&events, Event::Toast(text));
+                }
+            }
         });
     }
 
@@ -682,17 +714,25 @@ impl Hosts {
         send_event(&self.events, Event::HostsChanged);
     }
 
-    /// Unpairs on the PC where it answers, and forgets its certificate here either way.
+    /// Unpairs on the PC where it answers, and forgets its certificate here either way. Says so
+    /// when the PC could not be told.
     pub fn unpair(&self, uuid: &str) {
         let manager = self.manager.clone();
         let events = self.events.clone();
         let uuid = uuid.to_owned();
         let client = self.client(&uuid);
         std::thread::spawn(move || {
-            if let Ok(client) = client
-                && let Err(e) = nightjar_core::hosts::pairing::execute_unpair_verified(&client)
-            {
-                logf!("unpair {uuid}: {e:?}");
+            let told = client.is_ok_and(|client| {
+                match nightjar_core::hosts::pairing::execute_unpair_verified(&client) {
+                    Ok(()) | Err(UnpairFailureKind::NotPaired) => true,
+                    Err(e) => {
+                        logf!("unpair {uuid}: {e:?}");
+                        false
+                    }
+                }
+            });
+            if !told {
+                send_event(&events, Event::Toast(tr(words::UNPAIR_HERE_ONLY).into()));
             }
             if let Err(e) = manager.forget_certificate(&uuid) {
                 save_failed(&events, "the unpaired PC", e);
@@ -801,20 +841,86 @@ fn save_failed(events: &Sender<Event>, what: &'static str, error: std::io::Error
     send_event(events, Event::SaveFailed { what, error });
 }
 
-// A retained alternate can now belong to another service. Let the manager probe it.
+/// Which of the endpoints a PC announced are asked, in this order. `known`: where the PCs of the
+/// list are, and whether they answer there. None while one is online at any of them; one that a PC
+/// has now is asked by its polls.
+fn endpoints_to_ask(
+    known: &[(EndpointSlot, bool)],
+    announced: Vec<EndpointSlot>,
+) -> Vec<EndpointSlot> {
+    if known
+        .iter()
+        .any(|(at, online)| *online && announced.contains(at))
+    {
+        return Vec::new();
+    }
+    announced
+        .into_iter()
+        .filter(|slot| !known.iter().any(|(at, _)| at == slot))
+        .collect()
+}
+
+/// Adds a PC that announced itself, at the first of its addresses that answers: a network adapter
+/// this TV can't reach must not hide the PC.
+fn discover_in_background(
+    manager: &HostManager,
+    adding: &Arc<Mutex<HashSet<EndpointSlot>>>,
+    events: &Sender<Event>,
+    addresses: Vec<String>,
+    port: u16,
+) {
+    let port = if port == 0 { DEFAULT_HTTP_PORT } else { port };
+    let known: Vec<_> = manager
+        .snapshots()
+        .iter()
+        .map(|pc| (pc.request_endpoint(), pc.state == HostReachState::Online))
+        .collect();
+    let announced = addresses
+        .into_iter()
+        .map(|address| EndpointSlot { address, port })
+        .collect();
+    let asked: Vec<EndpointSlot> = endpoints_to_ask(&known, announced)
+        .into_iter()
+        .filter_map(|at| reserve_add(adding, at.address, at.port))
+        .collect();
+    if asked.is_empty() {
+        return;
+    }
+    let manager = manager.clone();
+    let adding = adding.clone();
+    let events = events.clone();
+    std::thread::spawn(move || {
+        let found = asked.iter().any(|at| {
+            let mut entry = HostEntry::default();
+            entry.shared.address = at.address.clone();
+            entry.shared.http_port = at.port;
+            let found = !crate::app::in_background() && manager.discover_computer(entry).is_some();
+            logf!(
+                "found {}: {}",
+                at.address,
+                if found { "answers" } else { "no answer" }
+            );
+            found
+        });
+        let mut adding = adding.lock().unwrap_or_else(|p| p.into_inner());
+        adding.retain(|at| !asked.contains(at));
+        drop(adding);
+        if found {
+            send_event(&events, Event::HostsChanged);
+        }
+    });
+}
+
+/// The endpoint to ask, unless it is being asked already.
 fn reserve_add(
     adding: &Mutex<HashSet<EndpointSlot>>,
     address: String,
     port: u16,
-    mut known: impl Iterator<Item = EndpointSlot>,
 ) -> Option<EndpointSlot> {
     let endpoint = EndpointSlot {
         address,
         port: if port == 0 { DEFAULT_HTTP_PORT } else { port },
     };
-    if known.any(|current| current == endpoint) {
-        return None;
-    }
     adding
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -838,16 +944,9 @@ fn add_in_background(
     events: &Sender<Event>,
     address: String,
     port: u16,
-    manual: bool,
     no_port: bool,
 ) {
-    let known = if manual {
-        Vec::new()
-    } else {
-        manager.snapshots()
-    };
-    let current = known.iter().map(HostSnapshot::request_endpoint);
-    let Some(endpoint) = reserve_add(adding, address, port, current) else {
+    let Some(endpoint) = reserve_add(adding, address, port) else {
         return;
     };
     let manager = manager.clone();
@@ -858,15 +957,11 @@ fn add_in_background(
         let address = &endpoint.address;
         entry.shared.address = address.clone();
         entry.shared.http_port = endpoint.port;
-        entry.shared.manual = manual;
-        let added = if manual && no_port {
+        entry.shared.manual = true;
+        let added = if no_port {
             manager.add_typed_computer_beside(entry)
-        } else if manual {
-            manager.add_typed_computer(entry)
         } else {
-            manager
-                .discover_computer(entry)
-                .ok_or(LinkAddOutcome::Unreachable)
+            manager.add_typed_computer(entry)
         };
         adding
             .lock()
@@ -880,16 +975,14 @@ fn add_in_background(
                 Err(_) => "no answer",
             }
         );
-        if manual {
-            let result = added
-                .map(|s| AddedPc {
-                    uuid: s.entry.shared.unique_id,
-                    name: s.entry.shared.name,
-                })
-                .map_err(add_failure_text);
-            let address = typed_address(&endpoint);
-            send_event(&events, Event::Added { address, result });
-        }
+        let result = added
+            .map(|s| AddedPc {
+                uuid: s.entry.shared.unique_id,
+                name: s.entry.shared.name,
+            })
+            .map_err(add_failure_text);
+        let address = typed_address(&endpoint);
+        send_event(&events, Event::Added { address, result });
         send_event(&events, Event::HostsChanged);
     });
 }
@@ -1210,18 +1303,25 @@ fn typed_address(endpoint: &EndpointSlot) -> String {
     }
 }
 
-/// Runs `handshake` with the PC `selected` and saves the certificate it proved, unless `attempt`
-/// was cancelled before.
+/// The PC as if it was never paired, to ask one that has a new certificate.
+fn without_pin(pc: &HostSnapshot) -> HostSnapshot {
+    let mut pc = pc.clone();
+    pc.entry.shared.server_certificate = None;
+    pc
+}
+
+/// Runs `handshake` with the PC `asked` and saves the certificate it proved for `selected`, unless
+/// `attempt` was cancelled before. Both are one PC, `asked` without its pin if that changed.
 fn pair_selected(
     manager: &HostManager,
     pairing: &Attempts,
     attempt: u64,
-    selected: &HostSnapshot,
+    (selected, asked): (&HostSnapshot, &HostSnapshot),
     handshake: impl FnOnce(&HostClient) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     // Nobody reads this one: the answer of a cancelled attempt is dropped.
     let cancelled = || "Cancelled.".to_owned();
-    let client = request_client(manager, selected)?;
+    let client = request_client(manager, asked)?;
     if !pairing.asks_with(attempt, client.canceller()) {
         return Err(cancelled());
     }
@@ -1246,6 +1346,7 @@ fn pair_failure_advice(kind: PairFailureKind) -> &'static str {
         PairFailureKind::AlreadyInProgress => words::PAIR_IN_PROGRESS,
         PairFailureKind::InGame => words::PAIR_IN_GAME,
         PairFailureKind::Network => words::PAIR_NETWORK,
+        PairFailureKind::OlderWay => words::PAIR_OLDER_WAY,
         PairFailureKind::ServerUnverified | PairFailureKind::LinkCertMismatch => {
             words::PAIR_UNVERIFIED
         }
@@ -1494,32 +1595,132 @@ mod tests {
 
         // Cancelled while the PC waits for the PIN, which somebody then types all the same.
         let first = pairing.begin();
-        let ended = pair_selected(&manager, &pairing, first, &selected, |client| {
-            assert!(!client.is_cancelled());
-            pairing.cancel();
-            assert!(client.is_cancelled(), "the PC is no longer asked");
-            Ok(vec![1, 2, 3])
-        });
+        let ended = pair_selected(
+            &manager,
+            &pairing,
+            first,
+            (&selected, &selected),
+            |client| {
+                assert!(!client.is_cancelled());
+                pairing.cancel();
+                assert!(client.is_cancelled(), "the PC is no longer asked");
+                Ok(vec![1, 2, 3])
+            },
+        );
         assert!(ended.is_err());
         assert_eq!(saved(), None);
 
         // Cancelled before the worker got to it: the PC is not asked at all.
         let second = pairing.begin();
         let third = pairing.begin();
-        let ended = pair_selected(&manager, &pairing, second, &selected, |_| {
+        let ended = pair_selected(&manager, &pairing, second, (&selected, &selected), |_| {
             panic!("a cancelled pairing asked the PC")
         });
         assert!(ended.is_err());
         assert_eq!(saved(), None);
 
         // The one that counts is saved.
-        pair_selected(&manager, &pairing, third, &selected, |client| {
-            assert!(!client.is_cancelled());
-            Ok(vec![1, 2, 3])
-        })
+        pair_selected(
+            &manager,
+            &pairing,
+            third,
+            (&selected, &selected),
+            |client| {
+                assert!(!client.is_cancelled());
+                Ok(vec![1, 2, 3])
+            },
+        )
         .expect("paired");
         assert_eq!(saved(), Some(vec![1, 2, 3]));
+
+        manager
+            .import_internet_play("pc", Some(r#"{"version":1}"#))
+            .expect("saved");
+
+        // A new certificate: asked without the old one, which stays until the new one is proved.
+        let paired = manager.get_snapshot("pc").expect("known");
+        let asked = without_pin(&paired);
+        let fourth = pairing.begin();
+        let ended = pair_selected(&manager, &pairing, fourth, (&paired, &asked), |client| {
+            assert_eq!(client.server_certificate_der(), None);
+            Err("wrong PIN".into())
+        });
+        assert!(ended.is_err());
+        assert_eq!(saved(), Some(vec![1, 2, 3]));
+        let fifth = pairing.begin();
+        pair_selected(&manager, &pairing, fifth, (&paired, &asked), |_| {
+            Ok(vec![4, 5, 6])
+        })
+        .expect("paired again");
+        assert_eq!(saved(), Some(vec![4, 5, 6]));
+        let again = manager.get_snapshot("pc").expect("known");
+        assert_eq!(again.entry.shared.internet_play, None, "the old one's");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A PC on this computer that answers as `server`. Returns its port.
+    fn answers_as(server: &'static str) -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+        let port = listener.local_addr().expect("address").port();
+        std::thread::spawn(move || {
+            let body = format!(
+                r#"<root status_code="200"><hostname>PC</hostname><uniqueid>{server}</uniqueid><PairStatus>0</PairStatus><state>MJ_SERVER_FREE</state></root>"#
+            );
+            for client in listener.incoming() {
+                let mut client = client.expect("a client");
+                let _ = client.read(&mut [0; 4096]);
+                let _ = write!(
+                    client,
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        port
+    }
+
+    /// Who answers where the PC was decides: the PC itself is paired again on its own card, and
+    /// another one gets a card of its own.
+    #[test]
+    fn pair_again_pairs_the_pc_itself_or_adds_the_other_one() {
+        for (server, own) in [("pc", true), ("other", false)] {
+            let dir = std::env::temp_dir().join(format!(
+                "nightjar-webos-again-{server}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("create dir");
+            let port = answers_as(server);
+            let (events, said) = std::sync::mpsc::channel();
+            let hosts = Hosts {
+                manager: HostManager::open(&dir, None).expect("open"),
+                events,
+                libraries: Default::default(),
+                search: Search::default(),
+                adding: Arc::default(),
+                refreshing: Arc::default(),
+                pairing: Attempts::default(),
+                covers: std::sync::mpsc::channel().0,
+            };
+            let mut entry = HostEntry::default();
+            entry.shared.unique_id = "pc".into();
+            entry.local_endpoint = EndpointSlot::new("127.0.0.1", port);
+            entry.set_server_certificate_der(Some(&[1, 2, 3]));
+            entry.sync_shared_from_slots();
+            hosts.manager.upsert_tuple(entry);
+            hosts.pair_again("pc");
+            let said = std::iter::from_fn(|| said.recv_timeout(Duration::from_secs(20)).ok())
+                .find_map(|event| match event {
+                    Event::PairAgain { uuid } => Some((uuid, true)),
+                    Event::Added { result, .. } => Some((result.expect("added").uuid, false)),
+                    _ => None,
+                });
+            assert_eq!(said, Some((server.to_owned(), own)));
+            let pc = hosts.manager.get_snapshot("pc").expect("known");
+            assert_eq!(pc.entry.server_certificate_der(), Some(vec![1, 2, 3]));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]
@@ -1566,6 +1767,44 @@ mod tests {
             assert_eq!(later.quits_on_leave("game", 7), on);
             assert_eq!(later.own_wake_macs, pc.own_wake_macs);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The TV writes every PC with its settings, also those that have none.
+    #[test]
+    fn the_list_opens_without_long_gone_discoveries_but_keeps_typed_pcs() {
+        let dir = std::env::temp_dir().join(format!("nightjar-tv-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create dir");
+        let saved = nightjar_core::hosts::HostStore::open(&dir);
+        for id in ["found", "set up", "typed", "typed, then found"] {
+            let mut entry = HostEntry::default();
+            entry.shared.unique_id = id.into();
+            entry.shared.address = "192.168.1.10".into();
+            entry.shared.http_port = 47989;
+            entry.shared.manual = id.starts_with("typed");
+            entry.sync_slots_from_shared();
+            if id == "typed, then found" {
+                entry.local_endpoint = EndpointSlot::new("192.168.1.11", 47989);
+                entry.sync_shared_from_slots();
+            }
+            entry.shared.missed_days = 30;
+            saved.replace_entry(entry).expect("save");
+        }
+        let store = nightjar_desktop_config::config::Store::at(dir.clone()).expect("store");
+        let mut records = store.hosts();
+        for pc in records.iter_mut().filter(|pc| pc.unique_id == "set up") {
+            pc.settings = Some(serde_json::from_str(r#"{"fps":60}"#).expect("settings"));
+        }
+        store.save_hosts(&records).expect("save");
+        let manager = open_list(&dir).expect("open");
+        let mut ids: Vec<_> = manager
+            .snapshots()
+            .into_iter()
+            .map(|pc| pc.entry.shared.unique_id)
+            .collect();
+        ids.sort();
+        assert_eq!(ids, ["set up", "typed", "typed, then found"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1663,25 +1902,55 @@ mod tests {
     #[test]
     fn discovery_rechecks_stale_manual_ports_but_deduplicates_current_and_pending() {
         let address = "192.0.2.1";
-        let local = EndpointSlot::new(address, DEFAULT_HTTP_PORT).unwrap();
-        let manual = EndpointSlot::new(address, 48989).unwrap();
-        let pending = Mutex::new(HashSet::new());
-        let discover = |port, active: &EndpointSlot| {
-            reserve_add(
-                &pending,
-                address.into(),
-                port,
-                std::iter::once(active.clone()),
-            )
+        let at = |port| EndpointSlot::new(address, port).unwrap();
+        let (local, manual) = (at(DEFAULT_HTTP_PORT), at(48989));
+        // A retained alternate can now belong to another service. Let the manager probe it.
+        let ask = |port, active: &EndpointSlot| {
+            endpoints_to_ask(&[(active.clone(), true)], vec![at(port)]).len()
         };
-        assert!(discover(0, &local).is_none());
-        assert!(discover(48989, &manual).is_none());
-        let first = discover(48989, &local).unwrap();
-        assert!(discover(48989, &local).is_none());
-        assert!(discover(49989, &local).is_some());
+        assert_eq!(ask(DEFAULT_HTTP_PORT, &local), 0);
+        assert_eq!(ask(48989, &manual), 0);
+        assert_eq!(ask(48989, &local), 1);
+
+        let pending = Mutex::new(HashSet::new());
+        let first = reserve_add(&pending, address.into(), 48989).unwrap();
+        assert_eq!(reserve_add(&pending, address.into(), 48989), None);
+        assert!(reserve_add(&pending, address.into(), 49989).is_some());
         pending.lock().unwrap().remove(&first);
-        assert!(discover(49989, &local).is_none());
-        assert!(discover(48989, &local).is_some());
+        assert!(reserve_add(&pending, address.into(), 48989).is_some());
+    }
+
+    #[test]
+    fn an_announced_pc_is_asked_at_all_its_addresses_unless_it_is_online_at_one() {
+        let at = |address: &str| EndpointSlot::new(address, DEFAULT_HTTP_PORT).unwrap();
+        let (cable, wifi) = (at("192.0.2.1"), at("198.51.100.1"));
+        let both = vec![cable.clone(), wifi.clone()];
+        assert_eq!(endpoints_to_ask(&[], both.clone()), both);
+        let away = [(cable.clone(), false)];
+        assert_eq!(endpoints_to_ask(&away, both.clone()), [wifi]);
+        assert_eq!(endpoints_to_ask(&[(cable, true)], both), []);
+    }
+
+    /// The first address is of an adapter the TV cannot reach, as one for virtual machines.
+    #[test]
+    fn a_pc_is_found_at_the_address_that_answers() {
+        let dir = std::env::temp_dir().join(format!("nightjar-webos-found-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create dir");
+        let port = answers_as("pc");
+        let manager = HostManager::open(&dir, None).expect("open");
+        let (events, said) = std::sync::mpsc::channel();
+        let adding = Arc::default();
+        let addresses = vec!["127.0.0.2".to_owned(), "127.0.0.1".to_owned()];
+        discover_in_background(&manager, &adding, &events, addresses, port);
+        assert!(matches!(
+            said.recv_timeout(Duration::from_secs(20)),
+            Ok(Event::HostsChanged)
+        ));
+        let pc = manager.get_snapshot("pc").expect("found");
+        assert_eq!(pc.entry.shared.address, "127.0.0.1");
+        assert!(adding.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

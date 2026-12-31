@@ -27,7 +27,7 @@ mod tests {
     #[test]
     fn requests_read_the_hosts_fixture_shape() {
         let read: PairingRequests = serde_json::from_str(
-            r#"{"requests":[{"id":"a1","name":"TV","address":"192.168.4.116","age_seconds":12}]}"#,
+            r#"{"requests":[{"id":"a1","name":"TV","address":"192.168.6.116","age_seconds":12}]}"#,
         )
         .unwrap();
         assert_eq!(read.requests[0].name, "TV");

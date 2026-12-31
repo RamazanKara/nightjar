@@ -68,22 +68,35 @@ pub fn route_missing(error: &io::Error) -> bool {
 pub fn has_route(address: &str) -> bool {
     use std::net::{Ipv4Addr, Ipv6Addr, UdpSocket};
     let bare = host_name(address);
-    let ip = bare
-        .parse::<IpAddr>()
-        .unwrap_or(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)));
-    let local: IpAddr = if ip.is_ipv4() {
+    let to = if bare.contains('%') {
+        // A link-local address with its network card, which may be gone. No name is looked up.
+        match (bare, 9).to_socket_addrs().map(|mut all| all.next()) {
+            Ok(Some(to)) => to,
+            _ => return false,
+        }
+    } else {
+        let ip = bare.parse::<IpAddr>();
+        SocketAddr::new(ip.unwrap_or(Ipv4Addr::new(192, 0, 2, 1).into()), 9)
+    };
+    let local: IpAddr = if to.is_ipv4() {
         Ipv4Addr::UNSPECIFIED.into()
     } else {
         Ipv6Addr::UNSPECIFIED.into()
     };
     match UdpSocket::bind((local, 0)) {
-        Ok(socket) => socket.connect((ip, 9)).is_ok(),
+        Ok(socket) => socket.connect(to).is_ok(),
         Err(e) => {
             // Says nothing about the network: the PC's own answer decides then.
             eprintln!("nightjar: checking for a network failed: {e}");
             true
         }
     }
+}
+
+/// Whether the system has a way to anywhere at all, through a router: by cable, Wi-Fi or mobile
+/// data. The adapters of Docker, WSL or a VPN on their own are none. As cheap as [`has_route`].
+pub fn on_a_network() -> bool {
+    has_route("192.0.2.1") || has_route("2001:db8::1")
 }
 
 /// A port of a PC that answered a check, and the local address the check left from.
@@ -482,6 +495,13 @@ mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
     use std::net::{Ipv4Addr, TcpListener};
+
+    /// A link-local address is not a name: whether there is a way there is up to its network card.
+    #[test]
+    fn a_link_local_address_has_no_route_without_its_network_card() {
+        assert!(!has_route("fe80::7%no-such-card"));
+        assert!(!has_route("[fe80::7%no-such-card]"));
+    }
 
     #[test]
     fn only_an_immediate_no_route_error_waits_for_the_route() {

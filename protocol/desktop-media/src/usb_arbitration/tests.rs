@@ -61,6 +61,8 @@ fn the_end_of_a_stream_releases_its_claims_and_no_other() {
 #[derive(Default)]
 struct Counted {
     closes: AtomicU32,
+    /// Not given back while the PC is locked.
+    stays: bool,
 }
 
 impl UsbDevice for Counted {
@@ -77,6 +79,44 @@ impl UsbDevice for Counted {
     fn close(&self) {
         self.closes.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn give_back(&self) -> bool {
+        if !self.stays {
+            self.close();
+        }
+        !self.stays
+    }
+}
+
+#[test]
+fn a_controller_plays_in_the_stream_while_the_pc_is_locked() {
+    let registry = Registry::new();
+    let counted = Arc::new(Counted::default());
+    let waiting = Arbitrated::wrap(counted.clone(), registry.claim(1, device("1-2", 1, 2)));
+    assert!(waiting.give_back());
+    assert_eq!(counted.closes.load(Ordering::SeqCst), 1);
+    assert!(
+        registry.forwarded().is_empty(),
+        "nothing pauses it any more"
+    );
+    // Opened again for the PC. What ends with the attachment then leaves the new claim alone.
+    let again = Arbitrated::wrap(
+        Arc::new(Counted::default()),
+        registry.claim(1, device("1-2", 1, 2)),
+    );
+    waiting.close();
+    assert_eq!(registry.forwarded().len(), 1);
+    drop(again);
+
+    let headset = Arbitrated::wrap(
+        Arc::new(Counted {
+            stays: true,
+            ..Default::default()
+        }),
+        registry.claim(1, device("1-3", 1, 2)),
+    );
+    assert!(!headset.give_back());
+    assert_eq!(registry.forwarded().len(), 1, "still the PC's");
 }
 
 #[test]
@@ -189,4 +229,41 @@ fn windows_device_path_extracts_pnp_instance_id() {
         Some(r"HID\VID_28DE&PID_1304&MI_02&Col03\8&1234abcd&0&0000")
     );
     assert_eq!(windows_instance_id_from_device_path("/dev/hidraw3"), None);
+}
+
+/// A forwarded controller's presses are not seen here, so the screen's timer has to know of it.
+#[test]
+fn a_forwarded_controller_counts_as_input_as_long_as_it_is_forwarded() {
+    struct Classed(u16, u8);
+    impl UsbDevice for Classed {
+        fn describe(&self) -> wire::Device {
+            wire::Device { vendor: self.0, ..Default::default() }
+        }
+        fn class(&self) -> u8 {
+            self.1
+        }
+        fn submit(&self, _: Transfer, _: Completion) {}
+        fn unlink(&self, _: u32) {}
+        fn close(&self) {}
+    }
+    for (vendor, class, input) in [
+        (0x1234, 0x03, true),  // HID
+        (0x045E, 0xFF, true),  // An Xbox controller
+        (0x054C, 0x01, true),  // A DualSense, whose first interface is its sound
+        (0x1234, 0x00, true),  // Not told
+        (0x1234, 0x01, false), // A headset
+        (0x1234, 0x08, false), // A drive
+        (0x1234, 0x0E, false), // A camera
+    ] {
+        let registry = Registry::new();
+        let done = crate::screen_rest::done_so_far();
+        let device = Arbitrated::wrap(
+            Arc::new(Classed(vendor, class)),
+            registry.claim(1, self::device("1-2", vendor, 2)),
+        );
+        assert_eq!(registry.takes_input(), input, "{vendor:04x} {class:02x}");
+        assert_eq!(crate::screen_rest::done_so_far() != done, input, "attaching it");
+        device.close();
+        assert!(!registry.takes_input());
+    }
 }

@@ -2,11 +2,13 @@
 <resources>
     <string name="library_computers">Komputery</string>
     <string name="pc_offline">Offline</string>
-    <string name="pc_another_answers">Pod adresem tego komputera odpowiada inny komputer lub program. Jeśli ten komputer został skonfigurowany od nowa, usuń go i dodaj ponownie.</string>
+    <string name="pc_another_answers">Pod adresem tego komputera odpowiada inny komputer lub program. Jeśli ten komputer został skonfigurowany od nowa, sparuj go ponownie.</string>
+    <string name="pair_again">Sparuj ponownie</string>
+    <string name="pair_again_other_pc">Pod tym adresem odpowiada %1$s, a nie %2$s. Ma teraz własną pozycję na liście, a %2$s pozostaje bez zmian.</string>
     <string name="pc_checking">Sprawdzanie…</string>
     <string name="app_running">Uruchomiona</string>
     <string name="app_hidden">Ukryta</string>
     <string name="app_running_hidden">Uruchomiona · Ukryta</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Wpisz adres IP lub nazwę komputera, opcjonalnie z portem.</string>
+    <string name="add_pc_hint">Wpisz adres komputera. Rubylight pokazuje go na komputerze.</string>
 </resources>

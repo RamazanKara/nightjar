@@ -4,21 +4,30 @@
 use super::settings::{apply_preset, preset_label};
 use super::*;
 use nightjar_policy::http::{PairingRequest, valid_pairing_pin};
+use rubylight_native_api::usb::UsbHostState;
 
-/// The in-app guide and Help use the same host-independent instructions.
+/// What the PC needs first. The first run, its guide and Help say the same.
+pub(super) const GET_THE_APP: &str = en(
+    "On the PC with your games, open rubylight.de and install Rubylight. It’s free. Apollo, Sunshine and Vibepollo work too.",
+);
+
+/// From nothing to a game. Help shows all three, the in-app guide what comes before a game.
 pub(super) const PAIRING_STEPS: [(&str, &str); 3] = [
-    (
-        en("Find your PC"),
-        en(
-            "Install a free streaming app on the PC, such as Apollo, Rubylight, Sunshine or Vibepollo, and start it. If the PC doesn’t show under PCs, add it by its address.",
-        ),
-    ),
+    (en("Get the PC app"), GET_THE_APP),
     (
         en("Pair"),
-        en("Select the PC, choose Pair, then enter the PIN in the PC’s streaming app."),
+        en("Choose your PC and select Pair. Nightjar shows a PIN; enter it on the PC."),
     ),
     (en("Play"), en("Open the PC’s library and choose a game.")),
 ];
+
+/// For a PC that has the app and still doesn't show up.
+pub(super) const PC_MISSING: (&str, &str) = (
+    en("PC not here?"),
+    en(
+        "Stay off guest Wi-Fi and pause any VPN. Or choose Add PC and type the PC’s address, which Rubylight shows on the PC.",
+    ),
+);
 
 /// What a PC's options list can hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +43,7 @@ pub enum HostOption {
     RestartPc,
     ShutDownPc,
     UpdateHost,
+    SetUpUsb,
     PairAnother,
     Files,
     Settings,
@@ -66,6 +76,7 @@ impl HostOption {
             Self::RestartPc => Icon::Refresh,
             Self::ShutDownPc => Icon::Power,
             Self::UpdateHost => Icon::Gear,
+            Self::SetUpUsb => Icon::Usb,
             Self::PairAnother => Icon::Key,
             Self::Files => Icon::Folder,
             Self::Settings => Icon::Gear,
@@ -101,6 +112,7 @@ impl HostOption {
             Self::RestartPc => host.pc_power_option(PcPower::Restart),
             Self::ShutDownPc => host.pc_power_option(PcPower::ShutDown),
             Self::PairAnother => host.pair_another_option(),
+            Self::SetUpUsb => host.usb_setup_option(),
             _ => None,
         }
         .and_then(Result::err)
@@ -155,6 +167,7 @@ impl HostOption {
             Self::RestartPc => en("Restart PC"),
             Self::ShutDownPc => en("Shut down PC"),
             Self::UpdateHost => en("Update the PC’s streaming app"),
+            Self::SetUpUsb => en("Set up USB devices"),
             Self::PairAnother => en("Pair another device"),
             Self::Files => en("Files"),
             Self::Settings => en("Customize for this PC"),
@@ -204,8 +217,12 @@ impl HostMenuPage {
                 if host.update_offer().is_some() {
                     options.push(HostOption::UpdateHost);
                 }
-                // Unpairing asks the PC to forget this device, so the PC must be reachable.
-                if host.paired() && host.reach == Reach::Online {
+                if host.usb_setup_option().is_some() {
+                    options.push(HostOption::SetUpUsb);
+                }
+                // Unpairing asks the PC to forget this device, so the PC must be reachable. One that
+                // was set up again never can be: this device lets go of it alone.
+                if host.paired() && (host.reach == Reach::Online || pcs::replaced(host)) {
                     options.push(HostOption::Unpair);
                 }
                 options.push(HostOption::Remove);
@@ -244,6 +261,9 @@ impl Launcher {
         }
         if self.tv {
             options.retain(|o| !matches!(o, HostOption::Files | HostOption::MicOnly));
+        }
+        if self.tv || !crate::device::HAS_USB_DEVICES {
+            options.retain(|o| *o != HostOption::SetUpUsb);
         }
         options
     }
@@ -586,6 +606,9 @@ impl Launcher {
             return;
         }
         let settings_row = match self.dialog {
+            Dialog::ConfirmStreamReset if self.settings_view.presets.lands_on_undo() => {
+                Some("preset-undo")
+            }
             Dialog::ConfirmStreamReset => Some(settings::STREAM_RESET_LINK),
             Dialog::ConfirmPreset(preset) => Some(settings::preset_key(preset)),
             Dialog::ColorLut => Some(settings::COLOR_LUT_LINK),
@@ -627,6 +650,7 @@ impl Launcher {
                 | Dialog::ConfirmSleep { .. }
                 | Dialog::ConfirmPcPower { .. }
                 | Dialog::ConfirmUpdate { .. }
+                | Dialog::ConfirmUsbSetup { .. }
                 | Dialog::PairRequests { .. }
                 | Dialog::ApprovePairing { .. }
                 | Dialog::Otp { .. }
@@ -756,6 +780,11 @@ impl Launcher {
                         name,
                         version: version.to_owned(),
                     });
+                }
+            }
+            HostOption::SetUpUsb => {
+                if host.usb_setup_option() == Some(Ok(())) {
+                    return Some(Dialog::ConfirmUsbSetup { host: id, name });
                 }
             }
             HostOption::PairAnother => {
@@ -1037,6 +1066,29 @@ impl Launcher {
                 self.sleep_toast(host, trf("{} now runs version {}", &[&name, &version]))
             }
             Err(e) => self.sleep_message(host, trf("Could not update {}", &[&name]), e),
+        }
+    }
+
+    /// The PC's answer to Set up for USB devices, and once more when an installation is through.
+    pub fn usb_setup_answered(
+        &mut self,
+        host: u64,
+        name: &str,
+        result: Result<UsbHostState, String>,
+    ) {
+        match result {
+            Ok(UsbHostState::SettingUp) => {
+                self.sleep_toast(host, trf("Setting up USB devices on {}", &[&name]));
+            }
+            Ok(UsbHostState::NeedsRestart) => self.sleep_message(
+                host,
+                trf("Restart {} once", &[&name]),
+                tr("USB devices work on it after that.").to_owned(),
+            ),
+            Ok(_) => self.sleep_toast(host, trf("{} is ready for USB devices", &[&name])),
+            Err(e) => {
+                self.sleep_message(host, trf("Could not set up USB devices on {}", &[&name]), e)
+            }
         }
     }
 

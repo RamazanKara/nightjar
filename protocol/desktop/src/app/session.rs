@@ -5,7 +5,7 @@ use super::*;
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
 mod runtime;
-pub(crate) use runtime::{PendingEnd, StreamDiskIo, TimerResolution};
+pub(crate) use runtime::{PendingEnd, StreamDiskIo, StreamEnd, TimerResolution};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
 fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
@@ -66,18 +66,17 @@ impl App {
         crate::glyphs::Style::of_brands(self.pads.pads.iter().map(gamepad::Pad::brand))
     }
 
-    /// The connecting screen's line on how to open the Control Center with the input in hand: until
-    /// it was opened once on this device, and not for an input-only session, on the way back into a
-    /// stream (`kept`) nor on the second screen. None for a finger: iPhone and iPad show a button
-    /// over the stream.
-    pub(crate) fn connecting_hint(
-        &self,
-        settings: &config::Settings,
-        role: nightjar_core::http::AppRole,
-    ) -> Option<String> {
+    /// The connecting screen's line on how to get to the Control Center and out, with the input in
+    /// hand: until it was opened once on this device, and not for an input-only or sound session, on
+    /// the way back into a stream (`kept`) nor on the second screen. The first game says it too
+    /// (`StreamOverlay::menu_hint`). None for a finger: iPhone and iPad show a button over the stream.
+    pub(crate) fn connecting_hint(&self, start: &Connecting) -> Option<String> {
         use nightjar_core::http::AppRole;
+        let (plan, settings) = (start.plan(), &start.settings);
+        let role = plan.app.role(plan.small_stream_input_only);
         if self.launcher.settings.control_center_opened
             || role == AppRole::InputOnly
+            || plan.audio_only.is_some()
             || self.kept.menu.is_some()
             || second_screen::this_process()
         {
@@ -101,7 +100,7 @@ impl App {
             })
             .or_else(|| {
                 (cfg!(target_os = "tvos") && source == input_source::InputSource::Remote)
-                    .then(|| tr("Play/Pause on the remote opens the Control Center").to_owned())
+                    .then(|| tr(REMOTE_MENU_HINT).to_owned())
             })
             .or_else(|| self.finger_menu_hint(settings))
             .or_else(|| {
@@ -111,7 +110,7 @@ impl App {
                 let chord = keys
                     .then(|| shortcuts::chord_for(Scope::Stream, Action::StreamControls))
                     .flatten()?;
-                Some(trf("{} opens the Control Center", &[&chord.text()]))
+                Some(trf(MENU_HINT, &[&chord.text()]))
             })
     }
 
@@ -144,6 +143,11 @@ impl App {
         let magnifier = std::mem::take(&mut self.overlay.magnifier);
         self.overlay = StreamOverlay::default();
         self.overlay.magnifier = magnifier;
+        // With the start's notices on, every start says it (`start_toast`).
+        self.overlay.menu_hint = (connecting.settings.hide_connection_warnings
+            && !self.launcher.settings.menu_hint_shown)
+            .then(|| self.connecting_hint(&connecting))
+            .flatten();
         // Connection can finish before the next launcher frame. A queued
         // Back press must not escape to the overlay or the returning launcher.
         self.gui.cancel_launcher_nav();
@@ -278,12 +282,7 @@ impl App {
             outcome.host_packed444_modes,
         );
         if let Some(host) = self.hosts.get_mut(connecting.host_id)
-            && full_chroma::started(
-                &mut host.record,
-                packed,
-                describe_modes,
-                self.packed_note.is_some() && !settings.hide_connection_warnings,
-            )
+            && full_chroma::started(&mut host.record, packed, describe_modes)
         {
             self.save_hosts();
         }
@@ -421,9 +420,8 @@ impl App {
             Some(host) => stream::claimed_color_notice(
                 &mut host.record,
                 streaming.facts.color_notice.as_deref(),
-                streaming.facts.format,
             ),
-            None => (streaming.facts.color_notice.clone(), false),
+            None => (None, false),
         };
         let (hdr_lost, hdr_changed) = match self.hosts.get_mut(streaming.host_id) {
             Some(host) => stream::hdr_lost_notice(
@@ -443,7 +441,10 @@ impl App {
             self.linux_stream_start(&settings, pacing == stream::present::PacingMode::Vsync);
         #[cfg(not(target_os = "linux"))]
         let decoder_notes: Vec<String> = Vec::new();
-        let packed_note = self.packed_note.take();
+        let full_color_lost = self.packed_note.take().or_else(|| {
+            stream::yuv444_lost(streaming.facts.color_notice.as_deref()).map(str::to_owned)
+        });
+        let full_color_lost = streaming.plan.full_color_lost_notice(full_color_lost);
         let pyrowave_note = self.pyrowave_note.take();
         let steamos_vrr_overlay_note = if streaming.plan.vrr {
             self.steamos_vrr_overlay_note.take()
@@ -451,16 +452,14 @@ impl App {
             self.steamos_vrr_overlay_note = None;
             None
         };
-        let dock_vrr_note = self.dock_vrr_note.take();
         let kms_notes = std::mem::take(&mut self.kms_notes);
         let notices: Vec<&str> = hdr_note
             .as_deref()
             .into_iter()
             .chain(kms_notes.iter().map(String::as_str))
-            .chain(packed_note.as_deref())
+            .chain(full_color_lost.as_deref())
             .chain(pyrowave_note.as_deref())
             .chain(steamos_vrr_overlay_note.as_deref())
-            .chain(dock_vrr_note.as_deref())
             .chain(decoder_notes.iter().map(String::as_str))
             .chain(pyrowave)
             .chain(streaming.facts.pyrowave_link.as_deref())
@@ -510,7 +509,7 @@ impl App {
         .flatten()
         .or_else(|| {
             (cfg!(target_os = "tvos") && source == input_source::InputSource::Remote)
-                .then(|| tr("Play/Pause on the remote opens the Control Center").to_owned())
+                .then(|| tr(REMOTE_MENU_HINT).to_owned())
         })
         .or_else(|| self.finger_menu_hint(&settings));
         if let Some(toast) = stream_start_toast(
@@ -519,7 +518,7 @@ impl App {
             (!notices.is_empty()).then_some(notices.as_str()),
             pad,
             source.names_keys(),
-            (hdr_note.as_deref(), pyrowave),
+            [hdr_note.as_deref(), full_color_lost.as_deref(), pyrowave],
         ) {
             streaming.show_toast(toast);
         }
@@ -540,11 +539,14 @@ impl App {
             .as_mut()
             .and_then(|budget| budget.take_video_restored())
         {
-            streaming.add_toast(if restored {
-                tr("Nightjar undid the last automatic change after video stopped.")
-            } else {
-                tr("Video stopped, so Nightjar reconnected with simpler picture settings.")
-            });
+            streaming.add_toast(tr(
+                "Video stopped, so this stream uses a simpler picture. The next one uses your settings again.",
+            ));
+            if restored {
+                streaming.add_toast(tr(
+                    "Nightjar undid the last automatic change after video stopped.",
+                ));
+            }
         }
         // Controllers this PC has no player slot for: said below the start's own notice.
         if !settings.hide_connection_warnings
@@ -895,6 +897,7 @@ impl App {
         self.launcher.tip = None;
         let http_port = streaming.http_port();
         let jumbo_untested = streaming.facts.jumbo_untested;
+        let no_picture_yet = streaming.no_picture_yet();
         let host_reason = streaming.host_reason();
         let again = StreamAgain::of(&streaming).filter(|_| reconnect.is_none());
         eprintln!(
@@ -1013,8 +1016,11 @@ impl App {
                 nightjar_policy::touch_modes::StreamOrientation::Rotate,
             );
         }
-        // A player who just left a stream, maybe with a controller, is still there.
-        self.screen_awake.active(Instant::now());
+        // A player who just left a stream, maybe with a controller, is still there, unless the
+        // screen went off for want of input.
+        if !self.stream_screen.ended() {
+            self.screen_awake.active(Instant::now());
+        }
         // The ones that reached their PC are done with; another PC's stays beside this one.
         self.abr_stops.retain(|(_, stop)| !stop.finished());
         self.abr_stops.extend(stop.map(|stop| (stopped_host, stop)));
@@ -1048,12 +1054,16 @@ impl App {
             self.start_or_defer_reconnect(plan, teardown, renderer_lost);
         } else {
             self.push_teardown(teardown);
-            // A failure the PC ended the stream on: the message waits for the poll just started,
-            // which carries the PC's own words for it where it says them. After a silence the
-            // session has asked already.
+            // A failure the PC may explain, whether it ended the stream or sent no picture: the
+            // message waits for the poll just started, which carries the PC's own words for it
+            // where it says them. After a silence the session has asked already.
             let reason_poll = match exit {
                 Exit::Terminated(code)
-                    if host_reason.is_none() && stream::host_ended_stream(code) =>
+                    if host_reason.is_none()
+                        && nightjar_policy::launch::host_may_say_why(
+                            code,
+                            no_picture_yet == Some(true),
+                        ) =>
                 {
                     self.hosts.polling_seq(host)
                 }
@@ -1068,24 +1078,26 @@ impl App {
                     }
                     None
                 }
-                Exit::User | Exit::Reconnect | Exit::Ended(None) => None,
-                Exit::Terminated(nightjar_core::session::error::NO_VIDEO_TRAFFIC)
-                    if jumbo_untested =>
-                {
-                    stream::termination_text(
-                        nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-                        http_port,
-                    )
-                    .map(|text| format!("{text}\n\n{}", stream::jumbo_untested_text()))
-                }
-                Exit::Terminated(code) => stream::termination_text(code, http_port),
+                Exit::User
+                | Exit::Reconnect
+                | Exit::Ended(None)
+                | Exit::Terminated(nightjar_core::session::error::GRACEFUL) => None,
+                Exit::Terminated(code) => Some(StreamEnd::Code {
+                    code,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested,
+                }),
                 // Not reconnecting after all (minimized since the network came back): the connection is lost.
-                Exit::NetworkReturned => {
-                    stream::termination_text(nightjar_core::session::error::FAILED, http_port)
-                }
+                Exit::NetworkReturned => Some(StreamEnd::Code {
+                    code: nightjar_core::session::error::FAILED,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested: false,
+                }),
                 Exit::RenderDeviceLost(message)
                 | Exit::DecoderFailed(message)
-                | Exit::Ended(Some(message)) => Some(message),
+                | Exit::Ended(Some(message)) => Some(StreamEnd::Words(message)),
             };
             if self.running && reason_poll.is_none() && ended.is_none() {
                 self.refresh_tip();
@@ -1149,6 +1161,7 @@ impl App {
         // only run again once the stream has ended.
         self.second_screen_step();
         self.follow_steam_overlay();
+        self.follow_steam_layout();
         // Split screen: the other side runs on, and the keyboard's side presents.
         self.split_step();
         let window = self.window;
@@ -1518,6 +1531,11 @@ impl App {
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
         );
+        self.stream_screen.step(
+            streaming.settings.screen_timeout_minutes,
+            Instant::now(),
+            || self.pads.in_hand() || self.split.as_ref().is_some_and(|s| s.others_in_hand()),
+        );
         let direct_pad_us = streaming.direct_motion.last_pad_activity_us();
         // The launch curtain's ring turns as the menu animates; PC keyboard, radial wheel, and MCP
         // agent banner also drive interactive local UI.
@@ -1651,17 +1669,6 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
-        // Games use both stick clicks too, so only where the player asked for it.
-        if self.pads.take_stick_clicks()
-            && cfg!(target_os = "ios")
-            && (self.streaming.as_ref())
-                .is_some_and(|(s, _)| s.settings.floating_button_stick_clicks)
-        {
-            self.turn_floating_button("L3+R3");
-        }
-        if self.pads.take_home_press() {
-            crate::ios_bridge::go_home();
-        }
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
@@ -1725,7 +1732,7 @@ impl App {
                         streaming.toggle_onscreen_controls(&self.pads);
                     }
                 }
-                FingerTapAction::FloatingButton => self.turn_floating_button("finger tap"),
+                FingerTapAction::FloatingButton => self.turn_floating_button(),
                 FingerTapAction::RightClick => {
                     if let Some((streaming, _)) = self.streaming.as_mut() {
                         streaming.right_click(window, self.renderer);
@@ -2166,15 +2173,8 @@ impl App {
                 &self.waker,
             );
         }
-        // No picture for 12 s after the start means the stream never came up.
-        if streaming.facts.role != nightjar_core::http::AppRole::InputOnly
-            && !streaming.has_picture()
-            && streaming.since_start() > Duration::from_secs(12)
-            && streaming.exit.is_none()
-        {
-            streaming.exit = Some(Exit::Terminated(
-                nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-            ));
+        if streaming.exit.is_none() {
+            streaming.exit = streaming.first_picture_overdue();
         }
         if let Some(auto) = &self.autostream
             && streaming.exit.is_none()
@@ -2476,6 +2476,10 @@ impl App {
         let kind = SDL_EventType(unsafe { event.r#type });
         self.note_render_device(kind);
         self.note_display_colors(kind);
+        #[cfg(windows)]
+        if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
+            self.hdr_switch.screen_changed();
+        }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
             return;
@@ -3117,7 +3121,7 @@ impl App {
     }
 
     /// Hides the floating Control Center button where it shows, and shows it where it is hidden.
-    fn turn_floating_button(&mut self, by: &str) {
+    fn turn_floating_button(&mut self) {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
@@ -3125,7 +3129,7 @@ impl App {
         streaming.needs_redraw = true;
         let on = streaming.floating_button_enabled();
         eprintln!(
-            "nightjar: floating button turned {} by {by}",
+            "nightjar: floating button turned {} by finger tap",
             if on { "on" } else { "off" }
         );
     }
@@ -5074,18 +5078,18 @@ pub(crate) fn kms_no_hdr(work: Option<&'static str>, planes: bool) -> String {
     }
 }
 
-/// With warnings hidden, keep only the lines about losing HDR or the chosen PyroWave codec.
-/// Both are already in the full list when warnings are visible.
+/// With warnings hidden, keep only the lines about losing HDR, the chosen 4:4:4 or the chosen
+/// PyroWave codec (`lost`). They are already in the full list when warnings are visible.
 pub(crate) fn stream_start_toast(
     hide_warnings: bool,
     warning: Option<&str>,
     color: Option<&str>,
     pad: Option<String>,
     keys: bool,
-    (hdr, pyrowave): (Option<&str>, Option<&str>),
+    lost: [Option<&str>; 3],
 ) -> Option<String> {
     let text = if hide_warnings {
-        start_toast(hdr, pyrowave, None, false)
+        lost.into_iter().flatten().collect::<Vec<_>>().join("\n")
     } else {
         start_toast(warning, color, pad, keys)
     };
@@ -5127,6 +5131,12 @@ pub(crate) fn start_toast(
     }
 }
 
+/// How to get to the Control Center and out of the game, with the buttons or keys that open it, and
+/// with the Siri Remote. "Menu", as someone in their first game calls it.
+const MENU_HINT: &str = strings::en("Press {} for the menu or to leave");
+const REMOTE_MENU_HINT: &str =
+    strings::en("Press Play/Pause on the remote for the menu or to leave");
+
 /// How a finger opens the Control Center: the tap set to it, or the round button where the system
 /// keeps such taps (`kept`) or the player has it on (`button`).
 pub(crate) fn finger_menu_hint(
@@ -5136,11 +5146,11 @@ pub(crate) fn finger_menu_hint(
 ) -> Option<&'static str> {
     use nightjar_policy::touch_modes::FingerTapAction::ControlCenter;
     if button || (kept && taps.opens_control_center()) {
-        Some(tr("The round button opens the Control Center"))
+        Some(tr("Tap the round button for the menu or to leave"))
     } else if taps.three == ControlCenter {
-        Some(tr("A tap with three fingers opens the Control Center"))
+        Some(tr("Tap with three fingers for the menu or to leave"))
     } else if taps.four == ControlCenter {
-        Some(tr("A tap with four fingers opens the Control Center"))
+        Some(tr("Tap with four fingers for the menu or to leave"))
     } else {
         None
     }
@@ -5177,12 +5187,12 @@ pub(crate) fn pad_menu_hint(
     use crate::config::GamepadMenuCombo;
     match (menu, menu.quit()) {
         (GamepadMenuCombo::Unset, _) => None,
-        (_, None) => Some(match start_back {
-            Some(names) => trf("{} opens the Control Center", &[&names]),
-            None => tr("Start+Back opens the Control Center").to_owned(),
-        }),
+        (_, None) => Some(trf(
+            MENU_HINT,
+            &[&start_back.as_deref().unwrap_or("Start+Back")],
+        )),
         (_, Some(combo)) if combo == quit => None,
-        (_, Some(combo)) => Some(trf("{} opens the Control Center", &[&name(combo)])),
+        (_, Some(combo)) => Some(trf(MENU_HINT, &[&name(combo)])),
     }
 }
 

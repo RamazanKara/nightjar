@@ -317,7 +317,7 @@ fn only_nightjar_root_has_the_rows_for_a_rooted_tv() {
         f.click_at(at, egui::PointerButton::Primary);
     }
     assert!(!f.l.settings.webos_root_tune, "on by default, now off");
-    assert!(f.l.settings.webos_game_mode, "off by default, now on");
+    assert!(!f.l.settings.webos_game_mode, "on by default, now off");
     // One TV, one answer: a PC's own page has none of it.
     f.l.go(Screen::HostSettings(0));
     f.settle();

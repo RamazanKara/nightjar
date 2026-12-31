@@ -28,11 +28,11 @@ import java.util.Collections;
 @Config(sdk = 29, application = Application.class)
 public class WakeTargetsTest {
     /** The host contract's example (docs/native-api.md), with a second, Wi-Fi adapter. */
-    static final String WAKE = "{\"revision\":1,\"primary\":\"02:7C:16:B4:13:4F\",\"targets\":["
-            + "{\"mac\":\"02:7c:16:b4:13:4f\",\"kind\":\"ethernet\",\"connected\":true,\"route\":true,"
-            + "\"broadcasts\":[\"192.168.4.255\"],\"state\":\"ready\",\"checks\":[{\"id\":\"wake_enabled\",\"state\":\"ok\"}]},"
+    static final String WAKE = "{\"revision\":1,\"primary\":\"02:3C:5A:B7:2D:6E\",\"targets\":["
+            + "{\"mac\":\"02:3c:5a:b7:2d:6e\",\"kind\":\"ethernet\",\"connected\":true,\"route\":true,"
+            + "\"broadcasts\":[\"192.168.6.255\"],\"state\":\"ready\",\"checks\":[{\"id\":\"wake_enabled\",\"state\":\"ok\"}]},"
             + "{\"mac\":\"02-e0-4c-68-00-01\",\"kind\":\"wifi\",\"connected\":true,\"route\":false,"
-            + "\"broadcasts\":[\"10.0.0.255\",\"192.168.4.255\"],\"state\":\"experimental\",\"checks\":[],\"future\":1}],"
+            + "\"broadcasts\":[\"10.0.0.255\",\"192.168.6.255\"],\"state\":\"experimental\",\"checks\":[],\"future\":1}],"
             + "\"system\":{\"sleep\":\"s3\"},\"idle_sleep\":{\"state\":\"off\",\"minutes\":0,\"reason\":null}}";
 
     private final NativeApiFixtures.FakeTransport transport = new NativeApiFixtures.FakeTransport();
@@ -68,8 +68,8 @@ public class WakeTargetsTest {
         targets.store("pc", client().wake());
 
         WakeTargets.Targets stored = new WakeTargets(RuntimeEnvironment.getApplication()).load("pc");
-        assertEquals(Arrays.asList("02:7c:16:b4:13:4f", "02:e0:4c:68:00:01"), stored.macs);
-        assertEquals(Arrays.asList("192.168.4.255", "10.0.0.255"), stored.broadcasts);
+        assertEquals(Arrays.asList("02:3c:5a:b7:2d:6e", "02:e0:4c:68:00:01"), stored.macs);
+        assertEquals(Arrays.asList("192.168.6.255", "10.0.0.255"), stored.broadcasts);
         assertSame(WakeTargets.Targets.NONE, targets.load("other"));
         assertSame(WakeTargets.Targets.NONE, targets.load(null));
     }
@@ -77,19 +77,19 @@ public class WakeTargetsTest {
     @Test
     public void malformedZeroAndNamedTargetsAreLeftOut() throws Exception {
         transport.reply("pc", "wake", ok("{\"revision\":1,\"primary\":null,\"targets\":["
-                + "{\"mac\":\"00:00:00:00:00:00\",\"broadcasts\":[\"pc.example\",\"192.168.4.256\",\"1.2.3\"]},"
-                + "{\"mac\":\"02:7c:16:b4:13\",\"broadcasts\":[\"192.168.004.255\"]},"
+                + "{\"mac\":\"00:00:00:00:00:00\",\"broadcasts\":[\"pc.example\",\"192.168.6.256\",\"1.2.3\"]},"
+                + "{\"mac\":\"02:3c:5a:b7:2d\",\"broadcasts\":[\"192.168.006.255\"]},"
                 + "{\"mac\":7,\"broadcasts\":[\"10.1.1.255\"]},"
                 + "\"not a target\","
-                + "{\"mac\":\"02:7c:16:b4:13:4f\",\"broadcasts\":[5,\"10.0.0.255\"]}]}"));
+                + "{\"mac\":\"02:3c:5a:b7:2d:6e\",\"broadcasts\":[5,\"10.0.0.255\"]}]}"));
         targets.store("pc", client().wake());
 
         WakeTargets.Targets stored = targets.load("pc");
-        assertEquals(Collections.singletonList("02:7c:16:b4:13:4f"), stored.macs);
+        assertEquals(Collections.singletonList("02:3c:5a:b7:2d:6e"), stored.macs);
         // A leading zero still reads as a number; names would need DNS and are dropped.
-        assertEquals(Arrays.asList("192.168.4.255", "10.0.0.255"), stored.broadcasts);
+        assertEquals(Arrays.asList("192.168.6.255", "10.0.0.255"), stored.broadcasts);
         assertNull(WakeTargets.ipv4("pc.example"));
-        assertArrayEquals(new byte[] {(byte) 192, (byte) 168, 4, (byte) 255}, WakeTargets.ipv4("192.168.4.255"));
+        assertArrayEquals(new byte[] {(byte) 192, (byte) 168, 6, (byte) 255}, WakeTargets.ipv4("192.168.6.255"));
     }
 
     @Test
@@ -168,18 +168,18 @@ public class WakeTargetsTest {
 
     @Test
     public void theUsersOwnMacsWakeAlongsideTheHostsAndOutliveItsListUntilThePcGoes() throws Exception {
-        targets.storeManual("pc", Arrays.asList("0a:00:27:00:00:05", "02:7c:16:b4:13:4f"));
-        assertEquals(Arrays.asList("0a:00:27:00:00:05", "02:7c:16:b4:13:4f"), targets.load("pc").macs);
+        targets.storeManual("pc", Arrays.asList("0a:00:27:00:00:05", "02:3c:5a:b7:2d:6e"));
+        assertEquals(Arrays.asList("0a:00:27:00:00:05", "02:3c:5a:b7:2d:6e"), targets.load("pc").macs);
         assertEquals(Collections.emptyList(), targets.load("pc").broadcasts);
 
         transport.reply("pc", "wake", ok(WAKE));
         targets.store("pc", client().wake());
-        assertEquals(Arrays.asList("02:7c:16:b4:13:4f", "02:e0:4c:68:00:01", "0a:00:27:00:00:05"),
+        assertEquals(Arrays.asList("02:3c:5a:b7:2d:6e", "02:e0:4c:68:00:01", "0a:00:27:00:00:05"),
                 targets.load("pc").macs);
 
         // A host without the feature takes only its own list away.
         targets.forget("pc");
-        assertEquals(Arrays.asList("0a:00:27:00:00:05", "02:7c:16:b4:13:4f"), targets.load("pc").macs);
+        assertEquals(Arrays.asList("0a:00:27:00:00:05", "02:3c:5a:b7:2d:6e"), targets.load("pc").macs);
         targets.storeManual("pc", Collections.emptyList());
         assertSame(WakeTargets.Targets.NONE, targets.load("pc"));
 
@@ -198,13 +198,13 @@ public class WakeTargetsTest {
             org.junit.Assert.assertTrue(file.delete());
         }
         context.getSharedPreferences(WakeTargets.PREFS, android.content.Context.MODE_PRIVATE).edit()
-                .putString("pc", "{\"macs\":[\"02:7c:16:b4:13:4f\"],\"broadcasts\":[\"192.168.4.255\"]}")
+                .putString("pc", "{\"macs\":[\"02:3c:5a:b7:2d:6e\"],\"broadcasts\":[\"192.168.6.255\"]}")
                 .putString("manual:pc", "[\"0a:00:27:00:00:05\"]")
                 .commit();
 
         WakeTargets migrated = new WakeTargets(context);
-        assertEquals(Arrays.asList("02:7c:16:b4:13:4f", "0a:00:27:00:00:05"), migrated.load("pc").macs);
-        assertEquals(Collections.singletonList("192.168.4.255"), migrated.load("pc").broadcasts);
+        assertEquals(Arrays.asList("02:3c:5a:b7:2d:6e", "0a:00:27:00:00:05"), migrated.load("pc").macs);
+        assertEquals(Collections.singletonList("192.168.6.255"), migrated.load("pc").broadcasts);
         org.junit.Assert.assertTrue(file.isFile());
 
         migrated.forgetHost("pc");
@@ -212,7 +212,7 @@ public class WakeTargetsTest {
 
         // Re-opening after deletion stays empty even if SharedPreferences still had stale data.
         context.getSharedPreferences(WakeTargets.PREFS, android.content.Context.MODE_PRIVATE).edit()
-                .putString("pc", "{\"macs\":[\"02:7c:16:b4:13:4f\"],\"broadcasts\":[]}")
+                .putString("pc", "{\"macs\":[\"02:3c:5a:b7:2d:6e\"],\"broadcasts\":[]}")
                 .commit();
         WakeTargets.closeForTests(context.getFilesDir());
         WakeTargets reopened = new WakeTargets(context);

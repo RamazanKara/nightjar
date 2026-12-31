@@ -804,7 +804,7 @@ public class HostStreamSettings extends NightjarActivity {
             row(video, "codec", R.string.title_video_format, this::showCodec);
             row(video, "upscaling", R.string.title_upscaling, this::showUpscaling);
             row(video, "sharpness", R.string.title_upscaling_sharpness, this::showSharpness);
-            if (HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(activity.getWindowManager().getDefaultDisplay()))) {
+            if (HdrPolicy.offersHdr10(activity, activity.getWindowManager().getDefaultDisplay())) {
                 row(video, "hdr_format", R.string.title_hdr_format, this::showHdrFormat);
             }
             if (DisplayFrameRatePolicy.vrrOffered(activity)) {
@@ -868,8 +868,7 @@ public class HostStreamSettings extends NightjarActivity {
                     () -> showSwitch("mute_audio", R.string.title_checkbox_mute_audio));
             PreferenceCategory controller = category(screen, R.string.settings_section_controller);
             row(controller, CONTROLLER_ROW, R.string.title_list_emulated_controller, this::showEmulatedController);
-            if (activity.global.usbForwarding && activity.getPackageManager()
-                    .hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
+            if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 row(controller, "usb_auto_forwarding", R.string.title_usb_auto_forwarding,
                         () -> showSwitch("usb_auto_forwarding", R.string.title_usb_auto_forwarding));
             }

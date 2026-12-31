@@ -324,7 +324,7 @@ struct Widths {
 /// The words that `set` lays out in so many rows and so wide, at most `rows` and `width`, with their rows
 /// about as long as each other: no last word stands on a row of its own. The width that takes is kept under
 /// `what` they are, so words that stay lay out once a frame and not once for every width tried.
-fn balanced(
+pub(super) fn balanced(
     ui: &Ui,
     what: impl std::hash::Hash,
     rows: usize,
@@ -350,7 +350,7 @@ fn balanced(
         for _ in 0..6 {
             let middle = (least + most) / 2.0;
             let tried = set(rows, middle);
-            if tried.elided || tried.size().x > middle + 0.5 {
+            if tried.elided || tried.size().x > middle + 0.5 || breaks_a_word(&tried) {
                 least = middle;
             } else {
                 most = middle;
@@ -371,6 +371,19 @@ fn balanced(
     } else {
         galley
     }
+}
+
+/// Whether a row ends inside a word, or starts with the space after one, which moves it in: egui does both in
+/// a width that is a little too small for the first row's word. Between ideographs any row may end.
+fn breaks_a_word(galley: &egui::Galley) -> bool {
+    let letter = |glyph: &egui::epaint::text::Glyph| {
+        glyph.chr.is_alphanumeric() && (glyph.chr as u32) < 0x1100
+    };
+    galley.rows.windows(2).any(|two| {
+        two[1].glyphs.first().is_some_and(|first| {
+            first.chr.is_whitespace() || letter(first) && two[0].glyphs.last().is_some_and(letter)
+        })
+    })
 }
 
 const DOT: f32 = 8.0;
@@ -547,6 +560,16 @@ fn cover_place(ctx: &egui::Context, rect: Rect, cover: CoverAt) -> Rect {
 /// A title set as every stage sets one on this screen, `width` wide.
 pub(super) fn title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
     title_galley(ui, words, plan(ui.ctx()).title, width)
+}
+
+/// The same in the smallest size a stage has, for a window without the height for more.
+pub(super) fn small_title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    let small = Title {
+        sizes: &[LARGE],
+        wraps: 1,
+        rows: 2,
+    };
+    title_galley(ui, words, small, width)
 }
 
 /// The lowest Home's stage gets on a low screen: the bar, the air under it, the words with their gaps, the

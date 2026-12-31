@@ -191,3 +191,19 @@ fn the_engine_numbers_input_under_its_registered_id() {
     );
     assert!(!named().values().any(|id| *id == INPUT_REPEAT_MESSAGE_TYPE));
 }
+
+/// The running game (0x555D) is for a computer with Steam; MoonBridge does not name it.
+#[test]
+fn the_engine_hears_the_running_game_under_its_registered_id() {
+    use rubylight_protocol::running_game::RUNNING_GAME_MESSAGE_TYPE;
+    assert!(
+        CONTROL_IDS
+            .iter()
+            .any(|(id, _)| *id == RUNNING_GAME_MESSAGE_TYPE)
+    );
+    assert_eq!(
+        nightjar_core::control::wire::ptype::RUNNING_GAME,
+        RUNNING_GAME_MESSAGE_TYPE
+    );
+    assert!(!named().values().any(|id| *id == RUNNING_GAME_MESSAGE_TYPE));
+}

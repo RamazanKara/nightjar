@@ -1,5 +1,4 @@
-//! The relay and a requester on real sockets, all on 127.0.0.1 (no wildcard bind, no DHT, no
-//! STUN): the requester knows the relay's session and address, as a DHT record would tell it.
+//! The relay and a requester on real sockets, nearly all on 127.0.0.1 (no DHT, no STUN): the requester knows the relay's session and address, as a DHT record would tell it.
 
 use super::*;
 use crate::wake_relay::{WakeRequest, device_id, device_secret};
@@ -60,8 +59,12 @@ fn enrollment() -> Enrollment {
 }
 
 fn relay(lan: Arc<FakeLan>) -> WakeRelayPeer {
+    relay_at(loopback(), lan)
+}
+
+fn relay_at(bind: SocketAddr, lan: Arc<FakeLan>) -> WakeRelayPeer {
     let config = RelayConfig {
-        bind: loopback(),
+        bind,
         stun_servers: Vec::new(),
         bootstrap: Vec::new(),
     };
@@ -124,6 +127,26 @@ fn a_paired_device_wakes_the_pc_through_the_relay_and_hears_it_came_up() {
         peer.status().last_wake.map(|w| w.2),
         Some(Status::HostAwake)
     );
+}
+
+/// The relay is where only IPv6 leads. A device's own address, as Android and the desktop use it,
+/// gets there; an IPv4 socket never does.
+#[test]
+fn a_device_wakes_the_pc_through_a_relay_that_only_ipv6_reaches() {
+    let bind: SocketAddr = "[::1]:0".parse().unwrap();
+    if std::net::UdpSocket::bind(bind).is_err() {
+        return; // A PC without IPv6.
+    }
+    let lan = Arc::new(FakeLan::default());
+    let peer = relay_at(bind, lan.clone());
+    lan.up.store(true, Ordering::Release);
+    let request = RequestConfig {
+        bind: crate::node::any_dual_stack(),
+        ..request(&peer, 2)
+    };
+    let result = request_wake(request, &AtomicBool::new(false), &mut |_| {});
+    peer.stop();
+    assert_eq!(result.map(|status| status.status), Ok(Status::HostAwake));
 }
 
 #[test]

@@ -19,10 +19,9 @@ pub(super) fn request_text(error: &HttpError) -> String {
         HttpError::CertificateMismatch => tr(shared::ANOTHER_PC_ANSWERS).to_owned(),
         HttpError::NotPaired => not_paired_text(),
         HttpError::Status { code, message } => refused_text(*code, message),
-        HttpError::Api { error, .. } => format!(
-            "{}\n\n{}",
-            tr("The PC could not start this stream."),
-            trf("The PC reported: {}", &[&error.message]),
+        HttpError::Api { error, .. } => shared::with_host_reason(
+            tr("The PC could not start this stream.").to_owned(),
+            Some(&error.message),
         ),
         HttpError::Io(io) => io
             .get_ref()
@@ -100,12 +99,10 @@ mod tests {
         let refused = stage_failed_text(Stage::RtspHandshake, 503, 47989, || {
             Some("No encoder on this PC can stream HEVC".into())
         });
-        assert!(refused.contains("(error 503)"), "{refused}");
-        assert!(
-            refused.ends_with("The PC reported: No encoder on this PC can stream HEVC"),
-            "{refused}"
+        assert_eq!(
+            refused,
+            "The PC could not start this stream.\nThe PC reported: No encoder on this PC can stream HEVC\nCheck the streaming app on the PC (error 503)."
         );
-        assert!(!refused.contains("TCP"), "{refused}");
         let blank = stage_failed_text(Stage::RtspHandshake, 503, 47989, || Some(" ".into()));
         assert!(!blank.contains("reported"), "{blank}");
         // Only the handshake asks the PC.
@@ -134,16 +131,18 @@ mod tests {
             Some("The encoder did not start".into())
         });
         assert!(!gave_up.contains("firewall"), "{gave_up}");
-        assert!(gave_up.ends_with("The PC reported: The encoder did not start"));
+        assert!(gave_up.contains("\nThe PC reported: The encoder did not start\n"));
     }
 
     #[test]
     fn a_plain_summary_precedes_the_pcs_answer_and_error_code() {
         assert_eq!(
             refused_text(503, " Encoder busy "),
-            "The PC could not start this stream.\n\nThe PC reported: Encoder busy (error 503)"
+            "The PC could not start this stream.\nThe PC reported: Encoder busy (error 503)"
         );
-        assert!(refused_text(403, "Device disabled").ends_with("\n\nDevice disabled"));
+        assert!(
+            refused_text(403, "Device disabled").ends_with(".\nThe PC reported: Device disabled")
+        );
         assert!(refused_text(500, "").contains("(error 500)"));
         assert_eq!(
             request_text(&HttpError::CertificateMismatch),

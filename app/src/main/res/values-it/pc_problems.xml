@@ -25,4 +25,12 @@
     <string name="pc_colour_button_play_on">La prossima volta gioca su %1$s</string>
     <string name="pc_problem_controller_admin">Per usare i controller, avvia Rubylight come amministratore sul PC o usa il servizio installato.</string>
     <string name="pc_problem_controller_unavailable">Al momento il PC non può usare il controller. Riconnettiti e riprova.</string>
+    <string name="pc_problem_controller_unseen">Windows non mostra il tuo controller virtuale ai giochi del PC. Riconnetti. Se non basta, riavvia il PC.</string>
+    <string name="pc_problem_xbox_controller_unseen">I giochi non vedono il tuo controller perché Windows sul PC non ha un driver per i controller Xbox One e Xbox Series o non l’ha caricato. Windows Server non lo include. Sul PC, apri l’interfaccia web dell’app di streaming, seleziona questo dispositivo in «Dispositivi» e imposta «Tipo di controller virtuale» su «Xbox 360 (funziona in background)». Poi riconnetti.</string>
+    <string name="pc_problem_xbox_stand_in">Il tuo controller gioca come Xbox 360 (funziona in background) perché Windows sul PC non ha un driver per i controller Xbox One e Xbox Series. Tutti i giochi aperti che leggono i controller Xbox ricevono i suoi comandi, non solo quello in primo piano.</string>
+    <string name="pc_pad_unseen">I giochi non vedono il tuo controller perché Windows sul PC non ha un driver per i controller Xbox One e Xbox Series o non l’ha caricato. Windows Server non lo include. Il tipo Xbox 360 (funziona in background) non ne ha bisogno.</string>
+    <string name="pc_pad_instead">In questo stream il tuo controller gioca come Xbox 360 (funziona in background). Per mantenerlo, scegli sul PC questo tipo di controller per questo dispositivo.</string>
+    <string name="pc_pad_needs_setup">I giochi non vedono il tuo controller perché Windows sul PC non ha un driver per i controller Xbox One e Xbox Series o non l’ha caricato. Il driver del gamepad sul PC è troppo vecchio per il tipo che non ne ha bisogno. Esegui di nuovo sul PC l’installazione dell’app di streaming e seleziona il driver del gamepad.</string>
+    <string name="pc_pads_full">I giochi non vedono uno dei tuoi controller. Windows mostra ai giochi al massimo quattro controller Xbox e quattro sono già in uso. Scollega prima uno di questi.</string>
+    <string name="pc_pad_button">Usa Xbox 360 (funziona in background)</string>
 </resources>

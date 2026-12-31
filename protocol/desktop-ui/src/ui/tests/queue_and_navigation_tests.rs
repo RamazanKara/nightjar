@@ -862,7 +862,7 @@ fn settings_main_rows_are_androids_tiers() {
     );
     assert!(
         !main_row("ui_zoom")
-            && !main_row("usb_forwarding")
+            && !main_row("usb_auto_forwarding")
             && !main_row("swap_face_buttons")
             && !main_row("pyrowave_pace")
     );

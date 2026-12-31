@@ -16,6 +16,7 @@
                 <com.google.android.material.textfield.TextInputLayout android:id="@+id/host_input"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_xl" android:hint="@string/ip_hint"
+                    app:placeholderText="@string/addpc_example" app:placeholderTextColor="?attr/colorOnSurfaceVariant"
                     style="@style/Widget.Nightjar.Field">
                     <com.google.android.material.textfield.TextInputEditText android:id="@+id/hostTextView"
                         android:nextFocusUp="@id/add_pc_back" android:nextFocusDown="@+id/addPcButton"

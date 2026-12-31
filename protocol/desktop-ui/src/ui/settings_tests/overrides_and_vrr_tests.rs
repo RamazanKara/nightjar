@@ -28,7 +28,7 @@ fn the_profile_notice_lines_up_with_its_button() {
             )
             .unwrap();
     f.l.profiles.active = Some(travel);
-    f.settle();
+    in_section(&mut f, "Audio");
     let at = |text: &str| {
         f.placed
             .iter()
@@ -60,7 +60,6 @@ fn the_section_key_table_is_what_the_page_draws() {
         virtual_display: true,
         controller_mouse: true,
         gamepad_radial_wheel: true,
-        usb_forwarding: true,
         microphone: true,
         overlay: true,
         overlay_mode: crate::config::OverlayMode::Compact,
@@ -81,16 +80,18 @@ fn the_section_key_table_is_what_the_page_draws() {
         }
         // They need HDR, which hides Less color banding.
         "hdr_desktop_brightness" | "hdr_format" => false,
+        // Only on a Windows screen that can show HDR (`Launcher::hdr_switchable`).
+        "hdr_screen_switch" => false,
         // A PC's own settings, for a host that reports them (NvidiaEnhancements).
         "rtx_hdr" | "rtx_video" => false,
         // Only where a saved PC offers more than stock packets; the fixture PC has no serverinfo.
         "jumbo_frames" => false,
         "frame_pacing" => !vrr,
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
-        "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "renderer" | "display_output" => cfg!(target_os = "linux"),
         "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
+        "steam_game_layout" => (crate::platform_hooks::hooks().launched_in_steam)(),
         "sound_period" => (crate::platform_hooks::hooks().sound_period)(),
         "steam_controller_direct" => {
             cfg!(any(target_os = "linux", windows, target_os = "macos"))
@@ -306,7 +307,7 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
             );
             if section == "Expert" {
                 assert!(drawn.contains(&"codec") && drawn.contains(&"sdr_10bit"));
-                // The renderer, display output and SteamOS dock recovery are Linux's choices for the whole app.
+                // The renderer and display output are Linux's choices for the whole app.
                 assert_eq!(
                     drawn.contains(&"renderer"),
                     cfg!(target_os = "linux") && screen == Screen::Settings,
@@ -318,11 +319,6 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
                     "{drawn:?}"
                 );
                 assert!(!drawn.contains(&"amd_low_latency_decode"), "{drawn:?}");
-                assert_eq!(
-                    drawn.contains(&"steamos_dock_vrr_recovery"),
-                    cfg!(target_os = "linux") && screen == Screen::Settings,
-                    "{drawn:?}"
-                );
                 assert!(!drawn.contains(&"cursor_shapes"), "{screen:?}: {drawn:?}");
             }
         }
@@ -415,36 +411,6 @@ fn the_vrr_rows_follow_their_own_gates() {
         !shows(&f, vrr_row) && shows(&f, pacing) && shows(&f, vsync),
         "{:?}",
         f.drawn
-    );
-    // On Linux with opt-in dock VRR recovery and a non-VRR display (`tearing_supported = false`),
-    // the VRR toggle remains offered so the user can configure preflight recovery, while Frame
-    // pacing stays visible and V-Sync / Fractional V-Sync / Display phase lock are NOT falsely
-    // marked unused with VRR.
-    let dock_recovery = display(
-        Settings {
-            vrr: true,
-            steamos_dock_vrr_recovery: true,
-            frame_pacing: crate::config::FramePacing::Balanced,
-            vsync: true,
-            ..Settings::default()
-        },
-        false,
-    );
-    assert_eq!(
-        shows(&dock_recovery, vrr_row),
-        cfg!(target_os = "linux"),
-        "{:?}",
-        dock_recovery.drawn
-    );
-    assert!(
-        shows(&dock_recovery, pacing) && shows(&dock_recovery, vsync),
-        "{:?}",
-        dock_recovery.drawn
-    );
-    assert!(
-        !shows(&dock_recovery, "Not used with Variable refresh rate"),
-        "{:?}",
-        dock_recovery.drawn
     );
     // Windowed VRR falls back to V-Sync, so Variable refresh rate notes the fallback and V-Sync
     // does not falsely claim it is unused with Variable refresh rate.
@@ -1032,12 +998,12 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "gamepad_touchpad_as_mouse",
             "background_controllers",
             "local_steam_buttons",
+            "steam_game_layout",
             "steam_controller_direct",
             "disable_ui_gamepad",
             "control_center_favorites",
             "control_center_scale",
             "controller_audio",
-            "usb_forwarding",
             "usb_auto_forwarding"
         ]
     );
@@ -1069,7 +1035,6 @@ fn the_controller_editor_keeps_every_key_and_default() {
             && !d.back_opens_menu
             && !d.back_as_guide
             && !d.controller_audio
-            && !d.usb_forwarding
             && d.usb_auto_forwarding
     );
     assert_eq!(d.rumble_feel, nightjar_policy::rumble::RumbleFeel::Standard);
@@ -1568,19 +1533,14 @@ fn desktop_menu_and_quit_combo_pickers_exclude_each_other() {
 }
 
 #[test]
-fn the_game_controller_section_offers_automatic_usb_only_with_forwarding() {
-    for enabled in [false, true] {
-        let mut f = settings_with(Settings {
-            usb_forwarding: enabled,
-            ..Settings::default()
-        });
-        let host = &f.hosts.list[0];
-        f.l.open_app_settings(host.id, host, game(1000));
-        open_folds(&mut f);
-        in_section(&mut f, "Controller");
-        assert!(shows(&f, "USB forwarding"));
-        assert_eq!(shows(&f, "Automatic USB forwarding"), enabled);
-    }
+fn a_game_may_keep_its_marked_usb_devices_here_and_nightjar_has_no_usb_switch() {
+    let mut f = settings_with(Settings::default());
+    let host = &f.hosts.list[0];
+    f.l.open_app_settings(host.id, host, game(1000));
+    open_folds(&mut f);
+    in_section(&mut f, "Controller");
+    assert!(shows(&f, "Automatic USB forwarding"));
+    assert!(!shows(&f, "USB forwarding"));
 }
 
 #[test]
@@ -1774,7 +1734,6 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
         mouse_fixed_step: true,
         gamepad_radial_wheel_button: nightjar_policy::radial_wheel::HoldButton::Guide,
         radial_wheel_slots: "keyboard".into(),
-        usb_auto_forwarding: false,
         ..Settings::default()
     };
     let mut f = settings_with(saved.clone());
@@ -1793,7 +1752,6 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
         ),
         ("Radial wheel button", "Guide", "Turn on the radial wheel."),
         ("Places on the wheel", "Custom", "Turn on the radial wheel."),
-        ("Automatic USB forwarding", "Off", "Turn on USB forwarding."),
     ] {
         assert!(shows(&f, reason), "{row}: {:?}", f.drawn);
         assert!(row_words(&f, row).contains(&"Reset"));
@@ -1806,14 +1764,11 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
     for on in [true, false, true] {
         f.l.settings.controller_mouse = on;
         f.l.settings.gamepad_radial_wheel = on;
-        f.l.settings.usb_forwarding = on;
         f.settle();
         assert_eq!(shows(&f, "Mouse-mode scroll stick"), on);
         assert_eq!(shows(&f, "Turn on Controller mouse."), !on);
-        assert_eq!(shows(&f, "Turn on USB forwarding."), !on);
         assert_eq!(shows(&f, "Turn on the radial wheel."), !on);
         assert_eq!(f.l.settings.mouse_emulation_sensitivity, 135);
-        assert!(!f.l.settings.usb_auto_forwarding);
         assert_eq!(f.l.settings.radial_wheel_slots, saved.radial_wheel_slots);
     }
     f.l.settings.controllers = false;
@@ -1831,41 +1786,44 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
 fn inactive_scope_override_at_default_can_be_inherited_but_not_created() {
     let mut f = settings_with(Settings::default());
     f.hosts.list[0].record.settings =
-        Some(serde_json::from_str(r#"{"usb_auto_forwarding":true}"#).unwrap());
+        Some(serde_json::from_str(r#"{"gamepad_radial_wheel_button":"start"}"#).unwrap());
     let host = &f.hosts.list[0];
     f.l.open_host_settings(host.id, host);
     in_section(&mut f, "Controller");
-    let row = "Automatic USB forwarding";
+    let row = "Radial wheel button";
     assert!(row_words(&f, row).contains(&"Use default"));
-    click_value(&mut f, row, "On");
-    assert!(f.l.edit_overrides.has(&["usb_auto_forwarding"]));
+    click_value(&mut f, row, "Start");
+    assert!(f.l.edit_overrides.has(&["gamepad_radial_wheel_button"]));
     click_value(&mut f, row, "Use default");
     assert!(f.l.edit_overrides.is_empty());
     f.l.settings_view.query = row.into();
     f.settle();
-    assert!(shows(&f, "Turn on USB forwarding."));
+    assert!(shows(&f, "Turn on the radial wheel."));
     assert!(!row_words(&f, row).contains(&"Keep this value"));
 }
 
 #[test]
 fn inactive_reset_returns_focus_to_the_link_then_navigation_leaves_the_row() {
     let mut f = settings_with(Settings {
-        usb_auto_forwarding: false,
+        controller_mouse: false,
+        mouse_fixed_step: true,
         ..Settings::default()
     });
     f.l.input_source = crate::input_source::InputSource::Keyboard;
     f.press_with(Key::F, egui::Modifiers::COMMAND);
-    f.frame(vec![egui::Event::Text("Automatic USB forwarding".into())]);
+    f.frame(vec![egui::Event::Text(
+        "Step-based controller mouse".into(),
+    )]);
     f.settle();
     f.press(Key::Escape);
-    assert!(focus_shows(&f, "USB forwarding"));
+    assert!(focus_shows(&f, "Controller mouse mode"));
     f.press(Key::ArrowLeft);
     assert!(focus_shows(&f, "Reset"));
     f.press(Key::Enter);
-    assert!(f.l.settings.usb_auto_forwarding && !f.l.settings.usb_forwarding);
-    assert!(focus_shows(&f, "USB forwarding"));
+    assert!(!f.l.settings.mouse_fixed_step && !f.l.settings.controller_mouse);
+    assert!(focus_shows(&f, "Controller mouse mode"));
     f.press(Key::ArrowUp);
-    assert!(!focus_shows(&f, "USB forwarding"));
+    assert!(!focus_shows(&f, "Controller mouse mode"));
     assert!(f.ctx.memory(|m| m.focused()).is_some());
 }
 
@@ -1933,6 +1891,36 @@ fn steam_button_and_amd_rows_show_only_where_they_work() {
     for (key, value) in saved.as_object().unwrap() {
         assert_eq!(&back[key], value, "{key}");
     }
+}
+
+/// "Use the game's Steam controller layout" needs a Nightjar that Steam started, is off until the
+/// player turns it on, and may differ for a PC or a game.
+#[test]
+fn the_games_steam_layout_is_offered_only_under_steam() {
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (screen, tv, in_steam) in [
+        (Screen::Settings, false, true),
+        (Screen::Settings, false, false),
+        (Screen::HostSettings(id), false, true),
+        (Screen::Settings, true, true),
+    ] {
+        crate::platform_hooks::start_in_steam_for_test(in_steam);
+        f.l.tv = tv;
+        f.l.go(screen);
+        f.l.settings_view.section = "Controller";
+        f.settle();
+        assert_eq!(
+            setting_keys(&f).contains(&"steam_game_layout"),
+            in_steam && !tv,
+            "{screen:?}, TV {tv}, under Steam {in_steam}"
+        );
+    }
+    assert!(!Settings::default().steam_game_layout);
+    let saved: Settings =
+        serde_json::from_value(serde_json::json!({"steam_game_layout": true})).unwrap();
+    assert!(saved.steam_game_layout);
 }
 
 /// "Sound output delay" is offered where the sound system takes it, on a computer only, and is saved

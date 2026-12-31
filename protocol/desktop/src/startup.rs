@@ -831,6 +831,7 @@ pub(crate) fn register_hooks() {
             }
         },
         sound_period: stream::sound_period_offered,
+        launched_in_steam: gamepad::launched_in_steam,
         amd_graphics: || {
             #[cfg(target_os = "linux")]
             {

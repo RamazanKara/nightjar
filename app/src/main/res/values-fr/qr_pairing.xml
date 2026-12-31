@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Scanner le code QR</string>
-    <string name="addpc_scan_code">Scanner un code d’association</string>
     <string name="addpc_qr_hint">Affichez le code QR d’association sur la page « Appareils » du PC et scannez-le pour ajouter le PC et l’associer en une fois.</string>
     <string name="addpc_qr_invalid">Le PC doit afficher un nouveau code d’association.</string>
     <string name="addpc_link_ended">Android a redémarré cet écran avant la fin. Si le PC n’est pas dans votre liste, ouvrez à nouveau le lien ou scannez un nouveau code QR.</string>

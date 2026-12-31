@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Не вибрано</string>
     <string name="stream_web_ui_leaves">Браузер відкривається поза трансляцією, і вона переривається; гра продовжує працювати на ПК.</string>
     <string name="stream_menu_hint">Щоб відкрити Центр керування, %1$s.</string>
-    <string name="stream_menu_hint_swipe">проведіть від краю екрана жестом «Назад»</string>
-    <string name="stream_menu_hint_buttons">проведіть угору від низу екрана й торкніться «Назад»</string>
+    <string name="stream_menu_hint_swipe">двічі проведіть від краю екрана</string>
+    <string name="stream_menu_hint_buttons">проведіть униз від верху екрана й торкніться «Назад»</string>
     <string name="stream_menu_hint_back">натисніть «Назад»</string>
     <string name="stream_menu_hint_controller">натисніть %1$s на контролері</string>
     <string name="stream_menu_hint_keyboard">натисніть %1$s</string>
@@ -178,4 +178,5 @@
     <string name="summary_control_center_favorites">Виберіть до семи дій і компактний вигляд. Недоступні дії збережуться для наступної трансляції.</string>
     <string name="stream_privacy_curtain_dismissed">Знято на ПК.</string>
     <string name="stream_privacy_curtain_unconfirmed">Приховання не підтверджено</string>
+    <string name="stream_menu_hint_first">Щоб відкрити меню або вийти, %1$s.</string>
 </resources>

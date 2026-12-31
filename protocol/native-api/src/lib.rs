@@ -90,8 +90,8 @@ pub mod feature {
     /// `GET /files` and `GET /files/content` answer, as above.
     pub const FILES_DOWNLOAD: &str = "files.download";
     /// USB forwarding: the `0x553A` control channel and [`crate::usb::TUNNEL_PATH`]
-    /// answer, while the host's `usb_forwarding` setting is on and its USB/IP
-    /// driver is ready.
+    /// answer, while USB devices are on at the host and its USB/IP driver is
+    /// ready. [`crate::usb::SETUP_PATH`] gets there and answers without it.
     pub const USB: &str = "usb";
     /// `GET` and `POST /actions/clipboard?type=png` carry images, while the host's
     /// `clipboard_image` setting is on.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first run in every window that is not low: under its heading, between its steps, and from the words to the actions. -->
+<resources>
+    <bool name="first_run_low">false</bool>
+    <style name="TextAppearance.Nightjar.Step" parent="TextAppearance.Nightjar.Body" />
+    <dimen name="first_run_words_down">4sp</dimen>
+    <dimen name="first_run_steps_top">@dimen/nj_space_l</dimen>
+    <dimen name="first_run_steps_gap">@dimen/nj_space_m</dimen>
+    <dimen name="first_run_actions_top">@dimen/nj_space_xl</dimen>
+</resources>

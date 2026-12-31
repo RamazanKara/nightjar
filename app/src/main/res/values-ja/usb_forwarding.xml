@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">USB 転送</string>
-    <string name="summary_usb_forwarding">接続した USB 機器（ペンタブレットやセキュリティキーなど）をコントロールセンターから PC へ転送します。PC の対応が必要です。</string>
     <string name="stream_usb_devices">USB デバイス</string>
     <string name="usb_forwarding_pick_title">USB デバイスを転送</string>
     <string name="usb_forwarding_auto_button">自動</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">%1$s を使用する権限がありません</string>
     <string name="usb_forwarding_list_failed">USB デバイスの状態を読み取れませんでした</string>
     <string name="usb_forwarding_reason_permission">PC の「デバイス」でこのクライアントの USB 転送を許可してください。</string>
-    <string name="usb_forwarding_reason_disabled">PC の設定で USB 転送を有効にしてください。</string>
     <string name="usb_forwarding_reason_limit">PC に接続できる USB デバイスの上限に達しています</string>
     <string name="usb_forwarding_reason_driver">PC の「トラブルシューティング」で USB/IP ドライバーをインストールまたは修復してください。</string>
     <string name="usb_forwarding_reason_timeout">デバイスの接続がタイムアウトしました</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">接続されているUSBデバイスはすべて非表示です。「非表示のデバイス」を開くと再表示できます。</string>
     <string name="title_usb_auto_forwarding">自動 USB 転送</string>
     <string name="summary_usb_auto_forwarding">「自動」に設定した機器をストリーミングの開始時や差し込み時に接続します。機器をこの端末に残し、手動で接続するにはオフにします。</string>
+    <string name="usb_state_needs_setup">この PC で USB デバイスを使うには、あと 1 つ手順が必要です。ストリームの後、Nightjar の PC メニューで「USB デバイスを設定」を選ぶか、PC のウェブ UI の「デバイス」で「設定する」を押してください。</string>
+    <string name="usb_state_setting_up">PC で USB デバイスを使う準備をしています。</string>
+    <string name="usb_state_needs_restart">USB デバイスを使うには、PC を 1 回再起動してください。</string>
+    <string name="usb_state_needs_administrator">先に PC の管理者が USB ドライバーをインストールする必要があります。手順は PC のウェブ UI の「デバイス」にあります。</string>
+    <string name="usb_state_off">この PC では USB デバイスがオフです。PC のウェブ UI の「デバイス」でオンにしてください。</string>
+    <string name="usb_forwarding_waiting">%1$s は、PC で誰かがサインインするまで待機しています</string>
+    <string name="usb_forwarding_reason_locked">PC がロックされています。PC でサインインしてから、もう一度デバイスを接続してください。</string>
+    <string name="usb_forwarding_reason_network_adapter">ネットワークアダプターはこちらに残ります。PC の設定で「USB ネットワークアダプターを許可」がオンのときだけ受け付けます。</string>
+    <string name="usb_forwarding_reason_too_many">試行回数が多すぎます。1 分待ってから、もう一度デバイスを接続してください。</string>
+    <string name="usb_setup_note_setting_up">PC で設定中…</string>
+    <string name="usb_setup_note_restart">PC を 1 回再起動してください</string>
+    <string name="usb_setup_note_administrator">手順は PC のウェブ UI の「デバイス」にあります</string>
+    <string name="usb_setup">USB デバイスを設定</string>
+    <string name="usb_setup_started">%1$s で USB デバイスを設定中</string>
+    <string name="usb_setup_restart_title">%1$s を 1 回再起動してください</string>
+    <string name="usb_setup_restart">その後、USB デバイスを使えます。</string>
+    <string name="usb_setup_ready">%1$s で USB デバイスを使えます</string>
+    <string name="usb_setup_failed_title">%1$s で USB デバイスを設定できませんでした</string>
+    <string name="usb_setup_title">%1$s で USB デバイスを設定しますか？</string>
+    <string name="usb_setup_message">必要なのは 1 回だけです。PC から誰もストリーミングしていないときにだけ実行でき、PC に接続した USB デバイスが少しの間止まることがあります。</string>
+    <string name="usb_setup_timeout">PC の設定が時間内に終わりませんでした。詳しくは PC のウェブ UI の「デバイス」を見てください。</string>
+    <string name="usb_setup_action">設定する</string>
 </resources>

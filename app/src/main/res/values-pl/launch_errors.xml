@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">Komputer nie mógł uruchomić tego strumienia.\n\n%1$s (błąd %2$d)</string>
+    <string name="startup_host_message">Komputer nie mógł rozpocząć tej transmisji.\nKomputer zgłosił: %1$s (błąd %2$d)</string>
     <string name="startup_launch_cancelled">Uruchamianie anulowane.</string>
     <string name="startup_confirmation_timed_out">Nie potwierdzono na czas. Uruchom ponownie.</string>
     <string name="startup_confirmation_rejected">Sesja komputera zmieniła się przed potwierdzeniem. Uruchom ponownie.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Nie udało się uruchomić obrazu na tym urządzeniu.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">To urządzenie nie może odtworzyć tego wideo.\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave przy %1$d × %2$d i %3$d fps wymaga %4$d Mbps, a to połączenie obsługuje %5$d Mbps.</string>
-    <string name="startup_not_started">Nie udało się uruchomić strumienia.\n\nBłąd %1$s</string>
+    <string name="startup_not_started">Nie udało się rozpocząć transmisji.\nSprawdź, czy Nightjar i aplikacja do transmisji na komputerze są aktualne (błąd %1$s).</string>
     <string name="startup_audio_failed">Nie udało się uruchomić dźwięku na tym urządzeniu. Sprawdź wyjście dźwięku i spróbuj ponownie.</string>
+    <string name="no_picture_blocked">Komputer odpowiedział, ale zapora lub router blokuje strumień.\nZezwól aplikacji do transmisji w zaporze komputera i spróbuj ponownie.</string>
+    <string name="no_picture_pc_failed">Komputer nie mógł wysłać obrazu.\nSpróbuj ponownie. Jeśli to się powtarza, uruchom komputer ponownie i zaktualizuj sterownik grafiki.</string>
+    <string name="no_picture_lost">Komputer nie zgłasza błędu, ale obraz tu nie dociera.\nMoże go blokować VPN lub router. Spróbuj bez VPN albo w innej sieci.</string>
 </resources>

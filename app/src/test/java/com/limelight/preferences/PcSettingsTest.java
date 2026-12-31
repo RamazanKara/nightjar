@@ -31,6 +31,7 @@ import com.limelight.utils.FrontendExportStore;
 import com.limelight.utils.FrontendLauncher;
 import com.limelight.utils.FrontendSync;
 
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -40,6 +41,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
 import java.io.OutputStream;
@@ -47,9 +49,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.Assert.*;
 
@@ -67,6 +72,32 @@ public class PcSettingsTest {
         }
         Intent intent = new Intent(app, HostStreamSettings.class).putExtra("host_uuid", uuid).putExtra("host_name", "Den PC");
         return Robolectric.buildActivity(HostStreamSettings.class, intent).setup();
+    }
+
+    /**
+     * An export tells the screen that it ended a moment after it saved its result. Without that message, which a test's
+     * end would drop, the PC counts as exporting for the tests after it, and their taps open nothing.
+     */
+    @After
+    public void exportsEnd() throws Exception {
+        Set<String> running = ReflectionHelpers.getStaticField(HostFrontendExporter.class, "RUNNING_HOSTS");
+        await("exports of " + running, running::isEmpty);
+        ReflectionHelpers.<Map<String, ?>>getStaticField(HostFrontendExporter.class, "PENDING_RESULTS").clear();
+    }
+
+    /** Lets the UI run until {@code ready}, for work that other threads do. */
+    private static void await(String what, BooleanSupplier ready) throws InterruptedException {
+        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!ready.getAsBoolean()) {
+            assertTrue("Still waiting for " + what, System.nanoTime() < limit);
+            Thread.sleep(10);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+    }
+
+    private static String latestMessage() {
+        TextView text = ShadowDialog.getLatestDialog().findViewById(android.R.id.message);
+        return text == null ? "" : text.getText().toString();
     }
 
     private static HostStreamSettings.SettingsFragment settings(HostStreamSettings screen) {
@@ -596,10 +627,7 @@ public class PcSettingsTest {
     private void awaitFilteredExport(HostStreamSettings screen, FrontendExportStore store) throws Exception {
         FrontendExporter exporter = new FrontendExporter(app, screen.computer);
         String expected = FrontendSync.fingerprint(screen.computer.name, exporter.selection().apps, exporter::artKey);
-        for (int i = 0; i < 1000 && !store.failed() && !expected.equals(store.fingerprint()); i++) {
-            Thread.sleep(10);
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-        }
+        await("the filtered export", () -> store.failed() || expected.equals(store.fingerprint()));
         assertFalse(store.failed());
         assertEquals(expected, store.fingerprint());
     }
@@ -696,8 +724,14 @@ public class PcSettingsTest {
                     new Intent().setData(roms).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(writing.await(10, TimeUnit.SECONDS));
+            assertTrue(writing.await(30, TimeUnit.SECONDS));
             assertNull(store.romsTree());
+            android.app.Dialog last = ShadowDialog.getLatestDialog();
+            ShadowToast.reset();
+            click(row(screen, "frontend_export"));
+            assertEquals("a tap meanwhile gets an answer", app.getString(R.string.frontend_export_working),
+                    ShadowToast.getTextOfLatestToast());
+            assertSame(last, ShadowDialog.getLatestDialog());
             ((MaterialSwitchPreference) row(screen, "frontend_favourites")).onClick();
             assertTrue(FrontendExportStore.onlyFavourites(app, id));
             resume.complete(null);
@@ -747,8 +781,7 @@ public class PcSettingsTest {
         if (hide) new com.limelight.nativeapi.HiddenStore.Preferences(app).set(id, 2, "", true);
         stars.setFavourite(id, "PC", "", 2, "Game", false);
         com.limelight.utils.FrontendSync.favouritesChanged(app, pc);
-        for (int i = 0; i < 700 && !store.failed(); i++) Thread.sleep(10);
-        assertTrue(store.failed());
+        await("the sync to lose its folder", store::failed);
         assertTrue(tile.isFile());
         ActivityController<HostStreamSettings> controller = open(id, TestHosts.rubylight());
         try {
@@ -769,11 +802,7 @@ public class PcSettingsTest {
             assertEquals(app.getString(R.string.frontend_favourites_clear),
                     ((TextView) clear.findViewById(android.R.id.message)).getText().toString());
             clear.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            for (int i = 0; i < 500 && store.failed(); i++) {
-                Thread.sleep(10);
-                Shadows.shadowOf(Looper.getMainLooper()).idle();
-            }
-            assertFalse(store.failed());
+            await("the cleared export", () -> !store.failed());
             assertFalse(tile.exists());
         } finally {
             controller.pause().stop().destroy();
@@ -801,15 +830,8 @@ public class PcSettingsTest {
                     .performItemClick(null, FrontendLauncher.BEACON.ordinal(), 0);
             ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 0, 0);
             String unavailable = app.getString(R.string.frontend_sync_unavailable, app.getString(R.string.app_name));
-            String message = "";
-            for (int i = 0; i < 500 && !message.contains(unavailable); i++) {
-                Thread.sleep(10);
-                Shadows.shadowOf(Looper.getMainLooper()).idle();
-                TextView text = ShadowDialog.getLatestDialog().findViewById(android.R.id.message);
-                message = text == null ? "" : text.getText().toString();
-            }
-
-            assertTrue(message, message.contains(unavailable));
+            await("the export's result", () -> latestMessage().contains(unavailable));
+            String message = latestMessage();
             assertFalse(message.contains(app.getString(R.string.frontend_sync_note, app.getString(R.string.app_name))));
             assertTrue(new java.io.File(root, "roms/butterpollo/Game.art").isFile());
             assertTrue(store.failed());

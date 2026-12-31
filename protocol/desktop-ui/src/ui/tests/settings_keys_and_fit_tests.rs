@@ -176,6 +176,10 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
                 name: "A long name for a gaming PC".into(),
                 version: "3.4.0".into(),
             },
+            Dialog::ConfirmUsbSetup {
+                host: id,
+                name: "A long name for a gaming PC".into(),
+            },
             Dialog::ConfirmUsbGiveBack { count: 2 },
             #[cfg(target_os = "macos")]
             Dialog::InputMonitoring {
@@ -988,7 +992,12 @@ fn waking_shows_the_pc_and_cancel_stops_it() {
         .find(|(t, ..)| t == "Retry")
         .expect("Retry rect")
         .1;
-    assert!(!shows(&f, "OK") && shows(&f, "Details"));
+    assert!(!shows(&f, "OK"));
+    assert!(
+        !shows(&f, "Details") && f.drawn.iter().any(|t| t.contains("Living Room NUC")),
+        "all of it stands on the page: {:?}",
+        f.drawn
+    );
     let close = f
         .ctx
         .read_response(Id::unique("error-close"))

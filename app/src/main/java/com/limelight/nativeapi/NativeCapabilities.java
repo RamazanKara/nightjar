@@ -74,12 +74,14 @@ public final class NativeCapabilities {
     public final boolean usb;
     /** The per-device "Approve new devices" permission. */
     public final boolean pairingApprove;
+    /** Where the PC stands with USB devices from this device, or null when it does not say. */
+    public final UsbHostState usbState;
 
     NativeCapabilities(int apiVersion, String hostName, String hostVersion, List<String> features,
                        boolean list, boolean view, boolean launch, boolean hostControl, boolean usb,
                        boolean pairingApprove) {
         this(apiVersion, hostName, hostVersion, null, null, null, null, null, features,
-                list, view, launch, hostControl, usb, pairingApprove);
+                list, view, launch, hostControl, usb, pairingApprove, null);
     }
 
     NativeCapabilities(int apiVersion, String hostName, String hostVersion,
@@ -87,7 +89,7 @@ public final class NativeCapabilities {
                        String consoleCertSha256,
                        List<String> features,
                        boolean list, boolean view, boolean launch, boolean hostControl, boolean usb,
-                       boolean pairingApprove) {
+                       boolean pairingApprove, UsbHostState usbState) {
         this.apiVersion = apiVersion;
         this.hostName = hostName;
         this.hostVersion = hostVersion;
@@ -103,6 +105,7 @@ public final class NativeCapabilities {
         this.hostControl = hostControl;
         this.usb = usb;
         this.pairingApprove = pairingApprove;
+        this.usbState = usbState;
     }
 
     /** Whether this device may make invites to play over the internet: Approve new devices or Host control. */
@@ -112,7 +115,12 @@ public final class NativeCapabilities {
 
     /** Whether the host forwards USB devices and lets this device do it. */
     public boolean offersUsbForwarding() {
-        return usb && has(USB);
+        return usb && has(USB) && (usbState == null || usbState.missing == 0);
+    }
+
+    /** What is missing before the host takes this device's USB devices; 0 when nothing is, or it never does. */
+    public int usbMissing() {
+        return usbState == null ? 0 : usbState.missing;
     }
 
     /** The device may restore the PC for the foreground game it launched. */
@@ -228,7 +236,7 @@ public final class NativeCapabilities {
                         optNonEmpty(host, "git_commit"),
                         optNonEmpty(host, "console_cert_sha256"),
                         Collections.emptyList(),
-                        false, false, false, false, false, false);
+                        false, false, false, false, false, false, null);
             } catch (Json.SyntaxException ignoredJson) {
                 return null;
             }
@@ -247,6 +255,7 @@ public final class NativeCapabilities {
         Json.Obj src = Json.parseObject(raw);
         Json.Obj host = src.optObject("host");
         Json.Obj permissions = ok.getObject("permissions");
+        Json.Obj usb = src.optObject("usb");
         List<String> features = new ArrayList<>();
         Json.Arr array = ok.optArray("features");
         for (int i = 0; array != null && i < array.length(); i++) {
@@ -264,7 +273,8 @@ public final class NativeCapabilities {
                 features,
                 permissions.optBoolean("list"), permissions.optBoolean("view"), permissions.optBoolean("launch"),
                 permissions.optBoolean("host_control"), permissions.optBoolean("usb"),
-                permissions.optBoolean("pairing_approve"));
+                permissions.optBoolean("pairing_approve"),
+                usb == null ? null : UsbHostState.of(usb.optString("state", "")));
     }
 
     static NativeCapabilities parse(Json.Obj json) {

@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.TextView;
 
 import com.limelight.R;
+import com.limelight.preferences.PreferenceConfiguration;
 
 public final class ControllerDeadZoneTuning {
     private final ControllerStudioCardView studio;
@@ -23,7 +24,7 @@ public final class ControllerDeadZoneTuning {
         save = page.findViewById(R.id.controller_live_save);
         remap = page.findViewById(R.id.controller_live_remap);
         inner = slider(R.id.controller_live_inner, R.id.controller_live_inner_label,
-                R.string.title_seekbar_deadzone, -20, 20);
+                R.string.title_seekbar_deadzone, PreferenceConfiguration.MIN_STICK_DEADZONE, 20);
         outer = slider(R.id.controller_live_outer, R.id.controller_live_outer_label,
                 R.string.title_seekbar_stick_outer_deadzone, 0, 50);
         trigger = slider(R.id.controller_live_trigger, R.id.controller_live_trigger_label,
@@ -53,7 +54,7 @@ public final class ControllerDeadZoneTuning {
         originalInner = studio.stickDeadzonePercent();
         originalOuter = studio.stickOuterDeadzonePercent();
         originalTrigger = studio.triggerDeadzonePercent();
-        inner.setPosition(originalInner + 20);
+        inner.setPosition(originalInner - PreferenceConfiguration.MIN_STICK_DEADZONE);
         outer.setPosition(originalOuter);
         trigger.setPosition(originalTrigger);
         save.setEnabled(false);
@@ -68,7 +69,7 @@ public final class ControllerDeadZoneTuning {
     }
 
     private void preview() {
-        int i = inner.getPosition() - 20, o = outer.getPosition(), t = trigger.getPosition();
+        int i = inner.getPosition() + PreferenceConfiguration.MIN_STICK_DEADZONE, o = outer.getPosition(), t = trigger.getPosition();
         studio.previewDeadzones(i, o, t);
         save.setEnabled(i != originalInner || o != originalOuter || t != originalTrigger);
     }

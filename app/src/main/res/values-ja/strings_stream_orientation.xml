@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">このデバイスのデコーダーは回転後のサイズに対応していないため、ストリームの形は変わらず、画面に合わせて表示します。</string>
     <string name="stream_flip_screen">画面を 180° 回転</string>
     <string name="stream_flip_unavailable">ウィンドウ表示中や外部ディスプレイでは画面を回転できません。</string>
+    <string name="title_screen_timeout">ストリーミング中の画面</string>
+    <string name="summary_screen_timeout">「常にオン」では、ストリーミング中ずっと画面がオンのままになります。時間を選ぶと、キー、タッチ、マウス、コントローラーの操作がその時間ないときに、デバイス自体の画面消灯やスクリーンセーバーが働き、何か操作すると再び画面をオンに保ちます。コントローラーのジャイロの動きは操作に数えません。</string>
+    <string name="screen_timeout_never">常にオン</string>
+    <string name="screen_timeout_5">5分間操作がなければオフ</string>
+    <string name="screen_timeout_10">10分間操作がなければオフ</string>
+    <string name="screen_timeout_20">20分間操作がなければオフ</string>
+    <string name="screen_timeout_30">30分間操作がなければオフ</string>
 </resources>

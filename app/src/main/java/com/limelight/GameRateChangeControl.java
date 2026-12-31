@@ -498,7 +498,7 @@ final class GameRateChangeControl {
             adaptation.noteSmootherRate(status.ceilingKbps, status.currentKbps);
             return;
         }
-        if (game.prefConfig != null && game.prefConfig.disableWarnings) return;
+        // "Hide connection warnings" does not hide it: the player chose the bitrate the PC lowers.
         // The overlay shows when its view is visible (GameOverlays.togglePerformanceOverlay).
         boolean overlayShowing = game.performanceOverlayScroll != null
                 && game.performanceOverlayScroll.getVisibility() == android.view.View.VISIBLE;

@@ -230,19 +230,101 @@ fn clipboard_sync_is_off_by_default_and_in_old_files() {
     );
 }
 
+/// Up to 8.3 USB forwarding was a switch here, off by default and written by every save.
 #[test]
-fn usb_forwarding_is_off_by_default_and_in_old_files() {
-    assert!(!Settings::default().usb_forwarding);
-    assert!(
-        !serde_json::from_str::<Settings>("{}")
-            .unwrap()
-            .usb_forwarding
+fn a_usb_switch_that_was_off_keeps_the_marked_devices_here() {
+    let dir = std::env::temp_dir().join(format!("nightjar-usb-fold-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    for (saved, automatic) in [
+        (
+            r#"{"usb_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        (r#"{"usb_forwarding":true,"usb_auto":["28de:1304"]}"#, true),
+        // Its own switch was off already.
+        (
+            r#"{"usb_forwarding":true,"usb_auto_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        // Never used: only the old default.
+        (r#"{"usb_forwarding":false,"usb_auto":[]}"#, true),
+        (r#"{"usb_forwarding":false}"#, true),
+    ] {
+        std::fs::write(dir.join("settings.json"), saved).unwrap();
+        let settings = store.settings();
+        assert_eq!(settings.usb_auto_forwarding, automatic, "{saved}");
+        store.save_settings(&settings).unwrap();
+        let written = std::fs::read_to_string(dir.join("settings.json")).unwrap();
+        assert!(!written.contains("\"usb_forwarding\""), "{written}");
+        assert_eq!(store.settings(), settings, "once");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // A PC's or a game's own.
+    let base = Settings::default();
+    for (own, automatic) in [("false", false), ("true", true)] {
+        let layer: Overrides =
+            serde_json::from_str(&format!(r#"{{"usb_forwarding":{own}}}"#)).unwrap();
+        for marked in [true, false] {
+            let mut base = base.clone();
+            base.usb_auto_forwarding = marked;
+            assert_eq!(layer.apply(&base).usb_auto_forwarding, automatic);
+        }
+    }
+}
+
+/// One PC, one of its games and one profile had USB on up to 8.3, and `all` was saved for the rest.
+#[test]
+fn automatic_that_was_off_for_all_stays_off_for_a_pc_with_usb_on() {
+    let dir = std::env::temp_dir().join(format!("nightjar-usb-layers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    let on = r#"{"usb_forwarding":true}"#;
+    let hosts = format!(
+        r#"[{{"name":"PC","unique_id":"a","address":"10.0.0.5","settings":{on},"app_settings":{{"id:7":{on}}}}},
+            {{"name":"Other","unique_id":"b","address":"10.0.0.6","settings":{{"usb_forwarding":true,"usb_auto_forwarding":true}}}}]"#
     );
-    assert!(
-        serde_json::from_str::<Settings>(r#"{"usb_forwarding":true}"#)
-            .unwrap()
-            .usb_forwarding
-    );
+    let profiles = format!(r#"{{"entries":[{{"id":1,"name":"TV","settings":{on}}}]}}"#);
+    for (all, automatic) in [
+        // Automatic itself was off for all: nothing starts to go by itself.
+        (
+            r#"{"usb_forwarding":false,"usb_auto_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        // Only USB was off for the others: this PC goes on taking its devices.
+        (
+            r#"{"usb_forwarding":false,"usb_auto_forwarding":true,"usb_auto":["28de:1304"]}"#,
+            true,
+        ),
+        (r#"{"usb_forwarding":false,"usb_auto":["28de:1304"]}"#, true),
+    ] {
+        std::fs::write(dir.join("settings.json"), all).unwrap();
+        std::fs::write(dir.join("hosts.json"), &hosts).unwrap();
+        std::fs::write(dir.join("profiles.json"), &profiles).unwrap();
+        let base = store.settings();
+        let read = store.hosts();
+        assert_eq!(read.len(), 2, "{all}");
+        let layers = [
+            read[0].settings.as_ref().unwrap(),
+            &read[0].app_settings["id:7"],
+            &store.profiles().entries[0].settings,
+        ];
+        for layer in layers {
+            assert_eq!(layer.apply(&base).usb_auto_forwarding, automatic, "{all}");
+        }
+        // One with a choice of its own keeps it.
+        let own = read[1].settings.as_ref().unwrap();
+        assert!(own.apply(&base).usb_auto_forwarding, "{all}");
+        // Saved, it stays that way.
+        store.save_hosts(&read).unwrap();
+        store.save_settings(&base).unwrap();
+        assert_eq!(store.hosts(), read, "{all}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn no_device_is_marked_automatic_by_default() {
     assert!(Settings::default().usb_auto.is_empty());
     assert!(
         serde_json::from_str::<Settings>("{}")
@@ -260,15 +342,14 @@ fn usb_forwarding_is_off_by_default_and_in_old_files() {
 
 #[test]
 fn game_can_pause_automatic_usb_without_changing_manual_access_or_the_saved_list() {
-    let base: Settings =
-        serde_json::from_str(r#"{"usb_forwarding":true,"usb_auto":["28de:1304"]}"#).unwrap();
+    let base: Settings = serde_json::from_str(r#"{"usb_auto":["28de:1304"]}"#).unwrap();
     assert!(base.usb_auto_forwarding);
     let mut game = Overrides::default();
     let mut draft = base.clone();
     draft.usb_auto_forwarding = false;
     game.capture(&draft, &["usb_auto_forwarding"]);
     let paused = game.apply(&base);
-    assert!(paused.usb_forwarding && !paused.usb_auto_forwarding);
+    assert!(!paused.no_usb_devices && !paused.usb_auto_forwarding);
     assert_eq!(paused.usb_auto, ["28de:1304"]);
     game.clear(&["usb_auto_forwarding"]);
     let restored = game.apply(&base);
@@ -592,7 +673,7 @@ fn home_view_keeps_the_rows_per_store_until_chosen_and_reads_back() {
 fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
     let old: Settings = serde_json::from_str(r#"{"fps":60}"#).unwrap();
     assert!(!old.settings_more_open && old.setup_card_host.is_none() && !old.setup_card_seen);
-    assert!(!old.control_center_opened && !old.balanced_pacing_notice);
+    assert!(!old.control_center_opened && !old.menu_hint_shown && !old.balanced_pacing_notice);
     assert!(!old.moonlight_offer_seen);
     assert!(!old.input_monitoring_help_hidden);
     let set = Settings {
@@ -601,6 +682,7 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
         setup_card_seen: true,
         moonlight_offer_seen: true,
         control_center_opened: true,
+        menu_hint_shown: true,
         input_monitoring_help_hidden: true,
         ..Default::default()
     };
@@ -637,7 +719,8 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
         ),
         (120, true, Some(42), true)
     );
-    assert!(applied.control_center_opened && applied.moonlight_offer_seen);
+    assert!(applied.control_center_opened && applied.menu_hint_shown);
+    assert!(applied.moonlight_offer_seen);
     assert!(applied.input_monitoring_help_hidden);
     assert!(!crate::config::DESKTOP_OVERRIDE_KEYS.contains(&"input_monitoring_help_hidden"));
 }

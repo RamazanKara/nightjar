@@ -21,7 +21,8 @@ use std::process::{Child, ChildStdin, ExitStatus};
 #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nightjar_core::http::{App, AppControl};
@@ -150,7 +151,7 @@ pub fn stream_settings(settings: &mut Settings) {
     settings.microphone = false;
     settings.controllers = false;
     settings.controller_audio = false;
-    settings.usb_forwarding = false;
+    settings.no_usb_devices = true;
     settings.clipboard_sync = false;
     settings.window_mode = WindowMode::Borderless;
 }
@@ -237,21 +238,23 @@ impl Companion {
     }
 
     /// Ends the second screen: its input closes, which it takes for the first's end, and a process
-    /// still there after `END_WAIT` is killed. Waits on a thread of its own.
+    /// still there after `END_WAIT` is killed. Waits on a thread of its own ([`wait_ended`]).
     pub fn end(mut self) {
         drop(self.input.take());
         let spawned = std::thread::Builder::new().name("second screen end".into()).spawn(move || {
+            // All of it moves here: Windows stops the process as soon as its job is dropped.
+            let mut second = self;
             let deadline = Instant::now() + END_WAIT;
             loop {
-                match self.child.try_wait() {
+                match second.child.try_wait() {
                     Ok(Some(_)) => return,
                     Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
                     Ok(None) => {
                         eprintln!("nightjar: second screen: still running {} s after the first screen's end, stopping it", END_WAIT.as_secs());
-                        if let Err(e) = self.child.kill() {
+                        if let Err(e) = second.child.kill() {
                             eprintln!("nightjar: second screen: could not be stopped: {e}");
                         }
-                        let _ = self.child.wait();
+                        let _ = second.child.wait();
                         return;
                     }
                     Err(e) => {
@@ -261,9 +264,21 @@ impl Companion {
                 }
             }
         });
-        if let Err(e) = spawned {
-            eprintln!("nightjar: second screen: no thread to wait for its end ({e}); its input is closed");
+        match spawned {
+            Ok(thread) => ENDING.lock().unwrap_or_else(PoisonError::into_inner).push(thread),
+            Err(e) => eprintln!("nightjar: second screen: no thread to wait for its end ({e}); its input is closed"),
         }
+    }
+}
+
+/// The second screens that were told to end.
+static ENDING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Waits until every second screen told to end is gone, at the latest when it would be stopped.
+/// This process takes them along when it goes, before they have put their monitor's HDR back.
+pub fn wait_ended() {
+    for thread in ENDING.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+        let _ = thread.join();
     }
 }
 
@@ -499,6 +514,39 @@ mod tests {
         assert!(target(&HostRecord::default(), &game, &[], None).is_err());
     }
 
+    /// Closing Nightjar ended the second screen's process before it had put its monitor's HDR back,
+    /// on Windows with the job object that holds it.
+    #[test]
+    fn leaving_waits_until_the_second_screen_has_tidied_up() {
+        let (dir, name) = (std::env::temp_dir(), format!("nightjar-second-screen-{}", std::process::id()));
+        let done = dir.join(&name);
+        let _ = std::fs::remove_file(&done);
+        // Stands in for the process: its input closes, it takes a moment, and leaves a file.
+        let (shell, run, script) = if cfg!(windows) {
+            ("cmd", "/c", format!("set /p line= & ping -n 2 127.0.0.1 > nul & type nul > {name}"))
+        } else {
+            ("sh", "-c", format!("read line; sleep 0.3; : > {name}"))
+        };
+        let mut child = Command::new(shell).args([run, &script]).current_dir(&dir).stdin(Stdio::piped()).spawn().unwrap();
+        let input = child.stdin.take();
+        #[cfg(windows)]
+        let job = job_object::JobGuard::assign(&child);
+        #[cfg(windows)]
+        assert!(job.is_some());
+        Companion {
+            child,
+            monitors: [0; 2],
+            input,
+            #[cfg(windows)]
+            _job: job,
+        }
+        .end();
+        assert!(!done.exists());
+        wait_ended();
+        assert!(done.exists());
+        let _ = std::fs::remove_file(&done);
+    }
+
     /// The first line on the second screen's input is the PIN lock's hand-over; what follows only
     /// keeps the input open.
     #[test]
@@ -537,7 +585,6 @@ mod tests {
             mute_audio: false,
             microphone: true,
             controllers: true,
-            usb_forwarding: true,
             clipboard_sync: true,
             window_mode: WindowMode::Windowed,
             ..Settings::default()
@@ -546,7 +593,7 @@ mod tests {
         assert_eq!((settings.width, settings.height), (1280, 720));
         assert!(!settings.dual_screen, "a second screen starts no third");
         assert!(settings.mute_audio && !settings.microphone && !settings.controllers);
-        assert!(!settings.usb_forwarding && !settings.clipboard_sync);
+        assert!(settings.no_usb_devices && !settings.clipboard_sync);
         assert_eq!(settings.window_mode, WindowMode::Borderless);
         let mut native = Settings { second_screen_width: 0, second_screen_height: 0, ..Settings::default() };
         stream_settings(&mut native);

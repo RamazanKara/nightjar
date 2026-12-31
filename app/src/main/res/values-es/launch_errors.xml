@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">El PC no ha podido iniciar esta transmisión.\n\n%1$s (error %2$d)</string>
+    <string name="startup_host_message">El PC no ha podido iniciar esta transmisión.\nEl PC ha indicado: %1$s (error %2$d)</string>
     <string name="startup_launch_cancelled">Inicio cancelado.</string>
     <string name="startup_confirmation_timed_out">No has confirmado a tiempo. Vuelve a iniciarlo.</string>
     <string name="startup_confirmation_rejected">La sesión del PC cambió antes de que confirmaras. Vuelve a iniciarlo.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">No se pudo iniciar el vídeo en este dispositivo.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Este dispositivo no puede reproducir el vídeo.\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave a %1$d × %2$d y %3$d fps necesita %4$d Mbps en una conexión que admite %5$d Mbps.</string>
-    <string name="startup_not_started">No se pudo iniciar la transmisión.\n\nError %1$s</string>
+    <string name="startup_not_started">No se ha podido iniciar la transmisión.\nComprueba que Nightjar y la aplicación de transmisión del PC estén al día (error %1$s).</string>
     <string name="startup_audio_failed">No se pudo iniciar el audio en este dispositivo. Comprueba su salida de sonido y vuelve a intentarlo.</string>
+    <string name="no_picture_blocked">El PC ha respondido, pero un cortafuegos o el router bloquea la transmisión.\nPermite la aplicación de transmisión en el cortafuegos del PC e inténtalo de nuevo.</string>
+    <string name="no_picture_pc_failed">El PC no ha podido enviar ninguna imagen.\nInténtalo de nuevo. Si sigue pasando, reinicia el PC y actualiza su controlador gráfico.</string>
+    <string name="no_picture_lost">El PC no indica ningún error, pero aquí no llega ninguna imagen.\nPuede que la bloquee una VPN o el router. Prueba sin la VPN o en otra red.</string>
 </resources>

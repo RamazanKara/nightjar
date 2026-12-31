@@ -26,10 +26,13 @@ const HIDDEN: &[&str] = &[
     "adaptive_quality",
     "quality_min_short_edge",
     "quality_min_fps",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     "rtx_hdr",
     "rtx_video",
     // Display & image, which keeps the PC's own display
+    // The TV shows a stream as its own video, and only its remote is sure to wake the screen.
+    "screen_timeout_minutes",
     "window_mode",
     "video_scaling",
     "vrr",
@@ -66,6 +69,7 @@ const HIDDEN: &[&str] = &[
     "control_center_scale",
     "background_controllers",
     "local_steam_buttons",
+    "steam_game_layout",
     "steam_controller_direct",
     "disable_ui_gamepad",
     // The webOS app has no Hold Start wheel.
@@ -74,7 +78,6 @@ const HIDDEN: &[&str] = &[
     "radial_wheel_slots",
     "stream_menu_buttons",
     "controller_audio",
-    "usb_forwarding",
     "usb_auto_forwarding",
     // Audio
     // The TV can't place sound itself, and its speakers want none that is made for headphones.
@@ -102,6 +105,7 @@ const HIDDEN: &[&str] = &[
     "jumbo_frames",
     "wifi_keepawake",
     "wake_on_lan",
+    "compact_overlay_metrics",
     "compact_overlay_device_info",
     "floating_stream_button",
     "dual_screen",
@@ -128,7 +132,6 @@ const HIDDEN: &[&str] = &[
     "display_output",
     "amd_low_latency_decode",
     "amd_stable_clocks",
-    "steamos_dock_vrr_recovery",
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
     "mcp_require_session_approval",
@@ -153,6 +156,8 @@ const HIDDEN_SECTIONS: &[&str] = &[];
 /// and what this box has no part for: a desktop mouse, a pasteboard, a
 /// microphone, a cellular link, files, and a touch screen for the floating button.
 const APPLE_TV_HIDDEN: &[&str] = &[
+    // tvOS can suspend the app behind its screensaver, which would end the stream.
+    "screen_timeout_minutes",
     // There is no file picker on Apple TV to import a .cube file, or to keep a backup.
     "color_lut",
     "backup_and_sync",

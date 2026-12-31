@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">请唤醒电脑并启动其串流应用。\n使用同一网络，然后重试。</string>
     <string name="pair_pc_ingame">请停止电脑的串流，然后重新配对。</string>
     <string name="pair_pairing_title">与电脑配对</string>
-    <string name="pair_pairing_help">在电脑上打开串流应用的网页界面，找到配对请求。</string>
     <string name="pair_incorrect_pin">PIN 码被拒绝。请重新开始配对并在电脑上输入新的 PIN 码。</string>
     <string name="pair_fail">电脑结束了配对，例如因为没有及时输入 PIN 码。请重新开始配对，并在电脑上输入新的 PIN 码。</string>
     <string name="pair_already_in_progress">另一个配对请求正在等待处理。请在电脑上完成配对，或等待请求过期后再试。</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">你的设备管理员已阻止 USB 访问。</string>
     <string name="unable_to_pin_shortcut">你的启动器无法添加快捷方式。</string>
     <string name="video_decoder_init_failed">此设备无法开始播放视频。</string>
-    <string name="no_video_received_error">电脑已响应，但没有收到视频。可能是防火墙阻止了串流。</string>
-    <string name="no_frame_received_error">未收到来自电脑的完整画面。</string>
+    <string name="no_video_received_error">电脑已响应，但没有收到视频。可能是防火墙阻止了串流。\n请在电脑的防火墙中允许串流应用，然后重试。</string>
+    <string name="no_frame_received_error">未收到来自电脑的完整画面。\n网络正在丢失数据。请用网线连接此设备或电脑，或靠近路由器。</string>
     <string name="early_termination_error">电脑正在显示受保护的视频，无法串流。请在电脑上关闭它，然后重新开始串流。</string>
     <string name="early_stop_error">电脑在第一帧画面之前结束了串流。\n游戏可能已关闭。请重新启动。</string>
     <string name="host_failure_reason">电脑报告：%1$s</string>
-    <string name="frame_conversion_error">电脑无法准备视频。</string>
+    <string name="frame_conversion_error">电脑无法准备视频。\n请重试。如果问题持续出现，请重启电脑并更新显卡驱动程序。</string>
     <string name="check_ports_msg">需要在电脑防火墙中放行的端口（通过互联网游玩时还需在路由器上转发）：</string>
     <string name="conn_establishing_title">正在连接</string>
     <string name="conn_establishing_msg">正在启动连接</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">正在启动</string>
     <string name="conn_error_title">无法连接</string>
     <string name="conn_terminated_title">串流已结束</string>
-    <string name="ip_hint">IP 地址或名称（包括 Tailscale）</string>
+    <string name="ip_hint">电脑的地址或名称</string>
     <string name="searching_pc">正在搜索电脑…</string>
     <string name="yes">是</string>
     <string name="lost_connection">与电脑的连接已断开</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">要退出电脑上的游戏吗？\n正在运行的游戏中未保存的进度将会丢失。</string>
     <string name="title_add_pc">添加电脑</string>
     <string name="msg_add_pc">正在连接电脑…</string>
-    <string name="addpc_fail">Nightjar 无法连接到电脑上的串流应用。</string>
+    <string name="addpc_fail">此地址没有电脑响应。\n请检查地址，并确认电脑已开机且其串流应用正在运行。</string>
     <string name="addpc_success">已添加电脑</string>
     <string name="addpc_unknown_host">Nightjar 在此地址找不到电脑。</string>
     <string name="addpc_enter_ip">请输入 IP 地址或电脑名称</string>
@@ -455,6 +454,7 @@
     <string name="scut_unreadable">无法读取此快捷方式。请改为从电脑列表启动游戏。</string>
     <string name="scut_which_pc">哪台电脑？</string>
     <string name="pair_unverified">电脑未通过身份验证，因此没有进行配对。此网络上的另一台设备可能在冒充你的电脑：请只在可信的网络中配对。</string>
+    <string name="pair_older_way">请在这台电脑上更新 Rubylight。它不再提供安全的配对方式。</string>
     <string name="conn_stage_finding">正在查找电脑</string>
     <string name="conn_stage_setup">正在设置串流</string>
     <string name="conn_stage_stream">正在启动串流</string>
@@ -513,8 +513,7 @@
     <string name="settings_section_simple">推荐</string>
     <string name="settings_section_simple_summary">流畅度、画面、声音和操控</string>
     <string name="summary_simple_hdr">在 HDR 显示器上呈现更明亮的高光和更丰富的色彩。自动仅在屏幕、解码器和电脑全部支持时启用 HDR。</string>
-    <string name="home_setup_title">已为此设备和 %1$s 设置好</string>
-    <string name="home_setup_codec_auto">编解码器在串流开始时选择</string>
+    <string name="home_setup_title">一切就绪</string>
     <string name="home_setup_dismiss">关闭</string>
     <string name="help_loading_error">没有 WebView 或浏览器，无法打开帮助。</string>
     <string name="summary_hdr_shield_firmware_update">更新 NVIDIA SHIELD Android TV 上的固件以启用 HDR</string>
@@ -532,6 +531,7 @@
     <string name="hdr_format_auto">自动</string>
     <string name="hdr_format_no_dolby_vision">不用 Dolby Vision</string>
     <string name="hdr_format_hdr10">仅 HDR10</string>
+    <string name="hdr_format_hdr10_plus">HDR10+（延迟更高）</string>
     <string name="host_error_next_step">解决办法：%1$s</string>
     <string name="host_error_technical_detail">技术详情：%1$s</string>
     <string name="stream_dvr_title">即时回放</string>
@@ -683,7 +683,6 @@
     <string name="widget_wake_sent">已向 %1$s 发送唤醒数据包</string>
     <string name="widget_config_title">配置电脑小组件</string>
     <string name="widget_config_empty">添加此小组件前，请先在 Nightjar 中配对一台电脑。</string>
-    <string name="pc_list_not_seen_hint">看不到电脑？请确认两台设备在同一网络中，或选择“添加电脑”。</string>
     <string name="widget_config_prompt">选择要固定到主屏幕的已配对电脑：</string>
     <string name="widget_quick_app_none">继续运行中的游戏或打开游戏库</string>
     <string name="widget_config_pick_app_title">选择快速启动操作</string>
@@ -1114,7 +1113,7 @@
     <string name="low_latency_release_fast_vsync">快速 V-Sync</string>
     <string name="low_latency_release_immediate">即时输出</string>
     <string name="tag_unused_fast_vsync_rate">需要串流帧率与屏幕刷新率一致</string>
-    <string name="stream_ended_by_pc_error">电脑已停止串流。\n%1$s</string>
+    <string name="stream_ended_by_pc_error">电脑意外结束了串流。\n请检查电脑上的串流应用（%1$s）。</string>
     <string name="library_unpaired">%1$s 不再识别此设备。请重新配对以查看其游戏。</string>
     <string name="backup_restore_not_saved">部分设置无法保存到此设备，因此恢复不完整。请释放存储空间，然后重新恢复备份。</string>
     <string name="applist_quit_other_device_confirm">另一台设备已打开此游戏。\n要在电脑上退出吗？未保存的进度将会丢失。</string>
@@ -1186,7 +1185,7 @@
     <string name="frame_generation_reconnects">%1$s（会重新连接串流）</string>
     <string name="frame_generation_both">电脑也在生成帧。小瑕疵会叠加，通常只开其中一个就够了。</string>
     <string name="stream_auto_smoother">已将码率降至 %1$.1f Mbps，让游戏更流畅。</string>
-    <string name="stream_video_safe">视频已停止，Nightjar 已简化画面设置并重新连接。</string>
+    <string name="stream_video_safe">视频已停止，因此本次串流使用较简单的画面。下次串流将恢复使用你的设置。</string>
     <string name="stream_video_restored">视频停止后，Nightjar 已撤销上次自动更改。</string>
     <string name="ws_device_access">设备访问权限 · %1$s</string>
     <string name="ws_access_view">查看</string>
@@ -1216,4 +1215,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">自定义解码器标志：已跳过（被解码器拒绝）</string>
     <string name="title_hdr_window_color_mode">HDR 窗口色彩模式</string>
     <string name="summary_hdr_window_color_mode">在 Android 14 及更高版本上串流 HDR 时请求 HDR 窗口；可能增加 GPU 合成负载或影响叠加层亮度。除非 HDR 画面发灰或偏暗，否则请保持关闭。</string>
+    <string name="stream_video_safe_after_crash">上次视频停止了，因此本次串流使用较简单的画面。下次串流将恢复使用你的设置。</string>
 </resources>

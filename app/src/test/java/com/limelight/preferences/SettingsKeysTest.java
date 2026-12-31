@@ -118,6 +118,7 @@ public class SettingsKeysTest {
             com.limelight.console.HomeSettings.PREF_KEY));
     // Keys of settings that were removed. They must not come back as a setting of another meaning.
     static final Set<String> RETIRED = new HashSet<>(Arrays.asList(
+            "checkbox_usb_forwarding",
             "checkbox_gl_render",
             "performance_overlay_opacity",
             "checkbox_auto_bitrate",
@@ -320,6 +321,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_stretch_video", new Read(false, true, c -> c.videoScaling));
         reads.put(com.limelight.ui.VideoScaling.PREF, new Read("fit", "fill", c -> c.videoScaling));
         reads.put("video_alignment", new Read("center", "top", c -> c.videoAlignment));
+        reads.put("screen_timeout_minutes", new Read("0", "10", c -> c.screenTimeoutMinutes));
         reads.put("stream_orientation", new Read("auto", "rotate", c -> c.streamOrientation));
         reads.put("checkbox_yuv444", new Read(false, true, c -> c.enableYuv444));
         reads.put("checkbox_full_range", new Read(false, true, c -> c.fullRange));
@@ -367,7 +369,6 @@ public class SettingsKeysTest {
         reads.put("checkbox_usb_dualsense_haptics", new Read(false, true, c -> c.usbDualSenseHaptics));
         reads.put("checkbox_waveform_rumble_fallback", new Read(false, true, c -> c.waveformRumbleFallback));
         reads.put("checkbox_usb_switch_pro", new Read(false, true, c -> c.usbSwitchPro));
-        reads.put("checkbox_usb_forwarding", new Read(false, true, c -> c.usbForwarding));
         reads.put("checkbox_usb_auto_forwarding", new Read(true, false, c -> c.usbAutoForwarding));
         reads.put("checkbox_touchscreen_trackpad", new Read(true, false, c -> c.touchscreenTrackpad));
         reads.put(com.limelight.binding.input.touch.TouchMode.PREF, new Read("trackpad", "local_cursor", c -> c.touchMode));
@@ -657,8 +658,8 @@ public class SettingsKeysTest {
 
         com.limelight.nvstream.http.ComputerDetails pc = new com.limelight.nvstream.http.ComputerDetails();
         pc.uuid = "pc";
-        pc.macAddress = "02:7c:16:b4:13:4f";
-        pc.localAddress = new com.limelight.nvstream.http.ComputerDetails.AddressTuple("192.168.4.20", 47989);
+        pc.macAddress = "02:3c:5a:b7:2d:6e";
+        pc.localAddress = new com.limelight.nvstream.http.ComputerDetails.AddressTuple("192.168.6.20", 47989);
         assertThrows(com.limelight.nvstream.wol.WakeOnLanSender.DisabledException.class,
                 () -> com.limelight.nvstream.wol.WakeOnLanSender.sendWolPacket(app, pc));
     }

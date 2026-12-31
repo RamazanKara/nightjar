@@ -45,6 +45,34 @@ public class SwitchProOutputTest {
         return Arrays.copyOfRange(report, 2, 10);
     }
 
+    /** Some pads answer short reads of their memory only. The player's own calibration must not be lost there. */
+    @Test
+    public void aPadThatIgnoresTheLongReadKeepsItsCalibration() {
+        for (int longest : new int[] {64, 9}) {
+            UsbPads.Connection.reset();
+            UsbPads.Connection.answer = request -> stickMemory(request, longest);
+            SwitchProController pad = startedPad();
+            ReflectionHelpers.callInstanceMethod(pad, "loadStickCalibration",
+                    ReflectionHelpers.ClassParameter.from(byte[].class, new byte[SwitchProReport.REPORT_SIZE]));
+            SwitchProReport.StickCalibration sticks = ReflectionHelpers.getField(pad, "sticks");
+            assertEquals("longest read " + longest, 0x79F, sticks.center[SwitchProReport.StickCalibration.LEFT_X]);
+            assertEquals("longest read " + longest, 0x8C6, sticks.center[SwitchProReport.StickCalibration.RIGHT_X]);
+        }
+    }
+
+    private static byte[] stickMemory(byte[] request, int longest) {
+        int address = (request[11] & 0xFF) | (request[12] & 0xFF) << 8, size = request[15];
+        if (size > longest) return null;
+        boolean user = address >= SwitchProReport.SPI_STICK_USER;
+        byte[] reply = new byte[SwitchProReport.REPORT_SIZE];
+        reply[0] = SwitchProReport.SUBCOMMAND_REPLY;
+        reply[13] = (byte) 0x90;
+        System.arraycopy(request, 10, reply, 14, 6);
+        System.arraycopy(user ? SwitchProReportTest.USER_STICKS : SwitchProReportTest.FACTORY_STICKS,
+                address - (user ? SwitchProReport.SPI_STICK_USER : SwitchProReport.SPI_STICK_FACTORY), reply, 20, size);
+        return reply;
+    }
+
     @Test
     public void rumbleNeverWaitsForUsbAndOnlyTheNewestLevelIsSent() throws Exception {
         SwitchProController pad = startedPad();

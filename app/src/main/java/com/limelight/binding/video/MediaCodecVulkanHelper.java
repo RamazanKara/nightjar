@@ -99,7 +99,7 @@ final class MediaCodecVulkanHelper {
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
     private volatile long[] frameWarpOutputPtsUs = new long[16];
     private final Hdr10PlusSei.Scratch hdr10PlusScratch = new Hdr10PlusSei.Scratch();
-    boolean packingFailed;
+    volatile boolean packingFailed;
 
     MediaCodecVulkanHelper(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;
@@ -382,7 +382,8 @@ final class MediaCodecVulkanHelper {
         VulkanRendererBridge.setAppContext(r.context);
         Display display = r.outputDisplay;
         float panelHz = display.getMode().getRefreshRate();
-        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))));
+        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))),
+                () -> r.inViewSinceNs);
         r.wantVulkan = false;
         frameWarp = false;
         // Only with the setting on: MoonBridge's statics load the native engine.
@@ -677,7 +678,7 @@ final class MediaCodecVulkanHelper {
 
     void configureVulkanHdr10Plus() {
         // Hosts without dynamic metadata control can still send HDR10+ in HDR10-only mode.
-        boolean supported = HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay),
+        boolean supported = HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(),
                 r.getStreamTransfer());
         r.vulkanHdr10Plus = supported && r.prefs.hdrFormat != HdrFormatChoice.HDR10;
         r.vulkanHdr10PlusNoted = null;
@@ -843,7 +844,7 @@ final class MediaCodecVulkanHelper {
     }
 
     boolean screenHasHdr10Plus() {
-        return HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay),
+        return HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(),
                 MediaFormat.COLOR_TRANSFER_ST2084);
     }
 

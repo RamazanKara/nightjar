@@ -101,7 +101,7 @@ Nightjar opens fullscreen without a window border. The controller drives everyth
 
 In Game Mode, when gamescope's frame queue holds a V-Sync stream back after a game changes its frame rate, Nightjar notices within a few seconds and shows the newest frame at each refresh instead, still without tearing, and says so. This applies to Low latency, Ultra low latency and Balanced; Balanced at the screen's own frame rate shows the newest frame that way from the start. A gamescope frame limit keeps its own pacing.
 
-Steam keeps the Steam button in Game Mode, so the Hold Guide shortcut does not reach Nightjar there; Start+Back opens the Control Center instead, and the first seconds of each stream say so. The trackpads move the pointer, and the pointer hides again as soon as the controller is used. The Quick Access menu (…) still opens Steam's own overlay.
+Steam keeps the Steam button in Game Mode, so the Hold Guide shortcut does not reach Nightjar there; Start+Back opens the Control Center instead, as the first game says. The trackpads move the pointer, and the pointer hides again as soon as the controller is used. The Quick Access menu (…) still opens Steam's own overlay.
 
 While that menu, the Steam menu or Steam's on-screen keyboard is open, the controller belongs to Steam. Nightjar and the streamed game ignore it and let go of any button that was held. Sound, picture and typing carry on. Turn on **Background controller input** if the game should keep getting the controller.
 
@@ -109,13 +109,14 @@ In Game Mode, Nightjar's Flatpak exposes Steam Input's read-only `virtualgamepad
 
 A back grip reaches the PC once. If Steam's layout for Nightjar on the Deck gives L4, R4, L5 or R5 a controller button, the PC gets that button and not the grip as well. Only a button that Steam presses more than a tenth of a second later, as for a long press, comes on top of the grip. A grip without a button there reaches the PC as a grip, for Steam or Rubylight to assign. Nightjar learns which it is from the first press in each stream, which can arrive 40 ms later for a grip without a button. If you change the layout during a stream, the first two presses can still give both. A grip that types a key or clicks the mouse in Steam's layout also reaches the PC as a grip, so leave that grip unassigned on the PC.
 
+To use the layout you made for a game in Steam while you stream that game, turn on **Settings → Controller → More settings → Use the game's Steam controller layout** ([how it works](controls.md#your-steam-layout-for-each-game)). While Steam's menu or the Quick Access menu is open, Steam uses its own layout as always.
+
 To aim with the Deck's gyro only while you hold a button, choose it under **Settings → Controller → Gyro button** ([controls](controls.md#aim-with-the-gyro-while-you-hold-a-button)).
 
 ## Variable refresh rate (VRR)
 
 - **Host Gamescope WSI preference.** On SteamOS x86-64, Nightjar's Flatpak wrapper tests whether the host's Gamescope WSI Vulkan layer loads cleanly (including SteamOS 3.10+ C++ runtime compatibility) and prefers it automatically for HDR + VRR presentation, falling back safely to the Flathub extension if unavailable.
 - **Steam Performance Overlay advisory.** Under SteamOS Gamescope, leaving Steam's Performance Overlay turned completely **Off** (level 0) can stall Gamescope VRR frame pacing on some displays. When Nightjar detects VRR enabled with Steam's overlay turned off, it shows a non-blocking hint during stream launch and in **Stream Doctor** recommending Performance Overlay level 1 or higher — it never blocks launching or changes your VRR setting.
-- **BenQ GR10 dock VRR recovery (opt-in).** When a Steam Deck docked to a BenQ GR10 dock wakes up with HDMI VRR stuck off on an external VRR-capable display, enabling **BenQ GR10 dock VRR recovery** under **Settings → Advanced** runs an automatic pre-stream DisplayPort/USB-C handshake reset before connecting. The setting is off by default and has no effect when disabled or on other docks.
 
 ## Decky Loader plugin
 

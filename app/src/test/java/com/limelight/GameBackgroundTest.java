@@ -103,6 +103,73 @@ public class GameBackgroundTest {
         assertNull(shadowOf(game).getNextStartedActivity());
     }
 
+    private void fullChromaFails() {
+        game.streamRecovery.onPackedChromaFailure("the GPU path failed");
+        ShadowLooper.idleMainLooper();
+        assertTrue("the stream stays", game.connected);
+        assertFalse(game.isFinishing());
+        assertNull(game.pendingRecovery);
+    }
+
+    @Test public void fullChromaThatStopsInAnotherAppFallsBackOnTheWayBackEvenWithReconnectOff() throws Exception {
+        game.prefConfig.autoReconnect = false;
+        away();
+        fullChromaFails();
+        back();
+        assertTrue(awaitRecoveryLaunch(game, 1).getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
+    @Test public void fullChromaThatStopsUnderAnotherWindowFallsBackOnceItIsGone() throws Exception {
+        game.prefConfig.autoReconnect = false;
+        game.onPause();
+        fullChromaFails();
+        game.onResume();
+        assertTrue(awaitRecoveryLaunch(game, 1).getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
+    // Whichever came first, one new stream leaves full chroma out and takes the new packet size, which the engine holds.
+    @Test public void fullChromaAndANewPacketSizeTogetherReconnectOnceWithoutFullChroma() throws Exception {
+        for (boolean packetFirst : new boolean[] {true, false}) {
+            java.util.List<Long> accepted = new java.util.ArrayList<>();
+            Runnable packet = () -> game.background.packetFinished(9, 1, g -> accepted.add(g));
+            away();
+            if (packetFirst) packet.run();
+            fullChromaFails();
+            if (!packetFirst) packet.run();
+            back();
+            Intent next = awaitRecoveryLaunch(game, 1);
+            assertTrue("packet first: " + packetFirst, next.getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+            assertEquals(java.util.List.of(9L), accepted);
+            ShadowLooper.idleMainLooper(1, TimeUnit.MINUTES);
+            settleHandoff(game);
+            assertNull(shadowOf(game).getNextStartedActivity());
+            if (packetFirst) {
+                close();
+                stream();
+            }
+        }
+    }
+
+    @Test public void aStreamThatEndsAwayAfterFullChromaStoppedResumesWithoutIt() {
+        away();
+        fullChromaFails();
+        ShadowLooper.idleMainLooper(GameBackground.GRACE_MS, TimeUnit.MILLISECONDS);
+        assertFalse(game.connected);
+        assertTrue(game.stoppedStreamResumeIntent.getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
+    @Test public void theDecoderKnowsWhenItsPictureIsHidden() {
+        java.util.List<Boolean> inView = new java.util.ArrayList<>();
+        game.decoderRenderer = new MediaCodecDecoderRenderer(game, game.prefConfig, null, 0, false, false, "", null) {
+            @Override public boolean hasShownVideo() { return true; }
+            @Override public void setInView(boolean seen) { inView.add(seen); }
+        };
+        away();
+        assertEquals(java.util.List.of(false), inView);
+        back();
+        assertEquals(java.util.List.of(false, true), inView);
+    }
+
     @Test public void rollbackReissuedAfterHomeAndRoamStartsOneResumeOnlyStream() throws Exception {
         game.getIntent().setClass(game, Game.class);
         long[] generation = {9};
@@ -335,6 +402,18 @@ public class GameBackgroundTest {
         assertFalse(LinkGate.held());
         assertNull(game.stoppedStreamResumeIntent);
         service.onDestroy();
+    }
+
+    /** A presentation on another screen stays there at Home while the stream waits to resume. */
+    @Test public void theModePinnedForHdrGoesWithTheStreamAtHome() {
+        android.view.WindowManager.LayoutParams window = game.getWindow().getAttributes();
+        window.preferredDisplayModeId = 2;
+        ReflectionHelpers.setField(game.videoOutput.refresh, "hdrPin", com.limelight.binding.video.RefreshSwitchMonitorTest.mode(2, 60f));
+        shadowOf(game.getSystemService(KeyguardManager.class)).setKeyguardLocked(true);
+        game.onPause();
+        game.onStop();
+        assertFalse(game.isFinishing());
+        assertEquals(0, game.getWindow().getAttributes().preferredDisplayModeId);
     }
 
     @Test public void lockedDevicesKeepTheirOrdinaryStopPath() {

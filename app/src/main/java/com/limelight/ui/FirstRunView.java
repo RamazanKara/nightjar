@@ -23,6 +23,7 @@ public final class FirstRunView extends ScrollView {
     private final PageMetrics metrics;
     private boolean head;
     private int top, foot;
+    private int beside, birdFoot;
     private Runnable scrolled = () -> { };
 
     public FirstRunView(Context context, AttributeSet attrs) {
@@ -48,6 +49,12 @@ public final class FirstRunView extends ScrollView {
         this.top = top;
         this.foot = foot;
         requestLayout();
+    }
+
+    /** The scan's bird, before {@link #place}: how wide the page is up to it, and its foot, under which the actions have the page's width. */
+    public void setBird(int beside, int foot) {
+        this.beside = beside;
+        birdFoot = foot;
     }
 
     /** Over a list, which has the touches that miss a button and moves this view as it scrolls. */
@@ -84,23 +91,32 @@ public final class FirstRunView extends ScrollView {
     }
 
     /**
-     * Gives the words their width and the space over them, which depends on their height. Over a TV's list they start at the page's top
-     * and run wider: with a row of PCs and the keys' line under them they fit the screen.
+     * Gives the words and the actions their width and the space over them, which depends on their height. Over a TV's list they start at
+     * the page's top and run wider: with a row of PCs and the keys' line under them they fit the screen.
      */
     private void fit(ViewGroup column, int width, boolean overList) {
         boolean tight = overList && metrics.form == GlassForm.TELEVISION;
-        View words = column.findViewById(R.id.first_run_words);
+        View words = column.findViewById(R.id.first_run_words), actions = column.findViewById(R.id.first_run_actions);
         int room = Math.max(1, width - column.getPaddingLeft() - column.getPaddingRight());
         int most = Math.min(room, metrics.px(WORDS_MOST_DP));
-        if (!metrics.phone()) most = Math.min(most, Math.round(width * (tight || isNarrow(getContext()) ? WORDS_SHARE_NARROW : WORDS_SHARE)));
-        words.measure(MeasureSpec.makeMeasureSpec(most, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        MarginLayoutParams at = (MarginLayoutParams) words.getLayoutParams();
-        int over = foot == 0 || tight ? top : Math.max(top, foot - words.getMeasuredHeight());
-        if (at.width == most && at.topMargin == over) return;
+        if (!metrics.phone()) {
+            int share = Math.round(width * (tight || isNarrow(getContext()) ? WORDS_SHARE_NARROW : WORDS_SHARE));
+            most = Math.min(most, getResources().getBoolean(R.bool.first_run_low) ? Math.max(share, beside) : share);
+        }
+        int asked = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        words.measure(MeasureSpec.makeMeasureSpec(most, MeasureSpec.EXACTLY), asked);
+        MarginLayoutParams at = (MarginLayoutParams) words.getLayoutParams(), row = (MarginLayoutParams) actions.getLayoutParams();
+        int under = words.getMeasuredHeight() + row.topMargin;
+        int across = metrics.phone() || top + under >= birdFoot ? room : Math.min(room, Math.max(most, beside));
+        actions.measure(MeasureSpec.makeMeasureSpec(across, MeasureSpec.EXACTLY), asked);
+        int over = foot == 0 || tight ? top : Math.max(top, foot - under - actions.getMeasuredHeight());
+        if (at.width == most && at.topMargin == over && row.width == across) return;
         at.width = most;
         at.topMargin = over;
-        // Asks for no other pass: both are measured again in this one.
+        row.width = across;
+        // Asks for no other pass: all are measured again in this one.
         words.forceLayout();
+        actions.forceLayout();
         column.forceLayout();
     }
 

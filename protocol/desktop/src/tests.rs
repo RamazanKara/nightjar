@@ -322,7 +322,6 @@ fn speakers_only_plays_in_the_background_without_microphone_input_or_display_cha
         mute_on_focus_loss: true,
         controllers: true,
         clipboard_sync: true,
-        usb_forwarding: true,
         virtual_display: true,
         vrr: true,
         host_display: config::HostDisplay::Exclusive,
@@ -331,7 +330,7 @@ fn speakers_only_plays_in_the_background_without_microphone_input_or_display_cha
     };
     super::audio_only_settings(&mut settings, direction);
     assert!(!settings.microphone && !settings.mute_audio && !settings.mute_on_focus_loss);
-    assert!(!settings.controllers && !settings.clipboard_sync && !settings.usb_forwarding);
+    assert!(!settings.controllers && !settings.clipboard_sync && settings.no_usb_devices);
     assert!(!settings.virtual_display && !settings.vrr);
     assert_eq!(settings.host_display, config::HostDisplay::HostDefault);
     assert!(settings.play_audio_on_host);
@@ -358,7 +357,7 @@ fn microphone_only_sends_the_microphone_and_names_no_app() {
         settings.microphone,
         "the microphone goes, whatever the stream setting says"
     );
-    assert!(!settings.controllers && !settings.clipboard_sync && !settings.usb_forwarding);
+    assert!(!settings.controllers && !settings.clipboard_sync && settings.no_usb_devices);
     assert!(settings.play_audio_on_host, "the PC keeps its sound");
     let app = super::audio_only_app(super::stream::AudioOnly::Microphone);
     assert_eq!(app.id, super::AUDIO_ONLY_APP_ID);
@@ -1074,7 +1073,7 @@ fn pyrowave_fallback_stays_visible_with_connection_warnings_hidden() {
             Some(fallback),
             None,
             true,
-            (hdr, Some(fallback)),
+            [hdr, None, Some(fallback)],
         )
     };
     let hidden = toast(true, None).unwrap();
@@ -1163,14 +1162,14 @@ fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
             defaults.hide_connection_warnings,
             Some("Wi-Fi name unavailable."),
             Some("Streaming in YUV 4:4:4."),
-            Some("Start+Back opens the Control Center".into()),
+            Some("Press Start+Back for the menu or to leave".into()),
             true,
-            (None, None),
+            [None; 3],
         ),
         None
     );
     assert_eq!(
-        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true, (None, None))
+        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true, [None; 3])
             .as_deref(),
         Some("Streaming in YUV 4:4:4.")
     );
@@ -1354,7 +1353,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
     let pad = |menu| pad_menu_hint(menu, GamepadQuitCombo::StartSelectLbRb, None, name);
     assert_eq!(
         start_toast(None, None, pad(GamepadMenuCombo::StartSelect), true),
-        "Start+Back opens the Control Center"
+        "Press Start+Back for the menu or to leave"
     );
     assert_eq!(
         pad_menu_hint(
@@ -1363,7 +1362,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
             Some("Options+Share".into()),
             name
         ),
-        Some("Options+Share opens the Control Center".into()),
+        Some("Press Options+Share for the menu or to leave".into()),
         "a DualSense's own names, on an Apple TV"
     );
     assert_eq!(
@@ -1379,7 +1378,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
     // The hint follows "Buttons to show/hide the Control Center"; Unset leaves it to the hotkeys.
     assert_eq!(
         start_toast(None, None, pad(GamepadMenuCombo::LbRbAB), true),
-        "LbRbAB opens the Control Center"
+        "Press LbRbAB for the menu or to leave"
     );
     assert_eq!(pad(GamepadMenuCombo::Unset), None);
     assert_eq!(

@@ -288,6 +288,7 @@ round_trip!(
                 usb::UsbState::Detached,
                 usb::UsbState::Refused,
                 usb::UsbState::Failed,
+                usb::UsbState::Waiting,
             ]),
             select(vec![
                 usb::UsbReason::None,
@@ -298,6 +299,10 @@ round_trip!(
                 usb::UsbReason::TunnelTimeout,
                 usb::UsbReason::DeviceError,
                 usb::UsbReason::SessionEnd,
+                usb::UsbReason::Locked,
+                usb::UsbReason::NetworkAdapter,
+                usb::UsbReason::TooMany,
+                usb::UsbReason::Restart,
             ]),
         )
             .prop_map(|(request_id, state, reason)| usb::UsbMessage::Status {

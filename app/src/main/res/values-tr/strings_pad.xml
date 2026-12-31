@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Özel alan</string>
     <string name="pad_zone_auto_sprint">İtmede otomatik koşu</string>
     <string name="pad_zone_deadzone">Ölü bölge</string>
+    <string name="pad_zone_game_deadzone">Oyunun ölü bölgesini atla</string>
+    <string name="pad_zone_game_deadzone_hint">Yavaş bir kaydırma kamerayı hafifçe döndürene kadar artırın.</string>
     <string name="pad_zone_sensitivity">Hassasiyet</string>
     <string name="pad_zone_invert_y">Y eksenini ters çevir</string>
     <string name="pad_zone_accel_linear">Eğri: Doğrusal</string>

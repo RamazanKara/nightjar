@@ -154,6 +154,7 @@ final class StreamSettingsRowBindings {
         fragment.setShown(PreferenceConfiguration.MTK_LOW_LATENCY_MODE_PREF_STRING,
                 activity.hasMediaTekDecoder);
         updateMtkTuningEntries(fragment);
+        updatePassthroughEntries(fragment);
         fragment.setShown(PreferenceConfiguration.AV1_LOW_LATENCY_MODE_PREF_STRING, activity.hasAv1Decoder);
         updateEmulatedControllerEntries(fragment, activity.anyGamepadOverridePc);
         return testsHidden != fragment.hidden.contains(StreamSettings.NETWORK_TESTS_KEY)
@@ -204,6 +205,19 @@ final class StreamSettingsRowBindings {
         list.setEntryValues(java.util.Arrays.copyOf(values, values.length - 1));
         // Settings brought over from a TV: the choice does here what Auto does, so the row says so.
         if (list.findIndexOfValue(list.getValue()) < 0) list.setValue("auto");
+    }
+
+    /** Dolby Digital for optical or ARC, the last choice, shows where the output takes it now or it is chosen already. */
+    private static void updatePassthroughEntries(StreamSettingsFragment fragment) {
+        ListPreference list = (ListPreference) fragment.findPreference(
+                PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING);
+        if (list == null || fragment.getActivity() == null
+                || com.limelight.binding.audio.AudioPassthrough.SPDIF_FORMAT.equals(list.getValue())
+                || com.limelight.binding.audio.AudioPassthrough.takesSpdif()) return;
+        CharSequence[] names = fragment.getActivity().getResources().getTextArray(R.array.audio_passthrough_format_names);
+        CharSequence[] values = fragment.getActivity().getResources().getTextArray(R.array.audio_passthrough_format_values);
+        list.setEntries(java.util.Arrays.copyOf(names, names.length - 1));
+        list.setEntryValues(java.util.Arrays.copyOf(values, values.length - 1));
     }
 
     /** Offers the 5 base choices on every host and adds extended models when a saved PC supports them or one is already chosen. */
@@ -517,11 +531,8 @@ final class StreamSettingsRowBindings {
                         SharedPreferences.Editor editor = prefs.edit();
                         PreferenceConfiguration.saveSharpColor(editor, which == 1);
                         editor.apply();
-                        // Switching it is how to ask again a PC that refused it before, and to hear again
-                        // when a stream starts without it.
+                        // Switching it is how to ask again a PC that refused it before.
                         com.limelight.computers.HostPackedModes.clearRefusals(fragment.getActivity());
-                        com.limelight.computers.HostNotices.resetEverywhere(fragment.getActivity(),
-                                com.limelight.computers.HostNotices.Notice.PACKED_UNAVAILABLE);
                     });
             return true;
         });

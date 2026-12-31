@@ -90,7 +90,7 @@ public class AwayWakeTest {
         pc.uuid = "pc";
         pc.name = "Office";
         pc.state = ComputerDetails.State.OFFLINE;
-        pc.macAddress = "02:7c:16:b4:13:4f";
+        pc.macAddress = "02:3c:5a:b7:2d:6e";
     }
 
     @After
@@ -207,9 +207,9 @@ public class AwayWakeTest {
 
     @Test
     public void thisDeviceIsHomeWhenOneOfItsSubnetsHoldsThePcOrItsWakeBroadcast() {
-        AwayWake.Subnet home = new AwayWake.Subnet(AwayWake.ipv4("192.168.4.37"), 24);
+        AwayWake.Subnet home = new AwayWake.Subnet(AwayWake.ipv4("192.168.6.37"), 24);
         AwayWake.Subnet cellular = new AwayWake.Subnet(AwayWake.ipv4("100.71.3.9"), 32);
-        List<String> pc = Collections.singletonList("192.168.4.20");
+        List<String> pc = Collections.singletonList("192.168.6.20");
         List<String> none = Collections.emptyList();
         assertTrue(AwayWake.onPcNetwork(Arrays.asList(cellular, home), pc, none));
         assertFalse(AwayWake.onPcNetwork(Collections.singletonList(cellular), pc, none));
@@ -220,9 +220,9 @@ public class AwayWakeTest {
                 Collections.singletonList("pc.example"), Collections.singletonList("10.0.0.255")));
         assertFalse("no network at all", AwayWake.onPcNetwork(Collections.emptyList(), pc, none));
         assertNull(AwayWake.ipv4("pc.example"));
-        assertNull(AwayWake.ipv4("192.168.4.256"));
-        assertNull(AwayWake.ipv4("192.168.4"));
-        assertEquals(Integer.valueOf(0xC0A80414), AwayWake.ipv4("192.168.4.20"));
+        assertNull(AwayWake.ipv4("192.168.6.256"));
+        assertNull(AwayWake.ipv4("192.168.6"));
+        assertEquals(Integer.valueOf(0xC0A80614), AwayWake.ipv4("192.168.6.20"));
     }
 
     // The words

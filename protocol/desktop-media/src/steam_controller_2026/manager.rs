@@ -212,6 +212,11 @@ impl Sc26Manager {
         )
     }
 
+    /// Whether a controller is held as it is.
+    pub(crate) fn held(&self) -> bool {
+        self.controllers.iter().any(Sc26Controller::held)
+    }
+
     /// Number of currently linked physical SC26 controllers (excludes idle wireless pucks).
     pub fn count(&self) -> usize {
         self.controllers.iter().filter(|c| c.linked).count()

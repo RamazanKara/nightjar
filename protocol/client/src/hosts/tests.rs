@@ -623,7 +623,7 @@ fn a_pc_that_brings_a_network_online_has_its_addresses_read_again() {
             },
             info: ServerInfo::parse(
                 &format!(
-                    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-epoch</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus><PrivateNetworksEpoch>{epoch}</PrivateNetworksEpoch></root>"
+                    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-epoch</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus><PairingPakeVersion>1</PairingPakeVersion><PrivateNetworksEpoch>{epoch}</PrivateNetworksEpoch></root>"
                 ),
                 47989,
             )
@@ -657,7 +657,10 @@ fn a_pc_that_brings_a_network_online_has_its_addresses_read_again() {
     let mut t = tuple.lock().unwrap();
     t.networks_epoch = 0;
     t.last_internet_read_ms = Some(42);
+    assert!(!t.snapshot.entry.shared.pairs_by_pake);
     commit(&mut t, 1, 100);
+    // Learned on the way: how this PC pairs from now on.
+    assert!(t.snapshot.entry.shared.pairs_by_pake);
     assert_eq!(t.networks_epoch, 1);
     assert_eq!(t.last_internet_read_ms, None);
     t.last_internet_read_ms = Some(99);
@@ -1145,5 +1148,391 @@ fn start_and_stop_polling_join_worker_threads_cleanly() {
     mgr.start_polling();
     mgr.stop_polling();
     mgr.wait_for_polling_stopped();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A PC discovery found at home that did not answer on `missed_days` days.
+fn discovered(uuid: &str, missed_days: u32) -> HostEntry {
+    let mut e = HostEntry::default();
+    e.shared.unique_id = uuid.into();
+    e.shared.name = uuid.into();
+    e.local_endpoint = EndpointSlot::new("192.168.1.10", 47989);
+    // Every PC found at home gets its internet address, too.
+    e.remote_endpoint = EndpointSlot::new("203.0.113.9", 47989);
+    e.sync_shared_from_slots();
+    e.shared.missed_days = missed_days;
+    e.shared.missed_day = 20_800;
+    e
+}
+
+#[test]
+fn prune_stale_unpaired_removes_only_long_missed_discoveries() {
+    use super::manager::HostManager;
+    let dir = temp_dir("prune");
+    let store = HostStore::open(&dir);
+    let meta = HostMetaStore::open(&dir);
+    type Change = fn(&mut HostEntry);
+    type Use = fn(&HostMetaStore, &str);
+    let keep: [(&str, Change); 16] = [
+        ("one day less", |e| e.shared.missed_days = 29),
+        ("paired", |e| {
+            e.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+        }),
+        ("paired once", |e| e.shared.was_paired = true),
+        ("by hand", |e| e.shared.manual = true),
+        ("by hand, then found", |e| {
+            e.manual_endpoint = EndpointSlot::new("tower.lan", 47989);
+        }),
+        ("internet only", |e| {
+            e.local_endpoint = None;
+            e.sync_shared_from_slots();
+        }),
+        ("internet play", |e| {
+            e.shared.internet_play = Some("{}".into())
+        }),
+        ("over a VPN", |e| {
+            e.shared.other_addresses.push("100.64.0.7".into())
+        }),
+        ("alias", |e| e.shared.alias = Some("Den".into())),
+        ("pinned address", |e| {
+            e.pinned_endpoint = e.local_endpoint.clone()
+        }),
+        ("pinned address, by another app", |e| {
+            e.shared.pinned_address = Some("192.168.1.10".into());
+        }),
+        ("a MAC of its own", |e| {
+            e.shared.own_wake_macs.push("aa:bb:cc:dd:ee:ff".into());
+        }),
+        ("quits a game", |e| {
+            e.shared.set_quit_on_leave("game", 7, true)
+        }),
+        ("showed a notice", |e| {
+            e.shared.claim_notice("VULKAN_BEHIND");
+        }),
+        ("full chroma", |e| e.shared.full_chroma.refused = true),
+        ("from a newer version", |e| {
+            e.extra.insert("choice".into(), serde_json::json!(1));
+        }),
+    ];
+    for (name, change) in keep {
+        let mut e = discovered(name, 30);
+        change(&mut e);
+        let counts = e.shared.missed_days < 30;
+        store.replace_entry(e).unwrap();
+        let noted = store.note_missed(name, 20_801).unwrap();
+        assert_eq!(noted.is_some(), counts, "{name}");
+        if counts {
+            store.replace_entry(discovered(name, 29)).unwrap();
+        }
+    }
+    let used: [(&str, Use); 5] = [
+        ("named here", |m, pc| {
+            m.set_alias(pc, Some("Den")).unwrap();
+        }),
+        ("played here", |m, pc| {
+            let long = nightjar_policy::audio_memory::Settled::Long(75_000);
+            m.sound_settled(pc, "wifi-1", long, 1_800_000_000).unwrap();
+        }),
+        ("showed a notice here", |m, pc| {
+            m.claim_notice(pc, "VULKAN_BEHIND").unwrap();
+        }),
+        ("full chroma here", |m, pc| {
+            m.packed_mark_refused(pc).unwrap();
+        }),
+        ("pinned here", |m, pc| {
+            m.set_pinned(pc, EndpointSlot::new("192.168.1.10", 47989))
+                .unwrap();
+        }),
+    ];
+    let ghosts = ["ghost", "ghost of a TV"].into_iter();
+    for name in ghosts.chain(used.map(|(name, _)| name)) {
+        let mut e = discovered(name, 30);
+        if name == "ghost of a TV" {
+            // As a save of the TV's settings leaves a PC that has none.
+            e.extra.insert("settings".into(), serde_json::json!(null));
+            e.extra.insert("app_settings".into(), serde_json::json!({}));
+        }
+        store.replace_entry(e).unwrap();
+        // Every PC that answered once has these.
+        meta.save_capabilities(name, r#"{"v":1}"#).unwrap();
+    }
+    for (name, use_it) in used {
+        use_it(&meta, name);
+    }
+
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 2);
+    assert!(store.get_by_uuid("ghost").is_none());
+    assert!(meta.load_capabilities("ghost").is_none());
+    let kept = keep.map(|(name, _)| name).into_iter();
+    for name in kept.chain(used.map(|(name, _)| name)) {
+        assert!(store.get_by_uuid(name).is_some(), "{name} must be kept");
+    }
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_pc_that_lost_its_certificate_is_never_a_mere_discovery() {
+    use super::manager::HostManager;
+    use std::sync::Arc;
+    let dir = temp_dir("prune-cert");
+    let store = HostStore::open(&dir);
+    for uuid in ["forgotten", "refused"] {
+        let mut e = discovered(uuid, 30);
+        e.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+        store.replace_entry(e).unwrap();
+    }
+    let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
+    mgr.forget_certificate("forgotten").unwrap();
+    let mut refused = store.get_by_uuid("refused").unwrap();
+    refused.shared.server_certificate = None;
+    store.upsert(refused.clone()).unwrap();
+    // The app's memory of it does not know, and is written again and again.
+    store.replace_entry(refused).unwrap();
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What a damaged file said about the PCs is unknown, so none of them goes.
+#[test]
+fn nothing_is_dropped_while_the_signs_of_use_cannot_be_read() {
+    use super::manager::HostManager;
+    let dir = temp_dir("prune-damaged");
+    let store = HostStore::open(&dir);
+    store.replace_entry(discovered("named", 30)).unwrap();
+    let meta = HostMetaStore::open(&dir);
+    meta.set_alias("named", Some("Den")).unwrap();
+    let text = std::fs::read_to_string(meta.path()).unwrap();
+    std::fs::write(meta.path(), &text[..text.len() / 2]).unwrap();
+    assert!(HostManager::drop_stale_discoveries(&dir, &[]).is_err());
+    assert!(store.get_by_uuid("named").is_some());
+    std::fs::remove_file(meta.path()).unwrap();
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The app saves a PC as it was shown, without the count.
+#[test]
+fn a_save_of_the_app_keeps_the_missed_days() {
+    let dir = temp_dir("missed-save");
+    let store = HostStore::open(&dir);
+    store.replace_entry(discovered("pc", 12)).unwrap();
+    let mut shown = discovered("pc", 0);
+    shown.shared.missed_day = 0;
+    shown.shared.name = "Renamed".into();
+    store.upsert(shown).unwrap();
+    let saved = store.get_by_uuid("pc").unwrap().shared;
+    assert_eq!(
+        (saved.name.as_str(), saved.missed_days, saved.missed_day),
+        ("Renamed", 12, 20_800)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn nobody_answered() -> super::manager_ops::PollCommitOutcome {
+    super::manager_ops::PollCommitOutcome {
+        winner: None,
+        resolved_stun_remote: None,
+        needs_vpn_stun: false,
+        internet_play_update: None,
+        another_certificate: false,
+        unreachable_msg: None,
+    }
+}
+
+/// The PC of [`discovered`] answered.
+fn pc_answered() -> super::manager_ops::PollCommitOutcome {
+    let win = super::poll::PollIpSuccess {
+        candidate: nightjar_policy::hosts::ProbeCandidate {
+            slot: nightjar_policy::hosts::CandidateSlot::Local,
+            address: "192.168.1.10".into(),
+            port: 47989,
+            https_port: 47984,
+        },
+        info: ServerInfo::parse(
+            "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>0</PairStatus></root>",
+            47989,
+        )
+        .unwrap(),
+        path: crate::http::InfoPath::Plain,
+        should_clear_cert: false,
+    };
+    super::manager_ops::PollCommitOutcome {
+        winner: Some(win),
+        ..nobody_answered()
+    }
+}
+
+/// A manager that knows the PC of [`discovered`] and takes this device to be at `place`.
+fn knows_a_pc(
+    tag: &str,
+    missed_days: u32,
+    place: nightjar_policy::hosts::Whereabouts,
+) -> (std::path::PathBuf, super::manager::HostManager) {
+    let dir = temp_dir(tag);
+    let identity = std::sync::Arc::new(fixture());
+    let mgr = super::manager::HostManager::open(&dir, Some(identity)).unwrap();
+    mgr.store()
+        .replace_entry(discovered("pc", missed_days))
+        .unwrap();
+    mgr.reload_from_store();
+    *mgr.inner.whereabouts.lock().unwrap() = Some(place);
+    (dir, mgr)
+}
+
+/// Commits `polls` rounds nobody answered and says which of them changed what the list shows.
+fn miss(mgr: &super::manager::HostManager, polls: usize) -> Vec<bool> {
+    miss_pc(mgr, "pc", polls)
+}
+
+fn miss_pc(mgr: &super::manager::HostManager, pc: &str, polls: usize) -> Vec<bool> {
+    let tuple = mgr.get_tuple(pc).unwrap();
+    let mut changed = Vec::new();
+    for _ in 0..polls {
+        let mut t = tuple.lock().unwrap();
+        let state = t.snapshot.state;
+        changed.push(
+            mgr.commit_poll_outcome(&mut t, pc, 1, state, nobody_answered())
+                .0,
+        );
+    }
+    changed
+}
+
+/// nightjar#531: settings are offered for every PC, so one that has some is in use though it was
+/// never paired. The app keeps them in stores of its own, by PC or by PC and game.
+#[test]
+fn a_pc_with_settings_of_its_own_stays_and_its_days_do_not_count() {
+    use super::manager::HostManager;
+    use nightjar_policy::hosts::Whereabouts;
+    let pc = "0f6b1f2e-7f0e-4d5a-9d3f-2f1a5f6b7c8d";
+    for key in [
+        pc.to_owned(),
+        format!("{pc}/uuid:game"),
+        format!("enabled:36:{pc}id:7"),
+        "wake address".into(),
+    ] {
+        let (dir, mgr) = knows_a_pc("settings", 29, Whereabouts::MaybeHome);
+        mgr.store().delete_by_uuid("pc").unwrap();
+        mgr.store().replace_entry(discovered(pc, 29)).unwrap();
+        mgr.reload_from_store();
+        let settings = [key.clone()];
+        if key == "wake address" {
+            crate::wol::store::WakeTargetsStore::open(&dir)
+                .store_manual(pc, &["aa:bb:cc:dd:ee:ff".into()])
+                .unwrap();
+        }
+        mgr.set_settings_keys(settings.to_vec());
+        miss_pc(&mgr, pc, 8);
+        let saved = || mgr.store().get_by_uuid(pc).unwrap().shared.missed_days;
+        assert_eq!(saved(), 29, "{key}");
+        mgr.store().replace_entry(discovered(pc, 30)).unwrap();
+        assert_eq!(
+            HostManager::drop_stale_discoveries(&dir, &settings).unwrap(),
+            0,
+            "{key}"
+        );
+        // Another PC's settings say nothing about this one.
+        crate::wol::store::WakeTargetsStore::open(&dir)
+            .store_manual(pc, &[])
+            .unwrap();
+        let other = ["8d7c6b5f-1a2f-4f3d-9a5d-0e7f2e1f6b0f".to_owned()];
+        assert_eq!(
+            HostManager::drop_stale_discoveries(&dir, &other).unwrap(),
+            1,
+            "{key}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// On a trip, or without a network, the PC cannot answer: that says nothing about it.
+#[test]
+fn days_away_from_the_pcs_network_are_not_missed_days() {
+    use nightjar_policy::hosts::Whereabouts;
+    let (dir, mgr) = knows_a_pc("missed-away", 29, Whereabouts::Away);
+    let saved = || mgr.store().get_by_uuid("pc").unwrap().shared.missed_days;
+    for (place, days) in [
+        (Whereabouts::Away, 29),
+        (Whereabouts::NoNetwork, 29),
+        // Back home on the same day.
+        (Whereabouts::MaybeHome, 30),
+    ] {
+        *mgr.inner.whereabouts.lock().unwrap() = Some(place);
+        miss(&mgr, 8);
+        assert_eq!(saved(), days, "{place:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_pc_that_comes_and_goes_is_saved_once_a_day() {
+    use nightjar_policy::hosts::{HostReachState, Whereabouts};
+    let (dir, mgr) = knows_a_pc("missed-flap", 0, Whereabouts::MaybeHome);
+    let tuple = mgr.get_tuple("pc").unwrap();
+    let answer = || {
+        let mut t = tuple.lock().unwrap();
+        let _ = mgr.commit_poll_outcome(&mut t, "pc", 2, HostReachState::Offline, pc_answered());
+    };
+    answer();
+    let list = || std::fs::read_to_string(dir.join("hosts.json")).unwrap();
+    let (mut last, mut writes) = (list(), 0);
+    for _ in 0..10 {
+        for back in [false, true] {
+            if back {
+                answer();
+            } else {
+                miss(&mgr, 8);
+            }
+            let now = list();
+            writes += u32::from(now != last);
+            last = now;
+        }
+    }
+    assert_eq!(
+        writes, 2,
+        "one absence counted, one answer that takes it back"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn polls_count_one_missed_day_and_an_answer_takes_them_all_back() {
+    use super::manager::HostManager;
+    use nightjar_policy::hosts::{HostReachState, Whereabouts};
+
+    let (dir, mgr) = knows_a_pc("missed", 29, Whereabouts::MaybeHome);
+    let store = mgr.store().clone();
+    let tuple = mgr.get_tuple("pc").unwrap();
+    miss(&mgr, 8);
+    let saved = store.get_by_uuid("pc").unwrap().shared;
+    assert_eq!(saved.missed_days, 30, "eight polls are one day");
+
+    // The next day: counted, and nothing for the list to draw.
+    let yesterday = saved.missed_day - 1;
+    tuple.lock().unwrap().snapshot.entry.shared.missed_day = yesterday;
+    let mut e = store.get_by_uuid("pc").unwrap();
+    e.shared.missed_day = yesterday;
+    store.replace_entry(e).unwrap();
+    assert!(miss(&mgr, 8).iter().all(|&c| !c));
+    assert_eq!(store.get_by_uuid("pc").unwrap().shared.missed_days, 31);
+
+    // It is there after all, however long the app was away.
+    let _ = mgr.commit_poll_outcome(
+        &mut tuple.lock().unwrap(),
+        "pc",
+        2,
+        HostReachState::Offline,
+        pc_answered(),
+    );
+    assert_eq!(store.get_by_uuid("pc").unwrap().shared.missed_days, 0);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
+
+    // Removed by another handle: a poll that finds nothing does not bring it back.
+    store.delete_by_uuid("pc").unwrap();
+    tuple.lock().unwrap().snapshot.entry.shared.missed_day = yesterday;
+    miss(&mgr, 8);
+    assert!(store.get_by_uuid("pc").is_none());
+    mgr.stop_polling();
     let _ = std::fs::remove_dir_all(&dir);
 }

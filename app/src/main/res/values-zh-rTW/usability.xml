@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">無法連線到電腦。請確認電腦的串流應用程式正在執行、兩部裝置可以互相連線，且電腦防火牆允許串流，然後再試一次。</string>
     <string name="startup_permission_denied">電腦拒絕了這項要求。請在電腦的網頁 UI 中啟用這部裝置，並允許檢視或啟動應用程式。</string>
-    <string name="startup_host_error">電腦無法啟動這個串流。\n\n錯誤 %1$d</string>
+    <string name="startup_host_error">電腦無法開始這次串流。\n請檢查電腦上的串流應用程式（錯誤 %1$d）。</string>
     <string name="startup_invalid_host">電腦傳回了無效的伺服器版本。請更新或重新啟動其串流應用程式後再試一次。</string>
     <string name="startup_virtual_display_unavailable">這部電腦沒有虛擬顯示器，因此會串流其本身的顯示器畫面。</string>
     <string name="startup_not_paired">這部裝置已不再配對。請返回電腦清單並重新配對。</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">電腦動作</string>
     <string name="app_details">名稱：%1$s\n支援 HDR：%2$s\n應用程式 ID：%3$d</string>
     <string name="app_hdr_unknown">未知</string>
-    <string name="startup_stream_blocked">電腦已回應，但串流無法連線。可能是防火牆封鎖了串流。</string>
+    <string name="startup_stream_blocked">電腦已回應，但串流無法連線。可能是防火牆封鎖了串流。\n請在電腦的防火牆中允許串流應用程式，然後再試一次。</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A TV is driven with a remote or a gamepad: select, never tap. -->
 <resources>
-    <string name="help_connect_body">Nightjar は、PC で動作している Moonlight 互換ストリーミングアプリからストリーミングします。アプリを起動し、両方のデバイスを同じネットワークに接続すると、PC が一覧に表示されます。表示されない場合は「PC を追加」を選択して PC の IP アドレスを入力してください。それでも接続できない場合は、PC のファイアウォールでストリーミングアプリを許可してください。</string>
-    <string name="help_pairing_body">PC を選択し、PIN を画面に表示したままにします。その PIN を PC の設定またはウェブ UI に入力してください。PC にデバイスごとの権限がある場合は、このデバイスにアプリの一覧表示と起動を許可してください。</string>
+    <string name="help_connect_body">ゲームが入っている PC で rubylight.de を開き、Rubylight をインストールします。無料です。Apollo、Sunshine、Vibepollo も使えます。\n\nPC とこのデバイスを、ケーブルまたは Wi-Fi で同じルーターに接続します。PC が自動的に一覧に表示されます。\n\n<b>PC が表示されない場合:</b> ゲスト用 Wi-Fi は使わず、VPN は一時停止してください。または「PC を追加」を選択し、PC の Rubylight に表示されるアドレスを入力します。それでも接続できない場合は、PC のファイアウォールでストリーミングアプリを許可してください。</string>
+    <string name="help_pairing_body">PC を選択し、PIN を画面に表示したままにします。PC でこのデバイスについてのメッセージをクリックし、PIN を入力します。\n\nメッセージがない場合は、Rubylight で「デバイス」を選択します。ほかのストリーミングアプリでは、そのウェブページを開いて「PIN」を選択します。\n\nPC にデバイスごとの権限がある場合は、このデバイスにアプリの一覧表示と起動を許可してください。</string>
 </resources>

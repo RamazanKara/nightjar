@@ -168,14 +168,15 @@ public class ConnectingScreenTest {
         android.app.Dialog dialog = screen.dialog();
         ShadowLooper.idleMainLooper();
         assertEquals("Connection Error", text(dialog, R.id.conn_error_title));
-        assertEquals("Stream failed to start.", text(dialog, R.id.conn_error_message));
+        assertEquals("what to do is there at once", "Stream failed to start.\nClose protected videos or restart the PC.",
+                text(dialog, R.id.conn_error_message));
         assertEquals(View.GONE, dialog.findViewById(R.id.conn_error_detail_text).getVisibility());
         assertEquals(View.GONE, dialog.findViewById(R.id.conn_rows).getVisibility());
         dialog.findViewById(R.id.conn_error_details).performClick();
         assertEquals(View.VISIBLE, dialog.findViewById(R.id.conn_rows).getVisibility());
         assertEquals(View.VISIBLE, dialog.findViewById(R.id.conn_error_detail_text).getVisibility());
         assertEquals("diagnostics are not lost", message,
-                text(dialog, R.id.conn_error_message) + "\n" + text(dialog, R.id.conn_error_detail_text));
+                text(dialog, R.id.conn_error_message) + "\n\n" + text(dialog, R.id.conn_error_detail_text));
         assertEquals("Racing Game, Living-room PC", text(dialog, R.id.conn_error_what));
         assertEquals(View.GONE, dialog.findViewById(R.id.conn_cancel).getVisibility());
         assertFalse("nothing is under way", screen.isRingTurning());
@@ -206,26 +207,32 @@ public class ConnectingScreenTest {
     }
 
     @Test
-    public void thePcCannotPutItsOwnDiagnosticAboveShowDetails() {
+    public void thePcsReasonIsThereAtOnceAndPortsAndReportsWaitUnderShowDetails() {
         try (ActivityController<Stream> controller = Robolectric.buildActivity(Stream.class).setup()) {
             Activity activity = controller.get();
-            String message = activity.getString(R.string.startup_host_message, "encoder unavailable", 503);
-            ConnectingScreen screen = ConnectingScreen.failure(activity, "Game", "Desk", null,
-                    "Couldn’t connect", message, new ConnectingScreen.Failure() {
-                        @Override public boolean offerNetworkTest() { return false; }
-                        @Override public CharSequence testNetwork() { throw new AssertionError(); }
-                        @Override public void onTryAgain() { }
-                        @Override public void onBack() { }
-                    });
-            screen.showFailure();
-            android.app.Dialog dialog = screen.dialog();
-            assertEquals("The PC could not start this stream.", text(dialog, R.id.conn_error_message));
-            View detail = dialog.findViewById(R.id.conn_error_detail_text);
-            assertEquals(View.GONE, detail.getVisibility());
-            assertTrue(dialog.findViewById(R.id.conn_error_details).performClick());
-            assertEquals(View.VISIBLE, detail.getVisibility());
-            assertEquals("encoder unavailable (error 503)", text(dialog, R.id.conn_error_detail_text));
-            screen.dismiss();
+            String reason = activity.getString(R.string.startup_host_message, "encoder unavailable", 503);
+            for (String rest : new String[] {"", "UDP 47998\nUDP 48000"}) {
+                ConnectingScreen screen = ConnectingScreen.failure(activity, "Game", "Desk", null,
+                        "Couldn’t connect", rest.isEmpty() ? reason : reason + "\n\n" + rest, new ConnectingScreen.Failure() {
+                            @Override public boolean offerNetworkTest() { return false; }
+                            @Override public CharSequence testNetwork() { throw new AssertionError(); }
+                            @Override public void onTryAgain() { }
+                            @Override public void onBack() { }
+                        });
+                screen.showFailure();
+                android.app.Dialog dialog = screen.dialog();
+                assertEquals(reason, text(dialog, R.id.conn_error_message));
+                View detail = dialog.findViewById(R.id.conn_error_detail_text);
+                assertEquals(View.GONE, detail.getVisibility());
+                View more = dialog.findViewById(R.id.conn_error_details);
+                assertEquals(rest.isEmpty() ? View.GONE : View.VISIBLE, more.getVisibility());
+                if (!rest.isEmpty()) {
+                    assertTrue(more.performClick());
+                    assertEquals(View.VISIBLE, detail.getVisibility());
+                    assertEquals(rest, text(dialog, R.id.conn_error_detail_text));
+                }
+                screen.dismiss();
+            }
         }
     }
 
@@ -710,18 +717,8 @@ public class ConnectingScreenTest {
                 visibleButton(failed.dialog().findViewById(R.id.conn_back));
                 ScrollView scroll = failed.dialog().findViewById(R.id.conn_error_scroll);
                 assertEquals(settings ? "Stream settings" : "Back", 0, scroll.getScrollY());
-                String first = text(failed.dialog(), R.id.conn_error_message);
-                assertEquals(reason.substring(0, reason.indexOf(". ") + 1), first);
-                View detail = failed.dialog().findViewById(R.id.conn_error_detail_text);
-                assertEquals(View.GONE, detail.getVisibility());
-                View more = failed.dialog().findViewById(R.id.conn_error_details);
-                assertTrue(more.performClick());
-                ShadowLooper.idleMainLooper();
-                visibleButton(action);
-                assertEquals(View.VISIBLE, detail.getVisibility());
-                assertEquals(reason, first + " " + text(failed.dialog(), R.id.conn_error_detail_text));
-                assertTrue(more.performClick());
-                assertEquals(View.GONE, detail.getVisibility());
+                assertEquals("what to do is there without another press", reason, text(failed.dialog(), R.id.conn_error_message));
+                assertEquals(View.GONE, failed.dialog().findViewById(R.id.conn_error_details).getVisibility());
                 failed.dismiss();
             }
         } finally {
@@ -904,6 +901,34 @@ public class ConnectingScreenTest {
             int[] at = new int[2];
             back.getLocationInWindow(at);
             assertTrue("Back starts at " + at[1], at[1] >= back.getResources().getDimensionPixelSize(R.dimen.shell_overscan_vertical));
+            screen.dismiss();
+        }
+    }
+
+    /** The PC's words and what to do take four lines on a TV: they keep clear of Back, with the button in sight. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void onATvLongWordsKeepClearOfBack() {
+        try (var controller = Robolectric.buildActivity(Stream.class).setup().visible()) {
+            Activity activity = controller.get();
+            String reason = activity.getString(R.string.startup_permission_denied) + "\n" + activity.getString(R.string.host_failure_reason,
+                    "Turn on Launch apps for this device in the Rubylight console, under Devices.");
+            ConnectingScreen screen = ConnectingScreen.failure(activity, "Racing Game", "PC", null, activity.getString(R.string.conn_error_title), reason,
+                    new ConnectingScreen.Failure() {
+                        @Override public void onTryAgain() { }
+                        @Override public CharSequence testNetwork() { return "Fine"; }
+                        @Override public void onBack() { }
+                    });
+            screen.showFailure();
+            ShadowLooper.idleMainLooper();
+            View back = screen.dialog().findViewById(R.id.conn_back);
+            int[] over = new int[2], under = new int[2];
+            back.getLocationInWindow(over);
+            screen.dialog().findViewById(R.id.conn_error_status).getLocationInWindow(under);
+            float clear = (under[1] - over[1] - back.getHeight()) / activity.getResources().getDisplayMetrics().density;
+            assertTrue(clear + " dp", clear >= 12);
+            visibleButton(screen.dialog().findViewById(R.id.conn_retry));
             screen.dismiss();
         }
     }

@@ -52,6 +52,10 @@ pub enum RemedyId {
     /// that is saved, as the game's own settings, so it needs the Host control permission; undo
     /// puts the game's previous settings back.
     HdrDisplay,
+    /// Give this stream's Xbox controllers that games can't see the pad that works without focus
+    /// (`gamepad = xinput_x360`), which needs no Xbox driver of Windows'. The type its player
+    /// chose stays saved.
+    XinputPad,
     /// A remedy from a newer host; a request naming it is refused.
     #[serde(other)]
     Unknown,
@@ -85,6 +89,12 @@ pub enum HostProblem {
     /// Virtual controllers unavailable, including reports from hosts without a specific cause.
     #[serde(rename = "controller_unavailable", alias = "controller_driver")]
     ControllerDriver,
+    /// A virtual controller was made, but Windows never showed it to games.
+    ControllerUnseen,
+    /// Windows has no driver for the Xbox One or Series controller this stream's player chose, as
+    /// on Windows Server, or didn't load it, so games can't see the controller.
+    /// [`RemedyId::XinputPad`] is on offer.
+    XboxControllerUnseen,
     /// The host has no input path for this stream yet, or not for its controllers.
     InputNotReady,
     /// Windows refuses the injected input, mostly at the lock screen or a permission prompt.
@@ -95,6 +105,9 @@ pub enum HostProblem {
     GamesOnMonitor,
     /// Windows' four Xbox controllers are taken, so one of this device's plays as a DualShock 4.
     XboxControllersFull,
+    /// Automatic gave a controller the pad that works without focus, as this Windows has no
+    /// driver for the Xbox Series one.
+    XboxStandIn,
     /// The game's picture looks like HDR10, but Windows reports an ordinary one, so its colours
     /// are washed out. A guess from the picture: [`RemedyId::Hdr10Picture`] is the player's call.
     HdrPictureUnlabelled,

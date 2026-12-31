@@ -4,7 +4,9 @@
 use std::time::{Duration, Instant};
 
 use nightjar_core::input::InputQueue;
-use nightjar_policy::sc26_hid::{self, AttributesBuilder, InputReport, TrackpadTracker};
+use nightjar_policy::sc26_hid::{
+    self, AttributesBuilder, InputReport, TrackpadState, TrackpadTracker,
+};
 use rubylight_protocol::steam_controller::{
     LEFT_PAD_CLICK_FLAG, LEFT_TRIGGER_CLICK_FLAG, LI_CTYPE_STEAM, RIGHT_PAD_CLICK_FLAG,
     RIGHT_TRIGGER_CLICK_FLAG,
@@ -44,6 +46,8 @@ pub(crate) struct Sc26Controller {
     pub(super) attributes: AttributesBuilder,
     pub(super) trackpads: TrackpadTracker,
     pub(crate) last_input: InputReport,
+    /// The last report as the controller sent it, whatever is kept from the PC.
+    pub(super) last_report: InputReport,
     pub(super) last_battery: Option<sc26_hid::BatteryReport>,
     pub(super) accel_rate_hz: u16,
     pub(super) gyro_rate_hz: u16,
@@ -69,6 +73,45 @@ pub(crate) struct Sc26Controller {
     pub(super) lizard_off: bool,
     /// The handle was set up and its attributes read as it opened, a moment ago.
     pub(super) fresh_probe: bool,
+}
+
+/// A report's sticks and triggers, as SDL gives an axis.
+fn out(report: &InputReport) -> [i16; 6] {
+    [
+        report.left_stick.0,
+        report.left_stick.1,
+        report.right_stick.0,
+        report.right_stick.1,
+        trigger_u8_to_sdl_i16(report.left_trigger),
+        trigger_u8_to_sdl_i16(report.right_trigger),
+    ]
+}
+
+/// Whether the player did something between two reports. The controller sends them all the time:
+/// its motion sensor, the drift of a stick and a hand on a grip are nothing the player did.
+fn used(before: &InputReport, now: &InputReport) -> bool {
+    use nightjar_policy::screen_rest::axis_in_use;
+    let touched = |before: TrackpadState, now: TrackpadState| {
+        before.touched != now.touched || now.touched && before != now
+    };
+    (before.buttons ^ now.buttons) & !sc26_hid::TOUCH_ONLY_FLAGS != 0
+        || touched(before.left_pad, now.left_pad)
+        || touched(before.right_pad, now.right_pad)
+        || out(before)
+            .into_iter()
+            .zip(out(now))
+            .any(|(before, now)| axis_in_use(now) && before != now)
+}
+
+impl Sc26Controller {
+    /// Whether a button, stick or trigger is held as it is.
+    pub(super) fn held(&self) -> bool {
+        self.linked
+            && (self.last_report.buttons & !sc26_hid::TOUCH_ONLY_FLAGS != 0
+                || out(&self.last_report)
+                    .into_iter()
+                    .any(nightjar_policy::screen_rest::axis_in_use))
+    }
 }
 
 impl Drop for Sc26Controller {
@@ -613,6 +656,9 @@ impl Sc26Controller {
     ) {
         if !self.linked {
             return;
+        }
+        if used(&std::mem::replace(&mut self.last_report, decoded), &decoded) {
+            crate::screen_rest::person_did_something();
         }
         let has_local_id = usize::from(self.index) < MAX_PADS;
         let which = sc26_joystick_id(self.index);

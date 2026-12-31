@@ -107,7 +107,7 @@ pub use library::{
     replacement_text, running_name,
 };
 use nightjar_policy::http::PcPower;
-pub use settings::{DISPLAY_CHOICES, overlay_size_list, pick_display_choice};
+pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
 use widgets::*;
 pub use widgets::{Combo, Tone};
 pub(crate) use widgets::{
@@ -357,6 +357,9 @@ pub struct Launcher {
     /// A display of this computer shows HDR, read once when SDL starts (`sdl::any_display_hdr`).
     /// The simple layer's HDR Auto turns HDR on only when this is true; a test's launcher has none.
     pub hdr_display: bool,
+    /// Windows can switch HDR on for the screen this window is on (`hdr_switch`): "Turn on this
+    /// screen's HDR for HDR streams" shows.
+    pub hdr_switchable: bool,
     /// Re-reads `hdr_display` when the settings page opens (SDL is live; a test leaves this None).
     pub hdr_display_probe: Option<fn() -> bool>,
     /// `hdr_display` was read again for Home's setup card, once a run.
@@ -482,15 +485,13 @@ pub(in crate::ui) fn window_size(ctx: &egui::Context) -> Option<Vec2> {
 
 impl Launcher {
     /// Whether this platform and display offer VRR in the settings UI: matches `startup.rs`,
-    /// where Linux checks DRM `vrr_capable` (plus opt-in GR10 dock recovery), Windows queries the
-    /// DXGI swap chain, macOS asks for a display that refreshes at any moment, and iOS leaves
-    /// `tearing_supported` off.
+    /// where Linux checks DRM `vrr_capable`, Windows queries the DXGI swap chain, macOS asks for a
+    /// display that refreshes at any moment, and iOS leaves `tearing_supported` off.
     pub(in crate::ui) fn vrr_offered_for(tearing_supported: bool) -> bool {
         tearing_supported
     }
 
-    /// Whether the current display actually supports VRR right now (without Linux dock-recovery
-    /// opt-in overriding a negative connector capability check).
+    /// Whether the current display actually supports VRR right now.
     pub(in crate::ui) fn vrr_capable(&self) -> bool {
         Self::vrr_offered_for(self.tearing_supported)
     }
@@ -632,6 +633,7 @@ impl Launcher {
             tearing_supported: false,
             lowest_latency_paced: false,
             hdr_display: false,
+            hdr_switchable: false,
             hdr_display_probe: None,
             setup_card_probed: false,
             setup_card_from: None,
@@ -939,7 +941,9 @@ impl Launcher {
             self.go(Screen::Hosts);
         }
         self.sync_destination(ui, &view, &mut commands);
-        frame::keep_hints(&ctx, self.wants_hints());
+        // Nothing has options before a PC is there, and the first steps need the room.
+        let first_steps = self.screen == Screen::Hosts && view.hosts.list.is_empty();
+        frame::keep_hints(&ctx, self.wants_hints() && !first_steps);
         frame::let_bar_slide(&ctx, self.lets_bar_slide());
         ui.painter().rect_filled(full, 0.0, frame::canvas(&ctx));
         if matches!(self.screen, Screen::Home | Screen::Game { .. })
@@ -1161,7 +1165,11 @@ impl Launcher {
         // closes on the pointer), so the next B leaves the page rather than closing a used menu.
         let activated = ctx.input(|i| i.key_pressed(Key::Enter)
             || i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click)));
-        if menu_open && activated && egui::Popup::is_any_open(&ctx) {
+        if menu_open
+            && activated
+            && egui::Popup::is_any_open(&ctx)
+            && !widgets::list_of_many_open(&ctx)
+        {
             egui::Popup::close_all(&ctx);
         }
         // A page action may just have opened a dialog, after the input check above.

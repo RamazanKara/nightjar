@@ -276,6 +276,16 @@ impl Streaming {
         sends_controllers_to_host(self.audio_only(), &self.settings, self.facts.role)
     }
 
+    /// The streamed game's number in Steam's store, where its controllers reach the PC: as the PC
+    /// says, or else that of the library entry the stream was started from.
+    pub fn steam_game(&self) -> Option<u32> {
+        if !self.sends_controllers() {
+            return None;
+        }
+        self.running_game
+            .unwrap_or_else(|| nightjar_policy::steam_layout::library_game(&self.plan.app.uuid))
+    }
+
     /// The notice that Controllers is Off while `connected` controllers are on this device: once a
     /// stream, at its start or for the first controller connected during it.
     pub fn controllers_off_notice(&mut self, connected: usize) -> Option<String> {
@@ -1867,9 +1877,47 @@ impl Streaming {
         })
     }
 
+    /// The values the user chose for Compact in the Control Center since the settings last kept them.
+    pub fn take_compact_metrics_change(&mut self) -> Option<u32> {
+        (self.compact_metrics != self.compact_metrics_kept).then(|| {
+            self.compact_metrics_kept = self.compact_metrics;
+            self.compact_metrics
+        })
+    }
+
     /// Whether the stream has shown its first picture.
     pub fn has_picture(&self) -> bool {
         self.first_frame
+    }
+
+    /// A stream that is to show the PC's picture and hasn't yet: whether this PC keeps why such a
+    /// stream failed. None once a picture was there, and for a stream without one.
+    pub fn no_picture_yet(&self) -> Option<bool> {
+        let shows = self.facts.role != AppRole::InputOnly && !self.audio_only();
+        (shows && !self.video_started()).then(|| self.plan.info.capabilities.keeps_failure_reason())
+    }
+
+    /// Ends a stream that shows nothing although the engine, which ends one whose video never
+    /// comes, goes on: the PC's picture is here and this device doesn't show it. That is the
+    /// decoder's failure, which has its own way out, and no firewall's. None while there is still
+    /// time, and once a picture was shown.
+    pub fn first_picture_overdue(&mut self) -> Option<Exit> {
+        /// As long as the engine gives a picture whose first packet is here.
+        const SHOWING: Duration = Duration::from_secs(10);
+        if self.facts.role == AppRole::InputOnly || self.audio_only() || self.first_frame {
+            return None;
+        }
+        if self.session.stats().video.frames_completed > 0 {
+            let since = *self.picture_came.get_or_insert_with(Instant::now);
+            return (since.elapsed() > SHOWING).then(|| {
+                Exit::DecoderFailed(tr("Nightjar couldn’t show the video on this device.").into())
+            });
+        }
+        // The engine's own limits have passed: it doesn't answer any more.
+        let engine = self.plan.first_video_wait() + SHOWING + Duration::from_secs(2);
+        (self.since_start() > engine).then_some(Exit::Terminated(
+            nightjar_core::session::error::NO_VIDEO_TRAFFIC,
+        ))
     }
 
     /// [`LaunchPlan::http_port`] of this stream's PC.

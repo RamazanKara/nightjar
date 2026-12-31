@@ -18,6 +18,7 @@ import com.limelight.tips.StreamTips;
 final class GameVideoRecovery {
     private static final String PICTURE = "rubylight.recoveryPicture";
     private static final String TELL = "rubylight.tellPictureRecovery";
+    private static final String AFTER_CRASH = "rubylight.pictureRecoveryAfterCrash";
     private static final String UNDONE = "rubylight.undidAutomaticChange";
 
     private GameVideoRecovery() { }
@@ -64,7 +65,7 @@ final class GameVideoRecovery {
         if (!intent.hasExtra(PICTURE) && pc != null && !pc.isEmpty()
                 && crashes.getInt("CrashCount", 0) > 0 && pc.equals(crashes.getString("CrashHostUuid", null))) {
             int[] picture = plan(game, intent.getBooleanExtra(Game.EXTRA_JOIN_RUNNING, false));
-            if (picture != null) intent.putExtra(PICTURE, picture).putExtra(TELL, true);
+            if (picture != null) intent.putExtra(PICTURE, picture).putExtra(TELL, true).putExtra(AFTER_CRASH, true);
         }
         int[] picture = intent.getIntArrayExtra(PICTURE);
         if (picture != null && picture.length == 3) apply(game.prefConfig, picture);
@@ -87,11 +88,13 @@ final class GameVideoRecovery {
         config.enableHdr = config.enableSdr10Bit = config.enableYuv444 = config.packed444 = false;
     }
 
+    /** Said on the picture, once, also with "Hide connection warnings" on: the player chose another picture. */
     static void connected(Game game) {
         Intent intent = game.getIntent();
         if (!intent.getBooleanExtra(TELL, false)) return;
         intent.removeExtra(TELL);
-        game.messages.note(game.getString(intent.getBooleanExtra(UNDONE, false)
-                ? R.string.stream_video_restored : R.string.stream_video_safe));
+        game.messages.follow(game.getString(intent.getBooleanExtra(AFTER_CRASH, false)
+                ? R.string.stream_video_safe_after_crash : R.string.stream_video_safe));
+        if (intent.getBooleanExtra(UNDONE, false)) game.messages.follow(game.getString(R.string.stream_video_restored));
     }
 }

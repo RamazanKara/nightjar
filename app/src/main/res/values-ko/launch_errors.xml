@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">PC가 이 스트림을 시작하지 못했습니다.\n\n%1$s(오류 %2$d)</string>
+    <string name="startup_host_message">PC가 이 스트림을 시작하지 못했습니다.\nPC 응답: %1$s(오류 %2$d)</string>
     <string name="startup_launch_cancelled">실행이 취소되었습니다.</string>
     <string name="startup_confirmation_timed_out">제시간에 확인하지 않았습니다. 다시 시작하세요.</string>
     <string name="startup_confirmation_rejected">확인하기 전에 PC의 세션이 변경되었습니다. 다시 시작하세요.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">이 기기에서 동영상을 시작할 수 없습니다.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">이 기기에서는 이 동영상을 재생할 수 없습니다.\n\n%1$s</string>
     <string name="pyrowave_link_notice">%1$d × %2$d, %3$d fps에서 PyroWave는 %4$d Mbps가 필요하지만 이 연결은 %5$d Mbps를 지원합니다.</string>
-    <string name="startup_not_started">스트림을 시작하지 못했습니다.\n\n오류 %1$s</string>
+    <string name="startup_not_started">스트림을 시작하지 못했습니다.\nNightjar와 PC의 스트리밍 앱이 최신 버전인지 확인하세요(오류 %1$s).</string>
     <string name="startup_audio_failed">이 기기에서 오디오를 시작하지 못했습니다. 소리 출력을 확인한 후 다시 시도하세요.</string>
+    <string name="no_picture_blocked">PC가 응답했지만 방화벽이나 공유기가 스트림을 차단하고 있습니다.\nPC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요.</string>
+    <string name="no_picture_pc_failed">PC가 화면을 보내지 못했습니다.\n다시 시도하세요. 계속 발생하면 PC를 다시 시작하고 그래픽 드라이버를 업데이트하세요.</string>
+    <string name="no_picture_lost">PC는 오류를 보고하지 않지만 이 기기에 화면이 도착하지 않습니다.\nVPN이나 공유기가 차단하고 있을 수 있습니다. VPN을 끄거나 다른 네트워크에서 시도해 보세요.</string>
 </resources>

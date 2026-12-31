@@ -27,7 +27,7 @@ Discovery does not cross guest networks, VLANs or VPNs. Add the PC by its addres
 ## PIN flow
 
 1. In Nightjar, select your PC and choose **Pair**. Leave the four digits on screen.
-2. Open the host on the PC. In Rubylight, a request such as **Bedroom TV wants to connect** replaces the QR code. If you see a banner, choose **Review in Devices**. You can also open **Devices → Pair a device → Use PIN**. Other hosts may put pairing in their settings.
+2. On the PC, click the message about the new device. Rubylight and most other hosts show one. Without a message, open the host yourself. In Rubylight, a request such as **Bedroom TV wants to connect** replaces the QR code. If you see a banner, choose **Review in Devices**. You can also open **Devices → Pair a device → Use PIN**. Other hosts have a **PIN** page in their web UI.
 3. Check that the request is from your device. Enter the PIN you see in Nightjar and choose **Approve** (**Pair device** on older hosts). If several devices are waiting, select the right request first.
 4. Wait for Nightjar to confirm the pairing, then open the PC's library. If a game is already running, use **Resume** to return to it.
 
@@ -73,7 +73,7 @@ In Rubylight, choose **Pair a device** on Home or in **Devices**. The QR code an
 - **Android:** choose **Add PC**, then **Scan QR code**, and point the camera at the code; the viewfinder's corners light up when they read a pairing code. Nightjar asks for camera access only at this point; without it, enter the address instead. Devices without a camera do not show the button.
 - **iPhone and iPad:** choose **Add PC**, then **Scan QR code**, and point the camera at the code. The first time, iOS asks for camera access.
 - **Windows, Mac and Linux:** choose **Copy pairing link** under the code on the PC, then **Paste link** in Nightjar's **Add PC** dialog, or paste the link into its address field.
-- **Any device with Nightjar:** choose **Open in Nightjar** under the code, or scan the code with another QR reader and open the link. See [Open a pairing link](#open-a-pairing-link).
+- **Any device with Nightjar:** open the console in that device's browser and choose **Open in Nightjar** under the code, or scan the code with another QR reader and open the link. See [Open a pairing link](#open-a-pairing-link).
 
 Scanned in Nightjar or pasted there, Nightjar adds the PC at the code's address and pairs immediately. It refuses to pair if the PC presents a certificate other than the one named in the code, so a code only pairs with the PC that showed it. A code is consumed by a failed attempt as well as a successful one; scanning a used or expired code again reports that and asks for a new code.
 
@@ -122,7 +122,7 @@ Apollo, Vibepollo, Rubylight and other hosts with per-device permissions set the
 | Read clipboard | Request text from the PC. |
 | Server commands | Run a command configured by the host's administrator. |
 
-A Rubylight 3.0 host adds permissions for its extensions: **Host control** (closing games and changing Radeon settings, see [the session menu](console.md#session-and-graphics)), **Approve new devices** (see [above](#approve-from-a-paired-device)), **Upload files** and **Download files**, shared folders, USB forwarding, and **Can join co-op games** (see [sharing](sharing.md) and [Join co-op](console.md#join-co-op)). When an action needs a permission the device lacks, Nightjar names it and points to the Devices page of the host's web UI.
+A Rubylight 3.0 host adds permissions for its extensions: **Host control** (closing games and changing Radeon settings, see [the session menu](console.md#session-and-graphics)), **Approve new devices** (see [above](#approve-from-a-paired-device)), **Upload files** and **Download files**, shared folders, **USB devices** (your own devices have it with **Keyboard** and **Mouse** unless you say no), and **Can join co-op games** (see [sharing](sharing.md) and [Join co-op](console.md#join-co-op)). When an action needs a permission the device lacks, Nightjar names it and points to the Devices page of the host's web UI.
 
 For normal play, grant list, view, launch and the input permissions you use. A device with view permission only can watch without controlling.
 

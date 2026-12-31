@@ -27,8 +27,6 @@ const ROW_LEAST: f32 = t::SIZE_ROW_HEIGHT;
 const ROW_END: f32 = 18.0;
 /// How far the line on the Control Center runs past the words' column.
 const HINT_MORE: f32 = 96.0;
-/// What the failure page keeps free over its words for the way back.
-const BACK_H: f32 = t::SIZE_TOUCH_MIN + 16.0;
 
 /// The failure page's network test.
 pub enum CardTest {
@@ -55,6 +53,9 @@ pub(crate) fn test_words(outcome: conn_test::Outcome) -> &'static str {
 pub enum Failure {
     /// A start that ended before its first picture.
     Start,
+    /// A start with HDR refused because the screen shows none: the card also offers this one
+    /// stream in SDR.
+    NoHdr,
     /// A launch rejected because the game is gone from this PC's library.
     AppMissing,
     /// A dropped stream that automatic reconnecting did not bring back.
@@ -65,7 +66,7 @@ pub enum Failure {
 
 fn failure_title(failure: Failure) -> &'static str {
     match failure {
-        Failure::Start | Failure::AppMissing => tr("The stream could not start"),
+        Failure::Start | Failure::NoHdr | Failure::AppMissing => tr("The stream could not start"),
         Failure::Reconnect => tr("Connection interrupted"),
         Failure::Stream => tr("The stream ended"),
     }
@@ -332,6 +333,7 @@ impl Launcher {
         }
         match action {
             Remedy::Retry => commands.push(Command::RetryLaunch),
+            Remedy::Sdr => commands.push(Command::RetryLaunchInSdr),
             Remedy::RefreshApps => {
                 commands.push(Command::ReadAppsAgain(host));
                 commands.push(Command::OpenApps(host));
@@ -560,12 +562,17 @@ impl FailurePage<'_> {
             picture,
             status: (!what.is_empty()).then(|| stage::Line::new(what, *ON_SURFACE).dot(*ERROR)),
             title: failure_title(self.failure),
-            lines: vec![stage::Line::new(lead, *ON_SURFACE_VARIANT).rows(usize::MAX)],
-            over: BACK_H,
+            // A line for each sentence of the text, so none ends in a word on a row of its own.
+            lines: lead
+                .lines()
+                .map(|said| stage::Line::new(said, *ON_SURFACE_VARIANT).rows(usize::MAX))
+                .collect(),
+            // No bar here: the way back stands in its place.
+            over: 0.0,
         };
         let placed = stage.show(ui);
         let (label, icon, id) = match self.primary {
-            Remedy::Retry if self.failure == Failure::Start => {
+            Remedy::Retry if matches!(self.failure, Failure::Start | Failure::NoHdr) => {
                 (tr("Try again"), Some(Icon::Refresh), "launch-retry")
             }
             Remedy::Retry => (tr("Reconnect"), Some(Icon::Refresh), "launch-retry"),
@@ -578,6 +585,7 @@ impl FailurePage<'_> {
                 Some(Icon::Sliders),
                 "launch-settings",
             ),
+            Remedy::Sdr => (tr("Play in SDR"), None, "launch-sdr"),
             Remedy::Back => (tr("Back"), None, "launch-back"),
             Remedy::Test => (tr("Test the network"), Some(Icon::Network), "launch-test"),
         };
@@ -589,6 +597,7 @@ impl FailurePage<'_> {
         let focused = ui.memory(|m| m.focused());
         let dead_focus = focused.is_some_and(|id| {
             id != main.id
+                && id != Id::unique("launch-sdr")
                 && id != Id::unique("launch-details")
                 && id != Id::unique("launch-settings")
                 && id != Id::unique("launch-test")
@@ -617,9 +626,47 @@ impl FailurePage<'_> {
             node.set_description(format!("{title}. {lead}"));
         });
         let mut pressed = main.clicked().then_some(self.primary);
+        // The last button on the first one's row.
+        let mut last = rect;
+        if self.failure == Failure::NoHdr && self.primary == Remedy::Retry {
+            let face = Face::new(None, tr("Play in SDR"), Tone::Quiet, Size::STAGE);
+            let gap = crate::theme::plugin_metrics::gap(space::S);
+            let room = placed.actions.with_min_x(rect.right() + gap);
+            // Beside the first where its words fit, else under it.
+            let rect = if face.width(ui) <= room.width() {
+                last = Rect::from_center_size(
+                    pos2(room.left() + face.width(ui) / 2.0, rect.center().y),
+                    vec2(face.width(ui), Size::STAGE.height),
+                );
+                last
+            } else {
+                ui.add_space(gap);
+                let (row, _) = ui.allocate_exact_size(
+                    vec2(ui.available_width(), Size::STAGE.height),
+                    Sense::hover(),
+                );
+                stage_button(ui, row.with_max_x(placed.actions.right()), &face)
+            };
+            if button_in(ui, rect, Id::unique("launch-sdr"), face, true).clicked() {
+                pressed = Some(Remedy::Sdr);
+            }
+        }
         if self.primary == Remedy::Retry || !detail.is_empty() || self.ended.is_some() {
-            ui.add_space(crate::theme::plugin_metrics::gap(space::S));
-            if error_details::expanded(ui, Id::unique("launch-details"), first) {
+            let id = Id::unique("launch-details");
+            let open = if Form::of(&ctx).is_low() {
+                // Beside the buttons: under them, it would start below the window's edge.
+                let beside = rect
+                    .with_min_x(last.right() + crate::theme::plugin_metrics::gap(space::M))
+                    .with_max_x(page.right());
+                let row = Layout::left_to_right(Align::Center);
+                let row = UiBuilder::new().max_rect(beside).layout(row);
+                ui.scope_builder(row, |ui| error_details::expanded(ui, id, first))
+                    .inner
+            } else {
+                ui.add_space(crate::theme::plugin_metrics::gap(space::S));
+                error_details::expanded(ui, id, first)
+            };
+            if open {
                 for words in self
                     .ended
                     .into_iter()
@@ -693,6 +740,8 @@ impl FailurePage<'_> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Remedy {
     Retry,
+    /// The same start without HDR, this once.
+    Sdr,
     Pair,
     Apps,
     RefreshApps,

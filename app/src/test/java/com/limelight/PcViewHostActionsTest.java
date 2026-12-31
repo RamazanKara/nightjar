@@ -62,7 +62,7 @@ public class PcViewHostActionsTest {
             String web = TestHosts.serverInfo("apollo-http-serverinfo.xml");
             String[] replies = {web.replace("</root>", "<PairingGuide>1</PairingGuide></root>"), web,
                     "<root status_code=\"200\"><PairStatus>0</PairStatus><PairingGuide>2</PairingGuide></root>"};
-            int[] guides = {R.string.pair_guide_devices, R.string.pair_pairing_help, R.string.pair_guide_generic};
+            int[] guides = {R.string.pair_guide_devices, R.string.pair_guide_generic, R.string.pair_guide_generic};
             for (int i = 0; i < guides.length; i++) {
                 ShadowBuild.setModel(i == 0 ? "Pocket 2" : i == 1 ? "" : "bad\nname");
                 pc.caps = TestHosts.caps(replies[i]);
@@ -257,6 +257,36 @@ public class PcViewHostActionsTest {
             support.report(pc("lost", "Loft", ComputerDetails.State.OFFLINE, PairingManager.PairState.PAIRED));
             assertEquals(labels(screen, R.string.pc_menu_settings, R.string.host_menu_manage),
                     HostMenuFixture.titles(sheetFor(screen, "Loft")));
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** One that was set up again shows another certificate and counts as away. Its way back is a new PIN. */
+    @Test
+    public void aPcWithAnotherCertificateOffersToPairAgainInsteadOfWaking() throws Exception {
+        ActivityController<Library> controller = support.pairingScreen(new CountDownLatch(1), 47989);
+        try {
+            Library screen = controller.get();
+            ComputerDetails away = pc("host-uuid", "PC", ComputerDetails.State.OFFLINE, PairingManager.PairState.PAIRED);
+            away.macAddress = "02:00:00:00:00:01";
+            away.anotherCertificate = true;
+            support.report(away);
+            assertEquals(labels(screen, R.string.pair_again, R.string.pcview_menu_send_wol, R.string.pc_menu_settings,
+                    R.string.host_menu_manage), HostMenuFixture.titles(sheetFor(screen, "PC")));
+
+            GridView grid = screen.findViewById(R.id.fragmentView);
+            grid.performItemClick(null, 0, 0);
+            assertTrue(screen.woken.isEmpty());
+            AlertDialog reason = ReflectionHelpers.getField(screen.hostActions(), "errorDialog");
+            assertEquals(screen.getString(R.string.pc_another_answers), text(reason, android.R.id.message));
+            assertEquals(screen.getString(R.string.pair_again),
+                    reason.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+            assertFalse("only the player starts it", screen.hostActions().isPairing());
+            reason.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(screen.hostActions().isPairing());
+            screen.hostActions().cancelPairing();
         } finally {
             controller.pause().stop().destroy();
         }
@@ -552,8 +582,8 @@ public class PcViewHostActionsTest {
             assertNotNull(sheet);
             assertTrue(sheet.isShowing());
             android.view.View choices = sheet.findViewById(android.R.id.content);
-            assertNotNull(button(choices, screen.getString(R.string.ip_hint)));
-            assertTrue(button(choices, screen.getString(R.string.addpc_scan_code)).performClick());
+            assertNotNull(button(choices, screen.getString(R.string.addpc_type_address)));
+            assertTrue(button(choices, screen.getString(R.string.addpc_scan_qr)).performClick());
             Intent scan = Shadows.shadowOf(screen).getNextStartedActivity();
             assertTrue(scan.getBooleanExtra(com.limelight.preferences.AddComputerManually.EXTRA_SCAN, false));
         } finally {

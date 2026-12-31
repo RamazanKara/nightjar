@@ -1,22 +1,8 @@
-//! A failure starts with one sentence. The original explanation stays available on request.
+//! A failure says what happened and what to do. Ports, codes and reports stay available on request.
 
 use super::*;
 
-/// Keep the entire report for copying and logs. A host may give a single sentence, several
-/// paragraphs or a localized explanation. Don't break a version number, address or URL at a dot.
-pub(in crate::ui) fn split(body: &str) -> (&str, &str) {
-    let text = body.trim();
-    let after = text.char_indices().find_map(|(i, c)| {
-        let end = i + c.len_utf8();
-        match c {
-            '\n' | '。' | '！' | '？' => Some(end),
-            '.' | '!' | '?' if text[end..].starts_with(char::is_whitespace) => Some(end),
-            _ => None,
-        }
-    });
-    let (lead, rest) = text.split_at(after.unwrap_or(text.len()));
-    (lead.trim_end(), rest.trim_start())
-}
+pub(in crate::ui) use nightjar_policy::connect_text::split_failure as split;
 
 /// A separate, stable focus target. A new failure, even a repeat for the same PC, starts closed.
 pub(in crate::ui) fn expanded(ui: &mut Ui, id: Id, first: bool) -> bool {
@@ -104,23 +90,4 @@ pub(super) fn dialog(
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_description(lead));
     (response, dismiss)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keeps_addresses_intact_and_splits_localized_reports() {
-        assert_eq!(
-            split("PC 127.0.0.1 did not reply. Check the PC."),
-            ("PC 127.0.0.1 did not reply.", "Check the PC.")
-        );
-        assert_eq!(
-            split("接続できません。詳細です。"),
-            ("接続できません。", "詳細です。")
-        );
-        assert_eq!(split("No reply\n\nError 43"), ("No reply", "Error 43"));
-        assert_eq!(split("No video arrived."), ("No video arrived.", ""));
-    }
 }

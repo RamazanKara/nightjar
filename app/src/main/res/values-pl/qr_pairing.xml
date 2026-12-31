@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Zeskanuj kod QR</string>
-    <string name="addpc_scan_code">Zeskanuj kod parowania</string>
     <string name="addpc_qr_hint">Pokaż kod QR parowania na stronie „Urządzenia” komputera i zeskanuj go, aby dodać komputer i sparować go jednocześnie.</string>
     <string name="addpc_qr_invalid">Komputer musi wyświetlić nowy kod parowania.</string>
     <string name="addpc_link_ended">Android uruchomił ten ekran ponownie, zanim skończył pracę. Jeśli komputera nie ma na liście, otwórz link ponownie albo zeskanuj nowy kod QR.</string>

@@ -523,6 +523,9 @@ public class HostCapabilitiesTest {
         caps = caps.withNativeCapabilities(refused);
         assertReason(caps, USB_FORWARDING, Reason.USB_PERMISSION);
         assertReason(caps, SHARED_FOLDERS, Reason.FOLDER_PERMISSION);
+        // A PC that is one press of Set up away says so itself, whatever it lists.
+        assertReason(caps.withNativeCapabilities(offered.replace("\"api_version\":1,",
+                "\"api_version\":1,\"usb\":{\"version\":2,\"state\":\"needs_setup\"},")), USB_FORWARDING, Reason.USB_SETUP);
         // The image clipboard follows the clipboard permission.
         assertReason(caps(host + "<Permission>0</Permission>").withNativeCapabilities(offered), IMAGE_CLIPBOARD,
                 Reason.CLIPBOARD_PERMISSION);

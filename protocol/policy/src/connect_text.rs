@@ -4,6 +4,7 @@
 //! Functions return typed enums/keys so each frontend renders its own localized
 //! strings (`en`/`tr`/`trf` on Desktop, `R.string.*` on Android).
 
+use rubylight_protocol::control::VIDEO_PING_LOST;
 use serde::{Deserialize, Serialize};
 
 use crate::full_chroma::PACKED_444_REFUSED;
@@ -123,6 +124,99 @@ pub const fn classify_termination(code: i32) -> TerminationTextKey {
         // The reconnect that follows a session switch gave up: the PC is simply not there any more.
         DISCONNECTED | crate::recovery::SESSION_SWITCH => TerminationTextKey::Disconnected,
         other => TerminationTextKey::Unexpected(other),
+    }
+}
+
+/// Why a stream ended without a single picture, where the PC's words say more than the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoPicture {
+    /// The PC was reached, but never heard this device's stream: a firewall or a router is in the
+    /// way to the PC.
+    Blocked,
+    /// The PC says what went wrong there.
+    PcFailed,
+    /// The PC would say so if anything went wrong there, and it doesn't: the picture got lost on
+    /// the way here.
+    Lost,
+    /// The PC would say so, but it did not answer: it is off or asleep by now, or its network is
+    /// gone.
+    NoAnswer,
+}
+
+impl NoPicture {
+    /// Stable wire tag for JNI consumers.
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Blocked => "blocked",
+            Self::PcFailed => "pc_failed",
+            Self::Lost => "lost",
+            Self::NoAnswer => "no_answer",
+        }
+    }
+}
+
+/// What to tell about a stream that ended with `code` and never showed a picture; `None` when
+/// [`classify_termination`] says it best. `keeps_why`: whether the PC keeps why a stream failed at
+/// all. `said`: what it answered then, empty when nothing went wrong there and `None` when no
+/// answer came.
+pub fn no_picture(code: i32, keeps_why: bool, said: Option<&str>) -> Option<NoPicture> {
+    if transport_termination(code) {
+        return None;
+    }
+    match (classify_termination(code), said.map(str::trim)) {
+        (_, Some(VIDEO_PING_LOST)) => Some(NoPicture::Blocked),
+        (TerminationTextKey::NoVideoTraffic, None) if keeps_why => Some(NoPicture::NoAnswer),
+        (TerminationTextKey::NoVideoTraffic, Some("")) if keeps_why => Some(NoPicture::Lost),
+        (_, None | Some("")) => None,
+        (
+            TerminationTextKey::NoVideoTraffic
+            | TerminationTextKey::NoVideoFrame
+            | TerminationTextKey::UnexpectedEarly
+            | TerminationTextKey::Unexpected(_),
+            Some(_),
+        ) => Some(NoPicture::PcFailed),
+        _ => None,
+    }
+}
+
+/// As much as a page has room for beside its button, on a phone too.
+const PAGE: usize = 360;
+/// A PC's words that are no longer a reason but a report.
+const REPORT: usize = 240;
+
+/// What a page shows of a failure at once, and what waits under Details. The first paragraph says
+/// what happened and what to do; ports, codes and reports come after a blank line. A PC may send a
+/// whole page in one paragraph: then its first sentence stands alone, without breaking a version
+/// number, address or URL at a dot.
+pub fn split_failure(text: &str) -> (&str, &str) {
+    let text = text.trim();
+    let paragraph = text.find("\n\n").unwrap_or(text.len());
+    let end = if text[..paragraph].chars().count() <= PAGE {
+        paragraph
+    } else {
+        let sentence = text.char_indices().find_map(|(i, c)| {
+            let end = i + c.len_utf8();
+            match c {
+                '\n' | '。' | '！' | '？' => Some(end),
+                '.' | '!' | '?' if text[end..].starts_with(char::is_whitespace) => Some(end),
+                _ => None,
+            }
+        });
+        sentence.unwrap_or(paragraph)
+    };
+    let (lead, rest) = text.split_at(end);
+    (lead.trim_end(), rest.trim_start())
+}
+
+/// `text` with what the PC `said`: between what happened, its first line, and what to do. A whole
+/// report of the PC's waits under Details ([`split_failure`]).
+pub fn with_pc_words(text: &str, said: &str) -> String {
+    if said.contains('\n') || said.chars().count() > REPORT {
+        return format!("{text}\n\n{said}");
+    }
+    match text.split_once('\n') {
+        Some((happened, advice)) => format!("{happened}\n{said}\n{advice}"),
+        None => format!("{text}\n{said}"),
     }
 }
 
@@ -334,6 +428,82 @@ mod tests {
             classify_termination(503),
             TerminationTextKey::Unexpected(503)
         );
+    }
+
+    #[test]
+    fn a_stream_without_a_picture_is_explained_by_what_the_pc_says() {
+        const ENDED: i32 = 0x8000_4005_u32 as i32;
+        let capture = Some("the picture did not arrive within 12 seconds");
+        // The PC never heard this device, whoever of the two noticed first.
+        for code in [NO_VIDEO_TRAFFIC, NO_VIDEO_FRAME, ENDED] {
+            assert_eq!(
+                no_picture(code, true, Some(VIDEO_PING_LOST)),
+                Some(NoPicture::Blocked)
+            );
+        }
+        for code in [NO_VIDEO_TRAFFIC, UNEXPECTED_EARLY, ENDED] {
+            assert_eq!(no_picture(code, true, capture), Some(NoPicture::PcFailed));
+        }
+        // A PC that keeps why and has nothing to say sent its picture, one that is not there any
+        // more is no such PC, and any other can't say.
+        for (said, why) in [
+            (None, NoPicture::NoAnswer),
+            (Some(""), NoPicture::Lost),
+            (Some("  "), NoPicture::Lost),
+        ] {
+            assert_eq!(no_picture(NO_VIDEO_TRAFFIC, true, said), Some(why));
+            assert_eq!(no_picture(NO_VIDEO_TRAFFIC, false, said), None);
+            assert_eq!(no_picture(ENDED, true, said), None);
+        }
+        // These say what happened and what to do by themselves.
+        for code in [
+            PROTECTED_CONTENT,
+            FRAME_CONVERSION,
+            CLIENT_ERROR_DECODER,
+            -1,
+        ] {
+            assert_eq!(no_picture(code, true, capture), None, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_failure_shows_its_first_paragraph_and_keeps_the_rest_for_later() {
+        for whole in [
+            "PIN rejected. Start pairing again and enter the new PIN on the PC.",
+            "The PC could not start this stream.\nThe PC reported: Encoder busy (error 503)",
+            "接続できません。もう一度お試しください。",
+        ] {
+            assert_eq!(split_failure(whole), (whole, ""));
+        }
+        assert_eq!(
+            split_failure("No reply. Check the PC.\n\nUDP 47998\n\nError 43\n"),
+            ("No reply. Check the PC.", "UDP 47998\n\nError 43")
+        );
+        // A PC that sends a page of text: one sentence, and no address torn apart.
+        let more = "Something else went wrong as well. ".repeat(20);
+        let page = format!("PC 127.0.0.1 did not reply. {more}");
+        assert_eq!(split_failure(&page).0, "PC 127.0.0.1 did not reply.");
+        let page = format!("接続できません。{}", "詳細です。".repeat(90));
+        assert_eq!(split_failure(&page).0, "接続できません。");
+        assert_eq!(split_failure("  "), ("", ""));
+    }
+
+    #[test]
+    fn the_pcs_words_stand_between_what_happened_and_what_to_do() {
+        let said = "The PC reported: no encoder";
+        assert_eq!(
+            with_pc_words("It ended.\nCheck the PC.\n\nUDP 47998", said),
+            format!("It ended.\n{said}\nCheck the PC.\n\nUDP 47998")
+        );
+        assert_eq!(
+            with_pc_words("It ended.", said),
+            format!("It ended.\n{said}")
+        );
+        for report in ["line one\nline two", &"a long line of the log. ".repeat(20)] {
+            let told = with_pc_words("It ended.\nCheck the PC.", report);
+            let shown = ("It ended.\nCheck the PC.", report.trim_end());
+            assert_eq!(split_failure(&told), shown);
+        }
     }
 
     #[test]

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Сканировать QR-код</string>
-    <string name="addpc_scan_code">Сканировать код сопряжения</string>
     <string name="addpc_qr_hint">Покажите QR-код сопряжения на странице «Устройства» в веб-интерфейсе ПК и отсканируйте его, чтобы добавить ПК и выполнить сопряжение сразу.</string>
     <string name="addpc_qr_invalid">На ПК нужно показать новый код сопряжения.</string>
     <string name="addpc_link_ended">Android перезапустил этот экран до завершения. Если ПК нет в вашем списке, откройте ссылку ещё раз или отсканируйте новый QR-код.</string>

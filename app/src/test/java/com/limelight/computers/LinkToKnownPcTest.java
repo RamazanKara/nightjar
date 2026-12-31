@@ -42,7 +42,7 @@ import java.util.HexFormat;
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner.class)
 @Config(sdk = 28, application = Application.class)
 public class LinkToKnownPcTest {
-    private static final ComputerDetails.AddressTuple KNOWN_ADDRESS = new ComputerDetails.AddressTuple("192.168.4.2", 47989);
+    private static final ComputerDetails.AddressTuple KNOWN_ADDRESS = new ComputerDetails.AddressTuple("192.168.6.2", 47989);
 
     public static class Manager extends ComputerManagerService {
         @Override public boolean bindService(Intent intent, ServiceConnection connection, int flags) {

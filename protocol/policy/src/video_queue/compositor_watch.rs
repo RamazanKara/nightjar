@@ -5,9 +5,11 @@
 //!
 //! 1. **Trigger 1 (dead render callbacks):** if callbacks expect delivery but fall below 15% for
 //!    3 consecutive seconds after warmup, hold a 5-second keepalive probe (`KeepOn`). Lock ON if
-//!    callbacks recover to >=50%, or stop and give up Trigger 1 on this stream if the HAL never
-//!    delivers them. A previously observed recovery can start one probe at connection time.
-//!    It needs fresh callback evidence and leaves the ordinary retry budget intact.
+//!    callbacks recover to >=50% (above the refresh rate three quarters of what the
+//!    screen shows are enough, 45 a second at most), or stop and give
+//!    up Trigger 1 on this stream if the HAL never delivers them. A previously observed recovery can
+//!    start one probe at connection time. It needs fresh callback evidence and leaves the ordinary
+//!    retry budget intact.
 //! 2. **Trigger 2 (late-onset post-handoff judder):** when callbacks are live and upstream decoder
 //!    release cadence is steady (<5% abnormal gaps) while displayed `render_ns` intervals diverge
 //!    from that cadence by >max(5 ms, 35% of frame period) on >=20% of frames for 4 consecutive
@@ -27,6 +29,9 @@ const MAX_GAP_SAMPLES: usize = 512;
 
 const TRIGGER1_MIN_RELEASES: u32 = 15;
 const TRIGGER1_DEAD_STREAK_SECS: u8 = 3;
+/// Pictures a second that count as recovered above the refresh rate: three quarters of what a
+/// 60 Hz screen shows, and of what a slower mode shows ([`recovered_above_refresh`]).
+const ABOVE_REFRESH_RECOVERED_FPS: u64 = 45;
 const TRIGGER1_PROBE_NS: u64 = 5_000_000_000;
 const TRIGGER1_MAX_FAILURES: u8 = 2;
 
@@ -130,6 +135,8 @@ pub struct CompositorWatch {
     bucket: Bucket,
     trigger1_failures: u8,
     trigger1_gave_up: bool,
+    remembered_probe_checked: bool,
+    remembered_probe_failed: bool,
     keep_on_active: bool,
     recent_pulses_ns: VecDeque<u64>,
     stage2_failures: u8,
@@ -161,6 +168,8 @@ impl CompositorWatch {
             bucket: Bucket::default(),
             trigger1_failures: 0,
             trigger1_gave_up: false,
+            remembered_probe_checked: false,
+            remembered_probe_failed: false,
             keep_on_active: false,
             recent_pulses_ns: VecDeque::new(),
             stage2_failures: 0,
@@ -301,6 +310,13 @@ impl CompositorWatch {
         matches!(self.state, State::LockedOn { trigger: 1 })
     }
 
+    /// The remembered probe ran its five seconds and the callbacks stayed away. A probe that a
+    /// reset or the overlay cut short says nothing about the display, so it is no failure, and
+    /// neither is one in which the PC never sent enough pictures in a bucket to judge by.
+    pub fn remembered_probe_failed(&self) -> bool {
+        self.remembered_probe_failed
+    }
+
     pub fn take_event(&mut self) -> Option<String> {
         self.events.pop_front()
     }
@@ -312,17 +328,18 @@ impl CompositorWatch {
         overlay_visible: bool,
         manual_keepalive_on: bool,
     ) -> CompositorAction {
-        self.poll_for_refresh(now_ns, overlay_visible, manual_keepalive_on, false)
+        self.poll_for_refresh(now_ns, overlay_visible, manual_keepalive_on, None)
     }
 
     /// Above the reported refresh the display can legitimately skip pictures. Only
     /// missing callbacks tell us anything there, never the spacing of the ones we get.
+    /// `above_refresh` is the display's refresh interval while the stream is above it.
     pub fn poll_for_refresh(
         &mut self,
         now_ns: u64,
         overlay_visible: bool,
         manual_keepalive_on: bool,
-        above_refresh: bool,
+        above_refresh: Option<u64>,
     ) -> CompositorAction {
         self.started = true;
         let warmup_start = *self.warmup_start_ns.get_or_insert(now_ns);
@@ -344,9 +361,10 @@ impl CompositorWatch {
         let elapsed = now_ns.saturating_sub(warmup_start);
         let expired = remembered && elapsed >= TRIGGER1_PROBE_NS;
         if expired {
+            self.remembered_probe_failed = self.remembered_probe_checked;
             self.push_event("CompositorWatch: remembered callback recovery timed out".into());
         }
-        let cancel_cadence_probe = above_refresh
+        let cancel_cadence_probe = above_refresh.is_some()
             && matches!(
                 self.state,
                 State::Stage1Settling { .. }
@@ -367,11 +385,12 @@ impl CompositorWatch {
             return CompositorAction::None;
         }
 
-        if now_ns.saturating_sub(bucket_start) < BUCKET_MIN_NS {
+        let bucket_ns = now_ns.saturating_sub(bucket_start);
+        if bucket_ns < BUCKET_MIN_NS {
             return CompositorAction::None;
         }
         self.bucket_start_ns = Some(now_ns);
-        let act = self.evaluate_bucket(now_ns, above_refresh);
+        let act = self.evaluate_bucket(now_ns, bucket_ns, above_refresh);
         self.finish_action(act)
     }
 
@@ -416,20 +435,34 @@ impl CompositorWatch {
         self.events.push_back(msg);
     }
 
-    fn evaluate_bucket(&mut self, now_ns: u64, above_refresh: bool) -> CompositorAction {
+    fn evaluate_bucket(
+        &mut self,
+        now_ns: u64,
+        bucket_ns: u64,
+        above_refresh: Option<u64>,
+    ) -> CompositorAction {
         let released = self.bucket.released;
         let expected_cb = self.bucket.expected_cb;
         let rendered = self.bucket.rendered;
         let callbacks_dead = !self.trigger1_gave_up
             && expected_cb >= TRIGGER1_MIN_RELEASES
-            && if above_refresh {
+            && if above_refresh.is_some() {
                 rendered == 0
             } else {
                 u64::from(rendered) * 100 < u64::from(expected_cb) * 15
             };
-        let callbacks_recovered = expected_cb >= TRIGGER1_MIN_RELEASES
-            && u64::from(rendered) * 100 >= u64::from(expected_cb) * 50;
-        let stats = if above_refresh {
+        // Above its refresh rate a healthy display leaves pictures out, at 120 fps on 60 Hz every
+        // other one, so half of all pictures would ask for more than it can show.
+        let half = u64::from(expected_cb).div_ceil(2);
+        let recovered_from = above_refresh.map_or(half, |interval_ns| {
+            half.min(recovered_above_refresh(bucket_ns, interval_ns))
+        });
+        let callbacks_recovered =
+            expected_cb >= TRIGGER1_MIN_RELEASES && u64::from(rendered) >= recovered_from;
+        if expected_cb >= TRIGGER1_MIN_RELEASES && self.remembered_probe_start().is_some() {
+            self.remembered_probe_checked = true;
+        }
+        let stats = if above_refresh.is_some() {
             None
         } else {
             compute_cadence_stats(&self.bucket)
@@ -750,6 +783,13 @@ impl CompositorWatch {
         };
         CompositorAction::None
     }
+}
+
+/// The callbacks a bucket needs above the refresh rate. By its length, because a late poll makes it
+/// longer than its second; a 24 or 30 Hz mode can never show [`ABOVE_REFRESH_RECOVERED_FPS`].
+fn recovered_above_refresh(bucket_ns: u64, interval_ns: u64) -> u64 {
+    let of_the_screen = bucket_ns.saturating_mul(3) / interval_ns.max(1).saturating_mul(4);
+    of_the_screen.min(ABOVE_REFRESH_RECOVERED_FPS.saturating_mul(bucket_ns) / 1_000_000_000)
 }
 
 fn compute_cadence_stats(bucket: &Bucket) -> Option<CadenceStats> {

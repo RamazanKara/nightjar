@@ -1,7 +1,11 @@
 package com.limelight;
 
 import android.content.Intent;
+import android.text.Layout;
+import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.GameAction;
@@ -18,6 +22,7 @@ import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.HostStreamSettings;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.GlassForm;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.HelpLauncher;
@@ -42,10 +47,13 @@ final class PcViewActions {
         this.view = view;
     }
 
-    /** Type an address or scan the code a host shows. A device with no camera has only the first, so + goes straight to it. */
+    /**
+     * Scan the code a host shows or type its address. + goes straight to the address without a camera, and on a TV,
+     * whose webcam nobody holds up to the PC's screen: that page has the scan too.
+     */
     void offerAddPc() {
         Intent add = new Intent(view, AddComputerManually.class);
-        if (!com.limelight.preferences.QrScanActivity.hasCamera(view)) {
+        if (GlassForm.of(view) == GlassForm.TELEVISION || !com.limelight.preferences.QrScanActivity.hasCamera(view)) {
             view.startActivity(add);
             return;
         }
@@ -53,34 +61,51 @@ final class PcViewActions {
         ActionSheet sheet = new ActionSheet(view, view.getString(R.string.title_add_pc));
         view.addPcSheet = sheet;
         sheet.subtitle().setSingleLine(false);
-        sheet.setSubtitle(view.getString(R.string.discovery_start));
-        sheet.addAction(R.drawable.ic_keyboard, view.getString(R.string.ip_hint)).setOnClickListener(v -> {
+        sheet.setSubtitle(view.getString(R.string.addpc_either));
+        sheet.addAction(R.drawable.ic_camera, view.getString(R.string.addpc_scan_qr)).setOnClickListener(v -> {
+            sheet.dismiss();
+            scanCode();
+        });
+        sheet.addAction(R.drawable.ic_keyboard, view.getString(R.string.addpc_type_address)).setOnClickListener(v -> {
             sheet.dismiss();
             view.startActivity(add);
-        });
-        sheet.addAction(R.drawable.ic_glass_grid, view.getString(R.string.addpc_scan_code)).setOnClickListener(v -> {
-            sheet.dismiss();
-            view.startActivity(new Intent(view, AddComputerManually.class).putExtra(AddComputerManually.EXTRA_SCAN, true));
         });
         sheet.setOnDismissListener(dialog -> view.addPcSheet = null);
         sheet.show();
     }
 
+    /** The code on the PC adds and pairs it at once. */
+    void scanCode() {
+        view.startActivity(new Intent(view, AddComputerManually.class).putExtra(AddComputerManually.EXTRA_SCAN, true));
+    }
+
     void showPairingGuide() {
-        UiHelper.showDialog(view, new NavigationDialogBuilder(view)
+        // On a TV all of it is read at once: Material keeps more of the screen free than the words leave over.
+        int margin = view.getResources().getDimensionPixelSize(R.dimen.space_xl);
+        AlertDialog guide = new NavigationDialogBuilder(view)
+                .setBackgroundInsetTop(margin).setBackgroundInsetBottom(margin)
                 .setTitle(R.string.guide_title)
-                .setMessage(view.getString(R.string.guide_text) + "\n\n" + view.getString(R.string.pc_list_not_seen_hint))
+                .setMessage(FirstRunWords.guide(view))
                 .setPositiveButton(R.string.guide_done, null)
                 .setNeutralButton(R.string.guide_troubleshooting,
                         (dialog, which) -> HelpLauncher.showHelp(view))
-                .create());
+                .create();
+        TextView words = guide.findViewById(android.R.id.message);
+        // No last word alone in its row.
+        //noinspection WrongConstant
+        words.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+        UiHelper.showDialog(view, guide);
     }
 
     void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames) {
+        if (computer.state == ComputerDetails.State.OFFLINE && computer.anotherCertificate) {
+            view.hostActions.offerPairAgain(computer);
+            return;
+        }
         if (computer.state == ComputerDetails.State.OFFLINE) {
             String reason = PcGridAdapter.offlineReason(view, computer, view.getString(R.string.error_pc_offline));
             // Below what to do, the paths that were tried: for whoever looks for the cause.
-            if (computer.unreachable != null && !computer.anotherCertificate && !reason.equals(computer.unreachable)) {
+            if (computer.unreachable != null && !reason.equals(computer.unreachable)) {
                 reason += "\n\n" + computer.unreachable;
             }
             view.hostActions.showError(computer.displayName(), reason, null);
@@ -165,6 +190,10 @@ final class PcViewActions {
                 view.hostActions.updateHost(computer.details);
                 return true;
 
+            case HostMenu.SET_UP_USB:
+                view.hostActions.setUpUsb(computer.details);
+                return true;
+
             case HostMenu.PAIR_ANOTHER:
                 view.hostActions.pairAnother(computer.details);
                 return true;
@@ -247,7 +276,9 @@ final class PcViewActions {
                 break;
             case WAKING:
             case OFFLINE:
-                if (PcGridAdapter.wakes(view, computer)) {
+                if (state == PcGridAdapter.RowState.OFFLINE && computer.details.anotherCertificate) {
+                    view.hostActions.offerPairAgain(computer.details);
+                } else if (PcGridAdapter.wakes(view, computer)) {
                     view.doWakeOnLan(computer.details);
                 } else if (state == PcGridAdapter.RowState.OFFLINE) {
                     checkAgain(computer);

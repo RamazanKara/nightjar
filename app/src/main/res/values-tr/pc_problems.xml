@@ -25,4 +25,12 @@
     <string name="pc_colour_button_play_on">Bir dahaki sefere %1$s ekranında oyna</string>
     <string name="pc_problem_controller_admin">Kontrolcüleri kullanmak için bilgisayarda Rubylight’ı yönetici olarak başlatın veya yüklü hizmeti kullanın.</string>
     <string name="pc_problem_controller_unavailable">Bilgisayar şu anda kontrolcünüzü kullanamıyor. Yeniden bağlanıp tekrar deneyin.</string>
+    <string name="pc_problem_controller_unseen">Bilgisayardaki Windows sanal kumandanızı oyunlara göstermiyor. Yeniden bağlanın. İşe yaramazsa bilgisayarı yeniden başlatın.</string>
+    <string name="pc_problem_xbox_controller_unseen">Oyunlar kumandanızı görmüyor, çünkü bilgisayardaki Windows’ta Xbox One ve Xbox Series kumandaları için sürücü yok veya yüklenmedi. Windows Server bu sürücüyü içermez. Bilgisayarda yayın uygulamasının web arayüzünü açın, “Cihazlar” altında bu cihazı seçin ve “Sanal kumanda türü” ayarını “Xbox 360 (arka planda çalışır)” yapın. Ardından yeniden bağlanın.</string>
+    <string name="pc_problem_xbox_stand_in">Bilgisayardaki Windows’ta Xbox One ve Xbox Series kumandaları için sürücü olmadığından kumandanız Xbox 360 (arka planda çalışır) olarak çalışıyor. Girişlerini yalnızca öndeki oyun değil, Xbox kumandalarını okuyan her açık oyun alır.</string>
+    <string name="pc_pad_unseen">Oyunlar kumandanızı görmüyor, çünkü bilgisayardaki Windows’ta Xbox One ve Xbox Series kumandaları için sürücü yok veya yüklenmedi. Windows Server bu sürücüyü içermez. Xbox 360 (arka planda çalışır) türü sürücü gerektirmez.</string>
+    <string name="pc_pad_instead">Bu yayında kumandanız Xbox 360 (arka planda çalışır) olarak çalışıyor. Böyle kalması için bilgisayarda bu cihazın kumanda türünü buna ayarlayın.</string>
+    <string name="pc_pad_needs_setup">Oyunlar kumandanızı görmüyor, çünkü bilgisayardaki Windows’ta Xbox One ve Xbox Series kumandaları için sürücü yok veya yüklenmedi. Bilgisayardaki oyun kumandası sürücüsü, sürücü gerektirmeyen tür için çok eski. Bilgisayarda yayın uygulamasının kurulumunu yeniden çalıştırıp oyun kumandası sürücüsünü seçin.</string>
+    <string name="pc_pads_full">Oyunlar kumandalarınızdan birini görmüyor. Windows oyunlara en fazla dört Xbox kumandası gösterir ve dördü de kullanımda. Önce bunlardan birinin bağlantısını kesin.</string>
+    <string name="pc_pad_button">Xbox 360 (arka planda çalışır) kullan</string>
 </resources>

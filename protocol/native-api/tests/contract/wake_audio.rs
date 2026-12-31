@@ -38,12 +38,12 @@ fn feature_names_match_the_spec() {
 #[test]
 fn wake_round_trip() {
     let wake: Wake = round_trip("wake");
-    assert_eq!(wake.primary.as_deref(), Some("02:7C:16:B4:13:4F"));
+    assert_eq!(wake.primary.as_deref(), Some("02:3C:5A:B7:2D:6E"));
     assert_eq!(wake.targets.len(), 2);
     let wired = &wake.targets[0];
     assert_eq!(wired.kind, AdapterKind::Ethernet);
     assert!(wired.connected && wired.route);
-    assert_eq!(wired.broadcasts, ["192.168.4.255"]);
+    assert_eq!(wired.broadcasts, ["192.168.6.255"]);
     assert_eq!(wired.state, TargetState::Ready);
     assert_eq!(wired.checks[0].id, wake::check::WAKE_ENABLED);
     assert_eq!(wired.checks[1].id, wake::check::MAGIC_PACKET);

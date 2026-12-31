@@ -14,7 +14,7 @@ use nightjar_policy::http::{App, ServerInfo};
 
 pub use nightjar_policy::hosts::{
     ALIAS_MAX_CHARS, IdentityFile as Identity, NOTICE_FRAME_WARP_UNAVAILABLE,
-    NOTICE_PACKED_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK,
+    NOTICE_PYROWAVE_FALLBACK,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +75,9 @@ pub struct HostRecord {
     /// What this PC's answers to full chroma left: its last offered modes and whether it refused
     /// the last stream that asked (Android's `HostPackedModes`).
     pub full_chroma: nightjar_policy::full_chroma::Memory,
+    /// The paired PC once offered the newer way to pair: it is paired again in no older one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pairs_by_pake: bool,
     /// What "Sound buffer: Automatic" settled on in this PC's streams, for the next one.
     #[serde(skip_serializing_if = "nightjar_policy::audio_memory::Memory::is_empty")]
     pub sound_memory: nightjar_policy::audio_memory::Memory,
@@ -322,7 +325,10 @@ impl HostRecord {
             quit_on_leave: self.quit_on_leave.clone(),
             notices: self.notices.clone(),
             full_chroma: self.full_chroma.clone(),
+            pairs_by_pake: self.pairs_by_pake,
             internet_play: self.internet_play.clone(),
+            // What only the shared host manager keeps: this app polls and saves a list of its own.
+            ..Default::default()
         }
     }
 
@@ -347,6 +353,7 @@ impl HostRecord {
         self.quit_on_leave = shared.quit_on_leave.clone();
         self.notices = shared.notices.clone();
         self.full_chroma = shared.full_chroma.clone();
+        self.pairs_by_pake = shared.pairs_by_pake;
         self.internet_play = shared.internet_play.clone();
     }
 
@@ -397,10 +404,7 @@ impl HostRecord {
             port
         };
         let slot = nightjar_policy::hosts::EndpointSlot::new(address, port);
-        if address
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_ipv6())
-        {
+        if nightjar_policy::hosts::literal_ip(address).is_some_and(|ip| ip.is_ipv6()) {
             self.ipv6_endpoint = slot;
         } else if self.manual && self.local_endpoint.is_none() {
             self.manual_endpoint = slot;

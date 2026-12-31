@@ -247,6 +247,18 @@ struct Logged {
     since: u32,
 }
 
+impl Logged {
+    /// Its `NV_INPUT_*` packet.
+    fn packet_mut(&mut self) -> &mut [u8] {
+        let total = if self.bytes[ENTRY_BYTES - 1] & FLAG_TOTAL != 0 {
+            TOTAL_BYTES
+        } else {
+            0
+        };
+        &mut self.bytes[ENTRY_BYTES + total..usize::from(self.len)]
+    }
+}
+
 /// The newest value of one state the host has not confirmed.
 struct State {
     key: StreamKey,
@@ -285,6 +297,32 @@ fn replaces(packet: &[u8], key: StreamKey) -> bool {
             matches!(key, StreamKey::ControllerTouch { .. })
         }
         _ => StreamKey::from_payload(packet) == key,
+    }
+}
+
+/// The controller `packet` announces or moves, if it says that one is there.
+fn joins(packet: &[u8]) -> Option<u8> {
+    const ARRIVAL: [u8; 4] = 0x5500_0004u32.to_le_bytes();
+    if packet.get(4..8) == Some(&ARRIVAL) {
+        return packet.get(8).copied().filter(|id| *id < 16);
+    }
+    match StreamKey::from_payload(packet) {
+        StreamKey::Controller(id) => {
+            let mask = packet.get(12..14)?;
+            (u16::from_le_bytes([mask[0], mask[1]]) & (1 << id) != 0).then_some(id)
+        }
+        _ => None,
+    }
+}
+
+/// Names the controller `joined` in another one's `packet`, which is older. Its own last packet
+/// stays as it is.
+fn name(packet: &mut [u8], joined: u8) {
+    if let StreamKey::Controller(id) = StreamKey::from_payload(packet)
+        && id != joined
+        && let Some(mask) = packet.get_mut(12..14)
+    {
+        mask[usize::from(joined / 8)] |= 1 << (joined % 8);
     }
 }
 
@@ -342,6 +380,16 @@ impl Sender {
         }
         self.counts[slot] += 1;
         let number = self.counts[slot];
+        // A host unplugs the controllers a packet leaves out. What is repeated from before this
+        // one joined may reach it later than this, on another channel, so it names it too.
+        if let Some(joined) = joins(packet) {
+            for logged in &mut self.log {
+                name(logged.packet_mut(), joined);
+            }
+            for state in &mut self.states {
+                name(&mut state.packet[..usize::from(state.len)], joined);
+            }
+        }
         let entry = Entry {
             channel,
             number,

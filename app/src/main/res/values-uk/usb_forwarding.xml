@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Переадресація USB</string>
-    <string name="summary_usb_forwarding">Передає підключені USB-пристрої (наприклад, графічні планшети чи ключі безпеки) на ПК із Центру керування. Потрібна підтримка ПК.</string>
     <string name="stream_usb_devices">USB-пристрої</string>
     <string name="usb_forwarding_pick_title">Переспрямувати USB-пристрій</string>
     <string name="usb_forwarding_auto_button">Автоматично</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Немає дозволу на використання %1$s</string>
     <string name="usb_forwarding_list_failed">Не вдалося прочитати стан USB-пристроїв</string>
     <string name="usb_forwarding_reason_permission">На ПК відкрийте «Пристрої» й дозвольте цьому клієнту переспрямування USB.</string>
-    <string name="usb_forwarding_reason_disabled">Увімкніть переспрямування USB в налаштуваннях ПК.</string>
     <string name="usb_forwarding_reason_limit">до ПК підключено найбільшу дозволену кількість USB-пристроїв</string>
     <string name="usb_forwarding_reason_driver">На ПК відкрийте «Усунення несправностей», щоб установити або відновити драйвер USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">час очікування з’єднання для пристрою минув</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Усі підключені USB-пристрої приховано. Щоб знову їх показати, відкрийте «Приховані пристрої».</string>
     <string name="title_usb_auto_forwarding">Автоматичне переспрямування USB</string>
     <string name="summary_usb_auto_forwarding">Пристрої з позначкою «Автоматично» підключаються на початку трансляції або після вставлення в роз’єм. Вимкніть цю опцію, щоб залишити їх тут і підключати вручну.</string>
+    <string name="usb_state_needs_setup">Для USB-пристроїв цьому ПК потрібен ще один крок. Після трансляції виберіть «Налаштувати USB-пристрої» в меню ПК у Nightjar або натисніть «Налаштувати» в його вебінтерфейсі в розділі «Пристрої».</string>
+    <string name="usb_state_setting_up">ПК налаштовується для USB-пристроїв.</string>
+    <string name="usb_state_needs_restart">Перезавантажте ПК один раз, щоб користуватися на ньому USB-пристроями.</string>
+    <string name="usb_state_needs_administrator">Спочатку адміністратор ПК має встановити драйвер USB. Як це зробити, показано у вебінтерфейсі ПК в розділі «Пристрої».</string>
+    <string name="usb_state_off">USB-пристрої на цьому ПК вимкнено. Увімкніть їх у його вебінтерфейсі в розділі «Пристрої».</string>
+    <string name="usb_forwarding_waiting">%1$s чекає, доки хтось увійде в систему на ПК</string>
+    <string name="usb_forwarding_reason_locked">ПК заблоковано. Увійдіть у систему на ньому й підключіть пристрій ще раз.</string>
+    <string name="usb_forwarding_reason_network_adapter">Мережеві адаптери лишаються тут. ПК приймає їх, лише якщо в його налаштуваннях увімкнено «Дозволити мережеві адаптери USB».</string>
+    <string name="usb_forwarding_reason_too_many">Забагато спроб. Зачекайте хвилину й підключіть пристрій ще раз.</string>
+    <string name="usb_setup_note_setting_up">Налаштовується на ПК…</string>
+    <string name="usb_setup_note_restart">Перезавантажте ПК один раз</string>
+    <string name="usb_setup_note_administrator">Вебінтерфейс ПК показує, як це зробити, у розділі «Пристрої»</string>
+    <string name="usb_setup">Налаштувати USB-пристрої</string>
+    <string name="usb_setup_started">Налаштування USB-пристроїв на %1$s</string>
+    <string name="usb_setup_restart_title">Перезавантажте %1$s один раз</string>
+    <string name="usb_setup_restart">Після цього USB-пристрої працюватимуть на ньому.</string>
+    <string name="usb_setup_ready">%1$s: усе готово для USB-пристроїв</string>
+    <string name="usb_setup_failed_title">Не вдалося налаштувати USB-пристрої на %1$s</string>
+    <string name="usb_setup_title">Налаштувати USB-пристрої на %1$s?</string>
+    <string name="usb_setup_message">Це потрібно один раз. Працює, лише поки ніхто не веде трансляцію з ПК, а підключені до нього USB-пристрої можуть ненадовго зупинитися.</string>
+    <string name="usb_setup_timeout">ПК не закінчив вчасно. Докладніше в його вебінтерфейсі в розділі «Пристрої».</string>
+    <string name="usb_setup_action">Налаштувати</string>
 </resources>

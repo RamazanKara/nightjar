@@ -2,11 +2,13 @@
 <resources>
     <string name="library_computers">Bilgisayarlar</string>
     <string name="pc_offline">Çevrimdışı</string>
-    <string name="pc_another_answers">Bu bilgisayarın adresinde başka bir bilgisayar veya program yanıt veriyor. Bu bilgisayar yeniden kurulduysa onu kaldırıp yeniden ekleyin.</string>
+    <string name="pc_another_answers">Bu bilgisayarın adresinde başka bir bilgisayar veya program yanıt veriyor. Bu bilgisayar yeniden kurulduysa onu yeniden eşleştirin.</string>
+    <string name="pair_again">Yeniden eşleştir</string>
+    <string name="pair_again_other_pc">Bu adreste %2$s değil, %1$s yanıt veriyor. Artık listede kendi kaydı var; %2$s olduğu gibi kaldı.</string>
     <string name="pc_checking">Denetleniyor…</string>
     <string name="app_running">Çalışıyor</string>
     <string name="app_hidden">Gizli</string>
     <string name="app_running_hidden">Çalışıyor · Gizli</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Bir IP adresi veya bilgisayar adı girin; bağlantı noktası isteğe bağlıdır.</string>
+    <string name="add_pc_hint">Bilgisayarın adresini yazın. Rubylight bunu bilgisayarda gösterir.</string>
 </resources>

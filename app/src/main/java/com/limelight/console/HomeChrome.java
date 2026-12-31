@@ -422,7 +422,7 @@ final class HomeChrome {
         words.width = 0;
         words.weight = 1f;
         ((TextView) setupCard.findViewById(R.id.home_setup_title)).setMaxWidth(Integer.MAX_VALUE);
-        ((TextView) setupCard.findViewById(R.id.home_setup_values)).setMaxWidth(Integer.MAX_VALUE);
+        ((TextView) setupCard.findViewById(R.id.home_setup_line)).setMaxWidth(Integer.MAX_VALUE);
     }
 
     /** The room the first row leaves for the card now; 0 without one. */

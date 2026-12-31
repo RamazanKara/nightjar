@@ -149,9 +149,8 @@ public class WiredXboxRumbleTest {
         list(5, PRODUCT);
         app.getSharedPreferences("usb_forwarding", Context.MODE_PRIVATE).edit()
                 .putStringSet("auto", Collections.singleton("045e:02ea")).commit();
-        config.usbForwarding = true;
         assertFalse(applies(pad));
-        config.usbForwarding = false;
+        config.usbAutoForwarding = false;
         assertTrue(applies(pad));
     }
 

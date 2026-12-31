@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">O PC não conseguiu iniciar esta transmissão.\n\n%1$s (erro %2$d)</string>
+    <string name="startup_host_message">O PC não conseguiu iniciar esta transmissão.\nO PC informou: %1$s (erro %2$d)</string>
     <string name="startup_launch_cancelled">Inicialização cancelada.</string>
     <string name="startup_confirmation_timed_out">Você não confirmou a tempo. Inicie de novo.</string>
     <string name="startup_confirmation_rejected">A sessão do PC mudou antes de você confirmar. Inicie de novo.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Não foi possível iniciar o vídeo neste dispositivo.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Este dispositivo não consegue reproduzir este vídeo.\n\n%1$s</string>
     <string name="pyrowave_link_notice">O PyroWave a %1$d × %2$d e %3$d fps precisa de %4$d Mbps em uma conexão que suporta %5$d Mbps.</string>
-    <string name="startup_not_started">Não foi possível iniciar a transmissão.\n\nErro %1$s</string>
+    <string name="startup_not_started">Não foi possível iniciar a transmissão.\nConfira se o Nightjar e o app de transmissão do PC estão atualizados (erro %1$s).</string>
     <string name="startup_audio_failed">Não foi possível iniciar o áudio neste dispositivo. Verifique a saída de som e tente novamente.</string>
+    <string name="no_picture_blocked">O PC respondeu, mas um firewall ou o roteador está bloqueando a transmissão.\nPermita o app de transmissão no firewall do PC e tente de novo.</string>
+    <string name="no_picture_pc_failed">O PC não conseguiu enviar nenhuma imagem.\nTente de novo. Se continuar acontecendo, reinicie o PC e atualize o driver gráfico.</string>
+    <string name="no_picture_lost">O PC não informa nenhum erro, mas nenhuma imagem chega aqui.\nUma VPN ou o roteador pode estar bloqueando. Tente sem a VPN ou em outra rede.</string>
 </resources>

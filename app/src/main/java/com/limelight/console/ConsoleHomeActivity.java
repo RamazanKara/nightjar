@@ -90,7 +90,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     });
     private PairingWatch pairingWatch;
     private Button pairingBanner;
-    /** What the automatic settings will use, after the first pairing ({@link SetupCard}); gone for nearly everyone. */
+    /** Says after the first pairing that everything is ready ({@link SetupCard}); gone for nearly everyone. */
     private View setupCard;
     /** Whether the card's PC was among the hosts when the card was last worked out: a poll asks again only when that changed. */
     private boolean setupCardHostThere;
@@ -857,8 +857,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (chrome != null) chrome.fitSetupCard();
         if (text == null) return;
         ((TextView) setupCard.findViewById(R.id.home_setup_title)).setText(text.title);
-        ((TextView) setupCard.findViewById(R.id.home_setup_values)).setText(text.values);
-        setupCard.findViewById(R.id.home_setup_text).setContentDescription(text.title + ". " + text.values);
+        ((TextView) setupCard.findViewById(R.id.home_setup_line)).setText(text.line);
+        setupCard.findViewById(R.id.home_setup_text).setContentDescription(text.title + ". " + text.line);
     }
 
     private String setupCardHost() {

@@ -2,11 +2,13 @@
 <resources>
     <string name="library_computers">PC</string>
     <string name="pc_offline">Offline</string>
-    <string name="pc_another_answers">Un altro PC o programma risponde all’indirizzo di questo PC. Se questo PC è stato configurato di nuovo, rimuovilo e aggiungilo di nuovo.</string>
+    <string name="pc_another_answers">Un altro PC o programma risponde all’indirizzo di questo PC. Se questo PC è stato configurato di nuovo, accoppialo di nuovo.</string>
+    <string name="pair_again">Accoppia di nuovo</string>
+    <string name="pair_again_other_pc">A questo indirizzo risponde %1$s, non %2$s. Ora ha una voce propria e %2$s resta com’era.</string>
     <string name="pc_checking">Verifica in corso…</string>
     <string name="app_running">In esecuzione</string>
     <string name="app_hidden">Nascosto</string>
     <string name="app_running_hidden">In esecuzione · Nascosto</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Inserisci un indirizzo IP o il nome del PC, con porta facoltativa.</string>
+    <string name="add_pc_hint">Scrivi l’indirizzo del PC. Rubylight lo mostra sul PC.</string>
 </resources>

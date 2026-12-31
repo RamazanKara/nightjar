@@ -232,11 +232,11 @@ public class NativeApiClientTest {
     @Test
     public void pairingRequestsAreReadAndARefusalKeepsTheHostsCode() throws Exception {
         transport.reply("pc", "pairing.requests", NativeApiFixtures.ok(
-                "{\"requests\":[{\"id\":\"a1\",\"name\":\"TV\",\"address\":\"192.168.4.116\",\"age_seconds\":12}]}"));
+                "{\"requests\":[{\"id\":\"a1\",\"name\":\"TV\",\"address\":\"192.168.6.116\",\"age_seconds\":12}]}"));
         NativePairing.Request request = client().pairingRequests().get(0);
         assertEquals("a1", request.id);
         assertEquals("TV", request.name);
-        assertEquals("192.168.4.116", request.address);
+        assertEquals("192.168.6.116", request.address);
         assertEquals(12, request.ageSeconds);
 
         transport.reply("pc", "pairing.approve", NativeApiFixtures.ok("{\"name\":\"TV\"}"));
@@ -472,15 +472,15 @@ public class NativeApiClientTest {
 
     @Test
     public void wakeKeepsEachTargetAndRefusesAReplyWithoutTargets() throws Exception {
-        transport.reply("pc", "wake", ok("{\"revision\":1,\"primary\":\"02:7c:16:b4:13:4f\",\"targets\":["
-                + "{\"mac\":\"02:7c:16:b4:13:4f\",\"kind\":\"ethernet\",\"connected\":true,\"route\":true,"
-                + "\"broadcasts\":[\"192.168.4.255\"],\"state\":\"ready\",\"checks\":[]}]}"));
+        transport.reply("pc", "wake", ok("{\"revision\":1,\"primary\":\"02:3c:5a:b7:2d:6e\",\"targets\":["
+                + "{\"mac\":\"02:3c:5a:b7:2d:6e\",\"kind\":\"ethernet\",\"connected\":true,\"route\":true,"
+                + "\"broadcasts\":[\"192.168.6.255\"],\"state\":\"ready\",\"checks\":[]}]}"));
         NativeWake wake = client().wake();
-        assertEquals("02:7c:16:b4:13:4f", wake.primary);
+        assertEquals("02:3c:5a:b7:2d:6e", wake.primary);
         assertEquals(1, wake.targets.size());
         assertEquals("ethernet", wake.targets.get(0).kind);
         assertTrue(wake.targets.get(0).route && wake.targets.get(0).connected);
-        assertEquals(Collections.singletonList("192.168.4.255"), wake.targets.get(0).broadcasts);
+        assertEquals(Collections.singletonList("192.168.6.255"), wake.targets.get(0).broadcasts);
         assertEquals("pc|wake", transport.calls.get(transport.calls.size() - 1));
 
         transport.reply("pc", "wake", ok("{\"revision\":1,\"primary\":null}"));

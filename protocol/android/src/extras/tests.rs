@@ -17,6 +17,13 @@ fn cursor_state_follows_its_own_host_feature_bit() {
 }
 
 #[test]
+fn a_pc_that_keeps_why_gets_more_time_for_its_first_picture() {
+    let (other, keeps_why) = (first_video_wait(63), first_video_wait(64));
+    assert_eq!(other, std::time::Duration::from_secs(10));
+    assert!(keeps_why > other);
+}
+
+#[test]
 fn passthrough_keeps_only_the_codecs_java_can_route() {
     use rubylight_protocol::audio_ext::{CODEC_AC3, CODEC_EAC3, CODEC_OPUS, CODEC_PCM};
     assert_eq!(audio_passthrough(0), 0);

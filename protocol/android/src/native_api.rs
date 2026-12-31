@@ -27,6 +27,7 @@ use nightjar_core::http::native_api::radeon::{Radeon, SettingsWrite};
 use nightjar_core::http::native_api::session::{
     ActionId, CouchMenu, CouchMenuRequest, GameTarget, Session,
 };
+use nightjar_core::http::native_api::usb::UsbSetup;
 use nightjar_core::http::native_api::wake::Wake;
 use nightjar_core::http::native_api::workstation;
 use nightjar_core::http::native_api::workstation_workspaces as workspaces;
@@ -107,6 +108,8 @@ pub trait Host {
     fn sleep(&self, token: &str) -> Result<PowerReply, PowerError>;
     fn pc_power(&self) -> Result<PcPowerOffer, Error>;
     fn power_pc(&self, action: PcPower, token: &str) -> Result<(), Error>;
+    fn usb_setup(&self) -> Result<UsbSetup, Error>;
+    fn set_up_usb(&self) -> Result<UsbSetup, Error>;
     fn host_update(&self) -> Result<HostUpdate, Error>;
     fn install_host_update(&self) -> Result<HostUpdate, Error>;
     fn pairing_requests(&self) -> Result<PairingRequests, Error>;
@@ -228,6 +231,12 @@ impl Host for HostClient {
     }
     fn power_pc(&self, action: PcPower, token: &str) -> Result<(), Error> {
         HostClient::power_pc(self, action, token)
+    }
+    fn usb_setup(&self) -> Result<UsbSetup, Error> {
+        HostClient::usb_setup(self)
+    }
+    fn set_up_usb(&self) -> Result<UsbSetup, Error> {
+        HostClient::set_up_usb(self)
     }
     fn host_update(&self) -> Result<HostUpdate, Error> {
         HostClient::host_update(self)
@@ -587,7 +596,8 @@ fn power(result: Result<PowerReply, PowerError>) -> String {
 /// (argument: the `CouchMenuRequest` JSON), `radeon`, `radeon_write` (argument: the
 /// `SettingsWrite` JSON), `radeon_restore`, `wake`, `power.capabilities` and `power.sleep`
 /// (argument: the token from `power.capabilities`), `pc_power`, `pc_power.restart` and
-/// `pc_power.shutdown` (argument: the token from `pc_power`; `{}` once the PC took it), `update`
+/// `pc_power.shutdown` (argument: the token from `pc_power`; `{}` once the PC took it), `usb_setup`
+/// and `usb_setup.start` (the `UsbSetup` JSON; only with `usb` in the capabilities), `update`
 /// (argument: the version an install follows, or empty) and `update.install` (both as
 /// [`update_json`]), `coop` and `coop.join` (argument: the session id), `audio` and
 /// `audio_write` (argument: the `AudioWrite` JSON). Gate Sleep on `Feature::Sleep`, Restart and
@@ -708,6 +718,8 @@ pub fn execute(host: &dyn Host, op: &str, argument: &str) -> String {
             };
             ok(host.power_pc(action, argument).map(|()| json!({})))
         }
+        "usb_setup" => ok(host.usb_setup()),
+        "usb_setup.start" => ok(host.set_up_usb()),
         "update" => update_json(host.host_update(), argument),
         "update.install" => update_json(host.install_host_update(), ""),
         "pairing.requests" => ok(host.pairing_requests()),

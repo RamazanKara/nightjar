@@ -574,7 +574,7 @@ pub(super) fn latency_benchmark_frames(high: bool) -> Frames {
 
 pub(super) fn opened_link(name: &str) -> rubylight_protocol::pairing_uri::PairingUri {
     rubylight_protocol::pairing_uri::PairingUri {
-        host: "192.168.4.2".into(),
+        host: "192.168.6.2".into(),
         port: 47989,
         otp: "4821".into(),
         passphrase: "hunter2".into(),

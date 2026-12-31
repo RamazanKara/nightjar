@@ -329,8 +329,7 @@ public class SleepFlowTest {
                     + screen.getString(R.string.host_sleep_permission_help));
             script("power.capabilities", "{\"ok\":" + reply(200, "", true, true, null, false) + "}");
             actions.startSleep(office(), () -> api, Runnable::run);
-            HostFailureDialog.check(latestDialog(), "The PC can’t sleep right now.",
-                    screen.getString(R.string.host_sleep_busy));
+            HostFailureDialog.check(latestDialog(), screen.getString(R.string.host_sleep_busy));
         }
     }
 
