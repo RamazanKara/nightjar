@@ -2052,6 +2052,7 @@ mod device_loss_tests {
             launch_monitor: None,
             reconnecting: false,
             pyrowave_fallback_shown: false,
+            full_color_lost_shown: false,
             negotiated_packet_size: 0,
             join: false,
             joined: false,

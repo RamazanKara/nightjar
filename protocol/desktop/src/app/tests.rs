@@ -1497,6 +1497,28 @@ fn join_running_target_resolves_without_loaded_apps_or_reported_running_game() {
     );
 }
 
+#[test]
+fn a_lost_4_4_4_shows_with_connection_warnings_hidden_once_per_stream() {
+    let lost = "4:4:4 full color is not available from this PC. Starting without it.";
+    let mut plan = launch_plan(config::Settings::default());
+    let told = plan.full_color_lost_notice(Some(lost.into()));
+    let toast = session::stream_start_toast(
+        true,
+        Some("Network"),
+        Some(lost),
+        None,
+        true,
+        [None, told.as_deref(), None],
+    );
+    assert_eq!(toast.as_deref(), Some(lost));
+    // A reconnect clones the plan.
+    assert_eq!(plan.clone().full_color_lost_notice(Some(lost.into())), None);
+    // It may also be the first to lose it.
+    let mut plan = launch_plan(config::Settings::default());
+    assert_eq!(plan.full_color_lost_notice(None), None);
+    assert!(plan.full_color_lost_notice(Some(lost.into())).is_some());
+}
+
 /// A plan as a launch makes it, for a PC that streams nothing.
 pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
     let xml = r#"<?xml version="1.0" encoding="utf-8"?><root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><state>SUNSHINE_SERVER_FREE</state></root>"#;
@@ -1523,6 +1545,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         launch_monitor: None,
         reconnecting: false,
         pyrowave_fallback_shown: false,
+        full_color_lost_shown: false,
         negotiated_packet_size: 0,
         join: false,
         joined: false,

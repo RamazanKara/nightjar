@@ -1194,7 +1194,7 @@
     <string name="frame_generation_reconnects">%1$s (трансляція підключиться знову)</string>
     <string name="frame_generation_both">ПК теж генерує кадри. Дрібні помилки накопичуються, тож зазвичай достатньо чогось одного.</string>
     <string name="stream_auto_smoother">Для плавнішої гри бітрейт знижено до %1$.1f Mbps.</string>
-    <string name="stream_video_safe">Відео зупинилося, тож Nightjar під’єднався знову зі спрощеними параметрами зображення.</string>
+    <string name="stream_video_safe">Відео зупинилося, тому в цій трансляції зображення простіше. У наступній знову будуть ваші налаштування.</string>
     <string name="stream_video_restored">Коли відео зупинилося, Nightjar скасував останню автоматичну зміну.</string>
     <string name="ws_device_access">Доступ пристроїв · %1$s</string>
     <string name="ws_access_view">Перегляд</string>
@@ -1224,4 +1224,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Власні прапорці декодера: пропущено (відхилено декодером)</string>
     <string name="title_hdr_window_color_mode">Режим кольору HDR вікна</string>
     <string name="summary_hdr_window_color_mode">Запитує в Android 14+ HDR-вікно під час HDR-стріму; може збільшити навантаження композитингу GPU або вплинути на яскравість оверлеїв. Залишайте вимкненим, якщо HDR не виглядає бляклим або тьмяним.</string>
+    <string name="stream_video_safe_after_crash">Минулого разу відео зупинилося, тому в цій трансляції зображення простіше. У наступній знову будуть ваші налаштування.</string>
 </resources>

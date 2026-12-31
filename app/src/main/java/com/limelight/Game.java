@@ -903,6 +903,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override public void connectionStarted() { streamConnection.connectionStarted(); }
     @Override public void automaticStartStopped() { streamConnection.automaticStartStopped(); }
     @Override public void displayMessage(final String message) { streamConnection.displayMessage(message); }
+    @Override public void fullColorLost(String message) { runOnUiThread(() -> messages.fullColorLost(message)); }
     @Override public void audioPassthroughFallback(String message) {
         runOnUiThread(() -> {
             if (!connected || isFinishing() || isDestroyed()) return;

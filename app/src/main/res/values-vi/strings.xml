@@ -1188,7 +1188,7 @@
     <string name="frame_generation_reconnects">%1$s (stream sẽ kết nối lại)</string>
     <string name="frame_generation_both">PC cũng đang tạo khung hình. Các lỗi nhỏ cộng dồn, nên thường chỉ cần một trong hai.</string>
     <string name="stream_auto_smoother">Đã giảm tốc độ bit xuống %1$.1f Mbps để chơi mượt hơn.</string>
-    <string name="stream_video_safe">Video đã dừng nên Nightjar đã kết nối lại với cài đặt hình ảnh đơn giản hơn.</string>
+    <string name="stream_video_safe">Video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
     <string name="stream_video_restored">Nightjar đã hoàn tác thay đổi tự động gần nhất sau khi video dừng.</string>
     <string name="ws_device_access">Quyền truy cập thiết bị · %1$s</string>
     <string name="ws_access_view">Xem</string>
@@ -1218,4 +1218,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Cờ bộ giải mã tùy chỉnh: đã bỏ qua (bộ giải mã từ chối)</string>
     <string name="title_hdr_window_color_mode">Chế độ màu HDR cửa sổ</string>
     <string name="summary_hdr_window_color_mode">Yêu cầu Android 14+ dùng cửa sổ HDR khi phát HDR; có thể tăng tải ghép hình GPU hoặc ảnh hưởng độ sáng lớp phủ. Hãy để tắt trừ khi HDR bị nhợt nhạt hoặc tối.</string>
+    <string name="stream_video_safe_after_crash">Lần trước video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
 </resources>

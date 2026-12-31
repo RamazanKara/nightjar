@@ -531,11 +531,8 @@ final class StreamSettingsRowBindings {
                         SharedPreferences.Editor editor = prefs.edit();
                         PreferenceConfiguration.saveSharpColor(editor, which == 1);
                         editor.apply();
-                        // Switching it is how to ask again a PC that refused it before, and to hear again
-                        // when a stream starts without it.
+                        // Switching it is how to ask again a PC that refused it before.
                         com.limelight.computers.HostPackedModes.clearRefusals(fragment.getActivity());
-                        com.limelight.computers.HostNotices.resetEverywhere(fragment.getActivity(),
-                                com.limelight.computers.HostNotices.Notice.PACKED_UNAVAILABLE);
                     });
             return true;
         });

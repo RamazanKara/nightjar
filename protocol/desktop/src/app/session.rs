@@ -278,12 +278,7 @@ impl App {
             outcome.host_packed444_modes,
         );
         if let Some(host) = self.hosts.get_mut(connecting.host_id)
-            && full_chroma::started(
-                &mut host.record,
-                packed,
-                describe_modes,
-                self.packed_note.is_some() && !settings.hide_connection_warnings,
-            )
+            && full_chroma::started(&mut host.record, packed, describe_modes)
         {
             self.save_hosts();
         }
@@ -421,9 +416,8 @@ impl App {
             Some(host) => stream::claimed_color_notice(
                 &mut host.record,
                 streaming.facts.color_notice.as_deref(),
-                streaming.facts.format,
             ),
-            None => (streaming.facts.color_notice.clone(), false),
+            None => (None, false),
         };
         let (hdr_lost, hdr_changed) = match self.hosts.get_mut(streaming.host_id) {
             Some(host) => stream::hdr_lost_notice(
@@ -443,7 +437,10 @@ impl App {
             self.linux_stream_start(&settings, pacing == stream::present::PacingMode::Vsync);
         #[cfg(not(target_os = "linux"))]
         let decoder_notes: Vec<String> = Vec::new();
-        let packed_note = self.packed_note.take();
+        let full_color_lost = self.packed_note.take().or_else(|| {
+            stream::yuv444_lost(streaming.facts.color_notice.as_deref()).map(str::to_owned)
+        });
+        let full_color_lost = streaming.plan.full_color_lost_notice(full_color_lost);
         let pyrowave_note = self.pyrowave_note.take();
         let steamos_vrr_overlay_note = if streaming.plan.vrr {
             self.steamos_vrr_overlay_note.take()
@@ -457,7 +454,7 @@ impl App {
             .as_deref()
             .into_iter()
             .chain(kms_notes.iter().map(String::as_str))
-            .chain(packed_note.as_deref())
+            .chain(full_color_lost.as_deref())
             .chain(pyrowave_note.as_deref())
             .chain(steamos_vrr_overlay_note.as_deref())
             .chain(dock_vrr_note.as_deref())
@@ -519,7 +516,7 @@ impl App {
             (!notices.is_empty()).then_some(notices.as_str()),
             pad,
             source.names_keys(),
-            (hdr_note.as_deref(), pyrowave),
+            [hdr_note.as_deref(), full_color_lost.as_deref(), pyrowave],
         ) {
             streaming.show_toast(toast);
         }
@@ -540,11 +537,14 @@ impl App {
             .as_mut()
             .and_then(|budget| budget.take_video_restored())
         {
-            streaming.add_toast(if restored {
-                tr("Nightjar undid the last automatic change after video stopped.")
-            } else {
-                tr("Video stopped, so Nightjar reconnected with simpler picture settings.")
-            });
+            streaming.add_toast(tr(
+                "Video stopped, so this stream uses a simpler picture. The next one uses your settings again.",
+            ));
+            if restored {
+                streaming.add_toast(tr(
+                    "Nightjar undid the last automatic change after video stopped.",
+                ));
+            }
         }
         // Controllers this PC has no player slot for: said below the start's own notice.
         if !settings.hide_connection_warnings
@@ -5075,18 +5075,18 @@ pub(crate) fn kms_no_hdr(work: Option<&'static str>, planes: bool) -> String {
     }
 }
 
-/// With warnings hidden, keep only the lines about losing HDR or the chosen PyroWave codec.
-/// Both are already in the full list when warnings are visible.
+/// With warnings hidden, keep only the lines about losing HDR, the chosen 4:4:4 or the chosen
+/// PyroWave codec (`lost`). They are already in the full list when warnings are visible.
 pub(crate) fn stream_start_toast(
     hide_warnings: bool,
     warning: Option<&str>,
     color: Option<&str>,
     pad: Option<String>,
     keys: bool,
-    (hdr, pyrowave): (Option<&str>, Option<&str>),
+    lost: [Option<&str>; 3],
 ) -> Option<String> {
     let text = if hide_warnings {
-        start_toast(hdr, pyrowave, None, false)
+        lost.into_iter().flatten().collect::<Vec<_>>().join("\n")
     } else {
         start_toast(warning, color, pad, keys)
     };
