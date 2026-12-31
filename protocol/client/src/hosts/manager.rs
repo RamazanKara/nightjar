@@ -337,6 +337,18 @@ impl HostManager {
         Ok(mgr)
     }
 
+    /// Drops the PCs of `config_dir` that were only ever discovered and have not answered for long
+    /// ([`HostStore::prune_stale_unpaired`]). For the app's start, before [`Self::open`]: a PC
+    /// never goes from a list on the screen.
+    pub fn drop_stale_discoveries(config_dir: &Path) -> io::Result<usize> {
+        let meta = HostMetaStore::open(config_dir);
+        let dropped = HostStore::open(config_dir).prune_stale_unpaired(&meta.used_hosts())?;
+        for uuid in &dropped {
+            meta.forget(uuid)?;
+        }
+        Ok(dropped.len())
+    }
+
     pub fn store(&self) -> &HostStore {
         &self.inner.store
     }

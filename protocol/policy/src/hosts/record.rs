@@ -48,7 +48,7 @@ impl HostNames {
     }
 }
 
-const SIBLING_OF: &str = "nightjar_sibling_of";
+pub const SIBLING_OF: &str = "nightjar_sibling_of";
 
 /// Only an explicitly marked local key can differ from the opaque serverinfo ID.
 /// The suffix disambiguates keys and is never a route to the service.
@@ -107,10 +107,25 @@ pub struct SharedHostFields {
     pub notices: BTreeSet<String>,
     pub full_chroma: full_chroma::Memory,
     pub internet_play: Option<String>,
-    /// Last time this host was seen answering (epoch ms); 0 when unknown (entries saved
-    /// before this field existed). Only used to prune stale never-paired discoveries.
-    #[serde(default)]
-    pub last_seen_ms: i64,
+    /// On how many days this device looked for the PC since it last answered. Days on which the
+    /// app was not used say nothing about the PC, so they are not in it.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub missed_days: u32,
+    /// The last of those days, counted from 1970.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub missed_day: u32,
+    /// It was paired and lost its certificate: the player knows this PC.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub was_paired: bool,
+}
+
+/// How many missed days end the listing of a PC that was only ever discovered.
+pub const MISSED_DAYS_TO_DROP: u32 = 30;
+/// 1 December 2026. A clock before it was not set yet, as on a TV box that starts in 1970.
+const FIRST_REAL_DAY: u32 = 20_788;
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 fn app_key(uuid: &str, id: i32) -> String {
@@ -122,6 +137,22 @@ fn app_key(uuid: &str, id: i32) -> String {
 }
 
 impl SharedHostFields {
+    /// The PC did not answer on `day`. True when that is a new missed day. A clock that jumps
+    /// ahead adds one day, however far it goes, and one that goes back adds none.
+    pub fn miss(&mut self, day: u32) -> bool {
+        if day < FIRST_REAL_DAY || day <= self.missed_day {
+            return false;
+        }
+        self.missed_day = day;
+        self.missed_days = self.missed_days.saturating_add(1);
+        true
+    }
+
+    pub fn answered(&mut self) {
+        self.missed_days = 0;
+        self.missed_day = 0;
+    }
+
     pub fn can_wake(&self) -> bool {
         crate::wol::can_wake(self.mac.as_deref(), &self.wake_macs, &self.own_wake_macs)
     }
@@ -160,5 +191,33 @@ impl SharedHostFields {
                 self.quit_on_leave.remove(&key);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod missed_day_tests {
+    use super::{FIRST_REAL_DAY, SharedHostFields};
+
+    /// nightjar#531: only days on which the app looked count, whatever the clock says.
+    #[test]
+    fn wrong_clocks_and_long_pauses_cannot_make_a_pc_look_long_gone() {
+        let mut pc = SharedHostFields::default();
+        let day = FIRST_REAL_DAY + 10;
+        assert!(pc.miss(day));
+        assert!(!pc.miss(day), "one a day");
+        // A TV box that starts in 1970, or at the day it was built, until its clock is set.
+        for boot in 1..=5 {
+            assert!(!pc.miss(0));
+            assert!(!pc.miss(day - 5));
+            assert!(pc.miss(day + boot));
+        }
+        assert_eq!(pc.missed_days, 6);
+        // Ahead by years, or the app was not opened for years: one day.
+        assert!(pc.miss(day + 4_000));
+        assert_eq!(pc.missed_days, 7);
+        assert!(!pc.miss(day + 6), "back again: kept rather than dropped");
+        pc.answered();
+        assert_eq!(pc, SharedHostFields::default());
+        assert!(pc.miss(day + 7), "and counted from now on");
     }
 }

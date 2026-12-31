@@ -203,6 +203,8 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostMana
         }
         _ => None,
     };
+    // A list that can't be written stays as it is.
+    let _ = HostManager::drop_stale_discoveries(std::path::Path::new(&dir));
     let Ok(manager) = HostManager::open(std::path::Path::new(&dir), id) else {
         return 0;
     };

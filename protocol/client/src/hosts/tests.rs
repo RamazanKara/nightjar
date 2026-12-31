@@ -71,10 +71,7 @@ fn host_store_upsert_detects_changes_preserves_extra_and_does_not_resurrect_dele
     );
 
     let loaded = store.get_by_uuid("u1").unwrap();
-    assert!(loaded.shared.last_seen_ms > 0, "upsert stamps last_seen_ms");
-    let mut expected = entry.clone();
-    expected.shared.last_seen_ms = loaded.shared.last_seen_ms;
-    assert_eq!(loaded, expected);
+    assert_eq!(loaded, entry);
     assert_eq!(loaded.remote_endpoint.as_ref().unwrap().port, 48989);
     assert_eq!(loaded.extra.get("custom"), Some(&serde_json::json!(42)));
 
@@ -1151,47 +1148,189 @@ fn start_and_stop_polling_join_worker_threads_cleanly() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A PC discovery found at home that did not answer on `missed_days` days.
+fn discovered(uuid: &str, missed_days: u32) -> HostEntry {
+    let mut e = HostEntry::default();
+    e.shared.unique_id = uuid.into();
+    e.shared.name = uuid.into();
+    e.local_endpoint = EndpointSlot::new("192.168.1.10", 47989);
+    // Every PC found at home gets its internet address, too.
+    e.remote_endpoint = EndpointSlot::new("203.0.113.9", 47989);
+    e.sync_shared_from_slots();
+    e.shared.missed_days = missed_days;
+    e.shared.missed_day = 20_800;
+    e
+}
+
 #[test]
-fn prune_stale_unpaired_removes_only_old_never_paired_discoveries() {
+fn prune_stale_unpaired_removes_only_long_missed_discoveries() {
+    use super::manager::HostManager;
     let dir = temp_dir("prune");
     let store = HostStore::open(&dir);
-    let day = 24 * 60 * 60 * 1000i64;
-    let now = 100 * day;
-    let mk = |uuid: &str, seen: i64| {
-        let mut e = HostEntry::default();
-        e.shared.unique_id = uuid.into();
-        e.shared.name = uuid.into();
-        e.shared.last_seen_ms = seen;
-        e
-    };
-    // Stale never-paired discovery: removed.
-    store.upsert(mk("ghost", now - 31 * day)).unwrap();
-    // Recently seen discovery: kept.
-    store.upsert(mk("fresh", now - day)).unwrap();
-    // Paired (pinned certificate) however old: kept.
-    let mut paired = mk("paired", now - 90 * day);
-    paired.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
-    store.upsert(paired).unwrap();
-    // Manually added however old: kept.
-    let mut manual = mk("manual", now - 90 * day);
-    manual.shared.manual = true;
-    store.upsert(manual).unwrap();
-    // Legacy entry with no sighting: clock starts, never deleted on first run.
-    let mut legacy = mk("legacy", 0);
-    legacy.shared.last_seen_ms = 0;
-    store.replace_entry(legacy).unwrap();
-
-    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 1);
-    assert!(store.get_by_uuid("ghost").is_none());
-    for kept in ["fresh", "paired", "manual", "legacy"] {
-        assert!(store.get_by_uuid(kept).is_some(), "{kept} must be kept");
+    let meta = HostMetaStore::open(&dir);
+    type Change = fn(&mut HostEntry);
+    let keep: [(&str, Change); 11] = [
+        ("one day less", |e| e.shared.missed_days = 29),
+        ("paired", |e| {
+            e.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+        }),
+        ("paired once", |e| e.shared.was_paired = true),
+        ("by hand", |e| e.shared.manual = true),
+        ("by hand, then found", |e| {
+            e.manual_endpoint = EndpointSlot::new("tower.lan", 47989);
+        }),
+        ("internet only", |e| {
+            e.local_endpoint = None;
+            e.sync_shared_from_slots();
+        }),
+        ("internet play", |e| {
+            e.shared.internet_play = Some("{}".into())
+        }),
+        ("over a VPN", |e| {
+            e.shared.other_addresses.push("100.64.0.7".into())
+        }),
+        ("alias", |e| e.shared.alias = Some("Den".into())),
+        ("pinned address", |e| {
+            e.pinned_endpoint = e.local_endpoint.clone()
+        }),
+        ("from a newer version", |e| {
+            e.extra.insert("choice".into(), serde_json::json!(1));
+        }),
+    ];
+    for (name, change) in keep {
+        let mut e = discovered(name, 30);
+        change(&mut e);
+        store.replace_entry(e).unwrap();
     }
-    assert_eq!(
-        store.get_by_uuid("legacy").unwrap().shared.last_seen_ms,
-        now,
-        "legacy clock starts at first prune"
+    for name in ["ghost", "named here", "played here"] {
+        store.replace_entry(discovered(name, 30)).unwrap();
+        // Every PC that answered once has these.
+        meta.save_capabilities(name, r#"{"v":1}"#).unwrap();
+    }
+    meta.set_alias("named here", Some("Den")).unwrap();
+    meta.sound_settled(
+        "played here",
+        "wifi-1",
+        nightjar_policy::audio_memory::Settled::Long(75_000),
+        1_800_000_000,
+    )
+    .unwrap();
+
+    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 1);
+    assert!(store.get_by_uuid("ghost").is_none());
+    assert!(meta.load_capabilities("ghost").is_none());
+    for (name, _) in keep {
+        assert!(store.get_by_uuid(name).is_some(), "{name} must be kept");
+    }
+    for name in ["named here", "played here"] {
+        assert!(store.get_by_uuid(name).is_some(), "{name} must be kept");
+    }
+    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_pc_that_lost_its_certificate_is_never_a_mere_discovery() {
+    use super::manager::HostManager;
+    use std::sync::Arc;
+    let dir = temp_dir("prune-cert");
+    let store = HostStore::open(&dir);
+    for uuid in ["forgotten", "refused"] {
+        let mut e = discovered(uuid, 30);
+        e.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+        store.replace_entry(e).unwrap();
+    }
+    let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
+    mgr.forget_certificate("forgotten").unwrap();
+    let mut refused = store.get_by_uuid("refused").unwrap();
+    refused.shared.server_certificate = None;
+    store.upsert(refused.clone()).unwrap();
+    // The app's memory of it does not know, and is written again and again.
+    store.replace_entry(refused).unwrap();
+    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn polls_count_one_missed_day_and_an_answer_takes_them_all_back() {
+    use super::manager::HostManager;
+    use super::manager_ops::PollCommitOutcome;
+    use nightjar_policy::hosts::HostReachState;
+    use std::sync::Arc;
+
+    let dir = temp_dir("missed");
+    let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
+    let store = mgr.store().clone();
+    store.replace_entry(discovered("pc", 29)).unwrap();
+    mgr.reload_from_store();
+    let tuple = mgr.get_tuple("pc").unwrap();
+    let nothing = || PollCommitOutcome {
+        winner: None,
+        resolved_stun_remote: None,
+        needs_vpn_stun: false,
+        internet_play_update: None,
+        another_certificate: false,
+        unreachable_msg: None,
+    };
+    let miss = |uuid: &str| {
+        let mut changed = Vec::new();
+        for _ in 0..8 {
+            let mut t = tuple.lock().unwrap();
+            let state = t.snapshot.state;
+            changed.push(mgr.commit_poll_outcome(&mut t, uuid, 1, state, nothing()).0);
+        }
+        changed
+    };
+    miss("pc");
+    let saved = store.get_by_uuid("pc").unwrap().shared;
+    assert_eq!(saved.missed_days, 30, "eight polls are one day");
+
+    // The next day: counted, and nothing for the list to draw.
+    let yesterday = saved.missed_day - 1;
+    let set_day = |day| {
+        tuple.lock().unwrap().snapshot.entry.shared.missed_day = day;
+        let mut e = store.get_by_uuid("pc").unwrap();
+        e.shared.missed_day = day;
+        store.replace_entry(e).unwrap();
+    };
+    set_day(yesterday);
+    assert!(miss("pc").iter().all(|&c| !c));
+    assert_eq!(store.get_by_uuid("pc").unwrap().shared.missed_days, 31);
+
+    // It is there after all, however long the app was away.
+    let win = super::poll::PollIpSuccess {
+        candidate: nightjar_policy::hosts::ProbeCandidate {
+            slot: nightjar_policy::hosts::CandidateSlot::Local,
+            address: "192.168.1.10".into(),
+            port: 47989,
+            https_port: 47984,
+        },
+        info: ServerInfo::parse(
+            "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>0</PairStatus></root>",
+            47989,
+        )
+        .unwrap(),
+        path: crate::http::InfoPath::Plain,
+        should_clear_cert: false,
+    };
+    let answered = PollCommitOutcome {
+        winner: Some(win),
+        ..nothing()
+    };
+    let _ = mgr.commit_poll_outcome(
+        &mut tuple.lock().unwrap(),
+        "pc",
+        2,
+        HostReachState::Offline,
+        answered,
     );
-    // Second run at the same instant removes nothing.
-    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 0);
+    assert_eq!(store.get_by_uuid("pc").unwrap().shared.missed_days, 0);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+
+    // Removed by another handle: a poll that finds nothing does not bring it back.
+    store.delete_by_uuid("pc").unwrap();
+    miss("pc");
+    assert!(store.get_by_uuid("pc").is_none());
+    mgr.stop_polling();
     let _ = std::fs::remove_dir_all(&dir);
 }

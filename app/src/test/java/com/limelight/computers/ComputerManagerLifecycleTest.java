@@ -958,6 +958,26 @@ public class ComputerManagerLifecycleTest {
         }
     }
 
+    /** nightjar#531: the list starts without a PC that was only discovered and stayed away for 30 days of use. */
+    @Test
+    public void theListStartsWithoutLongMissedDiscoveries() throws Exception {
+        File hosts = new File(RuntimeEnvironment.getApplication().getFilesDir(), "hosts.json");
+        String pc = "{\"unique_id\":\"%s\",\"name\":\"%s\",\"address\":\"192.168.1.10\",\"http_port\":47989," +
+                "\"missed_days\":%d,\"missed_day\":20800}";
+        Files.write(hosts.toPath(), ("[" + String.format(java.util.Locale.ROOT, pc, "gone", "gone", 30) + "," +
+                String.format(java.util.Locale.ROOT, pc, "away", "away", 29) + "]").getBytes(StandardCharsets.UTF_8));
+        ServiceController<Manager> controller = Robolectric.buildService(Manager.class).create();
+        try {
+            ComputerManagerService.ComputerManagerBinder binder =
+                    (ComputerManagerService.ComputerManagerBinder) controller.get().onBind(null);
+            assertTrue(binder.hostManagerHandle() != 0);
+            assertNull(binder.getComputer("gone"));
+            assertNotNull(binder.getComputer("away"));
+        } finally {
+            controller.destroy();
+        }
+    }
+
     @Test
     public void onDestroyDoesNotBlockMainThreadJoiningStuckEventThread() throws Exception {
         ServiceController<Manager> controller = Robolectric.buildService(Manager.class).create();

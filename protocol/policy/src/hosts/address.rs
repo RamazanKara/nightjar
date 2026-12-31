@@ -169,6 +169,12 @@ pub fn drop_former_addresses(others: &mut Vec<String>, in_use: impl Fn(&str) -> 
     others.retain(|_| newest_first.pop() == Some(true));
 }
 
+/// Whether a home router or an IPv6 network gave the address out, so that discovery finds the PC at
+/// its next one there. A name, a VPN's or a public IPv4 address may have been typed.
+pub fn is_handed_out(address: &str) -> bool {
+    handed_out_in(address).is_some()
+}
+
 /// Where a handed-out address comes from. An internet provider can change the IPv6 prefix every day
 /// like the address itself, so those count as one network. A private prefix (`fc00::/7`) stays.
 #[derive(PartialEq, Eq, Hash)]

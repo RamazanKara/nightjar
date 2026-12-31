@@ -375,6 +375,19 @@ impl HostMetaStore {
         Ok(true)
     }
 
+    /// The PCs the player did something with: everything here but what a poll alone keeps.
+    pub fn used_hosts(&self) -> BTreeSet<String> {
+        let _guard = self.file.lock();
+        let file = self.read_unlocked();
+        file.hosts
+            .into_iter()
+            .filter_map(|(uuid, mut entry)| {
+                entry.capabilities = None;
+                (!entry.is_empty()).then_some(uuid)
+            })
+            .collect()
+    }
+
     /// Drops all metadata for `uuid` (notices, packed modes, capabilities, alias, pinned address,
     /// sound).
     pub fn forget(&self, uuid: &str) -> io::Result<bool> {
