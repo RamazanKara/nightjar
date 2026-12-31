@@ -6,16 +6,21 @@
 //! Nightjar alone (`EVIOCGRAB`) and the TV sees no movement. What it sends goes into SDL's queue
 //! as the mouse events the app handles anyway.
 //!
-//! Left to the TV: the Magic Remote, Bluetooth mice, and anything that also has keys, whose keys
-//! would be gone with it. A mouse the TV won't hand over keeps working through SDL.
+//! Left to the TV: the Magic Remote and Bluetooth mice. Many mice and receivers list keys they
+//! never send, so keys alone don't count; but a device that does send one (a keyboard with a
+//! touchpad) goes back to the TV for the rest of the stream. A mouse the TV won't hand over keeps
+//! working through SDL.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, c_int, c_ulong};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -30,8 +35,13 @@ const REL_X: u16 = 0;
 const REL_Y: u16 = 1;
 const REL_HWHEEL: u16 = 6;
 const REL_WHEEL: u16 = 8;
-/// Buttons start here; below are a keyboard's keys and a remote's volume and media keys.
-const BTN_MISC: usize = 0x100;
+const SYN_REPORT: u16 = 0;
+const SYN_DROPPED: u16 = 3;
+/// Buttons start here; below are a keyboard's keys and volume and media keys, and more keys follow
+/// from `KEY_OK` up to the direction buttons.
+const BTN_MISC: u16 = 0x100;
+const KEY_OK: u16 = 0x160;
+const BTN_DPAD_UP: u16 = 0x220;
 const BTN_LEFT: u16 = 0x110;
 const BTN_TASK: u16 = 0x117;
 const KEY_BYTES: usize = 0x300 / 8;
@@ -61,8 +71,14 @@ const BUS_USB: u16 = 3;
 /// The vendor webOS gives its Magic Remote ([`sdl::SMART_REMOTE`]).
 const REMOTE_VENDOR: u16 = 0x9998;
 
-/// Holds the USB mice for a captured stream; dropping it gives them back to the TV.
+/// Devices that sent a key in this stream, by name and place: they stay with the TV.
+pub type Keyboards = Arc<Mutex<HashSet<String>>>;
+
+/// Holds the USB mice for a captured stream; dropping it gives them back to the TV. Its events
+/// still in SDL's queue are no longer [`UsbMouse::sent`] by anyone then, so the caller lets the
+/// held buttons go.
 pub struct UsbMouse {
+    id: u16,
     stop: Option<UnixStream>,
     thread: Option<JoinHandle<()>>,
 }
@@ -70,19 +86,27 @@ pub struct UsbMouse {
 impl UsbMouse {
     /// Reports each mouse taken as [`Event::MouseTaken`]. `None` where SDL takes no events from
     /// outside or no thread starts: the mouse then stays with SDL.
-    pub fn take(tx: Sender<Event>) -> Option<Self> {
+    pub fn take(tx: Sender<Event>, keyboards: Keyboards) -> Option<Self> {
+        static NEXT: AtomicU16 = AtomicU16::new(0);
         if !sdl::has_waker() {
             return None;
         }
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let (stop, stopped) = UnixStream::pair().ok()?;
         let thread = std::thread::Builder::new()
             .name("usb-mouse".into())
-            .spawn(move || run(&stopped, &tx))
+            .spawn(move || run(id, &stopped, &tx, &keyboards))
             .ok()?;
         Some(Self {
+            id,
             stop: Some(stop),
             thread: Some(thread),
         })
+    }
+
+    /// Whether this one sent the event, not one before it.
+    pub fn sent(&self, event: &SdlEvent) -> bool {
+        event.taken_mouse() == Some(self.id)
     }
 }
 
@@ -123,8 +147,6 @@ impl Device {
             Some("the TV's own remote")
         } else if self.bus != BUS_USB || !self.phys.starts_with("usb-") {
             Some("not on USB")
-        } else if self.keys[..BTN_MISC / 8].iter().any(|b| *b != 0) {
-            Some("it has keys too")
         } else {
             None
         }
@@ -169,9 +191,29 @@ fn describe(file: &File) -> Device {
     }
 }
 
-fn button_down(file: &File) -> bool {
+/// The keys and buttons that are down now.
+fn keys_down(file: &File) -> [u8; KEY_BYTES] {
     let mut down = [0; KEY_BYTES];
-    ask(file, EVIOCGKEY, &mut down) && (BTN_LEFT..=BTN_TASK).any(|b| has(&down, b.into()))
+    ask(file, EVIOCGKEY, &mut down);
+    down
+}
+
+fn anything_down(file: &File) -> bool {
+    keys_down(file) != [0; KEY_BYTES]
+}
+
+fn is_key(code: u16) -> bool {
+    code < BTN_MISC || (KEY_OK..BTN_DPAD_UP).contains(&code)
+}
+
+/// SDL's numbers: left 1, middle 2, right 3, then the side buttons.
+fn sdl_button(code: u16) -> u8 {
+    match code - BTN_LEFT {
+        0 => 1,
+        1 => 3,
+        2 => 2,
+        side => side as u8 + 1,
+    }
 }
 
 fn open(node: &str) -> std::io::Result<File> {
@@ -189,50 +231,93 @@ fn open(node: &str) -> std::io::Result<File> {
 
 struct Taken {
     node: String,
-    name: String,
+    device: String,
     file: File,
     reports: Reports,
 }
 
-/// Movement and wheel turns of one mouse until its report is complete.
+/// What one mouse sent and SDL has not got yet, and what it holds down.
 #[derive(Default)]
 struct Reports {
+    id: u16,
     motion: (i32, i32),
     wheel: (i32, i32),
+    held: Vec<u16>,
+    /// The kernel dropped events: what follows up to the end of the report is not whole.
+    dropped: bool,
+    /// Buttons may have changed unseen ([`Reports::correct`]).
+    unsure: bool,
+    /// It sent a key, so the TV needs it.
+    keyboard: bool,
 }
 
 impl Reports {
+    fn new(id: u16) -> Self {
+        Self {
+            id,
+            ..Self::default()
+        }
+    }
+
     /// Takes one kernel event; what goes to SDL at once lands in `out`. Movement waits in `motion`,
     /// and goes out before a button so that a click hits where the hand was.
     fn feed(&mut self, kind: u16, code: u16, value: i32, out: &mut Vec<SdlEvent>) {
+        if (kind, code) == (EV_SYN, SYN_DROPPED) {
+            self.dropped = true;
+            self.unsure = true;
+            return;
+        }
+        if self.dropped {
+            self.dropped = (kind, code) != (EV_SYN, SYN_REPORT);
+            return;
+        }
         match (kind, code) {
             (EV_REL, REL_X) => self.motion.0 = self.motion.0.saturating_add(value),
             (EV_REL, REL_Y) => self.motion.1 = self.motion.1.saturating_add(value),
             (EV_REL, REL_HWHEEL) => self.wheel.0 = self.wheel.0.saturating_add(value),
             (EV_REL, REL_WHEEL) => self.wheel.1 = self.wheel.1.saturating_add(value),
-            (EV_KEY, BTN_LEFT..=BTN_TASK) => {
-                // SDL's numbers: left 1, middle 2, right 3, then the side buttons.
-                let button = match code - BTN_LEFT {
-                    0 => 1,
-                    1 => 3,
-                    2 => 2,
-                    side => side as u8 + 1,
-                };
-                out.extend(self.moved());
-                out.push(SdlEvent::of_taken_button(button, value != 0));
-            }
+            (EV_KEY, BTN_LEFT..=BTN_TASK) => self.button(code, value != 0, out),
+            (EV_KEY, key) if is_key(key) => self.keyboard = true,
             (EV_SYN, _) if self.wheel != (0, 0) => {
                 let (x, y) = std::mem::take(&mut self.wheel);
-                out.push(SdlEvent::of_taken_wheel(x, y));
+                out.push(SdlEvent::of_taken_wheel(self.id, x, y));
             }
             _ => {}
         }
     }
 
+    fn button(&mut self, code: u16, down: bool, out: &mut Vec<SdlEvent>) {
+        if self.held.contains(&code) == down {
+            return;
+        }
+        if down {
+            self.held.push(code);
+        } else {
+            self.held.retain(|c| *c != code);
+        }
+        out.extend(self.moved());
+        out.push(SdlEvent::of_taken_button(self.id, sdl_button(code), down));
+    }
+
+    /// Brings the held buttons in line with what is `down`: nothing once the mouse is gone.
+    fn correct(&mut self, down: &[u8], out: &mut Vec<SdlEvent>) {
+        self.unsure = false;
+        for code in BTN_LEFT..=BTN_TASK {
+            self.button(code, has(down, code.into()), out);
+        }
+    }
+
     fn moved(&mut self) -> Option<SdlEvent> {
         let (x, y) = std::mem::take(&mut self.motion);
-        ((x, y) != (0, 0)).then(|| SdlEvent::of_taken_motion(x, y))
+        ((x, y) != (0, 0)).then(|| SdlEvent::of_taken_motion(self.id, x, y))
     }
+}
+
+/// Hands `out` on in order. What a full queue refuses stays for the next try: a button's release
+/// must not get lost.
+fn deliver(out: &mut Vec<SdlEvent>, mut push: impl FnMut(SdlEvent) -> bool) {
+    let sent = out.iter().take_while(|event| push(**event)).count();
+    out.drain(..sent);
 }
 
 /// Reads all that is waiting; false once the mouse is gone.
@@ -256,22 +341,15 @@ fn read(file: &File, mut each: impl FnMut(u16, u16, i32)) -> bool {
     }
 }
 
-/// The event devices this stream has looked at, and those it could not open (said once each).
-#[derive(Default)]
-struct Seen {
-    known: HashSet<String>,
-    closed: HashSet<String>,
-}
-
 enum Look {
     Taken(File, String),
-    /// A button is down, so the TV must first see it let go.
+    /// A button or key is down, so the TV must first see it let go.
     Held,
     LeftAlone,
 }
 
-/// Takes the device if it is a plain USB mouse. An error only where it can't be opened.
-fn look(node: &str) -> std::io::Result<Look> {
+/// Takes the device if it is a USB mouse. An error only where it can't be opened.
+fn look(node: &str, keyboards: &Keyboards) -> std::io::Result<Look> {
     let file = open(node)?;
     let device = describe(&file);
     if !device.is_mouse() {
@@ -282,7 +360,15 @@ fn look(node: &str) -> std::io::Result<Look> {
         logf!("USB mouse: \"{name}\" stays with the TV: {why}");
         return Ok(Look::LeftAlone);
     }
-    if button_down(&file) {
+    let known = format!("{name} {}", device.phys);
+    if keyboards
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(&known)
+    {
+        return Ok(Look::LeftAlone);
+    }
+    if anything_down(&file) {
         return Ok(Look::Held);
     }
     // SAFETY: EVIOCGRAB takes a plain int; closing the file gives the device back.
@@ -291,122 +377,196 @@ fn look(node: &str) -> std::io::Result<Look> {
         logf!("USB mouse: the TV keeps \"{name}\": {e}");
         return Ok(Look::LeftAlone);
     }
-    // What came before belongs to the TV, which has had it.
-    if !read(&file, |_, _, _| {}) {
+    // Movement from before belongs to the TV, which has had it. A press or release from around the
+    // grab leaves open which half of it the TV saw, so the mouse goes back for another try.
+    let mut pressed = false;
+    if !read(&file, |kind, _, _| pressed |= kind == EV_KEY) {
         return Ok(Look::LeftAlone);
     }
+    if pressed {
+        return Ok(Look::Held);
+    }
     logf!("USB mouse: \"{name}\" is read directly");
-    Ok(Look::Taken(file, device.name))
+    Ok(Look::Taken(file, known))
 }
 
-/// Takes every new USB mouse; true when one has to wait for its button to be let go.
-fn scan(seen: &mut Seen, mice: &mut Vec<Taken>, tx: &Sender<Event>) -> bool {
-    let nodes: HashSet<String> = match std::fs::read_dir("/dev/input") {
-        Ok(dir) => dir
-            .flatten()
-            .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| n.starts_with("event"))
-            .collect(),
-        Err(e) => {
-            if seen.closed.insert(String::new()) {
-                logf!("USB mouse: /dev/input can't be read: {e}");
-            }
-            return false;
-        }
-    };
-    seen.known.retain(|n| nodes.contains(n));
-    seen.closed.retain(|n| n.is_empty() || nodes.contains(n));
-    let mut held = false;
-    for node in nodes {
-        if seen.known.contains(&node) {
-            continue;
-        }
-        match look(&node) {
-            Ok(Look::Taken(file, name)) => {
-                seen.known.insert(node.clone());
-                mice.push(Taken {
-                    node,
-                    name,
-                    file,
-                    reports: Reports::default(),
-                });
-                send_event(tx, Event::MouseTaken);
-            }
-            Ok(Look::Held) => held = true,
-            Ok(Look::LeftAlone) => {
-                seen.known.insert(node);
-            }
-            // Asked again at the next scan: a new device gets its permissions a little later.
+/// The event devices, each with the time its node last changed: a new device or new permissions.
+fn nodes() -> std::io::Result<HashMap<String, (i64, i64)>> {
+    Ok(std::fs::read_dir("/dev/input")?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let meta = e.metadata().ok()?;
+            Some((name, (meta.ctime(), meta.ctime_nsec())))
+        })
+        .filter(|(name, _)| name.starts_with("event"))
+        .collect())
+}
+
+/// Whether the owner let go of its end.
+fn told_to_stop(stopped: &UnixStream) -> bool {
+    let mut fd = poll_in(stopped.as_raw_fd());
+    // SAFETY: one valid pollfd whose descriptor is open.
+    unsafe { libc::poll(&mut fd, 1, 0) > 0 }
+}
+
+fn poll_in(fd: c_int) -> libc::pollfd {
+    libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    }
+}
+
+struct Reader<'a> {
+    id: u16,
+    stopped: &'a UnixStream,
+    tx: &'a Sender<Event>,
+    keyboards: &'a Keyboards,
+    /// The nodes looked at. One is opened again only after it changed.
+    seen: HashMap<String, (i64, i64)>,
+    mice: Vec<Taken>,
+    unreadable: bool,
+}
+
+impl Reader<'_> {
+    /// Takes every new USB mouse; true when one has to wait for its button to be let go.
+    fn scan(&mut self) -> bool {
+        let nodes = match nodes() {
+            Ok(nodes) => nodes,
             Err(e) => {
-                if seen.closed.insert(node.clone()) {
+                if !std::mem::replace(&mut self.unreadable, true) {
+                    logf!("USB mouse: /dev/input can't be read: {e}");
+                }
+                return false;
+            }
+        };
+        self.seen.retain(|node, at| nodes.get(node) == Some(at));
+        let mut held = false;
+        for (node, at) in nodes {
+            if self.seen.contains_key(&node) || self.mice.iter().any(|m| m.node == node) {
+                continue;
+            }
+            if told_to_stop(self.stopped) {
+                return false;
+            }
+            match look(&node, self.keyboards) {
+                Ok(Look::Taken(file, device)) => {
+                    self.mice.push(Taken {
+                        node,
+                        device,
+                        file,
+                        reports: Reports::new(self.id),
+                    });
+                    send_event(self.tx, Event::MouseTaken);
+                }
+                Ok(Look::Held) => held = true,
+                Ok(Look::LeftAlone) => {
+                    self.seen.insert(node, at);
+                }
+                Err(e) => {
                     logf!("USB mouse: {node} can't be opened: {e}");
+                    self.seen.insert(node, at);
                 }
             }
         }
+        held
     }
-    held
-}
 
-fn run(stopped: &UnixStream, tx: &Sender<Event>) {
-    let mut seen = Seen::default();
-    let mut mice: Vec<Taken> = Vec::new();
-    let mut next_scan = Instant::now();
-    let mut next_motion = Instant::now();
-    let mut out = Vec::new();
-    loop {
-        let now = Instant::now();
-        if now >= next_scan {
-            let held = scan(&mut seen, &mut mice, tx);
-            next_scan = Instant::now() + if held { SCAN_HELD } else { SCAN };
-        }
-        let moving = mice.iter().any(|m| m.reports.motion != (0, 0));
-        let until = if moving {
-            next_motion.min(next_scan)
-        } else {
-            next_scan
-        };
-        let wait = until.saturating_duration_since(Instant::now());
-        let mut fds: Vec<libc::pollfd> = std::iter::once(stopped.as_raw_fd())
-            .chain(mice.iter().map(|m| m.file.as_raw_fd()))
-            .map(|fd| libc::pollfd {
-                fd,
-                events: libc::POLLIN,
-                revents: 0,
-            })
-            .collect();
-        // Rounded up, so that a wait below a millisecond does not spin.
-        let ms = wait.as_micros().div_ceil(1000) as c_int;
-        // SAFETY: `fds` is a valid array of its own length, and its descriptors are open.
-        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
-        if fds[0].revents != 0 {
-            return;
-        }
-        let mut ready = fds[1..].iter().map(|f| f.revents != 0);
-        mice.retain_mut(|mouse| {
+    /// The owner's descriptor first, then one for each mouse.
+    fn watched(&self) -> Vec<libc::pollfd> {
+        std::iter::once(self.stopped.as_raw_fd())
+            .chain(self.mice.iter().map(|m| m.file.as_raw_fd()))
+            .map(poll_in)
+            .collect()
+    }
+
+    /// Reads the mice that have something; one that is unplugged or turns out to be a keyboard
+    /// goes, and what it held is let go.
+    fn read(&mut self, watched: &[libc::pollfd], out: &mut Vec<SdlEvent>) {
+        let mut ready = watched[1..].iter().map(|f| f.revents != 0);
+        let keyboards = self.keyboards;
+        self.mice.retain_mut(|mouse| {
             if !ready.next().unwrap_or(false) {
                 return true;
             }
             let reports = &mut mouse.reports;
             let here = read(&mouse.file, |kind, code, value| {
-                reports.feed(kind, code, value, &mut out);
+                reports.feed(kind, code, value, out);
             });
-            if !here {
-                logf!("USB mouse: \"{}\" is gone", mouse.name);
-                seen.known.remove(&mouse.node);
+            if here && !reports.keyboard {
+                if reports.unsure {
+                    reports.correct(&keys_down(&mouse.file), out);
+                }
+                return true;
             }
-            here
+            reports.correct(&[], out);
+            if reports.keyboard {
+                logf!("USB mouse: \"{}\" sends keys, back to the TV", mouse.device);
+                let mut keyboards = keyboards.lock().unwrap_or_else(|p| p.into_inner());
+                keyboards.insert(mouse.device.clone());
+            } else {
+                logf!("USB mouse: \"{}\" is gone", mouse.device);
+            }
+            false
         });
+    }
+}
+
+fn run(id: u16, stopped: &UnixStream, tx: &Sender<Event>, keyboards: &Keyboards) {
+    let mut reader = Reader {
+        id,
+        stopped,
+        tx,
+        keyboards,
+        seen: HashMap::new(),
+        mice: Vec::new(),
+        unreadable: false,
+    };
+    let mut watched = reader.watched();
+    let mut next_scan = Instant::now();
+    let mut next_motion = Instant::now();
+    let mut out = Vec::new();
+    loop {
+        if Instant::now() >= next_scan {
+            let held = reader.scan();
+            next_scan = Instant::now() + if held { SCAN_HELD } else { SCAN };
+        }
+        if watched.len() != reader.mice.len() + 1 {
+            watched = reader.watched();
+        }
+        let waiting = !out.is_empty() || reader.mice.iter().any(|m| m.reports.motion != (0, 0));
+        let until = if waiting {
+            next_motion.min(next_scan)
+        } else {
+            next_scan
+        };
+        // Rounded up, so that a wait below a millisecond does not spin.
+        let wait = until.saturating_duration_since(Instant::now());
+        let ms = wait.as_micros().div_ceil(1000) as c_int;
+        // SAFETY: `watched` is a valid array of its own length, and its descriptors are open: it
+        // is built anew whenever a mouse comes or goes.
+        let count = unsafe { libc::poll(watched.as_mut_ptr(), watched.len() as libc::nfds_t, ms) };
+        if count > 0 {
+            if watched[0].revents != 0 {
+                return;
+            }
+            reader.read(&watched, &mut out);
+            if watched.len() != reader.mice.len() + 1 {
+                watched = reader.watched();
+            }
+        }
         let now = Instant::now();
         if now >= next_motion {
-            let before = out.len();
-            out.extend(mice.iter_mut().filter_map(|m| m.reports.moved()));
-            if out.len() > before {
+            // Behind a full queue, movement goes on adding up here.
+            if out.is_empty() {
+                out.extend(reader.mice.iter_mut().filter_map(|m| m.reports.moved()));
+            }
+            if !out.is_empty() {
                 next_motion = now + MOTION;
             }
         }
-        for event in out.drain(..) {
-            sdl::push(event);
-        }
+        deliver(&mut out, sdl::push);
     }
 }
 
@@ -439,12 +599,10 @@ mod tests {
         );
         assert!(mouse.is_mouse());
         assert_eq!(mouse.left_alone(), None);
-        // A keyboard with a touchpad would lose its keys, a receiver its volume keys.
-        for key in [30, 115] {
-            let combo = device("Keyboard", "usb-xhci-1/input1", &[left, key]);
-            assert!(combo.is_mouse());
-            assert!(combo.left_alone().is_some());
-        }
+        // Mice and receivers list keys they never send.
+        let keys = device("Gaming Mouse", "usb-xhci-1/input1", &[left, 30, 115]);
+        assert!(keys.is_mouse());
+        assert_eq!(keys.left_alone(), None);
         assert!(device("Mouse", "a0:b1", &[left]).left_alone().is_some());
         let mut remote = device("Remote", "usb-1", &[left]);
         remote.vendor = REMOTE_VENDOR;
@@ -462,7 +620,7 @@ mod tests {
 
     #[test]
     fn reports_become_sdl_events_in_order() {
-        let mut reports = Reports::default();
+        let mut reports = Reports::new(7);
         let mut out = Vec::new();
         for (kind, code, value) in [
             (EV_REL, REL_X, 3),
@@ -485,17 +643,104 @@ mod tests {
         assert_eq!(out[0].motion(), (0, 0, 7, -2));
         assert_eq!(out[1].mouse_button().0, 3);
         assert_eq!(out[2].wheel(), (0, -1));
-        assert!(out.iter().all(SdlEvent::is_from_taken_mouse));
+        assert!(out.iter().all(|e| e.taken_mouse() == Some(7)));
         assert!(reports.moved().is_none());
 
         // The side buttons, as SDL numbers them, and a release.
-        out.clear();
         for code in [BTN_LEFT, BTN_LEFT + 2, BTN_LEFT + 3, BTN_LEFT + 4] {
+            out.clear();
+            reports.feed(EV_KEY, code, 1, &mut out);
             reports.feed(EV_KEY, code, 0, &mut out);
+            assert_eq!(out[1].mouse_button().0, sdl_button(code));
+            assert_eq!(out[1].kind(), sdl::MOUSEBUTTONUP);
         }
-        let buttons: Vec<_> = out.iter().map(|e| e.mouse_button().0).collect();
-        assert_eq!(buttons, [1, 2, 4, 5]);
-        assert!(out.iter().all(|e| e.kind() == sdl::MOUSEBUTTONUP));
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(|b| sdl_button(BTN_LEFT + b)),
+            [1, 3, 2, 4, 5]
+        );
+    }
+
+    fn ups(out: &[SdlEvent]) -> Vec<u8> {
+        out.iter()
+            .filter(|e| e.kind() == sdl::MOUSEBUTTONUP)
+            .map(|e| e.mouse_button().0)
+            .collect()
+    }
+
+    #[test]
+    fn a_mouse_that_goes_away_lets_its_buttons_go() {
+        let mut reports = Reports::new(7);
+        let mut out = Vec::new();
+        reports.feed(EV_KEY, BTN_LEFT, 1, &mut out);
+        reports.feed(EV_KEY, BTN_LEFT + 1, 1, &mut out);
+        reports.correct(&[], &mut out);
+        reports.correct(&[], &mut out);
+        assert_eq!(ups(&out), [1, 3], "each once");
+    }
+
+    #[test]
+    fn after_dropped_events_the_held_buttons_are_what_is_down() {
+        let mut reports = Reports::new(7);
+        let mut out = Vec::new();
+        reports.feed(EV_KEY, BTN_LEFT, 1, &mut out);
+        reports.feed(EV_SYN, SYN_DROPPED, 0, &mut out);
+        // The rest of a torn report counts for nothing.
+        reports.feed(EV_REL, REL_X, 500, &mut out);
+        reports.feed(EV_SYN, SYN_REPORT, 0, &mut out);
+        assert!(reports.unsure);
+        assert_eq!(reports.motion, (0, 0));
+        out.clear();
+        let mut down = [0; KEY_BYTES];
+        let right = usize::from(BTN_LEFT) + 1;
+        down[right / 8] |= 1 << (right % 8);
+        reports.correct(&down, &mut out);
+        assert_eq!(ups(&out), [1]);
+        assert_eq!(out[1].kind(), sdl::MOUSEBUTTONDOWN);
+        assert_eq!(out[1].mouse_button().0, 3);
+        reports.feed(EV_REL, REL_X, 5, &mut out);
+        assert_eq!(reports.motion, (5, 0), "whole reports count again");
+    }
+
+    #[test]
+    fn a_full_queue_keeps_a_release_for_the_next_try() {
+        let mut out = vec![
+            SdlEvent::of_taken_motion(7, 1, 1),
+            SdlEvent::of_taken_button(7, 1, false),
+        ];
+        let mut room = 1;
+        deliver(&mut out, |_| {
+            room -= 1;
+            room >= 0
+        });
+        assert_eq!(ups(&out), [1]);
+        deliver(&mut out, |_| true);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_device_that_sends_a_key_goes_back_to_the_tv() {
+        // A letter, volume up, and OK.
+        for key in [30, 115, KEY_OK] {
+            let mut reports = Reports::new(7);
+            let mut out = Vec::new();
+            reports.feed(EV_KEY, BTN_LEFT, 1, &mut out);
+            reports.feed(EV_REL, REL_X, 1, &mut out);
+            assert!(!reports.keyboard);
+            reports.feed(EV_KEY, key, 1, &mut out);
+            assert!(reports.keyboard);
+        }
+    }
+
+    #[test]
+    fn events_of_a_mouse_given_back_before_count_no_more() {
+        let now = UsbMouse {
+            id: 8,
+            stop: None,
+            thread: None,
+        };
+        assert!(now.sent(&SdlEvent::of_taken_button(8, 1, true)));
+        assert!(!now.sent(&SdlEvent::of_taken_button(7, 1, true)));
+        assert!(!now.sent(&SdlEvent::default()));
     }
 
     #[test]

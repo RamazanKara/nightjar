@@ -389,6 +389,7 @@ impl<'a> App<'a> {
         self.guide_check_until = None;
         self.close_menu();
         self.sync_stream_input_mode();
+        self.usb_keyboards = Default::default();
         self.overlay.guests = Default::default();
         self.overlay.sample = None;
         self.overlay.poor = false;

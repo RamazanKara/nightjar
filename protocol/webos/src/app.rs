@@ -520,6 +520,10 @@ pub struct App<'a> {
     applied_input_mode: StreamInputMode,
     /// The USB mice, held while a stream captures them on webOS 24 and newer.
     usb_mouse: Option<crate::usb_mouse::UsbMouse>,
+    /// Those that sent keys during the running stream.
+    usb_keyboards: crate::usb_mouse::Keyboards,
+    /// False while a page of the TV (Settings, the Home bar) lies over Nightjar.
+    focused: bool,
     tx: Sender<Event>,
     rx: Receiver<Event>,
     /// Input for the next egui frame.
@@ -698,6 +702,8 @@ impl<'a> App<'a> {
             avoid_sdl_cursor_hide,
             applied_input_mode: StreamInputMode::default(),
             usb_mouse: None,
+            usb_keyboards: Default::default(),
+            focused: true,
             tx,
             rx,
             input: Vec::new(),

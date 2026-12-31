@@ -146,9 +146,6 @@ impl<'a> App<'a> {
         if desired == current {
             return;
         }
-        if !desired.takes_usb_mouse() {
-            self.usb_mouse = None;
-        }
         desired.apply_pointer(current, |action| match action {
             PointerAction::Show(show) => self.sdl.show_cursor(show),
             PointerAction::Relative(relative) => {
@@ -179,8 +176,23 @@ impl<'a> App<'a> {
             );
         }
         self.applied_input_mode = desired;
-        if desired.takes_usb_mouse() && self.usb_mouse.is_none() {
-            self.usb_mouse = crate::usb_mouse::UsbMouse::take(self.tx.clone());
+        self.sync_usb_mouse();
+    }
+
+    /// Holds the USB mice while a captured stream has the focus. A page of the TV over the stream
+    /// needs them for itself.
+    fn sync_usb_mouse(&mut self) {
+        let wanted = self.applied_input_mode.takes_usb_mouse() && self.focused;
+        if wanted && self.usb_mouse.is_none() {
+            let keyboards = self.usb_keyboards.clone();
+            self.usb_mouse = crate::usb_mouse::UsbMouse::take(self.tx.clone(), keyboards);
+        } else if !wanted && self.usb_mouse.take().is_some() {
+            let ups = input::release_mouse(&mut self.pads.held_mouse_buttons);
+            self.with_input(|q| {
+                for button in ups {
+                    let _ = q.send_mouse_button(button, false);
+                }
+            });
         }
     }
 
@@ -292,9 +304,14 @@ impl<'a> App<'a> {
     }
 
     pub fn sdl_event(&mut self, e: &SdlEvent) {
-        // Still queued when the mouse went back to the TV: it has no place on a page.
-        if e.is_from_taken_mouse() && !self.applied_input_mode.takes_usb_mouse() {
+        // Still queued when the mouse went back to the TV: its buttons were let go already.
+        if e.taken_mouse().is_some() && !self.usb_mouse.as_ref().is_some_and(|m| m.sent(e)) {
             return;
+        }
+        let focused = focused_after(self.focused, e);
+        if self.focused != focused {
+            self.focused = focused;
+            self.sync_usb_mouse();
         }
         let background = background_after(self.background, e);
         if self.background != background {
@@ -984,6 +1001,22 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
             _ => background,
         },
         _ => background,
+    }
+}
+
+/// Whether Nightjar has the TV's focus once `e` arrived. A TV that never says it is back is taken
+/// at its keys and clicks, which go to the page in front. Movement doesn't count: the first of a
+/// mouse just given back can still arrive here while the TV's page opens.
+pub(crate) fn focused_after(focused: bool, e: &SdlEvent) -> bool {
+    match e.kind() {
+        sdl::KEYDOWN | sdl::APP_DID_ENTER_FOREGROUND => true,
+        sdl::MOUSEBUTTONDOWN if e.taken_mouse().is_none() => true,
+        sdl::WINDOWEVENT => match e.window_event() {
+            sdl::WINDOWEVENT_FOCUS_LOST => false,
+            sdl::WINDOWEVENT_FOCUS_GAINED => true,
+            _ => focused,
+        },
+        _ => focused,
     }
 }
 

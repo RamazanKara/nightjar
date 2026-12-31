@@ -10,7 +10,7 @@ use nightjar_desktop_ui::input_source::InputSource;
 use crate::keyboard::Keyboard;
 
 use super::events::tv_decoder_behind_tick;
-use super::input::{StreamInputMode, apply_text_input, background_after};
+use super::input::{StreamInputMode, apply_text_input, background_after, focused_after};
 use super::render::{WaitSchedule, duration_to_wait_ms, should_draw_frame};
 use super::session::{leaving_quits, server_command_payload, stream_controls_hint};
 use super::{Event, LaunchSpec, host_record_from_entry};
@@ -527,6 +527,43 @@ fn a_usb_mouse_is_taken_only_while_a_stream_captures_it_on_webos_24() {
     assert!(!mode(true, MouseMode::Absolute, true).takes_usb_mouse());
     // Older TVs hide the pointer with SDL's empty cursor.
     assert!(!mode(true, MouseMode::Capture, false).takes_usb_mouse());
+}
+
+#[test]
+fn a_page_of_the_tv_over_the_stream_gets_the_mouse_until_nightjar_is_back() {
+    use crate::sdl;
+    let event = |kind: u32, window: u8| {
+        let mut e = sdl::Event::default();
+        e.bytes[..4].copy_from_slice(&kind.to_ne_bytes());
+        e.bytes[12] = window;
+        e
+    };
+    let lost = event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_FOCUS_LOST);
+    assert!(!focused_after(true, &lost));
+    // Nothing but a loss takes the focus away, nor does movement bring it back.
+    assert!(focused_after(true, &event(sdl::MOUSEMOTION, 0)));
+    assert!(!focused_after(false, &event(sdl::MOUSEMOTION, 0)));
+    assert!(!focused_after(false, &event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_ENTER)));
+    for back in [
+        event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_FOCUS_GAINED),
+        event(sdl::KEYDOWN, 0),
+        event(sdl::MOUSEBUTTONDOWN, 0),
+    ] {
+        assert!(focused_after(false, &back));
+    }
+    // A click of the mouse Nightjar held says nothing of who is in front.
+    assert!(!focused_after(false, &sdl::Event::of_taken_button(1, 1, true)));
+}
+
+#[test]
+fn a_mouse_given_back_lets_go_only_what_nobody_else_holds() {
+    use crate::input::{ButtonSource, release_mouse};
+    let mut held = Default::default();
+    ButtonSource::Mouse.changed(&mut held, 1, true);
+    ButtonSource::Mouse.changed(&mut held, 3, true);
+    ButtonSource::Remote.changed(&mut held, 3, true);
+    assert_eq!(release_mouse(&mut held), [1]);
+    assert_eq!(held.into_keys().collect::<Vec<_>>(), [3]);
 }
 
 #[test]
