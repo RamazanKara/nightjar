@@ -148,7 +148,7 @@ mod platform {
     use super::iso_coord::{
         acquire_iso_slot, invalidate_iso_pools, release_iso_slot, submit_pipelined,
         winusb_reset_port, EndpointInfo, Handles, InterfaceEntry, IsoEndpointState, IsoPoolState,
-        IsoSlot, PooledEvent, ResettableState, WinUsbPortReset,
+        IsoSlot, IsoTicket, PooledEvent, ResettableState, WinUsbPortReset,
     };
     use crate::usb::iso::iso_plan;
     use crate::usb::libusb::{standard, Standard};
@@ -691,7 +691,7 @@ mod platform {
             }
             let ep_stream = self.iso_stream(address);
 
-            let reply = match transfer.direction {
+            let sent = match transfer.direction {
                 Direction::In => {
                     let mut descs = vec![UsbdIsoPacketDescriptor::default(); transfer.iso.len()];
                     let result = self.submit_iso(
@@ -716,10 +716,10 @@ mod platform {
                             }
                         },
                     );
-                    match result {
+                    result.map(|(result, ticket)| (match result {
                         Ok(_) => pack_winusb_iso_in(transfer.length, &transfer.iso, &descs, &slot.buffer[..total]),
                         Err(status) => Reply::failed(status),
-                    }
+                    }, ticket))
                 }
                 Direction::Out => {
                     let result = self.submit_iso(
@@ -741,16 +741,25 @@ mod platform {
                             }
                         },
                     );
-                    match result {
+                    result.map(|(result, ticket)| (match result {
                         Ok(transferred) => pack_winusb_iso_out(transfer.length, &transfer.iso, transferred),
                         Err(status) => Reply::failed(status),
-                    }
+                    }, ticket))
                 }
+            };
+            let reply = match sent {
+                Ok((reply, ticket)) => {
+                    ep_stream.lock().unwrap_or_else(PoisonError::into_inner).finish(ticket, &reply);
+                    reply
+                }
+                Err(status) => Reply::failed(status),
             };
             release_iso_slot(&self.closed, &self.resettable, &self.iso_pools, address, slot);
             reply
         }
 
+        /// Submits an isochronous transfer and waits for its end. The caller tells the stream how
+        /// it went ([`IsoEndpointState::finish`]), which only the packets say.
         fn submit_iso(
             &self,
             entry: InterfaceEntry,
@@ -758,7 +767,7 @@ mod platform {
             cancelled: &AtomicBool,
             cancel_handle: HANDLE,
             mut issue: impl FnMut(bool, *mut OVERLAPPED) -> WinBool,
-        ) -> Result<u32, i32> {
+        ) -> Result<(Result<u32, i32>, IsoTicket), i32> {
             let event = PooledEvent::acquire(&self.event_pool)?;
             let mut overlapped = OVERLAPPED { hEvent: event.handle(), ..Default::default() };
             let (immediate, ticket) = submit_pipelined(ep_stream, |try_continue| {
@@ -786,11 +795,7 @@ mod platform {
                     cancel_handle,
                 )
             };
-            ep_stream
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .finish(ticket, result.is_ok());
-            result
+            Ok((result, ticket))
         }
     }
 

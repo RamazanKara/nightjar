@@ -61,7 +61,14 @@ impl IsoEndpointState {
 
     /// Completes or aborts a submission recorded by `submit_pipelined`: on error in the matching
     /// `(reset_epoch, stream_id)`, resets `streaming` so the next submission restarts cleanly.
-    pub(in crate::usb) fn finish(&mut self, ticket: IsoTicket, ok: bool) {
+    ///
+    /// WinUSB also completes a transfer in which every packet failed, and goes on doing so for as
+    /// long as the dead stream is continued, so that counts as an error too (libusb starts a new
+    /// stream after a single failed packet). One bad packet among good ones does not: a new
+    /// stream leaves a gap of some milliseconds, which would cost more than the packet did.
+    pub(in crate::usb) fn finish(&mut self, ticket: IsoTicket, reply: &Reply) {
+        let ok = reply.status == 0
+            && (reply.iso.is_empty() || reply.iso.iter().any(|packet| packet.status == 0));
         if !ok && self.reset_epoch == ticket.reset_epoch && self.stream_id == ticket.stream_id {
             self.streaming = false;
             self.stream_id = self.stream_id.wrapping_add(1);

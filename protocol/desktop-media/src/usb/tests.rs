@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use nightjar_core::usb::wire;
+use nightjar_core::usb::{wire, Reply};
 use rusb::TransferType;
 use rusb::constants::{LIBUSB_ERROR_NO_DEVICE, LIBUSB_ERROR_PIPE};
 
@@ -735,20 +735,21 @@ fn winusb_overlapped_cancel_preserves_econnreset_and_error_87_does_not_retry() {
     assert_eq!(overlapped_error_to_errno(1167, None), wire::ENODEV);
     assert_eq!(overlapped_error_to_errno(31, None), wire::EPIPE);
 
+    let (sent, failed) = (Reply::sent(0), Reply::failed(wire::EPROTO));
     // Concurrent pipelined iso submissions start ContinueStream=false then true without gaps.
     let ep = Arc::new(Mutex::new(IsoEndpointState::default()));
     let submitted = Arc::new(Mutex::new(Vec::<bool>::new()));
     let gate = Arc::new(std::sync::Barrier::new(3));
     std::thread::scope(|s| {
         for _ in 0..3 {
-            let (ep, submitted, gate) = (ep.clone(), submitted.clone(), gate.clone());
+            let (ep, submitted, gate, sent) = (ep.clone(), submitted.clone(), gate.clone(), sent.clone());
             s.spawn(move || {
                 gate.wait();
                 let (_, ticket) = submit_pipelined(&ep, |cont| {
                     submitted.lock().unwrap().push(cont);
                     Ok(())
                 }).unwrap();
-                ep.lock().unwrap().finish(ticket, true);
+                ep.lock().unwrap().finish(ticket, &sent);
             });
         }
     });
@@ -762,7 +763,7 @@ fn winusb_overlapped_cancel_preserves_econnreset_and_error_87_does_not_retry() {
         if cont { Err((21, wire::EPROTO)) } else { Ok(()) }
     }).unwrap();
     assert_eq!(attempts, vec![true, false]);
-    ep.lock().unwrap().finish(ticket_21, true);
+    ep.lock().unwrap().finish(ticket_21, &sent);
 
     let mut attempts_87 = Vec::new();
     let err = submit_pipelined(&ep, |cont| -> Result<(), (u32, i32)> {
@@ -776,10 +777,48 @@ fn winusb_overlapped_cancel_preserves_econnreset_and_error_87_does_not_retry() {
     let (_, stale_ticket) = submit_pipelined(&ep, |_| Ok(())).unwrap();
     ep.lock().unwrap().reset();
     let (_, new_ticket) = submit_pipelined(&ep, |_| Ok(())).unwrap();
-    ep.lock().unwrap().finish(stale_ticket, false);
+    ep.lock().unwrap().finish(stale_ticket, &failed);
     assert!(ep.lock().unwrap().is_streaming(), "stale completion must not reset active epoch");
-    ep.lock().unwrap().finish(new_ticket, false);
+    ep.lock().unwrap().finish(new_ticket, &failed);
     assert!(!ep.lock().unwrap().is_streaming());
+}
+
+/// A camera whose stream dies: from then on WinUSB completes every transfer that continues it,
+/// with nothing but failed packets, and only a new stream brings pictures again.
+#[test]
+fn winusb_starts_a_new_stream_after_one_that_died() {
+    use std::sync::Mutex;
+    use nightjar_core::usb::IsoPacket;
+    use super::winusb::iso_coord::{submit_pipelined, IsoEndpointState};
+    use super::winusb::{pack_winusb_iso_in, UsbdIsoPacketDescriptor};
+
+    const NOT_ACCESSED: u32 = 0xC002_0000;
+    let asked = [0u32, 4].map(|offset| IsoPacket { offset, length: 4, actual_length: 0, status: 0 });
+    let ep = Mutex::new(IsoEndpointState::default());
+    let alive = std::cell::Cell::new(false);
+    // One transfer: whether it continued the stream, and how many of its packets arrived. The
+    // camera loses the first `lost` packets by itself.
+    let transfer = |lost: usize| {
+        let (continued, ticket) = submit_pipelined(&ep, |continued| {
+            if !continued { alive.set(true); }
+            Ok(continued)
+        }).unwrap();
+        let packets = [0u32, 1].map(|at| {
+            let arrived = alive.get() && at as usize >= lost;
+            UsbdIsoPacketDescriptor { offset: at * 4, length: if arrived { 4 } else { 0 }, status: if arrived { 0 } else { NOT_ACCESSED } }
+        });
+        let reply = pack_winusb_iso_in(8, &asked, &packets, &[7; 8]);
+        assert_eq!(reply.status, 0, "WinUSB calls the transfer itself a success");
+        ep.lock().unwrap().finish(ticket, &reply);
+        (continued, reply.iso.iter().filter(|packet| packet.status == 0).count())
+    };
+    assert_eq!(transfer(0), (false, 2));
+    assert_eq!(transfer(1), (true, 1));
+    assert_eq!(transfer(0), (true, 2), "one bad packet does not break the stream off");
+    alive.set(false);
+    assert_eq!(transfer(0), (true, 0));
+    assert_eq!(transfer(0), (false, 2), "a new stream after the dead one");
+    assert_eq!(transfer(0), (true, 2));
 }
 
 #[test]
