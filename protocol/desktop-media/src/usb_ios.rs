@@ -48,6 +48,11 @@ pub fn refusal(_offer: Offer) -> Option<&'static str> {
     None
 }
 
+/// Whether the PC takes devices from here before a launch. There are none to take.
+pub fn takes_ahead(_native: Option<&NativeCapabilities>) -> bool {
+    false
+}
+
 /// A device that comes along with a stream. There is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Coming {

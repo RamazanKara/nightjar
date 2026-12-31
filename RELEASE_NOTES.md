@@ -28,7 +28,7 @@ Thanks to **JustAnotherPU** (@JustAnotherPU) for three changes at once for iPhon
 
 Thanks to **Randy Kim** (@rhkim1292) for **Scroll speed** ([#494](https://github.com/RamazanKara/Rubylight/pull/494)) and for bringing back a row of the settings ([#493](https://github.com/RamazanKara/Rubylight/pull/493)).
 
-Thanks to **Jason** (@jtsorlinis, [#512](https://github.com/RamazanKara/Rubylight/pull/512)), whose fix leaves you with one mouse pointer while the Control Center is open.
+Only one mouse pointer shows now while the Control Center is open. Thanks to **Jason** (@jtsorlinis, [#512](https://github.com/RamazanKara/Rubylight/pull/512)).
 
 Thanks to **Benja444** (@Benja444, [#540](https://github.com/RamazanKara/nightjar/issues/540)), who found out why DualSense haptics stuttered over Bluetooth on a Mac, measured it and wrote a first version of the fix.
 
