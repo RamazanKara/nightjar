@@ -41,31 +41,49 @@ pub enum Lang {
     ZhHant,
 }
 
-/// A language's table, as `build.rs` copied it.
-macro_rules! table {
-    ($code:literal) => {
-        include_str!(concat!(env!("OUT_DIR"), "/", $code, ".jsonl"))
-    };
-}
-
 /// Each language: the system language code it answers to, its own name, and its embedded JSONL
 /// table (`["english", "translated"]` per line).
 const LANGS: [(Lang, &str, &str, &str); 15] = [
     (Lang::En, "en", "English", ""),
-    (Lang::De, "de", "Deutsch", table!("de")),
-    (Lang::Es, "es", "Español", table!("es")),
-    (Lang::Fr, "fr", "Français", table!("fr")),
-    (Lang::It, "it", "Italiano", table!("it")),
-    (Lang::Ja, "ja", "日本語", table!("ja")),
-    (Lang::Ko, "ko", "한국어", table!("ko")),
-    (Lang::Pl, "pl", "Polski", table!("pl")),
-    (Lang::PtBr, "pt", "Português (Brasil)", table!("pt_br")),
-    (Lang::Ru, "ru", "Русский", table!("ru")),
-    (Lang::Tr, "tr", "Türkçe", table!("tr")),
-    (Lang::Uk, "uk", "Українська", table!("uk")),
-    (Lang::Vi, "vi", "Tiếng Việt", table!("vi")),
-    (Lang::ZhHans, "zh-hans", "简体中文", table!("zh_hans")),
-    (Lang::ZhHant, "zh-hant", "繁體中文", table!("zh_hant")),
+    (Lang::De, "de", "Deutsch", include_str!("strings/de.jsonl")),
+    (Lang::Es, "es", "Español", include_str!("strings/es.jsonl")),
+    (Lang::Fr, "fr", "Français", include_str!("strings/fr.jsonl")),
+    (Lang::It, "it", "Italiano", include_str!("strings/it.jsonl")),
+    (Lang::Ja, "ja", "日本語", include_str!("strings/ja.jsonl")),
+    (Lang::Ko, "ko", "한국어", include_str!("strings/ko.jsonl")),
+    (Lang::Pl, "pl", "Polski", include_str!("strings/pl.jsonl")),
+    (
+        Lang::PtBr,
+        "pt",
+        "Português (Brasil)",
+        include_str!("strings/pt_br.jsonl"),
+    ),
+    (Lang::Ru, "ru", "Русский", include_str!("strings/ru.jsonl")),
+    (Lang::Tr, "tr", "Türkçe", include_str!("strings/tr.jsonl")),
+    (
+        Lang::Uk,
+        "uk",
+        "Українська",
+        include_str!("strings/uk.jsonl"),
+    ),
+    (
+        Lang::Vi,
+        "vi",
+        "Tiếng Việt",
+        include_str!("strings/vi.jsonl"),
+    ),
+    (
+        Lang::ZhHans,
+        "zh-hans",
+        "简体中文",
+        include_str!("strings/zh_hans.jsonl"),
+    ),
+    (
+        Lang::ZhHant,
+        "zh-hant",
+        "繁體中文",
+        include_str!("strings/zh_hant.jsonl"),
+    ),
 ];
 
 fn parse_table(raw: &str) -> Vec<(String, String)> {
