@@ -1173,13 +1173,29 @@ pub(super) fn draw_controls_sections(
     rows.always();
     let compact =
         super::tv::overlay_mode(rows.tv, s.overlay_mode) == crate::config::OverlayMode::Compact;
-    rows.applies(s.overlay && compact || s.dual_screen, || {
-        if s.overlay {
-            not_used_with(tr(s.overlay_mode.label()))
+    let (shown, used, mode) = (
+        s.overlay,
+        s.overlay && compact || s.dual_screen,
+        s.overlay_mode,
+    );
+    let unused = move || {
+        if shown {
+            not_used_with(tr(mode.label()))
         } else {
             trf("Not used without {}", &[&tr("Performance overlay")])
         }
-    });
+    };
+    rows.applies(used, unused);
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["compact_overlay_metrics"],
+        "Visible metrics",
+        "What the compact performance overlay shows. More values explain more but cover more of the game.",
+        |ui, s| overlay_metrics_list(ui, "overlay-metrics", None, &mut s.compact_overlay_metrics),
+    );
+    rows.applies(used, unused);
     setting_row(
         ui,
         s,

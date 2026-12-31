@@ -28,7 +28,7 @@ fn the_profile_notice_lines_up_with_its_button() {
             )
             .unwrap();
     f.l.profiles.active = Some(travel);
-    f.settle();
+    in_section(&mut f, "Audio");
     let at = |text: &str| {
         f.placed
             .iter()

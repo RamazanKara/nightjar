@@ -58,12 +58,14 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Remote Monitor and Input-only entries | Yes | Yes | Yes | Remote Monitor sends no input, microphone, clipboard or commands. |
 | Input-only on any PC | Yes | Yes | Yes | Off by default. A 640×360, 30 fps, 500 kbps stream that is neither shown nor played. |
 | Settings per PC and per game, profiles by network, mobile data cap | Yes | Yes | Yes | |
+| The value of the profile in use at the setting itself | Yes | Yes | Yes | Desktop: every setting a profile can hold shows the profile's value, and a change there is saved in the profile. Android: resolution, frame rate, bitrate, codec and HDR on **Video** say the profile's value, and a change there is saved in the main settings. |
 | Profile for this screen | Yes | Yes | Yes | A stream started on that screen uses the profile, ahead of the network choice. |
 | Quick settings | Yes | Yes | Yes | Smoothness, picture, sound and controls share one page. Each choice changes its own setting. Search reaches the other sections, including **Expert**. |
 | Window modes (`Fullscreen`, `Borderless`, `Windowed`, macOS `Own Space`) | N/A | Yes | Yes | With the default trackpad mode, **Own Space** keeps three-finger swipes and Mission Control available for switching apps. It also works with screen sharing. During input capture, **Send system keys** sends `Cmd+Tab` and Mission Control’s keys to the PC where macOS allows it. `Borderless` stays the default on MacBooks with a notch. |
 | Settings search | Yes | Yes | Yes | Desktop: the search field or Ctrl+F. |
 | Only the settings changed from their defaults | Yes | Yes | Yes | Android: the **Customized settings** page, whose rows lead to the setting. Desktop: **Customized only** under the search field. |
 | Settings presets (Native, Desktop text, Enthusiast, Smooth TV, Wi-Fi / Away, Battery saver) | Yes | Yes | Yes | Apple TV also has 1080p and 1440p at 120 fps, on a TV with those modes. |
+| Own profiles beside the presets, chosen and turned off with one press | No | Yes | Yes | Also in Quick settings on desktop, iPhone, iPad, Apple TV and LG TVs. On Android the Profiles page chooses the active profile. |
 | Preview pictures for Frame pacing, HDR, Upscaling and Video scaling | Yes | Yes | Yes | |
 | PIN lock | Yes | Yes | Yes | Android can also lock individual PCs. |
 | Launching from a launcher or frontend | Yes | Yes | Yes | Android: TV home screen, Beacon, ES-DE, Daijisho, Pegasus and shortcuts. Desktop: `nightjar --host … [--app …] [--quit-on-exit]`, or moonlight-qt's `nightjar stream … …` with its stream options. |
@@ -110,6 +112,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Keep TV video smooth (automatic, `CompositorWatch`) | Yes | N/A | N/A | No setting: `CompositorWatch` detects dead `OnFrameRendered` callbacks or sustained post-handoff display judder with steady decoder output and enables an invisible `1×1` transparent child `SurfaceControl` (`SurfaceView`, API 29+, ticked every `1000 ms` off the UI thread), escalating immediately to the 1 dp opaque corner heartbeat when stalls persist. TCL TVs with MediaTek's MT5896 chip (such as the C6K) have the layer from the stream's start to its end on firmware before the TV maker's fix (T653T01/0012T01 V655, T653T02/0012T02 V339) or when the firmware version cannot be read, because a layer added later can hold the picture up there; fixed firmware keeps the watch alone, and the stream report names the layer (`TV display:`). Android TV compositor behaviour only; desktop has no counterpart. |
 | Phase-lock frame timing | Yes | Yes | Partial | Windows uses DXGI frame statistics, or the desktop compositor's (DWM) clock where there are none; Linux uses X11 (EGL/GLX sync control), Wayland (`wp_presentation` + DMA-BUF explicit syncobj), KMS, and DRM vblank (including the GPU/Vulkan renderer); macOS 14+ uses `CADisplayLink` vblank latch timing. |
 | Early decode (PyroWave) | N/A | Yes | Yes | Off by default; see [early decode](early-decode.md). |
+| Screen during a stream on a computer: on, or off after a time without input | N/A | Yes | Yes | On by default. Not on iPhone, iPad and Apple TV, where the system stops the app with the screen, and not on an LG TV. |
 | Rotation, picture-in-picture, external displays | Yes | N/A | N/A | The iPhone and iPad app shows a stream [on a connected monitor](ios.md#stream-on-a-monitor-or-tv) too. |
 | Switch apps while streaming | Yes | N/A | N/A | On Android a regular single-screen stream can stay connected for up to two minutes without picture-in-picture. Video still uses data. [Limits](recovery-and-quality.md) |
 | Safe fit, Picture position, Landscape (either side), Flip screen 180° | Yes | N/A | N/A | For a phone's camera cutout, curved edges and a controller plugged in on either side. |
@@ -217,6 +220,7 @@ Each sharing feature appears only when the host reports it and allows it for thi
 | Feature | Android | Windows | Linux | Notes |
 | --- | --- | --- | --- | --- |
 | Performance overlay: Compact, Statistics, Debug, host CPU and GPU, the PC's video encoder load | Yes | Yes | Yes | The desktop also shows the host's pipeline frame rates. |
+| Choose the values in the small overlay | Yes | Yes | Yes | Android: **Customize performance HUD**. Desktop, iPhone, iPad and Apple TV: **Visible metrics** for Compact. LG TVs draw Statistics only. |
 | This device's battery draw, time left and heat in the statistics; a message when heat slows it down | Yes | Yes | Yes | Windows reports no heat. iPhone and iPad report charge and heat, no watts. [Details](video-and-latency.md#battery-and-heat-of-this-device) |
 | Input latency test, decoder benchmark, timing CSV | Yes | Yes | Yes | The desktop has the latency benchmark page (input latency test and decoder benchmark) and exports statistics and the timing CSV. |
 

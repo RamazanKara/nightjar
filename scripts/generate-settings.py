@@ -218,6 +218,11 @@ def render_policy_rs(cat):
             c["network_grace_choices_s"],
             "Shared network dropout grace period choices in seconds.",
         ),
+        *fmt_u32_array(
+            "SCREEN_TIMEOUT_CHOICES_MIN",
+            c["screen_timeout_choices_min"],
+            "Minutes without input after which a stream lets go of the screen; 0 keeps it on.",
+        ),
         "/// The PC render resolution range in percent.",
         f"pub const RENDER_SCALE: RangeInclusive<u32> = {c['render_scale_min']}..={c['render_scale_max']};",
         "/// The global stick dead zone range in percent.",
