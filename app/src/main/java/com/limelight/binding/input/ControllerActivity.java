@@ -31,7 +31,7 @@ public final class ControllerActivity {
         return moved;
     }
 
-    /** The same for a controller Nightjar reads itself, whose axes rest at 0 and which Android does not see at all. */
+    /** Whether a controller is in use as it stands, by values that rest at 0. */
     static boolean played(int buttons, float leftX, float leftY, float rightX, float rightY, float leftTrigger,
             float rightTrigger) {
         return buttons != 0 || beyond(leftX) || beyond(leftY) || beyond(rightX) || beyond(rightY)

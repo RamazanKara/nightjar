@@ -125,10 +125,12 @@ public class ControllerUsbHotPathTest {
                 handler.reportControllerState(42, 0, 0.1f, -0.1f, 0.05f, 0f, 0.02f, 0f);
                 handler.reportControllerMotion(42, MoonBridge.LI_MOTION_TYPE_GYRO, 300f, 200f, 100f);
                 assertEquals(0, inputs[0]);
+                assertFalse(handler.holdsInput());
                 handler.reportControllerState(42, ControllerPacket.A_FLAG, 0f, 0f, 0f, 0f, 0f, 0f);
                 assertEquals("a button", 1, inputs[0]);
                 handler.reportControllerState(42, 0, 0f, 0f, 0f, -0.8f, 0f, 0f);
                 assertEquals("a stick", 2, inputs[0]);
+                assertTrue("until it is let go, also without another report", handler.holdsInput());
                 handler.reportControllerState(42, 0, 0f, 0f, 0f, 0f, 0f, 0.5f);
                 assertEquals("a trigger", 3, inputs[0]);
                 handler.reportControllerTouch(42, MoonBridge.LI_TOUCH_EVENT_DOWN, 0, 0.5f, 0.5f, 1f);

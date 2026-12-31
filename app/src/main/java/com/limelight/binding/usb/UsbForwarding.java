@@ -156,6 +156,7 @@ public final class UsbForwarding {
         UsbWaveformCompanion.releaseActiveDevice(device);
         UsbRumbleCompanion.releaseActiveDevice(device);
     };
+    private Runnable onInputTaken = () -> { };
     long releaseWaitMs = 4000L;
     private final Handler main = new Handler(Looper.getMainLooper());
     // By usbfs path, while it is forwarded or being attached.
@@ -327,6 +328,29 @@ public final class UsbForwarding {
     /** Overrides the callback invoked to release an in-process USB controller driver before opening a device. */
     public void setDeviceReleaser(DeviceReleaser releaser) {
         this.deviceReleaser = releaser;
+    }
+
+    /** Runs on the main thread when a device that may be input starts to go to the PC: somebody picked it or plugged it in. */
+    public void setOnInputTaken(Runnable listener) {
+        this.onInputTaken = listener;
+    }
+
+    /** Whether a device a person may play with goes to the PC now: Android sees none of what it does. */
+    public boolean takesInput() {
+        synchronized (forwarded) {
+            for (Forwarded entry : forwarded.values()) if (mayBeInput(entry.device)) return true;
+        }
+        return false;
+    }
+
+    /** A controller, mouse, keyboard, tablet or a device of its maker's own kind; not a drive, a camera or a headset alone. */
+    private static boolean mayBeInput(UsbDevice device) {
+        int interfaces = device.getInterfaceCount();
+        for (int i = 0; i < interfaces; i++) {
+            int kind = device.getInterface(i).getInterfaceClass();
+            if (kind == UsbConstants.USB_CLASS_HID || kind == UsbConstants.USB_CLASS_VENDOR_SPEC) return true;
+        }
+        return interfaces == 0;
     }
 
     /** Whether the device is hidden from forwarding (never offered or auto-attached). */
@@ -610,6 +634,7 @@ public final class UsbForwarding {
         if (releaser != null) releaser.release(device);
         Forwarded entry = new Forwarded(device, name);
         forwarded.put(path, entry);
+        if (mayBeInput(device)) onInputTaken.run();
         say(R.string.usb_forwarding_asking, name);
         long waitMs = releaseWaitMs;
         worker.execute(() -> {

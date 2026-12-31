@@ -1044,6 +1044,7 @@ final class GameHostActions {
         if (game.usbForwarding == null) {
             game.usbForwarding = new com.limelight.binding.usb.UsbForwarding(game, game.prefConfig, game.conn,
                     text -> game.messages.alert(text, Toast.LENGTH_LONG));
+            game.usbForwarding.setOnInputTaken(game.screenHold::noteInput);
         }
         return game.usbForwarding;
     }

@@ -44,7 +44,9 @@ final class GameScreenHold {
         timeoutMs = 0;
         released = false;
         handler.removeCallbacks(check);
-        setHeld(false);
+        setHeld(game.getWindow(), false);
+        // The window on another display holds the screen by itself for as long as it shows, also through a reconnect.
+        if (game.externalPresentation != null) setHeld(game.externalPresentation.getWindow(), true);
     }
 
     /** Any thread: the player did something. */
@@ -77,12 +79,19 @@ final class GameScreenHold {
     private void check() {
         // Set before the time is read, so input on another thread meanwhile is seen by one side or the other.
         released = true;
+        if (inUseUnseen()) lastInputMs = SystemClock.uptimeMillis();
         if (SystemClock.uptimeMillis() - lastInputMs < timeoutMs) {
             hold();
             return;
         }
         LimeLog.info("No input for " + timeoutMs / 60_000 + " minutes: the device's own screen timeout applies");
         setHeld(false);
+    }
+
+    /** Input that sends no event: a stick held at its end, and a device that goes to the PC over USB. */
+    private boolean inUseUnseen() {
+        return (game.usbForwarding != null && game.usbForwarding.takesInput())
+                || (game.controllerHandler != null && game.controllerHandler.holdsInput());
     }
 
     private void setHeld(boolean held) {
