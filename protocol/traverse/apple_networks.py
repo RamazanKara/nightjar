@@ -27,7 +27,7 @@ SDKS = {
 PROVIDERS = {"tailscale": "rltsnet", "zerotier": "zt"}
 EXPORTS = {
     "rltsnet": """
-        rlts_start_v2 rlts_login rlts_resolve rlts_dial rlts_pairing rlts_poll rlts_send rlts_recv rlts_healthy rlts_path rlts_close
+        rlts_start_v2 rlts_login rlts_resolve rlts_dial rlts_pairing rlts_pairing_bound rlts_stream rlts_poll rlts_send rlts_recv rlts_healthy rlts_path rlts_close
     """.split(),
     "zt": """
         rubylight_zt_idle rubylight_zt_interface rubylight_zt_bind rubylight_zt_prefix

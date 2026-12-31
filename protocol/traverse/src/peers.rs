@@ -11,8 +11,8 @@ use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
     sync::{
-        atomic::{AtomicU64, Ordering},
         LazyLock, RwLock,
+        atomic::{AtomicU64, Ordering},
     },
 };
 
@@ -22,7 +22,8 @@ struct Entry {
 }
 
 struct PeerTable {
-    entries: HashMap<SocketAddr, Entry>,
+    /// TCP and UDP sockets may have one address at once, so there can be several, the latest last.
+    entries: HashMap<SocketAddr, Vec<Entry>>,
     /// Sorted unique canonical IPs of `entries`' peers, kept for allocation-free
     /// `is_tunnelled_ip` lookups without scanning the whole map on every call.
     ips: Vec<IpAddr>,
@@ -70,12 +71,12 @@ impl Mark {
 impl Drop for Mark {
     fn drop(&mut self) {
         let mut peers = PEERS.write().unwrap();
-        // Only this mark's own entry: the port may have been registered again since.
-        if peers
-            .entries
-            .get(&self.address)
-            .is_some_and(|entry| entry.id == self.id)
-        {
+        // Only this mark's own entry: another socket may have the address too.
+        let Some(entries) = peers.entries.get_mut(&self.address) else {
+            return;
+        };
+        entries.retain(|entry| entry.id != self.id);
+        if entries.is_empty() {
             peers.entries.remove(&self.address);
             peers.rebuild_ips();
         }
@@ -88,13 +89,10 @@ pub fn register(address: SocketAddr, device: &str) -> Mark {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     {
         let mut peers = PEERS.write().unwrap();
-        peers.entries.insert(
-            address,
-            Entry {
-                id,
-                device: device.to_owned(),
-            },
-        );
+        peers.entries.entry(address).or_default().push(Entry {
+            id,
+            device: device.to_owned(),
+        });
         peers.rebuild_ips();
     }
     Mark { address, id }
@@ -128,6 +126,28 @@ pub fn is_tunnelled_ip(ip: IpAddr) -> bool {
     PEERS.read().unwrap().ips.binary_search(&ip).is_ok()
 }
 
+/// What a device is registered as that came through the built-in Tailscale without a tunnel.
+pub(crate) const TAILNET: &str = "tailnet";
+
+/// Whether `ip` stands for a device that came through this PC's built-in Tailscale without a
+/// tunnel (tsnet/streaming.go), as the host's servers see it. No punched path has such a source:
+/// those are 127.77.x.y.
+pub fn on_tailnet(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) if v4.octets()[..2] == [127, 78] => true,
+        ip => {
+            is_tunnelled_ip(ip)
+                && PEERS
+                    .read()
+                    .unwrap()
+                    .entries
+                    .iter()
+                    .filter(|(peer, _)| peer.ip() == ip)
+                    .any(|(_, entries)| entries.iter().any(|entry| entry.device == TAILNET))
+        }
+    }
+}
+
 /// The device a registered peer belongs to.
 pub fn device(peer: SocketAddr) -> Option<String> {
     PEERS
@@ -135,6 +155,7 @@ pub fn device(peer: SocketAddr) -> Option<String> {
         .unwrap()
         .entries
         .get(&canonical(peer))
+        .and_then(|entries| entries.last())
         .map(|entry| entry.device.clone())
 }
 
