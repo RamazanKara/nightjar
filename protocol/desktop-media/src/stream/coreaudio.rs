@@ -460,7 +460,11 @@ pub fn probe(wanted: &str) -> Answer {
     Answer {
         output: route.kind(),
         renders,
-        height: renders && Unit::spatial_mixer(route, SURROUND_714).is_ok(),
+        // All the way: a mixer may take the layout and still not start with it.
+        height: renders
+            && Unit::spatial_mixer(route, SURROUND_714)
+                .and_then(|mixer| mixer.initialize())
+                .is_ok(),
         head_tracking: false,
     }
 }
