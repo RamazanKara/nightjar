@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIFactory6, IDXGIOutput6,
     IDXGISwapChain, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_GPU_PREFERENCE,
-    DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, DXGI_GPU_PREFERENCE_MINIMUM_POWER,
+    DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, DXGI_GPU_PREFERENCE_MINIMUM_POWER, DXGI_OUTPUT_DESC1,
 };
 use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ};
@@ -155,19 +155,38 @@ pub fn swapchain_output_caps(device: *mut c_void, swapchain: *mut c_void) -> Opt
     }
 }
 
-/// Whether the monitor that `window` (an `HWND`) is on shows HDR now, and whether another one does.
-/// DXGI's outputs, a swap chain's too, keep the state from when their factory was made, so this
-/// makes a new one, as SDL does.
-pub fn hdr_monitors(window: *mut c_void) -> (bool, bool) {
+/// Every monitor as it is now, with whether `window` (an `HWND`) is on it. DXGI's outputs, a swap
+/// chain's too, keep the state from when their factory was made, so this makes a new one, as SDL does.
+fn monitors_now(window: *mut c_void) -> Vec<(bool, DXGI_OUTPUT_DESC1)> {
     // SAFETY: Plain DXGI calls, and a query on a window of this process.
     unsafe {
         let own = MonitorFromWindow(HWND(window), MONITOR_DEFAULTTONEAREST);
-        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return (false, false) };
-        own_and_another((0..).map_while(|index| factory.EnumAdapters1(index).ok())
+        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return Vec::new() };
+        (0..).map_while(|index| factory.EnumAdapters1(index).ok())
             .flat_map(|adapter| (0..).map_while(move |index| adapter.EnumOutputs(index).ok()))
             .filter_map(|output| output.cast::<IDXGIOutput6>().ok()?.GetDesc1().ok())
-            .map(|desc| (desc.Monitor == own, desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020)))
+            .map(|desc| (desc.Monitor == own, desc))
+            .collect()
     }
+}
+
+fn shows_hdr(desc: &DXGI_OUTPUT_DESC1) -> bool {
+    desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
+}
+
+/// Whether the monitor that `window` (an `HWND`) is on shows HDR now, and whether another one does.
+pub fn hdr_monitors(window: *mut c_void) -> (bool, bool) {
+    own_and_another(monitors_now(window).iter().map(|(own, desc)| (*own, shows_hdr(desc))))
+}
+
+/// The monitor that `window` (an `HWND`) is on, as it is now.
+pub fn own_monitor(window: *mut c_void) -> Option<DXGI_OUTPUT_DESC1> {
+    monitors_now(window).into_iter().find_map(|(own, desc)| own.then_some(desc))
+}
+
+/// The brightest the monitor under `window` (an `HWND`) gets in cd/m2, while it shows HDR.
+pub fn hdr_peak(window: *mut c_void) -> Option<f32> {
+    own_monitor(window).filter(shows_hdr).map(|desc| desc.MaxLuminance)
 }
 
 /// Of `monitors`, each with whether it is the window's own and whether it shows HDR: whether the

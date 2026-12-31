@@ -266,6 +266,8 @@ fn on_windows_hdr_is_offered_only_where_a_stream_can_start() {
         (false, true, false, false, "HDR on here, no brighter than Windows' SDR white"),
         (false, false, true, true, "HDR on another monitor: move the window"),
         (false, true, true, true, "no headroom here, HDR on another monitor"),
+        (true, false, false, false, "moved off a monitor whose HDR is off since"),
+        (true, false, true, true, "moved off a monitor with HDR on"),
     ] {
         assert_eq!(windows_display_hdr_for(window_hdr, (own, another)), offered, "{case}");
     }

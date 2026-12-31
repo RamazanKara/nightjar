@@ -706,14 +706,17 @@ fn beta_releases_ask_the_list_and_take_the_newest_with_an_apk() {
         fetch_newest_android(&net, false).unwrap().tag,
         "v8.3.1-rc.10"
     );
-    assert!(fetch_newest_android(&net, true).is_err(), "no root APK");
+    let asked = net.0.lock().unwrap().len();
+    // None of the betas is for this device: the latest full release.
+    assert_eq!(fetch_newest_android(&net, true).unwrap().tag, "v8.3.0");
+    assert_eq!(net.0.lock().unwrap().len(), asked + 2);
     let api = "api.github.com/repos/RamazanKara";
     assert_eq!(
         net.0.lock().unwrap()[..3],
         [
             format!("{api}/nightjar/releases/latest"),
             format!("{api}/Rubylight/releases/latest"),
-            format!("{api}/nightjar/releases?per_page=10"),
+            format!("{api}/nightjar/releases?per_page=30"),
         ]
     );
 }

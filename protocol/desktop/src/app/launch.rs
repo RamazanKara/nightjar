@@ -618,6 +618,9 @@ impl App {
         if !busy {
             self.full_chroma_off = None;
             self.hdr_wait = None;
+            self.sdr_once &= from == LaunchFrom::Retry;
+            #[cfg(windows)]
+            self.hdr_switch.new_start();
             self.dock_vrr_checked = false;
             self.dock_vrr_note = None;
             self.steamos_vrr_overlay_note = None;
@@ -749,14 +752,46 @@ impl App {
         settings: &config::Settings,
         what: &str,
         advice: &str,
+        failure: ui::Failure,
     ) {
         let mode = stream::stream_mode(settings, stream_display_of(self.window));
-        self.start_failed(
-            launch,
-            Some(name),
-            Some(mode),
-            format!("{what}\n\n{advice}"),
-        );
+        self.pending_client_commands = None;
+        if self.split_launch_failed() {
+            return;
+        }
+        let body = refusal_text(what, advice, failure);
+        self.show_failure(launch, Some(name), Some(mode), body, failure);
+    }
+
+    /// What the player can do about a stream without its HDR here.
+    fn no_hdr_advice(&self, refusal: handheld::HdrRefusal, why: &str, hdr_auto: bool) -> String {
+        #[cfg(windows)]
+        if let Some(advice) = self.screen_hdr_trouble(refusal, hdr_auto) {
+            return advice.to_owned();
+        }
+        #[cfg(not(windows))]
+        let _ = hdr_auto;
+        match refusal {
+            handheld::HdrRefusal::TurnHdrOn => {
+                tr("Turn HDR on for this display, then start the stream again.").to_owned()
+            }
+            handheld::HdrRefusal::RendererSdr => {
+                self.gpu_missing(strings::en("HDR")).unwrap_or_else(|| {
+                    trf(
+                        "This display has HDR on, but the renderer cannot present HDR: {}.",
+                        &[&why],
+                    )
+                })
+            }
+            handheld::HdrRefusal::ReopenHere => tr(
+                "HDR is on for this display, but Nightjar only sees that when it opens there. Close Nightjar here, open it again, then start the stream.",
+            )
+            .to_owned(),
+            handheld::HdrRefusal::MoveWindow => tr(
+                "Move this window to the display with HDR on, then start the stream again.",
+            )
+            .to_owned(),
+        }
     }
 
     /// The PC refused full chroma after `plan`'s launch, so its app runs there: the PC is
@@ -1240,6 +1275,9 @@ impl App {
             ],
             cli_options.is_some_and(|options| options.hdr.is_some()),
         );
+        if self.sdr_once {
+            settings.hdr = false;
+        }
         let input_only = input_only_launch(audio_only, app.role(small));
         if input_only {
             input_only_settings(&mut settings);
@@ -1329,6 +1367,12 @@ impl App {
                 "nightjar: steamos: Steam Performance Overlay is off with VRR enabled; set it to level 1 or higher if Gamescope VRR pacing stalls"
             );
         }
+        // The screen first: the renderer, the stream's rate and the decoder checks below follow it.
+        #[cfg(windows)]
+        if self.screen_hdr_waits(&settings, hdr_auto) {
+            self.network_launch = Some((host_id, app_id, resume, kind));
+            return;
+        }
         self.gpu_failure = None;
         // Sharper colored text without the GPU renderer starts without it (`full_chroma::decide`), as
         // on a decoder without it; anything else that needs the renderer refuses the stream.
@@ -1399,6 +1443,13 @@ impl App {
         let hdr_output = sdl::hdr_available(self.renderer)
             || monitor_hdr
             || (settings.hdr && kms_planes && kms_display_hdr(self.window));
+        // The renderer's report stays when the window moves off a screen with HDR on.
+        #[cfg(windows)]
+        let hdr_output = hdr_output && (!settings.hdr || self.start_shows_hdr());
+        #[cfg(windows)]
+        let may_come = self.hdr_switch.refusal().is_none();
+        #[cfg(not(windows))]
+        let may_come = true;
         // The window's HDR report can come a moment after it is shown. The start waits for it
         // over the next frames and comes back here (`network_launch`), so the launcher keeps
         // drawing and Cancel works; at the wait's end it goes on with what the window reports.
@@ -1408,7 +1459,7 @@ impl App {
             && hdr_wait_goes_on(
                 &mut self.hdr_wait,
                 Instant::now(),
-                sdl::window_hdr_may_come(self.renderer),
+                may_come && sdl::window_hdr_may_come(self.renderer),
             )
         {
             self.network_launch = Some((host_id, app_id, resume, kind));
@@ -1435,29 +1486,17 @@ impl App {
                     "the compositor reports no HDR for this window",
                     handheld::SdrReason::says,
                 );
-                eprintln!("nightjar: HDR asked for, refused: {why}");
-                let advice = match sdl::hdr_refusal(self.renderer) {
-                    // No desktop here to turn HDR on in.
-                    _ if kms::active() => kms_no_hdr(kms_renderer_work(&settings), kms_planes),
-                    handheld::HdrRefusal::TurnHdrOn => {
-                        tr("Turn HDR on for this display, then start the stream again.").to_owned()
-                    }
-                    handheld::HdrRefusal::RendererSdr => {
-                        self.gpu_missing(strings::en("HDR")).unwrap_or_else(|| {
-                            trf(
-                                "This display has HDR on, but the renderer cannot present HDR: {}.",
-                                &[&why],
-                            )
-                        })
-                    }
-                    handheld::HdrRefusal::ReopenHere => tr(
-                        "HDR is on for this display, but Nightjar only sees that when it opens there. Close Nightjar here, open it again, then start the stream.",
-                    )
-                    .to_owned(),
-                    handheld::HdrRefusal::MoveWindow => tr(
-                        "Move this window to the display with HDR on, then start the stream again.",
-                    )
-                    .to_owned(),
+                let refusal = sdl::hdr_refusal(self.renderer);
+                eprintln!(
+                    "nightjar: HDR asked for, refused ({}): {why}{}",
+                    refusal.case(),
+                    self.screen_hdr_facts()
+                );
+                // No desktop with KMS to turn HDR on in.
+                let advice = if kms::active() {
+                    kms_no_hdr(kms_renderer_work(&settings), kms_planes)
+                } else {
+                    self.no_hdr_advice(refusal, why, hdr_auto)
                 };
                 self.output_refused(
                     (host_id, app_id, resume, kind),
@@ -1465,6 +1504,7 @@ impl App {
                     &settings,
                     tr("HDR output unavailable"),
                     &advice,
+                    ui::Failure::NoHdr,
                 );
                 return;
             }
@@ -1542,6 +1582,7 @@ impl App {
                         &settings,
                         tr("PyroWave output unavailable"),
                         &advice,
+                        ui::Failure::Start,
                     );
                     return;
                 }
@@ -1560,6 +1601,7 @@ impl App {
                         &settings,
                         tr("PyroWave GPU decoding unavailable"),
                         &advice,
+                        ui::Failure::Start,
                     );
                     return;
                 }
@@ -2009,6 +2051,15 @@ pub(crate) fn audio_only_app(direction: stream::AudioOnly) -> nightjar_core::htt
 pub(crate) use crate::app_types::{ControllersFrom, controllers_line, hdr_is_auto};
 #[cfg(test)]
 pub(crate) use crate::app_types::{ControllersOffNotice, controllers_notice};
+
+/// The card's text for a start this device cannot show. Only its first sentence stands on the card,
+/// the rest under Details (`error_details::split`): for HDR that is the reason.
+pub(crate) fn refusal_text(what: &str, advice: &str, failure: ui::Failure) -> String {
+    match failure {
+        ui::Failure::NoHdr => format!("{advice}\n\n{what}"),
+        _ => format!("{what}\n\n{advice}"),
+    }
+}
 
 /// Why no read of the list a launch waits for could start: the PC was removed, or this device's
 /// key is still being made.

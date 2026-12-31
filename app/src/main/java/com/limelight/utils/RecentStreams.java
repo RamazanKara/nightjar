@@ -30,7 +30,7 @@ public final class RecentStreams {
     static final int MAX_ROWS = 8;
     static final String DIRECTORY = "recent-streams";
     /** Ends the name of a whole row of this version: one still being written, or from before an update, is left out. */
-    private static final String WHOLE = "-" + BuildConfig.VERSION_CODE;
+    private static final String WHOLE = "-" + BuildConfig.VERSION_NAME;
 
     /** This process's rows that could not be saved. */
     private static final ArrayDeque<String> UNSAVED = new ArrayDeque<>();
