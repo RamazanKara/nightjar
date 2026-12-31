@@ -120,7 +120,7 @@ This page lists every feature with a link to its guide. Features available on on
 - **Clipboard sync** (off by default). Copy on one side, paste on the other: text in both directions, and images on request from the Control Center. [Clipboard](sharing.md#clipboard)
 - **Files.** Transfers to and from the PC's file-transfer folder, including from Android's share sheet. [Files](sharing.md#files)
 - **Shared folders.** Browse, download from and upload to folders the PC shares. [Shared folders](sharing.md#shared-folders)
-- **USB devices.** Plug a wheel, pedals, a flight stick or a drawing tablet into this device, and Nightjar asks once whether to use it on the PC. From then on it comes along by itself and is there before the game starts. Drives, webcams, security keys and more are in the list **USB devices**, in the PC's menu and in the Control Center. Windows, macOS, Linux and Android, Android TV included. A controller that is on the PC is not also read as a local gamepad. [USB devices](sharing.md#usb-devices)
+- **USB devices.** Plug a wheel, pedals, a flight stick or a drawing tablet into this device, and Nightjar asks once whether to use it on the PC. A drawing tablet whose pen already works in the stream is not asked about. From then on it comes along by itself and is there before the game starts. Drives, webcams, security keys and more are in the list **USB devices**, in the PC's menu and in the Control Center. Windows, macOS, Linux and Android, Android TV included. A controller that is on the PC is not also read as a local gamepad. [USB devices](sharing.md#usb-devices)
 
 Each needs a host that offers it (Rubylight 3.0) and allows it for this device.
 
