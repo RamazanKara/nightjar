@@ -351,7 +351,7 @@ public class ControllerPartsTest {
         assertEquals(-10, card().stickDeadzonePercent());
         assertEquals(-10, prefs().getInt(INNER, 0));
         drag(x, y, x + 900, y - 900);
-        assertEquals(-20, prefs().getInt(INNER, 0));
+        assertEquals("the lowest there is", -30, prefs().getInt(INNER, 0));
     }
 
     @Test public void playingTheDialMovesTheSticksWithoutStoringAnything() {
