@@ -45,6 +45,7 @@ const HIDDEN: &[&str] = &[
     // webOS TVs too)
     "right_drag_camera",
     "pointer_region_lock",
+    "scroll_speed",
     "clipboard_sync",
     "native_touchpad",
     "stream_hotkeys",
@@ -159,6 +160,7 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     "disable_ui_gamepad",
     "mouse_mode",
     "mouse_speed",
+    "scroll_speed",
     "clipboard_sync",
     "capture_system_keys",
     "system_keys_fullscreen_only",

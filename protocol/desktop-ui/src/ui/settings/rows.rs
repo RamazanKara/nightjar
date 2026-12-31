@@ -249,6 +249,7 @@ pub(in crate::ui) fn value_text_for(
         "frame_pacing" => tr(s.frame_pacing.label()).to_owned(),
         "mouse_mode" => mouse_name(super::tv::effective_tv_mouse_mode(tv, s.mouse_mode)).to_owned(),
         "mouse_speed" => format!("{}%", s.mouse_speed),
+        "scroll_speed" => format!("{}%", s.scroll_speed),
         "mouse_emulation_sensitivity" => format!("{}%", s.mouse_emulation_sensitivity),
         "emulated_controller" => emulated_controller_name(&s.emulated_controller).to_owned(),
         "deadzone" => format!("{}%", s.deadzone),

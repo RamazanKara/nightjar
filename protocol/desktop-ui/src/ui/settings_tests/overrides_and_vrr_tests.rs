@@ -1971,3 +1971,47 @@ fn sound_output_delay_shows_only_where_it_does_something() {
         "Short"
     );
 }
+
+/// Scroll speed steps down to 1 %, and a third of the way along its rail is still a slow speed: an iPad's
+/// trackpad needs the low ones.
+#[test]
+fn scroll_speed_reaches_one_percent_with_room_for_slow_speeds() {
+    let mut f = settings_with(Settings {
+        scroll_speed: 2,
+        ..Settings::default()
+    });
+    f.l.ios = true;
+    f.l.settings_view.query = "scroll speed".into();
+    f.settle();
+    let row = f
+        .placed
+        .iter()
+        .find(|(t, ..)| t == "Scroll speed")
+        .unwrap()
+        .1;
+    let rail = f
+        .ctx
+        .viewport(|v| {
+            let layers = v.prev_pass.widgets.layers();
+            let mut rails = layers.flat_map(|(_, all)| all.iter()).filter(|w| {
+                w.sense.senses_drag()
+                    && !w.sense.senses_click()
+                    && w.sense.is_focusable()
+                    && (w.rect.center().y - row.center().y).abs() < 60.0
+            });
+            rails.next().map(|w| w.id)
+        })
+        .expect("the slider's rail");
+    f.ctx.memory_mut(|m| m.request_focus(rail));
+    f.settle();
+    f.press(Key::ArrowLeft);
+    assert_eq!(f.l.settings.scroll_speed, 1);
+    let rect = f.ctx.read_response(rail).unwrap().rect;
+    let third = Pos2::new(rect.left() + rect.width() / 3.0, rect.center().y);
+    f.click_at(third, egui::PointerButton::Primary);
+    assert!(
+        (4..=10).contains(&f.l.settings.scroll_speed),
+        "{}",
+        f.l.settings.scroll_speed
+    );
+}

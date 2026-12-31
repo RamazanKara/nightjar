@@ -202,6 +202,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["right_drag_camera"],
         &["pointer_region_lock"],
         &["mouse_speed"],
+        &["scroll_speed"],
         &["mouse_nav_buttons"],
         &["native_touchpad", "exclusive_trackpad"],
         &["keyboard_follows_text_fields"],

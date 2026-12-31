@@ -195,6 +195,27 @@ pub(super) fn draw_controls_sections(
         ui,
         s,
         rows,
+        &["scroll_speed"],
+        "Scroll speed",
+        "How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.",
+        |ui, s| {
+            // An iPad's trackpad turns far more than a wheel's notches, so its speeds are the low ones:
+            // the rail runs in ratios, which gives them room.
+            log_slider(
+                ui,
+                &mut s.scroll_speed,
+                1..=300,
+                1.0,
+                percent,
+                |rail| rail.logarithmic(true).step_by(1.0),
+                |field| field.suffix("%"),
+            )
+        },
+    );
+    setting_row(
+        ui,
+        s,
+        rows,
         &["mouse_nav_buttons"],
         "Mouse back/forward buttons",
         "Forward side Back and Forward mouse buttons to the PC.",
