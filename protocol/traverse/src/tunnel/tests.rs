@@ -7,16 +7,29 @@ use crate::record::Keys;
 /// exchange and a media datagram go through both ways.
 #[test]
 fn a_device_reaches_the_hosts_tcp_and_media_ports_through_the_tunnel() {
+    reaches_the_host_at([127, 0, 0, 1].into());
+}
+
+/// A host that listens on IPv6 only (`address_family = ipv6`).
+#[test]
+fn a_device_reaches_a_host_that_listens_on_ipv6_only() {
+    let address = IpAddr::V6(std::net::Ipv6Addr::LOCALHOST);
+    if UdpSocket::bind((address, 0)).is_ok() {
+        reaches_the_host_at(address);
+    }
+}
+
+fn reaches_the_host_at(address: IpAddr) {
     // The "host's" services: an echo server on TCP and a UDP echo for video.
-    let service = TcpListener::bind("127.0.0.1:0").unwrap();
-    let video = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let service = TcpListener::bind((address, 0)).unwrap();
+    let video = UdpSocket::bind((address, 0)).unwrap();
     let ports = Ports {
         http: service.local_addr().unwrap().port(),
         video: video.local_addr().unwrap().port(),
         ..Ports::default()
     };
     // The services answer only a peer registered as tunnelled: the tunnel connects from
-    // 127.0.0.1 here, as a host bound to one address connects from that address, and must
+    // `address` here, as a host bound to one address connects from that address, and must
     // still never look like a program on this PC.
     thread::spawn(move || {
         for connection in service.incoming() {
@@ -49,8 +62,8 @@ fn a_device_reaches_the_hosts_tcp_and_media_ports_through_the_tunnel() {
         [2; 16],
         vec![device_node.local_addr().unwrap()],
         Bridge::Host {
-            service: "127.0.0.1".parse().unwrap(),
-            source: "127.0.0.1".parse().unwrap(),
+            service: address,
+            source: address,
             ports,
             device: "test device".into(),
         },
