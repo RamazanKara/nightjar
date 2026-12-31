@@ -109,6 +109,9 @@ pub enum UsbReason {
     NetworkAdapter,
     /// The client asked too often in a short time.
     TooMany,
+    /// The host's USB/IP driver failed, and it was installed without the restart of Windows its
+    /// installer asks for: that restart is the first thing to try.
+    Restart,
 }
 
 impl UsbReason {
@@ -125,6 +128,7 @@ impl UsbReason {
             Self::Locked => 8,
             Self::NetworkAdapter => 9,
             Self::TooMany => 10,
+            Self::Restart => 11,
         }
     }
 
@@ -141,6 +145,7 @@ impl UsbReason {
             8 => Some(Self::Locked),
             9 => Some(Self::NetworkAdapter),
             10 => Some(Self::TooMany),
+            11 => Some(Self::Restart),
             _ => None,
         }
     }
@@ -237,7 +242,7 @@ impl UsbMessage {
     }
 
     /// What a peer of `version` understands of this message: version 1 drops a status it cannot
-    /// read, so it gets a refusal without its reason, and nothing about waiting.
+    /// read, so it gets the reason it knows, or none, and nothing about waiting.
     pub fn for_version(self, version: u8) -> Option<Self> {
         match self {
             Self::Status {
@@ -248,11 +253,15 @@ impl UsbMessage {
                 if state == UsbState::Waiting {
                     return None;
                 }
-                let known = reason.wire() <= UsbReason::SessionEnd.wire();
+                let reason = match reason {
+                    UsbReason::Restart => UsbReason::Driver,
+                    known if known.wire() <= UsbReason::SessionEnd.wire() => known,
+                    _ => UsbReason::None,
+                };
                 Some(Self::Status {
                     request_id,
                     state,
-                    reason: if known { reason } else { UsbReason::None },
+                    reason,
                 })
             }
             other => Some(other),
@@ -443,12 +452,13 @@ mod tests {
             UsbReason::Locked,
             UsbReason::NetworkAdapter,
             UsbReason::TooMany,
+            UsbReason::Restart,
         ];
         for (wire, reason) in reasons.into_iter().enumerate() {
             assert_eq!(reason.wire(), wire as u8);
             assert_eq!(UsbReason::from_wire(wire as u8), Some(reason));
         }
-        assert_eq!(UsbReason::from_wire(11), None);
+        assert_eq!(UsbReason::from_wire(12), None);
     }
 
     #[test]
@@ -473,6 +483,13 @@ mod tests {
             );
             assert_eq!(refused.clone().for_version(2), Some(refused));
         }
+        // It says that the driver failed, all that such a peer has words for.
+        let failed = status(UsbState::Failed, UsbReason::Restart);
+        assert_eq!(
+            failed.clone().for_version(1),
+            Some(status(UsbState::Failed, UsbReason::Driver))
+        );
+        assert_eq!(failed.clone().for_version(2), Some(failed));
         for old in [
             status(UsbState::Failed, UsbReason::SessionEnd),
             status(UsbState::Refused, UsbReason::Limit),
