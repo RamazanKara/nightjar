@@ -37,8 +37,8 @@ final class GameAbout {
     private final TextView synopsis, source;
     private final CharSequence igdb;
     private final LinearLayout store;
-    private final View fetch;
-    private Runnable lookup;
+    private final View fetchSteam, fetchIgdb;
+    private Runnable askSteam, askIgdb;
     private final View ratings, members, critics;
     private final LinearLayout facts;
     private final int lines;
@@ -55,9 +55,12 @@ final class GameAbout {
         store = view.findViewById(R.id.detail_steam);
         RowPage page = new RowPage(store);
         ViewGroup group = page.surface();
-        fetch = page.action(group, context.getString(R.string.game_info_steam_get),
+        fetchSteam = page.action(group, context.getString(R.string.game_info_steam_get),
                 context.getString(R.string.game_info_steam_disclosure), page.open(group),
-                () -> { if (lookup != null) lookup.run(); });
+                () -> { if (askSteam != null) askSteam.run(); });
+        fetchIgdb = page.action(group, context.getString(R.string.game_info_igdb_get),
+                context.getString(R.string.game_info_igdb_disclosure), page.open(group),
+                () -> { if (askIgdb != null) askIgdb.run(); });
         ratings = view.findViewById(R.id.detail_ratings);
         members = view.findViewById(R.id.detail_rating_members);
         critics = view.findViewById(R.id.detail_rating_critics);
@@ -90,12 +93,25 @@ final class GameAbout {
         fold();
     }
 
-    /** Include what the host knows even when no online source has been selected. */
-    void show(GameInfoModel.Details details, ConsoleSnapshot.Source local, boolean steam, Runnable request) {
-        lookup = steam ? null : request;
-        store.setVisibility(lookup == null ? View.GONE : View.VISIBLE);
+    /**
+     * Include what the host knows even when no online source has been selected. {@code filled}: the other source has a part in
+     * {@code details}. {@code askSteam} and {@code askIgdb} are null where that source is not offered.
+     */
+    void show(GameInfoModel.Details details, ConsoleSnapshot.Source local, boolean steam, boolean filled, Runnable askSteam, Runnable askIgdb) {
+        this.askSteam = askSteam;
+        this.askIgdb = askIgdb;
+        boolean asks = askSteam != null || askIgdb != null;
+        store.setVisibility(asks ? View.VISIBLE : View.GONE);
+        // After a press the row of the other source stands there instead, and takes the focus.
+        boolean leaves = askSteam == null && fetchSteam.isFocused() || askIgdb == null && fetchIgdb.isFocused();
+        if (askSteam != null) fetchSteam.setVisibility(View.VISIBLE);
+        if (askIgdb != null) fetchIgdb.setVisibility(View.VISIBLE);
+        if (leaves) (askSteam != null ? fetchSteam : fetchIgdb).requestFocus();
+        if (askSteam == null) fetchSteam.setVisibility(View.GONE);
+        if (askIgdb == null) fetchIgdb.setVisibility(View.GONE);
         source.setVisibility(details == null || details.isEmpty() ? View.GONE : View.VISIBLE);
-        source.setText(steam ? Stores.name("steam", null) : igdb);
+        String valve = Stores.name("steam", null);
+        source.setText(!filled ? steam ? valve : igdb : steam ? valve + " · " + igdb : igdb + " · " + valve);
         String summary = details == null ? null : details.summary;
         if (!TextUtils.equals(synopsis.getText(), summary)) open = false;
         fold();
@@ -107,7 +123,7 @@ final class GameAbout {
                         android.text.format.DateFormat.getMediumDateFormat(context).format(new java.util.Date(local.lastPlayed * 1000L)));
             }
         }
-        boolean says = lookup != null || !known.isEmpty() || details != null && !details.isEmpty();
+        boolean says = asks || !known.isEmpty() || details != null && !details.isEmpty();
         view.setVisibility(says ? View.VISIBLE : View.GONE);
         if (plugin != null && !says) plugin.show(false);
         if (!says) return;
@@ -122,7 +138,8 @@ final class GameAbout {
     }
 
     void loading(boolean busy) {
-        RowPage.enable(fetch, !busy);
+        RowPage.enable(fetchSteam, !busy);
+        RowPage.enable(fetchIgdb, !busy);
     }
 
     private boolean rate(View rating, Double score, Integer count, int who, int counted) {

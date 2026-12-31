@@ -39,6 +39,8 @@ pub enum Command {
         id: u32,
         fetch: bool,
     },
+    /// A press asks IGDB about this game and puts what it knows first.
+    IgdbFacts(nightjar_policy::game_info::job::Game),
     Launch {
         host: u64,
         app: i32,

@@ -87,6 +87,11 @@ on the game page to load more details without a developer key. This sends that
 ID directly to Steam, which also sees your public IP address. Nightjar keeps the
 answer on this device. Opening the page never starts a Steam search.
 
+With an IGDB key, **Get game info from IGDB** asks IGDB again when Steam's info
+is shown, or when IGDB had nothing for the game. The source you asked last comes
+first, and the other one fills its gaps. If IGDB doesn't accept your client ID
+or secret, Nightjar says so.
+
 For optional background lookups, search Settings for **SteamGridDB** or
 **IGDB**. You can also find a service you already use under **Expert →
 Artwork and game info**. Clear its fields to stop using it. Steam lookups

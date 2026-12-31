@@ -740,6 +740,7 @@ impl<'a> App<'a> {
             | Command::SetGameInfoKeys(_)
             | Command::WantFacts(_)
             | Command::StoreFacts { .. }
+            | Command::IgdbFacts(_)
             | Command::PinPassed
             | Command::PinCancelled => {}
             // No browser to open a page in: its address, to open elsewhere.

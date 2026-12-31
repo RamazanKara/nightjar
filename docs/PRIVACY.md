@@ -224,7 +224,9 @@ app's cache folder (`game-info`) for up to 30 days; on computers its pictures
 take at most 512 MB. Those services see your
 public IP address and the game names; their own terms and privacy policies
 apply. Clear the service's fields to stop its background lookups. Choosing
-**Get game info from Steam** remains available independently.
+**Get game info from Steam** remains available independently. **Get game info
+from IGDB** on a game's page sends the same as the background lookup, for that
+one game, and is there only with an IGDB client ID and secret.
 
 **Choose picture** in a game's options asks SteamGridDB for the covers of that
 game when you open it, with your key: it sends the game's name or Steam app id,

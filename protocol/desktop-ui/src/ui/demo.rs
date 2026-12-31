@@ -474,6 +474,7 @@ fn fill_demo_facts(hosts: &mut Hosts) {
             aggregated_rating_count: Some(item.critic_count),
             release_year: Some(item.year),
             publisher: Some(item.publisher.to_owned()),
+            ..Default::default()
         };
         let steam = names::steam_of(game_id.as_deref(), store_pair);
         let key_with_steam = names::key(title, steam);

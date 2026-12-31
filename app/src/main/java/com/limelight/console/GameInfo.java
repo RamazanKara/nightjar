@@ -74,8 +74,11 @@ public final class GameInfo {
 
     /** {@link #coverWanted} for this game: an entry of the PC that is no game, such as its desktop, is never looked up. */
     static boolean coverWanted(Context context, NvApp app) {
-        if (!coverWanted(context)) return false;
-        Game game = Game.of(app);
+        return coverWanted(context) && isGame(Game.of(app));
+    }
+
+    /** False for an entry of the PC that is no game, such as its desktop. */
+    static boolean isGame(Game game) {
         try {
             return GameInfoModel.clean(game.name, game.gameId, game.storeSource, game.storeId).game;
         } catch (JSONException | RuntimeException | LinkageError e) {
@@ -320,10 +323,66 @@ public final class GameInfo {
         if (executor == null || !k.info()) return;
         noteKeys(k);
         executor.execute(() -> {
-            Entry entry = resolve(game, false, true);
-            JSONObject facts = entry == null ? null : entry.facts();
+            resolve(game, false, true);
+            JSONObject facts = pageFacts(game);
             main.post(() -> done.accept(facts));
         });
+    }
+
+    /** What a press on IGDB came to: the facts to show, or null and whether IGDB refused the keys. */
+    static final class IgdbAnswer {
+        final JSONObject facts;
+        final boolean refused;
+
+        IgdbAnswer(JSONObject facts, boolean refused) {
+            this.facts = facts;
+            this.refused = refused;
+        }
+    }
+
+    /** One press: IGDB's facts come first from now on, looked up again when none are kept. */
+    void requestIgdb(Game game, Consumer<IgdbAnswer> done) {
+        noteKeys(keys.get());
+        executor.execute(() -> {
+            IgdbAnswer answer = chooseIgdb(game);
+            main.post(() -> done.accept(answer));
+        });
+    }
+
+    @VisibleForTesting
+    IgdbAnswer chooseIgdb(Game game) {
+        if (!knowsIgdb(game)) resolve(game, false, true, true);
+        if (!knowsIgdb(game)) {
+            synchronized (sessionLock) {
+                return new IgdbAnswer(null, session != null && session.optBoolean("info_refused"));
+            }
+        }
+        Long id = steamId(game);
+        JSONObject steam = cachedSteam(id);
+        if (steam != null) {
+            try {
+                // What Steam gave stays, to fill gaps.
+                keepSteam(id, new JSONObject(steam.toString()).put("behind", true));
+            } catch (JSONException e) {
+                LimeLog.warning("Game info could not keep a choice");
+            }
+        }
+        return new IgdbAnswer(cachedFacts(game), false);
+    }
+
+    /** Whether a lookup left anything from IGDB. */
+    private boolean knowsIgdb(Game game) {
+        JSONObject record = cachedRecord(game);
+        GameInfoModel.Details details = record == null ? null : GameInfoModel.details(record.optJSONObject("facts"));
+        return details != null && !details.isEmpty();
+    }
+
+    private void keepSteam(long id, JSONObject facts) {
+        String key = "steam-store-" + id;
+        synchronized (ioLock(key)) {
+            write(new File(dir, key + ".json"), facts);
+            records.put(key, facts);
+        }
     }
 
     /**
@@ -431,12 +490,20 @@ public final class GameInfo {
         }
     }
 
-    /** The facts a record on disk holds, without any request; call off the main thread. Null when there are none. */
+    /** The facts kept on disk from Steam and IGDB, without any request; call off the main thread. Null when there are none. */
     public JSONObject cachedFacts(Game game) {
-        JSONObject selected = cachedSteam(steamId(game));
-        if (selected != null) return selected;
+        JSONObject steam = cachedSteam(steamId(game));
         JSONObject record = cachedRecord(game);
-        return record == null ? null : record.optJSONObject("facts");
+        try {
+            return GameInfoModel.shown(steam, record == null ? null : record.optJSONObject("facts"));
+        } catch (JSONException | RuntimeException | LinkageError e) {
+            return steam;
+        }
+    }
+
+    /** What a game's page shows of what is kept: without IGDB keys only what Steam gave. */
+    JSONObject pageFacts(Game game) {
+        return keys.get().info() ? cachedFacts(game) : cachedSteam(steamId(game));
     }
 
     /** A Steam identity supplied by the library. Never guess from a title. */
@@ -457,9 +524,9 @@ public final class GameInfo {
         return facts != null && facts.optLong("steam_id") == id ? facts : null;
     }
 
-    void requestSteam(long id, Consumer<JSONObject> done) {
+    void requestSteam(Game game, long id, Consumer<JSONObject> done) {
         executor.execute(() -> {
-            JSONObject facts = fetchSteam(id, plan -> send(plan, false));
+            JSONObject facts = fetchSteam(id, plan -> send(plan, false)) == null ? null : pageFacts(game);
             main.post(() -> done.accept(facts));
         });
     }
@@ -477,11 +544,7 @@ public final class GameInfo {
             JSONObject facts = GameInfoModel.ask(request.put("body", reply.body)).optJSONObject("facts");
             if (facts == null || facts.optLong("steam_id") != id) return null;
             facts.put("nightjar_source", "steam");
-            String key = "steam-store-" + id;
-            synchronized (ioLock(key)) {
-                write(new File(dir, key + ".json"), facts);
-                records.put(key, facts);
-            }
+            keepSteam(id, facts);
             return facts;
         } catch (JSONException | RuntimeException | LinkageError unavailable) {
             return null;
@@ -567,6 +630,11 @@ public final class GameInfo {
      */
     @VisibleForTesting
     Entry resolve(Game game, boolean wantCover, boolean wantFacts) {
+        return resolve(game, wantCover, wantFacts, false);
+    }
+
+    /** {@code again} asks even while the kept record holds. */
+    private Entry resolve(Game game, boolean wantCover, boolean wantFacts, boolean again) {
         GameInfoModel.Keys k = keys.get();
         boolean art = wantCover && k.art();
         boolean info = wantFacts && k.info();
@@ -575,7 +643,7 @@ public final class GameInfo {
             GameInfoModel.Cleaned c = GameInfoModel.clean(game.name, game.gameId, game.storeSource, game.storeId);
             File file = new File(dir, GameInfoModel.files(c.key, null)[0]);
             JSONObject record = read(c.key, file);
-            if (record == null || !GameInfoModel.fresh(record, wallSecs(), k, art, info)) {
+            if (again || record == null || !GameInfoModel.fresh(record, wallSecs(), k, art, info)) {
                 // Serialize lookups so shared session state (IGDB token and pace) and per-game
                 // read-modify-write merges never race across worker threads.
                 String signature = k.json(true, true).toString();
@@ -585,7 +653,7 @@ public final class GameInfo {
                         sessionKeys = signature;
                     }
                     record = read(c.key, file);
-                    if (record == null || !GameInfoModel.fresh(record, wallSecs(), k, art, info)) {
+                    if (again || record == null || !GameInfoModel.fresh(record, wallSecs(), k, art, info)) {
                         JSONObject lookedUp = new JSONObject().put("name", c.clean)
                                 .put("steam", c.steam == null ? JSONObject.NULL : c.steam);
                         GameInfoModel.Finished finished = GameInfoModel.lookup(transport, sleeper, GameInfo::wallSecs,

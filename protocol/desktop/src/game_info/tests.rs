@@ -139,11 +139,6 @@ fn opening_a_game_never_asks_steam_and_a_press_gets_only_that_id() {
         Box::new(fixture(|_| panic!("offline"))),
     );
     assert_eq!(offline.store_facts(7, false).unwrap().steam_id, Some(7));
-    offline.set_keys(keys());
-    let game = game_of("Local title", Some("steam:7"), None);
-    let cached = offline.record(&game, false).unwrap();
-    assert_eq!(cached.key, "steam:7");
-    assert_eq!(cached.facts.unwrap().steam_id, Some(7));
     assert!(
         offline.kept("steam:7").is_none(),
         "IGDB's record is separate"

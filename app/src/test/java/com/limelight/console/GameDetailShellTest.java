@@ -958,6 +958,60 @@ public class GameDetailShellTest {
         }
     }
 
+    /** With an IGDB key the page can always ask IGDB, and a key it refuses is said, not swallowed. */
+    @Test
+    public void withAKeyIgdbCanBeAskedAgainAndARefusedKeyIsSaid() throws Exception {
+        GameInfo previous = org.robolectric.util.ReflectionHelpers.getStaticField(GameInfo.class, "instance");
+        GameInfo.keyPrefs(context).edit().putString(GameInfo.KEY_IGDB_ID, "id").putString(GameInfo.KEY_IGDB_SECRET, "secret").commit();
+        org.robolectric.util.ReflectionHelpers.setStaticField(GameInfo.class, "instance", new GameInfo(temporary.newFolder(),
+                request -> new GameInfoModel.Reply(400, "", null), () -> GameInfo.keys(context), true));
+        try (ActivityController<Detail> controller = detail()) {
+            Detail page = loaded(controller);
+            page.render(running(), towerRunning());
+            android.view.View steam = action(page, R.string.game_info_steam_get), igdb = action(page, R.string.game_info_igdb_get);
+            // Its own lookup ends without an answer: both sources are offered.
+            for (int i = 0; i < 400 && igdb.getVisibility() != View.VISIBLE; i++) {
+                Thread.sleep(5);
+                org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            }
+            assertEquals(View.VISIBLE, igdb.getVisibility());
+            assertEquals(View.VISIBLE, steam.getVisibility());
+            igdb.performClick();
+            android.app.Dialog dialog = null;
+            for (int i = 0; i < 400 && dialog == null; i++) {
+                Thread.sleep(5);
+                org.robolectric.shadows.ShadowLooper.idleMainLooper();
+                dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            }
+            assertTrue(dialog != null);
+            assertEquals(page.getString(R.string.game_info_igdb_refused),
+                    ((android.widget.TextView) dialog.findViewById(android.R.id.message)).getText().toString());
+            dialog.dismiss();
+            android.widget.TextView source = page.findViewById(R.id.detail_about_source);
+            page.bindFactsForTest(new org.json.JSONObject().put("nightjar_source", "steam").put("summary", "Store entry").put("filled", true));
+            assertEquals(View.GONE, steam.getVisibility());
+            assertEquals(View.VISIBLE, igdb.getVisibility());
+            assertEquals("Steam · IGDB.com", source.getText().toString());
+            page.bindFactsForTest(new org.json.JSONObject().put("summary", "Its own"));
+            assertEquals(View.VISIBLE, steam.getVisibility());
+            assertEquals(View.GONE, igdb.getVisibility());
+            assertEquals("IGDB.com", source.getText().toString());
+        } finally {
+            GameInfo.keyPrefs(context).edit().clear().commit();
+            org.robolectric.util.ReflectionHelpers.setStaticField(GameInfo.class, "instance", previous);
+        }
+    }
+
+    /** The row that asks a source for the game's info, by its name. */
+    private static View action(Detail page, int name) {
+        android.view.ViewGroup rows = (android.view.ViewGroup) ((android.view.ViewGroup) page.findViewById(R.id.detail_steam)).getChildAt(0);
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            android.widget.TextView title = rows.getChildAt(i).findViewById(android.R.id.title);
+            if (page.getString(name).contentEquals(title.getText())) return rows.getChildAt(i);
+        }
+        throw new AssertionError("no such row");
+    }
+
     /** All of it anew, as the window does when something asks for it while it is laid out. */
     private static void layOut(Detail page) {
         layOut(page, 1080);

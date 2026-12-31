@@ -85,4 +85,8 @@
     <string name="game_info_steam_get">Ottieni informazioni sul gioco da Steam</string>
     <string name="game_info_steam_disclosure">L’ID del gioco verrà inviato a Steam.</string>
     <string name="game_info_steam_unavailable">Steam non ha potuto fornire dettagli su questo gioco.</string>
+    <string name="game_info_igdb_get">Ottieni informazioni sul gioco da IGDB</string>
+    <string name="game_info_igdb_disclosure">Il nome o l’ID Steam del gioco verrà inviato a IGDB.</string>
+    <string name="game_info_igdb_unavailable">IGDB non ha potuto fornire dettagli su questo gioco.</string>
+    <string name="game_info_igdb_refused">IGDB non ha accettato il tuo ID client o il tuo client secret.</string>
 </resources>

@@ -239,10 +239,11 @@ pub(super) fn show(
     #[cfg(not(test))]
     let show_source = true;
     if let Some(facts) = extra.filter(|_| show_source) {
-        let provider = if facts.steam_id.is_some() {
-            "Steam"
-        } else {
-            "IGDB.com"
+        let provider = match (facts.steam_id.is_some(), facts.filled) {
+            (true, false) => "Steam",
+            (true, true) => "Steam · IGDB.com",
+            (false, true) => "IGDB.com · Steam",
+            (false, false) => "IGDB.com",
         };
         let quiet = *ON_SURFACE_VARIANT;
         let font = regular(t::TYPE_CAPTION_SIZE);

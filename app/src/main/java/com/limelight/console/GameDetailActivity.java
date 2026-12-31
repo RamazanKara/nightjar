@@ -849,9 +849,10 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         if (!online && steam == null) return;
         GameInfo info = GameInfo.get(this);
         Thread thread = new Thread(() -> {
-            JSONObject kept = online ? info.cachedFacts(game) : info.cachedSteam(steam);
+            JSONObject kept = info.pageFacts(game);
             if (kept != null) runOnUiThread(() -> show.accept(kept));
-            else if (online) info.facts(game, show);
+            // What Steam gave does not stand in for IGDB: a lookup still due runs, and fills the gaps.
+            if (online && (kept == null || kept.has("steam_id"))) info.facts(game, show);
         }, "game-info-facts");
         thread.setDaemon(true);
         thread.start();

@@ -278,11 +278,18 @@ impl GameInfo {
             return None;
         }
         let key = format!("store:{id}");
-        if let Some(record) = self.kept(&key)
+        if let Some(mut record) = self.kept(&key)
             && let Some(facts) = record
                 .facts
+                .as_mut()
                 .filter(|f| f.steam_id == Some(id) && !f.is_empty())
         {
+            // Asked again after IGDB: Steam's come first again.
+            let first_again = fetch && std::mem::take(&mut facts.behind);
+            let facts = facts.clone();
+            if first_again {
+                self.keep(&record);
+            }
             return Some(facts);
         }
         if !fetch {
@@ -300,23 +307,44 @@ impl GameInfo {
         Some(facts)
     }
 
+    /// Whether a lookup of `key` left anything from IGDB.
+    fn knows(&self, key: &str) -> bool {
+        self.kept(key)
+            .and_then(|r| r.facts)
+            .is_some_and(|f| !f.is_empty())
+    }
+
+    /// IGDB's facts for `game` come first from now on, after a press: looked up again (blocking)
+    /// when none are kept, however recent the last try. What Steam gave stays to fill gaps. The
+    /// error says whether IGDB refused the keys.
+    pub fn choose_igdb(&self, game: &Game) -> Result<(), bool> {
+        let key = names::key(&game.name, game.steam);
+        if !self.knows(&key) {
+            self.look_up(game, false, true);
+        }
+        if !self.knows(&key) {
+            let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            return Err(session.as_ref().is_some_and(|s| s.refused().1));
+        }
+        if let Some(id) = game.steam
+            && let Some(mut store) = self.kept(&format!("store:{id}"))
+            && let Some(facts) = &mut store.facts
+        {
+            facts.behind = true;
+            self.keep(&store);
+        }
+        Ok(())
+    }
+
     /// The record of `game`, from the cache while it holds, else looked up now (blocking: call it
     /// off the UI thread). `cover` asks SteamGridDB for a cover too; facts are asked whenever IGDB
     /// has keys. None without keys.
     pub fn record(&self, game: &Game, cover: bool) -> Option<Record> {
-        // An explicitly chosen Steam description stays useful even with an IGDB account.
-        // Never fold it into a cover job or write it under the IGDB record's key.
-        if !cover
-            && let Some(id) = game.steam.and_then(|id| u32::try_from(id).ok())
-            && let Some(facts) = self.store_facts(id, false)
-        {
-            return Some(Record {
-                key: names::key(&game.name, game.steam),
-                facts: Some(facts),
-                info: cache::Outcome::Found,
-                ..Default::default()
-            });
-        }
+        self.look_up(game, cover, false)
+    }
+
+    /// [`Self::record`]; `again` asks even while the kept record holds.
+    fn look_up(&self, game: &Game, cover: bool, again: bool) -> Option<Record> {
         let keys = self.keys();
         let wants = Wants {
             cover: cover && keys.art(),
@@ -334,7 +362,7 @@ impl GameInfo {
         let key = names::key(&game.name, game.steam);
         if let Some(record) = self
             .kept(&key)
-            .filter(|r| r.fresh_with(wall_secs(), available, &keys))
+            .filter(|r| !again && r.fresh_with(wall_secs(), available, &keys))
         {
             return Some(record);
         }
@@ -342,7 +370,7 @@ impl GameInfo {
         // Another worker may have looked it up while this one waited.
         if let Some(record) = self
             .kept(&key)
-            .filter(|r| r.fresh_with(wall_secs(), available, &keys))
+            .filter(|r| !again && r.fresh_with(wall_secs(), available, &keys))
         {
             return Some(record);
         }

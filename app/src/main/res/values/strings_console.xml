@@ -9,6 +9,10 @@
     <string name="game_info_steam_get">Get game info from Steam</string>
     <string name="game_info_steam_disclosure">This sends the game’s ID to Steam.</string>
     <string name="game_info_steam_unavailable">Steam couldn’t provide details for this game.</string>
+    <string name="game_info_igdb_get">Get game info from IGDB</string>
+    <string name="game_info_igdb_disclosure">This sends the game’s name or Steam ID to IGDB.</string>
+    <string name="game_info_igdb_unavailable">IGDB couldn’t provide details for this game.</string>
+    <string name="game_info_igdb_refused">IGDB did not accept your client ID or secret.</string>
     <string name="game_share">Share</string>
     <string name="console_section_favourites">Favourites</string>
     <string name="console_section_continue">Continue playing</string>

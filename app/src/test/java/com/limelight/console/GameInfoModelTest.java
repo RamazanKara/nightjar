@@ -296,6 +296,61 @@ public class GameInfoModelTest {
         assertNotNull("a failed refresh leaves the local copy", info.cachedSteam(7L));
     }
 
+    /** Steam's info came over IGDB's and there was no way back to it. */
+    @Test
+    public void steamsInfoKeepsIgdbsAndIgdbCanBeAskedAgain() throws Exception {
+        File dir = temp();
+        GameInfo.Game game = new GameInfo.Game("Doom", null, "steam", "7");
+        boolean[] knows = {false};
+        List<JSONObject> sent = new ArrayList<>();
+        GameInfo info = new GameInfo(dir, request -> knows[0] || "twitch".equals(request.optString("service"))
+                ? igdbReply(request, sent, false) : new GameInfoModel.Reply(200, "[]", null), () -> IGDB, false);
+        info.setSleeper(GameInfoModelTest::advanceClock);
+        info.resolve(game, false, true);
+        assertNull(info.pageFacts(game));
+        assertNull(info.chooseIgdb(game).facts);
+        // A press asks at once, though "not found" would hold for a week.
+        knows[0] = true;
+        assertEquals("Shooter", info.chooseIgdb(game).facts.getJSONArray("genres").getString(0));
+
+        String body = "{\"7\":{\"success\":true,\"data\":{\"steam_appid\":7,\"short_description\":\"On a boat.\","
+                + "\"genres\":[{\"description\":\"Racing\"}]}}}";
+        assertNotNull(info.fetchSteam(7, plan -> new GameInfoModel.Reply(200, body, null)));
+        JSONObject both = info.pageFacts(game);
+        assertEquals("steam", both.getString("nightjar_source"));
+        assertEquals("Racing", both.getJSONArray("genres").getString(0));
+        assertEquals("IGDB's time stays", 36000, both.getLong("normally"));
+        assertTrue(both.getBoolean("filled"));
+
+        int asked = sent.size();
+        JSONObject back = info.chooseIgdb(game).facts;
+        assertEquals("what is kept is not asked for", asked, sent.size());
+        assertFalse(back.has("nightjar_source"));
+        assertEquals("Shooter", back.getJSONArray("genres").getString(0));
+        assertEquals("On a boat.", back.getString("summary"));
+        // The choice holds after a restart, and without keys only Steam's info shows.
+        assertEquals("Shooter", new GameInfo(dir, null, () -> IGDB, false).pageFacts(game).getJSONArray("genres").getString(0));
+        JSONObject alone = new GameInfo(dir, null, () -> new GameInfoModel.Keys("", "", ""), false).pageFacts(game);
+        assertEquals("Racing", alone.getJSONArray("genres").getString(0));
+        assertFalse(alone.has("normally") && !alone.isNull("normally"));
+        assertNotNull(info.fetchSteam(7, plan -> new GameInfoModel.Reply(200, body, null)));
+        assertEquals("Racing", info.pageFacts(game).getJSONArray("genres").getString(0));
+    }
+
+    @Test
+    public void aPressSaysWhenIgdbRefusedTheKeys() throws Exception {
+        int[] status = {400};
+        GameInfo info = new GameInfo(temp(), request -> new GameInfoModel.Reply(status[0], "", null), () -> IGDB, false);
+        info.setSleeper(GameInfoModelTest::advanceClock);
+        assertTrue(info.chooseIgdb(DOOM).refused);
+        status[0] = 500;
+        GameInfo down = new GameInfo(temp(), request -> new GameInfoModel.Reply(status[0], "", null), () -> IGDB, false);
+        down.setSleeper(GameInfoModelTest::advanceClock);
+        assertFalse(down.chooseIgdb(DOOM).refused);
+        assertFalse("a PC's desktop is no game to ask about", GameInfo.isGame(new GameInfo.Game("Desktop", null, null, null)));
+        assertTrue(GameInfo.isGame(DOOM));
+    }
+
     private static File temp() throws Exception {
         File dir = Files.createTempDirectory("game-info-test").toFile();
         dir.deleteOnExit();

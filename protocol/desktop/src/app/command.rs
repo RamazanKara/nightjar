@@ -141,6 +141,7 @@ impl App {
             }
             Command::WantFacts(games) => self.hosts.want_facts(games),
             Command::StoreFacts { id, fetch } => self.hosts.store_lookup(id, fetch),
+            Command::IgdbFacts(game) => self.hosts.igdb_lookup(game),
             Command::Power(offer) => {
                 // One at a time: a second confirm while logind waits on its password is dropped.
                 if self.power_request.is_none() {
