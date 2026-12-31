@@ -28,14 +28,30 @@ public final class DisplayModeChoice {
         }
     }
 
-    /** A refresh at the frame rate or up to 3 Hz above it. */
-    public static boolean isRefreshRateEqualMatch(float refreshRate, int fps) {
-        return refreshRate >= fps && refreshRate <= fps + 3;
+    /** The broadcast rates run just below the whole ones: 59.94 Hz for 60 fps, 119.88 Hz for 120, 23.976 Hz for 24. */
+    private static final float JUST_BELOW_HZ = 0.5f;
+
+    private static boolean isJustBelow(float refreshRate, int fps) {
+        return fps > 0 && refreshRate < fps && refreshRate >= fps - JUST_BELOW_HZ;
     }
 
-    /** A refresh within 3 Hz above a whole multiple of the frame rate. */
+    /** A refresh at the frame rate, just below it or up to 3 Hz above it. */
+    public static boolean isRefreshRateEqualMatch(float refreshRate, int fps) {
+        return isJustBelow(refreshRate, fps) || refreshRate >= fps && refreshRate <= fps + 3;
+    }
+
+    /** A refresh just below the frame rate, or within 3 Hz above a whole multiple of it. */
     public static boolean isRefreshRateGoodMatch(float refreshRate, int fps) {
-        return fps > 0 && refreshRate >= fps && Math.round(refreshRate) % fps <= 3;
+        return isJustBelow(refreshRate, fps) || fps > 0 && refreshRate >= fps && Math.round(refreshRate) % fps <= 3;
+    }
+
+    /** Whether Lower refresh rate keeps {@code best}. The whole 60 Hz goes before 59.94 Hz, and both before 120 Hz. */
+    private static boolean isLowestMatch(float best, float candidate, int fps) {
+        boolean bestBelow = isJustBelow(best, fps);
+        if (bestBelow != isJustBelow(candidate, fps)) {
+            return bestBelow ? !isRefreshRateEqualMatch(candidate, fps) : isRefreshRateEqualMatch(best, fps);
+        }
+        return candidate > best;
     }
 
     /**
@@ -136,7 +152,7 @@ public final class DisplayModeChoice {
                 if (mayReduceRefreshRate) {
                     // User asked for the lowest possible refresh rate, so don't raise it if we
                     // have a good match already
-                    if (candidate.refreshHz > bestMode.refreshHz) {
+                    if (isLowestMatch(bestMode.refreshHz, candidate.refreshHz, fps)) {
                         continue;
                     }
                 }
