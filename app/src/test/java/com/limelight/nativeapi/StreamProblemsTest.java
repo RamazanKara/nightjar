@@ -92,6 +92,32 @@ public class StreamProblemsTest {
     }
 
     @Test
+    public void aControllerGamesCannotSeeHasTheButtonForTheTypeTheySee() {
+        android.content.res.Resources resources = RuntimeEnvironment.getApplication().getResources();
+        String answer = "{\"schema_version\":1,\"session_active\":true,\"caller_is_owner\":true,\"window_seconds\":30,"
+                + "\"encoder\":null,\"host_stages\":null,\"active_trials\":[],\"eligible_remedies\":["
+                + "{\"id\":\"xinput_pad\",\"configurable\":true}],\"problems\":[\"xbox_controller_unseen\"]}";
+        NativeStreamDoctor pc = NativeStreamDoctor.parse(com.limelight.nvstream.jni.Json.parseObject(answer));
+        StreamProblems page = StreamProblems.of(pc, true, true, true, true);
+        assertFalse("a new stream has the same type", page.reconnect);
+        assertEquals(1, page.colours.size());
+        StreamProblems.Colour line = page.colours.get(0);
+        assertEquals(resources.getString(R.string.pc_pad_unseen), line.text(resources));
+        assertEquals(resources.getString(R.string.pc_pad_button), line.button(resources));
+        assertEquals(NativeStreamDoctor.XINPUT_PAD, line.remedy);
+        assertTrue("nobody plays with a controller here",
+                StreamProblems.of(pc, true, true, true, false).colours.isEmpty());
+        StreamProblems refused = StreamProblems.parse("{\"problems\":[],\"reconnect\":false,\"colour\":["
+                + "{\"name\":\"pads_full\"},{\"name\":\"pad_needs_setup\"}]}");
+        assertEquals(resources.getString(R.string.pc_pads_full), refused.colours.get(0).text(resources));
+        assertEquals(resources.getString(R.string.pc_pad_needs_setup), refused.colours.get(1).text(resources));
+        assertNull("nothing to press", refused.colours.get(0).button(resources));
+        for (String name : new String[] {"controller_unseen", "xbox_stand_in"}) {
+            assertEquals(List.of(name), StreamProblems.parse("{\"problems\":[\"" + name + "\"],\"reconnect\":false}").names);
+        }
+    }
+
+    @Test
     public void nothingWrongSaysNothing() {
         for (String answer : new String[] {null, "{\"problems\":[],\"reconnect\":false}",
                 "{\"problems\":[\"fan_noise\"],\"reconnect\":true}"}) {

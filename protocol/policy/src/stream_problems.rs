@@ -7,7 +7,8 @@
 //!
 //! The colour problems of a game that switches HDR on through the graphics card's own interface
 //! come with a remedy of the PC's ([`Colour`]): one button right at the text, then its Undo. The
-//! Stream Doctor's card shows the same lines.
+//! Stream Doctor's card shows the same lines. A controller games can't see comes with one too
+//! ([`pad`]), on this page only.
 
 use rubylight_native_api::doctor::{ActiveTrial, DoctorSnapshot, HostProblem, RemedyId};
 
@@ -41,6 +42,8 @@ enum Part {
     Place,
     /// A controller that works, as another type.
     PadType,
+    /// An Xbox controller games can't see: another type is one press away ([`pad`]).
+    XboxPad,
     Colour,
 }
 
@@ -56,11 +59,13 @@ fn part(problem: HostProblem) -> Option<Part> {
         HostProblem::ControllerAdmin
         | HostProblem::ControllerRepair
         | HostProblem::ControllerDriver
+        | HostProblem::ControllerUnseen
         | HostProblem::InputNotReady
         | HostProblem::InputBlocked
         | HostProblem::InputNotAllowed => Part::Input,
         HostProblem::GamesOnMonitor => Part::Place,
-        HostProblem::XboxControllersFull => Part::PadType,
+        HostProblem::XboxControllersFull | HostProblem::XboxStandIn => Part::PadType,
+        HostProblem::XboxControllerUnseen => Part::XboxPad,
         HostProblem::HdrPictureUnlabelled | HostProblem::HdrNeedsRealDisplay => Part::Colour,
         HostProblem::Unknown => return None,
     })
@@ -90,12 +95,13 @@ pub fn shown(problems: &[HostProblem], uses: Uses) -> Vec<HostProblem> {
                         HostProblem::ControllerDriver
                             | HostProblem::ControllerAdmin
                             | HostProblem::ControllerRepair
+                            | HostProblem::ControllerUnseen
                     ) =>
                 {
                     uses.controller
                 }
                 Part::Input => uses.input,
-                Part::PadType => uses.controller,
+                Part::PadType | Part::XboxPad => uses.controller,
             };
             let first = used && !parts.contains(&part);
             if first {
@@ -115,7 +121,7 @@ pub struct Press {
     pub undo: bool,
 }
 
-/// A line about the picture's colours, with the button that goes with it ([`Self::press`]).
+/// A line about the picture's colours or a controller's type, with the button that goes with it ([`Self::press`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Colour {
     /// The problem alone: there is no remedy for this device to press, so the text says what else
@@ -133,6 +139,14 @@ pub enum Colour {
     PlayOnIsTheOwners(String),
     /// The PC plays the game on its HDR display from the game's next start.
     PlaysOnHdrDisplay,
+    /// Games can't see the Xbox controller; the PC can give it a type they see.
+    PadUnseen,
+    /// It has that type for this stream.
+    PadInstead,
+    /// The PC's gamepad driver is too old for the type games see.
+    PadNeedsSetup,
+    /// All of Windows' places for such controllers are taken.
+    PadsFull,
 }
 
 impl Colour {
@@ -146,6 +160,10 @@ impl Colour {
             Self::PlayOnNeedsHostControl(_) => "play_on_needs_host_control",
             Self::PlayOnIsTheOwners(_) => "play_on_is_the_owners",
             Self::PlaysOnHdrDisplay => "plays_on_hdr_display",
+            Self::PadUnseen => "pad_unseen",
+            Self::PadInstead => "pad_instead",
+            Self::PadNeedsSetup => "pad_needs_setup",
+            Self::PadsFull => "pads_full",
         }
     }
 
@@ -155,9 +173,14 @@ impl Colour {
             Self::CanPlayOn(display)
             | Self::PlayOnNeedsHostControl(display)
             | Self::PlayOnIsTheOwners(display) => Some(display),
-            Self::Plain(_) | Self::LooksLikeHdr10 | Self::ReadAsHdr10 | Self::PlaysOnHdrDisplay => {
-                None
-            }
+            Self::Plain(_)
+            | Self::LooksLikeHdr10
+            | Self::ReadAsHdr10
+            | Self::PlaysOnHdrDisplay
+            | Self::PadUnseen
+            | Self::PadInstead
+            | Self::PadNeedsSetup
+            | Self::PadsFull => None,
         }
     }
 
@@ -168,7 +191,13 @@ impl Colour {
             Self::ReadAsHdr10 => (RemedyId::Hdr10Picture, true),
             Self::CanPlayOn(_) => (RemedyId::HdrDisplay, false),
             Self::PlaysOnHdrDisplay => (RemedyId::HdrDisplay, true),
-            Self::Plain(_) | Self::PlayOnNeedsHostControl(_) | Self::PlayOnIsTheOwners(_) => {
+            Self::PadUnseen => (RemedyId::XinputPad, false),
+            Self::PadInstead => (RemedyId::XinputPad, true),
+            Self::Plain(_)
+            | Self::PlayOnNeedsHostControl(_)
+            | Self::PlayOnIsTheOwners(_)
+            | Self::PadNeedsSetup
+            | Self::PadsFull => {
                 return None;
             }
         };
@@ -224,6 +253,30 @@ pub fn colour(snapshot: &DoctorSnapshot) -> Vec<Colour> {
     lines
 }
 
+/// The line about an Xbox controller games can't see, or about the type it has instead. Beside
+/// that one, a further controller may have found no place for it.
+fn pad(snapshot: &DoctorSnapshot) -> Vec<Colour> {
+    let problem = HostProblem::XboxControllerUnseen;
+    let unseen = snapshot.problems.contains(&problem);
+    let instead = snapshot.caller_is_owner && undoable(snapshot, RemedyId::XinputPad).is_some();
+    let refused = (snapshot.eligible_remedies.iter())
+        .find(|eligible| eligible.id == RemedyId::XinputPad)
+        .and_then(|eligible| eligible.reason.as_deref());
+    let open = match refused {
+        _ if !unseen => None,
+        Some("xbox_controllers_full") => Some(Colour::PadsFull),
+        _ if instead => None,
+        Some("gamepad_driver_outdated") => Some(Colour::PadNeedsSetup),
+        _ if applies(snapshot, RemedyId::XinputPad) => Some(Colour::PadUnseen),
+        _ => Some(Colour::Plain(problem)),
+    };
+    instead
+        .then_some(Colour::PadInstead)
+        .into_iter()
+        .chain(open)
+        .collect()
+}
+
 /// The line for a game that offers HDR only on a real display.
 fn real_display(snapshot: &DoctorSnapshot) -> Colour {
     let named = snapshot
@@ -251,7 +304,8 @@ fn real_display(snapshot: &DoctorSnapshot) -> Colour {
 pub struct Page {
     /// The problems that say it all in their own text, first.
     pub problems: Vec<HostProblem>,
-    /// The lines about the picture's colours, after them.
+    /// The lines that may have a button, after them: a controller's type, then the picture's
+    /// colours.
     pub colour: Vec<Colour>,
     /// The page offers a reconnect.
     pub reconnect: bool,
@@ -260,15 +314,18 @@ pub struct Page {
 /// The page for `snapshot` on a device that uses `uses` of the stream.
 pub fn page(snapshot: &DoctorSnapshot, uses: Uses) -> Page {
     let mut problems = shown(&snapshot.problems, uses);
-    problems.retain(|&problem| !of_colour(problem));
+    problems.retain(|&problem| !of_colour(problem) && problem != HostProblem::XboxControllerUnseen);
+    let mut lines = Vec::new();
+    if uses.controller {
+        lines.extend(pad(snapshot));
+    }
+    if uses.picture {
+        lines.extend(colour(snapshot));
+    }
     Page {
         reconnect: reconnect_helps(&problems),
         problems,
-        colour: if uses.picture {
-            colour(snapshot)
-        } else {
-            Vec::new()
-        },
+        colour: lines,
     }
 }
 
@@ -285,11 +342,14 @@ pub fn key(problem: HostProblem) -> &'static str {
         HostProblem::ControllerAdmin => "controller_admin",
         HostProblem::ControllerRepair => "controller_repair",
         HostProblem::ControllerDriver => "controller_unavailable",
+        HostProblem::ControllerUnseen => "controller_unseen",
+        HostProblem::XboxControllerUnseen => "xbox_controller_unseen",
         HostProblem::InputNotReady => "input_not_ready",
         HostProblem::InputBlocked => "input_blocked",
         HostProblem::InputNotAllowed => "input_not_allowed",
         HostProblem::GamesOnMonitor => "games_on_monitor",
         HostProblem::XboxControllersFull => "xbox_controllers_full",
+        HostProblem::XboxStandIn => "xbox_stand_in",
         HostProblem::HdrPictureUnlabelled => "hdr_picture_unlabelled",
         HostProblem::HdrNeedsRealDisplay => "hdr_needs_real_display",
         HostProblem::Unknown => "unknown",
@@ -297,8 +357,8 @@ pub fn key(problem: HostProblem) -> &'static str {
 }
 
 /// Whether the texts end in a reconnect, so the page offers one: all but a PC that is locked or
-/// asks for permission, where the new stream would meet the same screen, a fifth Xbox controller,
-/// which would be the fifth again, and the picture's colours, which a new stream shows the same.
+/// asks for permission, where the new stream would meet the same screen, a controller that plays as
+/// another type, which it would again, and the picture's colours, which a new stream shows the same.
 pub fn reconnect_helps(shown: &[HostProblem]) -> bool {
     shown.iter().any(|&problem| {
         !of_colour(problem)
@@ -307,6 +367,7 @@ pub fn reconnect_helps(shown: &[HostProblem]) -> bool {
                 HostProblem::InputBlocked
                     | HostProblem::ControllerAdmin
                     | HostProblem::XboxControllersFull
+                    | HostProblem::XboxStandIn
             )
     })
 }
@@ -525,6 +586,61 @@ mod tests {
     }
 
     #[test]
+    fn a_controller_games_cannot_see_gets_a_type_they_see_and_back() {
+        let id = RemedyId::XinputPad;
+        let lines = |snapshot: &DoctorSnapshot, uses| page(snapshot, uses).colour;
+        let offered = snapshot(
+            &[XboxControllerUnseen, HdrPictureUnlabelled],
+            vec![remedy(id, true, None)],
+            vec![],
+        );
+        assert_eq!(
+            page(&offered, PLAYER),
+            Page {
+                problems: vec![],
+                colour: vec![Colour::PadUnseen, Colour::Plain(HdrPictureUnlabelled)],
+                reconnect: false,
+            }
+        );
+        assert_eq!(Colour::PadUnseen.press(), press(id, false));
+        assert_eq!(
+            colour(&offered).len(),
+            1,
+            "the doctor's card is about the picture"
+        );
+        let keyboard_only = Uses {
+            controller: false,
+            ..PLAYER
+        };
+        assert_eq!(lines(&offered, keyboard_only).len(), 1);
+        let trying = snapshot(&[], vec![], vec![trial(id, true)]);
+        assert_eq!(lines(&trying, PLAYER), [Colour::PadInstead]);
+        assert_eq!(Colour::PadInstead.press(), press(id, true));
+        // A guest, or a PC whose player may not change it.
+        let locked = snapshot(
+            &[XboxControllerUnseen],
+            vec![remedy(id, false, Some("not_owner"))],
+            vec![],
+        );
+        assert_eq!(
+            lines(&locked, PLAYER),
+            [Colour::Plain(XboxControllerUnseen)]
+        );
+        // What the PC can't do now has no button, and its own way out.
+        let refused = |reason, trials| {
+            let remedies = vec![remedy(id, false, Some(reason))];
+            snapshot(&[XboxControllerUnseen], remedies, trials)
+        };
+        let full = refused("xbox_controllers_full", vec![]);
+        assert_eq!(lines(&full, PLAYER), [Colour::PadsFull]);
+        let some = refused("xbox_controllers_full", vec![trial(id, true)]);
+        assert_eq!(lines(&some, PLAYER), [Colour::PadInstead, Colour::PadsFull]);
+        let older = refused("gamepad_driver_outdated", vec![]);
+        assert_eq!(lines(&older, PLAYER), [Colour::PadNeedsSetup]);
+        assert!(Colour::PadsFull.press().is_none() && Colour::PadNeedsSetup.press().is_none());
+    }
+
+    #[test]
     fn a_guest_reads_the_problem_without_a_button() {
         let guest = |problem, eligible, trials| DoctorSnapshot {
             caller_is_owner: false,
@@ -601,6 +717,9 @@ mod tests {
             ControllerDriver,
             ControllerAdmin,
             ControllerRepair,
+            ControllerUnseen,
+            XboxControllerUnseen,
+            XboxStandIn,
             InputNotReady,
             InputBlocked,
             InputNotAllowed,
