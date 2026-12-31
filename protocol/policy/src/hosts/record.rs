@@ -107,6 +107,10 @@ pub struct SharedHostFields {
     pub notices: BTreeSet<String>,
     pub full_chroma: full_chroma::Memory,
     pub internet_play: Option<String>,
+    /// Last time this host was seen answering (epoch ms); 0 when unknown (entries saved
+    /// before this field existed). Only used to prune stale never-paired discoveries.
+    #[serde(default)]
+    pub last_seen_ms: i64,
 }
 
 fn app_key(uuid: &str, id: i32) -> String {

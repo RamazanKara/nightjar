@@ -185,6 +185,17 @@ fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> Ho
     if incoming.shared.full_chroma == Default::default() {
         incoming.shared.full_chroma = existing.shared.full_chroma.clone();
     }
+    // Refresh the sighting at most once a day, so a poll that found nothing new stays a
+    // no-op instead of rewriting hosts.json just to move the timestamp.
+    if existing.shared.last_seen_ms != 0
+        && incoming
+            .shared
+            .last_seen_ms
+            .saturating_sub(existing.shared.last_seen_ms)
+            < 24 * 60 * 60 * 1000
+    {
+        incoming.shared.last_seen_ms = existing.shared.last_seen_ms;
+    }
     if incoming.shared.internet_play.is_none() {
         incoming.shared.internet_play = existing.shared.internet_play.clone();
     }
@@ -324,7 +335,13 @@ impl HostStore {
     /// Inserts or updates a host by `shared.unique_id`. Returns `Ok(true)` and writes to disk ONLY
     /// when the entry is new or its persistent fields changed. Preserves Desktop-owned
     /// `SharedHostFields`, `pinned_endpoint`, `alias`, and `extra` when incoming leaves them empty.
-    pub fn upsert(&self, entry: HostEntry) -> io::Result<bool> {
+    pub fn upsert(&self, mut entry: HostEntry) -> io::Result<bool> {
+        if entry.shared.last_seen_ms == 0 {
+            entry.shared.last_seen_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+        }
         if entry.shared.unique_id.is_empty() {
             return Ok(false);
         }
@@ -377,6 +394,44 @@ impl HostStore {
         entries.push(entry);
         self.write_unlocked(&entries)?;
         Ok(true)
+    }
+
+    /// Prunes stale discoveries: entries that were never paired (no pinned certificate),
+    /// were not added manually, and have not been seen for `max_age_ms`. Paired and manual
+    /// hosts are never removed. Entries with no recorded sighting (`last_seen_ms == 0`,
+    /// saved before the field existed) only get their clock started at `now_ms`, so an
+    /// upgrade never deletes a host on first run. Returns how many were removed.
+    pub fn prune_stale_unpaired(&self, now_ms: i64, max_age_ms: i64) -> io::Result<usize> {
+        if now_ms <= 0 || max_age_ms <= 0 {
+            return Ok(0);
+        }
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries: Vec<HostEntry> = self.read_kept_unlocked(|_| {});
+        let mut changed = false;
+        let mut removed = 0usize;
+        entries.retain_mut(|e| {
+            let stale_candidate = e.shared.server_certificate.is_none()
+                && !e.shared.manual
+                && e.manual_endpoint.is_none();
+            if !stale_candidate {
+                return true;
+            }
+            if e.shared.last_seen_ms == 0 {
+                e.shared.last_seen_ms = now_ms;
+                changed = true;
+                return true;
+            }
+            if now_ms.saturating_sub(e.shared.last_seen_ms) > max_age_ms {
+                removed += 1;
+                changed = true;
+                return false;
+            }
+            true
+        });
+        if changed {
+            self.write_unlocked(&entries)?;
+        }
+        Ok(removed)
     }
 
     pub fn delete_by_uuid(&self, uuid: &str) -> io::Result<bool> {

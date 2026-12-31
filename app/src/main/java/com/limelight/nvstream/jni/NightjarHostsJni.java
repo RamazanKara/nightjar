@@ -35,6 +35,8 @@ public final class NightjarHostsJni {
     public static native String hostStoreGetByUuid(long handle, String uuid);
     public static native boolean hostStoreUpsert(long handle, String hostJson);
     public static native boolean hostStoreDelete(long handle, String uuid);
+    /** Prunes never-paired, non-manual hosts not seen for maxAgeMs; returns count removed. */
+    public static native int hostStorePruneStaleUnpaired(long handle, long nowMs, long maxAgeMs);
     public static native boolean hostStoreHasMigrated(long handle);
     public static native boolean hostStoreImportLegacy(long handle, String legacyArrayJson);
 

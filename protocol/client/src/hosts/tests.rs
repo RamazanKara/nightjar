@@ -71,7 +71,10 @@ fn host_store_upsert_detects_changes_preserves_extra_and_does_not_resurrect_dele
     );
 
     let loaded = store.get_by_uuid("u1").unwrap();
-    assert_eq!(loaded, entry);
+    assert!(loaded.shared.last_seen_ms > 0, "upsert stamps last_seen_ms");
+    let mut expected = entry.clone();
+    expected.shared.last_seen_ms = loaded.shared.last_seen_ms;
+    assert_eq!(loaded, expected);
     assert_eq!(loaded.remote_endpoint.as_ref().unwrap().port, 48989);
     assert_eq!(loaded.extra.get("custom"), Some(&serde_json::json!(42)));
 
@@ -1145,5 +1148,50 @@ fn start_and_stop_polling_join_worker_threads_cleanly() {
     mgr.start_polling();
     mgr.stop_polling();
     mgr.wait_for_polling_stopped();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn prune_stale_unpaired_removes_only_old_never_paired_discoveries() {
+    let dir = temp_dir("prune");
+    let store = HostStore::open(&dir);
+    let day = 24 * 60 * 60 * 1000i64;
+    let now = 100 * day;
+    let mk = |uuid: &str, seen: i64| {
+        let mut e = HostEntry::default();
+        e.shared.unique_id = uuid.into();
+        e.shared.name = uuid.into();
+        e.shared.last_seen_ms = seen;
+        e
+    };
+    // Stale never-paired discovery: removed.
+    store.upsert(mk("ghost", now - 31 * day)).unwrap();
+    // Recently seen discovery: kept.
+    store.upsert(mk("fresh", now - day)).unwrap();
+    // Paired (pinned certificate) however old: kept.
+    let mut paired = mk("paired", now - 90 * day);
+    paired.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+    store.upsert(paired).unwrap();
+    // Manually added however old: kept.
+    let mut manual = mk("manual", now - 90 * day);
+    manual.shared.manual = true;
+    store.upsert(manual).unwrap();
+    // Legacy entry with no sighting: clock starts, never deleted on first run.
+    let mut legacy = mk("legacy", 0);
+    legacy.shared.last_seen_ms = 0;
+    store.replace_entry(legacy).unwrap();
+
+    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 1);
+    assert!(store.get_by_uuid("ghost").is_none());
+    for kept in ["fresh", "paired", "manual", "legacy"] {
+        assert!(store.get_by_uuid(kept).is_some(), "{kept} must be kept");
+    }
+    assert_eq!(
+        store.get_by_uuid("legacy").unwrap().shared.last_seen_ms,
+        now,
+        "legacy clock starts at first prune"
+    );
+    // Second run at the same instant removes nothing.
+    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }

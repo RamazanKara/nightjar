@@ -81,6 +81,14 @@ public class ComputerDatabaseManager {
                     }
                     if (NightjarHostsJni.hostStoreHasMigrated(h)) {
                         MIGRATED_DIRS.add(key);
+                        // Ghost cleanup: never-paired, non-manual discoveries not seen for
+                        // 30 days go away on their own. Paired/manual hosts are untouched.
+                        try {
+                            NightjarHostsJni.hostStorePruneStaleUnpaired(
+                                    h, System.currentTimeMillis(), 30L * 24 * 60 * 60 * 1000);
+                        } catch (RuntimeException | UnsatisfiedLinkError e) {
+                            LimeLog.warning("Stale host prune failed: " + e.getMessage());
+                        }
                     }
                 }
             }
