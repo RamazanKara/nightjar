@@ -36,7 +36,9 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /** A game's page under the shell bar: it belongs to Home, so Home in the bar is the page it came from. */
 @RunWith(RobolectricTestRunner.class)
@@ -298,6 +300,70 @@ public class GameDetailShellTest {
             controller.pause().stop().destroy();
             com.limelight.ui.PluginSession.choose(context, "own", "", "");
         }
+    }
+
+    /**
+     * The screen folds and opens again while somebody is far down the page. With keys the row with the focus is in sight after it, and
+     * for a finger the row that stood at the top.
+     */
+    @Test
+    @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
+    public void foldingTheScreenKeepsTheRowInSight() throws Exception {
+        int scrolled = 0;
+        List<String> lost = new ArrayList<>();
+        org.json.JSONObject facts = new org.json.JSONObject().put("summary", String.join(" ", Collections.nCopies(60, "Think with portals."))).put("rating", 92)
+                .put("rating_count", 1500).put("release_year", 2007).put("publisher", "Valve").put("hastily", 3 * 3600).put("normally", 4 * 3600);
+        for (int[] dp : new int[][] {{832, 750}, {750, 832}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) for (boolean book : new boolean[] {false, true}) for (boolean keys : new boolean[] {true, false}) {
+            RuntimeEnvironment.setQualifiers("w" + dp[0] + "dp-h" + dp[1] + "dp-" + (dp[0] > dp[1] ? "land" : "port") + "-320dpi");
+            com.limelight.ui.PluginSession.choose(context, "own".equals(look) ? "own" : "use", "own".equals(look) ? "" : look, "");
+            ActivityController<Detail> controller = detail();
+            try {
+                Detail page = loaded(controller);
+                page.render(portal(",\"installed\":true,\"playtime_minutes\":150,\"collections\":[\"Puzzle night\"],\"last_played\":1761300000"), tower());
+                page.bindFactsForTest(facts);
+                PluginHomeCase.lay(page);
+                android.widget.ScrollView scroll = page.findViewById(R.id.detail_scroll);
+                View row = null;
+                if (keys) {
+                    for (View next : scroll.getFocusables(View.FOCUS_DOWN)) if (next != scroll && next.isShown() && next.getHeight() > 0 && (row == null || PluginHomeCase.bounds(page, next).bottom > PluginHomeCase.bounds(page, row).bottom)) row = next;
+                    assertTrue(row != null && row.requestFocus());
+                } else {
+                    scroll.scrollTo(0, 100_000);
+                    android.graphics.Rect bar = PluginHomeCase.bounds(page, page.findViewById(R.id.shell_bar));
+                    int head = com.limelight.ui.PageMetrics.of(page).phone() ? 0 : bar.bottom;
+                    for (int part : new int[] {R.id.detail_rows, R.id.detail_about}) for (int i = 0; i < ((android.view.ViewGroup) page.findViewById(part)).getChildCount(); i++) {
+                        View next = ((android.view.ViewGroup) page.findViewById(part)).getChildAt(i);
+                        int top = PluginHomeCase.bounds(page, next).top;
+                        if (next.isShown() && next.getHeight() > 0 && top >= head && (row == null || top < PluginHomeCase.bounds(page, row).top)) row = next;
+                    }
+                }
+                PluginHomeCase.lay(page);
+                if (scroll.getScrollY() > 0) scrolled++;
+                String at = look + " " + dp[0] + (book ? " book" : " table") + (keys ? " with keys" : " with a finger");
+                android.graphics.Rect hinge = book ? new android.graphics.Rect(dp[0] - 10, 0, dp[0] + 10, 2 * dp[1]) : new android.graphics.Rect(0, dp[1] - 10, 2 * dp[0], dp[1] + 10);
+                inSight(page, row, at + " flat", lost);
+                PluginHomeCase.fold(page, hinge, book);
+                inSight(page, row, at + " half open", lost);
+                PluginHomeCase.fold(page, null, book);
+                inSight(page, row, at + " flat again", lost);
+                if (keys) assertEquals(at + " " + page.getWindow().getDecorView().findFocus(), row, page.getWindow().getDecorView().findFocus());
+            } finally {
+                controller.pause().stop().destroy();
+                com.limelight.ui.PluginSession.choose(context, "own", "", "");
+            }
+        }
+        assertTrue(lost.size() + ":\n" + String.join("\n", lost), lost.isEmpty());
+        assertTrue("pages that scroll: " + scrolled, scrolled > 12);
+    }
+
+    private static void inSight(Detail page, View row, String at, List<String> lost) {
+        android.graphics.Rect now = PluginHomeCase.bounds(page, row), all = PluginHomeCase.bounds(page, page.findViewById(R.id.detail_scroll));
+        android.graphics.Rect bar = PluginHomeCase.bounds(page, page.findViewById(R.id.shell_bar));
+        // Its own scroll is not a place.
+        all.offset(0, page.findViewById(R.id.detail_scroll).getScrollY());
+        // A phone has its bar at the foot.
+        boolean foot = com.limelight.ui.PageMetrics.of(page).phone();
+        if (now.height() == 0 || now.top < Math.max(all.top, foot ? 0 : bar.bottom) || now.bottom > (foot ? bar.top : all.bottom)) lost.add(at + ": row " + now + ", page " + all + ", bar " + bar);
     }
 
     /** Half open like a table, the stage with the largest letters may need more than its half: the page begins under it. */

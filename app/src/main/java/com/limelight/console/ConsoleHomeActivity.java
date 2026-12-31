@@ -636,9 +636,9 @@ public class ConsoleHomeActivity extends LibraryActivity {
     }
 
     /**
-     * The card over the list, a stream tip or the set-up card, takes its turn on the way up and down: under the stage where that is
-     * the list's first row, over it on a TV, and over the first row without a stage. Its buttons are at the card's far end, where a
-     * focus search from the left columns never looks. Down from it goes back to where Up came from.
+     * The card over the list, a stream tip or the set-up card, takes its turn on the way up and down: between the stage and the games
+     * where the stage is over them, over the stage on a TV, and over the first row where no stage is. Its buttons are at the card's
+     * far end, where a focus search from the left columns never looks. Down from it goes back to where Up came from.
      */
     private boolean passCard(KeyEvent event) {
         boolean up = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP;
@@ -648,11 +648,11 @@ public class ConsoleHomeActivity extends LibraryActivity {
         View card = chrome == null ? null : chrome.card();
         View entry = card == null ? null : chrome.cardEntry();
         if (entry == null) return false;
-        boolean underStage = focus.hasStageRow();
+        boolean underStage = focus.isCardUnderStage(), beside = focus.stageAt() == HomeFocusManager.StageAt.BESIDE;
         if (card.hasFocus()) {
             View line = chrome.nextInCard(up);
             if (line != null) return line.requestFocus();
-            return up ? upFromCard(event, card, underStage) : downFromCard(underStage);
+            return up ? upFromCard(event, card, underStage) : downFromCard();
         }
         if (up && empty.hasFocus() && recovery.firstAction().isFocused() && !recovery.canScrollVertically(-1)) {
             return entry.requestFocus();
@@ -668,8 +668,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         // Asked after the search: that brings a stage in which had scrolled away.
         boolean toStage = isIn(findViewById(R.id.home_stage), next);
         boolean passes;
-        if (underStage) passes = up ? !onStage && toStage : onStage && !toStage && isIn(list, next);
-        else passes = up && !toStage && !isIn(list, next);
+        if (underStage) passes = up ? !onStage && toStage : onStage && !toStage;
+        else passes = up && !isIn(list, next) && (beside ? !onStage : !toStage);
         if (!passes) return false;
         // The first row may have scrolled the card under the bar: its button brings it back when it gets the focus.
         chrome.setCardReachable(true);
@@ -684,7 +684,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         return chrome.form() != GlassForm.PHONE && ShellFocus.upToCurrentTab(this, event, card, chrome.topRow());
     }
 
-    private boolean downFromCard(boolean underStage) {
+    private boolean downFromCard() {
         if (empty.isShown()) return recovery.firstAction().requestFocus();
         View back = setupCardCameFrom == null ? null : setupCardCameFrom.get();
         setupCardCameFrom = null;
@@ -692,7 +692,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (back != null && back.isAttachedToWindow() && (isIn(list, back) || isIn(findViewById(R.id.home_stage), back)) && back.requestFocus()) {
             return true;
         }
-        return !underStage && focus.focusPlay() || list.requestFocus();
+        return isTelevision() && focus.focusPlay() || list.requestFocus();
     }
 
     private static boolean isIn(View parent, View view) {

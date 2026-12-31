@@ -17,7 +17,10 @@ public class PosterImageView extends AppCompatImageView {
     private boolean whole;
     /** The blurred copies of the covers that stand whole in a frame of another shape, made once each. Only the main thread asks. */
     private static final java.util.Map<Bitmap, Bitmap> BEHIND = new java.util.WeakHashMap<>();
+    /** The views that wait for such a copy: a game can be on a page twice. */
+    private static final java.util.Map<Bitmap, java.util.Set<PosterImageView>> WAITING = new java.util.WeakHashMap<>();
     private static final java.util.concurrent.Executor WORKER = worker();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final int BEHIND_LONG = 24;
     private Bitmap behind;
     private final android.graphics.Paint soft = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.DITHER_FLAG);
@@ -48,19 +51,26 @@ public class PosterImageView extends AppCompatImageView {
 
     private Bitmap behind(Bitmap cover) {
         Bitmap ready = BEHIND.get(cover);
-        if (ready != null || BEHIND.containsKey(cover)) return ready;
+        if (ready != null) return ready;
+        java.util.Set<PosterImageView> waiting = WAITING.get(cover);
+        if (waiting != null) waiting.add(this);
+        if (BEHIND.containsKey(cover)) return null;
         BEHIND.put(cover, null);
+        waiting = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        waiting.add(this);
+        WAITING.put(cover, waiting);
         int w = getWidth(), h = getHeight(), across = w >= h ? BEHIND_LONG : Math.max(4, BEHIND_LONG * w / h), down = w >= h ? Math.max(4, BEHIND_LONG * h / w) : BEHIND_LONG;
         int canvas = com.google.android.material.color.MaterialColors.getColor(this, com.limelight.R.attr.glassCanvas, 0xFF000000);
         WORKER.execute(() -> {
             try {
                 Bitmap blurred = BackdropBlur.ambient(cover, canvas, across, down, 3f, .72f);
-                post(() -> {
+                MAIN.post(() -> {
                     BEHIND.put(cover, blurred);
-                    invalidate();
+                    for (PosterImageView view : WAITING.remove(cover)) view.invalidate();
                 });
             } catch (RuntimeException | OutOfMemoryError unavailable) {
-                // The cover stands on its plain tile.
+                // The covers stand on their plain tiles.
+                MAIN.post(() -> WAITING.remove(cover));
             }
         });
         return null;

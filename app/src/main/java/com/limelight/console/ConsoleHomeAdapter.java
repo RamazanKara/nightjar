@@ -292,7 +292,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     }
 
     void destroy() {
-        if (stage != null && stage != apart) stage.destroy();
+        if (stage != null) stage.destroy();
     }
 
     void setTelevision(boolean television) {

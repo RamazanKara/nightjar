@@ -111,6 +111,35 @@ public class PluginPartsTest {
         }
     }
 
+    /** A game stands under Continue and in its own shelf: both of its covers get their soft sides, though they are made once. */
+    @Test
+    public void everyViewOfACoverIsDrawnAgainOnceItsSidesAreThere() throws Exception {
+        try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
+            Bitmap art = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888);
+            art.eraseColor(Color.RED);
+            PosterImageView[] both = {new PosterImageView(controller.get()), new PosterImageView(controller.get())};
+            for (PosterImageView image : both) {
+                image.showWhole();
+                image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                image.setImageBitmap(art);
+                ((android.view.ViewGroup) controller.get().findViewById(android.R.id.content)).addView(image);
+                image.layout(0, 0, 320, 180);
+                image.draw(new android.graphics.Canvas(Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)));
+                org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowView>extract(image).clearWasInvalidated();
+            }
+            for (int i = 0; i < 200 && !invalidated(both[0]); i++) {
+                Thread.sleep(10);
+                org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            }
+            assertTrue("the first", invalidated(both[0]));
+            assertTrue("and the second", invalidated(both[1]));
+        }
+    }
+
+    private static boolean invalidated(android.view.View view) {
+        return org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowView>extract(view).wasInvalidated();
+    }
+
     @Test
     public void whatOpensStandsInTheHalfNearerToTheHands() {
         // On a table the lower half, in a book the page after the fold, which is the left one in Arabic.

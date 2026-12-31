@@ -175,7 +175,9 @@ final class GameDetailView {
     private void split(boolean halves) {
         if (halves == (stageHalf != null)) return;
         GamePage page = activity.findViewById(R.id.detail_page);
-        View focused = activity.getCurrentFocus();
+        View focused = activity.getCurrentFocus(), row = rowAtTop();
+        int at = row == null ? 0 : scroll.under(row);
+        boolean fromStart = scroll.getScrollY() == 0;
         if (halves) {
             ViewGroup root = activity.findViewById(R.id.detail_root);
             stageHalf = new GamePage(page.getContext(), null);
@@ -185,7 +187,6 @@ final class GameDetailView {
                 if (b - t != oldB - oldT) v.post(() -> frame.setSafeAreaListener(this::place));
             });
             page.hand(stageHalf);
-            scroll.scrollTo(0, 0);
             scroll.setFirst(0);
             frame.setScroll(0);
         } else {
@@ -196,6 +197,21 @@ final class GameDetailView {
         }
         // A view that changes its place loses the focus.
         if (focused != null && focused != activity.getCurrentFocus()) focused.requestFocus();
+        if (row != null) scroll.hold(row, at, fromStart);
+    }
+
+    /** The first row under the page's head, of how the game streams or of what it is. */
+    private View rowAtTop() {
+        View first = null;
+        for (int id : new int[] {R.id.detail_rows, R.id.detail_about}) {
+            ViewGroup part = activity.findViewById(id);
+            for (int i = 0; i < part.getChildCount(); i++) {
+                View row = part.getChildAt(i);
+                if (!row.isShown() || row.getHeight() == 0 || scroll.under(row) + row.getHeight() <= 0) continue;
+                if (first == null || scroll.under(row) < scroll.under(first)) first = row;
+            }
+        }
+        return first;
     }
 
     // ---- The keys' line ----

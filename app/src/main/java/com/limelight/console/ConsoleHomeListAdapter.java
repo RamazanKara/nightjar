@@ -221,7 +221,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     }
 
     void destroy() {
-        if (stage != null && stage != apart) stage.destroy();
+        if (stage != null) stage.destroy();
     }
 
     /** The item of the card at the position, or null for anything else. */

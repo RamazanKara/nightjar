@@ -66,8 +66,17 @@ final class HomeFocusManager {
     /** Where the list's first free row starts under the bar. */
     private int listTop;
     private PluginPlace.Part part = PluginPlace.Part.WHOLE;
-    /** The stage has a half, or the foot of the page, to itself. */
-    private boolean apart;
+    /** Where a stage outside the list stands. */
+    private StageAt outside = StageAt.ABOVE;
+
+    /** Where the stage of the game to continue stands, seen from the games. Whatever asks which way leads from one to the other asks this. */
+    enum StageAt {
+        /** Nowhere: no game to continue, or something else has its place. */ NONE,
+        /** It is the list's first row and scrolls with the games. */ FIRST_ROW,
+        /** Over the list, which scrolls under it: on a TV, and in the upper half of a half-open screen. */ ABOVE,
+        /** In the other half of a screen held like a book. */ BESIDE,
+        /** Under the list, at the foot of a phone. */ FOOT
+    }
 
     HomeFocusManager(Host host) {
         this.host = host;
@@ -201,13 +210,26 @@ final class HomeFocusManager {
         host.shelves().setCardWidth(slot, place.names, spare > 0 && spare < place.columns ? spare : 0);
     }
 
-    /** Half open, the stage stands in a half of its own ({@code view}); null puts it back into the list. */
+    /** The stage stands outside the list ({@code view}): in a half of its own or at the foot. Null puts it back into the list. */
     HomeStage setApart(GameStage view) {
         HomeStage stage = view == null ? null : new HomeStage(view, listener, host::covers, host.feed()::host);
-        apart = stage != null;
         if (host.shelves() != null) host.shelves().setApart(stage);
         else host.adapter().setApart(stage);
         return stage;
+    }
+
+    void setOutside(StageAt outside) {
+        this.outside = outside;
+    }
+
+    StageAt stageAt() {
+        return hasStageRow() ? StageAt.FIRST_ROW : stagePlay() == null ? StageAt.NONE : outside;
+    }
+
+    /** The card over the list comes between the stage and the games. A TV has it on the stage itself. */
+    boolean isCardUnderStage() {
+        StageAt at = stageAt();
+        return at == StageAt.FIRST_ROW || at == StageAt.ABOVE && !host.isTelevision();
     }
 
     /** A PC is being asked or has answered: the stage's button says so, with the same games on the page. */
@@ -246,7 +268,7 @@ final class HomeFocusManager {
         ShelfLayoutManager rows = new ShelfLayoutManager(activity, LinearLayoutManager.VERTICAL,
                 () -> host.shelves().isFastTravel() || Motion.reduced(activity));
         rows.setRowFocus(shelves);
-        shelves.setAboveFirst(from -> !shelves.hasStageRow() && stagePlay() != null ? stagePlay() : ShellBar.nearestInTopRow(activity, from, R.id.home_search, R.id.home_split, R.id.home_pc));
+        shelves.setAboveFirst(from -> stageAt() == StageAt.ABOVE ? stagePlay() : topRow(from));
         list.setLayoutManager(rows);
         list.setItemAnimator(null);
         list.setItemViewCacheSize(2);
@@ -325,9 +347,9 @@ final class HomeFocusManager {
         });
     }
 
-    /** A look's stage in a half or at the foot of its own, not a TV's over the games. */
-    private boolean stageApart() {
-        return apart && stagePlay() != null;
+    /** The control of the page's top row straight above {@code from}. */
+    private View topRow(View from) {
+        return ShellBar.nearestInTopRow(host.activity(), from, R.id.home_search, R.id.home_split, R.id.home_pc);
     }
 
     /** The stage's Play, while the stage is on the page: a TV's stands over the list, elsewhere it is the list's first row. */
@@ -346,22 +368,38 @@ final class HomeFocusManager {
      * A look has the stage in a half of its own or at the foot, where a focus search from it or to it finds something else first: Down
      * from the stage goes to the first row of games instead of the button at its heading's end, and sideways out of the games never
      * to the destinations at the foot. From games over the stage it goes to Play, which a long list has far below. Up from the games
-     * the stage is entered at Play, not at the button that happens to stand nearer.
+     * the stage is entered at Play, not at the button that happens to stand nearer. In a book each half leads up to the bar and sideways to the other one.
      */
     boolean steer(KeyEvent event) {
         RecyclerView list = host.list();
         int key = event.getKeyCode();
         boolean down = key == KeyEvent.KEYCODE_DPAD_DOWN, up = key == KeyEvent.KEYCODE_DPAD_UP;
         boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
-        if (!down && !up && !left && !right || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()
-                || com.limelight.ui.PluginContext.of(list.getContext()) == null) return false;
+        if (!down && !up && !left && !right || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
         View focused = host.activity().getWindow().getDecorView().findFocus(), play = stagePlay();
         if (focused == null) return false;
         View stage = play == null ? null : host.activity().findViewById(R.id.home_stage);
+        StageAt at = stageAt();
+        boolean towardsEnd = right == (list.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR);
+        if (at == StageAt.BESIDE) {
+            // Each half has the bar over it. What stands higher or lower in the other one is not on the way, only sideways leads across
+            // and down from the stage, as everywhere, to the games.
+            boolean onStage = isUnder(stage, focused);
+            if (!onStage && !isUnder(list, focused) || (left || right) && towardsEnd != onStage) return false;
+            View next = focused.focusSearch(up ? View.FOCUS_UP : down ? View.FOCUS_DOWN : left ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
+            // A shelf's first game holds the focus there, which is as good as nothing further on this side.
+            if (next != focused && isUnder(onStage ? stage : list, next)) return false;
+            if (down && !onStage) return isUnder(stage, next);
+            next = up ? topRow(focused) : onStage ? firstCard(list, stage, focused) : play;
+            return next != null && next.requestFocus();
+        }
+        if (com.limelight.ui.PluginContext.of(list.getContext()) == null) return false;
         if (down) {
             if (stage == null || !isUnder(stage, focused)) return false;
             View next = focused.focusSearch(View.FOCUS_DOWN);
-            if (next == null || isUnder(stage, next) || !isUnder(list, next) || next.findViewById(R.id.console_cover_frame) != null) return false;
+            // Under a stage at the foot are the destinations, under every other one the games.
+            if (isUnder(stage, next) || at == StageAt.FOOT && !isUnder(list, next)) return false;
+            if (isUnder(list, next) && next.findViewById(R.id.console_cover_frame) != null) return false;
             View card = firstCard(list, stage, focused);
             return card != null && card.requestFocus(View.FOCUS_DOWN);
         }
@@ -373,8 +411,7 @@ final class HomeFocusManager {
         if (!isUnder(list, focused) || isUnder(stage, focused) && !isUnder(list, stage)) return false;
         View next = focused.focusSearch(left ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
         if (next == null || isUnder(stage, next)) return false;
-        boolean towardsEnd = right == (list.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR);
-        boolean toPlay = towardsEnd && play != null && !isUnder(list, stage) && at(stage)[1] > at(focused)[1];
+        boolean toPlay = towardsEnd && at == StageAt.FOOT;
         if (isUnder(list, next) && (!toPlay || next.findViewById(R.id.console_cover_frame) != null)) return false;
         if (toPlay) play.requestFocus();
         return true;
@@ -491,8 +528,8 @@ final class HomeFocusManager {
                 && pairingBanner.isFocusable() && pairingBanner.requestFocus()) {
             return true;
         }
-        // Under the stage the card comes after Play.
-        if (cardEntry != null && !hasStageRow() && !stageApart() && cardEntry.isFocusable() && cardEntry.requestFocus()) return true;
+        // Elsewhere the card comes after Play, or after the games.
+        if (cardEntry != null && (stageAt() == StageAt.NONE || host.isTelevision()) && cardEntry.isFocusable() && cardEntry.requestFocus()) return true;
         if (empty != null && empty.getVisibility() == View.VISIBLE) {
             LibraryRecovery recovery = empty.findViewById(R.id.library_recovery);
             if (recovery.firstAction().requestFocus()) return true;
@@ -642,7 +679,11 @@ final class HomeFocusManager {
         ConsoleHomeAdapter shelves = host.shelves();
         ConsoleHomeAdapter.Cursor at = shelves == null ? null : shelves.positionOfKey(place.shelf, place.key);
         int row = shelves == null ? host.adapter().positionOfKey(place.key) : at == null ? -1 : at.row;
-        if (row < 0) return false;
+        if (row < 0) {
+            // The game is gone: what has the focus at the start of a page gets it.
+            if (place.focused) host.setFocusPending(true);
+            return false;
+        }
         RecyclerView list = host.list();
         ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(row, Math.max(0, listTop - list.getPaddingTop()));
         if (place.focused && shelves != null) restoreFocus(place.shelf, place.key, 0);

@@ -272,6 +272,7 @@ final class HomeChrome {
             half.width = !book ? ViewGroup.LayoutParams.MATCH_PARENT : rtl ? width - fold.right : fold.left;
             apart.view.setLayoutParams(half);
             apart.view.place(book && rtl ? 0 : left, docked ? 0 : frame.windowTop(), book && !rtl ? 0 : right, docked ? 0 : top, 0);
+            page.setOutside(docked ? HomeFocusManager.StageAt.FOOT : book ? HomeFocusManager.StageAt.BESIDE : HomeFocusManager.StageAt.ABOVE);
             // The destinations stand under the other half, their bar under both.
             if (docked) apart.view.setRoom(PluginPlace.roomHeight(frame, top), 0);
             else apart.view.setRoom(0, book ? PluginPlace.windowHeight(activity) - frame.foot() : fold.top);
