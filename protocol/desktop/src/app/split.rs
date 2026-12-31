@@ -102,6 +102,11 @@ impl SplitScreen {
         }
     }
 
+    /// The other side's controllers, as Nightjar goes: nothing else tells them to be still.
+    pub(super) fn stop_rumble(&self) {
+        self.other_pads.stop_rumble();
+    }
+
     fn side(&self, side: Side) -> &SideSetup {
         &self.setup.sides[side.index()]
     }
@@ -2697,6 +2702,40 @@ mod tests {
             bitrate_kbps: 25_000,
             window_mode: WindowMode::Fullscreen,
             ..Default::default()
+        }
+    }
+
+    /// As Nightjar goes, the controllers of the side that isn't in `App::pads` are still too.
+    #[test]
+    fn the_other_sides_controllers_stop_as_nightjar_goes() {
+        use sdl3_sys::everything::*;
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static RUMBLE: AtomicU32 = AtomicU32::new(0);
+        unsafe extern "C" fn rumble(_: *mut std::ffi::c_void, low: u16, high: u16) -> bool {
+            RUMBLE.store(u32::from(low) << 16 | u32::from(high), Ordering::SeqCst);
+            true
+        }
+        let _sdl = nightjar_desktop_media::sdl::TEST_LOCK.lock().unwrap();
+        // SAFETY: SDL calls on this test's thread; the descriptor outlives the attach.
+        unsafe {
+            assert!(SDL_Init(SDL_INIT_GAMEPAD));
+            let mut desc: SDL_VirtualJoystickDesc = std::mem::zeroed();
+            desc.version = std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32;
+            desc.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+            desc.naxes = SDL_GAMEPAD_AXIS_COUNT.0 as u16;
+            desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT.0 as u16;
+            desc.Rumble = Some(rumble);
+            let id = SDL_AttachVirtualJoystick(&desc);
+            assert!(id.0 != 0, "{}", nightjar_desktop_media::sdl::error());
+            let mut split = split(false, true);
+            split.other_pads.added(id).unwrap();
+            split.other_pads.rumble(0, 7, 8);
+            assert_eq!(RUMBLE.load(Ordering::SeqCst), 7 << 16 | 8);
+            split.stop_rumble();
+            assert_eq!(RUMBLE.load(Ordering::SeqCst), 0);
+            split.other_pads.close_all();
+            SDL_DetachVirtualJoystick(id);
+            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         }
     }
 

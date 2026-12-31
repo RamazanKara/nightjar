@@ -380,6 +380,8 @@ impl Gamepads {
             touchpad_contacts: Vec::new(),
             deck_imu: None,
             rumble_failed: false,
+            #[cfg(any(windows, test))]
+            trigger_motors: None,
         });
     }
 

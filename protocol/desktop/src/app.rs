@@ -352,6 +352,9 @@ impl App {
         // rumble motor, or dangling SDL audio stream stays behind.
         self.finish_client_commands();
         self.pads.stop_rumble();
+        if let Some(split) = &self.split {
+            split.stop_rumble();
+        }
         self.work.shutdown();
         self.tray.destroy();
         self.ui_feedback.suspend_for_stream();

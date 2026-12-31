@@ -1092,15 +1092,17 @@ impl Gamepads {
             {
                 continue;
             }
+            let (low, high) = (shape(low, self.rumble_feel), shape(high, self.rumble_feel));
             // SAFETY: an open gamepad. The host sends 0 to stop before the time is up.
-            unsafe {
-                SDL_RumbleGamepad(
-                    pad.handle,
-                    shape(low, self.rumble_feel),
-                    shape(high, self.rumble_feel),
-                    HOST_RUMBLE_MS,
-                )
+            let sdl = || unsafe {
+                SDL_RumbleGamepad(pad.handle, low, high, HOST_RUMBLE_MS);
             };
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.grips(low, high, sdl);
+                continue;
+            }
+            sdl();
         }
     }
 
@@ -1119,6 +1121,13 @@ impl Gamepads {
                     HOST_RUMBLE_MS,
                 )
             };
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.triggers(
+                    shape(left, self.rumble_feel),
+                    shape(right, self.rumble_feel),
+                );
+            }
         }
     }
 
@@ -1136,10 +1145,16 @@ impl Gamepads {
             // Adaptive trigger resistance stays on the controller until it is let go.
             send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
             // SAFETY: open gamepads.
-            unsafe {
+            let sdl = || unsafe {
                 SDL_RumbleGamepad(pad.handle, 0, 0, 0);
                 SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
+            };
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.still(sdl);
+                continue;
             }
+            sdl();
         }
     }
 
@@ -1411,6 +1426,10 @@ impl Gamepads {
                     SDL_SetGamepadLED(pad.handle, r, g, b);
                 }
             }
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.still(|| ());
+            }
             for rate in &pad.motion_rates {
                 rate.set(0);
             }
@@ -1659,6 +1678,10 @@ fn sdl_description(pad: &Pad, mapping: &Mapping, forced_ctype: u8) -> SdlDescrip
             caps |= capability::RUMBLE;
         }
         if has(SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN) {
+            caps |= capability::TRIGGER_RUMBLE;
+        }
+        #[cfg(any(windows, test))]
+        if (pad.trigger_motors.as_ref()).is_some_and(|motors| motors.available()) {
             caps |= capability::TRIGGER_RUMBLE;
         }
         if has(SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN) {
