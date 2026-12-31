@@ -1,2 +1,3 @@
 ## en
 - On TVs and Fire TV sticks with a MediaTek chip, Dolby Vision no longer stays black or falls back to SDR on Android 7 to 11.
+- Screens at 59.94 or 119.88 Hz now count as 60 and 120 Hz, so 60 and 120 fps run evenly and **Lower refresh rate** finds the lower one.
