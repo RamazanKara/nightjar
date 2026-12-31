@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">Obraz zatrzymał się na komputerze, a komputer uruchamia go ponownie. Jeśli po pół minuty nadal stoi, połącz ponownie.</string>
     <string name="pc_problem_display_lost">Ekran pokazywany w tym strumieniu zniknął na komputerze. Komputer czeka na jego powrót. Jeśli nie wróci, połącz się ponownie.</string>
+    <string name="pc_problem_window_lost">Okno gry pokazywane w tej transmisji zniknęło na komputerze. Komputer czeka na jego powrót. Jeśli nie wróci, uruchom grę ponownie na komputerze i połącz się ponownie.</string>
     <string name="pc_problem_sound_stopped">Komputer przestał wysyłać dźwięk. Połącz ponownie, aby go przywrócić.</string>
     <string name="pc_problem_sound_unavailable">Komputer nie może teraz przechwycić swojego dźwięku, dlatego w strumieniu panuje cisza. Próbuje dalej. Jeśli dźwięk nie wróci, sprawdź wyjście dźwięku komputera i połącz się ponownie.</string>
     <string name="pc_problem_sound_not_connected">Połączenie dźwięku z tego urządzenia nie dotarło do komputera. Połącz ponownie. Jeśli nadal nie ma dźwięku, może je blokować zapora lub VPN.</string>

@@ -161,6 +161,7 @@ public final class StreamProblems {
         switch (name) {
             case "picture_stopped": return R.string.pc_problem_picture_stopped;
             case "display_lost": return R.string.pc_problem_display_lost;
+            case "window_lost": return R.string.pc_problem_window_lost;
             case "sound_stopped": return R.string.pc_problem_sound_stopped;
             case "sound_unavailable": return R.string.pc_problem_sound_unavailable;
             case "app_sound_missing": return R.string.pc_problem_app_sound_missing;

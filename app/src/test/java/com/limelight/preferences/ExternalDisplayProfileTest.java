@@ -184,6 +184,28 @@ public class ExternalDisplayProfileTest {
         assertEquals(local, launch().profileId);
     }
 
+    /** A handheld's lower screen: Android gives it a TV's flag, and a name and maker as a monitor has (nightjar#539). */
+    @Test @Config(sdk = {31, 33}, shadows = {ProductDisplay.class, com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class})
+    public void theDevicesOwnSecondPanelIsNoTv() {
+        StreamProfiles.setActive(app, local);
+        StreamProfiles.setExternal(app, tv);
+        ProductDisplay.sinks.put(add(1, Display.FLAG_PRESENTATION), DeviceProductInfo.CONNECTION_TO_SINK_UNKNOWN);
+        assertEquals(Display.INVALID_DISPLAY, ExternalDisplayProfile.connected(app));
+        assertEquals(local, launch().profileId);
+        assertEquals(StreamScreen.BUILT_IN, StreamScreen.of(app).id);
+        // A TV beside it still counts, one a vendor calls internal too: HDMI's own address says it is connected.
+        int dock = add(2, Display.FLAG_PRESENTATION);
+        Shadows.shadowOf(app.getSystemService(DisplayManager.class).getDisplay(dock)).setName("TV");
+        ProductDisplay.sinks.put(dock, DeviceProductInfo.CONNECTION_TO_SINK_DIRECT);
+        assertEquals(dock, ExternalDisplayProfile.connected(app));
+        assertEquals("external:TV", StreamScreen.of(app).id);
+        ShadowDisplayManager.removeDisplay(dock);
+        int called = add(1, Display.FLAG_PRESENTATION);
+        ProductDisplay.sinks.put(called, DeviceProductInfo.CONNECTION_TO_SINK_DIRECT);
+        assertEquals(called, ExternalDisplayProfile.connected(app));
+        assertFalse(StreamScreen.ownPanel(app.getSystemService(DisplayManager.class).getDisplay(called)));
+    }
+
     @Test @Config(sdk = 30)
     public void androidElevenRequiresAWiredNameAndAcceptsTheCurrentDesktop() {
         StreamProfiles.setExternal(app, tv);

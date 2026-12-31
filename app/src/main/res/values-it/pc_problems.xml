@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">L’immagine si è fermata sul PC, che la sta riavviando. Se resta ferma per mezzo minuto, riconnettiti.</string>
     <string name="pc_problem_display_lost">Lo schermo mostrato da questo stream è scomparso sul PC. Il PC aspetta che torni. Se non torna, riconnettiti.</string>
+    <string name="pc_problem_window_lost">La finestra del gioco mostrata da questo stream è scomparsa sul PC. Il PC aspetta che torni. Se non torna, riavvia il gioco sul PC e riconnettiti.</string>
     <string name="pc_problem_sound_stopped">Il PC non invia più l’audio. Riconnetti per riaverlo.</string>
     <string name="pc_problem_sound_unavailable">Al momento il PC non riesce a catturare il proprio audio, quindi lo stream è muto. Continua a provare. Se l’audio non torna, controlla l’uscita audio del PC e riconnetti.</string>
     <string name="pc_problem_sound_not_connected">La connessione audio di questo dispositivo non ha raggiunto il PC. Riconnetti. Se resta muto, forse la blocca un firewall o una VPN.</string>

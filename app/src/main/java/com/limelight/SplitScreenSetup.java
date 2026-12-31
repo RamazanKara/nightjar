@@ -843,6 +843,7 @@ public final class SplitScreenSetup {
                                 .putExtra(SplitScreen.EXTRA_LAYOUT, layout.key)
                                 .putExtra(SplitScreen.EXTRA_SHARE, share)
                                 .putExtra(SplitScreen.EXTRA_FULL_SIZE, fullSize())
+                                .putExtra(SplitScreen.EXTRA_OWN_SIZE, resolution == null)
                                 .putExtra(SplitScreen.EXTRA_BITRATE, bitrateKbps)
                                 .putExtra(SplitScreen.EXTRA_AUDIO_OUTPUT, side.audioOutput)
                                 .putExtra(SplitScreen.EXTRA_MICROPHONE, side.microphone)

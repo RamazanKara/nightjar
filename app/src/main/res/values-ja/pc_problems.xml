@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">PCで映像が止まり、PCが再開を試みています。30秒たっても動かない場合は、再接続してください。</string>
     <string name="pc_problem_display_lost">このストリームが映している画面がPCから見えなくなりました。PCは画面が戻るのを待っています。戻らない場合は、再接続してください。</string>
+    <string name="pc_problem_window_lost">このストリームが映しているゲームのウィンドウが PC から消えました。PC はウィンドウが戻るのを待っています。戻らない場合は、PC でゲームをもう一度起動し、再接続してください。</string>
     <string name="pc_problem_sound_stopped">PCが音声の送信を停止しました。再接続すると元に戻ります。</string>
     <string name="pc_problem_sound_unavailable">PCが現在自分の音声を取り込めないため、ストリームは無音です。PCは再試行を続けています。音が戻らない場合は、PCのオーディオ出力を確認して再接続してください。</string>
     <string name="pc_problem_sound_not_connected">このデバイスの音声接続がPCに届きませんでした。再接続してください。それでも音が出ない場合は、ファイアウォールかVPNがブロックしている可能性があります。</string>

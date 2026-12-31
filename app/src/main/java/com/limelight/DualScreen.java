@@ -20,6 +20,7 @@ import com.limelight.computers.HostCapabilityCache;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.StreamScreen;
 import com.limelight.utils.LaunchSource;
 
 import java.util.UUID;
@@ -93,9 +94,8 @@ final class DualScreen {
 
     /**
      * The first screen that is not {@code mainId} and can show a window, or -1. Which screens
-     * count is {@link #usableSecondDisplay}'s call: a dual-screen device's second panel is an
-     * internal display that Android does not list as a presentation display, and external
-     * (presentation) displays never count.
+     * count is {@link #usableSecondDisplay}'s call: a dual-screen device's second panel does,
+     * attached displays never.
      */
     static int pickSecondDisplayId(int[] ids, boolean[] usable, int mainId) {
         for (int i = 0; i < ids.length; i++) {
@@ -107,17 +107,15 @@ final class DualScreen {
     }
 
     /**
-     * Whether a display may take the second stream: valid, not private, and not a presentation
-     * display (an attached TV/monitor must never be hijacked as a side effect of a setting).
-     * When the platform reports its built-in displays (Android 16 QPR2's
-     * DISPLAY_CATEGORY_BUILT_IN_DISPLAYS, the GameVideoOutput pattern), only those qualify;
-     * without that data the presentation exclusion is the whole rule.
-     * ({@code Display.getType()}/{@code TYPE_INTERNAL} do not exist in the public SDK stubs,
-     * so there is no positive internal-panel signal to add on top of the category.)
+     * Whether a display may take the second stream: valid, not private, and no presentation display
+     * (an attached TV/monitor must never be hijacked as a side effect of a setting) unless it is one of
+     * the device's own panels, which some handhelds list as one too (nightjar#539). When the platform
+     * reports its built-in displays (Android 16 QPR2's DISPLAY_CATEGORY_BUILT_IN_DISPLAYS), only
+     * those qualify.
      */
     static boolean usableSecondDisplay(int flags, boolean valid, boolean builtInKnown, boolean builtIn) {
-        return valid && (flags & Display.FLAG_PRIVATE) == 0 && (flags & Display.FLAG_PRESENTATION) == 0
-                && (!builtInKnown || builtIn);
+        return valid && (flags & Display.FLAG_PRIVATE) == 0
+                && (builtIn || !builtInKnown && (flags & Display.FLAG_PRESENTATION) == 0);
     }
 
     static Display secondDisplay(Context context, int mainId) {
@@ -125,8 +123,8 @@ final class DualScreen {
         if (manager == null) {
             return null;
         }
-        // Built-in panels, where Android 16 QPR2+ reports them; empty before that, and then
-        // usableSecondDisplay falls back to the flag rules alone.
+        // Built-in panels, where Android 16 QPR2+ reports them; empty before that, and then the
+        // display's type (StreamScreen.ownPanel) and its flags decide.
         java.util.Set<Integer> builtInIds = new java.util.HashSet<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
                 Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
@@ -141,7 +139,7 @@ final class DualScreen {
         for (int i = 0; i < displays.length; i++) {
             ids[i] = displays[i].getDisplayId();
             usable[i] = usableSecondDisplay(displays[i].getFlags(), displays[i].isValid(),
-                    builtInKnown, builtInIds.contains(ids[i]));
+                    builtInKnown, builtInKnown ? builtInIds.contains(ids[i]) : StreamScreen.ownPanel(displays[i]));
         }
         int id = pickSecondDisplayId(ids, usable, mainId);
         if (id < 0) {

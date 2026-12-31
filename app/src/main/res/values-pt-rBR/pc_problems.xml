@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">A imagem parou no PC, e o PC está reiniciando-a. Se ela continuar parada por meio minuto, reconecte.</string>
     <string name="pc_problem_display_lost">A tela que esta transmissão mostra desapareceu no PC. O PC está esperando ela voltar. Se não voltar, reconecte.</string>
+    <string name="pc_problem_window_lost">A janela do jogo que esta transmissão mostra desapareceu no PC. O PC está esperando ela voltar. Se não voltar, inicie o jogo de novo no PC e reconecte.</string>
     <string name="pc_problem_sound_stopped">O PC parou de enviar som. Reconecte para recuperá-lo.</string>
     <string name="pc_problem_sound_unavailable">O PC não consegue captar o próprio som agora, por isso a transmissão está sem som. Ele continua tentando. Se o som não voltar, verifique a saída de áudio do PC e reconecte.</string>
     <string name="pc_problem_sound_not_connected">A conexão de som deste dispositivo não chegou ao PC. Reconecte. Se continuar sem som, um firewall ou uma VPN pode estar bloqueando-a.</string>

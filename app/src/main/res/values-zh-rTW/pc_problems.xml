@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">電腦端的畫面停住了，電腦正在讓它重新開始。如果半分鐘後仍不動，請重新連線。</string>
     <string name="pc_problem_display_lost">電腦上供此串流使用的顯示器消失了。電腦正在等它恢復。如果沒有恢復，請重新連線。</string>
+    <string name="pc_problem_window_lost">此串流顯示的遊戲視窗在電腦上消失了。電腦正在等它恢復。如果沒有恢復，請在電腦上重新啟動遊戲，然後重新連線。</string>
     <string name="pc_problem_sound_stopped">電腦停止傳送聲音。重新連線即可恢復。</string>
     <string name="pc_problem_sound_unavailable">電腦目前無法擷取自己的聲音，因此串流沒有聲音。它會繼續嘗試。如果聲音仍未恢復，請檢查電腦的音訊輸出，然後重新連線。</string>
     <string name="pc_problem_sound_not_connected">此裝置的聲音連線沒有到達電腦。請重新連線。如果仍然沒有聲音，可能是防火牆或 VPN 封鎖了它。</string>

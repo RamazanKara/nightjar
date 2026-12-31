@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">The picture stopped on the PC, and the PC is starting it again. If it stays still for half a minute, reconnect.</string>
     <string name="pc_problem_display_lost">The screen this stream shows disappeared on the PC. The PC waits for it to come back. If it doesn’t, reconnect.</string>
+    <string name="pc_problem_window_lost">The game window this stream shows disappeared on the PC. The PC waits for it to come back. If it doesn’t, start the game again on the PC and reconnect.</string>
     <string name="pc_problem_sound_stopped">The PC stopped sending sound. Reconnect to get it back.</string>
     <string name="pc_problem_sound_unavailable">The PC can’t pick up its sound right now, so the stream is silent. It keeps trying. If the sound stays away, check the sound output on the PC and reconnect.</string>
     <string name="pc_problem_sound_not_connected">This device’s sound connection didn’t reach the PC. Reconnect. If it stays silent, a firewall or VPN may be blocking it.</string>

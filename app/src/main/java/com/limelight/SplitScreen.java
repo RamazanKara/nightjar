@@ -31,6 +31,8 @@ final class SplitScreen {
     static final String EXTRA_SHARE = "nightjar.split.share";
     /** The whole screen's stream size, {width, height}, in the shape the screen has: taller than wide where it is upright. */
     static final String EXTRA_FULL_SIZE = "nightjar.split.fullSize";
+    /** That size is the screen's own, not one picked in the setup: a foldable's other panel brings another. */
+    static final String EXTRA_OWN_SIZE = "nightjar.split.ownSize";
     /** The whole screen's bitrate in Kbps; 0 is Automatic, each side's at its own frame rate. */
     static final String EXTRA_BITRATE = "nightjar.split.bitrate";
     /** The side's sound output and microphone, as their settings store them. */
