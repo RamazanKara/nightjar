@@ -664,11 +664,22 @@ def build_widget(app, info, sdk, arch):
         "-D", "NIGHTJAR_WIDGET", "-module-name", "NightjarPlay",
         "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "ActivityKit",
         "-Xlinker", "-weak_framework", "-Xlinker", "ActivityKit",
+        # The system's entry point sets the extension up before @main runs. Without it WidgetKit traps at launch.
+        "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
         str(DESKTOP_MEDIA / "src/ios_bridge/Activity.swift"),
         str(DESKTOP / "packaging/ios/NightjarWidget.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "ios", simulator, deploy)
+    check_extension_entry(binary)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def check_extension_entry(binary):
+    """The verifier's check, for the builds nothing verifies afterwards."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+    import verify_ios_bundle
+
+    verify_ios_bundle.check_extension_entry(binary)
 
 
 def write_app_group(path, info):
@@ -704,6 +715,7 @@ def build_top_shelf(app, info, sdk, arch, entitlements):
         str(DESKTOP / "packaging/tvos/NightjarTopShelf.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "tvos", simulator, deploy)
+    check_extension_entry(binary)
     check_principal_class(binary, TOP_SHELF_CLASS)
     subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements", str(entitlements), str(bundle)], check=True)
 

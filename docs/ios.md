@@ -121,7 +121,7 @@ python3 desktop/tests/verify_ios_bundle.py --platform simulator --arch arm64 \
 ```
 
 - **Static native dependencies:** `desktop-media/ios-deps.sh` builds checksum-pinned static `libSDL3.a` (with Nightjar's Metal/HDR patches), `libopus.a`, `libdav1d.a` and decode-only `libavcodec.a`/`libavutil.a` (with VideoToolbox Metal-buffer patch) for `iphoneos` or `iphonesimulator`, cached under `protocol/target/ios-native/`.
-- **CI verification:** [The iOS workflow](../.github/workflows/ios.yml) builds and verifies both the release `aarch64-apple-ios` `.ipa` and a simulator `.app` on macOS, boots an iPhone Simulator with `xcrun simctl`, installs and launches Nightjar, confirms it stays running cleanly, and captures a launch screenshot. Live ProMotion 120 Hz EDR, MetalFX spatial upscaling, CoreHaptics Taptic Engine feedback and physical Bluetooth/telescopic controllers require a physical iPhone or iPad to verify.
+- **CI verification:** [The iOS workflow](../.github/workflows/ios.yml) builds and verifies both the release `aarch64-apple-ios` `.ipa` and a simulator `.app` on macOS, boots an iPhone Simulator with `xcrun simctl`, installs and launches Nightjar, confirms it stays running cleanly and that iOS can load its widget, and captures a launch screenshot. Live ProMotion 120 Hz EDR, MetalFX spatial upscaling, CoreHaptics Taptic Engine feedback and physical Bluetooth/telescopic controllers require a physical iPhone or iPad to verify.
 
 ## Troubleshooting
 
