@@ -265,6 +265,12 @@ pub fn literal_ip(address: &str) -> Option<IpAddr> {
     }
 }
 
+/// Whether `address` is a link-local IPv6 one: it holds on one network card of this device alone, so
+/// it never stands in for an address that reaches the PC from others too.
+pub fn is_link_local(address: &str) -> bool {
+    matches!(literal_ip(address), Some(IpAddr::V6(v6)) if v6.is_unicast_link_local())
+}
+
 /// The addresses a PC announced, in the order they are tried and without loopback ones: IPv4 of a
 /// home network, other IPv4, IPv6, and last those that hold on one link alone. An mDNS answer lists
 /// them in any order. Only a link-local IPv6 address keeps its `%zone`, without which none connects.

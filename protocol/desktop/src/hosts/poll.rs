@@ -1263,6 +1263,7 @@ impl Hosts {
                     addresses.retain(|a| !announced.contains(a));
                     addresses.splice(..0, announced.iter().cloned());
                 }
+                link_local_last(&mut addresses);
                 addresses
             };
             if !record.unique_id.is_empty() {
@@ -1512,7 +1513,14 @@ pub(super) fn lan_check_addresses(record: &HostRecord, announced: &[String]) -> 
             addresses.push(address);
         }
     }
+    link_local_last(&mut addresses);
     addresses
+}
+
+/// One network card of this device alone reaches a link-local address: asked early, it would win
+/// against an address that works from every network.
+fn link_local_last(addresses: &mut [String]) {
+    addresses.sort_by_key(|a| nightjar_policy::hosts::is_link_local(a));
 }
 
 /// The PC's stored internet play reply, read again.

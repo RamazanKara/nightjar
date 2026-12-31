@@ -619,6 +619,10 @@ fn a_link_local_address_with_its_zone_is_an_ipv6_endpoint() {
     super::sync_slots_from_shared(&shared, &mut slots);
     assert_eq!(slots.local, None);
     assert_eq!(slots.ipv6.unwrap().address, "fe80::2%en0");
+    assert!(super::is_link_local("fe80::2%en0") && super::is_link_local("fe80::2"));
+    for other in ["169.254.3.4", "fd00::7", "2001:db8::7", "desk.local", ""] {
+        assert!(!super::is_link_local(other), "{other}");
+    }
 }
 
 #[test]

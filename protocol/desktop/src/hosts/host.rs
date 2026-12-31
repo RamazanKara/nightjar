@@ -127,7 +127,7 @@ pub struct Host {
     /// pinned HTTPS (`Hosts::drain` starts that poll).
     pub(super) pinned_check: bool,
     /// The remote address, when the last poll reached the PC only there (this device is away
-    /// from the PC's network). Never saved: the address the PC is stored under stays its own.
+    /// from the PC's network), or a link-local one. Never saved: the address the PC is stored under stays its own.
     pub(super) via_remote: Option<String>,
     /// Whether a paired Sunshine-family PC has Foundation Sunshine's bandwidth test, asked once
     /// (`/api/network/capabilities`); None until it answered.
@@ -162,8 +162,14 @@ impl Host {
         self.native.hub = Default::default();
     }
 
-    /// The address requests and streams go to: the remote address while only it answers,
-    /// else the PC's own.
+    /// Whether requests go to the PC's remote address, not to one in this network.
+    pub(super) fn from_afar(&self) -> bool {
+        let via = self.via_remote.as_deref();
+        via.is_some_and(|a| !nightjar_policy::hosts::is_link_local(a))
+    }
+
+    /// The address requests and streams go to: the remote or link-local address while only it
+    /// answers, else the PC's own.
     pub fn connect_address(&self) -> &str {
         match self.via_remote.as_deref() {
             Some(remote) if self.record.pinned_address.is_none() => remote,
@@ -191,7 +197,7 @@ impl Host {
             info.as_ref(),
         );
         // An address that is neither the PC's own nor from its reply is the remote one.
-        if self.via_remote.is_some() && path == nightjar_core::internet::InternetPath::Lan {
+        if self.from_afar() && path == nightjar_core::internet::InternetPath::Lan {
             return Some(nightjar_core::internet::InternetPath::MappedIpv4);
         }
         Some(path)

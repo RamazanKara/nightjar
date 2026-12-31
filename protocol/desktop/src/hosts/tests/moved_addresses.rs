@@ -717,3 +717,59 @@ fn unpair_lets_go_of_a_pc_with_a_new_certificate_and_says_so() {
     hosts.drain(&egui::Context::default());
     assert!(hosts.list[0].record.server_certificate.is_some());
 }
+
+/// A link-local address holds on one network card alone. A PC that answers there keeps the address
+/// it is saved under, met there for the first time or not, and requests go there meanwhile.
+#[test]
+fn a_link_local_answer_never_replaces_the_saved_address() {
+    const LINK: &str = "fe80::7%en0";
+    let answer = |hosts: &mut Hosts, id: u64, address: &str, path| {
+        let event = Event::Info {
+            id,
+            seq: hosts.get(id).unwrap().info_seq + 1,
+            address: address.into(),
+            path,
+            result: Ok(Box::new(native_info_of("desk", path == InfoPath::Pinned))),
+        };
+        send(hosts, event);
+    };
+    for (online, known) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut desk = pc("desk", HERE);
+        if known {
+            desk.other_addresses = vec![LINK.into()];
+        }
+        let mut hosts = away(vec![desk]);
+        let id = hosts.list[0].id;
+        if online {
+            info_lands(&mut hosts, id, native_info_of("desk", true));
+        }
+        sight(&mut hosts, "Desk", LINK, 0);
+        if !known {
+            let met = hosts.list[1].id;
+            answer(&mut hosts, met, LINK, InfoPath::Plain);
+        }
+        assert_eq!(hosts.list.len(), 1);
+        answer(&mut hosts, id, LINK, InfoPath::Pinned);
+        let host = hosts.get(id).unwrap();
+        assert_eq!(host.record.address, HERE, "online {online}, known {known}");
+        assert_eq!(host.record.other_addresses, [LINK]);
+        assert_eq!(host.connect_address(), LINK, "it answered there");
+        assert_eq!(
+            host.path(),
+            Some(nightjar_core::internet::InternetPath::Lan),
+            "not from afar"
+        );
+
+        answer(&mut hosts, id, HERE, InfoPath::Pinned);
+        assert_eq!(hosts.get(id).unwrap().connect_address(), HERE);
+    }
+
+    // First met there, it moves to the address for every network once it names one.
+    let mut hosts = away(vec![pc("desk", LINK)]);
+    let id = hosts.list[0].id;
+    info_lands(&mut hosts, id, native_info_of("desk", true));
+    hosts.apply_discovery("Desk".into(), vec![HERE.into(), LINK.into()], 0);
+    assert_eq!(hosts.get(id).unwrap().announced, [HERE, LINK]);
+    answer(&mut hosts, id, HERE, InfoPath::Pinned);
+    assert_eq!(hosts.get(id).unwrap().record.address, HERE);
+}

@@ -13,9 +13,9 @@ pub mod sanitize;
 
 pub use address::{
     DEFAULT_HTTP_PORT, EndpointSlot, HostSlots, MAX_FORMER_ADDRESSES, MAX_FORMER_IN_ALL,
-    PinnedAddress, announced_addresses, drop_former_addresses, is_cgnat_ipv4, is_overlay_ip,
-    is_site_local_ip, is_site_local_ipv4, literal_ip, public_ipv4, sync_shared_from_slots,
-    sync_slots_from_shared,
+    PinnedAddress, announced_addresses, drop_former_addresses, is_cgnat_ipv4, is_link_local,
+    is_overlay_ip, is_site_local_ip, is_site_local_ipv4, literal_ip, public_ipv4,
+    sync_shared_from_slots, sync_slots_from_shared,
 };
 pub use invite::{
     EXPIRED, INTERNET_OFF, InviteErrorKind, KNOWN_PC, NOT_AN_INVITE, REFUSED,

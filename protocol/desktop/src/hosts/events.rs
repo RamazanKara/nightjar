@@ -1,6 +1,6 @@
 //! The workers' answers, applied on the UI thread: `Hosts::drain` and what each answer changes in the list.
 
-use nightjar_policy::hosts::drop_former_addresses;
+use nightjar_policy::hosts::{drop_former_addresses, is_link_local};
 
 use super::found::MOST_ADDRESSES;
 use super::*;
@@ -982,7 +982,7 @@ impl Hosts {
             INTERNET_READ_INTERVAL
         };
         let due = host.internet_read.is_none_or(|at| at.elapsed() >= interval);
-        if host.reach != Reach::Online || !offered || !due || host.via_remote.is_some() {
+        if host.reach != Reach::Online || !offered || !due || host.from_afar() {
             return;
         }
         host.internet_read = Some(Instant::now());
@@ -1305,9 +1305,10 @@ impl Hosts {
                 host.away_advice = None;
                 // The remote address answers only when none of the PC's own did: requests go
                 // there for now, but the PC stays under its own, so the next poll at home finds
-                // it on the LAN again rather than through the router.
+                // it on the LAN again rather than through the router. The same for an address that
+                // holds on one network card alone.
                 let remote = away_address(&host.record, &address);
-                host.via_remote = (remote
+                host.via_remote = ((remote || only_on_this_link(&host.record, &address))
                     && host.record.address != address
                     && host.record.pinned_address.is_none())
                 .then(|| address.clone());
@@ -1573,6 +1574,8 @@ impl Hosts {
                 && host.reach == Reach::Online
                 && host.via_remote.is_none()
                 && texts.contains(&record.address)
+                // First met at a link-local address: another one it names is the better home.
+                && (!is_link_local(&record.address) || texts.iter().all(|a| is_link_local(a)))
             {
                 // It answered there, so this is nearly always its own announcement. On another
                 // network it can be another PC's, before this one reads as away: the next poll
@@ -1743,12 +1746,26 @@ fn invalidate_host_cover_textures(host: &mut Host, updated_covers: &[u32]) {
     }
 }
 
+/// Whether `address` is a link-local one of a PC that has an address for other networks as well.
+fn only_on_this_link(record: &HostRecord, address: &str) -> bool {
+    is_link_local(address) && !record.address.is_empty() && !is_link_local(&record.address)
+}
+
 /// Makes `address` the PC's own, keeping the old one among its others. A pinned PC keeps its
-/// address: an answer from another one was still in flight when the user pinned it. Only the last
+/// address: an answer from another one was still in flight when the user pinned it. A link-local
+/// one only joins the others ([`only_on_this_link`]). Only the last
 /// few it had stay ([`nightjar_policy::hosts::drop_former_addresses`]). True when the record changed.
 pub(super) fn move_to(record: &mut HostRecord, address: &str) -> bool {
     if record.address == address || record.pinned_address.is_some() {
         return false;
+    }
+    if only_on_this_link(record, address) {
+        if record.other_addresses.iter().any(|a| a == address) {
+            return false;
+        }
+        record.other_addresses.push(address.to_owned());
+        drop_former_addresses(&mut record.other_addresses, |_| false);
+        return true;
     }
     let old = std::mem::replace(&mut record.address, address.to_owned());
     record.other_addresses.retain(|a| a != address);
