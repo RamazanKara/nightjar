@@ -61,6 +61,9 @@ public final class FailureMessage {
         FrameLayout disclosure = new FrameLayout(context);
         int inset = context.getResources().getDimensionPixelSize(R.dimen.row_padding);
         disclosure.setPaddingRelative(inset, PageMetrics.ringReach(context), inset, PageMetrics.ringReach(context));
+        // The padding is the room of the button's focus ring.
+        disclosure.setClipToPadding(false);
+        disclosure.setClipChildren(false);
         GlassButton toggle = new GlassButton(context, null);
         toggle.setId(R.id.conn_error_details);
         toggle.setText(R.string.settings_show_details);

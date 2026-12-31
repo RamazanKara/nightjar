@@ -455,7 +455,7 @@
     <string name="scut_unreadable">无法读取此快捷方式。请改为从电脑列表启动游戏。</string>
     <string name="scut_which_pc">哪台电脑？</string>
     <string name="pair_unverified">电脑未通过身份验证，因此没有进行配对。此网络上的另一台设备可能在冒充你的电脑：请只在可信的网络中配对。</string>
-    <string name="pair_older_way">这台电脑不再提供安全的配对方式。请在电脑上更新 Rubylight。</string>
+    <string name="pair_older_way">请在这台电脑上更新 Rubylight。它不再提供安全的配对方式。</string>
     <string name="conn_stage_finding">正在查找电脑</string>
     <string name="conn_stage_setup">正在设置串流</string>
     <string name="conn_stage_stream">正在启动串流</string>

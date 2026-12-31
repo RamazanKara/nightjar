@@ -1450,7 +1450,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "Не вдалося закрити {}. Переконайтеся, що ПК увімкнений і перебуває в цій мережі, потім спробуйте ще раз."]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "ПК перервав сполучення, наприклад тому, що PIN-код не було введено вчасно. Почніть сполучення знову й введіть новий PIN-код на ПК."]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "ПК не пройшов перевірку автентичності, тому сполучення не виконано. Можливо, інший пристрій у цій мережі видає себе за ваш ПК: сполучайте лише в мережі, якій довіряєте."]
-["This PC no longer offers the safe way to pair. Update Rubylight there.", "Цей ПК більше не пропонує безпечний спосіб сполучення. Оновіть на ньому Rubylight."]
+["Update Rubylight on this PC. It no longer offers the safe way to pair.", "Оновіть Rubylight на цьому ПК. Він більше не пропонує безпечний спосіб сполучення."]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "Цю гру запустив інший пристрій, тому закрити її можна лише з того пристрою або на ПК."]
 ["Skip this version", "Пропустити цю версію"]
 ["Can’t connect to this PC", "Не вдається підключитися до цього ПК"]

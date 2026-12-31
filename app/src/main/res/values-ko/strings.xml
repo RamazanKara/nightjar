@@ -455,7 +455,7 @@
     <string name="scut_unreadable">이 바로가기를 읽을 수 없습니다. 대신 PC 목록에서 게임을 시작하세요.</string>
     <string name="scut_which_pc">어떤 PC인가요?</string>
     <string name="pair_unverified">PC가 ID 확인에 실패해 페어링되지 않았습니다. 이 네트워크의 다른 기기가 PC로 위장하고 있을 수 있으니 신뢰할 수 있는 네트워크에서만 페어링하세요.</string>
-    <string name="pair_older_way">이 PC는 더 이상 안전한 페어링 방식을 제공하지 않습니다. PC에서 Rubylight를 업데이트하세요.</string>
+    <string name="pair_older_way">이 PC에서 Rubylight를 업데이트하세요. 더 이상 안전한 페어링 방식을 제공하지 않습니다.</string>
     <string name="conn_stage_finding">PC 찾는 중</string>
     <string name="conn_stage_setup">스트림 설정 중</string>
     <string name="conn_stage_stream">스트림 시작 중</string>

@@ -1450,7 +1450,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "{} oyunundan çıkılamadı. Bilgisayarın açık ve bu ağda olduğunu kontrol edin, ardından tekrar deneyin."]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "Bilgisayar eşleştirmeyi sonlandırdı; örneğin PIN zamanında girilmedi. Eşleştirmeyi yeniden başlatın ve yeni PIN’i bilgisayara girin."]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "Bilgisayar kimlik denetimini geçemedi, bu yüzden eşleştirme yapılmadı. Bu ağdaki başka bir cihaz kendini bilgisayarınız gibi gösteriyor olabilir: yalnızca güvendiğiniz bir ağda eşleştirin."]
-["This PC no longer offers the safe way to pair. Update Rubylight there.", "Bu bilgisayar artık güvenli eşleştirme yöntemini sunmuyor. Bilgisayardaki Rubylight’ı güncelleyin."]
+["Update Rubylight on this PC. It no longer offers the safe way to pair.", "Bu bilgisayardaki Rubylight’ı güncelleyin. Artık güvenli eşleştirme yöntemini sunmuyor."]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "Bu oyunu başka bir cihaz başlattı, bu yüzden oyundan yalnızca o cihazdan veya bilgisayarda çıkılabilir."]
 ["Skip this version", "Bu sürümü atla"]
 ["Can’t connect to this PC", "Bu bilgisayara bağlanılamıyor"]

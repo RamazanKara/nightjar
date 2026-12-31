@@ -1450,7 +1450,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "Không thể thoát {}. Hãy kiểm tra PC đang bật và ở trong mạng này, rồi thử lại."]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "PC đã kết thúc ghép đôi, chẳng hạn vì mã PIN không được nhập kịp. Hãy bắt đầu ghép đôi lại và nhập mã PIN mới trên PC."]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "PC không vượt qua bước kiểm tra danh tính nên chưa ghép đôi gì cả. Một thiết bị khác trong mạng này có thể đang giả làm PC của bạn: chỉ ghép đôi trên mạng bạn tin cậy."]
-["This PC no longer offers the safe way to pair. Update Rubylight there.", "PC này không còn cung cấp cách ghép đôi an toàn. Hãy cập nhật Rubylight trên PC đó."]
+["Update Rubylight on this PC. It no longer offers the safe way to pair.", "Hãy cập nhật Rubylight trên PC này. PC không còn cung cấp cách ghép đôi an toàn."]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "Một thiết bị khác đã khởi động trò chơi này nên chỉ có thể thoát từ thiết bị đó hoặc trên PC."]
 ["Skip this version", "Bỏ qua phiên bản này"]
 ["Can’t connect to this PC", "Không thể kết nối với PC này"]

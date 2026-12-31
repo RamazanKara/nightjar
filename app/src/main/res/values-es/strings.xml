@@ -455,7 +455,7 @@
     <string name="scut_unreadable">No se puede leer este acceso directo. Inicia el juego desde tus PC.</string>
     <string name="scut_which_pc">¿Qué PC?</string>
     <string name="pair_unverified">El PC no superó la comprobación de identidad, así que no se vinculó nada. Puede que otro dispositivo de esta red se esté haciendo pasar por tu PC: vincula solo en una red de confianza.</string>
-    <string name="pair_older_way">Este PC ya no ofrece la forma segura de vincularse. Actualiza Rubylight en él.</string>
+    <string name="pair_older_way">Actualiza Rubylight en este PC. Ya no ofrece la forma segura de vincularse.</string>
     <string name="conn_stage_finding">Buscando el PC</string>
     <string name="conn_stage_setup">Configurando la transmisión</string>
     <string name="conn_stage_stream">Iniciando la transmisión</string>
