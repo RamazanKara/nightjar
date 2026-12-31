@@ -38,6 +38,7 @@ import com.limelight.binding.input.RumblePolicy;
 import com.limelight.binding.input.RumbleTest;
 import com.limelight.binding.input.StartRadialWheelState;
 import com.limelight.nvstream.input.ControllerPacket;
+import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.Locale;
 
@@ -200,7 +201,7 @@ public final class ControllerPartView extends View {
 
     void read(SharedPreferences prefs) {
         ink = new StudioInk(this);
-        inner = ControllerStudioCardView.percentage(prefs, ControllerStudioCardView.PREF_STICK_DZ, 7, -20, 20);
+        inner = ControllerStudioCardView.percentage(prefs, ControllerStudioCardView.PREF_STICK_DZ, 7, LOWEST, 20);
         outer = ControllerStudioCardView.percentage(prefs, ControllerStudioCardView.PREF_STICK_OUTER_DZ, 0, 0, 50);
         trigger = ControllerStudioCardView.percentage(prefs, ControllerStudioCardView.PREF_TRIGGER_DZ, 2, 0, 30);
         swap = prefs.getBoolean(ControllerStudioCardView.PREF_SWAP_FACE, false);
@@ -253,7 +254,7 @@ public final class ControllerPartView extends View {
         }
     }
 
-    private static final int LOWEST = -20;
+    private static final int LOWEST = PreferenceConfiguration.MIN_STICK_DEADZONE;
     private static final String[] PERCENT = new String[101 - LOWEST];
     static {
         for (int i = 0; i < PERCENT.length; i++) {
@@ -390,7 +391,7 @@ public final class ControllerPartView extends View {
             float out = ((x - downX) - (y - downY)) * DIAGONAL / reach * 100;
             if (ControllerStudioCardView.PREF_STICK_DZ.equals(tuning)) {
                 // Below zero the ring lifts the game's stick instead. A drag sizes the ring and keeps which of both it is.
-                int size = clamp(Math.round(Math.abs(tuneFrom) + out), 0, 20);
+                int size = clamp(Math.round(Math.abs(tuneFrom) + out), 0, tuneFrom < 0 ? -LOWEST : 20);
                 value = tuneFrom < 0 ? -Math.max(1, size) : size;
             } else {
                 value = clamp(Math.round(tuneFrom + out), 0, 50);

@@ -18,6 +18,9 @@ public final class PadTouchZone {
     public static final int INDICATOR_OPACITY_INHERIT = -1;
     public static final int MIN_SENSITIVITY = 25, MAX_SENSITIVITY = 800, DEFAULT_SENSITIVITY = 100;
     public static final float MIN_DEADZONE = 0f, MAX_DEADZONE = 0.90f, DEFAULT_DEADZONE = 0.08f;
+    public static final int MAX_GAME_DEADZONE = 40, DEFAULT_GAME_DEADZONE = Math.round(PadCameraStick.GAME_DEADZONE * 100);
+    /** Added to a Look (Stick) zone's {@link #gameDeadzonePercent} where it is saved in place of {@link #deadzone}. */
+    private static final int SAVED_GAME_DEADZONE = 50;
     public static final float MIN_SPRINT_THRESHOLD = 0.50f, MAX_SPRINT_THRESHOLD = 1.00f;
     public static final float DEFAULT_SPRINT_THRESHOLD = 0.85f;
 
@@ -52,6 +55,8 @@ public final class PadTouchZone {
     public boolean autoSprint;
     public float sprintThreshold = DEFAULT_SPRINT_THRESHOLD;
     public float deadzone = DEFAULT_DEADZONE;
+    /** How much of its stick the game ignores in the middle, which Look (Stick) skips. */
+    public int gameDeadzonePercent = DEFAULT_GAME_DEADZONE;
     public int sensitivityPercent = DEFAULT_SENSITIVITY;
     public boolean invertY;
     public String accelerationCurve = PointerAcceleration.LINEAR;
@@ -140,6 +145,30 @@ public final class PadTouchZone {
         this.deadzone = clamp(finiteOr(deadzone, DEFAULT_DEADZONE), MIN_DEADZONE, MAX_DEADZONE);
     }
 
+    public void setGameDeadzonePercent(int percent) {
+        gameDeadzonePercent = Math.max(0, Math.min(MAX_GAME_DEADZONE, percent));
+    }
+
+    /**
+     * What a layout saves as the deadzone. Only Move zones use that number, and no slider sets more than 40 % there,
+     * so a Look (Stick) zone keeps its own choice from 50 % up. Older versions ignore it there and hand it on as it
+     * is, where they refuse a preset with a field they do not know. Without a choice nothing changes.
+     */
+    float savedDeadzone() {
+        return kind != Kind.LOOK_STICK || gameDeadzonePercent == DEFAULT_GAME_DEADZONE
+                ? deadzone : (SAVED_GAME_DEADZONE + gameDeadzonePercent) / 100f;
+    }
+
+    /** Reads {@link #savedDeadzone}. */
+    void readDeadzone(float saved) {
+        int percent = Float.isFinite(saved) ? Math.round(saved * 100) - SAVED_GAME_DEADZONE : -1;
+        if (kind == Kind.LOOK_STICK && percent >= 0 && percent <= MAX_GAME_DEADZONE && percent != DEFAULT_GAME_DEADZONE) {
+            gameDeadzonePercent = percent;
+        } else {
+            setDeadzone(saved);
+        }
+    }
+
     public void setSprintThreshold(float threshold) {
         this.sprintThreshold = clamp(finiteOr(threshold, DEFAULT_SPRINT_THRESHOLD),
                 MIN_SPRINT_THRESHOLD, MAX_SPRINT_THRESHOLD);
@@ -165,6 +194,7 @@ public final class PadTouchZone {
         autoSprint = other.autoSprint;
         setSprintThreshold(other.sprintThreshold);
         setDeadzone(other.deadzone);
+        setGameDeadzonePercent(other.gameDeadzonePercent);
         setSensitivityPercent(other.sensitivityPercent);
         invertY = other.invertY;
         setAccelerationCurve(other.accelerationCurve);

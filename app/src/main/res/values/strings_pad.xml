@@ -86,6 +86,8 @@
     <string name="pad_zone_preset_custom">Custom box</string>
     <string name="pad_zone_auto_sprint">Auto-sprint on push</string>
     <string name="pad_zone_deadzone">Deadzone</string>
+    <string name="pad_zone_game_deadzone">Skip the game\'s dead zone</string>
+    <string name="pad_zone_game_deadzone_hint">Raise it until a slow swipe just turns the camera.</string>
     <string name="pad_zone_sensitivity">Sensitivity</string>
     <string name="pad_zone_invert_y">Invert Y</string>
     <string name="pad_zone_accel_linear">Curve: Linear</string>
