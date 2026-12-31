@@ -18,6 +18,10 @@ pub(crate) const NO_OUTPUT: &str = crate::strings::en(
     "No audio output device: this stream plays without sound. Connect an output device or choose one in Settings › Audio.",
 );
 
+/// How long "Mute in background" keeps the sound output open: a look at another window must not
+/// make a headset start anew.
+const LET_GO_US: u64 = 2_000_000;
+
 /// Computes the effective linear playback gain in `0.0..=1.0` from atomic `f32` bits and mute flag.
 /// Non-finite values fall back to unity (`1.0`).
 pub(crate) fn effective_stream_gain(gain_bits: u32, muted: bool) -> f32 {
@@ -819,6 +823,8 @@ pub struct Audio {
     microphone_check: MicrophoneCheck,
     /// The callback's reference to `playout`, released after the stream is destroyed.
     callback: *const Mutex<Playout>,
+    /// "Mute in background" closed the output (`follow_background`). Whether it was WASAPI's.
+    let_go: Option<bool>,
     /// The no-output-device toast was shown: once per stream, not per reopen attempt.
     no_output_noted: bool,
     /// The same for the toast about an output with two channels.
@@ -871,6 +877,7 @@ impl Audio {
             #[cfg(target_vendor = "apple")]
             microphone_check: MicrophoneCheck::default(),
             callback: std::ptr::null(),
+            let_go: None,
             no_output_noted: false,
             stereo_noted: false,
             controller_sinks: Vec::new(),
@@ -1063,14 +1070,65 @@ impl Audio {
         self.output_device = output;
         self.no_output_noted = false;
         self.stereo_noted = false;
-        if self.channels == 0 {
+        if self.channels == 0 || self.let_go.is_some() {
             return;
         }
+        self.open_picked_output(self.on_wasapi());
+    }
+
+    /// "Mute in background": closes the output once the window was in the background for a moment,
+    /// so that a headset connected to two devices can play the other one, and opens it again with
+    /// the first packet after the window is back. The decoder goes on meanwhile, so the sound is
+    /// in step at once. Follows Moonlight V+ PC (see NOTICE).
+    fn follow_background(&mut self, now_us: u64) {
+        let since = self.shared.output_unused_us.load(Ordering::Acquire);
+        let unused = since != 0 && now_us.saturating_sub(since) >= LET_GO_US;
+        if unused && self.let_go.is_none() && self.channels != 0 {
+            eprintln!("nightjar: audio: muted in the background, the output is free for others");
+            self.let_go = Some(self.on_wasapi());
+            self.close_output();
+        } else if since == 0
+            && let Some(wasapi) = self.let_go.take()
+        {
+            eprintln!("nightjar: audio: back from the background, opening the output");
+            // What changed meanwhile is part of this opening.
+            self.last_device_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
+            self.open_picked_output(wasapi);
+        }
+    }
+
+    /// Whether WASAPI plays, not SDL.
+    fn on_wasapi(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.wasapi.is_some()
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
+    /// Closes whatever plays, and with it its hold on the playout.
+    fn close_output(&mut self) {
+        // Joins the render thread, which then holds no reference to the playout.
+        #[cfg(windows)]
+        drop(self.wasapi.take());
+        // Stops its callback, which then holds no reference to the playout.
+        #[cfg(target_vendor = "apple")]
+        drop(self.core_audio.take());
+        self.close_sdl_stream();
+    }
+
+    /// Opens the picked output for the stream that already plays. `wasapi`: it played there.
+    fn open_picked_output(&mut self, wasapi: bool) {
+        #[cfg(not(windows))]
+        let _ = wasapi;
         let Some(playout) = self.playout.clone() else {
             return;
         };
         #[cfg(windows)]
-        if self.wasapi.is_some() || self.channels == super::super::wasapi::CHANNELS {
+        if wasapi || self.channels == super::super::wasapi::CHANNELS {
             // The old one first: its thread lets go of the playout as it ends.
             drop(self.wasapi.take());
             lock(&playout).stop();
@@ -1111,6 +1169,9 @@ impl Audio {
         &mut self,
         #[cfg(windows)] open: impl FnOnce(&mut Self, Arc<Mutex<Playout>>) -> bool,
     ) {
+        if self.let_go.is_some() {
+            return;
+        }
         #[cfg(windows)]
         if self.wasapi.is_some() {
             // The WASAPI thread reopens on its own: a default-endpoint change, and (for a named
@@ -1493,7 +1554,8 @@ impl Audio {
             playout.set_muted(self.shared.background_muted.load(Ordering::Relaxed));
             let channels = playout.channels();
             let bytes_per_sample = 4 * channels as i32;
-            let routed = any_controller_routed && channels > 0;
+            // Without an output the packets are only decoded, as they are for a controller's.
+            let routed = (any_controller_routed || self.let_go.is_some()) && channels > 0;
             apply_external_route_transition(&mut playout, routed, || sink.clear());
             let queued = sink.queued();
             let fed = playout.packet(packet, (queued / bytes_per_sample) as usize, now_us());
@@ -1536,8 +1598,10 @@ impl Audio {
                 }
                 if routed {
                     let active = &pcm[lead * channels..];
-                    scale_pcm_into(active, local_gain, &mut headphone_scratch);
-                    headphone_channels = channels;
+                    if any_controller_routed {
+                        scale_pcm_into(active, local_gain, &mut headphone_scratch);
+                        headphone_channels = channels;
+                    }
                     counters.audio_queued_us.store(0, Ordering::Relaxed);
                 } else if !sink.is_none() {
                     sink.put(pcm);
@@ -1808,6 +1872,7 @@ impl AudioRenderer for Audio {
                 .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         }
         self.follow_picked_output();
+        self.follow_background(now_us());
         self.maybe_reopen_on_hotplug();
         #[cfg(target_vendor = "apple")]
         if let Some(output) = &self.core_audio {
@@ -1836,24 +1901,12 @@ impl AudioRenderer for Audio {
         // SDL has one device object per output for the whole process: opening that output again and
         // SDL_Quit both wait for a close that hangs. Without an output now, one plugged in later
         // opens through SDL too. Only the WASAPI output is this stream's own.
-        #[cfg(windows)]
-        {
-            self.wasapi.is_some()
-        }
-        #[cfg(not(windows))]
-        {
-            false
-        }
+        self.on_wasapi()
     }
 
     fn cleanup(&mut self) {
-        // Joins the render thread, which then holds no reference to the playout.
-        #[cfg(windows)]
-        drop(self.wasapi.take());
-        // Stops its callback, which then holds no reference to the playout.
-        #[cfg(target_vendor = "apple")]
-        drop(self.core_audio.take());
-        self.close_sdl_stream();
+        self.close_output();
+        self.let_go = None;
         self.playout = None;
     }
 }
@@ -2212,6 +2265,60 @@ mod drop_tests {
         *lock(&shared.audio_output_picked) = Some(String::new());
         audio.follow_picked_output();
         assert_eq!(audio.output_device, "", "back to the system's default");
+    }
+
+    /// A headset connected to two devices plays the other one only while nothing here holds it.
+    #[test]
+    fn muted_in_the_background_the_output_is_let_go_and_comes_back_with_the_window() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            let dummy = c"dummy".as_ptr();
+            assert!(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, dummy, SDL_HINT_OVERRIDE));
+            assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+        }
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        // A named output is SDL's on every system.
+        let mut audio = Audio::new(shared.clone(), 0, "Headset".into());
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 2 }, 5, 0);
+        (audio.channels, audio.playout) = (2, Some(Arc::new(Mutex::new(playout))));
+        audio.open_sdl();
+        let packet = vec![0u8; 240 * 2 * 2];
+        let external = |audio: &Audio| lock(audio.playout.as_ref().unwrap()).is_external_routed();
+
+        // Another window for a moment: the headset does not start anew.
+        shared.output_unused_us.store(1, Ordering::Release);
+        audio.follow_background(LET_GO_US);
+        audio.play(Some(&packet));
+        assert!(!audio.stream.is_null() && !external(&audio));
+
+        audio.follow_background(1 + LET_GO_US);
+        audio.play(Some(&packet));
+        assert!(audio.stream.is_null() && audio.callback.is_null());
+        // A device that comes or goes, or another output picked meanwhile, does not open it.
+        shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+        *lock(&shared.audio_output_picked) = Some("Speakers".into());
+        let late = shared.counters.audio_underruns.load(Ordering::Relaxed);
+        for _ in 0..50 {
+            audio.play(Some(&packet));
+            assert!(audio.stream.is_null());
+        }
+        assert_eq!(shared.counters.audio_underruns.load(Ordering::Relaxed), late);
+        assert_eq!(audio.output_device, "Speakers");
+
+        shared.output_unused_us.store(0, Ordering::Release);
+        audio.play(Some(&packet));
+        assert!(!audio.stream.is_null() && !external(&audio), "the first packet plays again");
+        // Never without an output as far as the player is told.
+        assert!(!audio.no_output_noted);
+        assert!(!shared.counters.audio_no_output.load(Ordering::Relaxed));
+        drop(audio);
+        // SAFETY: serialized under `sdl::TEST_LOCK`; the stream is closed.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        }
     }
 
     /// A hung SDL output left behind would hang the next start and the end of the app with it.
