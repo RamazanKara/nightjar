@@ -17,6 +17,9 @@
 //!    - **Stage 1:** emit a single 500 ms `Pulse` to re-kick composition, wait 2 s, watch 20 s.
 //!    - **Stage 2:** if judder persists for 3 s post-pulse (or relapses after >=2 pulses within
 //!      15 min), promote to `KeepOn` for an 8-second probe and lock ON if pacing stabilizes.
+//!
+//! On a TV that keeps the layer from the stream's start ([`CompositorWatch::keep_from_start`]) it
+//! asks for nothing and only reports what it sees.
 
 use std::collections::VecDeque;
 
@@ -137,6 +140,8 @@ pub struct CompositorWatch {
     trigger1_gave_up: bool,
     remembered_probe_checked: bool,
     remembered_probe_failed: bool,
+    /// The first second beside a layer kept from the start is still to be reported.
+    start_unreported: bool,
     keep_on_active: bool,
     recent_pulses_ns: VecDeque<u64>,
     stage2_failures: u8,
@@ -170,6 +175,7 @@ impl CompositorWatch {
             trigger1_gave_up: false,
             remembered_probe_checked: false,
             remembered_probe_failed: false,
+            start_unreported: false,
             keep_on_active: false,
             recent_pulses_ns: VecDeque::new(),
             stage2_failures: 0,
@@ -197,6 +203,12 @@ impl CompositorWatch {
         self.keep_on_active = true;
         self.push_event("CompositorWatch: checking remembered callback recovery at startup".into());
         true
+    }
+
+    /// The layer is over the video from the start and stays, whatever is seen here.
+    pub fn keep_from_start(&mut self) {
+        self.state = State::LockedOn { trigger: 0 };
+        self.start_unreported = true;
     }
 
     // Video can start before the connection callback arms the probe. MediaCodec can deliver
@@ -471,6 +483,12 @@ impl CompositorWatch {
 
         match self.state {
             State::LockedOn { trigger } => {
+                if self.start_unreported && expected_cb >= TRIGGER1_MIN_RELEASES {
+                    self.start_unreported = false;
+                    self.push_event(format!(
+                        "CompositorWatch: keepalive on from the start (rendered={rendered}/{expected_cb}, released={released})"
+                    ));
+                }
                 // Keep sampling after lock-on so recovered callbacks do not hide persistent
                 // post-handoff judder (or a later callback dropout) in stream diagnostics.
                 if callbacks_dead {

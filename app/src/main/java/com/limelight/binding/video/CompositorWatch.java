@@ -43,6 +43,11 @@ public final class CompositorWatch implements AutoCloseable {
         return !closed && NightjarPolicyJni.compositorWatchOp(5, handle, nowNs, 0, false) != 0;
     }
 
+    /** The layer is there from the start and stays: from here on the watch only reports, and never asks for a change. */
+    public synchronized void keepFromStart() {
+        if (!closed) NightjarPolicyJni.compositorWatchOp(10, handle, 0, 0, false);
+    }
+
     /** Records a codec output release to the display surface ({@code render == true}). */
     public synchronized void onReleased(long releaseNs, boolean expectsRenderCallback) {
         if (closed) return;
