@@ -7,6 +7,7 @@
 # and llvm-strip (any LLVM, including the NDK's). The library is no_std and depends only on
 # libc, so no Android linker is involved: only the crate's own object is kept, which makes
 # the committed archives a few tens of kilobytes.
+# With --tests-only it stops after the tests, and needs nothing but Rust.
 # Optional environment variables:
 #   ANDROID_ABIS="arm64-v8a armeabi-v7a x86 x86_64" (space- or comma-separated; default: all 4)
 #   NIGHTJAR_SKIP_PROTOCOL_TESTS=1 (skip workspace/doc tests; default: 0)
@@ -31,6 +32,8 @@ if [ "${NIGHTJAR_SKIP_PROTOCOL_TESTS:-0}" != "1" ] && [ "${BUILD_ANDROID_SKIP_TE
         cargo test --manifest-path "$here/Cargo.toml" --workspace --exclude nightjar-desktop --exclude nightjar-desktop-media --exclude nightjar-desktop-ui --exclude nightjar-desktop-config --exclude nightjar-webos --exclude nightjar-desktop-usb --locked --quiet
     fi
 fi
+
+if [ "${1:-}" = --tests-only ]; then exit 0; fi
 
 abis="${ANDROID_ABIS-arm64-v8a armeabi-v7a x86 x86_64}"
 abis="${abis//,/ }"

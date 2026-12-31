@@ -1,38 +1,8 @@
 name: macOS desktop
 
 # RamazanKara/Rubylight's nightjar-macos.yml tests main, which is mirrored from there, and release-apple.yml
-# waits for it: this workflow runs on pull requests and manual dispatches only.
+# waits for it. Pull requests belong there too, so this workflow only runs by hand.
 on:
-  pull_request:
-    paths:
-      - 'protocol/**'
-      - 'design/sounds/**'
-      - 'plugins/**'
-      - 'app/src/main/res/font/plugin_*'
-      - 'app/src/main/assets/PluginFonts-OFL.txt'
-      - 'scripts/**'
-      - 'packaging/homebrew/**'
-      - 'app/build.gradle'
-      - 'app/src/main/assets/pyrowave_notices.txt'
-      - 'app/src/main/assets/NOTICE-FSR1.txt'
-      - 'app/src/main/assets/NOTICE-SGSR1.txt'
-      - 'app/src/main/assets/bench/**'
-      - 'app/src/main/assets/packed444/**'
-      - 'app/src/main/jni/pyrowave-renderer/patches/**'
-      - 'app/src/main/java/com/limelight/binding/video/FrameLatencyStats.java'
-      - 'app/src/main/res/values*/strings.xml'
-      - 'app/src/main/res/values*/strings_stream_menu.xml'
-      - 'app/src/main/res/values*/strings_stream_hotkeys.xml'
-      - 'app/src/main/res/values/settings_tiers.xml'
-      - 'app/src/main/res/values/arrays.xml'
-      - 'app/src/main/res/values/quick_suspend.xml'
-      - 'app/src/main/res/values/stream_menu_buttons.xml'
-      - 'app/src/main/res/values/launch_curtain.xml'
-      - 'app/src/main/res/xml/preferences.xml'
-      - 'app/src/debug/assets/demo/art/**'
-      - 'app/src/debug/java/com/limelight/demo/DemoConsole.java'
-      - 'app/src/test/resources/protocol/**'
-      - '.github/workflows/macos.yml'
   workflow_dispatch:
     inputs:
       include_intel:

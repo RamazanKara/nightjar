@@ -997,3 +997,21 @@ fn ios_audio_session_close_patch_is_wired_for_ios_and_tvos_only() {
     assert!(include_str!("../../ios-deps.sh").contains("ios-audio-session-close.patch"));
     assert!(!include_str!("../../macos-deps.sh").contains("ios-audio-session-close.patch"));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_trackpad_scrolls_a_mac_host_as_far_as_the_fingers_go() {
+    let start = std::time::Instant::now();
+    let at = |ms| start + std::time::Duration::from_millis(ms);
+    // Thirty points for a notch there, ten here: a third of a notch for the same way.
+    let mut lock = ScrollAxisLock::for_host(30);
+    let (_, y) = lock.filter((0.0, -0.3), at(0));
+    assert!((y + 0.1).abs() < 1e-6, "{y}");
+    // A whole ten points inside the swipe are a trackpad's too.
+    let (_, y) = lock.filter((0.0, -1.0), at(8));
+    assert!((y + 1.0 / 3.0).abs() < 1e-6, "{y}");
+    // A mouse wheel's notch stays one, and so does everything for a PC that says nothing.
+    assert_eq!(lock.filter((0.0, -1.0), at(400)), (0.0, -1.0));
+    let mut plain = ScrollAxisLock::for_host(-1);
+    assert_eq!(plain.filter((0.0, -0.3), at(0)), (0.0, -0.3));
+}
