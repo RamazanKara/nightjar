@@ -593,12 +593,9 @@ impl Host {
         self.wide_wanted(app, offered, &card.art, &card.versions, &card.retry)
     }
 
-    /// The small copy of a game's wide art for a card. None when its cover is to stand there: the game has no wide art,
-    /// or its cover was chosen on this device.
+    /// The small copy of a game's wide art for a card. None when its cover is to stand there, as the game has no wide
+    /// art. A cover chosen on this device does not take the wide art's place.
     pub fn card_picture(&self, app: i32, offered: bool) -> Option<&Art> {
-        if self.chosen_art(app).is_some() {
-            return None;
-        }
         match self.card_art.art.get(&app) {
             Some(art @ Art::Ready(_)) => Some(art),
             // One that failed before is no reason to take its cover away.

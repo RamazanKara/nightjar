@@ -941,7 +941,7 @@ impl Launcher {
                 let own = cover.is_some_and(|c| c.own);
                 request_listed_cover(ui, view, host, app, own, commands);
             }
-            if let Some(pc) = pc.filter(|pc| pc.chosen_art(item.app as i32).is_none())
+            if let Some(pc) = pc
                 && let Some(version) = pc.card_request(item.app as i32, offered)
             {
                 commands.push(Command::RequestCardArt {

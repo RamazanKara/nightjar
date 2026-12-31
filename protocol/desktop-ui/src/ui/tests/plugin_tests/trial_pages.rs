@@ -184,6 +184,7 @@ fn plugin_shelves_keep_their_small_pictures_when_wide_art_arrives() {
 /// game is known to have none, and stays while a failed download is asked for again.
 #[test]
 fn plugin_wide_cards_ask_for_wide_art_and_fall_back_to_the_cover() {
+    use nightjar_policy::console::pictures::{Chosen, PcApp};
     let mut f = scene("tv", [960., 540.], false);
     let choice = choice("showcase");
     f.l.select_plugin(&f.ctx, Event::Use { choice });
@@ -212,6 +213,25 @@ fn plugin_wide_cards_ask_for_wide_art_and_fall_back_to_the_cover() {
         commands.iter().filter(of).count()
     };
     assert!(shows(&f, wide) && !shows(&f, cover));
+
+    // Also when its cover was chosen on this device.
+    let pc = &mut f.hosts.list[0];
+    let mut games = pc.library().unwrap().games.iter();
+    let game = games.find(|g| g.app_id as i32 == app).unwrap();
+    let chosen = Chosen {
+        app: PcApp {
+            host: pc.record.unique_id.clone(),
+            app_id: game.app_id,
+            title: game.title.clone(),
+            ..PcApp::default()
+        },
+        picture: Some("mine".into()),
+    };
+    pc.chosen = Arc::new(vec![chosen]);
+    assert!(pc.chosen_art(app).is_some());
+    f.settle();
+    assert!(shows(&f, wide) && !shows(&f, cover));
+    f.hosts.list[0].chosen = Arc::default();
 
     // Its PC says that it has some.
     let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
