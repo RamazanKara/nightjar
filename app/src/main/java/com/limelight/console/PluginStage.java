@@ -99,6 +99,7 @@ final class PluginStage {
         // Two lines are about equally long, so the last word does not stand alone: "Running on" and "Living-room PC".
         for (TextView text : new TextView[]{status, facts}) {
             text.setMaxLines(2);
+            //noinspection WrongConstant
             text.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
         }
         if (center) {
