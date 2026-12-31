@@ -490,13 +490,26 @@ public class InterfaceSoundsTest {
 
     /** Seen on a TV: Back did nothing on the pages without one of their own, since Android's never reached the window. */
     @Test
-    public void aPageWithoutABackOfItsOwnKeepsAndroids() {
-        try (ActivityController<com.limelight.preferences.QrScanActivity> made =
-                Robolectric.buildActivity(com.limelight.preferences.QrScanActivity.class).setup().visible()) {
+    public void aPageWithoutABackOfItsOwnKeepsAndroidsAndItsOwnIsHeard() throws InterruptedException {
+        ActivityController<com.limelight.preferences.QrScanActivity> made =
+                Robolectric.buildActivity(com.limelight.preferences.QrScanActivity.class);
+        // The manifest's enableOnBackInvokedCallback, which Robolectric doesn't read.
+        org.robolectric.util.ReflectionHelpers.setField(
+                org.robolectric.util.ReflectionHelpers.<Object>getField(made.get(), "mActivityInfo"), "privateFlags", 1 << 2);
+        try (made) {
+            made.setup().visible();
             Object window = org.robolectric.util.ReflectionHelpers.getField(
                     made.get().getWindow().getOnBackInvokedDispatcher(), "mActualDispatcher");
-            Object back = org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "getTopCallback");
-            assertNotNull(back);
+            assertNotNull(org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "getTopCallback"));
+            // What a page closes itself, such as its search, comes through androidx.
+            java.util.List<String> closed = new java.util.ArrayList<>();
+            made.get().getOnBackPressedDispatcher().addCallback(new androidx.activity.OnBackPressedCallback(true) {
+                @Override public void handleOnBackPressed() { closed.add("search"); }
+            });
+            org.robolectric.util.ReflectionHelpers.<android.window.OnBackInvokedCallback>callInstanceMethod(window, "getTopCallback")
+                    .onBackInvoked();
+            assertEquals(java.util.Collections.singletonList("search"), closed);
+            assertEquals(Haptics.Event.BACK, sound());
         }
     }
 
