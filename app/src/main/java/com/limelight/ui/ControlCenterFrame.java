@@ -102,6 +102,8 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     private int droppedWidth, droppedHeight;
     // The stream was laid out anew: the button finds its place in it first, and the panel follows.
     private final OnLayoutChangeListener streamLaidOut = (v, l, t, r, b, ol, ot, or, ob) -> post(this::requestLayout);
+    // The stream's view that has the listener. The button may be gone from here, or from there, when it is taken off again.
+    private View followed;
     private float downX, downY, lastY;
     private boolean downOutside, downOnPage, downInPage, dragging, swiping, nested;
 
@@ -149,13 +151,23 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     void dropFrom(View button) {
         this.button = button;
         dropped = null;
+        if (isAttachedToWindow()) follow(button);
         requestLayout();
+    }
+
+    // The stream is in another window and outlives this one, so it keeps the listener no longer than this is shown and needs it.
+    private void follow(View button) {
+        View stream = button != null && button.getParent() instanceof View parent ? parent : null;
+        if (stream == followed) return;
+        if (followed != null) followed.removeOnLayoutChangeListener(streamLaidOut);
+        if (stream != null) stream.addOnLayoutChangeListener(streamLaidOut);
+        followed = stream;
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (button != null && button.getParent() instanceof View stream) stream.addOnLayoutChangeListener(streamLaidOut);
+        follow(button);
     }
 
     // The button is in the stream's window. Switched off from the menu, it leaves the panel where it is.
@@ -487,7 +499,7 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
 
     @Override
     protected void onDetachedFromWindow() {
-        if (button != null && button.getParent() instanceof View stream) stream.removeOnLayoutChangeListener(streamLaidOut);
+        follow(null);
         cancelSettle();
         if (velocity != null) {
             velocity.recycle();

@@ -20,6 +20,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.limelight.ui.ControlCenterTest.everything;
 import static com.limelight.ui.ControlCenterTest.forgetDevice;
 import static com.limelight.ui.ControlCenterTest.quietDevice;
@@ -40,18 +43,40 @@ public class ControlCenterDropdownTest {
     /** How far across and down the window the button is: its own place at the top, the sides, the corners and the bottom. */
     private static final float[][] PLACES = {{.56f, .02f}, {0f, .2f}, {1f, .2f}, {0f, .5f}, {1f, .5f}, {0f, 1f}, {1f, 1f}, {.5f, 1f}};
 
+    /** The stream's view, which knows who follows its layouts. */
+    private static final class Picture extends FrameLayout {
+        final List<OnLayoutChangeListener> followers = new ArrayList<>();
+
+        Picture(Activity activity) {
+            super(activity);
+        }
+
+        @Override public void addOnLayoutChangeListener(OnLayoutChangeListener follower) {
+            super.addOnLayoutChangeListener(follower);
+            followers.add(follower);
+        }
+
+        @Override public void removeOnLayoutChangeListener(OnLayoutChangeListener follower) {
+            super.removeOnLayoutChangeListener(follower);
+            followers.remove(follower);
+        }
+    }
+
     /** A stream with the button in its window, and the menu that button opened. */
     private static final class Dropped implements AutoCloseable {
         final org.robolectric.android.controller.ActivityController<Activity> controller =
                 Robolectric.buildActivity(Activity.class).setup().visible();
         final Activity activity = controller.get();
+        final Picture picture = new Picture(activity);
         final View button = new View(activity);
         final StreamMenu menu;
 
         Dropped(float across, float down) throws Exception {
             activity.setTheme(R.style.StreamTheme);
             int size = Math.round(dp(FloatingStreamButton.SIZE_DP));
-            ((ViewGroup) activity.getWindow().getDecorView()).addView(button, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+            picture.addView(button, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+            ((ViewGroup) activity.getWindow().getDecorView()).addView(picture, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             moveTo(across, down);
             StreamMenu.Options state = everything(NvApp.Role.STREAM);
             menu = new StreamMenu(activity, () -> state, item -> { });
@@ -151,6 +176,25 @@ public class ControlCenterDropdownTest {
             stream.button.setVisibility(View.GONE);
             stream.layOut();
             assertEquals(before, stream.panel());
+        }
+    }
+
+    /** The stream outlives the menu: it must not hold on to one that is closed, also when a fold closed under it first. */
+    @Test
+    public void theStreamLetsGoOfAMenuThatNoLongerDropsFromItsButton() throws Exception {
+        for (boolean folds : new boolean[] {false, true}) {
+            try (Dropped stream = new Dropped(1f, .2f)) {
+                assertEquals("it follows the button", 1, stream.picture.followers.size());
+                if (folds) {
+                    stream.menu.sheet().onResized(Math.round(stream.dp(322)), Math.round(stream.dp(792)));
+                    ControlCenterTest.settle();
+                    assertFalse("a phone's window now", stream.menu.sheet().dropsFromButton());
+                    assertEquals("nothing left to follow", 0, stream.picture.followers.size());
+                }
+                stream.menu.sheet().dismiss();
+                ControlCenterTest.settle();
+                assertEquals("closed, folded: " + folds, 0, stream.picture.followers.size());
+            }
         }
     }
 
