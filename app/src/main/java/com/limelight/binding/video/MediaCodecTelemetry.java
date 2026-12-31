@@ -645,7 +645,8 @@ final class MediaCodecTelemetry {
         VideoStats lastTwo = new VideoStats();
         lastTwo.add(lastWindowVideoStats);
         lastTwo.add(r.activeWindowVideoStats);
-        shownDecodeTimeMs = lastTwo.getWindowDecoderLatencyMs(pyroWave || decodeTimeMs >= 0);
+        float countedMs = lastTwo.getWindowDecoderLatencyMs(pyroWave || decodeTimeMs >= 0);
+        shownDecodeTimeMs = pyroWave ? countedMs : realDecodeMs(countedMs, decodeTimeMs);
         shownHostProcessingMs = lastTwo.getHostProcessingMs();
         networkFrameLossPercent = r.activeWindowVideoStats.totalFrames == 0 ? 0 :
                 (float) r.activeWindowVideoStats.framesLost / r.activeWindowVideoStats.totalFrames * 100;
@@ -669,6 +670,34 @@ final class MediaCodecTelemetry {
         // few frames to judge.
         shown.judgedLossPercent = before < 0 || judged < 0 ? judged : shown.lossPercent;
         overlayFps = shown;
+    }
+
+    private float realDecodeMs(float countedMs, float outMs) {
+        MediaFormat format = r.configuredFormat;
+        return realDecodeMs(countedMs, outMs, format != null && VendorLowLatencyKeys.asksForOutputFence(format),
+                r.writtenTimes.measuredLagNs());
+    }
+
+    /**
+     * The decode time to show. A decoder asked for its output fence can give a picture out before it is written
+     * ({@link WrittenTimes}): under a millisecond is then the hand-over, not the decoding. The real time is up to when
+     * the picture was written; -1 where that is not measured.
+     *
+     * @param countedMs the time as Artemis counts it, -1 for none
+     * @param outMs     the exact average until the decoder gave a picture out, -1 for none
+     * @param lagNs     from there until it was written, -1 when not measured
+     */
+    static float realDecodeMs(float countedMs, float outMs, boolean outputFence, long lagNs) {
+        if (!outputFence || countedMs < 0 || countedMs >= 1) return countedMs;
+        return outMs < 0 || lagNs < 0 ? -1 : outMs + lagNs / 1e6f;
+    }
+
+    /** The stream's average for the summary, "not measured" where {@link #realDecodeMs} has none. */
+    String averageDecodeText() {
+        int average = getAverageDecoderLatency();
+        if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) return average + " ms";
+        float real = realDecodeMs(average, r.frameLatencyStats.getAverageDecoderLatency());
+        return real < 0 ? "not measured" : Math.round(real) + " ms";
     }
 
     int getAverageDecoderLatency() {
