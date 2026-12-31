@@ -408,6 +408,11 @@ impl Gamepads {
         &self.menu_buttons
     }
 
+    /// How long Guide is held for the Control Center, if it is.
+    pub fn guide_hold(&self) -> Option<std::time::Duration> {
+        self.guide_hold
+    }
+
     /// The chosen "Buttons to show/hide the Control Center".
     pub fn menu_combo(&self) -> crate::config::GamepadMenuCombo {
         self.menu_combo

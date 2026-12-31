@@ -121,6 +121,50 @@ impl StreamAgain {
     }
 }
 
+/// Guide held while the Control Center is open. The press that opened it is not in here: it began
+/// before, so the button has to be let go first.
+#[derive(Default)]
+pub(crate) struct MenuHold(Option<(SDL_JoystickID, Instant)>);
+
+impl MenuHold {
+    fn button(&mut self, pad: SDL_JoystickID, button: u8, down: bool, now: Instant) {
+        if i32::from(button) == SDL_GAMEPAD_BUTTON_GUIDE.0 {
+            if down {
+                self.0 = Some((pad, now));
+            } else {
+                self.0.take_if(|(held, _)| *held == pad);
+            }
+        }
+    }
+
+    /// How much of `hold` is left; `None` where nothing is held or Guide has no hold.
+    pub(crate) fn left(&self, hold: Option<Duration>, now: Instant) -> Option<Duration> {
+        let (_, since) = self.0?;
+        Some(hold?.saturating_sub(now.saturating_duration_since(since)))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn guide_held_in_the_open_menu_is_due_after_the_hold_and_not_once_let_go() {
+    let (start, hold) = (Instant::now(), Some(Duration::from_secs(1)));
+    let at = |ms| start + Duration::from_millis(ms);
+    let (pad, other) = (SDL_JoystickID(1), SDL_JoystickID(2));
+    let guide = SDL_GAMEPAD_BUTTON_GUIDE.0 as u8;
+    let mut held = MenuHold::default();
+    // The press that opened the menu ends in it.
+    held.button(pad, guide, false, at(0));
+    assert_eq!(held.left(hold, at(5_000)), None);
+    held.button(pad, guide, true, at(0));
+    held.button(pad, SDL_GAMEPAD_BUTTON_SOUTH.0 as u8, true, at(100));
+    held.button(other, guide, false, at(200));
+    assert_eq!(held.left(hold, at(400)), Some(Duration::from_millis(600)));
+    assert_eq!(held.left(None, at(5_000)), None, "the hold is off");
+    assert_eq!(held.left(hold, at(1_000)), Some(Duration::ZERO));
+    held.button(pad, guide, false, at(1_100));
+    assert_eq!(held.left(hold, at(5_000)), None);
+}
+
 impl App {
     /// The `linux:` line, the present mode for the `video path:` line, and the toasts naming what
     /// hardware decoding is missing (`linux_diagnosis`).
@@ -241,6 +285,19 @@ impl App {
         }
     }
 
+    /// Closes the menu once Guide was held in it for as long as opening it takes.
+    pub(crate) fn close_menu_by_hold(&mut self, now: Instant) {
+        let hold = split::menu_pads(self.split.as_ref(), &self.pads).guide_hold();
+        if self.overlay.menu_hold.left(hold, now) != Some(Duration::ZERO) {
+            return;
+        }
+        self.overlay.menu_hold = MenuHold::default();
+        if let Some((streaming, _)) = self.streaming.as_mut() {
+            streaming.toggle_menu(self.window, &mut self.pads);
+            self.overlay.sync_to_stream(streaming);
+        }
+    }
+
     /// Routes an event to the stream menu while it is open; returns whether the menu consumed it.
     /// With "Buttons to show/hide the Control Center" set, controller buttons pass the menu combo's
     /// gate first: the combo closes the menu, and its buttons do nothing in it on the way.
@@ -265,10 +322,14 @@ impl App {
         ) || (button && !allowed)
         {
             self.overlay.menu_gate = Gate::default();
+            self.overlay.menu_hold = MenuHold::default();
         }
         if allowed {
             // SAFETY: union member read by event type.
             let b = unsafe { event.gbutton };
+            self.overlay
+                .menu_hold
+                .button(b.which, b.button, b.down, Instant::now());
             if b.down && self.pads.finishes_menu_chord(b.which, b.button) {
                 return true;
             }

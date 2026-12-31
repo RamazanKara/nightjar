@@ -6,7 +6,9 @@ use nightjar_policy::launch::Leaving;
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
 mod runtime;
-pub(crate) use runtime::{PendingEnd, StreamDiskIo, StreamEnd, TimerResolution};
+pub(crate) use runtime::{
+    MenuHold, PendingEnd, StreamDiskIo, StreamEnd, TimerResolution,
+};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
 fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
@@ -1610,6 +1612,12 @@ impl App {
                 if let Some(rem) = tap_wait {
                     d = d.min(rem.max(Duration::from_millis(1)));
                 }
+                let hold = split::menu_pads(self.split.as_ref(), &self.pads).guide_hold();
+                if streaming.menu_visible
+                    && let Some(rem) = self.overlay.menu_hold.left(hold, Instant::now())
+                {
+                    d = d.min(rem.max(Duration::from_millis(1)));
+                }
                 match self.overlay.radial_wheel.phase() {
                     nightjar_policy::radial_wheel::Phase::HoldPending => {
                         let rem = self.overlay.radial_wheel.hold_remaining_ms(radial_now);
@@ -1674,8 +1682,13 @@ impl App {
             streaming.tick_controller_mouse(&mut self.pads);
             streaming.follow_stick(self.window);
         }
+        // Closed some other way (by touch), the menu does not see the button let go.
+        if self.streaming.as_ref().is_none_or(|(s, _)| !s.menu_visible) {
+            self.overlay.menu_hold = MenuHold::default();
+        }
         // A held D-pad or stick steps the stream menu or PC keyboard again, as in the launcher.
         if self.streaming.as_ref().is_some_and(|(s, _)| s.menu_visible) {
+            self.close_menu_by_hold(after_events);
             if self.repeat_navigation()
                 && let Some((s, _)) = self.streaming.as_mut()
             {

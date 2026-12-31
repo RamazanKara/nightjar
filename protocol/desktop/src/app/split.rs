@@ -1670,6 +1670,7 @@ impl App {
                 self.trigger_nav.remove_pad(pad.0);
                 self.nav_repeat.remove_pad(pad.0);
                 self.overlay.menu_gate = Default::default();
+                self.overlay.menu_hold = Default::default();
             }
             return false;
         }
