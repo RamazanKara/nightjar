@@ -243,7 +243,7 @@ impl CoverJob {
 /// The saved PCs, without those only ever discovered that are long gone.
 fn open_list(dir: &Path) -> std::io::Result<HostManager> {
     // A list that can't be written stays as it is.
-    let _ = HostManager::drop_stale_discoveries(dir);
+    let _ = HostManager::drop_stale_discoveries(dir, &[]);
     HostManager::open(dir, None)
 }
 

@@ -27,7 +27,7 @@ public enum HostDisplayChoice {
     PHYSICAL("physical", R.string.host_display_physical);
 
     public static final String LAUNCH_PARAMETER = "hostDisplay";
-    private static final String PREFERENCES = "HostDisplayChoices";
+    static final String PREFERENCES = "HostDisplayChoices";
 
     /** The {@code hostDisplay} value, or null to send nothing. */
     public final String wireValue;

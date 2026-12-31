@@ -7,6 +7,9 @@ const FRAME_60_NS: u64 = 16_666_667;
 const FRAME_120_NS: u64 = 8_333_333;
 const SEC_NS: u64 = 1_000_000_000;
 
+/// The refresh interval of a 60 Hz mode.
+const HZ_60: u64 = SEC_NS / 60;
+
 fn feed_second(
     watch: &mut CompositorWatch,
     start_ns: u64,
@@ -224,7 +227,7 @@ fn above_refresh_real_callbacks_with_skips_do_not_start_a_repair() {
         948520, 961289, 982586, 997840,
     ];
     let mut watch = CompositorWatch::new();
-    watch.poll_for_refresh(SEC_NS, false, false, true);
+    watch.poll_for_refresh(SEC_NS, false, false, Some(HZ_60));
     for second in 1..=30 {
         let start = second * SEC_NS;
         for i in 0..120 {
@@ -237,7 +240,7 @@ fn above_refresh_real_callbacks_with_skips_do_not_start_a_repair() {
             }
         }
         assert_eq!(
-            watch.poll_for_refresh(start + SEC_NS, false, false, true),
+            watch.poll_for_refresh(start + SEC_NS, false, false, Some(HZ_60)),
             CompositorAction::None
         );
     }
@@ -249,7 +252,7 @@ fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
     const FRAME: u64 = SEC_NS / 90;
     let mut watch = CompositorWatch::new();
     let mut now = SEC_NS;
-    watch.poll_for_refresh(now, false, false, true);
+    watch.poll_for_refresh(now, false, false, Some(HZ_60));
     let mut actions = Vec::new();
     for second in 1..=60 {
         // Even extreme judder or one report a second is different from silence.
@@ -267,7 +270,7 @@ fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
             },
         );
         now += SEC_NS;
-        let action = watch.poll_for_refresh(now, false, false, true);
+        let action = watch.poll_for_refresh(now, false, false, Some(HZ_60));
         if action != CompositorAction::None {
             actions.push((second, action));
         }
@@ -302,7 +305,14 @@ fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
 
 /// Runs a remembered or an ordinary probe above the refresh rate to its end, polled every
 /// `bucket_secs`: whether the callbacks count as recovered, and whether a remembered one failed.
-fn probe_above_refresh(remembered: bool, fps: u32, shown: u32, bucket_secs: u64) -> (bool, bool) {
+fn probe_above_refresh(
+    remembered: bool,
+    hz: u64,
+    fps: u32,
+    shown: u32,
+    bucket_secs: u64,
+) -> (bool, bool) {
+    let interval = Some(SEC_NS / hz);
     let mut w = CompositorWatch::new();
     let mut now = 10 * SEC_NS;
     if remembered {
@@ -311,7 +321,7 @@ fn probe_above_refresh(remembered: bool, fps: u32, shown: u32, bucket_secs: u64)
         for _ in 0..7 {
             feed_second(&mut w, now, fps, |_| SEC_NS / u64::from(fps), |_| None);
             now += SEC_NS;
-            if w.poll_for_refresh(now, false, false, true) == CompositorAction::KeepOn {
+            if w.poll_for_refresh(now, false, false, interval) == CompositorAction::KeepOn {
                 break;
             }
         }
@@ -327,10 +337,13 @@ fn probe_above_refresh(remembered: bool, fps: u32, shown: u32, bucket_secs: u64)
             }
         }
         now += bucket_secs * SEC_NS;
-        stopped = w.poll_for_refresh(now, false, false, true) == CompositorAction::Stop;
+        stopped = w.poll_for_refresh(now, false, false, interval) == CompositorAction::Stop;
     }
     let kept = w.is_callback_recovery_locked();
-    assert_eq!(stopped, !kept, "{shown} of {fps}, every {bucket_secs} s");
+    assert_eq!(
+        stopped, !kept,
+        "{shown} of {fps} at {hz} Hz, every {bucket_secs} s"
+    );
     (kept, w.remembered_probe_failed())
 }
 
@@ -339,23 +352,30 @@ fn probe_above_refresh(remembered: bool, fps: u32, shown: u32, bucket_secs: u64)
 /// late poll gathers more pictures, and they must not pass for a higher rate.
 #[test]
 fn a_probe_above_refresh_asks_for_what_the_screen_can_show() {
-    // Streamed fps, callbacks a second, kept.
-    for (fps, shown, kept) in [
-        (90u32, 90u32, true),
-        (90, 52, true),
-        (120, 59, true),
-        (240, 60, true),
-        (90, 31, false),
-        (90, 12, false),
-        (240, 40, false),
-        (90, 0, false),
+    // The mode's refresh rate, streamed fps, callbacks a second, kept.
+    for (hz, fps, shown, kept) in [
+        (60u64, 90u32, 90u32, true),
+        (60, 90, 52, true),
+        (60, 120, 59, true),
+        (60, 240, 60, true),
+        (60, 90, 31, false),
+        (60, 90, 12, false),
+        (60, 240, 40, false),
+        (60, 90, 0, false),
+        (30, 90, 30, true),
+        (30, 120, 29, true),
+        (30, 120, 12, false),
+        (25, 60, 25, true),
+        (24, 60, 24, true),
+        (24, 60, 10, false),
+        (120, 240, 60, true),
     ] {
         for bucket_secs in [1, 3] {
             for remembered in [false, true] {
                 assert_eq!(
-                    probe_above_refresh(remembered, fps, shown, bucket_secs),
+                    probe_above_refresh(remembered, hz, fps, shown, bucket_secs),
                     (kept, remembered && !kept),
-                    "{shown} of {fps}, every {bucket_secs} s, remembered: {remembered}"
+                    "{shown} of {fps} at {hz} Hz, every {bucket_secs} s, remembered: {remembered}"
                 );
             }
         }
@@ -366,7 +386,7 @@ fn a_probe_above_refresh_asks_for_what_the_screen_can_show() {
 #[test]
 fn a_quiet_start_is_no_failure_of_the_remembered_probe() {
     for shown in [0, 10] {
-        assert_eq!(probe_above_refresh(true, 10, shown, 1), (false, false));
+        assert_eq!(probe_above_refresh(true, 60, 10, shown, 1), (false, false));
     }
 }
 

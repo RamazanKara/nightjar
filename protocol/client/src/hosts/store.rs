@@ -2,7 +2,7 @@
 //! between Desktop `HostRecord` and Android `HostEntry` with DER<->PEM conversion,
 //! change-detecting upserts, `.bad` backup, unreadable refusal, and one-time legacy import.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -454,15 +454,16 @@ impl HostStore {
     }
 
     /// Drops the PCs that were only ever discovered and did not answer on
-    /// [`MISSED_DAYS_TO_DROP`] days, but none in `used`. Returns their IDs.
-    pub fn prune_stale_unpaired(&self, used: &BTreeSet<String>) -> io::Result<Vec<String>> {
+    /// [`MISSED_DAYS_TO_DROP`] days, but none that is `used`, which must not read this
+    /// folder's files: their lock is held. Returns their IDs.
+    pub fn prune_stale_unpaired(&self, used: impl Fn(&str) -> bool) -> io::Result<Vec<String>> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries: Vec<HostEntry> = self.read_kept_unlocked(|_| {});
         let mut dropped = Vec::new();
         entries.retain(|e| {
             let stays = e.shared.missed_days < MISSED_DAYS_TO_DROP
                 || !e.only_discovered()
-                || used.contains(&e.shared.unique_id);
+                || used(&e.shared.unique_id);
             if !stays {
                 dropped.push(e.shared.unique_id.clone());
             }

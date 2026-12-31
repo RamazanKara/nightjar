@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JClass, JString};
+use jni::objects::{JByteArray, JClass, JObjectArray, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use nightjar_core::hosts::HostEntry;
 use nightjar_core::hosts::manager::{HostManager, HostSnapshot, LinkAddOutcome};
@@ -175,6 +175,18 @@ fn jbytes(env: &JNIEnv, arr: &JByteArray) -> Option<Vec<u8>> {
     crate::bridge::byte_array_vec(env, arr)
 }
 
+/// The strings of an array; each local reference goes at once, as there can be hundreds.
+fn jstrings(env: &mut JNIEnv, array: &JObjectArray) -> Vec<String> {
+    let len = env.get_array_length(array).unwrap_or(0);
+    (0..len)
+        .filter_map(|i| {
+            let item = env.get_object_array_element(array, i).ok()?;
+            let item = env.auto_local(JString::from(item));
+            jstr(env, &item)
+        })
+        .collect()
+}
+
 fn jb(v: bool) -> jboolean {
     if v { JNI_TRUE } else { JNI_FALSE }
 }
@@ -187,10 +199,12 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostMana
     unique_id: JString,
     cert_pem: JString,
     key_pem: JString,
+    settings_keys: JObjectArray,
 ) -> jlong {
     let Some(dir) = jstr(&mut env, &config_dir) else {
         return 0;
     };
+    let settings = jstrings(&mut env, &settings_keys);
     let id = match (
         jstr(&mut env, &unique_id),
         jstr(&mut env, &cert_pem),
@@ -204,10 +218,11 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostMana
         _ => None,
     };
     // A list that can't be written stays as it is.
-    let _ = HostManager::drop_stale_discoveries(std::path::Path::new(&dir));
+    let _ = HostManager::drop_stale_discoveries(std::path::Path::new(&dir), &settings);
     let Ok(manager) = HostManager::open(std::path::Path::new(&dir), id) else {
         return 0;
     };
+    manager.set_settings_keys(settings);
     let events: Arc<(Mutex<VecDeque<HostSnapshot>>, Condvar)> =
         Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
     let closed = Arc::new(AtomicBool::new(false));

@@ -371,7 +371,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public int pollCompositorKeepaliveAction(boolean overlayVisible, boolean manualKeepaliveOn) {
         vulkanHelper.drainVulkanPresentReports(vulkanRenderer);
         return compositorWatch.poll(System.nanoTime(), overlayVisible, manualKeepaliveOn,
-                vsyncPacer.streamExceedsDisplayRefresh());
+                vsyncPacer.streamExceedsDisplayRefresh() ? vsyncIntervalNs : 0);
     }
     public String takeCompositorWatchEvent() { return compositorWatch.takeEvent(); }
     public boolean isCompositorKeepaliveLockedOn() { return compositorWatch.isLockedOn(); }

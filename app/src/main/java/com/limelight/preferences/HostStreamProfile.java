@@ -17,7 +17,7 @@ import java.util.Map;
  * change there still reaches this set unless it has its own.
  */
 public final class HostStreamProfile {
-    private static final String PREFERENCES = "HostStreamProfiles";
+    static final String PREFERENCES = "HostStreamProfiles";
     // Conventional codecs stay <= 2 Gbps; PyroWave profiles may store up to 8 Gbps.
     static final int MAX_BITRATE_KBPS = StreamConfiguration.MAX_BITRATE_KBPS;
     static final int PYROWAVE_MAX_BITRATE_KBPS = StreamConfiguration.PYROWAVE_MAX_BITRATE_KBPS;

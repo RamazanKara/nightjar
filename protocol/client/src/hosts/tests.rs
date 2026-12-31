@@ -1257,14 +1257,14 @@ fn prune_stale_unpaired_removes_only_long_missed_discoveries() {
         use_it(&meta, name);
     }
 
-    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 2);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 2);
     assert!(store.get_by_uuid("ghost").is_none());
     assert!(meta.load_capabilities("ghost").is_none());
     let kept = keep.map(|(name, _)| name).into_iter();
     for name in kept.chain(used.map(|(name, _)| name)) {
         assert!(store.get_by_uuid(name).is_some(), "{name} must be kept");
     }
-    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1286,7 +1286,7 @@ fn a_pc_that_lost_its_certificate_is_never_a_mere_discovery() {
     store.upsert(refused.clone()).unwrap();
     // The app's memory of it does not know, and is written again and again.
     store.replace_entry(refused).unwrap();
-    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1301,10 +1301,10 @@ fn nothing_is_dropped_while_the_signs_of_use_cannot_be_read() {
     meta.set_alias("named", Some("Den")).unwrap();
     let text = std::fs::read_to_string(meta.path()).unwrap();
     std::fs::write(meta.path(), &text[..text.len() / 2]).unwrap();
-    assert!(HostManager::drop_stale_discoveries(&dir).is_err());
+    assert!(HostManager::drop_stale_discoveries(&dir, &[]).is_err());
     assert!(store.get_by_uuid("named").is_some());
     std::fs::remove_file(meta.path()).unwrap();
-    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 1);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1379,17 +1379,68 @@ fn knows_a_pc(
 
 /// Commits `polls` rounds nobody answered and says which of them changed what the list shows.
 fn miss(mgr: &super::manager::HostManager, polls: usize) -> Vec<bool> {
-    let tuple = mgr.get_tuple("pc").unwrap();
+    miss_pc(mgr, "pc", polls)
+}
+
+fn miss_pc(mgr: &super::manager::HostManager, pc: &str, polls: usize) -> Vec<bool> {
+    let tuple = mgr.get_tuple(pc).unwrap();
     let mut changed = Vec::new();
     for _ in 0..polls {
         let mut t = tuple.lock().unwrap();
         let state = t.snapshot.state;
         changed.push(
-            mgr.commit_poll_outcome(&mut t, "pc", 1, state, nobody_answered())
+            mgr.commit_poll_outcome(&mut t, pc, 1, state, nobody_answered())
                 .0,
         );
     }
     changed
+}
+
+/// nightjar#531: settings are offered for every PC, so one that has some is in use though it was
+/// never paired. The app keeps them in stores of its own, by PC or by PC and game.
+#[test]
+fn a_pc_with_settings_of_its_own_stays_and_its_days_do_not_count() {
+    use super::manager::HostManager;
+    use nightjar_policy::hosts::Whereabouts;
+    let pc = "0f6b1f2e-7f0e-4d5a-9d3f-2f1a5f6b7c8d";
+    for key in [
+        pc.to_owned(),
+        format!("{pc}/uuid:game"),
+        format!("enabled:36:{pc}id:7"),
+        "wake address".into(),
+    ] {
+        let (dir, mgr) = knows_a_pc("settings", 29, Whereabouts::MaybeHome);
+        mgr.store().delete_by_uuid("pc").unwrap();
+        mgr.store().replace_entry(discovered(pc, 29)).unwrap();
+        mgr.reload_from_store();
+        let settings = [key.clone()];
+        if key == "wake address" {
+            crate::wol::store::WakeTargetsStore::open(&dir)
+                .store_manual(pc, &["aa:bb:cc:dd:ee:ff".into()])
+                .unwrap();
+        }
+        mgr.set_settings_keys(settings.to_vec());
+        miss_pc(&mgr, pc, 8);
+        let saved = || mgr.store().get_by_uuid(pc).unwrap().shared.missed_days;
+        assert_eq!(saved(), 29, "{key}");
+        mgr.store().replace_entry(discovered(pc, 30)).unwrap();
+        assert_eq!(
+            HostManager::drop_stale_discoveries(&dir, &settings).unwrap(),
+            0,
+            "{key}"
+        );
+        // Another PC's settings say nothing about this one.
+        crate::wol::store::WakeTargetsStore::open(&dir)
+            .store_manual(pc, &[])
+            .unwrap();
+        let other = ["8d7c6b5f-1a2f-4f3d-9a5d-0e7f2e1f6b0f".to_owned()];
+        assert_eq!(
+            HostManager::drop_stale_discoveries(&dir, &other).unwrap(),
+            1,
+            "{key}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// On a trip, or without a network, the PC cannot answer: that says nothing about it.
@@ -1472,7 +1523,7 @@ fn polls_count_one_missed_day_and_an_answer_takes_them_all_back() {
         pc_answered(),
     );
     assert_eq!(store.get_by_uuid("pc").unwrap().shared.missed_days, 0);
-    assert_eq!(HostManager::drop_stale_discoveries(&dir).unwrap(), 0);
+    assert_eq!(HostManager::drop_stale_discoveries(&dir, &[]).unwrap(), 0);
 
     // Removed by another handle: a poll that finds nothing does not bring it back.
     store.delete_by_uuid("pc").unwrap();

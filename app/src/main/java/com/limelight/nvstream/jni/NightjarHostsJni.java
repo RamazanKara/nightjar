@@ -81,8 +81,9 @@ public final class NightjarHostsJni {
             String dirPath, String legacyUniqueId, String legacyCertPem, byte[] legacyKeyPkcs8);
 
     // Unified HostManager + HostClientPool + ApplistPollerHandle + RNG pairing + Host flows
+    /** {@code settingsKeys}: the keys of what the player set for PCs, each with its PC's ID in it ({@code OwnPcSettings}). */
     public static native long hostManagerOpen(
-            String configDir, String uniqueId, String certPem, String keyPem);
+            String configDir, String uniqueId, String certPem, String keyPem, String[] settingsKeys);
     public static native void hostManagerDestroy(long handle);
     public static native void hostManagerResetForTests();
     public static native void hostManagerStartPolling(long handle);

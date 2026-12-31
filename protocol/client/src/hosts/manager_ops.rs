@@ -1113,13 +1113,15 @@ impl HostManager {
                 let prev_vpn_stun = t.snapshot.needs_vpn_stun;
                 if offline_now {
                     t.snapshot.state = HostReachState::Offline;
-                    // Once a day, only where the PC could have answered, and not for a paired PC.
-                    // The list does not show it.
-                    let at_home = t.snapshot.entry.shared.server_certificate.is_none()
-                        && self.whereabouts(&t.snapshot.entry) == Whereabouts::MaybeHome;
-                    let shared = &mut t.snapshot.entry.shared;
+                    // Once a day, only where the PC could have answered, and not for a PC that is
+                    // paired or has settings. The list does not show it.
                     let today = today();
-                    if at_home
+                    let counts = t.snapshot.entry.shared.server_certificate.is_none()
+                        && t.snapshot.entry.shared.missed_day != today
+                        && self.whereabouts(&t.snapshot.entry) == Whereabouts::MaybeHome
+                        && !self.has_own_settings(uuid);
+                    let shared = &mut t.snapshot.entry.shared;
+                    if counts
                         && shared.miss(today)
                         && let Ok(Some((days, day))) = self.inner.store.note_missed(uuid, today)
                     {

@@ -27,6 +27,7 @@ pub(super) use super::manager_ops::merge_entry_in_memory;
 use super::meta::HostMetaStore;
 use super::poll::{PollCancel, compute_internet_path, parse_internet_reply};
 use super::store::{HostEntry, HostStore};
+use crate::wol::WakeTargetsStore;
 
 /// Snapshot of a managed host's persisted entry and live reachability/session fields.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -235,6 +236,9 @@ pub(super) struct Inner {
     pub(super) active_polls_cv: Condvar,
     pub(super) stopping_threads: Mutex<Vec<JoinHandle<()>>>,
     wait_lock: Mutex<()>,
+    /// Keys of the settings the app keeps for PCs ([`HostManager::set_settings_keys`]).
+    settings_keys: Mutex<Vec<String>>,
+    wake: WakeTargetsStore,
     pub(super) shutdown_cancel: PollCancel,
     listener: Mutex<Option<HostUpdateListener>>,
     pub(super) stun_resolver: Mutex<Option<ExternalIpv4Resolver>>,
@@ -277,6 +281,11 @@ fn refresh_external_ipv4_direct_cancellable(
 #[derive(Clone)]
 pub struct HostManager {
     pub(super) inner: Arc<Inner>,
+}
+
+/// The ID stands anywhere in a key: beside a game's, or behind its own length.
+fn has_settings(keys: &[String], uuid: &str) -> bool {
+    keys.iter().any(|key| key.contains(uuid))
 }
 
 impl HostManager {
@@ -322,6 +331,8 @@ impl HostManager {
                 active_polls_cv: Condvar::new(),
                 stopping_threads: Mutex::new(Vec::new()),
                 wait_lock: Mutex::new(()),
+                settings_keys: Mutex::default(),
+                wake: WakeTargetsStore::open(config_dir),
                 shutdown_cancel: PollCancel::new(),
                 listener: Mutex::new(None),
                 stun_resolver: Mutex::new(None),
@@ -340,13 +351,29 @@ impl HostManager {
     /// Drops the PCs of `config_dir` that were only ever discovered and have not answered for long
     /// ([`HostStore::prune_stale_unpaired`]). For the app's start, before [`Self::open`]: a PC
     /// never goes from a list on the screen.
-    pub fn drop_stale_discoveries(config_dir: &Path) -> io::Result<usize> {
+    /// `settings` are the keys of what the app keeps for PCs in stores of its own, each with the
+    /// PC's ID in it: a PC with settings is in use, paired or not.
+    pub fn drop_stale_discoveries(config_dir: &Path, settings: &[String]) -> io::Result<usize> {
         let meta = HostMetaStore::open(config_dir);
-        let dropped = HostStore::open(config_dir).prune_stale_unpaired(&meta.used_hosts()?)?;
+        let mut used = meta.used_hosts()?;
+        used.extend(WakeTargetsStore::open(config_dir).manual_hosts()?);
+        let dropped = HostStore::open(config_dir)
+            .prune_stale_unpaired(|uuid| used.contains(uuid) || has_settings(settings, uuid))?;
         for uuid in &dropped {
             meta.forget(uuid)?;
         }
         Ok(dropped.len())
+    }
+
+    /// The `settings` of [`Self::drop_stale_discoveries`]: their PCs' missed days are not counted.
+    pub fn set_settings_keys(&self, settings: Vec<String>) {
+        *self.inner.settings_keys.lock().unwrap() = settings;
+    }
+
+    /// Whether the player set something for this PC, in the app's stores or its wake addresses.
+    pub(super) fn has_own_settings(&self, uuid: &str) -> bool {
+        has_settings(&self.inner.settings_keys.lock().unwrap(), uuid)
+            || !self.inner.wake.manual(uuid).is_empty()
     }
 
     pub fn store(&self) -> &HostStore {

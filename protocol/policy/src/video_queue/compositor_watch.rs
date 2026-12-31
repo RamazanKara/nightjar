@@ -5,7 +5,8 @@
 //!
 //! 1. **Trigger 1 (dead render callbacks):** if callbacks expect delivery but fall below 15% for
 //!    3 consecutive seconds after warmup, hold a 5-second keepalive probe (`KeepOn`). Lock ON if
-//!    callbacks recover to >=50% (above the refresh rate 45 a second are enough), or stop and give
+//!    callbacks recover to >=50% (above the refresh rate three quarters of what the
+//!    screen shows are enough, 45 a second at most), or stop and give
 //!    up Trigger 1 on this stream if the HAL never delivers them. A previously observed recovery can
 //!    start one probe at connection time. It needs fresh callback evidence and leaves the ordinary
 //!    retry budget intact.
@@ -29,7 +30,7 @@ const MAX_GAP_SAMPLES: usize = 512;
 const TRIGGER1_MIN_RELEASES: u32 = 15;
 const TRIGGER1_DEAD_STREAK_SECS: u8 = 3;
 /// Pictures a second that count as recovered above the refresh rate: three quarters of what a
-/// 60 Hz screen shows. A rate, because a late poll makes a bucket longer than its second.
+/// 60 Hz screen shows, and of what a slower mode shows ([`recovered_above_refresh`]).
 const ABOVE_REFRESH_RECOVERED_FPS: u64 = 45;
 const TRIGGER1_PROBE_NS: u64 = 5_000_000_000;
 const TRIGGER1_MAX_FAILURES: u8 = 2;
@@ -327,17 +328,18 @@ impl CompositorWatch {
         overlay_visible: bool,
         manual_keepalive_on: bool,
     ) -> CompositorAction {
-        self.poll_for_refresh(now_ns, overlay_visible, manual_keepalive_on, false)
+        self.poll_for_refresh(now_ns, overlay_visible, manual_keepalive_on, None)
     }
 
     /// Above the reported refresh the display can legitimately skip pictures. Only
     /// missing callbacks tell us anything there, never the spacing of the ones we get.
+    /// `above_refresh` is the display's refresh interval while the stream is above it.
     pub fn poll_for_refresh(
         &mut self,
         now_ns: u64,
         overlay_visible: bool,
         manual_keepalive_on: bool,
-        above_refresh: bool,
+        above_refresh: Option<u64>,
     ) -> CompositorAction {
         self.started = true;
         let warmup_start = *self.warmup_start_ns.get_or_insert(now_ns);
@@ -362,7 +364,7 @@ impl CompositorWatch {
             self.remembered_probe_failed = self.remembered_probe_checked;
             self.push_event("CompositorWatch: remembered callback recovery timed out".into());
         }
-        let cancel_cadence_probe = above_refresh
+        let cancel_cadence_probe = above_refresh.is_some()
             && matches!(
                 self.state,
                 State::Stage1Settling { .. }
@@ -437,14 +439,14 @@ impl CompositorWatch {
         &mut self,
         now_ns: u64,
         bucket_ns: u64,
-        above_refresh: bool,
+        above_refresh: Option<u64>,
     ) -> CompositorAction {
         let released = self.bucket.released;
         let expected_cb = self.bucket.expected_cb;
         let rendered = self.bucket.rendered;
         let callbacks_dead = !self.trigger1_gave_up
             && expected_cb >= TRIGGER1_MIN_RELEASES
-            && if above_refresh {
+            && if above_refresh.is_some() {
                 rendered == 0
             } else {
                 u64::from(rendered) * 100 < u64::from(expected_cb) * 15
@@ -452,17 +454,15 @@ impl CompositorWatch {
         // Above its refresh rate a healthy display leaves pictures out, at 120 fps on 60 Hz every
         // other one, so half of all pictures would ask for more than it can show.
         let half = u64::from(expected_cb).div_ceil(2);
-        let recovered_from = if above_refresh {
-            half.min(ABOVE_REFRESH_RECOVERED_FPS.saturating_mul(bucket_ns) / 1_000_000_000)
-        } else {
-            half
-        };
+        let recovered_from = above_refresh.map_or(half, |interval_ns| {
+            half.min(recovered_above_refresh(bucket_ns, interval_ns))
+        });
         let callbacks_recovered =
             expected_cb >= TRIGGER1_MIN_RELEASES && u64::from(rendered) >= recovered_from;
         if expected_cb >= TRIGGER1_MIN_RELEASES && self.remembered_probe_start().is_some() {
             self.remembered_probe_checked = true;
         }
-        let stats = if above_refresh {
+        let stats = if above_refresh.is_some() {
             None
         } else {
             compute_cadence_stats(&self.bucket)
@@ -783,6 +783,13 @@ impl CompositorWatch {
         };
         CompositorAction::None
     }
+}
+
+/// The callbacks a bucket needs above the refresh rate. By its length, because a late poll makes it
+/// longer than its second; a 24 or 30 Hz mode can never show [`ABOVE_REFRESH_RECOVERED_FPS`].
+fn recovered_above_refresh(bucket_ns: u64, interval_ns: u64) -> u64 {
+    let of_the_screen = bucket_ns.saturating_mul(3) / interval_ns.max(1).saturating_mul(4);
+    of_the_screen.min(ABOVE_REFRESH_RECOVERED_FPS.saturating_mul(bucket_ns) / 1_000_000_000)
 }
 
 fn compute_cadence_stats(bucket: &Bucket) -> Option<CadenceStats> {

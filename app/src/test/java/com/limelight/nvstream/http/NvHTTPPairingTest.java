@@ -42,7 +42,7 @@ public class NvHTTPPairingTest {
         Path dir = Files.createTempDirectory(RuntimeEnvironment.getApplication().getFilesDir().toPath(), "pair-");
         Path registry = dir.resolve("hosts.json");
         Files.writeString(registry, "[{\"unique_id\":\"pc\",\"name\":\"PC\"}]");
-        long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "");
+        long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "", new String[0]);
         assertTrue(manager > 0);
         try {
             String before = NightjarHostsJni.hostManagerGetSnapshot(manager, "pc");
@@ -65,7 +65,7 @@ public class NvHTTPPairingTest {
     public void changingRoutesDuringPairingRejectsTheOldCertificate() throws Exception {
         Path dir = Files.createTempDirectory(RuntimeEnvironment.getApplication().getFilesDir().toPath(), "route-");
         Files.writeString(dir.resolve("hosts.json"), "[{\"unique_id\":\"pc\",\"name\":\"PC\"}]");
-        long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "");
+        long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "", new String[0]);
         assertTrue(manager > 0);
         try {
             assertTrue(NightjarHostsJni.hostManagerPinAddress(manager, "pc", "192.0.2.1", 47989));
@@ -92,7 +92,7 @@ public class NvHTTPPairingTest {
             Files.writeString(dir.resolve("hosts.json"), "[{\"unique_id\":\"host-1\",\"name\":\"First\"},"
                     + "{\"unique_id\":\"" + key + "\",\"nightjar_sibling_of\":\"host-1\",\"name\":\"Second\","
                     + "\"address\":\"127.0.0.1\",\"http_port\":" + server.httpPort() + "}]");
-            long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "");
+            long manager = NightjarHostsJni.hostManagerOpen(dir.toString(), "", "", "", new String[0]);
             assertTrue(manager > 0);
             try {
                 byte[] first = TestHttpServer.otherCert().getEncoded();

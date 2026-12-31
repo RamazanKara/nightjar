@@ -28,7 +28,8 @@ public final class TouchLayout {
             ControllerPacket.X_FLAG, ControllerPacket.Y_FLAG, ControllerPacket.LB_FLAG, ControllerPacket.RB_FLAG,
             ControllerPacket.LS_CLK_FLAG, ControllerPacket.RS_CLK_FLAG, ControllerPacket.BACK_FLAG,
             ControllerPacket.PLAY_FLAG, ControllerPacket.SPECIAL_BUTTON_FLAG};
-    private static final String PREFS = "GameTouchLayouts", SNAP_GRID = "snap_grid", EMPTIED = "emptied:";
+    public static final String PREFS = "GameTouchLayouts";
+    private static final String SNAP_GRID = "snap_grid", EMPTIED = "emptied:";
     /** Grid steps in tenths of a percent of the shorter edge; 0 is off. */
     public static final int[] SNAP_GRIDS = {0, 25, 50, 100};
     public final List<Button> buttons;
