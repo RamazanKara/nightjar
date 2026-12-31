@@ -28,13 +28,17 @@ const ABANDON_AFTER: Duration = Duration::from_secs(5);
 const URB_ZERO_PACKET: u32 = 0x40;
 const CONTROL_SETUP_BYTES: usize = 8;
 
+/// Something that lasts as long as the device is taken, and drops once its interfaces are let go.
+pub type Kept = Box<dyn std::any::Any + Send>;
+
 /// Opens `device` through libusb, claims its active configuration's interfaces, and wraps it as a
-/// [`UsbDevice`].
+/// [`UsbDevice`] that holds `kept` until it lets go of them.
 pub fn open_device(
     device: &rusb::Device<rusb::Context>,
     busid: &str,
     vid: u16,
     pid: u16,
+    kept: Option<Kept>,
 ) -> rusb::Result<Arc<dyn UsbDevice>> {
     let descriptor = device.device_descriptor()?;
     let handle = device.open()?;
@@ -63,7 +67,8 @@ pub fn open_device(
         }
     }
     let interfaces: Vec<u8> = config.interfaces().map(|i| i.number()).collect();
-    let state = DeviceState::new(configuration, &interfaces, active_alt, configs, alt_configs);
+    let mut state = DeviceState::new(configuration, &interfaces, active_alt, configs, alt_configs);
+    state.kept = kept;
     let class = match descriptor.class_code() {
         0 => config.interfaces().next().and_then(|i| i.descriptors().next()).map_or(0, |s| s.class_code()),
         class => class,
@@ -362,6 +367,7 @@ struct DeviceState {
     inner: State,
     alt_configs: HashMap<u8, AltConfig>,
     active_alts: HashMap<u8, u8>,
+    kept: Option<Kept>,
 }
 
 impl DeviceState {
@@ -387,6 +393,7 @@ impl DeviceState {
             },
             alt_configs,
             active_alts: HashMap::new(),
+            kept: None,
         }
     }
 }
@@ -1188,6 +1195,12 @@ impl Inner {
         }
     }
 
+    fn let_go(&self) {
+        let mut state = self.state();
+        close_state(&self.handle, &mut state.inner, &self.described.busid);
+        state.kept = None;
+    }
+
     fn close_inner(self: &Arc<Self>) {
         self.closed.store(true, Ordering::SeqCst);
         let (queued_ctrl, queued_lanes, active_transfers, event_thread, ctrl_thread, already_closed) = {
@@ -1241,8 +1254,7 @@ impl Inner {
             .collect();
 
         if threads.is_empty() && self.sched().in_flight == 0 && self.sched().ctrl_active.is_none() {
-            let mut state = self.state();
-            close_state(&self.handle, &mut state.inner, &self.described.busid);
+            self.let_go();
             return;
         }
 
@@ -1265,8 +1277,7 @@ impl Inner {
                 for thread in threads {
                     let _ = thread.join();
                 }
-                let mut state = waiter_inner.state();
-                close_state(&waiter_inner.handle, &mut state.inner, &waiter_inner.described.busid);
+                waiter_inner.let_go();
                 let (lock, cvar) = &*waiter_done;
                 *lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
                 cvar.notify_all();
@@ -1293,8 +1304,7 @@ impl Inner {
             }
             Err(error) => {
                 eprintln!("nightjar: usb close could not start its waiter thread ({error})");
-                let mut state = self.state();
-                close_state(&self.handle, &mut state.inner, &self.described.busid);
+                self.let_go();
             }
         }
     }
@@ -2043,6 +2053,7 @@ mod unit_tests {
             },
             alt_configs: HashMap::from([(1, alt)]),
             active_alts: HashMap::new(),
+            kept: None,
         };
 
         // Switch interface 0 to alt 1: EP 0x81 becomes Bulk(512) and EP 0x02 appears.

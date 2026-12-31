@@ -29,6 +29,10 @@ use nightjar_core::usb::{wire, Completion, TcpTunnel, Transfer, Tunnel, UsbDevic
 
 use crate::strings::{tr, trf};
 
+mod taken;
+pub use taken::give_back_in_background;
+pub(crate) use taken::note as note_taken;
+
 /// The helper script, as the packages install it and as the first attach installs it elsewhere.
 const SCRIPT: &str = include_str!("../../desktop/packaging/linux/usb/nightjar-usb-helper");
 /// The line an installed helper of this version carries.

@@ -341,7 +341,12 @@ pub fn open(local: &Local, by_hand: bool, wanted: &dyn Fn() -> bool) -> Result<A
             }
         }
     }
-    let opened = libusb::open_device(&device, &local.busid, local.vid, local.pid);
+    // Linux: on record until its drivers have it back, for a Nightjar that never gets that far.
+    #[cfg(target_os = "linux")]
+    let kept = crate::usb_linux::note_taken(&local.busid).map(|taken| Box::new(taken) as libusb::Kept);
+    #[cfg(not(target_os = "linux"))]
+    let kept = None;
+    let opened = libusb::open_device(&device, &local.busid, local.vid, local.pid, kept);
     #[cfg(target_os = "linux")]
     let (needs_password, kernel) = {
         let system = crate::usb_linux::System::real();

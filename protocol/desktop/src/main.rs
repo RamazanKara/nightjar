@@ -1097,6 +1097,11 @@ fn init_app_inner(
     if !second_screen::this_process() && !store.is_read_only() {
         nightjar_desktop_media::usb_windows::check_in_background();
     }
+    // A device a killed or crashed Nightjar had taken: Linux leaves it without a driver.
+    #[cfg(target_os = "linux")]
+    if !second_screen::this_process() && !store.is_read_only() {
+        nightjar_desktop_media::usb_linux::give_back_in_background();
+    }
     stream::scan_sync::restore(&store.scan_untrusted().displays);
     let profiles = store.profiles();
     let mappings = store.controller_mappings();

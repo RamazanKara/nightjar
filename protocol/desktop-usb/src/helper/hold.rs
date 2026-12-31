@@ -316,7 +316,7 @@ fn open_through_libusb(request: &Request) -> rusb::Result<OpenedLibusbDevice> {
     let device = crate::plugged_in(&context.devices()?, &busid, vid, pid).ok_or(rusb::Error::NoDevice)?;
     if device.device_descriptor()?.class_code() == CLASS_HUB { return Err(rusb::Error::NotSupported); }
     let (bus, address) = (device.bus_number(), device.address());
-    let opened = crate::libusb::open_device(&device, &busid, vid, pid)?;
+    let opened = crate::libusb::open_device(&device, &busid, vid, pid, None)?;
 
     // Dedicated libusb context for hotplug events so `usb-helper-hotplug` never shares
     // `handle_events` with `usb-libusb-events` (`libusb.rs` single-event-thread invariant).

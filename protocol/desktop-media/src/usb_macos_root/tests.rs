@@ -963,7 +963,7 @@ fn refused_without_root(local: &crate::usb::Local) -> Option<rusb::Error> {
     use rusb::UsbContext;
     let devices = rusb::Context::new().and_then(|context| context.devices()).unwrap();
     let device = nightjar_desktop_usb::plugged_in(&devices, &local.busid, local.vid, local.pid)?;
-    nightjar_desktop_usb::libusb::open_device(&device, &local.busid, local.vid, local.pid).err()
+    nightjar_desktop_usb::libusb::open_device(&device, &local.busid, local.vid, local.pid, None).err()
 }
 
 /// What a session on the Mac checks before forwarding a device macOS keeps for a driver. Plug
