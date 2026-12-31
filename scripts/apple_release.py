@@ -5,8 +5,11 @@
                                            what the release still lacks, and whether its Mac tests passed
     publish --tag vX.Y.Z --dir <folder>    uploads the built packages, their checksums and the release text
     body --version X.Y.Z --body <file>     adds "they follow" to a new release's text (release.yml)
+    replace --tag vX.Y.Z [--builds true]   cancels the builds of candidates that this release or candidate replaces
+    candidate                              starts release-apple.yml for the newest candidate if it lacks something
 
-`plan` without a tag takes the latest release. The tests ran in the Rubylight repository, where Nightjar is
+`plan` without a tag takes the latest release. A release candidate gives way to a full release that is still at work
+on the Macs; that release's run ends with `candidate`, which starts it again. The tests ran in the Rubylight repository, where Nightjar is
 developed: a tag's commit has the same files there as the commit it was mirrored from. A package that a
 published release already has is never replaced.
 """
@@ -14,6 +17,7 @@ import argparse
 import functools
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -26,6 +30,9 @@ WORKFLOWS = {"nightjar-macos.yml": "Mac", "nightjar-ios.yml": "iPhone, iPad and 
 # Android files as well, but a release that changes only its Android app gets no Mac run.
 MAC_FILES = ("client/protocol/", "client/scripts/", "client/app/build.gradle")
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?")
+# The run names of release-apple.yml and retry-apple-runner.yml begin like this and end with the tag they were given.
+# A candidate's run always has one.
+RUNS = {"release-apple.yml": "Apple packages", "retry-apple-runner.yml": "Retry"}
 BEGIN, END = "<!-- apple -->", "<!-- /apple -->"
 # Published with every stable release, so that AltStore's address keeps answering; only this one is replaced.
 IOS_SOURCE = "nightjar-source.json"
@@ -44,12 +51,22 @@ def sums_name(version):
     return f"SHA256SUMS-{version}-apple.txt"
 
 
+def key(tag):
+    """A tag's version for comparing: a candidate comes before its release."""
+    match = TAG.fullmatch(tag)
+    return (*map(int, match[1].split(".")), int(match[2].rpartition(".")[2]) if match[2] else math.inf)
+
+
 def gh(*args):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
 def api(path):
     return json.loads(gh("api", path))
+
+
+def own(path):
+    return api(f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}")
 
 
 def text(version, present):
@@ -63,7 +80,8 @@ def text(version, present):
                if job not in present]
     if waiting:
         listed = waiting[0] if len(waiting) == 1 else f"{', '.join(waiting[:-1])} and {waiting[-1]}"
-        parts.append(f"**{listed}:** the {version} download follows here as soon as it is built and tested.")
+        when = "once its tests have passed, unless a newer beta comes first" if "-" in version else "as soon as it is built and tested"
+        parts.append(f"**{listed}:** the {version} download follows here {when}.")
     return f"{BEGIN}\n" + "\n\n".join(parts) + f"\n{END}"
 
 
@@ -133,9 +151,9 @@ class Untested(Exception):
 
 
 def tests(tag, rc, tested=""):
-    commit = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{tag}")
+    commit = own(f"commits/{tag}")
     if rc:  # Its tag is one commit on top of main that only sets the version.
-        commit = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{commit['parents'][0]['sha']}")
+        commit = own(f"commits/{commit['parents'][0]['sha']}")
     tree = commit["commit"]["tree"]["sha"]
     origin = next((c["oid"] for c in client_commits() if c["file"] and c["file"]["oid"] == tree), None)
     if not origin:
@@ -164,14 +182,55 @@ def tests(tag, rc, tested=""):
 
 
 def release(tag):
+    """The release, by default the latest one. None for a candidate that a full release has deleted."""
     fields = "tagName,isDraft,isPrerelease,body,assets"
-    return json.loads(gh("release", "view", *([tag] if tag else []), "--json", fields))
+    try:
+        return json.loads(gh("release", "view", *([tag] if tag else []), "--json", fields))
+    except subprocess.CalledProcessError as error:
+        if "-rc." in tag and "release not found" in error.stderr:
+            print(f"::notice::{tag} is gone: a full release replaced it")
+            return None
+        raise
 
 
 def uploaded(found):
     """The release's packages by name, with their SHA-256. An upload that broke off leaves a file in another state."""
     return {asset["name"]: (asset.get("digest") or "").removeprefix("sha256:").lower() for asset in found["assets"]
             if asset.get("state", "uploaded") == "uploaded"}
+
+
+def state(version, found):
+    """Which packages the release lacks, by job, and whether an earlier run left its text or checksums behind."""
+    have = uploaded(found)
+    missing = {job: name not in have for job, (name, _) in packages(version).items()}
+    present = [job for job in missing if not missing[job]]
+    # publish writes the text last: when it names every package that is there, the rest was done as well.
+    # A release from before this workflow has no such text and is left alone.
+    body = (found["body"] or "").replace("\r\n", "\n")
+    return missing, bool(present) and BEGIN in body and text(version, present) not in body
+
+
+def active(workflow):
+    """The runs of `workflow` that have not ended, each with the candidate's tag its name ends with, or None."""
+    for run in own(f"actions/workflows/{workflow}/runs?per_page=100")["workflow_runs"]:
+        if run["status"] != "completed" and run["display_title"].startswith(RUNS[workflow]):
+            match = TAG.fullmatch(run["display_title"].rpartition(" ")[2])
+            yield run, match[0] if match and match[2] else None
+
+
+def mac_jobs(run):
+    """The states of a run's Mac jobs. GitHub lists a job once those it needs are done."""
+    jobs = own(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+    return [job["status"] for job in jobs if job["name"] in packages("")]
+
+
+def release_at_work():
+    """The page of a run that builds a full release's packages, or is about to try again to get a Mac for them."""
+    for workflow in RUNS:
+        for run, candidate in active(workflow):
+            if not candidate and (workflow != "release-apple.yml" or any(status != "completed" for status in mac_jobs(run))):
+                return run["html_url"]
+    return None
 
 
 def output(**values):
@@ -182,39 +241,81 @@ def output(**values):
 
 def plan(args):
     found = release(args.tag)
+    if not found:
+        return output(tag="", version="", **dict.fromkeys(packages(""), False), repair=False, replace=False, cask=False)
     tag = found["tagName"]
     match = TAG.fullmatch(tag)
     if not match:
         raise SystemExit(f"::error::{tag} is no release tag")
     version = tag[1:]
-    have = uploaded(found)
-    missing = {job: name not in have for job, (name, _) in packages(version).items()}
-    present = [job for job in missing if not missing[job]]
-    # publish writes the text last: when it names every package that is there, the rest was done as well.
-    # A release from before this workflow has no such text and is left alone.
-    body = found["body"].replace("\r\n", "\n")
-    repair = bool(present) and BEGIN in body and text(version, present) not in body
+    missing, repair = state(version, found)
+    nothing = dict.fromkeys(missing, False)
+    # A full release takes the place of its candidates even while its own tests run: they are deleted already.
+    takes_over = not match[2] and any(missing.values())
     if any(missing.values()):
         try:
             results = tests(tag, bool(match[2]), args.tested)
         except Untested:
             print(f"::notice::the Mac run on {args.tested} tested other code than {tag}'s; nothing to do")
-            results, missing = {}, dict.fromkeys(missing, False)
+            results, missing = {}, nothing
         failed = [WORKFLOWS[name] for name, result in results.items() if result == "failed"]
-        if failed:
+        if failed and match[2] and args.wait_for_tests:
+            # Nobody has to act: Rubylight shows the failed run, and the next candidate has the fix.
+            print(f"::warning::{tag} gets no Apple packages: the tests for {' and '.join(failed)} failed on its code, or a newer push cancelled them")
+            missing = nothing
+        elif failed:
             raise SystemExit(f"::error::the tests for {' and '.join(failed)} did not pass on {tag}'s code. Nothing was "
                              "built. Run them again if they were cancelled or got no Mac; otherwise fix the cause on main and "
                              "release the fix.")
-        if "waiting" in results.values():
+        elif "waiting" in results.values():
             if not args.wait_for_tests:
                 raise SystemExit(f"::error::the Mac tests of {tag}'s code have not finished in {SOURCE}")
             # Rubylight's nightjar-apple.yml starts this workflow again.
             print(f"::notice::the Mac tests of {tag}'s code have not finished; this workflow starts again when they end")
-            missing = dict.fromkeys(missing, False)
+            missing = nothing
+        elif match[2] and any(missing.values()) and (busy := release_at_work()):
+            if not args.wait_for_tests:
+                raise SystemExit(f"::error::a full release needs the Macs first: {busy}")
+            print(f"::notice::a full release needs the Macs first and starts the newest candidate when it is done: {busy}")
+            missing = nothing
     else:
         print(f"::notice::{tag} already has every Apple package")
-    output(tag=tag, version=version, **missing, repair=repair,
+    output(tag=tag, version=version, **missing, repair=repair, replace=takes_over or any(missing.values()),
            cask=not match[2] and not found["isDraft"])
+
+
+def replace(args):
+    """Cancels the builds of older candidates, and of every candidate when a full release builds, because Macs are
+    scarce. A run whose Mac jobs are done is left alone: it is publishing."""
+    for run, candidate in active("release-apple.yml"):
+        if not candidate or candidate == args.tag:
+            continue
+        if key(candidate) > key(args.tag) and not (args.builds == "true" and "-" not in args.tag):
+            continue
+        jobs = mac_jobs(run)
+        if jobs and all(status == "completed" for status in jobs):
+            print(f"::notice::{candidate} has its packages or is publishing them: {run['html_url']}")
+            continue
+        try:
+            gh("api", "-X", "POST", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run['id']}/cancel")
+            print(f"::notice::{args.tag} replaces {candidate}: cancelled {run['html_url']}")
+        except subprocess.CalledProcessError as error:  # It ended meanwhile.
+            print(f"::warning::{run['html_url']} was not cancelled: {error.stderr.strip()}")
+
+
+def candidate(args):
+    published = [found for found in own("releases?per_page=100") if not found["draft"] and TAG.fullmatch(found["tag_name"])]
+    newest = max(published, key=lambda found: key(found["tag_name"]), default=None)
+    if not newest or "-" not in newest["tag_name"]:
+        print("::notice::no candidate is newer than the latest release")
+        return
+    tag = newest["tag_name"]
+    missing, repair = state(tag[1:], newest)
+    if repair or any(missing.values()):
+        gh("workflow", "run", "release-apple.yml", "--ref", "main", "-f", f"tag={tag}", "-f", "wait_for_tests=true")
+        print(f"::notice::started this workflow for {tag}")
+    else:
+        print(f"::notice::{tag} already has every Apple package")
 
 
 def digest(path):
@@ -227,6 +328,8 @@ def publish(args):
         raise SystemExit(f"::error::{args.tag} is no release tag")
     version = args.tag[1:]
     found = release(args.tag)
+    if not found:
+        return
     have = uploaded(found)
     broken = {asset["name"] for asset in found["assets"]} - have.keys()
     upload, sums, present = [], {}, []
@@ -276,14 +379,16 @@ def main():
     command = commands.add_parser("publish")
     command.add_argument("--tag", required=True)
     command.add_argument("--dir", type=Path, required=True)
+    command = commands.add_parser("replace")
+    command.add_argument("--tag", required=True)
+    command.add_argument("--builds", choices=("true", "false"), default="false")
+    commands.add_parser("candidate")
     command = commands.add_parser("body")
     command.add_argument("--version", required=True)
     command.add_argument("--body", type=Path, required=True)
     args = parser.parse_args()
-    if args.command == "plan":
-        plan(args)
-    elif args.command == "publish":
-        publish(args)
+    if args.command != "body":
+        dict(plan=plan, publish=publish, replace=replace, candidate=candidate)[args.command](args)
     else:
         args.body.write_text(with_text(args.body.read_text(encoding="utf-8"), args.version, []), encoding="utf-8")
 
