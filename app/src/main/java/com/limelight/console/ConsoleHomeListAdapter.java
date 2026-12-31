@@ -71,6 +71,8 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     /** The page starts with the stage; a TV's stands over the list. */
     private boolean withStage;
     private HomeHero hero;
+    /** The stage turns to the game the player is at. */
+    private final boolean turns;
     private String heroKey;
     private String heroLead;
     private HomeStage stage;
@@ -84,7 +86,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         this.context = context;
         this.listener = listener;
         metrics = PageMetrics.of(context);
+        turns = HomeHero.follows(context);
         env = new ShelfAdapter.Env(context, covers, hosts, listener);
+        if (turns) env.rest = this::turn;
         // A phone's grid stars a game at once on Menu, where a shelf and a TV open its options.
         env.menuStars = GlassForm.of(context) != GlassForm.TELEVISION;
         setHasStableIds(true);
@@ -128,13 +132,13 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     }
 
     private Row front() {
-        return new Row(STAGE, "stage", null, 0, hero.games.get(hero.indexOf(heroKey)), null);
+        return new Row(STAGE, "stage", null, 0, hero.shown(heroKey), null);
     }
 
     private void showApart() {
         if (apart == null) return;
         if (hero == null) apart.clear();
-        else apart.show(hero.games.get(hero.indexOf(heroKey)), true, false);
+        else apart.show(hero.shown(heroKey), true, false);
     }
 
     /** What its PC says has changed: the stage in its own half is written again. False while it is a row of the list. */
@@ -190,6 +194,15 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         return env.travel.isActive(SystemClock.uptimeMillis());
     }
 
+    /** The stage turns to the game the player rests at. */
+    void turn(HomeModel.GameCard game) {
+        if (hero == null || !withStage || hero.shown(heroKey).key.equals(game.key)) return;
+        hero.turn(game);
+        heroKey = game.key;
+        if (hasStageRow()) rows.set(0, front());
+        if (stage != null) stage.show(game, true, true);
+    }
+
     /** The stage starts with this game again, if it is still one to continue. */
     void setHero(String key) {
         heroKey = key;
@@ -198,7 +211,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     /** The game on the stage row, or null without one. */
     ShelfAdapter.Item heroItem() {
         if (hero == null || !withStage) return null;
-        HomeModel.GameCard card = hero.games.get(hero.indexOf(heroKey));
+        HomeModel.GameCard card = hero.shown(heroKey);
         return new ShelfAdapter.Item(card.key, card, null);
     }
 
@@ -229,8 +242,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         rows.clear();
         hero = HomeHero.pick(model, group);
         if (hero != null) {
-            HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
-            heroKey = shown.key;
+            String key = hero.shownAfterRefresh(heroKey, heroLead);
+            if (turns) hero.turn(HomeHero.find(model, key));
+            heroKey = hero.shown(key).key;
             heroLead = hero.games.get(0).key;
             if (hasStageRow()) rows.add(front());
         }

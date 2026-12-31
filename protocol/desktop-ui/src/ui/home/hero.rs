@@ -7,12 +7,21 @@ use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, played_
 /// How long the focus rests on a cover before a TV's stage turns to that game.
 const REST: f64 = 0.3;
 
-/// The game a TV's stage follows the focus to.
+/// The same for a stage whose artwork is the ground of the whole page.
+const GROUND_REST: f64 = 0.15;
+/// A pointer faster than this, in points a second, is on its way across a game, not at it.
+const PASSING: f32 = 400.0;
+
+/// The game a stage follows the player to: a TV's, and one whose artwork is the ground of the whole page.
 #[derive(Clone, Debug, Default)]
 pub(in crate::ui) struct Follow {
-    /// What has the focus, and since when.
+    /// The game the player is at, and since when.
     next: Option<(Hero, f64)>,
     pub shown: Option<Hero>,
+    /// The first whole cover of the shelf a finger moved last, by its focus key.
+    pub swiped: Option<String>,
+    /// The player is at a game in this frame.
+    here: bool,
 }
 
 /// What is known of a game beyond its name.
@@ -153,11 +162,59 @@ pub(in crate::ui) fn live_running(host: &Host, state: &PlayState) -> bool {
 }
 
 impl Launcher {
-    /// A TV's stage turns to the game the focus rests on; elsewhere it stays with the one to continue.
-    pub(super) fn follow(&mut self, ctx: &egui::Context, host: u64, app: u32, title: &str) {
-        if !self.tv {
+    /// Whether the stage turns to the game the player is at. A TV's does, and one whose artwork is the ground of the whole
+    /// page; elsewhere it stays with the game to continue.
+    pub(super) fn stage_follows(&self) -> bool {
+        self.tv || self.stage_is_ground()
+    }
+
+    fn stage_is_ground(&self) -> bool {
+        self.plugins
+            .look
+            .as_ref()
+            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+    }
+
+    /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
+    /// first whole one of the shelf they swiped.
+    fn is_at(&self, response: &Response, key: &str) -> bool {
+        let ctx = &response.ctx;
+        if self.tv || self.input_source != crate::input_source::InputSource::None {
+            return response.has_focus();
+        }
+        if safe_area::is_touch_device(ctx) {
+            return self.follow.swiped.as_deref() == Some(key);
+        }
+        if !response.hovered() || ctx.input(|i| i.any_touches()) {
+            return false;
+        }
+        let passing = ctx.input(|i| i.pointer.velocity().length() > PASSING);
+        if passing {
+            // It may stop here without another word from the mouse.
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(GROUND_REST));
+        }
+        !passing
+    }
+
+    /// The stage turns to the game the player rests at.
+    pub(super) fn follow(
+        &mut self,
+        response: &Response,
+        key: &str,
+        host: u64,
+        app: u32,
+        title: &str,
+    ) {
+        if !self.stage_follows() || !self.is_at(response, key) {
             return;
         }
+        self.follow.here = true;
+        let ctx = &response.ctx;
+        let rest = if self.stage_is_ground() {
+            GROUND_REST
+        } else {
+            REST
+        };
         let game = Hero {
             host,
             app,
@@ -170,19 +227,37 @@ impl Launcher {
         let now = ctx.input(|i| i.time);
         match &self.follow.next {
             Some((next, since)) if *next == game => {
-                if now - since >= REST {
+                if now - since >= rest {
                     self.follow.shown = Some(game);
                     self.follow.next = None;
                     ctx.request_repaint();
                 } else {
-                    let left = (REST - (now - since)).max(0.0);
+                    let left = (rest - (now - since)).max(0.0);
                     ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
                 }
             }
             _ => {
                 self.follow.next = Some((game, now));
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(REST));
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(rest));
             }
+        }
+    }
+
+    /// After all games of the page. One the player left early does not come later, except on the way to the stage: Play is for
+    /// the game they came from.
+    pub(super) fn followed(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.follow.here) {
+            return;
+        }
+        let Some((game, _)) = self.follow.next.take() else {
+            return;
+        };
+        let on_stage = ["hero-play", "hero-retry", "hero-options", "hero-cover"]
+            .iter()
+            .any(|id| ctx.memory(|m| m.has_focus(Id::unique(id))));
+        if on_stage {
+            self.follow.shown = Some(game);
+            ctx.request_repaint();
         }
     }
 

@@ -466,7 +466,7 @@ public class HomeShelvesTest {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { writes[0]++; }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
-        HomeAmbience ambience = new HomeAmbience(new HomeStage(view, new NoListener(), () -> null, uuid -> null), () -> false);
+        HomeAmbience ambience = new HomeAmbience(new HomeStage(view, new NoListener(), () -> null, uuid -> null), null, () -> false);
         for (int i = 0; i < 6; i++) {
             ConsoleHomeAdapter.Cursor at = new ConsoleHomeAdapter.Cursor(1, i);
             ambience.onCardFocus("shelf:library", adapter.itemAt(at), card(1, i));

@@ -79,6 +79,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         /** The width of a line that spans the page. */
         int pageWidthPx;
         FocusListener focus;
+        /** Hears of a game a pointer rests on, where the stage turns to it. */
+        java.util.function.Consumer<HomeModel.GameCard> rest;
         /** Covers have their names under them; not on a TV, whose stage names the one the keys are on. */
         final boolean names;
         /** Menu stars a game at once (a phone's grid) instead of opening its options. */
@@ -103,6 +105,11 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
     ShelfAdapter(Env env) {
         this.env = env;
         setHasStableIds(true);
+    }
+
+    /** The card at this place, or null outside of the shelf. */
+    Item itemAt(int position) {
+        return position < 0 || position >= items.size() ? null : items.get(position);
     }
 
     void setItems(String shelf, List<Item> next) {
@@ -251,6 +258,12 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         }
         /** A line of a look's table, else null. */
         private final PluginLine line;
+        private HomeModel.GameCard game;
+        private final Runnable rest = this::rested;
+
+        private void rested() {
+            if (env.rest != null && game != null && itemView.isHovered()) env.rest.accept(game);
+        }
 
         CardHolder(Env env, View view, boolean cover) {
             super(view);
@@ -273,7 +286,13 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 ((com.limelight.ui.PosterImageView) image).showWhole();
             }
             view.setOnHoverListener((card, event) -> {
-                card.setHovered(event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT);
+                boolean on = event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT;
+                // A pointer that rests on a game is at it, one on its way across is not.
+                if (on != card.isHovered() && env.rest != null) {
+                    card.removeCallbacks(rest);
+                    if (on) card.postDelayed(rest, HomeAmbience.REST_MS);
+                }
+                card.setHovered(on);
                 return false;
             });
         }
@@ -376,6 +395,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
 
         void bindGame(String shelf, Item item, boolean keepLine) {
             HomeModel.GameCard card = item.game;
+            game = card;
             Context context = env.context;
             // A line of the List layout spans the page and keeps the small cover of its layout.
             if (itemView instanceof com.limelight.ui.CoverCard) {

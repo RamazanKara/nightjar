@@ -54,6 +54,8 @@ You choose the parts. Nightjar places them by the width and height the page real
 - **Names end at a word.** Under a small cover a name has two lines, under a larger one it has one. All names in a row are equally high, also in German and with letters at 200%.
 - **Play first.** Play is on the first screen without scrolling, down to the small outside screen of a flip phone. On narrow pages it is as wide as the page and within reach of a thumb. A `line` stage stands right above the destinations there.
 - **Foldables.** Opened, a stage puts its picture next to the words. Half open, the stage has one half and the games have the other. Nothing stands on the fold, and dialogs keep to one half. Folding, turning or splitting the screen keeps the game you were at.
+- **One way with the keys.** Up leads from any game to Play and on to the navigation, Down comes back to the same game. Left and Right stay in their row.
+- **The game you are at.** On a `center` stage the artwork is the ground of the whole page, so it turns to the game the player stops at. The other stages keep the game to continue. Small artwork is never blown up: it fades into its own colours.
 - **Clear edges.** Nothing you can press is under the status bar, the taskbar, the navigation buttons or the camera.
 
 A look feels at home everywhere when it has one clear idea and few parts. Check it on `phone` and `tablet` first. Most ideas that need a field for one device get better with one part less.

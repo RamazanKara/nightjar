@@ -202,6 +202,11 @@ public final class GameStage extends ViewGroup {
     public void setFacts(CharSequence text, int dot) {
         if (plugin != null && plugin.facts(text)) text = null;
         line(factsLine, facts, factsDot, text, dot);
+        if (plugin == null || !plugin.turns() || factsLine.getVisibility() != GONE) return;
+        // A game without facts leaves their line empty, so what stands under it keeps its place while the stage turns.
+        facts.setText(" ");
+        factsDot.setVisibility(GONE);
+        factsLine.setVisibility(INVISIBLE);
     }
 
     public void setTitle(CharSequence text) {

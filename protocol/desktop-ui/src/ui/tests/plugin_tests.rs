@@ -5,6 +5,7 @@ use crate::config::Theme;
 
 mod placing;
 mod trial_pages;
+mod walking;
 
 const FORMS: [(&str, [f32; 2]); 4] = [
     ("phone", [412., 915.]),

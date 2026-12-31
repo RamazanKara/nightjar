@@ -75,7 +75,7 @@ pub(super) fn gap() -> f32 {
 
 /// Covers `width` wide side by side from the page's start side, running off the window at both ends. Only
 /// what is on screen, its neighbours (where the focus goes next) and `pinned` ones are drawn. Returns the
-/// room it took.
+/// room it took, and which cover stands first at the start side.
 pub(super) fn row_of_covers(
     ui: &mut Ui,
     id: Id,
@@ -84,7 +84,7 @@ pub(super) fn row_of_covers(
     gap: f32,
     pinned: &[usize],
     mut draw: impl FnMut(&mut Ui, usize),
-) -> Rect {
+) -> (Rect, usize) {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let page = ui.available_rect_before_wrap();
@@ -145,7 +145,16 @@ pub(super) fn row_of_covers(
             ctx.request_repaint();
         }
     }
-    row
+    // A few points under the edge are still whole to the eye. A phone can have room for less than two: there it is the
+    // nearest to the start.
+    let whole = ((offset - 4.0) / step).ceil().max(0.0);
+    let shows = left + whole * step + size.x - offset <= row.width() + 4.0;
+    let first = if shows {
+        whole
+    } else {
+        (offset / step).round()
+    };
+    (row, (first as usize).min(count.saturating_sub(1)))
 }
 
 /// The button that pages a shelf for a mouse, whose wheel moves the page: at the edge the covers run off,

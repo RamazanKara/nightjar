@@ -1,0 +1,273 @@
+//! Every look walked with the arrow keys, as a controller, a remote and a keyboard walk it: from any game up to Play and the
+//! bar, and down again to where the player was.
+use super::placing::{first_game, in_row, page, part};
+use super::*;
+
+/// What has the focus: the key the page keeps for it.
+fn at(f: &Frames) -> String {
+    f.l.focused_key.clone().unwrap_or_default()
+}
+
+/// A page the player walks with keys.
+fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
+    let mut f = page(form, size, look, language, game);
+    if f.l.input_source == crate::input_source::InputSource::None {
+        f.l.input_source = crate::input_source::InputSource::Keyboard;
+        // The hints at the foot come with the first key.
+        f.settle();
+    }
+    f
+}
+
+fn focus(f: &mut Frames, key: &str) {
+    f.l.restore_key = Some(key.to_owned());
+    f.settle();
+    assert_eq!(at(f), key, "the focus comes where it is sent");
+}
+
+/// The keys of the row that `key` stands in, from its first card on.
+fn row(f: &mut Frames, key: &str) -> Vec<String> {
+    focus(f, key);
+    let mut row = vec![key.to_owned()];
+    loop {
+        pad_press(f, Key::ArrowRight);
+        let next = at(f);
+        if row.contains(&next) || row.len() == 12 {
+            return row;
+        }
+        row.push(next);
+    }
+}
+
+/// Presses `key` until `there`, at most `most` times. Everything the focus came by.
+fn go(f: &mut Frames, key: Key, most: usize, there: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut by = Vec::new();
+    while by.len() < most {
+        pad_press(f, key);
+        by.push(at(f));
+        if there(by.last().unwrap()) {
+            break;
+        }
+    }
+    by
+}
+
+const WALKED: [(&str, [f32; 2]); 5] = [
+    ("desktop", [1920., 1080.]),
+    ("desktop", [1280., 720.]),
+    ("tablet", [832., 750.]),
+    ("tablet", [750., 832.]),
+    ("tv", [960., 540.]),
+];
+const LOOKS: [&str; 6] = ["", "almanac", "high-score", "ledger", "pebble", "showcase"];
+
+/// From any game Up leads to Play and on to the bar, and Down comes back the same way to the same game. Sideways the focus
+/// stays in its row.
+#[test]
+fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
+    let mut faults = Vec::new();
+    for (form, size) in WALKED {
+        for look in LOOKS {
+            let mut f = keys(form, size, look, "en", false);
+            let what = format!("{form} {size:?} {look}");
+            if part(&f, "hero-play").is_none() || crate::ui::frame::dock(&f.ctx) > 0. {
+                continue;
+            }
+            // A phone has its destinations at the foot.
+            let phone = crate::ui::frame::Form::of(&f.ctx) == crate::ui::frame::Form::Phone;
+            focus(&mut f, "hero-play");
+            let first = go(&mut f, Key::ArrowDown, 1, |_| true).remove(0);
+            let shelf = first.split(':').next().unwrap().to_owned();
+            let cards = row(&mut f, &first);
+            // The game to continue is the first of the recent ones.
+            let same = |key: &str| {
+                let kind = key.split(':').next().unwrap();
+                kind == shelf || kind == "recent" && shelf == "continue"
+            };
+            if cards.len() < 2 && look != "ledger" || !cards.iter().all(|key| same(key)) {
+                faults.push(format!("{what}: the row {cards:?}"));
+            }
+            for n in [0, cards.len() / 2, cards.len() - 1] {
+                let card = &cards[n];
+                focus(&mut f, card);
+                let play = go(&mut f, Key::ArrowUp, 2, |key| key == "hero-play");
+                let (mut bar, mut down) = (Vec::new(), Vec::new());
+                if !phone {
+                    bar = go(&mut f, Key::ArrowUp, 3, |key| key.starts_with("top-"));
+                    let most = if look.is_empty() { 3 } else { 1 };
+                    down = go(&mut f, Key::ArrowDown, most, |key| {
+                        key.starts_with("hero-") && key != "hero-cover"
+                    });
+                }
+                let back = go(&mut f, Key::ArrowDown, 1, |key| key == card);
+                let ends = |by: &[String], key: &str| by.last().is_some_and(|k| k.starts_with(key));
+                if !ends(&play, "hero-play")
+                    || !phone && (!ends(&bar, "top-") || !ends(&down, "hero-"))
+                    || !ends(&back, card)
+                {
+                    faults.push(format!(
+                        "{what}: from {n} up {play:?} {bar:?}, down {down:?} {back:?}"
+                    ));
+                }
+                focus(&mut f, card);
+                let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
+                let down = go(&mut f, Key::ArrowDown, 2, game);
+                let up = go(&mut f, Key::ArrowUp, 2, game);
+                // From a shorter row it is the game over its last one, as in Nightjar's own look.
+                let last = n + 1 == cards.len();
+                let back = ends(&up, card) || last && same(up.last().unwrap());
+                if !game(down.last().unwrap()) || !back {
+                    faults.push(format!("{what}: from {n} down {down:?} and up {up:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The same on a game's page, whose stage has more buttons.
+#[test]
+fn plugin_arrow_keys_reach_the_bar_from_a_games_page() {
+    let mut faults = Vec::new();
+    for (form, size) in WALKED {
+        for look in LOOKS {
+            let mut f = keys(form, size, look, "en", true);
+            if crate::ui::frame::Form::of(&f.ctx) == crate::ui::frame::Form::Phone {
+                continue;
+            }
+            // Nightjar's own look goes down to whichever button of the stage is nearest.
+            let own = look.is_empty();
+            let stage = |key: &str| key == "play" || own && ["favourite", "options"].contains(&key);
+            for from in ["play", "favourite"] {
+                focus(&mut f, from);
+                let up = go(&mut f, Key::ArrowUp, 3, |key| key.starts_with("top-"));
+                let down = go(&mut f, Key::ArrowDown, if own { 3 } else { 1 }, stage);
+                if !up.last().unwrap().starts_with("top-") || !stage(down.last().unwrap()) {
+                    faults.push(format!(
+                        "{form} {size:?} {look}: from {from} up {up:?}, down {down:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The game the stage of Home shows.
+fn shown(f: &Frames) -> String {
+    f.l.hero
+        .as_ref()
+        .expect("a game on the stage")
+        .title
+        .clone()
+}
+
+fn rest(f: &mut Frames) {
+    (0..3).for_each(|_| drop(f.settle()));
+}
+
+/// Four games of the first shelf: their focus keys and names.
+fn first_shelf(f: &mut Frames) -> Vec<(String, String)> {
+    first_game(f);
+    let first = at(f);
+    let mut keys = row(f, &first);
+    keys.truncate(4);
+    let mut found = Vec::new();
+    for key in keys {
+        focus(f, &key);
+        rest(f);
+        found.push((key, shown(f)));
+    }
+    found
+}
+
+/// The stage turns to the game that has the focus after a short rest, with its name, its artwork and Play.
+#[test]
+fn plugin_showcase_turns_to_the_game_with_the_focus() {
+    for (form, size) in [
+        ("desktop", [1920., 1080.]),
+        ("tablet", [832., 750.]),
+        ("phone", [412., 915.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        let first = shown(&f);
+        let games = first_shelf(&mut f);
+        let names: Vec<_> = games.iter().map(|(_, name)| name.as_str()).collect();
+        assert!(
+            names.windows(2).all(|pair| pair[0] != pair[1]),
+            "{form}: {names:?}"
+        );
+        assert!(names.contains(&first.as_str()), "{form} began with {first}");
+        // Quick steps ask for nothing on their way.
+        focus(&mut f, &games[0].0);
+        rest(&mut f);
+        f.frame(tap_key(Key::ArrowRight).to_vec());
+        f.frame(tap_key(Key::ArrowRight).to_vec());
+        assert_eq!(shown(&f), names[0], "{form}: not at once");
+        rest(&mut f);
+        assert_eq!(shown(&f), names[2], "{form}: where the focus rests");
+        // Up before it rested: Play is for the game the player came from.
+        f.frame(tap_key(Key::ArrowLeft).to_vec());
+        f.frame(Vec::new());
+        f.l.restore_key = Some("hero-play".into());
+        rest(&mut f);
+        assert_eq!(at(&f), "hero-play");
+        assert_eq!(shown(&f), names[1], "{form}: Play is for the last game");
+    }
+    // The others have a card for the game to continue there, as Nightjar's own look has.
+    let mut f = keys("desktop", [1920., 1080.], "almanac", "en", false);
+    let first = shown(&f);
+    first_game(&mut f);
+    pad_press(&mut f, Key::ArrowRight);
+    rest(&mut f);
+    assert_eq!(shown(&f), first);
+}
+
+/// A pointer that rests on a game is at it. One on its way to Play is not at the games it crosses.
+#[test]
+fn plugin_showcase_turns_to_the_game_under_the_pointer() {
+    let mut f = keys("desktop", [1920., 1080.], "showcase", "en", false);
+    let names: Vec<_> = first_shelf(&mut f).into_iter().map(|game| game.1).collect();
+    focus(&mut f, "hero-play");
+    let first = first_game(&mut f);
+    let second = in_row(&mut f, first, 2).expect("two games").center();
+    let third = second + (second - first.center());
+    f.l.follow = Default::default();
+    f.l.input_source = crate::input_source::InputSource::None;
+    f.settle();
+    let start = shown(&f);
+    let above = |x: f32| pos2(x, first.top() - 200.);
+    for at in [third, second, above(second.x)] {
+        f.frame(vec![egui::Event::PointerMoved(at)]);
+    }
+    rest(&mut f);
+    assert_eq!(shown(&f), start, "only passing");
+    f.frame(vec![egui::Event::PointerMoved(third)]);
+    rest(&mut f);
+    assert_eq!(shown(&f), names[2], "at the third game");
+    f.frame(vec![egui::Event::PointerMoved(above(third.x))]);
+    rest(&mut f);
+    assert_eq!(shown(&f), names[2], "Play is for it now");
+}
+
+/// What stands under the stage keeps its place while the stage turns from game to game, whatever their names and facts need.
+#[test]
+fn plugin_showcase_keeps_its_height_from_game_to_game() {
+    for (form, size) in super::placing::SIZES {
+        for language in ["en", "de"] {
+            let mut f = keys(form, size, "showcase", language, false);
+            let games = first_shelf(&mut f);
+            let heights: Vec<f32> = games
+                .iter()
+                .map(|(key, _)| {
+                    focus(&mut f, key);
+                    rest(&mut f);
+                    let home = crate::ui::home::placed(&f.ctx).expect("a stage");
+                    home.stage.height()
+                })
+                .collect();
+            let what = format!("{form} {size:?} {language} {games:?} {heights:?}");
+            assert!(heights.iter().all(|high| *high == heights[0]), "{what}");
+        }
+    }
+}

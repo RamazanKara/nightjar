@@ -152,6 +152,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private final PageMetrics metrics;
     private final Listener listener;
     private HomeHero hero;
+    /** The stage turns to the game the player is at. */
+    private final boolean turns;
     /** The game on the stage, kept across a refresh. */
     private String heroKey;
     /** The game that led the page at the last refresh. */
@@ -167,6 +169,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     ConsoleHomeAdapter(Context context, CoverLoaders covers, Function<String, ComputerDetails> hosts, Listener listener) {
         env = new ShelfAdapter.Env(context, covers, hosts, listener);
+        turns = HomeHero.follows(context);
+        if (turns) env.rest = this::turn;
         this.listener = listener;
         metrics = PageMetrics.of(context);
         env.focus = (shelf, item, card) -> {
@@ -221,7 +225,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private void showApart(boolean animate) {
         if (apart == null) return;
         if (hero == null) apart.clear();
-        else apart.show(hero.games.get(hero.indexOf(heroKey)), true, animate);
+        else apart.show(hero.shown(heroKey), true, animate);
     }
 
     /** What its PC says has changed: the stage in its own half is written again. False while it is a row of the list. */
@@ -236,7 +240,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     }
 
     private Shelf front() {
-        Shelf front = new Shelf(HomeHero.SHELF, hero.games.get(hero.indexOf(heroKey)).title, new ArrayList<>());
+        Shelf front = new Shelf(HomeHero.SHELF, hero.shown(heroKey).title, new ArrayList<>());
         front.type = STAGE;
         return front;
     }
@@ -253,6 +257,15 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         for (ShelfHolder holder : attached) holder.itemView.setMinimumHeight(holder.stage == null ? pixels : 0);
     }
 
+    /** The stage turns to the game the player rests at. */
+    void turn(HomeModel.GameCard game) {
+        if (hero == null || !withStage || hero.shown(heroKey).key.equals(game.key)) return;
+        hero.turn(game);
+        heroKey = game.key;
+        if (hasStageRow()) shelves.set(0, front());
+        if (stage != null) stage.show(game, true, true);
+    }
+
     /** The stage starts with this game again, if it is still one to continue. */
     void setHero(String key) {
         heroKey = key;
@@ -261,7 +274,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     /** The game on the stage row, or null without one. */
     ShelfAdapter.Item heroItem() {
         if (hero == null || !withStage) return null;
-        HomeModel.GameCard card = hero.games.get(hero.indexOf(heroKey));
+        HomeModel.GameCard card = hero.shown(heroKey);
         return new ShelfAdapter.Item(card.key, card, null);
     }
 
@@ -335,8 +348,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         shelves.clear();
         hero = HomeHero.pick(model, group);
         if (hero != null) {
-            HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
-            heroKey = shown.key;
+            String key = hero.shownAfterRefresh(heroKey, heroLead);
+            if (turns) hero.turn(HomeHero.find(model, key));
+            heroKey = hero.shown(key).key;
             heroLead = hero.games.get(0).key;
             if (hasStageRow()) shelves.add(front());
         }
@@ -683,7 +697,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             stage = holder.stage;
             place(stage.view);
             holder.key = shelf.key;
-            HomeModel.GameCard shown = hero.games.get(hero.indexOf(heroKey));
+            HomeModel.GameCard shown = hero.shown(heroKey);
             HomeModel.GameCard before = stage.game();
             stage.show(shown, true, before != null && !before.key.equals(shown.key));
             return;
@@ -791,6 +805,31 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             cards.setRecycledViewPool(pool);
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
+            if (turns) cards.addOnScrollListener(new Swiped());
+        }
+
+        /** A finger moves a shelf, not the focus: the game it brings to the shelf's start is the one the player is at. */
+        private final class Swiped extends RecyclerView.OnScrollListener {
+            private boolean dragged;
+
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView list, int state) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) dragged = true;
+                if (state != RecyclerView.SCROLL_STATE_IDLE || !dragged) return;
+                dragged = false;
+                ShelfAdapter.Item item = adapter.itemAt(atStart(list));
+                if (item != null && item.game != null) turn(item.game);
+            }
+
+            /** The first whole cover, or where a phone has room for less than two the one nearest to the start. */
+            private int atStart(RecyclerView list) {
+                int whole = layout.findFirstCompletelyVisibleItemPosition(), first = layout.findFirstVisibleItemPosition();
+                View card = whole >= 0 ? null : layout.findViewByPosition(first);
+                if (card == null) return whole;
+                int start = layout.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? list.getWidth() - list.getPaddingRight() - card.getRight()
+                        : card.getLeft() - list.getPaddingLeft();
+                return -start > card.getWidth() / 2 ? first + 1 : first;
+            }
         }
 
         /** The heading: its count, the chevron when it opens all of its games, and at the first one how Home is laid out. */

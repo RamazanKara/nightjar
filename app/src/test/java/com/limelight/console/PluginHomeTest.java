@@ -163,6 +163,137 @@ public class PluginHomeTest extends HomeShellCase {
         }
     }
 
+    /** With keys or a controller, as in Nightjar's own look: up from any game to Play and on to the bar, and down again to that game. */
+    @Test public void everyGameLeadsUpToPlayAndTheBarAndBack() throws Exception {
+        for (String size : new String[] {"w832dp-h750dp-land", "w1280dp-h800dp-land", "w750dp-h832dp-port", "w411dp-h960dp-port"}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) {
+            // Ledger's line stands at the foot of a phone, under the games.
+            if ("ledger".equals(look) && size.endsWith("port")) continue;
+            for (int n = 0; n < 4; n++) {
+                try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
+                    HomeShellTest.Home home = controller.get();
+                    View stage = stage(home), play = stage.findViewById(R.id.hero_play);
+                    List<View> row = new ArrayList<>();
+                    for (View cover : shown(home, all(list(home), R.id.console_cover_frame))) {
+                        if (!isIn(stage, cover) && (row.isEmpty() || Math.abs(bounds(home, cover).top - bounds(home, row.get(0)).top) < 4)) row.add(cover);
+                    }
+                    if (n >= row.size()) continue;
+                    View game = row.get(n);
+                    while (!game.isFocusable()) game = (View) game.getParent();
+                    assertTrue(game.requestFocus());
+                    lay(home);
+                    String at = look + " " + size + " game " + n;
+                    CharSequence name = root(home).findFocus().getContentDescription();
+                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_UP, 3, at, () -> root(home).findFocus() == play, play, stage);
+                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_UP, 2, at, () -> !isIn(list(home), root(home).findFocus()), null, stage);
+                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, at, () -> root(home).findFocus() == play, play, stage);
+                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 1, at, () -> root(home).findFocus() != play, null, stage);
+                    // A grid has no row of its own to come back to: the game under Play is as near.
+                    boolean grid = "pebble".equals(look);
+                    if (!grid) assertEquals(at, name, root(home).findFocus().getContentDescription());
+                }
+            }
+        }
+    }
+
+    /**
+     * A look whose artwork is the ground of the whole page shows the game the player rests at. The games under it keep their place,
+     * whatever its name needs. Every other look keeps the game to continue.
+     */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void showcaseTurnsToTheGameThePlayerRestsAt() throws Exception {
+        for (String look : new String[] {"showcase", "almanac"}) for (String size : new String[] {"w411dp-h960dp-port", "w360dp-h780dp-port", "w750dp-h832dp-port", "w832dp-h750dp-land", "w1280dp-h800dp-land", "w379dp-h419dp-port", "w852dp-h393dp-land"}) for (boolean half : new boolean[] {false, true}) {
+            if (half && !size.startsWith("w750")) continue;
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+            try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
+                HomeShellTest.Home home = controller.get();
+                int width = root(home).getWidth(), height = root(home).getHeight();
+                if (half) fold(home, new Rect(0, height / 2 - 10, width, height / 2 + 10), false);
+                String at = look + " " + size + (half ? " half open" : "");
+                boolean turns = "showcase".equals(look);
+                String first = title(home);
+                int high = stage(home).getHeight();
+                java.util.Set<String> names = new java.util.HashSet<>();
+                assertTrue(at, firstCard(home).requestFocus());
+                for (int n = 0; n < 5; n++) {
+                    String before = title(home), name = named(root(home).findFocus());
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));
+                    assertEquals(at + " not at once", before, title(home));
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+                    lay(home);
+                    assertEquals(at + " game " + n, turns ? name : first, title(home));
+                    assertEquals(at + " as high with " + name, high, stage(home).getHeight());
+                    names.add(name);
+                    press(home, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+                }
+                assertTrue(at + " " + names, names.size() >= 4);
+                // A new read of the PCs, or the page after a turn of the screen, keeps the game.
+                String now = title(home);
+                showHosts(home, 14, NativeApiFixtures.nativeHost("tower", "Tower", true));
+                lay(home);
+                assertEquals(at + " after a new read", now, title(home));
+            }
+        }
+    }
+
+    /** A finger moves a shelf and no focus: the first whole game of it is the one the player is at. */
+    @Test public void showcaseTurnsToTheShelfAFingerMoved() throws Exception {
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            RecyclerView shelf = null;
+            for (View row : shown(home, all(list(home), R.id.shelf_cards))) if (shelf == null) shelf = (RecyclerView) row;
+            assertNotNull(shelf);
+            String first = title(home);
+            float y = shelf.getHeight() / 2f;
+            long down = android.os.SystemClock.uptimeMillis();
+            for (int i = 0; i <= 10; i++) {
+                int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i == 10 ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
+                android.view.MotionEvent event = android.view.MotionEvent.obtain(down, down + i * 40L, action, 900 - Math.min(i, 9) * 70, y, 0);
+                shelf.dispatchTouchEvent(event);
+                event.recycle();
+            }
+            for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
+            lay(home);
+            View nearest = null;
+            for (int i = 0; i < shelf.getChildCount(); i++) {
+                View card = shelf.getChildAt(i);
+                if (nearest == null || Math.abs(card.getLeft()) < Math.abs(nearest.getLeft())) nearest = card;
+            }
+            assertNotNull(nearest);
+            assertEquals(named(nearest), title(home));
+            assertFalse(first.equals(title(home)));
+        }
+    }
+
+    private static String title(HomeShellTest.Home home) {
+        return ((TextView) stage(home).findViewById(R.id.hero_title)).getText().toString();
+    }
+
+    /** The name a card says first. */
+    private static String named(View card) {
+        return card.getContentDescription().toString().split(", ")[0];
+    }
+
+    private static View firstCard(HomeShellTest.Home home) {
+        for (View cover : shown(home, all(list(home), R.id.console_cover_frame))) {
+            if (isIn(stage(home), cover)) continue;
+            View card = cover;
+            while (!card.isFocusable()) card = (View) card.getParent();
+            return card;
+        }
+        throw new AssertionError("no game");
+    }
+
+    /** Presses {@code key} until it is {@code there}. On the way nothing on the stage but {@code play} has the focus. */
+    private static void walk(HomeShellTest.Home home, int key, int most, String at, java.util.function.BooleanSupplier there, View play, View stage) {
+        for (int i = 0; i < most && !there.getAsBoolean(); i++) {
+            press(home, key);
+            View now = root(home).findFocus();
+            assertNotNull(at, now);
+            assertTrue(at + " passes " + now, play == null || now == play || !isIn(stage, now));
+        }
+        assertTrue(at + " ends on " + root(home).findFocus(), there.getAsBoolean());
+    }
+
     private static Rect across(Rect bounds) {
         return new Rect(bounds.left, 0, bounds.right, 1);
     }
@@ -277,7 +408,8 @@ public class PluginHomeTest extends HomeShellCase {
     private static void press(HomeShellTest.Home home, int key) {
         // What no page takes for itself is the window's focus search, which has no window here.
         if (!home.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))) {
-            int way = key == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : key == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT;
+            int way = key == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : key == android.view.KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
+                    : key == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT;
             View next = root(home).findFocus().focusSearch(way);
             if (next != null) next.requestFocus(way);
         }
@@ -613,8 +745,9 @@ public class PluginHomeTest extends HomeShellCase {
         float letters = RuntimeEnvironment.getFontScale();
         RuntimeEnvironment.setQualifiers(size + "-420dpi");
         RuntimeEnvironment.setFontScale(letters);
-        PluginSession.choose(context, "use", look, "");
-        assertEquals(look, PluginSession.id());
+        boolean own = "own".equals(look);
+        PluginSession.choose(context, own ? "own" : "use", own ? "" : look, "");
+        assertEquals(own ? "" : look, PluginSession.id());
         ActivityController<? extends HomeShellTest.Home> controller = org.robolectric.Robolectric.buildActivity(page).setup().visible();
         ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
         showHosts(controller.get(), 14, pc);

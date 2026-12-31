@@ -11,11 +11,13 @@ mod hero;
 mod shelves;
 pub mod tip;
 pub mod tip_flow;
+mod walk;
 #[cfg(test)]
 pub(super) use hero::placed;
 pub(super) use hero::{Follow, Known, MainAction, game_lines, live_running, unix_now};
 use shelves::Heading;
 pub(super) use shelves::cover_width;
+pub(super) use walk::Walk;
 
 /// How many games Recently played holds.
 const RECENTS: usize = 12;
@@ -77,7 +79,7 @@ impl HomeData {
             &launcher.hidden_games,
             RECENTS,
         );
-        // A TV's stage turns to the game that has the focus.
+        // A stage may turn to the game the player is at.
         let followed = launcher
             .follow
             .shown
@@ -265,6 +267,7 @@ impl Launcher {
                 ui.scroll_to_rect(Rect::from_min_size(top, Vec2::splat(1.0)), Some(Align::TOP));
             }
             self.home_shelves(ui, view, sources, &data, &mut first, commands);
+            self.followed(ui.ctx());
         });
     }
 
@@ -349,12 +352,15 @@ impl Launcher {
         }
         // Down from the stage stops on what stands under it before it goes on to the shelves.
         let waits = |host: &Host| !host.waiting_to_pair().is_empty();
+        self.walk.staged = false;
         if view.hosts.list.iter().any(waits) {
             self.below_stage(ui, Some("pairing-banner".into()));
         } else if self.setup_card_words(view).is_some() {
             self.below_stage(ui, Some("setup-card-dismiss".into()));
         } else if self.tip_shows(view) {
             self.below_stage(ui, Some("tip-main".into()));
+        } else {
+            self.walk.staged = staged;
         }
         let cards = ui.cursor().top();
         self.pairing_banner(ui, view);
@@ -512,7 +518,30 @@ impl Launcher {
             Row::Favourites => starred.first().map(|item| item.key.clone()),
             _ => first_library(),
         });
-        self.below_stage(ui, next);
+        // Back to the game they came from, while it is still in the first row.
+        let came = self.walk.came.clone().filter(|came| {
+            ui.input(|i| i.key_pressed(Key::ArrowDown))
+                && order
+                    .iter()
+                    .find_map(|kind| match kind {
+                        Row::Recent | Row::Yours => {
+                            (!recent.is_empty()).then(|| recent.iter().any(|i| i.key == *came))
+                        }
+                        Row::Favourites => {
+                            (!starred.is_empty()).then(|| starred.iter().any(|i| i.key == *came))
+                        }
+                        _ => rows.first().map(|row| {
+                            came.strip_prefix(row.key.as_str())
+                                .and_then(|rest| rest.strip_prefix(":game:"))
+                                .is_some_and(|game| {
+                                    row.game_indices.iter().any(|&i| entries[i].key == game)
+                                })
+                        }),
+                    })
+                    .unwrap_or(false)
+        });
+        self.below_stage(ui, came.or(next));
+        self.walk.led = false;
         let mut gap = shelves::shelf_gap(&ctx, hero.is_some() || !loading);
         let below = shelves::shelf_gap(&ctx, false);
         let mut view_placed = false;
@@ -619,20 +648,36 @@ impl Launcher {
     ) {
         let before = self.focused_key.clone();
         let id = Id::unique(("shelf", heading.key));
+        let (name, leads) = (heading.key, self.leads());
+        self.walk_heading(ui, name, heading.view, leads);
         self.shelf_heading(ui, heading, gap);
+        let list = self.plugins.look.is_some()
+            && self.home_layout() == HomeLayout::List
+            && items.first().is_some_and(|item| item.star.is_some());
+        let line = walk::Line {
+            heading: name,
+            leads,
+            count: items.len(),
+            columns: if list {
+                list_grid(ui, true).columns
+            } else {
+                items.len()
+            },
+        };
+        self.walk_games(ui, &line, |n| items[n].key.clone());
         let top = ui.cursor().top() - shelves::HEAD_H;
         let width = self.shelf_cover(ui.ctx());
         let caption = Caption::for_row(items.iter().map(|item| item.badge), width);
         let size = vec2(width, cover_height(width) + caption.height());
         let wants_first = std::mem::take(first);
         let mut pinned = Vec::new();
-        for key in [&self.restore_key, &self.focused_key].into_iter().flatten() {
+        for key in [&self.restore_key, &self.walk.sent, &self.focused_key]
+            .into_iter()
+            .flatten()
+        {
             push_pinned_row(&mut pinned, items.iter().position(|item| item.key == *key));
         }
         let mut unstarred = None;
-        let list = self.plugins.look.is_some()
-            && self.home_layout() == HomeLayout::List
-            && items.first().is_some_and(|item| item.star.is_some());
         if list {
             let grid = list_grid(ui, true);
             let now = hero::unix_now();
@@ -675,12 +720,20 @@ impl Launcher {
             });
         } else {
             let gap = self.shelf_gap(ui, width);
-            let row = shelves::row_of_covers(ui, id, items.len(), size, gap, &pinned, |ui, n| {
-                let takes = wants_first && n == 0;
-                if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
-                    unstarred = Some(n);
-                }
-            });
+            let (row, whole) =
+                shelves::row_of_covers(ui, id, items.len(), size, gap, &pinned, |ui, n| {
+                    let takes = wants_first && n == 0;
+                    if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
+                        unstarred = Some(n);
+                    }
+                });
+            // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at.
+            let swiped = id.with("whole");
+            let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(swiped, whole), whole));
+            if last != whole && self.stage_follows() && safe_area::is_touch_device(ui.ctx()) {
+                self.follow.swiped = items.get(whole).map(|item| item.key.clone());
+                ui.ctx().request_repaint();
+            }
             self.follow_shelf(ui, before.as_deref(), row.with_min_y(top));
         }
         // The focus moves to the next favourite (else the one before), not back to the top.
@@ -741,6 +794,8 @@ impl Launcher {
             return;
         }
         let before = self.focused_key.clone();
+        let leads = self.leads();
+        self.walk_heading(ui, &row.key, heading.view, leads);
         self.shelf_heading(ui, heading, gap);
         let head = ui.cursor().top() - shelves::HEAD_H;
         let list = self.home_layout() == HomeLayout::List;
@@ -749,6 +804,15 @@ impl Launcher {
         } else {
             CoverGrid::on(ui, self.grid_cover(ui.ctx()))
         };
+        let line = walk::Line {
+            heading: &row.key,
+            leads,
+            count,
+            columns: grid.columns,
+        };
+        self.walk_games(ui, &line, |n| {
+            format!("{}:game:{}", row.key, entries[row.game_indices[n]].key)
+        });
         let caption = |line: usize| {
             let shown = &row.game_indices[grid.row(line, count)];
             Caption::for_row(shown.iter().map(|&idx| badge_of(&entries[idx])), grid.width)
@@ -766,7 +830,10 @@ impl Launcher {
         if wants_first && self.focus_screen && self.restore_key.is_none() && lines > 0 {
             push_pinned_row(&mut pinned, Some(0));
         }
-        for wanted in [&self.restore_key, &self.focused_key].into_iter().flatten() {
+        for wanted in [&self.restore_key, &self.walk.sent, &self.focused_key]
+            .into_iter()
+            .flatten()
+        {
             if let Some(key) = wanted
                 .strip_prefix(row.key.as_str())
                 .and_then(|rest| rest.strip_prefix(":game:"))
@@ -863,9 +930,7 @@ impl Launcher {
             request_listed_cover(ui, view, host, app, own, commands);
         }
         self.focus_card(&response, &item.key, &item.game, first);
-        if response.has_focus() {
-            self.follow(ui.ctx(), item.host, item.app, item.title);
-        }
+        self.follow(&response, &item.key, item.host, item.app, item.title);
         let image = Rect::from_min_size(response.rect.min, vec2(width, cover_height(width)));
         let dots = if list {
             None

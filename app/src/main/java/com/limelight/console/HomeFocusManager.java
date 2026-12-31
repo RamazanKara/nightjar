@@ -265,7 +265,12 @@ final class HomeFocusManager {
         // A TV's stage stands over the list and follows the keys; elsewhere it is the list's first row.
         GameStage fixed = host.isTelevision() ? activity.findViewById(R.id.home_stage) : null;
         if (fixed != null) fixed.setLow(host.view().lowStage(activity));
-        HomeAmbience ambience = new HomeAmbience(fixed == null ? null : new HomeStage(fixed, listener, host::covers, host.feed()::host), fast);
+        java.util.function.Consumer<HomeModel.GameCard> turn = !HomeHero.follows(list.getContext()) ? null
+                : game -> {
+                    if (host.shelves() != null) host.shelves().turn(game);
+                    else host.adapter().turn(game);
+                };
+        HomeAmbience ambience = new HomeAmbience(fixed == null ? null : new HomeStage(fixed, listener, host::covers, host.feed()::host), turn, fast);
         host.setAmbience(ambience);
         InputSource start = InputSource.last() != null ? InputSource.last() : host.isTelevision()
                 ? (StreamMenuHint.hasGamepad() ? InputSource.PAD : InputSource.REMOTE) : InputSource.NONE;
@@ -340,14 +345,15 @@ final class HomeFocusManager {
     /**
      * A look has the stage in a half of its own or at the foot, where a focus search from it or to it finds something else first: Down
      * from the stage goes to the first row of games instead of the button at its heading's end, and sideways out of the games never
-     * to the destinations at the foot. From games over the stage it goes to Play, which a long list has far below.
+     * to the destinations at the foot. From games over the stage it goes to Play, which a long list has far below. Up from the games
+     * the stage is entered at Play, not at the button that happens to stand nearer.
      */
     boolean steer(KeyEvent event) {
         RecyclerView list = host.list();
         int key = event.getKeyCode();
-        boolean down = key == KeyEvent.KEYCODE_DPAD_DOWN;
+        boolean down = key == KeyEvent.KEYCODE_DPAD_DOWN, up = key == KeyEvent.KEYCODE_DPAD_UP;
         boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
-        if (!down && !left && !right || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()
+        if (!down && !up && !left && !right || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()
                 || com.limelight.ui.PluginContext.of(list.getContext()) == null) return false;
         View focused = host.activity().getWindow().getDecorView().findFocus(), play = stagePlay();
         if (focused == null) return false;
@@ -358,6 +364,11 @@ final class HomeFocusManager {
             if (next == null || isUnder(stage, next) || !isUnder(list, next) || next.findViewById(R.id.console_cover_frame) != null) return false;
             View card = firstCard(list, stage, focused);
             return card != null && card.requestFocus(View.FOCUS_DOWN);
+        }
+        if (up) {
+            if (stage == null || isUnder(stage, focused) || !isUnder(list, focused)) return false;
+            View next = focused.focusSearch(View.FOCUS_UP);
+            return next != null && next != play && isUnder(stage, next) && play.requestFocus(View.FOCUS_UP);
         }
         if (!isUnder(list, focused) || isUnder(stage, focused) && !isUnder(list, stage)) return false;
         View next = focused.focusSearch(left ? View.FOCUS_LEFT : View.FOCUS_RIGHT);

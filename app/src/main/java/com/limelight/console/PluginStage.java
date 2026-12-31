@@ -157,8 +157,15 @@ final class PluginStage {
     private void words(PluginPlace p, int width, int height, int most) {
         for (given = 0; ; given++) {
             words(p, width, height);
-            if (given == 3 || words.getMeasuredHeight() <= most) return;
+            // Where the stage turns from game to game, a long name takes one line before it makes the stage higher.
+            int room = turns() && given < 2 ? Math.min(height, most) : most;
+            if (given == 3 || words.getMeasuredHeight() <= room) return;
         }
+    }
+
+    /** Whether this is Home's stage that shows the game the player rests at, with its words in the middle. */
+    boolean turns() {
+        return center && !detail && !"none".equals(page.optString("facts"));
     }
 
     /** The title at the size that leaves it two lines, else its small size up to a word; then what is said around it. */
