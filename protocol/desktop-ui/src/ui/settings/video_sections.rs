@@ -466,6 +466,17 @@ pub(super) fn draw_video_sections(
             response
         },
     );
+    if ctx.hdr_switchable && !ctx.layered {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["hdr_screen_switch"],
+            "Turn on this screen’s HDR for HDR streams",
+            "Switches HDR on in Windows when a stream with HDR turned on starts, and off again afterwards. The screen may go black briefly both times. With HDR on Auto, Windows stays as it is.",
+            |ui, s| toggle(ui, &mut s.hdr_screen_switch),
+        );
+    }
     if rows.ios {
         rows.requires(s.hdr, "hdr", en("HDR"), || {
             trf("Not used without {}", &[&tr("HDR")])

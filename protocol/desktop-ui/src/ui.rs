@@ -355,6 +355,9 @@ pub struct Launcher {
     /// A display of this computer shows HDR, read once when SDL starts (`sdl::any_display_hdr`).
     /// The simple layer's HDR Auto turns HDR on only when this is true; a test's launcher has none.
     pub hdr_display: bool,
+    /// Windows can switch HDR on for the screen this window is on (`hdr_switch`): "Turn on this
+    /// screen's HDR for HDR streams" shows.
+    pub hdr_switchable: bool,
     /// Re-reads `hdr_display` when the settings page opens (SDL is live; a test leaves this None).
     pub hdr_display_probe: Option<fn() -> bool>,
     /// `hdr_display` was read again for Home's setup card, once a run.
@@ -629,6 +632,7 @@ impl Launcher {
             tearing_supported: false,
             lowest_latency_paced: false,
             hdr_display: false,
+            hdr_switchable: false,
             hdr_display_probe: None,
             setup_card_probed: false,
             setup_card_from: None,

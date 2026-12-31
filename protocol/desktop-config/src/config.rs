@@ -81,6 +81,10 @@ pub struct Settings {
     pub quality_min_fps: u32,
     pub codec: CodecPreference,
     pub hdr: bool,
+    /// "Turn on this screen's HDR for HDR streams" (Windows, `hdr_switch`): a screen that can show
+    /// HDR and has it off in Windows is switched on for a stream with HDR turned on by hand, and
+    /// back afterwards. For this computer's screens, not a PC's or a profile's.
+    pub hdr_screen_switch: bool,
     /// "HDR brightness follows the desktop" (Linux): an HDR stream on a Wayland desktop scales
     /// with the desktop's brightness instead of showing at the brightness the PC sends
     /// (`stream::wl_scanout::Brightness`). Off: the PC's absolute brightness, which HDR10 means
