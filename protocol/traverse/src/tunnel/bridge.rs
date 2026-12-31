@@ -56,7 +56,7 @@ impl Tunnel {
     /// Runs a TCP connection's two directions: a thread reads it into the stream, this one
     /// writes what the stream brings.
     /// `mark`, on the host side, registers the connection as tunnelled; both directions hold
-    /// it, so it stays registered while either still uses the socket. The device side has
+    /// it, so it stays registered while either still uses the socket and a little longer. The device side has
     /// nothing to register: its connections come from the device's own programs.
     pub(super) fn bridge_connection(
         &self,
@@ -442,7 +442,7 @@ pub(super) fn register_source(source: SocketAddr, device: &str) -> io::Result<pe
     if crate::host::reserved(source) {
         return Err(io::ErrorKind::AddrInUse.into());
     }
-    Ok(peers::register(source, device))
+    Ok(peers::register(source, device).kept_after_close())
 }
 
 /// A TCP connection to `to` from `source`, any port, registered as `device`'s tunnelled peer
