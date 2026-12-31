@@ -96,6 +96,7 @@ public class GameStreamMenuHintTest {
     @Test
     public void itNamesTheWayInTheHandAlone() {
         Game game = streamingGame(true);
+        game.prefConfig.sendControllers = true;
         game.setPhysicalControllerConnected(true);
         com.limelight.ui.InputSource.remember(com.limelight.ui.InputSource.NONE);
         show(game);
@@ -107,6 +108,8 @@ public class GameStreamMenuHintTest {
         String text = hint(game).getText().toString();
         assertTrue(text, text.startsWith("For the menu or to leave, press ") && text.endsWith(" on the controller."));
         assertFalse(text, text.contains("swipe"));
+        game.prefConfig.sendControllers = false;
+        assertFalse("Controllers is Off", game.overlays.streamMenuHintText().contains("controller"));
     }
 
     @Test
@@ -150,15 +153,16 @@ public class GameStreamMenuHintTest {
 
     @Test
     public void leavingBeforeItWasReadShowsItAgainNextTime() {
-        Game game = streamingGame();
-        show(game);
-        ReflectionHelpers.callInstanceMethod(game.overlays, "dismissStreamMenuHint",
-                ReflectionHelpers.ClassParameter.from(boolean.class, false));
-        assertEquals(View.GONE, hint(game).getVisibility());
-        assertFalse(StreamMenuHint.seen(game));
-        Game next = streamingGame();
-        show(next);
-        assertEquals(View.VISIBLE, hint(next).getVisibility());
+        int[] seconds = {1, 3, 0}, shown = {View.VISIBLE, View.VISIBLE, View.GONE};
+        for (int i = 0; i < seconds.length; i++) {
+            Game game = streamingGame();
+            show(game);
+            assertEquals("start " + (i + 1), shown[i], hint(game).getVisibility());
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds[i]));
+            game.overlays.dismissStreamMenuHint(false);
+            assertEquals(View.GONE, hint(game).getVisibility());
+            assertFalse(StreamMenuHint.seen(game));
+        }
     }
 
     private static TextView connectingHint(Game game) {

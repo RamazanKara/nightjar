@@ -74,7 +74,7 @@ final class GameOverlays {
     private android.view.ViewGroup customPosParent;
     private android.view.ViewTreeObserver.OnPreDrawListener pendingCustomPosPreDraw;
 
-    private final Runnable expireStreamMenuHint = this::streamMenuHintShown;
+    private final Runnable expireStreamMenuHint = () -> dismissStreamMenuHint(false), rememberStreamMenuHint = this::streamMenuHintShown;
     private HardwareMetrics hardwareMetrics;
     private boolean hardwareMetricsPolling;
     private int hardwareMetricsGeneration;
@@ -171,8 +171,8 @@ final class GameOverlays {
 
     // How to get to the stream menu and out, with what was pressed last and the chosen button combination.
     String streamMenuHintText() {
-        return com.limelight.ui.StreamMenuHint.inHand(game, com.limelight.ui.InputSource.last(), hasController(),
-                game.prefConfig.gamepadMenuCombo, game.prefConfig.gamepadQuitCombo);
+        return com.limelight.ui.StreamMenuHint.inHand(game, com.limelight.ui.InputSource.last(),
+                game.prefConfig.sendControllers && hasController(), game.prefConfig.gamepadMenuCombo, game.prefConfig.gamepadQuitCombo);
     }
 
     // Once, over the first game: how to get to the stream menu and out. No warning, so hiding those does not hide it.
@@ -188,6 +188,8 @@ final class GameOverlays {
         game.streamMenuHint.setOnClickListener(view -> dismissStreamMenuHint(true));
         game.streamMenuHint.setVisibility(View.VISIBLE);
         placeStreamMenuHint();
+        game.bitrateHandler.removeCallbacks(rememberStreamMenuHint);
+        game.bitrateHandler.postDelayed(rememberStreamMenuHint, com.limelight.ui.StreamMenuHint.READ_MS);
         game.bitrateHandler.removeCallbacks(expireStreamMenuHint);
         game.bitrateHandler.postDelayed(expireStreamMenuHint, com.limelight.ui.StreamMenuHint.SHOW_MS);
     }
@@ -333,12 +335,12 @@ final class GameOverlays {
     }
 
     private void streamMenuHintShown() {
-        dismissStreamMenuHint(false);
         com.limelight.ui.StreamMenuHint.markShown(game);
     }
 
     void dismissStreamMenuHint(boolean read) {
         game.bitrateHandler.removeCallbacks(game.showStreamMenuHint);
+        game.bitrateHandler.removeCallbacks(rememberStreamMenuHint);
         game.bitrateHandler.removeCallbacks(expireStreamMenuHint);
         if (game.streamMenuHint != null) game.streamMenuHint.setVisibility(View.GONE);
         if (read) com.limelight.ui.StreamMenuHint.markSeen(game);

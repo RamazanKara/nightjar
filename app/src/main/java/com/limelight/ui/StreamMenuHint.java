@@ -21,8 +21,8 @@ public final class StreamMenuHint {
     private static final String GAME_MODE_SEEN = "tv_game_picture_mode_seen";
     static final String SEEN = "stream_menu_hint_seen";
     static final String SHOWN = "stream_menu_hint_shown";
-    /** How long the hint stays before it counts as read and goes. */
-    public static final long SHOW_MS = 10000;
+    /** How long the hint stays, and how long in sight is enough for no other game to say it. */
+    public static final long SHOW_MS = 10000, READ_MS = 2000;
 
     /** How this device reaches Back while a stream hides the system bars. */
     public enum Back { GESTURE, BUTTONS, REMOTE }

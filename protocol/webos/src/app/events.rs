@@ -744,7 +744,8 @@ impl<'a> App<'a> {
                     let first = first.filter(|_| !self.launcher.settings.menu_hint_shown);
                     if first.is_some() {
                         self.launcher.settings.menu_hint_shown = true;
-                        let _ = self.store.save_settings(&self.launcher.settings);
+                        // Written when Nightjar leaves the screen, not while the stream starts.
+                        self.launcher.settings_dirty = true;
                     }
                     toast =
                         stream_start_controls_toast(self.stream_shows.hide_warnings, first, || {

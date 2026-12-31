@@ -17,7 +17,7 @@ Start with both devices on the same local network. Connect the PC by Ethernet if
 
 Start with **Settings → Quick settings**. With **Bitrate** on **Auto**, Nightjar uses recent connection measurements when available. If playback stutters, Nightjar can adjust the stream and tell you what changed. See [stream health](stream-health.md) for details and [which value the stream uses](settings.md#which-value-a-stream-uses) for changes specific to a game or PC.
 
-The first page’s **How to connect** (**Pairing help** on Android) shows the way to a first stream step by step. The **?** button opens the built-in help, which works offline. The first game says once how to open the menu and leave, for the controller, keyboard, remote or touch you are using.
+The first page’s **How to connect** (**Pairing help** on Android) shows the way to a first stream step by step. The **?** button opens the built-in help, which works offline. The first game says once how to open the menu and leave, for the controller, keyboard, remote or touch you are using; on iPhone and iPad, touch has a round button for it.
 
 ## Use a lower bitrate on Wi-Fi
 
