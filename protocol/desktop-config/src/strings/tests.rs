@@ -1052,7 +1052,7 @@ fn no_text_is_left_in_the_ui_code() {
 
 /// What the webOS app says without a translation: the statistics' labels, as in the desktop's
 /// overlay, the name the TV pairs with, and details of the TV's libraries.
-const TV_IN_ENGLISH: [&str; 13] = [
+const TV_IN_ENGLISH: [&str; 15] = [
     "TV buffer",
     "Round trip",
     "PC encode",
@@ -1061,6 +1061,8 @@ const TV_IN_ENGLISH: [&str; 13] = [
     "Measured delay",
     "Frames lost",
     "LG TV (Nightjar)",
+    "LG TV (Nightjar Root)",
+    "Nightjar Root",
     "NDL stayed in {other:?} after requesting PCM fallback",
     "SDL is shutting down",
     "SDL2 lacks {}: {e}",

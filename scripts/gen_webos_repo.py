@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Generates a webOS Homebrew Channel repository (repo.json + manifest.json) from a built .ipk.
+"""Generates a webOS Homebrew Channel repository (repo.json and each app's manifest) from built .ipks.
 
 Usage: gen_webos_repo.py --ipk <file.ipk> --ipk-url <https://...> --icon-url <https://...>
                          --manifest-url <https://...> --out-dir <dir>
-                         [--version <version>] [--source-url <https://...>] [--icon <icon.png>]
-                         [--max-glibc <2.24>]
+                         [--version <version>] [--source-url <https://...>] [--max-glibc <2.24>]
+
+The first four may be given once more for each further app, in the same order. Each manifest and
+icon is written under the name its address ends in.
 
 Reads appinfo.json directly from the .ipk's data.tar.gz so the manifest always matches the
-packaged archive, computes ipkHash.sha256 from the .ipk bytes, and writes both repo.json
-(with inline manifest and manifestUrl) and manifest.json for GitHub Pages hosting.
+packaged archive, computes ipkHash.sha256 from the .ipk bytes, and writes repo.json (with inline
+manifests and their manifestUrl) and the manifests for GitHub Pages hosting.
 
 Homebrew Channel offers a package to every TV, whatever its webOS version. So --max-glibc refuses
 one whose programs need a newer glibc than the oldest TV Nightjar runs on has.
@@ -21,14 +23,24 @@ import hashlib
 import io
 import json
 import re
-import shutil
 import tarfile
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 DEFAULT_SOURCE_URL = "https://github.com/RamazanKara/nightjar"
 AR_MAGIC = b"!<arch>\n"
+APP = "com.butterpollo.nightjar"
+ROOT_APP = "com.butterpollo.nightjar.root"
+# Guides tell players to take the file that ends in _arm.ipk. Only the app for every TV may match.
+ENDINGS = {APP: "_arm.ipk", ROOT_APP: "_arm-rooted.ipk"}
 GLIBC_NEEDED = re.compile(rb"GLIBC_([0-9]+)\.([0-9]+)")
+
+
+def package_name(app_id: str, version: str) -> str:
+    """What the .ipk of this app is called in a release."""
+    if app_id not in ENDINGS:
+        raise ValueError(f"{app_id!r} is no Nightjar app for LG TVs")
+    return f"{app_id}_{version}{ENDINGS[app_id]}"
 
 
 def _require_https(url: str, label: str) -> str:
@@ -116,23 +128,29 @@ def check_glibc(ipk_path: Path, max_glibc: str) -> None:
             raise ValueError(f"{ipk_path.name}: {name} needs glibc {major}.{minor}, above {max_glibc}")
 
 
-def build_repo_payload(
+class Package(NamedTuple):
+    """One app the repository offers and the public addresses of its files."""
+
+    ipk: Path
+    ipk_url: str
+    icon_url: str
+    manifest_url: str
+
+
+def package_entry(
+    package: Package,
     *,
-    ipk_path: Path,
-    ipk_url: str,
-    icon_url: str,
-    manifest_url: str,
     expected_version: str | None = None,
     source_url: str = DEFAULT_SOURCE_URL,
     max_glibc: str | None = None,
-) -> tuple[dict[str, Any], dict[str, Any], bytes | None]:
-    """Builds (repo_json, manifest_json, icon_bytes) from an .ipk file."""
-    _require_https(ipk_url, "ipk_url")
-    _require_https(icon_url, "icon_url")
-    _require_https(manifest_url, "manifest_url")
+) -> tuple[dict[str, Any], bytes | None]:
+    """Builds repo.json's entry for one .ipk, its manifest inside, and returns the icon with it."""
+    _require_https(package.ipk_url, "ipk_url")
+    _require_https(package.icon_url, "icon_url")
+    _require_https(package.manifest_url, "manifest_url")
     _require_https(source_url, "source_url")
 
-    appinfo, icon_bytes = read_ipk_metadata(ipk_path)
+    appinfo, icon_bytes = read_ipk_metadata(package.ipk)
     for required in ("id", "version", "type", "title"):
         if not isinstance(appinfo.get(required), str) or not appinfo[required].strip():
             raise ValueError(f"appinfo.json is missing required string field {required!r}")
@@ -142,107 +160,86 @@ def build_repo_payload(
         raise ValueError(f"appinfo.json version {version!r} does not match --version {expected_version!r}")
 
     if max_glibc is not None:
-        check_glibc(ipk_path, max_glibc)
+        check_glibc(package.ipk, max_glibc)
 
-    sha256 = hashlib.sha256(ipk_path.read_bytes()).hexdigest()
     description = str(appinfo.get("appDescription") or "").strip()
-
     manifest: dict[str, Any] = {
         "id": appinfo["id"].strip(),
         "version": version,
         "type": appinfo["type"].strip(),
         "title": appinfo["title"].strip(),
         "appDescription": description,
-        "iconUri": icon_url,
+        "iconUri": package.icon_url,
         "sourceUrl": source_url,
-        "rootRequired": False,
-        "ipkUrl": ipk_url,
+        "rootRequired": appinfo["id"].strip() == ROOT_APP,
+        "ipkUrl": package.ipk_url,
         "ipkHash": {
-            "sha256": sha256,
+            "sha256": hashlib.sha256(package.ipk.read_bytes()).hexdigest(),
         },
     }
-
-    package_entry: dict[str, Any] = {
+    entry = {
         "id": manifest["id"],
         "title": manifest["title"],
-        "iconUri": icon_url,
-        "manifestUrl": manifest_url,
+        "iconUri": package.icon_url,
+        "manifestUrl": package.manifest_url,
         "shortDescription": description,
         "manifest": manifest,
     }
-
-    repo: dict[str, Any] = {
-        "paging": {
-            "page": 1,
-            "count": 1,
-            "maxPage": 1,
-            "itemsTotal": 1,
-        },
-        "packages": [package_entry],
-    }
-    return repo, manifest, icon_bytes
+    return entry, icon_bytes
 
 
-def write_repo(
-    *,
-    ipk_path: Path,
-    ipk_url: str,
-    icon_url: str,
-    manifest_url: str,
-    out_dir: Path,
-    expected_version: str | None = None,
-    source_url: str = DEFAULT_SOURCE_URL,
-    icon_path: Path | None = None,
-    max_glibc: str | None = None,
-) -> tuple[Path, Path]:
-    """Generates repo.json, manifest.json and icon.png into out_dir."""
-    repo, manifest, extracted_icon = build_repo_payload(
-        ipk_path=ipk_path,
-        ipk_url=ipk_url,
-        icon_url=icon_url,
-        manifest_url=manifest_url,
-        expected_version=expected_version,
-        source_url=source_url,
-        max_glibc=max_glibc,
-    )
+def write_repo(packages: list[Package], out_dir: Path, **options: Any) -> list[Path]:
+    """Writes repo.json with every package, and each one's manifest and icon, into out_dir."""
+    files: dict[str, bytes] = {}
+
+    def add(name: str, data: bytes) -> None:
+        if not re.fullmatch(r"[\w-][\w.-]*", name) or name in files:
+            raise ValueError(f"{name!r} is no name for one file of the repository, or two files have it")
+        files[name] = data
+
+    def text(value: dict[str, Any]) -> bytes:
+        return (json.dumps(value, indent=2) + "\n").encode("utf-8")
+
+    entries = []
+    for package in packages:
+        entry, icon = package_entry(package, **options)
+        entries.append(entry)
+        add(package.manifest_url.rsplit("/", 1)[-1], text(entry["manifest"]))
+        if icon is not None:
+            add(package.icon_url.rsplit("/", 1)[-1], icon)
+    if len({entry["id"] for entry in entries}) != len(entries):
+        raise ValueError("two packages are the same app")
+    paging = {"page": 1, "count": len(entries), "maxPage": 1, "itemsTotal": len(entries)}
+    add("repo.json", text({"paging": paging, "packages": entries}))
     out_dir.mkdir(parents=True, exist_ok=True)
-    repo_file = out_dir / "repo.json"
-    manifest_file = out_dir / "manifest.json"
-    repo_file.write_text(json.dumps(repo, indent=2) + "\n", encoding="utf-8", newline="\n")
-    manifest_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
-    target_icon = out_dir / "icon.png"
-    if icon_path is not None:
-        shutil.copyfile(icon_path, target_icon)
-    elif extracted_icon is not None:
-        target_icon.write_bytes(extracted_icon)
-    return repo_file, manifest_file
+    for name, data in files.items():
+        (out_dir / name).write_bytes(data)
+    return [out_dir / name for name in files]
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--ipk", required=True, type=Path, help="path to the built .ipk archive")
-    parser.add_argument("--ipk-url", required=True, help="public HTTPS URL where the .ipk is hosted")
-    parser.add_argument("--icon-url", required=True, help="public HTTPS URL for the package icon")
-    parser.add_argument("--manifest-url", required=True, help="public HTTPS URL for manifest.json")
-    parser.add_argument("--out-dir", required=True, type=Path, help="output directory for repo.json, manifest.json and icon.png")
-    parser.add_argument("--version", help="expected version (verified against appinfo.json in the .ipk)")
+    parser.add_argument("--ipk", required=True, action="append", type=Path, help="path to a built .ipk archive")
+    parser.add_argument("--ipk-url", required=True, action="append", help="public HTTPS URL where the .ipk is hosted")
+    parser.add_argument("--icon-url", required=True, action="append", help="public HTTPS URL for the package icon")
+    parser.add_argument("--manifest-url", required=True, action="append", help="public HTTPS URL for the manifest")
+    parser.add_argument("--out-dir", required=True, type=Path, help="output directory for repo.json, manifests and icons")
+    parser.add_argument("--version", help="expected version (verified against appinfo.json in each .ipk)")
     parser.add_argument("--source-url", default=DEFAULT_SOURCE_URL, help="public source repository URL")
-    parser.add_argument("--icon", type=Path, help="optional icon PNG to copy as icon.png (defaults to the .ipk's icon)")
     parser.add_argument("--max-glibc", help="refuse a package that needs a glibc newer than MAJOR.MINOR")
     args = parser.parse_args(argv)
 
-    repo_file, manifest_file = write_repo(
-        ipk_path=args.ipk,
-        ipk_url=args.ipk_url,
-        icon_url=args.icon_url,
-        manifest_url=args.manifest_url,
-        out_dir=args.out_dir,
+    described = (args.ipk, args.ipk_url, args.icon_url, args.manifest_url)
+    if len({len(values) for values in described}) != 1:
+        parser.error("--ipk, --ipk-url, --icon-url and --manifest-url belong together: give each once per app")
+    written = write_repo(
+        [Package(*values) for values in zip(*described, strict=True)],
+        args.out_dir,
         expected_version=args.version,
         source_url=args.source_url,
-        icon_path=args.icon,
         max_glibc=args.max_glibc,
     )
-    print(f"Wrote {repo_file} and {manifest_file}")
+    print(f"Wrote {', '.join(map(str, written))}")
 
 
 if __name__ == "__main__":

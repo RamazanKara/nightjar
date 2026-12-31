@@ -89,6 +89,18 @@ pub(crate) fn login_generation() -> usize {
     LOGIN_GENERATION.load(Ordering::Relaxed)
 }
 
+/// Whether the app may act as root on the LG TV it runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TvRoot {
+    /// Every app but Nightjar Root: settings have no row for it.
+    NotThisApp,
+    /// Homebrew Channel has not answered yet.
+    Asking,
+    Granted,
+    /// Homebrew Channel is missing or has no root access.
+    Refused,
+}
+
 /// Callbacks provided by `nightjar-desktop` (or `nightjar-webos`) at startup for hardware/platform queries.
 #[derive(Clone, Copy)]
 pub struct PlatformHooks {
@@ -138,6 +150,8 @@ pub struct PlatformHooks {
     pub first_letters: fn(Lang) -> Option<SystemFonts>,
     /// Whether this device can render HDR calibration patterns (`false` on legacy webOS 4 NDL v1).
     pub hdr_calibration_supported: fn() -> bool,
+    /// What Nightjar Root, the app for rooted LG TVs, may do on this one.
+    pub tv_root: fn() -> TvRoot,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -195,6 +209,10 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     font_loader: None,
     first_letters: |_| None,
     hdr_calibration_supported: || true,
+    #[cfg(test)]
+    tv_root: || TV_ROOT_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    tv_root: || TvRoot::NotThisApp,
 };
 
 impl Default for PlatformHooks {
@@ -217,6 +235,13 @@ thread_local! {
         const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
     static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
+    static TV_ROOT_FOR_TEST: Cell<TvRoot> = const { Cell::new(TvRoot::NotThisApp) };
+}
+
+/// Gives this test's thread the app and the TV `root` says.
+#[cfg(test)]
+pub(crate) fn set_tv_root_for_test(root: TvRoot) {
+    TV_ROOT_FOR_TEST.with(|cell| cell.set(root));
 }
 
 /// Gives this test's thread a sound system that takes "Sound output delay", or one that doesn't.

@@ -3,6 +3,9 @@
 # `ares-install`): protocol/target/webos/com.butterpollo.nightjar_<version>_arm.ipk. One package
 # serves every TV; what a TV can do Nightjar finds out there (src/ndl.rs, src/decoder_limit.rs).
 #
+# Beside it comes Nightjar Root, an app of its own for rooted TVs: the same crate with the feature
+# `root`, as com.butterpollo.nightjar.root_<version>_arm-rooted.ipk.
+#
 # Needs rustup with the armv7-unknown-linux-gnueabi target, cmake, and zig, which compiles the C
 # parts (ring, Opus) and links against the glibc of webOS 4 (2.24), older than any later TV's.
 # With Zig 0.14.1 the program would export its own memcpy, sin and more, which LG's libraries
@@ -68,8 +71,6 @@ export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABI_LINKER="$tools/zig-cc"
 # Cortex-A9 is the oldest core these TVs have; -soft-float keeps the soft-float calling
 # convention but lets the compiler use the FPU, as plx-native's shipping webOS Rust app does.
 export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABI_RUSTFLAGS="-C target-cpu=cortex-a9 -C target-feature=-neon,-soft-float"
-
-cargo build --manifest-path "$here/Cargo.toml" -p nightjar-webos --profile webos --target "$target"
 
 sdl_release=release-2.30.12-webos.8
 sdl_archive=SDL2-2.30.12-webos.tar.gz
@@ -153,10 +154,16 @@ case "${NIGHTJAR_WEBOS_SDL:-}" in
     "") fetch_sdl; extra+=(--sdl "$sdl_lib") ;;
     *) extra+=(--sdl "$NIGHTJAR_WEBOS_SDL") ;;
 esac
-python3 "$root/scripts/package-webos.py" \
-    --binary "$target_root/$target/webos/nightjar" \
-    --package-dir "$here/webos/package" \
-    --version "$version" \
-    --max-glibc "$glibc" \
-    --out "$out" \
-    "${extra[@]}"
+build=(cargo build --manifest-path "$here/Cargo.toml" -p nightjar-webos --profile webos --target "$target")
+pack=(python3 "$root/scripts/package-webos.py"
+    --binary "$target_root/$target/webos/nightjar"
+    --package-dir "$here/webos/package"
+    --version "$version"
+    --max-glibc "$glibc"
+    --out "$out"
+    "${extra[@]}")
+"${build[@]}"
+"${pack[@]}"
+# Everything Nightjar Root is made of is compiled by now but its own crate.
+"${build[@]}" --features root
+"${pack[@]}" --variant "$here/webos/package/root"

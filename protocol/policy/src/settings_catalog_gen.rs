@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 211;
+pub const DESKTOP_SETTING_COUNT: usize = 214;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -139,6 +139,7 @@ pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[
 /// Retired Desktop JSON setting keys.
 pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "disable_rumble", replacement: "rumble_feel" },
+    RetiredKey { key: "siri_remote_pointer", replacement: "siri_remote_use" },
     RetiredKey { key: "mcp_spectator_virtual_display", replacement: "" },
     RetiredKey { key: "cursor_shapes", replacement: "" },
     RetiredKey { key: "adaptive_bitrate", replacement: "lower_bitrate" },
@@ -1226,6 +1227,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     ("vsync", &["vsync", "screen tearing", "input lag", "torn picture"]),
     ("frame_pacing", &["input lag", "stutter", "judder", "lowest latency"]),
+    (
+        "webos_game_mode",
+        &["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"],
+    ),
     ("overlay", &["fps counter", "ping", "stats", "latency", "frame time"]),
     ("overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     ("overlay_panel_opacity", &["solid overlay", "transparent overlay", "game shines through"]),
@@ -1235,6 +1240,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ),
     ("right_drag_camera", &["right click", "relative mouse", "camera"]),
     ("mouse_speed", &["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]),
+    ("scroll_speed", &["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]),
     ("exclusive_trackpad", &["trackpad", "mission control", "swipe"]),
     ("swap_macos_modifiers", &["cmd key", "command key"]),
     ("shift_wheel_vertical", &["shift scroll", "horizontal scroll", "scroll wheel"]),
@@ -1245,7 +1251,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "emulated_controller",
         &["ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"],
     ),
-    ("siri_remote_pointer", &["siri remote", "remote mouse", "apple tv remote", "trackpad"]),
+    (
+        "siri_remote_use",
+        &["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"],
+    ),
     ("swap_face_buttons", &["swap a and b", "wrong buttons", "xy swapped", "switch controller"]),
     ("controller_motion", &["gyro", "motion aim", "gyroscope", "tilt"]),
     ("controller_audio", &["ps5 controller", "adaptive triggers", "controller speaker"]),
@@ -1277,6 +1286,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("client_command_wait", &["wait for command"]),
     ("client_roaming", &["mesh wifi", "switch wifi", "access point"]),
     ("jumbo_frames", &["mtu", "packet size"]),
+    ("webos_root_tune", &["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]),
     ("wifi_keepawake", &["wifi drops", "lag spikes", "power saving"]),
     (
         "internet_play",

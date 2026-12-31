@@ -151,7 +151,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // shortcuts, Controllers, Control Center and USB.
     &[
         &["controllers", "multi_controller"],
-        &["siri_remote_pointer"],
+        &["siri_remote_use"],
         &["rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],
@@ -203,6 +203,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["right_drag_camera"],
         &["pointer_region_lock"],
         &["mouse_speed"],
+        &["scroll_speed"],
         &["mouse_nav_buttons"],
         &["native_touchpad", "exclusive_trackpad"],
         &["keyboard_follows_text_fields"],
@@ -241,6 +242,8 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     ],
     &[
         &["overlay", "overlay_mode"],
+        &["webos_root_tune"],
+        &["webos_game_mode"],
         &["client_command_start"],
         &["client_command_end"],
         &["client_command_wait"],
@@ -1415,7 +1418,6 @@ impl Launcher {
             shown: true,
             more: self.settings_view.more,
             mains: 0,
-            past_fold: false,
             folded: 0,
             fold: None,
             fold_at: None,

@@ -64,7 +64,7 @@ impl<'a> App<'a> {
         {
             self.guide_check_until = None;
         }
-        if let Some(running) = &self.running {
+        if let Some(running) = &mut self.running {
             running.media.flush_phase_actions(|action| {
                 let report = match action {
                     crate::phase::PhaseAction::Report(report) => report,
@@ -81,6 +81,9 @@ impl<'a> App<'a> {
                 self.overlay.stalled = !self.overlay.stalled;
                 self.dirty = true;
             }
+            running.rooted.hdr(running.media.hdr_active());
+        } else if self.connecting.is_none() {
+            self.rooted.no_stream_follows();
         }
         self.repeat_navigation();
         if self.running.is_some() {
@@ -270,6 +273,14 @@ impl<'a> App<'a> {
             }
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
+                self.dirty = true;
+            }
+            #[cfg(any(feature = "root", test))]
+            Event::Rooted(news) => {
+                let streams = self.connecting.is_some() || self.running.is_some();
+                if news == crate::rooted::News::OfferRestore && !streams {
+                    self.launcher.ask_after(Dialog::ConfirmWebosGameModeRestore);
+                }
                 self.dirty = true;
             }
             Event::Added { address, result } => {
@@ -696,6 +707,10 @@ impl<'a> App<'a> {
                     });
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();
+                if running.role != AppRole::InputOnly {
+                    let hdr = running.media.hdr_active();
+                    running.rooted = self.rooted.stream(&self.launcher.settings, hdr);
+                }
                 self.running = Some(running);
                 self.sync_telemetry();
                 self.sync_stream_input_mode();

@@ -293,6 +293,13 @@ fn a_pulled_trigger_passes_select_on_first() {
     s.down(SELECT);
     s.axis(1, rt, 30_000);
     assert_eq!(s.down(X), FIRED);
+
+    // Pulled in Steam's menu and still held, it is up for the PC and no press either.
+    let mut s = Stream::new(1);
+    s.pads.pads[0].triggers_elsewhere[1] = pad::TriggerElsewhere::left_at(255);
+    s.down(SELECT);
+    s.axis(1, rt, 30_000);
+    assert_eq!(s.down(X), FIRED);
 }
 
 #[test]

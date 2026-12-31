@@ -6,6 +6,17 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+/// Nightjar's data folder. Developer Mode's own scratch space: writable, kept across restarts and
+/// reinstalls, and reachable from webOS Dev Manager's file browser.
+pub const ORDINARY_DATA: &str = "/media/developer/temp/nightjar";
+
+/// This app's own. Nightjar and Nightjar Root can both be installed, and neither writes to the
+/// other's.
+#[cfg(not(feature = "root"))]
+const DATA: &str = ORDINARY_DATA;
+#[cfg(feature = "root")]
+const DATA: &str = "/media/developer/temp/nightjar-root";
+
 /// The app's install folder (`appinfo.json` beside the binary).
 pub fn app_dir() -> Option<PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -59,16 +70,16 @@ fn chosen() -> &'static DataDir {
         if let Some(dir) = std::env::var_os("NIGHTJAR_DATA_DIR") {
             candidates.push(PathBuf::from(dir));
         }
-        // Developer Mode's own scratch space: writable, kept across restarts and reinstalls, and
-        // reachable from webOS Dev Manager's file browser.
-        candidates.push(PathBuf::from("/media/developer/temp/nightjar"));
+        candidates.push(PathBuf::from(DATA));
         if let Some(home) = std::env::var_os("HOME") {
             candidates.push(PathBuf::from(home).join("conf"));
         }
         if let Some(app) = app_dir() {
             candidates.push(app.join("conf"));
         }
-        candidates.push(std::env::temp_dir().join("nightjar"));
+        // The last resort is lost when the TV restarts.
+        let name = Path::new(DATA).file_name().unwrap_or_default();
+        candidates.push(std::env::temp_dir().join(name));
         let mut refused = Vec::new();
         for dir in candidates {
             match try_writable(&dir) {
@@ -77,7 +88,7 @@ fn chosen() -> &'static DataDir {
             }
         }
         DataDir {
-            path: PathBuf::from("/tmp/nightjar"),
+            path: Path::new("/tmp").join(name),
             refused,
         }
     })

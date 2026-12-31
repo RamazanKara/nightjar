@@ -21,7 +21,7 @@ fn search_keys(source: crate::input_source::InputSource) -> &'static str {
         // A pointer has a keyboard beside it; a finger, a pad or a remote has none.
         InputSource::Pad(_) | InputSource::Remote => "",
         InputSource::None if cfg!(target_os = "ios") => "",
-        InputSource::Keyboard | InputSource::None if cfg!(target_os = "macos") => "\u{2318}K",
+        InputSource::Keyboard | InputSource::None if cfg!(target_os = "macos") => "Cmd K",
         InputSource::Keyboard | InputSource::None => "Ctrl K",
     }
 }
@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn the_search_names_its_keys_only_where_a_keyboard_is_at_hand() {
         let keys = if cfg!(target_os = "macos") {
-            "\u{2318}K"
+            "Cmd K"
         } else {
             "Ctrl K"
         };

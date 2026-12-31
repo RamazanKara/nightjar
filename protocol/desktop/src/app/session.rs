@@ -1620,6 +1620,7 @@ impl App {
         #[cfg(target_os = "tvos")]
         if let Some((streaming, _)) = self.streaming.as_mut() {
             streaming.service_remote_pointer(self.window, self.renderer, crate::ios_main::wake);
+            streaming.service_remote_keys(self.window, &mut self.pads);
         }
         // Service due 250 Hz controller-mouse ticks immediately after event waiting, before any
         // presentation or render pass can delay packet transmission.
@@ -3742,7 +3743,7 @@ impl App {
         {
             self.overlay.input = source;
         }
-        if self.finger_beside_pc_keyboard(event, kind) {
+        if gui::beside_the_screen(event) || self.finger_beside_pc_keyboard(event, kind) {
             return true;
         }
         self.gui.handle(event, Scale::of(self.window));

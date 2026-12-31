@@ -87,7 +87,7 @@ fn open_networks(store: &Store) {
     if store.is_read_only() {
         return;
     }
-    if let Err(error) = networks::init_with_name(store.dir(), Some("LG TV (Nightjar)")) {
+    if let Err(error) = networks::init_with_name(store.dir(), Some(crate::DEVICE_NAME)) {
         logf!("could not open private networks: {error}");
         return;
     }
@@ -137,6 +137,8 @@ pub enum Event {
     },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
+    #[cfg(any(feature = "root", test))]
+    Rooted(crate::rooted::News),
     /// The answer to a PC added by hand, with the address as it was typed.
     Added {
         address: String,
@@ -569,6 +571,8 @@ pub struct App<'a> {
     polling_paused: bool,
     /// Active NDL HDR10 video plane for `Screen::HdrCalibration`.
     hdr_cal: crate::hdr_calibration::Presenter,
+    /// What only Nightjar Root does; nothing in the ordinary app.
+    rooted: crate::rooted::Rooted,
 }
 
 impl<'a> App<'a> {
@@ -628,6 +632,7 @@ impl<'a> App<'a> {
         }
         // Last of what can fail: it starts polling the PCs.
         let hosts = Hosts::open(tx.clone())?;
+        let rooted = crate::rooted::Rooted::start(store.dir(), &settings, &tx);
         // The recovery dialog has its own event loop. Wait until startup has
         // succeeded before allowing provider workers to follow the saved switch.
         open_networks(&store);
@@ -720,6 +725,7 @@ impl<'a> App<'a> {
             screen_awake_applied: None,
             polling_paused: false,
             hdr_cal: crate::hdr_calibration::Presenter::default(),
+            rooted,
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
@@ -940,6 +946,7 @@ impl<'a> App<'a> {
         }
         let stopped =
             stopped && stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
+        self.rooted.finish(until);
         self.pads.stop_rumble(self.sdl);
         self.pads.close_all(self.sdl);
         if let Err(e) = self.store.save_settings(&self.launcher.settings) {

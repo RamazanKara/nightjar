@@ -249,6 +249,7 @@ pub(in crate::ui) fn value_text_for(
         "frame_pacing" => tr(s.frame_pacing.label()).to_owned(),
         "mouse_mode" => mouse_name(super::tv::effective_tv_mouse_mode(tv, s.mouse_mode)).to_owned(),
         "mouse_speed" => format!("{}%", s.mouse_speed),
+        "scroll_speed" => format!("{}%", s.scroll_speed),
         "mouse_emulation_sensitivity" => format!("{}%", s.mouse_emulation_sensitivity),
         "emulated_controller" => emulated_controller_name(&s.emulated_controller).to_owned(),
         "deadzone" => format!("{}%", s.deadzone),
@@ -257,6 +258,7 @@ pub(in crate::ui) fn value_text_for(
         "gamepad_quit_combo" => style.quit_combo(s.gamepad_quit_combo),
         "gamepad_menu_combo" => menu_combo_name(s.gamepad_menu_combo, style),
         "gyro_button" => gyro_button_name(s.gyro_button).to_owned(),
+        "siri_remote_use" => tr(crate::config::siri_remote_use_label(s.siri_remote_use)).to_owned(),
         "rumble_feel" => tr(crate::config::rumble_feel_label(s.rumble_feel)).to_owned(),
         "client_command_start" if !s.client_command_start.is_empty() => {
             s.client_command_start.clone()
@@ -634,13 +636,16 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), and the graphics card and renderer beside Android's own
-/// Advanced main rows.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = [
+/// after a change to or from Own Space), the graphics card and renderer beside Android's own
+/// Advanced main rows, and the two of Nightjar Root, which is there for them.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
+    "siri_remote_use",
     "window_mode",
     "restart_nightjar",
     "graphics_card",
     "renderer",
+    "webos_root_tune",
+    "webos_game_mode",
 ];
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
@@ -806,11 +811,9 @@ pub(in crate::ui) struct Rows<'a> {
     pub(super) shown: bool,
     /// Each section's fold is open.
     pub(super) more: [bool; SECTION_COUNT],
-    /// The section's main rows and folded rows its gates show so far, and whether its first
-    /// folded row came.
+    /// The section's main rows its gates show so far, and the rows behind its fold.
     pub(super) mains: usize,
     pub(super) folded: usize,
-    pub(super) past_fold: bool,
     /// The open section's fold row, waiting for its count at the section's end.
     pub(super) fold: Option<FoldRow>,
     /// The open section has rows behind its fold: the fold row comes at the section's end, the
@@ -1018,7 +1021,7 @@ impl Rows<'_> {
         self.finish(ui);
         (self.section, self.group) = (title, "");
         self.heading = self.listing().then_some((true, title));
-        (self.mains, self.folded, self.past_fold) = (0, 0, false);
+        (self.mains, self.folded) = (0, 0);
         self.always();
     }
 
@@ -1159,6 +1162,7 @@ impl Rows<'_> {
                 && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
             && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
+            && (super::tv::is_rooted_app() || !super::tv::is_rooted_only(id))
             && (self.ios
                 || !super::ios::is_ios_only(id)
                 || super::tv::shares_with_ios(self.apple_tv, id)
@@ -1191,20 +1195,20 @@ impl Rows<'_> {
         let structural_main = main_row(id) || (self.open == QUICK_SETTINGS && !self.listing());
         let folded = !structural_main && !cfg!(target_os = "tvos") && !pinned && !self.of_part();
         // A section without structural main rows here (Advanced on most computers) lists its rows
-        // straight away.
+        // straight away, as does one whose first rows come before a main one (a touch screen's in
+        // Mouse & keyboard): those are not behind its fold.
         let behind = folded && self.mains > 0;
         if structural_main {
             self.mains += 1
-        } else if folded {
+        } else if behind {
             self.folded += 1
         }
         let browsing =
             !self.listing() && (self.section == self.open || self.open == QUICK_SETTINGS);
-        if behind && !self.past_fold && browsing {
+        if behind && browsing {
             // The rows it opens follow the main rows in the same card; the fold row ends it.
             self.fold_at = Some(at);
         }
-        self.past_fold |= folded;
         self.preview_matched = false;
         let visible = if self.searching() {
             let answer = self
@@ -1246,7 +1250,7 @@ impl Rows<'_> {
             }
         }
         self.found[at] += 1;
-        self.drawn.push((id, folded));
+        self.drawn.push((id, behind));
         true
     }
 
@@ -1623,7 +1627,6 @@ mod tests {
                 more: [false; SECTION_COUNT],
                 mains: 0,
                 folded: 0,
-                past_fold: false,
                 fold: None,
                 fold_at: None,
                 toggled: None,
