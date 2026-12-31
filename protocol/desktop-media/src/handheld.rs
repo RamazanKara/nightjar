@@ -582,9 +582,11 @@ impl ScreenLevels {
     /// screens name no peak, and the SDR brightness slider can go above the one they name. SDL
     /// takes both for a screen without HDR (`WIN_GetHDRProperties`: a headroom above 1 is HDR).
     pub fn read(peak: f32, white: f32) -> Self {
-        let white = white.max(1.0);
-        if peak.is_finite() && peak > white * 80.0 {
-            return Self { white, peak, assumed: false };
+        let white = if white.is_finite() { white.max(1.0) } else { 1.0 };
+        let named = Self { white, peak, assumed: false };
+        // The headroom SDL works out, not `peak > white * 80`: rounding can leave that one at 1.
+        if named.headroom().is_finite() && named.headroom() > 1.0 {
+            return named;
         }
         // Above any white, or SDL's renderer would not draw HDR.
         Self { white, peak: Self::ASSUMED_PEAK_NITS.max(white * 160.0), assumed: true }
@@ -604,13 +606,14 @@ pub enum Follow {
     Clear,
 }
 
-/// `sdl_says`: SDL itself reports HDR for the window, and its levels stay. `ours`: Nightjar set the
-/// window's HDR state. `screen`: what Windows says of the window's screen, None while it shows SDR.
-pub fn follow_screen(sdl_says: bool, ours: bool, screen: Option<ScreenLevels>) -> Follow {
+/// `sdl_says`: SDL itself reports HDR for the window on this very screen, and its levels stay.
+/// `has_hdr`: the window has HDR, set by Nightjar or reported by SDL for this or an earlier screen.
+/// `screen`: what Windows says of the window's screen, None while it shows SDR.
+pub fn follow_screen(sdl_says: bool, has_hdr: bool, screen: Option<ScreenLevels>) -> Follow {
     match screen {
-        _ if sdl_says => Follow::Keep,
+        Some(_) if sdl_says => Follow::Keep,
         Some(levels) => Follow::Set(levels),
-        None if ours => Follow::Clear,
+        None if has_hdr => Follow::Clear,
         None => Follow::Keep,
     }
 }

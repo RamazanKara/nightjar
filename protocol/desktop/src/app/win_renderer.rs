@@ -195,6 +195,9 @@ impl App {
     /// requires it (`windows_needs_linear_with`), so SDR and 10-bit SDR streams on SDR/Optimus
     /// displays avoid DWM scRGB composition overhead and desktop washout.
     pub(crate) fn switch_for_stream(&mut self, settings: &config::Settings) {
+        if !settings.hdr && !self.stream_holds_renderer() {
+            sdl::unfollow_screen_hdr(self.window);
+        }
         let window_hdr = self.start_shows_hdr(settings.hdr);
         if settings.hdr && window_hdr {
             sdl::follow_screen_hdr(self.window);
@@ -297,6 +300,9 @@ impl App {
             || self.recovery.is_lost()
         {
             return false;
+        }
+        if !linear {
+            sdl::unfollow_screen_hdr(self.window);
         }
         if sdl::renderer_linear(self.renderer) == linear {
             return false;

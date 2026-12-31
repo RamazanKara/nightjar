@@ -1044,8 +1044,6 @@ impl App {
             self.launcher.display = stream_display_of(self.window);
         }
         #[cfg(windows)]
-        sdl::screen_hdr_event(self.window, event, false);
-        #[cfg(windows)]
         if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
             self.hdr_switch.screen_changed();
         }

@@ -2477,14 +2477,6 @@ impl App {
         self.note_render_device(kind);
         self.note_display_colors(kind);
         #[cfg(windows)]
-        {
-            let hdr = self
-                .streaming
-                .as_ref()
-                .is_some_and(|(streaming, _)| streaming.settings.hdr);
-            sdl::screen_hdr_event(self.window, event, hdr);
-        }
-        #[cfg(windows)]
         if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
             self.hdr_switch.screen_changed();
         }

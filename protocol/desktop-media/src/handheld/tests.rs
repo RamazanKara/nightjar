@@ -229,6 +229,11 @@ fn a_refused_hdr_stream_says_what_helps() {
 // nightjar#534: Windows had HDR on, and SDL called the screen SDR for its peak alone.
 #[test]
 fn a_screen_in_hdr_has_room_for_hdr_whatever_peak_it_names() {
+    let (near, above) = (100..400)
+        .map(|step| step as f32 / 100.0)
+        .map(|white| (white, (white * 80.0).next_up()))
+        .find(|(white, peak)| peak / 80.0 / white == 1.0)
+        .expect("a peak above the white whose headroom rounds to 1");
     for (case, peak, white, drawn, assumed) in [
         ("a normal HDR screen", 1000.0, 2.5, 1000.0, false),
         ("a dim one, just above its white", 270.0, 3.0, 270.0, false),
@@ -238,6 +243,8 @@ fn a_screen_in_hdr_has_room_for_hdr_whatever_peak_it_names() {
         ("no number", f32::NAN, 3.0, 1000.0, true),
         ("a white above the peak assumed", 0.0, 15.0, 2400.0, true),
         ("no white named either", 0.0, 0.0, 1000.0, true),
+        ("a white that is no number", 0.0, f32::INFINITY, 1000.0, true),
+        ("a peak a rounding above the SDR white", above, near, 1000.0, true),
     ] {
         let levels = ScreenLevels::read(peak, white);
         assert_eq!((levels.peak, levels.assumed), (drawn, assumed), "{case}");
@@ -251,11 +258,13 @@ fn a_screen_in_hdr_has_room_for_hdr_whatever_peak_it_names() {
 #[test]
 fn nightjar_speaks_for_the_screen_only_where_sdl_does_not() {
     let levels = ScreenLevels::read(0.0, 3.0);
-    for ours in [false, true] {
-        assert_eq!(follow_screen(false, ours, Some(levels)), Follow::Set(levels));
-        assert_eq!(follow_screen(true, ours, Some(levels)), Follow::Keep, "SDL's own levels stay");
+    for has_hdr in [false, true] {
+        assert_eq!(follow_screen(false, has_hdr, Some(levels)), Follow::Set(levels), "also over a report for another screen");
     }
-    assert_eq!(follow_screen(false, true, None), Follow::Clear, "HDR went off");
+    assert_eq!(follow_screen(true, true, Some(levels)), Follow::Keep, "SDL's own levels stay");
+    for sdl_says in [false, true] {
+        assert_eq!(follow_screen(sdl_says, true, None), Follow::Clear, "HDR went off, or a move to a screen in SDR");
+    }
     assert_eq!(follow_screen(false, false, None), Follow::Keep, "a screen in SDR");
 }
 
