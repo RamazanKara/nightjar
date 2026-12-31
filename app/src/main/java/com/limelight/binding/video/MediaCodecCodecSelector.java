@@ -105,6 +105,14 @@ final class MediaCodecCodecSelector {
                 prefs.hdrFormat != HdrFormatChoice.HDR10 &&
                 HdrPolicy.hasHdr10Plus(HdrPolicy.displayHdrTypes(outputDisplay));
         selectHevcAndAv1Decoders(prefs, requestedHdr, false, preferHdr10Plus);
+        // Many decoders before Android 10, and some since, name only Main10 and show HDR10 all the same. Auto can't
+        // know which; a player who turned HDR on gets it. From Moonlight V+ (Yundi339 and qiin2333, GPL-3.0),
+        // commit df405b64 (#802).
+        if (requestedHdr && prefs.hdrChosen && !isHevcMain10Hdr10Supported() && !isAv1Main10Supported()) {
+            hdrOnMain10 = true;
+            selectHevcAndAv1Decoders(prefs, true, true, false);
+            LimeLog.info("No decoder names HDR10: HDR is on, so Main10 is enough");
+        }
         if (requestedHdr) {
             r.dolbyVisionDecoder = MediaCodecHelper.findDolbyVisionDecoder(
                     MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt);
@@ -337,7 +345,7 @@ final class MediaCodecCodecSelector {
     }
 
     private int getDecoderVideoFormats(MediaCodecInfo decoder, String mime, boolean hdr, boolean sdr10, boolean yuv444) {
-        return DecoderSelection.decoderVideoFormats(decoder, mime, hdr, sdr10, yuv444, r.prefs);
+        return DecoderSelection.decoderVideoFormats(decoder, mime, hdr, sdr10 || hdr && hdrOnMain10, yuv444, r.prefs);
     }
 
     boolean isPyroWaveSupported() {
@@ -588,6 +596,7 @@ final class MediaCodecCodecSelector {
                 HdrFormatPolicy.DrawnSurface.PQ_ONLY;
     }
 
+    private boolean hdrOnMain10;
     // A PC with a list of HDR formats puts HDR10+ data into its HDR10 streams.
     boolean hostSendsHdr10Plus;
 
