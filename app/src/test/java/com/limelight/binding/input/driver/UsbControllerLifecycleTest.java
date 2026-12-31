@@ -293,10 +293,13 @@ public class UsbControllerLifecycleTest {
     public void afterTheQuietTimeTheHandshakeFollows() throws Exception {
         UsbDevice pad = UsbPads.switchPro("/dev/bus/usb/001/034");
         UsbDeviceConnection connection = Shadow.newInstanceOf(UsbDeviceConnection.class);
-        SwitchProController controller = new SwitchProController(pad, connection, 1, listener, 300);
-        long before = System.nanoTime();
-        assertFalse("This pad never answers", controller.start());
-        assertTrue(System.nanoTime() - before >= 300_000_000L);
+        SwitchProController controller = new SwitchProController(pad, connection, 1, listener, 1500);
+        Thread start = new Thread(() -> assertFalse("This pad never answers", controller.start()));
+        start.start();
+        UsbPads.await(() -> UsbPads.Connection.claims.get() == 1);
+        Thread.sleep(300);
+        assertTrue("Claimed, but still left alone", UsbPads.Connection.outputs.isEmpty());
+        start.join();
         assertFalse(UsbPads.Connection.outputs.isEmpty());
         controller.stop();
         UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
