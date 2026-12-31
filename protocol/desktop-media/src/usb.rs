@@ -609,6 +609,11 @@ impl UsbDevice for PreSharedUsbDevice {
         self.inner.close();
         self.release_share();
     }
+    /// The share stays, or Windows would ask the administrator to end it now and to make it
+    /// again once the PC takes the device.
+    fn give_back(&self) -> bool {
+        self.inner.give_back()
+    }
     fn relay(&self) -> Option<std::io::Result<Arc<dyn nightjar_core::usb::Tunnel>>> { self.inner.relay() }
 }
 
@@ -1060,9 +1065,98 @@ impl Panel {
         if !self.forwarder.detach(request_id) { self.error = Some(tr("The device was no longer attached.").to_owned()); }
     }
 
-    pub fn on_message(&self, message: nightjar_core::usb::UsbMessage) {
+    /// Handles a USB message from the PC. Returns the device the PC takes now after it waited
+    /// for its sign-in: it works in the stream again until [`Panel::open_again`], so what is
+    /// held on it goes up first.
+    #[must_use]
+    pub fn on_message(&self, message: nightjar_core::usb::UsbMessage) -> Option<Attachment> {
+        let request_id = message.request_id();
+        let takes = matches!(message, nightjar_core::usb::UsbMessage::TunnelReady { .. });
         self.forwarder.on_message(message);
+        takes
+            .then(|| {
+                self.attachments()
+                    .into_iter()
+                    .find(|a| a.request_id == request_id && a.phase == Phase::Ready)
+            })
+            .flatten()
     }
+
+    /// Opens the device of `waited` for the PC again, on a thread. One that can't be opened
+    /// ends with what the user can do about it: nothing asks for a password here, minutes after
+    /// the click.
+    pub fn open_again(&self, waited: Attachment) {
+        let (forwarder, opening, owner) =
+            (self.forwarder.clone(), self.opening.clone(), self.owner);
+        let request_id = waited.request_id;
+        let failed = {
+            let (forwarder, opening) = (forwarder.clone(), opening.clone());
+            move |why: String| {
+                if forwarder.detach(request_id) {
+                    opening
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .failed = Some(why);
+                }
+            }
+        };
+        let on_thread = failed.clone();
+        let spawned = std::thread::Builder::new()
+            .name("usb-open".into())
+            .spawn(move || {
+                let wanted = || {
+                    forwarder
+                        .list()
+                        .iter()
+                        .any(|a| a.request_id == request_id && a.phase == Phase::Ready)
+                };
+                let open = || {
+                    let here = list()?.into_iter().find(|l| {
+                        (l.vid, l.pid) == (waited.vid, waited.pid) && l.busid == waited.busid
+                    });
+                    let local = here.ok_or_else(|| tr("The device was unplugged.").to_owned())?;
+                    open_for_pc(
+                        &forwarder,
+                        owner,
+                        auto::auto_route(&local).unwrap_or(Route::Direct),
+                        false,
+                        &local,
+                    )
+                };
+                match tried_again(REOPEN_PAUSE, wanted, open) {
+                    Some(Ok(device)) => {
+                        forwarder.resume(request_id, device);
+                    }
+                    Some(Err(why)) => on_thread(why),
+                    None => {}
+                }
+            });
+        if let Err(e) = spawned {
+            failed(trf("The device could not be opened: {}", &[&e]));
+        }
+    }
+}
+
+/// How long a device given back a moment ago has to come up here again between two tries to
+/// open it: macOS and usbipd-win plug it in anew.
+const REOPEN_PAUSE: Duration = Duration::from_secs(1);
+
+/// Runs `open` up to three times, `pause` apart, while it is `wanted`; None when it no longer is.
+fn tried_again<T>(
+    pause: Duration,
+    wanted: impl Fn() -> bool,
+    open: impl Fn() -> Result<T, String>,
+) -> Option<Result<T, String>> {
+    for _ in 0..2 {
+        if !wanted() {
+            return None;
+        }
+        if let Ok(opened) = open() {
+            return Some(Ok(opened));
+        }
+        std::thread::sleep(pause);
+    }
+    wanted().then(open)
 }
 
 /// What the PC says about USB devices from here: whether it takes them now and, from a PC that
@@ -1125,29 +1219,48 @@ impl Drop for Panel {
 /// How long opening a device waits for the gamepads to let go of it, should it be one.
 const ARBITRATION_WAIT: Duration = Duration::from_millis(1000);
 
-/// Opens `local` and asks the PC to attach it; what failed, for the user. A controller among
-/// them is paused here from now until the attachment ends ([`crate::usb_arbitration`]).
+/// Opens `local` and asks the PC to attach it; what failed, for the user.
 fn attach_now(forwarder: &Forwarder, owner: u64, route: Route, by_hand: bool, local: &Local) -> Result<u32, String> {
+    let request_id = open_for_pc(forwarder, owner, route, by_hand, local)
+        .and_then(|device| {
+            forwarder
+                .attach(device, sent_name(&local.name))
+                .map_err(|e| attach_error(&e))
+        })
+        .inspect_err(|e| {
+            eprintln!(
+                "nightjar: USB {}: attaching {} failed: {e}",
+                local.busid, local.name
+            )
+        })?;
+    eprintln!(
+        "nightjar: USB {}: asked the PC to attach {} ({:04x}:{:04x}), request {request_id}",
+        local.busid, local.name, local.vid, local.pid
+    );
+    Ok(request_id)
+}
+
+/// Opens `local`; what failed, for the user. A controller is paused here from now until the
+/// device is closed or given back ([`crate::usb_arbitration`]).
+fn open_for_pc(
+    forwarder: &Forwarder,
+    owner: u64,
+    route: Route,
+    by_hand: bool,
+    local: &Local,
+) -> Result<Arc<dyn UsbDevice>, String> {
     if forwarder.is_ended() {
         return Err(attach_error(&AttachError::Ended));
     }
     // An unshared usbipd-win device needs Windows' administrator prompt, so automatic attach
     // refuses it before claiming controller arbitration (avoiding a needless gamepad drop).
     if route == Route::Usbipd && !by_hand && !local.usbipd.is_shared() {
-        let why = usbipd_unattended_refusal();
-        eprintln!("nightjar: USB {}: attaching {} failed: {why}", local.busid, local.name);
-        return Err(why);
+        return Err(usbipd_unattended_refusal());
     }
     use crate::usb_arbitration::{Arbitrated, Forwarded, Registry};
     #[cfg(windows)]
     let pre_shared = if route == Route::Usbipd && by_hand && !local.usbipd.is_shared() {
-        match pre_share_usbipd(local, by_hand) {
-            Ok(shared) => shared,
-            Err(why) => {
-                eprintln!("nightjar: USB {}: attaching {} failed: {why}", local.busid, local.name);
-                return Err(why);
-            }
-        }
+        pre_share_usbipd(local, by_hand)?
     } else {
         None
     };
@@ -1191,12 +1304,7 @@ fn attach_now(forwarder: &Forwarder, owner: u64, route: Route, by_hand: bool, lo
         }
         (Err(e), None) => Err(e),
     };
-    let attached = opened.and_then(|device| forwarder.attach(Arbitrated::wrap(device, claim), sent_name(&local.name)).map_err(|e| attach_error(&e)));
-    match &attached {
-        Ok(request_id) => eprintln!("nightjar: USB {}: asked the PC to attach {} ({:04x}:{:04x}), request {request_id}", local.busid, local.name, local.vid, local.pid),
-        Err(e) => eprintln!("nightjar: USB {}: attaching {} failed: {e}", local.busid, local.name),
-    }
-    attached
+    opened.map(|device| Arbitrated::wrap(device, claim))
 }
 
 fn attach_error(e: &AttachError) -> String {
@@ -1214,7 +1322,7 @@ pub fn phase_label(phase: &Phase) -> String {
     match phase {
         Phase::Asking => tr("Asking the PC").to_owned(),
         Phase::Waiting { .. } => tr("Waits until somebody signs in at the PC").to_owned(),
-        Phase::Opening => tr("Connecting").to_owned(),
+        Phase::Ready | Phase::Opening => tr("Connecting").to_owned(),
         Phase::Attached => tr("Attached").to_owned(),
         Phase::Ended { error: Some(error), .. } => trf("Failed: {}", &[error]),
         Phase::Ended { state, reason, error: None } => match (state, reason) {

@@ -61,6 +61,8 @@ fn the_end_of_a_stream_releases_its_claims_and_no_other() {
 #[derive(Default)]
 struct Counted {
     closes: AtomicU32,
+    /// Not given back while the PC is locked.
+    stays: bool,
 }
 
 impl UsbDevice for Counted {
@@ -77,6 +79,44 @@ impl UsbDevice for Counted {
     fn close(&self) {
         self.closes.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn give_back(&self) -> bool {
+        if !self.stays {
+            self.close();
+        }
+        !self.stays
+    }
+}
+
+#[test]
+fn a_controller_plays_in_the_stream_while_the_pc_is_locked() {
+    let registry = Registry::new();
+    let counted = Arc::new(Counted::default());
+    let waiting = Arbitrated::wrap(counted.clone(), registry.claim(1, device("1-2", 1, 2)));
+    assert!(waiting.give_back());
+    assert_eq!(counted.closes.load(Ordering::SeqCst), 1);
+    assert!(
+        registry.forwarded().is_empty(),
+        "nothing pauses it any more"
+    );
+    // Opened again for the PC. What ends with the attachment then leaves the new claim alone.
+    let again = Arbitrated::wrap(
+        Arc::new(Counted::default()),
+        registry.claim(1, device("1-2", 1, 2)),
+    );
+    waiting.close();
+    assert_eq!(registry.forwarded().len(), 1);
+    drop(again);
+
+    let headset = Arbitrated::wrap(
+        Arc::new(Counted {
+            stays: true,
+            ..Default::default()
+        }),
+        registry.claim(1, device("1-3", 1, 2)),
+    );
+    assert!(!headset.give_back());
+    assert_eq!(registry.forwarded().len(), 1, "still the PC's");
 }
 
 #[test]

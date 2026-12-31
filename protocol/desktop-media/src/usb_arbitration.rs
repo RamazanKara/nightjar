@@ -272,6 +272,14 @@ impl UsbDevice for Arbitrated {
         self.claim.release();
     }
 
+    fn give_back(&self) -> bool {
+        let gave = self.device.give_back();
+        if gave {
+            self.claim.release();
+        }
+        gave
+    }
+
     fn relay(&self) -> Option<std::io::Result<Arc<dyn Tunnel>>> {
         self.device.relay()
     }

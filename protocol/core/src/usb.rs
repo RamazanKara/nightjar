@@ -18,7 +18,8 @@
 //! them), busid_len u8 (1-31), name_len u8 (0-64), the ASCII USB/IP busid and the UTF-8
 //! name. A tunnel ready carries the 16-byte token at 8; a status carries state u8 at 8,
 //! reason u8 at 9 and a reserved u16. A host sends a version 1 client only what that knows:
-//! [`UsbMessage::for_version`].
+//! [`UsbMessage::for_version`]. A client whose device the host lets wait ([`UsbState::Waiting`])
+//! uses it for the stream until the tunnel is ready: it may be what signs in at the PC.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -41,6 +42,8 @@ pub const MAX_NAME_BYTES: usize = 64;
 pub const TOKEN_BYTES: usize = 16;
 
 const VERSION: u8 = 2;
+/// The first version whose peers know [`UsbState::Waiting`].
+pub const USB_WAITING_VERSION: u8 = 2;
 const ATTACH_REQUEST: u8 = 0;
 const TUNNEL_READY: u8 = 1;
 const DETACH: u8 = 2;
@@ -241,7 +244,7 @@ impl UsbMessage {
                 request_id,
                 state,
                 reason,
-            } if version < 2 => {
+            } if version < USB_WAITING_VERSION => {
                 if state == UsbState::Waiting {
                     return None;
                 }

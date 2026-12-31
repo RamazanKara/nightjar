@@ -156,6 +156,25 @@ impl System {
         self.read(&first, "bInterfaceClass").and_then(|s| u8::from_str_radix(&s, 16).ok()).unwrap_or(0)
     }
 
+    /// Whether the device stays with the helper while the PC is locked: a webcam or a headset,
+    /// which nobody plays with meanwhile. Taking it a second time would ask for the password
+    /// again. A controller with sound of its own is still a controller.
+    fn stays(&self, described: &wire::Device) -> bool {
+        let media = |interface: u8| {
+            let at = format!(
+                "{}:{}.{interface}",
+                described.busid,
+                described.configuration.max(1)
+            );
+            matches!(
+                self.read(&at, "bInterfaceClass").as_deref(),
+                Some("01" | "0e")
+            )
+        };
+        (0..described.interfaces).any(media)
+            && !crate::usb::is_known_controller_vendor(described.vendor)
+    }
+
     fn is_installed(&self) -> bool {
         let [helper, policy, rule] = &self.installed;
         std::fs::read_to_string(helper).is_ok_and(|s| s.contains(VERSION_MARKER)) && policy.is_file() && rule.is_file()
@@ -264,8 +283,15 @@ impl System {
             }
         });
         eprintln!("nightjar: USB {busid}: usbip-host has it");
-        let class = self.class(&described);
-        Ok(Arc::new(Kernel { described, class, connection, relayed: AtomicBool::new(false), held: Mutex::new(Some(child)) }))
+        let (class, stays) = (self.class(&described), self.stays(&described));
+        Ok(Arc::new(Kernel {
+            described,
+            class,
+            connection,
+            relayed: AtomicBool::new(false),
+            held: Mutex::new(Some(child)),
+            stays,
+        }))
     }
 }
 
@@ -357,6 +383,8 @@ pub struct Kernel {
     relayed: AtomicBool,
     /// The helper, until it gave the device back.
     held: Mutex<Option<Child>>,
+    /// A webcam or a headset: see [`System::stays`].
+    stays: bool,
 }
 
 impl Kernel {
@@ -406,6 +434,14 @@ impl UsbDevice for Kernel {
 
     fn close(&self) {
         self.release(false);
+    }
+
+    fn give_back(&self) -> bool {
+        if self.stays {
+            return false;
+        }
+        self.release(false);
+        true
     }
 
     fn relay(&self) -> Option<std::io::Result<Arc<dyn Tunnel>>> {

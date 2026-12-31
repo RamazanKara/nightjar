@@ -51,12 +51,17 @@ public class UsbForwardingTest {
         Runnable listener;
         final List<Integer> detached = Collections.synchronizedList(new ArrayList<>());
         final List<String> attached = new ArrayList<>();
+        final List<String> resumed = new ArrayList<>();
         // How long a detach takes, as the engine waits for the device's transfers.
         volatile long detachMs;
 
         @Override public int attach(int fd, String path, String name) {
             attached.add(fd + " " + path + " " + name);
             return result;
+        }
+        @Override public int resume(int requestId, int fd, String path) {
+            resumed.add(requestId + " " + fd + " " + path);
+            return requestId;
         }
         @Override public boolean detach(int requestId) {
             if (detachMs > 0) {
@@ -600,17 +605,74 @@ public class UsbForwardingTest {
         assertFalse(settings.contains(UsbForwarding.OLD_SWITCH));
     }
 
-    @Test
-    public void aLockedPcSaysThatItWaits() {
-        UsbDevice tablet = tablet();
-        shadowUsb().addOrUpdateUsbDevice(tablet, true);
-        forwarding.choose(tablet);
+    /** Asked a locked PC for {@code device}, which takes it once somebody signed in there. */
+    private void waitsForTheSignIn(UsbDevice device) {
+        shadowUsb().addOrUpdateUsbDevice(device, true);
+        forwarding.choose(device);
         worker.runAll();
         bridge.changed("[" + entry(7, "waiting", "\"reason\":\"locked\"") + "]");
-        assertEquals(text(R.string.usb_forwarding_waiting, "Drawing Tablet"), messages.get(messages.size() - 1));
-        assertTrue("choosing it again takes it back", forwarding.isForwarded(tablet));
+        assertEquals(text(R.string.usb_forwarding_waiting, UsbForwarding.name(device)), messages.get(messages.size() - 1));
+    }
+
+    @Test
+    public void aDeviceWorksHereWhileThePcIsLockedAndThePcTakesItAfterTheSignIn() {
+        prefs.usbDualSense = true;
+        UsbDevice pad = com.limelight.binding.input.driver.UsbPads.dualSense("/dev/bus/usb/001/003");
+        forwarding.setAuto(Collections.singletonList(pad), new boolean[] {true});
+        List<String> order = new ArrayList<>();
+        forwarding.setHeldInputReleaser(() -> order.add("keys up"));
+        forwarding.setDeviceReleaser(d -> order.add("released, " + connections.size() + " opened"));
+        waitsForTheSignIn(pad);
+        order.clear();
+        assertEquals("Android and our drivers may have it", 1, connections.get(0).closes);
+        assertFalse(UsbForwarding.isForwardingDevice(pad));
+        assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
+        assertTrue("choosing it again takes it back", forwarding.isForwarded(pad));
+
+        // Signed in: what is held on it goes up before anything takes it away here.
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        assertEquals(java.util.Arrays.asList("keys up", "released, 1 opened"), order);
+        assertTrue(UsbForwarding.isForwardingDevice(pad));
+        assertFalse(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
+        worker.runAll();
+        assertEquals(Collections.singletonList("7 41 /dev/bus/usb/001/003"), bridge.resumed);
+        assertEquals("asked once", 1, bridge.attached.size());
         bridge.changed("[" + entry(7, "attached", null) + "]");
-        assertEquals(text(R.string.usb_forwarding_attached, "Drawing Tablet"), messages.get(messages.size() - 1));
+        assertEquals(text(R.string.usb_forwarding_attached, UsbForwarding.name(pad)), messages.get(messages.size() - 1));
+        assertEquals(0, connections.get(1).closes);
+        assertTrue(bridge.detached.isEmpty());
+    }
+
+    @Test
+    public void aDeviceThatDoesNotOpenAgainSaysSoAndThePcWaitsForNothing() {
+        boolean[] opens = {true};
+        forwarding = new UsbForwarding(context, usbManager, prefs, bridge,
+                device -> opens[0] ? new FakeConnection(40) : null, worker, text -> messages.add(text.toString()));
+        UsbDevice tablet = tablet();
+        waitsForTheSignIn(tablet);
+        opens[0] = false;
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        worker.runAll();
+        assertEquals(text(R.string.usb_forwarding_failed, "Drawing Tablet", text(R.string.usb_forwarding_code_device)),
+                messages.get(messages.size() - 1));
+        assertEquals(Collections.singletonList(7), bridge.detached);
+        assertFalse(forwarding.isForwarded(tablet));
+        assertTrue(bridge.resumed.isEmpty());
+    }
+
+    @Test
+    public void aDeviceUnpluggedWhileThePcIsLockedIsForgotten() {
+        UsbDevice tablet = tablet();
+        waitsForTheSignIn(tablet);
+        context.sendBroadcast(new Intent(UsbManager.ACTION_USB_DEVICE_DETACHED).setPackage(context.getPackageName())
+                .putExtra(UsbManager.EXTRA_DEVICE, tablet));
+        shadowOf(Looper.getMainLooper()).idle();
+        worker.runAll();
+        assertEquals(Collections.singletonList(7), bridge.detached);
+        assertFalse(forwarding.isForwarded(tablet));
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        worker.runAll();
+        assertTrue(bridge.resumed.isEmpty());
     }
 
     @Test

@@ -105,6 +105,37 @@ fn attaching_binds_to_usbip_host_and_closing_gives_the_device_back() {
     assert!(device.release(true).is_none(), "released once");
 }
 
+/// A second look at the password for a webcam that nobody misses meanwhile would be one too many.
+#[test]
+fn while_the_pc_is_locked_a_keyboard_comes_back_and_a_webcam_stays() {
+    let fake = Fake::new("give-back");
+    let interface = |number: u8, class: &str| {
+        let at = fake.sysfs().join(format!("1-2:1.{number}"));
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("bInterfaceClass"), format!("{class}\n")).unwrap();
+    };
+    let system = fake.system(&fake_helper(&fake));
+    interface(0, "03");
+    let keyboard = system.open("1-2", 0x046d, 0x0825).unwrap();
+    assert!(keyboard.give_back());
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while system.bound("1-2") && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!system.bound("1-2"));
+
+    interface(2, "0e");
+    let webcam = system.open("1-2", 0x046d, 0x0825).unwrap();
+    assert!(!webcam.give_back());
+    assert!(system.bound("1-2"), "still with the helper");
+    assert!(webcam.release(true).unwrap().success());
+    // A DualSense has sound of its own.
+    let mut described = system.describe("1-2").unwrap();
+    assert!(system.stays(&described));
+    described.vendor = 0x054c;
+    assert!(!system.stays(&described));
+}
+
 #[test]
 fn dropping_the_device_gives_it_back_as_a_crash_closing_the_pipe_does() {
     let fake = Fake::new("drop");

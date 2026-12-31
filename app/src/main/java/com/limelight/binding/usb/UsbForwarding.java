@@ -43,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Hands USB devices plugged into this device to the PC for one stream (the Rust engine's
@@ -67,6 +68,8 @@ public final class UsbForwarding {
     /** The Rust engine's forwarder; MoonBridge outside tests. */
     interface Bridge {
         int attach(int fd, String path, String name);
+        /** The device of {@code requestId}, given back while the PC was locked, is open again: the id, or USB_*. */
+        int resume(int requestId, int fd, String path);
         boolean detach(int requestId);
         String list();
         void setListener(Runnable listener);
@@ -97,7 +100,10 @@ public final class UsbForwarding {
     static final class Attachment {
         final int requestId;
         final String name;
-        /** asking, waiting (the PC is locked), opening, attached or ended. */
+        /**
+         * asking, waiting (the PC is locked and the device works here), ready (the PC takes it now and it has to be
+         * opened again), opening, attached or ended.
+         */
         final String phase;
         /** Once ended: attached, detached, refused or failed, the host's reason, and what failed here. */
         final String state, reason, error;
@@ -137,8 +143,10 @@ public final class UsbForwarding {
         final String name;
         volatile Connection connection;
         int requestId = PENDING;
-        // Until usbAttach returns: the engine may not have copied the descriptor yet.
+        // Until usbAttach or usbResume returns: the engine may not have copied the descriptor yet.
         boolean attaching = true;
+        // The PC is locked: until somebody signs in there, the device works here like any other.
+        volatile boolean givenBack;
         String announced = "";
 
         Forwarded(UsbDevice device, String name) {
@@ -162,6 +170,7 @@ public final class UsbForwarding {
         UsbWaveformCompanion.releaseActiveDevice(device);
         UsbRumbleCompanion.releaseActiveDevice(device);
     };
+    private Runnable heldInput = () -> { };
     long releaseWaitMs = 4000L;
     private final Handler main = new Handler(Looper.getMainLooper());
     // By usbfs path, while it is forwarded or being attached.
@@ -185,15 +194,11 @@ public final class UsbForwarding {
                 if (autoActive && isAuto(device) && !isIgnored(device) && forwardable(device)) attachIfIdle(device);
             } else if (ACTION_PERMISSION.equals(intent.getAction()) && asking.remove(device.getDeviceName())) {
                 if (isIgnored(device)) {
-                    UsbDriverService.onForwardingEnded(device);
-                    UsbWaveformCompanion.onForwardingEnded(device);
-                    UsbRumbleCompanion.onForwardingEnded(device);
+                    returned(device);
                 } else if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     open(device);
                 } else {
-                    UsbDriverService.onForwardingEnded(device);
-                    UsbWaveformCompanion.onForwardingEnded(device);
-                    UsbRumbleCompanion.onForwardingEnded(device);
+                    returned(device);
                     say(R.string.usb_forwarding_permission_denied, name(device));
                 }
             }
@@ -205,6 +210,9 @@ public final class UsbForwarding {
             @Override public int attach(int fd, String path, String name) {
                 return conn == null ? MoonBridge.USB_NO_STREAM
                         : MoonBridge.usbAttach(fd, path, name, conn.hostEndpoint());
+            }
+            @Override public int resume(int requestId, int fd, String path) {
+                return MoonBridge.usbResume(requestId, fd, path);
             }
             @Override public boolean detach(int requestId) {
                 return MoonBridge.usbDetach(requestId);
@@ -316,13 +324,18 @@ public final class UsbForwarding {
         String path = device.getDeviceName();
         for (UsbForwarding instance : activeInstances) {
             if (instance.stopped || !instance.started) continue;
-            if (instance.isIgnored(device)) continue;
+            if (instance.isIgnored(device) || instance.givenBack(path)) continue;
             if ((path != null && (instance.forwarded.containsKey(path) || instance.asking.contains(path)))
                     || (instance.autoActive && instance.isAuto(device))) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean givenBack(String path) {
+        Forwarded entry = path == null ? null : forwarded.get(path);
+        return entry != null && entry.givenBack;
     }
 
     /** What the automatic list remembers a device by: its vendor and product id, on any port (desktop's usb::auto_key). */
@@ -342,9 +355,16 @@ public final class UsbForwarding {
         return label.endsWith(autoKey(device)) ? label : label + " · " + autoKey(device);
     }
 
-    /** Whether local drivers must leave this device for automatic forwarding before the stream connects. */
+    /**
+     * Whether local drivers must leave this device for automatic forwarding, also before the stream connects. While the
+     * PC is locked it is theirs.
+     */
     public static boolean reservedForAuto(Context context, UsbDevice device, PreferenceConfiguration config) {
-        return config != null && config.usbAutoForwarding && isAutoForwarded(context, device);
+        if (config == null || !config.usbAutoForwarding || !isAutoForwarded(context, device)) return false;
+        for (UsbForwarding instance : activeInstances) {
+            if (instance.givenBack(device.getDeviceName())) return false;
+        }
+        return true;
     }
 
     /** Whether {@code device} is on the persistent automatic USB forwarding list (and not hidden). */
@@ -359,6 +379,11 @@ public final class UsbForwarding {
     /** Overrides the callback invoked to release an in-process USB controller driver before opening a device. */
     public void setDeviceReleaser(DeviceReleaser releaser) {
         this.deviceReleaser = releaser;
+    }
+
+    /** What lets go of the keys and buttons held in the stream before the PC takes a device it was used on. */
+    public void setHeldInputReleaser(Runnable releaser) {
+        this.heldInput = releaser;
     }
 
     /** Whether the device is hidden from forwarding (never offered or auto-attached). */
@@ -560,9 +585,7 @@ public final class UsbForwarding {
         } catch (SecurityException e) {
             // Samsung Knox policies throw this instead of denying.
             asking.remove(device.getDeviceName());
-            UsbDriverService.onForwardingEnded(device);
-            UsbWaveformCompanion.onForwardingEnded(device);
-            UsbRumbleCompanion.onForwardingEnded(device);
+            returned(device);
             LimeLog.severe("USB: no permission request for " + device.getDeviceName() + ": " + e);
             messages.show(context.getText(R.string.error_usb_prohibited));
         }
@@ -644,6 +667,35 @@ public final class UsbForwarding {
         Forwarded entry = new Forwarded(device, name);
         forwarded.put(path, entry);
         say(R.string.usb_forwarding_asking, name);
+        // Connects to the host's native API the first time, so not on the main thread.
+        handOver(path, entry, fd -> bridge.attach(fd, path, name));
+    }
+
+    /** The PC is locked and takes the device later. Meanwhile a keyboard or controller must not be dead here. */
+    private void giveBack(Forwarded entry) {
+        entry.givenBack = true;
+        // The engine let go of its own copy of the descriptor already.
+        Connection connection = entry.connection;
+        entry.connection = null;
+        if (connection != null) connection.close();
+        returned(entry.device);
+    }
+
+    /** Somebody signed in: the PC takes the device it let wait. */
+    private void takeAgain(String path, Forwarded entry) {
+        int requestId = entry.requestId;
+        entry.attaching = true;
+        // It worked here until now: a key held on it would stay down on the PC.
+        heldInput.run();
+        entry.givenBack = false;
+        DeviceReleaser releaser = deviceReleaser;
+        if (releaser != null) releaser.release(entry.device);
+        handOver(path, entry, fd -> bridge.resume(requestId, fd, path));
+    }
+
+    /** Opens the device once everything here let go of it, and hands it to the engine with {@code engine}. */
+    private void handOver(String path, Forwarded entry, IntUnaryOperator engine) {
+        UsbDevice device = entry.device;
         long waitMs = releaseWaitMs;
         worker.execute(() -> {
             // Wait off the main thread for any in-process USB input driver (e.g. Steam Controller 2026)
@@ -674,9 +726,7 @@ public final class UsbForwarding {
                 return;
             }
             entry.connection = connection;
-            int fd = connection.fd();
-            // Connects to the host's native API the first time, so not on the main thread.
-            int result = bridge.attach(fd, path, name);
+            int result = engine.applyAsInt(connection.fd());
             boolean alreadyDetached = false;
             if (result >= 0 && forwarded.get(path) != entry) {
                 bridge.detach(result);
@@ -697,6 +747,8 @@ public final class UsbForwarding {
             return;
         }
         if (result < 0) {
+            // The PC waits for a device that did not open again.
+            if (entry.requestId != PENDING) detach(entry.requestId, null);
             end(path, entry);
             say(R.string.usb_forwarding_failed, entry.name, context.getString(codeReason(result)));
             return;
@@ -711,9 +763,7 @@ public final class UsbForwarding {
         asking.remove(path);
         Forwarded entry = forwarded.get(path);
         if (entry == null) {
-            UsbDriverService.onForwardingEnded(device);
-            UsbWaveformCompanion.onForwardingEnded(device);
-            UsbRumbleCompanion.onForwardingEnded(device);
+            returned(device);
             return;
         }
         if (entry.requestId != PENDING) detach(entry.requestId, null);
@@ -741,6 +791,9 @@ public final class UsbForwarding {
                     say(R.string.usb_forwarding_attached, entry.name);
                 } else if ("waiting".equals(attachment.phase)) {
                     say(R.string.usb_forwarding_waiting, entry.name);
+                    giveBack(entry);
+                } else if ("ready".equals(attachment.phase)) {
+                    takeAgain(e.getKey(), entry);
                 } else if (attachment.ended()) {
                     end(e.getKey(), entry);
                     announceEnd(entry.name, attachment);
@@ -765,9 +818,14 @@ public final class UsbForwarding {
         // The forwarder has its own copy of the descriptor; while it is attaching, attached() closes it.
         Connection conn = entry.connection;
         if (!entry.attaching && conn != null) conn.close();
-        UsbDriverService.onForwardingEnded(entry.device);
-        UsbWaveformCompanion.onForwardingEnded(entry.device);
-        UsbRumbleCompanion.onForwardingEnded(entry.device);
+        returned(entry.device);
+    }
+
+    /** The drivers and companions here may have the device again. */
+    private static void returned(UsbDevice device) {
+        UsbDriverService.onForwardingEnded(device);
+        UsbWaveformCompanion.onForwardingEnded(device);
+        UsbRumbleCompanion.onForwardingEnded(device);
     }
 
     private String reasonText(String reason) {

@@ -20,8 +20,12 @@ const ENDED_KEPT: usize = 16;
 pub enum Phase {
     /// Asked the host; waiting for its token.
     Asking,
-    /// The host takes the device by itself once `reason` is over: its screen is locked.
+    /// The host takes the device once `reason` is over: its screen is locked. Until then the
+    /// device is given back, so that it works here ([`UsbDevice::give_back`]).
     Waiting { reason: UsbReason },
+    /// The host takes the device now, which was given back while it waited: the app opens it
+    /// again and hands it to [`Forwarder::resume`].
+    Ready,
     /// Opening the tunnel; the host's driver imports the device.
     Opening,
     /// The host's driver has the device.
@@ -131,6 +135,13 @@ impl ServedSignal {
 struct Entry {
     attachment: Attachment,
     device: Arc<dyn UsbDevice>,
+    /// The device as it was before it was given back, closed when the attachment ends: what it
+    /// needs only once, like a share an administrator allowed, it keeps until then.
+    given_back: Option<Arc<dyn UsbDevice>>,
+    /// Waits with the device open: [`UsbDevice::give_back`] kept it.
+    kept: bool,
+    /// The host's token while the device is opened again.
+    token: Option<[u8; TOKEN_BYTES]>,
     tunnel: Option<Arc<dyn Tunnel>>,
     /// A tunnel thread serves the device, and closes it when it stops.
     serving: bool,
@@ -150,6 +161,7 @@ struct Cleanup {
     tunnel: Option<Arc<dyn Tunnel>>,
     device: Option<Arc<dyn UsbDevice>>,
     wait_served: Option<Arc<ServedSignal>>,
+    given_back: Option<Arc<dyn UsbDevice>>,
 }
 
 impl Cleanup {
@@ -166,6 +178,9 @@ impl Cleanup {
         }
         if let Some(done) = self.wait_served {
             done.wait();
+        }
+        if let Some(device) = self.given_back {
+            device.close();
         }
     }
 }
@@ -198,6 +213,7 @@ impl Table {
             // A serving thread closes the device once its tunnel closes.
             device: (!entry.serving).then(|| entry.device.clone()),
             wait_served: entry.done.take(),
+            given_back: entry.given_back.take(),
         };
         let ended = self
             .entries
@@ -483,6 +499,9 @@ impl Forwarder {
             table.entries.push(Entry {
                 attachment,
                 device,
+                given_back: None,
+                kept: false,
+                token: None,
                 tunnel: None,
                 serving: false,
                 done: None,
@@ -510,6 +529,54 @@ impl Forwarder {
         }
         (self.inner.changed)();
         Ok(request_id)
+    }
+
+    /// Goes on with `request_id`, whose device was given back while the host waited and which the
+    /// host takes now ([`Phase::Ready`]): `device` is the same one, opened again. False, with
+    /// `device` closed, when the attachment is over or doesn't wait for it.
+    pub fn resume(&self, request_id: u32, device: Arc<dyn UsbDevice>) -> bool {
+        let token = {
+            let mut table = self.inner.table();
+            match table.active(request_id) {
+                Some(entry) if entry.attachment.busid == device.describe().busid => {
+                    entry.token.take().map(|token| {
+                        entry.given_back =
+                            Some(std::mem::replace(&mut entry.device, device.clone()));
+                        entry.attachment.phase = Phase::Opening;
+                        token
+                    })
+                }
+                _ => None,
+            }
+        };
+        let Some(token) = token else {
+            device.close();
+            return false;
+        };
+        super::warn(&format!("usb request {request_id}: device opened again"));
+        self.open_tunnel(request_id, token);
+        true
+    }
+
+    /// Opens the tunnel for `request_id` on a thread, which serves its device there.
+    fn open_tunnel(&self, request_id: u32, token: [u8; TOKEN_BYTES]) {
+        let inner = self.inner.clone();
+        let spawned = std::thread::Builder::new()
+            .name(format!("usb-tunnel-{request_id}"))
+            .spawn(move || inner.tunnel(request_id, token));
+        if let Err(e) = spawned {
+            let cleanup = self.inner.table().end(
+                request_id,
+                UsbState::Failed,
+                UsbReason::None,
+                Some(format!("no tunnel thread: {e}")),
+            );
+            if let Some(cleanup) = cleanup {
+                cleanup.run();
+                self.inner.tell_detached(request_id);
+            }
+        }
+        (self.inner.changed)();
     }
 
     /// Detaches `request_id` because the user asked or unplugged it; false when it is not
@@ -541,35 +608,20 @@ impl Forwarder {
         let cleanup = match message {
             UsbMessage::TunnelReady { token, .. } => {
                 match table.active(request_id) {
-                    Some(entry)
-                        if matches!(
-                            entry.attachment.phase,
-                            Phase::Asking | Phase::Waiting { .. }
-                        ) =>
-                    {
+                    Some(entry) if entry.attachment.phase == Phase::Asking || entry.kept => {
+                        entry.kept = false;
                         entry.attachment.phase = Phase::Opening;
+                    }
+                    Some(entry) if matches!(entry.attachment.phase, Phase::Waiting { .. }) => {
+                        entry.token = Some(token);
+                        entry.attachment.phase = Phase::Ready;
+                        drop(table);
+                        return (self.inner.changed)();
                     }
                     _ => return,
                 }
                 drop(table);
-                let inner = self.inner.clone();
-                let spawned = std::thread::Builder::new()
-                    .name(format!("usb-tunnel-{request_id}"))
-                    .spawn(move || inner.tunnel(request_id, token));
-                if let Err(e) = spawned {
-                    let cleanup = self.inner.table().end(
-                        request_id,
-                        UsbState::Failed,
-                        UsbReason::None,
-                        Some(format!("no tunnel thread: {e}")),
-                    );
-                    if let Some(cleanup) = cleanup {
-                        cleanup.run();
-                        self.inner.tell_detached(request_id);
-                    }
-                }
-                (self.inner.changed)();
-                return;
+                return self.open_tunnel(request_id, token);
             }
             UsbMessage::Status {
                 state: UsbState::Attached,
@@ -588,13 +640,21 @@ impl Forwarder {
                 reason,
                 ..
             } => {
-                match table.active(request_id) {
+                let device = match table.active(request_id) {
                     Some(entry) if entry.attachment.phase == Phase::Asking => {
                         entry.attachment.phase = Phase::Waiting { reason };
+                        entry.device.clone()
                     }
                     _ => return,
+                };
+                drop(table);
+                // A keyboard would be dead in the stream until somebody signs in. Before the
+                // next message, so that nothing opens the device again while this still holds it.
+                let kept = !device.give_back();
+                if let Some(entry) = self.inner.table().active(request_id) {
+                    entry.kept = kept;
                 }
-                None
+                return (self.inner.changed)();
             }
             UsbMessage::Status { state, reason, .. } => {
                 match table.end(request_id, state, reason, None) {

@@ -182,6 +182,114 @@ fn attach_now_refuses_ended_forwarder_without_claiming_arbitration() {
     assert_eq!(err, attach_error(&AttachError::Ended));
 }
 
+/// A stream's panel whose messages to the PC the test sees, without a device of its own here.
+fn panel_with(sent: &Arc<Mutex<Vec<nightjar_core::usb::UsbMessage>>>) -> Panel {
+    let sent = sent.clone();
+    let send = move |message| {
+        let nightjar_core::control::ClientMessage::Usb(message) = message else {
+            panic!("sent {message:?}")
+        };
+        sent.lock().unwrap().push(message);
+        Ok(())
+    };
+    Panel::new(
+        Forwarder::new(send, |_| Err("unused".into()), || {}),
+        false,
+        vec![],
+        vec![],
+    )
+}
+
+#[test]
+fn a_device_the_pc_takes_after_its_sign_in_is_opened_again_or_says_why_not() {
+    use nightjar_core::usb::{Blocking, UsbMessage, fake::FakeDevice};
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let mut panel = panel_with(&sent);
+    let ask = |busid: &str| {
+        panel
+            .forwarder
+            .attach(Arc::new(Blocking::new(FakeDevice::new(busid))), "Pad")
+            .unwrap()
+    };
+    let ready = |request_id| UsbMessage::TunnelReady {
+        request_id,
+        token: [7; 16],
+    };
+    // Taken at once: nothing was given back, so nothing is opened again.
+    let at_once = ask("250-1");
+    assert_eq!(panel.on_message(ready(at_once)), None);
+
+    let waited = ask("250-2");
+    let locked = UsbMessage::Status {
+        request_id: waited,
+        state: UsbState::Waiting,
+        reason: UsbReason::Locked,
+    };
+    assert_eq!(panel.on_message(locked), None);
+    let again = panel
+        .on_message(ready(waited))
+        .expect("the PC takes it now");
+    assert_eq!(
+        (again.request_id, phase_label(&again.phase).as_str()),
+        (waited, "Connecting")
+    );
+    assert_eq!(panel.on_message(ready(waited)), None, "once");
+
+    // It is gone: the stream says so, and the PC waits for nothing.
+    panel.open_again(again);
+    let until = std::time::Instant::now() + Duration::from_secs(30);
+    let why = loop {
+        if let Some(why) = panel.take_opening_failed() {
+            break why;
+        }
+        assert!(std::time::Instant::now() < until, "nothing said");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(!why.is_empty());
+    assert!(
+        sent.lock()
+            .unwrap()
+            .contains(&UsbMessage::Detach { request_id: waited })
+    );
+    assert!(!panel.active_busid("250-2"));
+}
+
+#[test]
+fn a_device_plugged_in_anew_by_its_return_gets_a_moment() {
+    let calls = std::cell::Cell::new(0);
+    let up_at = |up: u32| {
+        calls.set(0);
+        tried_again(
+            Duration::ZERO,
+            || calls.get() < 5,
+            || {
+                calls.set(calls.get() + 1);
+                if calls.get() >= up {
+                    Ok(calls.get())
+                } else {
+                    Err(format!("try {}", calls.get()))
+                }
+            },
+        )
+    };
+    assert_eq!(up_at(1), Some(Ok(1)));
+    assert_eq!(up_at(3), Some(Ok(3)));
+    assert_eq!(
+        up_at(9),
+        Some(Err("try 3".into())),
+        "then the user hears why"
+    );
+    // The PC gave up or the user detached it meanwhile: nothing is opened any more.
+    assert_eq!(
+        tried_again(
+            Duration::ZERO,
+            || false,
+            || -> Result<(), String> { panic!("opened") }
+        ),
+        None
+    );
+}
+
 /// The native answer with these features and the usb permission.
 fn native(features: &str, usb: bool) -> NativeCapabilities {
     serde_json::from_str(&format!(
