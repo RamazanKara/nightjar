@@ -148,6 +148,7 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 #### LG TVs
 
 - The Magic Remote moves the PC's pointer again on newer LG TVs.
+- With a USB mouse in Captured mode, newer LG TVs no longer show their own pointer over the picture when you move it.
 - On LG TVs, controllers rest while the Control Center is open. Back in the game, they go on with what the game wants by then.
 - On LG TVs, Display phase lock stays on through short pauses of the TV. Before, it could switch itself off for the rest of the stream. Thanks to **Kamil Postrożny** (@KamilPostrozny, [#489](https://github.com/RamazanKara/Rubylight/pull/489)).
 - LG TVs find PCs on the home network more reliably: every address a PC announces is tried, the most likely first. Before, the TV picked one of them by chance.
