@@ -462,7 +462,7 @@ The shared Rust streaming engine and desktop client live in the Cargo workspace 
 
 ## Contributing
 
-Report bugs and request features in the [issue tracker](https://github.com/RamazanKara/nightjar/issues/new/choose). Submit hardware benchmarks in [device results](docs/devices.md) or improve any of Nightjar's **15 languages** in [translations](docs/TRANSLATIONS.md#help-translate). Optional support for ongoing development is also welcome via [Buy Me a Coffee](https://buymeacoffee.com/RamazanKara).
+Report bugs in the [issue tracker](https://github.com/RamazanKara/nightjar/issues/new/choose). Wish for a feature or vote for one in [Ideas](https://github.com/RamazanKara/Rubylight/discussions/categories/ideas). Submit hardware benchmarks in [device results](docs/devices.md) or improve any of Nightjar's **15 languages** in [translations](docs/TRANSLATIONS.md#help-translate). Optional support for ongoing development is also welcome via [Buy Me a Coffee](https://buymeacoffee.com/RamazanKara).
 
 ## Privacy
 

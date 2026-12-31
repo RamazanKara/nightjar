@@ -5,7 +5,7 @@ on:
   # so this mirrored workflow only gates pull requests and manual/prerelease dispatches.
   # Docs, store listing and artwork sources don't change the APK.
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**', 'fastlane/**', 'store-assets/**', 'LICENSE.txt', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/workflows/issue-version-check.yml', '.github/*.yml']
+    paths-ignore: ['**/*.md', 'docs/**', 'fastlane/**', 'store-assets/**', 'LICENSE.txt', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/scripts/**', '.github/workflows/issue-version-check.yml', '.github/workflows/wishes.yml', '.github/*.yml']
   workflow_dispatch:
     inputs:
       prerelease_tag:

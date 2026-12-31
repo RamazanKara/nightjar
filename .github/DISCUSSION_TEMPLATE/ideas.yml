@@ -1,0 +1,16 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please don't post here.** Ideas for Nightjar and Rubylight are collected in one place, where
+        everybody can vote for them:
+        [search the ideas, vote, or add yours](https://github.com/RamazanKara/Rubylight/discussions/categories/ideas).
+
+  # GitHub refuses a form without a field.
+  - type: input
+    id: link
+    attributes:
+      label: Link to your idea there
+      description: Only needed if you still want to post something here.
+    validations:
+      required: true
