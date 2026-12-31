@@ -55,8 +55,10 @@ public final class ProblemReport {
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                if (device != null) recordUsbEvent(UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction()),
-                        device.getVendorId(), device.getProductId(), android.os.SystemClock.elapsedRealtime());
+                if (device == null) return;
+                boolean attached = UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction());
+                recordUsbStep(String.format(java.util.Locale.ROOT, "%s %04x:%04x%s", attached ? "attach" : "detach",
+                        device.getVendorId(), device.getProductId(), attached ? usbLayout(device) : ""));
             }
         };
         // Both are protected system broadcasts. Older Android sends them without app-specific permissions.
@@ -67,10 +69,23 @@ public final class ProblemReport {
         }
     }
 
-    private static synchronized void recordUsbEvent(boolean attached, int vendor, int product, long ms) {
-        if (USB_EVENTS.size() == 32) USB_EVENTS.removeFirst();
-        USB_EVENTS.addLast(String.format(java.util.Locale.ROOT, "%d ms %s %04x:%04x",
-                ms, attached ? "attach" : "detach", vendor, product));
+    /** The device's own version and its interfaces (class/subclass/protocol): numbers only, never its names or serial. */
+    private static String usbLayout(UsbDevice device) {
+        StringBuilder out = new StringBuilder();
+        String version = device.getVersion();
+        if (version != null && version.matches("[0-9.]{1,8}")) out.append(" version ").append(version);
+        for (int i = 0; i < Math.min(device.getInterfaceCount(), 16); i++) {
+            android.hardware.usb.UsbInterface iface = device.getInterface(i);
+            out.append(' ').append(iface.getInterfaceClass()).append('/').append(iface.getInterfaceSubclass())
+                    .append('/').append(iface.getInterfaceProtocol());
+        }
+        return out.toString();
+    }
+
+    /** One step of a USB controller on the clock of the attach and detach lines. No names, serials or paths. */
+    public static synchronized void recordUsbStep(String step) {
+        if (USB_EVENTS.size() == 64) USB_EVENTS.removeFirst();
+        USB_EVENTS.addLast(android.os.SystemClock.elapsedRealtime() + " ms " + step);
     }
 
     /** Keep recent selections so a report exported after leaving Controller test still includes them. */
@@ -83,7 +98,8 @@ public final class ProblemReport {
     static synchronized String usbDriverSection() {
         StringBuilder out = new StringBuilder();
         if (!USB_EVENTS.isEmpty()) {
-            out.append("Recent USB events (time since boot, vendor:product):\n");
+            out.append("Recent USB events (time since boot, vendor:product; this report at ")
+                    .append(android.os.SystemClock.elapsedRealtime()).append(" ms):\n");
             for (String event : USB_EVENTS) out.append(event).append('\n');
             out.append('\n');
         }

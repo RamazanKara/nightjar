@@ -72,6 +72,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
     private boolean rumblePaused;
     private int nextDeviceId;
     private final Set<Integer> pendingPermissions = new HashSet<>();
+    private final EightBitDoReceiver receivers = new EightBitDoReceiver();
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
 
     @Override
@@ -244,11 +245,46 @@ public class UsbDriverService extends Service implements UsbDriverListener {
     private void checkReceiver(UsbDevice device, long deadline) {
         if (!started) return;
         long left = deadline - android.os.SystemClock.uptimeMillis();
-        if (left > 0 && waitForGamepad(device, prefConfig)) {
+        if (left > 0 && waitForGamepad(device, prefConfig)
+                && !(left <= 1000 - EightBitDoReceiver.ANDROID_FIRST_MS && isLeftToUs(device))) {
             handler.postDelayed(() -> checkReceiver(device, deadline), Math.min(left, 100));
         } else {
             handleUsbDeviceState(device);
         }
+    }
+
+    /**
+     * Takes {@code device} as soon as Nightjar may, so Android stops talking to it too. Android can give access a
+     * moment after the attach broadcast, so without it the usual second passes before Nightjar asks.
+     */
+    private void takeOncePermitted(UsbDevice device, long deadline) {
+        if (!started) return;
+        long left = deadline - android.os.SystemClock.uptimeMillis();
+        if (left > 0 && !usbManager.hasPermission(device)) {
+            handler.postDelayed(() -> takeOncePermitted(device, deadline), Math.min(left, 100));
+        } else {
+            handleUsbDeviceState(device);
+        }
+    }
+
+    /**
+     * Whether no driver of Android's runs this 8BitDo pad in Xbox mode. Its receiver changes mode after about a
+     * second without the Xbox lights command, so Nightjar takes it before the usual wait for Android is over. A pad
+     * Android drives refuses this claim, which takes nothing away from it.
+     */
+    private boolean isLeftToUs(UsbDevice device) {
+        if (!EightBitDoReceiver.isXboxMode(device) || !shouldClaimDevice(this, device, prefConfig)
+                || !usbManager.getDeviceList().containsKey(device.getDeviceName())
+                || !usbManager.hasPermission(device)) {
+            return false;
+        }
+        UsbDeviceConnection connection = openDevice(device);
+        if (connection == null) return false;
+        UsbInterface pad = device.getInterface(0);
+        boolean free = connection.claimInterface(pad, false);
+        if (free) connection.releaseInterface(pad);
+        connection.close();
+        return free;
     }
 
     public class UsbEventReceiver extends BroadcastReceiver {
@@ -264,14 +300,19 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
                 rememberSteamDevice(device);
 
-                if (prefConfig.usbDriver && AbstractXboxController.hasSeparateHid(device)) {
-                    checkReceiver(device, android.os.SystemClock.uptimeMillis() + 1000);
+                long now = android.os.SystemClock.uptimeMillis();
+                if (prefConfig.usbDriver && (AbstractXboxController.hasSeparateHid(device)
+                        || EightBitDoReceiver.isXboxMode(device))) {
+                    checkReceiver(device, now + 1000);
+                } else if (receivers.attached(device, now)) {
+                    takeOncePermitted(device, now + 1000);
                 } else {
                     handler.postDelayed(() -> handleUsbDeviceState(device), 1000);
                 }
             }
             else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 steamDevices.remove(device);
+                receivers.detached(device, android.os.SystemClock.uptimeMillis());
                 String key = deviceKey(device);
                 forwardedDevices.remove(key);
                 waveformPermittedDevices.remove(key);
@@ -707,7 +748,8 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                         enableWaveform ? usbManager : null);
             }
             else if (SwitchProController.canClaimDevice(device)) {
-                controller = new SwitchProController(device, connection, nextDeviceId++, this);
+                controller = new SwitchProController(device, connection, nextDeviceId++, this,
+                        receivers.quietMs(device, android.os.SystemClock.uptimeMillis()));
             }
             else if (XboxOneController.canClaimDevice(device)) {
                 controller = new XboxOneController(device, connection, nextDeviceId++, this);

@@ -208,6 +208,127 @@ public class UsbControllerLifecycleTest {
         assertFalse("A pad that never started is never announced", listener.has("added"));
     }
 
+    private void attach(UsbDevice pad) {
+        usbManager().addOrUpdateUsbDevice(pad, true);
+        app.sendBroadcast(new Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, pad));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void allowSwitchPro() {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(app).edit()
+                .putBoolean("checkbox_usb_switch_pro", true).commit();
+    }
+
+    private static boolean isLightsCommand(byte[] bytes) {
+        return bytes.length == 3 && bytes[0] == 1 && bytes[1] == 3;
+    }
+
+    @Test
+    public void aReceiverThatComesBackAsASwitchPadIsTakenAtOnceAndLeftAlone() throws Exception {
+        allowSwitchPro();
+        UsbDevice receiver = xboxReceiver();
+        // Android runs it in this mode, so only the detach concerns Nightjar.
+        listInput(receiver, 31, InputDevice.SOURCE_GAMEPAD);
+        bind(receiver).start();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, UsbPads.Connection.claims.get());
+
+        detach(receiver);
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS);
+        UsbDevice asSwitch = UsbPads.switchPro("/dev/bus/usb/001/031");
+        attach(asSwitch);
+        // No second of waiting: the claim ends Android's own requests to the pad.
+        for (int i = 0; i < 200 && UsbPads.Connection.claims.get() == 0; i++) Thread.sleep(5);
+        assertEquals(1, UsbPads.Connection.claims.get());
+        Thread.sleep(300);
+        assertEquals("Nothing may be sent to it", 0, UsbPads.Connection.outputs.size());
+
+        // It leaves by itself: no farewell either, and the next mode is free to be answered.
+        detach(asSwitch);
+        UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
+        assertEquals(0, UsbPads.Connection.outputs.size());
+        assertEquals(1, UsbPads.Connection.releases.get());
+    }
+
+    @Test
+    public void aRealProControllerGetsItsHandshakeRightAway() throws Exception {
+        allowSwitchPro();
+        UsbDevice pad = UsbPads.switchPro("/dev/bus/usb/001/032");
+        EightBitDoReceiver receivers = new EightBitDoReceiver();
+        assertFalse("Nothing was here before", receivers.attached(pad, 1000));
+        assertEquals(0, receivers.quietMs(pad, 1000));
+        receivers.detached(pad, 2000);
+        assertFalse("A Pro Controller plugged in again", receivers.attached(pad, 2500));
+        receivers.detached(xboxReceiver(), 10_000);
+        assertFalse("Long after the receiver", receivers.attached(pad, 10_001 + EightBitDoReceiver.RETURNS_WITHIN_MS));
+        receivers.detached(xboxReceiver(), 20_000);
+        assertFalse("On another bus", receivers.attached(UsbPads.switchPro("/dev/bus/usb/002/032"), 20_500));
+
+        // The same through the service: the usual second, then the handshake.
+        bind(UsbPads.device("/dev/bus/usb/001/001", 1, 1)).start();
+        attach(pad);
+        assertEquals(0, UsbPads.Connection.claims.get());
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
+        UsbPads.await(() -> !UsbPads.Connection.outputs.isEmpty());
+    }
+
+    @Test
+    public void aReceiverThatStaysASwitchPadIsUsedAsOne() {
+        EightBitDoReceiver receivers = new EightBitDoReceiver();
+        UsbDevice xbox = xboxReceiver(), asSwitch = UsbPads.switchPro("/dev/bus/usb/001/033");
+        receivers.detached(xbox, 1000);
+        assertTrue(receivers.attached(asSwitch, 3000));
+        assertEquals(EightBitDoReceiver.QUIET_MS, receivers.quietMs(asSwitch, 3000));
+        assertEquals("Access came late", EightBitDoReceiver.QUIET_MS - 2500, receivers.quietMs(asSwitch, 5500));
+        assertEquals(0, receivers.quietMs(asSwitch, 3000 + EightBitDoReceiver.QUIET_MS));
+        receivers.detached(xbox, 8000);
+        assertTrue(receivers.attached(asSwitch, 9000));
+        receivers.detached(xbox, 14_000);
+        assertFalse("The third time within a minute", receivers.attached(asSwitch, 15_000));
+        receivers.detached(xbox, 80_000);
+        assertTrue(receivers.attached(asSwitch, 81_000));
+    }
+
+    @Test
+    public void afterTheQuietTimeTheHandshakeFollows() throws Exception {
+        UsbDevice pad = UsbPads.switchPro("/dev/bus/usb/001/034");
+        UsbDeviceConnection connection = Shadow.newInstanceOf(UsbDeviceConnection.class);
+        SwitchProController controller = new SwitchProController(pad, connection, 1, listener, 300);
+        long before = System.nanoTime();
+        assertFalse("This pad never answers", controller.start());
+        assertTrue(System.nanoTime() - before >= 300_000_000L);
+        assertFalse(UsbPads.Connection.outputs.isEmpty());
+        controller.stop();
+        UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
+    }
+
+    @Test
+    public void aReceiverInXboxModeGetsItsLightsBeforeItGivesUp() throws Exception {
+        UsbDevice receiver = xboxReceiver();
+        UsbPads.Connection.sendIdleReports();
+        bind(UsbPads.device("/dev/bus/usb/001/001", 1, 1)).start();
+        attach(receiver);
+        assertEquals("Android's driver comes first", 0, UsbPads.Connection.claims.get());
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS);
+        UsbPads.await(() -> UsbPads.Connection.outputs.stream()
+                .anyMatch(UsbControllerLifecycleTest::isLightsCommand));
+    }
+
+    @Test
+    public void aReceiverAndroidRunsKeepsItsUsualSecond() throws Exception {
+        UsbDevice receiver = xboxReceiver();
+        UsbPads.Connection.sendIdleReports();
+        UsbPads.Connection.drivenByAndroid = true;
+        bind(UsbPads.device("/dev/bus/usb/001/001", 1, 1)).start();
+        attach(receiver);
+        shadowOf(Looper.getMainLooper()).idleFor(900, TimeUnit.MILLISECONDS);
+        assertTrue(UsbPads.Connection.outputs.isEmpty());
+        listInput(receiver, 35, InputDevice.SOURCE_GAMEPAD);
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS);
+        List<AbstractController> controllers = ReflectionHelpers.getField(service.get(), "controllers");
+        assertTrue("Android keeps it", controllers.isEmpty());
+    }
+
     @Test
     @LooperMode(LooperMode.Mode.PAUSED)
     public void firstDualSensePressAndBatteryFollowArrivalWhileTheMainLooperIsPaused() throws Exception {

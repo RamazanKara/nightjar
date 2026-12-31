@@ -32,13 +32,15 @@ public class ProblemReportHeaderTest {
         Application app = org.robolectric.RuntimeEnvironment.getApplication();
         ProblemReport.watchUsb(app);
         var pad = UsbPads.switchPro("private-device-path");
+        org.robolectric.util.ReflectionHelpers.setField(pad, "mVersion", "2.00");
         for (String action : new String[]{UsbManager.ACTION_USB_DEVICE_ATTACHED,
                 UsbManager.ACTION_USB_DEVICE_DETACHED, UsbManager.ACTION_USB_DEVICE_ATTACHED}) {
             app.sendBroadcast(new Intent(action).putExtra(UsbManager.EXTRA_DEVICE, pad));
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
         String report = ProblemReport.usbDriverSection();
-        assertTrue(report, report.matches("(?s).*\\d+ ms attach 057e:2009\\n\\d+ ms detach 057e:2009\\n\\d+ ms attach 057e:2009.*"));
+        assertTrue(report, report.matches("(?s).*; this report at \\d+ ms\\):.*"
+                + "\\d+ ms attach 057e:2009 version 2.00 3/0/0\\n\\d+ ms detach 057e:2009\\n\\d+ ms attach 057e:2009 version 2.00 3/0/0.*"));
         assertFalse(report.contains("private-device-path"));
     }
 

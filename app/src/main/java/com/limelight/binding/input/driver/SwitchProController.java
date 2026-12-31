@@ -9,6 +9,7 @@ import android.os.SystemClock;
 
 import com.limelight.LimeLog;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.utils.ProblemReport;
 
 /**
  * Userspace USB HID driver for the Nintendo Switch Pro Controller. Performs the USB handshake,
@@ -37,12 +38,22 @@ public class SwitchProController extends AbstractController {
     private boolean rumblePending, playerPending, forceUsbPending;
     private short rumbleLow, rumbleHigh;
     private int playerNumber;
+    /** How long to keep the pad to ourselves without a word before the handshake ({@link EightBitDoReceiver}). */
+    private final long quietMs;
+    /** Something was sent to the pad, so letting go has rumble and motion to turn off. */
+    private volatile boolean spoken;
     private long accelIntervalNs, gyroIntervalNs, lastAccelNs, lastGyroNs;
 
     public SwitchProController(UsbDevice device, UsbDeviceConnection connection, int deviceId, UsbDriverListener listener) {
+        this(device, connection, deviceId, listener, 0);
+    }
+
+    SwitchProController(UsbDevice device, UsbDeviceConnection connection, int deviceId, UsbDriverListener listener,
+                        long quietMs) {
         super(deviceId, listener, device.getVendorId(), device.getProductId(), device.getDeviceName());
         this.device = device;
         this.connection = connection;
+        this.quietMs = quietMs;
         type = MoonBridge.LI_CTYPE_NINTENDO;
         capabilities = MoonBridge.LI_CCAP_RUMBLE | MoonBridge.LI_CCAP_ACCEL | MoonBridge.LI_CCAP_GYRO |
                 MoonBridge.LI_CCAP_BATTERY_STATE;
@@ -180,6 +191,27 @@ public class SwitchProController extends AbstractController {
         }
     }
 
+    /** Leaves the claimed pad alone for {@link #quietMs}. False when it went away or was stopped meanwhile. */
+    private boolean keepQuiet() {
+        if (quietMs <= 0) {
+            return !stopped;
+        }
+        ProblemReport.recordUsbStep("Switch Pro: left alone for up to " + quietMs + " ms, an 8BitDo device was here before");
+        long deadline = System.nanoTime() + quietMs * 1000000L;
+        synchronized (outputLock) {
+            try {
+                for (long left; !stopped && (left = deadline - System.nanoTime()) > 0; ) {
+                    outputLock.wait(left / 1000000L + 1);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        ProblemReport.recordUsbStep(stopped ? "Switch Pro: gone while left alone" : "Switch Pro: still here, used as one");
+        return !stopped;
+    }
+
     // Runs on the device's USB worker: every step waits for the pad. A stop() meanwhile ends it
     // early; the release queued behind it cleans up.
     @Override
@@ -205,11 +237,16 @@ public class SwitchProController extends AbstractController {
             }
         }
 
+        if (!keepQuiet()) {
+            return false;
+        }
+        spoken = true;
         byte[] buffer = new byte[SwitchProReport.REPORT_SIZE];
         // Nothing else writes yet: the pad is announced only once its input thread runs.
         // Some compatible pads skip the speed change or the second handshake; SDL accepts that.
         if (!proprietary(buffer, SwitchProReport.PROPRIETARY_HANDSHAKE, true)) {
             LimeLog.warning("Switch Pro USB handshake failed");
+            ProblemReport.recordUsbStep("Switch Pro: no answer to the handshake");
             return false;
         }
         proprietary(buffer, SwitchProReport.PROPRIETARY_HIGH_SPEED, true);
@@ -237,6 +274,7 @@ public class SwitchProController extends AbstractController {
             return false;
         }
         LimeLog.info("Switch Pro USB HID ready");
+        ProblemReport.recordUsbStep("Switch Pro: ready");
         startOutput();
         inputThread = reportThread(this::readInput, "Switch Pro USB input");
         inputThread.start();
@@ -383,8 +421,10 @@ public class SwitchProController extends AbstractController {
         synchronized (outputLock) {
             if (hidInterface != null) {
                 // Leave the pad quiet: no rumble and the motion sensors off.
-                write(output.stopRumble());
-                write(output.subcommand(SwitchProReport.SUBCOMMAND_IMU, 1, 0));
+                if (spoken) {
+                    write(output.stopRumble());
+                    write(output.subcommand(SwitchProReport.SUBCOMMAND_IMU, 1, 0));
+                }
                 if (!connection.releaseInterface(hidInterface)) {
                     LimeLog.warning("Failed to release Switch Pro HID interface");
                 }
