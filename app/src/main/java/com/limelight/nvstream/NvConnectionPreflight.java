@@ -742,7 +742,9 @@ final class NvConnectionPreflight {
                     MoonBridge.requestRoaming(hintPrefs.clientRoaming, hintPrefs.roamingMetered);
                     NvConnectionAudio.Passthrough passthrough = NvConnectionAudio.passthrough(
                             hintPrefs, context.streamConfig.getApp(), audioRenderer,
-                            context.streamConfig.getAudioConfiguration().channelCount, AudioPassthrough::playableCodecs);
+                            context.streamConfig.getAudioConfiguration().channelCount, hintPrefs.audioPassthroughSpdif
+                                    ? channels -> AudioPassthrough.takesSpdif() ? AudioPassthrough.CODEC_AC3 : 0
+                                    : AudioPassthrough::playableCodecs);
                     MoonBridge.requestAudioPassthrough(passthrough.codecs());
                     MoonBridge.requestFrameWarp(hintPrefs.frameWarp, frameWarp.isSupported(), frameWarpHostTooOld);
                     MoonBridge.requestMotionCover(context.streamConfig.getMotionCover() &&

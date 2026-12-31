@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Automatyczny</string>
     <string name="audio_passthrough_ac3">Tylko Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Tylko Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) dla złącza optycznego lub ARC</string>
     <string name="audio_passthrough_output_fallback">To wyjście lub układ głośników nie obsługuje formatu %1$s. Używany jest Opus.</string>
     <string name="audio_passthrough_host_fallback">Komputer nie potwierdził formatu %1$s. Użyto Opus.</string>
     <string name="audio_output_stereo_only">To wyjście odtwarza tylko stereo, więc dźwięk przestrzenny jest miksowany do dwóch kanałów.</string>

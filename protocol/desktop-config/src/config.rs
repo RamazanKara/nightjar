@@ -81,6 +81,10 @@ pub struct Settings {
     pub quality_min_fps: u32,
     pub codec: CodecPreference,
     pub hdr: bool,
+    /// "Turn on this screen's HDR for HDR streams" (Windows, `hdr_switch`): a screen that can show
+    /// HDR and has it off in Windows is switched on for a stream with HDR turned on by hand, and
+    /// back afterwards. For this computer's screens, not a PC's or a profile's.
+    pub hdr_screen_switch: bool,
     /// "HDR brightness follows the desktop" (Linux): an HDR stream on a Wayland desktop scales
     /// with the desktop's brightness instead of showing at the brightness the PC sends
     /// (`stream::wl_scanout::Brightness`). Off: the PC's absolute brightness, which HDR10 means
@@ -121,6 +125,9 @@ pub struct Settings {
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
     pub windowed_launcher: bool,
     pub video_scaling: VideoScaling,
+    /// "Screen during a stream" (Android's `screen_timeout_minutes`): minutes without input after
+    /// which a stream lets go of the screen (`nightjar_policy::screen_rest`); 0 keeps it on.
+    pub screen_timeout_minutes: u32,
     pub align_video_top: bool,
     /// The display has variable refresh (G-Sync, FreeSync, HDMI VRR).
     pub vrr: bool,
@@ -157,6 +164,9 @@ pub struct Settings {
     /// Android's `performance_overlay_panel_opacity`): 100 is solid. Up to 8.1.1 `overlay_opacity` was
     /// a share of the panel's own 80 %.
     pub overlay_panel_opacity: u32,
+    /// The values Compact shows, bits of `nightjar_policy::overlay::METRICS` as Android's
+    /// `performance_overlay_metrics_mask` has them.
+    pub compact_overlay_metrics: u32,
     /// Append this device's battery percentage and local clock time to the compact performance overlay.
     pub compact_overlay_device_info: bool,
     pub mouse_mode: MouseMode,

@@ -11,9 +11,12 @@ use super::en;
 const HIDDEN: &[&str] = &[
     // Video
     "native_decoding",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     // Display & image
     "window_mode",
+    // iOS puts the app to sleep with the screen, which ends the stream.
+    "screen_timeout_minutes",
     // Controller: USB forwarding, wired DualSense HID audio, and background window input are desktop-only.
     "background_controllers",
     "local_steam_buttons",

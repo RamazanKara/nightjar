@@ -134,8 +134,11 @@ pub(super) const PRESET_KEYS: [&str; 10] = [
     "frame_pacing",
 ];
 
-/// Whether `section` holds a row a preset changes: only those show the presets.
+/// Whether the cards stand on this section's page: Quick settings, and wherever a row they change is.
 pub(in crate::ui) fn preset_section(section: &str) -> bool {
+    if section == essentials::QUICK_SETTINGS {
+        return true;
+    }
     SETTINGS_SECTIONS
         .iter()
         .position(|&name| name == section)
@@ -414,6 +417,72 @@ pub fn overlay_size_list(
             }
         })
         .response
+}
+
+/// Android's names for the values a one-line overlay can show (`hud_metric_*`).
+fn metric_name(metric: u32) -> &'static str {
+    use nightjar_policy::overlay::{
+        METRIC_BITRATE, METRIC_DECODE, METRIC_HOST_HW, METRIC_RTT_LOSS,
+    };
+    match metric {
+        METRIC_DECODE => tr("Decode time (ms)"),
+        METRIC_BITRATE => tr("Bitrate"),
+        METRIC_RTT_LOSS => tr("RTT & frame loss"),
+        METRIC_HOST_HW => tr("Host CPU & GPU"),
+        // The same in every language.
+        _ => "fps",
+    }
+}
+
+/// The values Compact shows as the settings and the Control Center name them.
+pub(in crate::ui) fn overlay_metrics_name(saved: u32) -> String {
+    let shown = nightjar_policy::overlay::shown_metrics(saved);
+    let names: Vec<&str> = nightjar_policy::overlay::METRICS
+        .into_iter()
+        .filter(|metric| shown & metric != 0)
+        .map(metric_name)
+        .collect();
+    names.join(", ")
+}
+
+/// The `list` of the values Compact shows. It stays open, as more than one may be chosen; the last one
+/// cannot be turned off. The button is `width` wide, or as wide as the settings' row has room for: all
+/// names together may be longer, so they end in "…" there and stand in full over the button.
+pub fn overlay_metrics_list(
+    ui: &mut Ui,
+    salt: &str,
+    width: Option<f32>,
+    saved: &mut u32,
+) -> Response {
+    let shown = nightjar_policy::overlay::shown_metrics(*saved);
+    let names = overlay_metrics_name(shown);
+    // Beside the words, else under them.
+    let beside = ui.layout().prefer_right_to_left();
+    let most = width.unwrap_or(if beside { 300.0 } else { f32::INFINITY });
+    let mut list = Combo::from_id_salt(salt).truncate();
+    if let Some(width) = width {
+        list = list.width(width);
+    }
+    // The list has the width to itself, not what stands beside it.
+    let button = ui.scope(|ui| {
+        ui.set_max_width(ui.available_width().min(most));
+        list.selected_text(&names)
+            .show_many_ui(ui, |ui| {
+                for metric in nightjar_policy::overlay::METRICS {
+                    let on = shown & metric != 0;
+                    let entry = crate::ui::widgets::many_option(ui, on, metric_name(metric));
+                    if entry.clicked() && shown != metric {
+                        *saved = shown ^ metric;
+                    }
+                }
+            })
+            .response
+    });
+    // Not `on_hover_text`, which would also give the list the values for its name.
+    button.inner.on_hover_ui(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.label(names);
+    })
 }
 
 /// An image enhancement's choice: the PC's app setting, on or off.

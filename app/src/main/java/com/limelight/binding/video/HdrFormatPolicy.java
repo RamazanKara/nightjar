@@ -108,7 +108,9 @@ public final class HdrFormatPolicy {
 
     /** The host's HdrFormats as the "HDR format" choice may ask from them. */
     public static int masked(int hostFormats, HdrFormatChoice choice) {
-        return NightjarPolicyJni.hdrFormatMask(hostFormats, choice == null ? 0 : choice.ordinal());
+        // HDR10+ is HDR10 with more in it, and the choice is about more delay for it: nothing else is asked for.
+        HdrFormatChoice asked = choice == HdrFormatChoice.HDR10_PLUS ? HdrFormatChoice.HDR10 : choice;
+        return NightjarPolicyJni.hdrFormatMask(hostFormats, asked == null ? 0 : asked.ordinal());
     }
 
     /**

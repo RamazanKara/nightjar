@@ -76,12 +76,12 @@ public class RecentStreamsTest {
     @Test public void aRowOfAnotherVersionOrOnlyHalfWrittenIsLeftOut() throws IOException {
         File directory = process("");
         assertTrue(directory.mkdirs());
-        write(new File(directory, "00000007-main-" + (BuildConfig.VERSION_CODE - 1)), "older version");
-        write(new File(directory, "00000008-split1-" + BuildConfig.VERSION_CODE + ".part"), "half a r");
+        write(new File(directory, "00000007-main-" + BuildConfig.VERSION_NAME + "-beta.1"), "older version");
+        write(new File(directory, "00000008-split1-" + BuildConfig.VERSION_NAME + ".part"), "half a r");
         assertTrue(RecentStreams.section(), RecentStreams.section().contains("None finished"));
         RecentStreams.add("new");
         assertEquals("Recent streams, oldest first (up to 8, times in UTC):\nnew | link unknown\n\n", RecentStreams.section());
-        assertTrue(new File(directory, "00000009-main-" + BuildConfig.VERSION_CODE).isFile());
+        assertTrue(new File(directory, "00000009-main-" + BuildConfig.VERSION_NAME).isFile());
     }
 
     /** With no room on the device the process that streamed still reports its own. */

@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">L’écran reste à %2$s Hz au lieu des %1$s Hz demandés. Android n’indique aucune raison (modes : %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">L’écran n’affiche que %1$d des %2$d fps : Android le limite à la moitié de la fréquence du stream.</string>
     <string name="stream_hdr_mode_unsupported">Ce mode d’écran ne peut pas afficher le HDR, le stream est donc en SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Cet écran n’affiche le HDR qu’à %1$s Hz : le stream passe donc à %1$s Hz au lieu de %2$s Hz. Désactivez le HDR pour retrouver la fréquence la plus élevée.</string>
     <string name="stream_hdr_not_negotiated">Le HDR a été demandé, mais le PC n’a pas envoyé de vidéo HDR, le stream est donc en SDR.</string>
     <string name="stream_hdr_host_sdr">Le HDR a été demandé, mais le PC indique du SDR. Activez le HDR dans Windows pour l’écran diffusé.</string>
     <string name="stream_hdr_no_metadata">Le HDR est actif, mais le PC n’a envoyé aucune donnée de mastering, la luminosité peut donc paraître incorrecte.</string>

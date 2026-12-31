@@ -471,6 +471,7 @@ final class GameConnection {
         if (game.gameTouchControls != null) game.gameTouchControls.releaseInput();
         game.overlays.stopHardwareMetricsPolling();
         game.audioRenderer = null;
+        game.lifecycle.stopSpokenSound();
         game.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (game.lowLatencyWifiLock != null && game.lowLatencyWifiLock.isHeld()) game.lowLatencyWifiLock.release();
         if (game.highPerfWifiLock != null && game.highPerfWifiLock.isHeld()) game.highPerfWifiLock.release();
@@ -914,9 +915,12 @@ final class GameConnection {
             AndroidAudioRenderer androidAudio = renderers.audio instanceof AndroidAudioRenderer
                     ? (AndroidAudioRenderer) renderers.audio : null;
             if (androidAudio != null) {
+                androidAudio.setSpdif(game.prefConfig.audioPassthroughSpdif);
+                androidAudio.setSpdifRefusedListener(game.streamRecovery::onSpdifRefused);
+                if (game.getIntent().getBooleanExtra(Game.EXTRA_SPDIF_OFF, false)) androidAudio.refuseSpdif();
                 androidAudio.rememberSound(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
                 androidAudio.noteVideoMode(game.videoOutput.getVideoDisplay().getMode().getModeId());
-                androidAudio.setLocalVolume(game.localStreamVolumePct / 100f);
+                androidAudio.setLocalVolume(game.lifecycle.streamVolume());
                 androidAudio.setLocalMuted(game.localStreamMuted);
             }
             game.audioRenderer = androidAudio;
