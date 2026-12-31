@@ -130,6 +130,15 @@ impl App {
             .map(str::to_owned)
     }
 
+    /// Keeps the place the player dragged the on-screen menu button to for every later stream.
+    fn keep_menu_button_place(&mut self) {
+        if let Some(place) = self.overlay.floating_orb.take_moved()
+            && let Err(e) = self.store.save_menu_button_place(&place)
+        {
+            eprintln!("nightjar: the on-screen menu button's place not saved: {e}");
+        }
+    }
+
     pub(crate) fn begin_stream(
         &mut self,
         connecting: Connecting,
@@ -142,9 +151,13 @@ impl App {
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);
+        // Split screen's other side may have had it until now.
+        self.keep_menu_button_place();
         let magnifier = std::mem::take(&mut self.overlay.magnifier);
         self.overlay = StreamOverlay::default();
         self.overlay.magnifier = magnifier;
+        self.overlay.floating_orb =
+            ui::stream_hud::FloatingOrbState::at(self.store.menu_button_place());
         // Connection can finish before the next launcher frame. A queued
         // Back press must not escape to the overlay or the returning launcher.
         self.gui.cancel_launcher_nav();
@@ -973,6 +986,7 @@ impl App {
         let stopped_host = streaming.host_id;
         let closes_app = streaming.closes_app;
         self.overlay.floating_orb_finger = None;
+        self.keep_menu_button_place();
         if let Some(saved) = self.overlay.magnifier.unsaved()
             && let Err(e) = self.store.save_magnifier(&saved)
         {

@@ -17,6 +17,7 @@ use egui::{
 use super::design_tokens as t;
 use crate::strings::tr;
 use crate::theme::{obsidian_ruby as ob, radius, regular, semibold, space, text};
+use nightjar_desktop_config::menu_button_place::MenuButtonPlace;
 use nightjar_desktop_config::performance::Reading;
 
 /// The round of the statistics capsule.
@@ -1089,6 +1090,8 @@ pub struct FloatingOrbState {
     /// The orb's points over this pass's: the open Control Center has a zoom of its own, in which
     /// the orb keeps the size and the place it has over the stream.
     pub scale: f32,
+    /// The player dragged it to a place that is not kept for later streams yet.
+    pub(super) moved: bool,
 }
 
 impl Default for FloatingOrbState {
@@ -1104,11 +1107,30 @@ impl Default for FloatingOrbState {
             drag_distance: 0.0,
             last_rect: None,
             scale: 1.0,
+            moved: false,
         }
     }
 }
 
 impl FloatingOrbState {
+    /// The orb where the player left it in an earlier stream, or at its usual place.
+    pub fn at(place: Option<MenuButtonPlace>) -> Self {
+        let mut orb = Self::default();
+        if let Some(MenuButtonPlace { x, y }) = place {
+            (orb.norm_x, orb.norm_y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        }
+        orb
+    }
+
+    /// Where the player dragged it since the last call, for [`Self::at`] in later streams. A place it
+    /// has by itself, as on iPhone Duo's screens, is not the player's.
+    pub fn take_moved(&mut self) -> Option<MenuButtonPlace> {
+        std::mem::take(&mut self.moved).then_some(MenuButtonPlace {
+            x: self.norm_x,
+            y: self.norm_y,
+        })
+    }
+
     /// The orb's diameter and its margin in this pass's points.
     fn measures(&self) -> (f32, f32) {
         (
@@ -1387,6 +1409,7 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
                 state.pointer_down = false;
                 if was_drag {
                     state.snap_to_nearest_edge();
+                    state.moved = true;
                     let snapped = clear_of_camera(state.rect_in(viewport), camera);
                     state.last_rect = Some(snapped);
                     let still_over = ctx
@@ -2394,6 +2417,23 @@ mod tests {
             !orb.over_orb(mid),
             "last_rect must reflect snapped position immediately"
         );
+        // The player's own place is kept once, and the next stream's orb stands there.
+        let left = orb.take_moved().expect("dragged");
+        assert_eq!(orb.take_moved(), None);
+        let mut next = FloatingOrbState::at(Some(left));
+        assert_eq!(next.rect_in(vp), orb.rect_in(vp));
+        assert_eq!(next.take_moved(), None, "already kept");
+    }
+
+    /// The usual places are not the player's, and a damaged file never puts the orb off the screen.
+    #[test]
+    fn only_a_dragged_orb_has_a_place_to_keep() {
+        let vp = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+        let mut orb = FloatingOrbState::at(None);
+        assert_eq!(orb.rect_in(vp), FloatingOrbState::default().rect_in(vp));
+        assert_eq!(orb.take_moved(), None);
+        let far = FloatingOrbState::at(Some(MenuButtonPlace { x: 9.0, y: -4.0 }));
+        assert!(vp.contains_rect(far.rect_in(vp)));
     }
 
     /// Hidden (the focus went for a moment, as folding does) and shown again, the orb takes no tap
