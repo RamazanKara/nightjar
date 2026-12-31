@@ -30,7 +30,7 @@ fn only_a_bundle_this_user_can_replace_is_a_mac_app() {
     });
     assert_eq!(
         refused,
-        CopyKind::Portable,
+        CopyKind::Sideloaded("macos"),
         "on a mounted disk image, or in a folder of someone else's"
     );
     assert_eq!(
@@ -48,16 +48,16 @@ fn only_a_bundle_this_user_can_replace_is_a_mac_app() {
     std::fs::write(dir.join("nightjar"), b"").unwrap();
     assert_eq!(
         copy(&dir.join("nightjar"), |_| true),
-        CopyKind::Portable,
+        CopyKind::Sideloaded("macos"),
         "a build"
     );
     let (_, exe) = bundle_in(&dir, "Nightjar.folder");
-    assert_eq!(copy(&exe, |_| true), CopyKind::Portable, "no bundle");
+    assert_eq!(copy(&exe, |_| true), CopyKind::Sideloaded("macos"), "no bundle");
     let (bundle, _) = bundle_in(&dir, "Tool.app");
     std::fs::write(bundle.join("Contents").join("nightjar"), b"").unwrap();
     assert_eq!(
         copy(&bundle.join("Contents").join("nightjar"), |_| true),
-        CopyKind::Portable,
+        CopyKind::Sideloaded("macos"),
         "not the bundle's program"
     );
     let (_, exe) = bundle_in(
@@ -66,16 +66,16 @@ fn only_a_bundle_this_user_can_replace_is_a_mac_app() {
     );
     assert_eq!(
         copy(&exe, |_| true),
-        CopyKind::Portable,
+        CopyKind::Sideloaded("macos"),
         "macOS runs it from somewhere else"
     );
     assert_eq!(
         copy(Path::new("Nightjar.app/Contents/MacOS/nightjar"), |_| true),
-        CopyKind::Portable,
+        CopyKind::Sideloaded("macos"),
         "a relative bundle path is never replaced"
     );
     assert!(
-        CopyKind::Portable.checks(),
+        CopyKind::Sideloaded("macos").checks(),
         "and each of them still has the link"
     );
 }
@@ -318,7 +318,7 @@ mod on_a_mac {
         );
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(refused);
-        assert_eq!(copy, CopyKind::Portable, "the link");
+        assert_eq!(copy, CopyKind::Sideloaded("macos"), "the link");
     }
 
     #[test]

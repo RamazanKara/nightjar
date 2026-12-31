@@ -1691,8 +1691,15 @@ jobs:
           if [[ -s previous/nightjar-source.json ]]; then cp previous/nightjar-source.json out/; fi
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease --latest=false); fi
-          # rc.yml made a release candidate's release as a draft with its text: publish it now.
-          if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then flags+=(--draft=false); fi
+          # rc.yml made a release candidate's release as a draft with its text: publish it now, and say there as well
+          # that the Apple packages follow.
+          if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            flags+=(--draft=false)
+            if gh release view "$GITHUB_REF_NAME" --json body --jq .body > candidate.md 2> /dev/null; then
+              python3 scripts/apple_release.py body --version "$VERSION" --body candidate.md
+              flags+=(--notes-file candidate.md)
+            fi
+          fi
           published_here=false
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # CI replaces assets only on a draft; a published release keeps what it has.
@@ -1745,12 +1752,12 @@ jobs:
         run: echo "::notice::dry run of $VERSION built and verified (APKs, bundle, desktop client, LG webOS .ipk); nothing was published"
 
   apple:
-    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release. A release
-    # candidate gets them only when somebody runs that workflow on its tag.
+    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release or candidate.
     needs: [preflight, release]
     if: >-
       ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' &&
-        github.ref_type == 'tag' && !inputs.dry_run && !contains(needs.preflight.outputs.version, '-') }}
+        github.ref_type == 'tag' && !inputs.dry_run &&
+        (!contains(needs.preflight.outputs.version, '-') || contains(needs.preflight.outputs.version, '-rc.')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

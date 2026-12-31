@@ -6,7 +6,8 @@
     publish --tag vX.Y.Z --dir <folder>    uploads the built packages, their checksums and the release text
     body --version X.Y.Z --body <file>     adds "they follow" to a new release's text (release.yml)
 
-`plan` without a tag takes the latest release. The tests ran in the Rubylight repository, where Nightjar is
+`plan` without a tag takes the latest release. With --wait-for-tests, which is how it starts without a person, a
+release candidate gets one try, and one whose tests failed only a warning. The tests ran in the Rubylight repository, where Nightjar is
 developed: a tag's commit has the same files there as the commit it was mirrored from. A package that a
 published release already has is never replaced.
 """
@@ -63,7 +64,8 @@ def text(version, present):
                if job not in present]
     if waiting:
         listed = waiting[0] if len(waiting) == 1 else f"{', '.join(waiting[:-1])} and {waiting[-1]}"
-        parts.append(f"**{listed}:** the {version} download follows here as soon as it is built and tested.")
+        when = "once its tests have passed, unless a newer beta comes first" if "-" in version else "as soon as it is built and tested"
+        parts.append(f"**{listed}:** the {version} download follows here {when}.")
     return f"{BEGIN}\n" + "\n\n".join(parts) + f"\n{END}"
 
 
@@ -168,6 +170,29 @@ def release(tag):
     return json.loads(gh("release", "view", *([tag] if tag else []), "--json", fields))
 
 
+def gone(tag):
+    """Whether a full release has deleted this candidate."""
+    try:
+        release(tag)
+    except subprocess.CalledProcessError as error:
+        return "release not found" in error.stderr
+    return False
+
+
+def tried(tag):
+    """The page of an earlier run that needed a Mac for this candidate. release-apple.yml names its runs after the tag."""
+    repository = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions"
+    for run in api(f"{repository}/workflows/release-apple.yml/runs?per_page=100")["workflow_runs"]:
+        # One that ended well built everything, or nothing because the tests still ran.
+        if (run["display_title"] == f"Apple packages for {tag}" and run["conclusion"] != "success"
+                and str(run["id"]) != os.environ["GITHUB_RUN_ID"]):
+            jobs = api(f"{repository}/runs/{run['id']}/jobs?per_page=100")["jobs"]
+            # retry-apple-runner.yml may be about to get a Mac for it.
+            if run["run_attempt"] > 1 or any(job["name"] in packages(tag) and job["conclusion"] not in (None, "skipped") for job in jobs):
+                return run["html_url"]
+    return None
+
+
 def uploaded(found):
     """The release's packages by name, with their SHA-256. An upload that broke off leaves a file in another state."""
     return {asset["name"]: (asset.get("digest") or "").removeprefix("sha256:").lower() for asset in found["assets"]
@@ -194,18 +219,26 @@ def plan(args):
     # A release from before this workflow has no such text and is left alone.
     body = found["body"].replace("\r\n", "\n")
     repair = bool(present) and BEGIN in body and text(version, present) not in body
-    if any(missing.values()):
+    candidate = bool(match[2]) and args.wait_for_tests
+    if candidate and any(missing.values()) and (run := tried(tag)):
+        print(f"::notice::{tag} had its try, and only a person starts another: {run}")
+        missing = dict.fromkeys(missing, False)
+    elif any(missing.values()):
         try:
             results = tests(tag, bool(match[2]), args.tested)
         except Untested:
             print(f"::notice::the Mac run on {args.tested} tested other code than {tag}'s; nothing to do")
             results, missing = {}, dict.fromkeys(missing, False)
         failed = [WORKFLOWS[name] for name, result in results.items() if result == "failed"]
-        if failed:
+        if failed and candidate:
+            # Nobody has to act: Rubylight shows the failed run, and the next candidate gets its own.
+            print(f"::warning::{tag} gets no Apple packages: the tests for {' and '.join(failed)} failed or were cancelled")
+            missing = dict.fromkeys(missing, False)
+        elif failed:
             raise SystemExit(f"::error::the tests for {' and '.join(failed)} did not pass on {tag}'s code. Nothing was "
                              "built. Run them again if they were cancelled or got no Mac; otherwise fix the cause on main and "
                              "release the fix.")
-        if "waiting" in results.values():
+        elif "waiting" in results.values():
             if not args.wait_for_tests:
                 raise SystemExit(f"::error::the Mac tests of {tag}'s code have not finished in {SOURCE}")
             # Rubylight's nightjar-apple.yml starts this workflow again.
@@ -280,10 +313,13 @@ def main():
     command.add_argument("--version", required=True)
     command.add_argument("--body", type=Path, required=True)
     args = parser.parse_args()
-    if args.command == "plan":
-        plan(args)
-    elif args.command == "publish":
-        publish(args)
+    if args.command != "body":
+        try:
+            (plan if args.command == "plan" else publish)(args)
+        except subprocess.CalledProcessError:
+            if "-rc." not in args.tag or not gone(args.tag):
+                raise
+            print(f"::notice::{args.tag} is gone: a full release replaced it")
     else:
         args.body.write_text(with_text(args.body.read_text(encoding="utf-8"), args.version, []), encoding="utf-8")
 
