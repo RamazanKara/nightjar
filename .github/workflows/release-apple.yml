@@ -186,6 +186,7 @@ jobs:
           name: mac-release
           path: dist/nightjar-desktop-*-macos-universal.dmg
           if-no-files-found: error
+          retention-days: 7
 
   ios:
     # The universal iOS & iPadOS 16+ client (arm64): protocol/desktop/package-ios.py --ipa builds
@@ -260,6 +261,7 @@ jobs:
           name: ios-release
           path: dist/nightjar-ios-*-arm64.ipa
           if-no-files-found: error
+          retention-days: 7
 
   tvos:
     # The Apple TV 4K client (tvOS 17+, arm64), ad-hoc signed for sideloading like the iOS package.
@@ -325,6 +327,7 @@ jobs:
           name: tvos-release
           path: dist/nightjar-tvos-*-arm64.ipa
           if-no-files-found: error
+          retention-days: 7
 
   publish:
     # Publishes what was built, also when another package failed: a rerun of the failed job adds that one.
