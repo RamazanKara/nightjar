@@ -102,10 +102,12 @@ public final class FullRangePolicy {
                 " range " + outputKey(format, MediaFormat.KEY_COLOR_RANGE) + rate(format);
     }
 
-    /** Codec2 hands it back as an int, other stacks may use a float. */
+    /** Codec2 hands it back as an int, other stacks may use a float. Anything else is left out: getNumber would throw. */
     private static String rate(MediaFormat format) {
-        Number rate = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? format.getNumber(MediaFormat.KEY_FRAME_RATE) : null;
-        return rate == null ? "" : " rate " + rate;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "";
+        int type = format.getValueTypeForKey(MediaFormat.KEY_FRAME_RATE);
+        return type == MediaFormat.TYPE_INTEGER || type == MediaFormat.TYPE_FLOAT
+                ? " rate " + format.getNumber(MediaFormat.KEY_FRAME_RATE) : "";
     }
 
     private static String outputKey(MediaFormat format, String key) {

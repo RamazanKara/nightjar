@@ -201,6 +201,11 @@ public class FullRangePolicyTest {
         full.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
         assertEquals("2944x1840 color 2130708361 standard 1 transfer 3 range 1 rate 30",
                 FullRangePolicy.outputDescription(full));
+        full.setFloat(MediaFormat.KEY_FRAME_RATE, 59.94f);
+        assertTrue(FullRangePolicy.outputDescription(full).endsWith(" range 1 rate 59.94"));
+        // The report is written on the way to the decoder's release, which nothing may keep from happening.
+        full.setString(MediaFormat.KEY_FRAME_RATE, "60");
+        assertTrue(FullRangePolicy.outputDescription(full).endsWith(" range 1"));
 
         MediaFormat withoutRange = MediaFormat.createVideoFormat("video/raw", 1920, 1080);
         withoutRange.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
