@@ -242,17 +242,19 @@ impl Companion {
     pub fn end(mut self) {
         drop(self.input.take());
         let spawned = std::thread::Builder::new().name("second screen end".into()).spawn(move || {
+            // All of it moves here: Windows stops the process as soon as its job is dropped.
+            let mut second = self;
             let deadline = Instant::now() + END_WAIT;
             loop {
-                match self.child.try_wait() {
+                match second.child.try_wait() {
                     Ok(Some(_)) => return,
                     Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
                     Ok(None) => {
                         eprintln!("nightjar: second screen: still running {} s after the first screen's end, stopping it", END_WAIT.as_secs());
-                        if let Err(e) = self.child.kill() {
+                        if let Err(e) = second.child.kill() {
                             eprintln!("nightjar: second screen: could not be stopped: {e}");
                         }
-                        let _ = self.child.wait();
+                        let _ = second.child.wait();
                         return;
                     }
                     Err(e) => {
@@ -512,29 +514,41 @@ mod tests {
         assert!(target(&HostRecord::default(), &game, &[], None).is_err());
     }
 
-    /// The first line on the second screen's input is the PIN lock's hand-over; what follows only
-    /// keeps the input open.
-    /// Closing Nightjar ended the second screen's process before it had put its monitor's HDR back.
-    // Linux and macOS (unix): the stand-in for the process is a shell script.
-    #[cfg(unix)]
+    /// Closing Nightjar ended the second screen's process before it had put its monitor's HDR back,
+    /// on Windows with the job object that holds it.
     #[test]
     fn leaving_waits_until_the_second_screen_has_tidied_up() {
-        let done = std::env::temp_dir().join(format!("nightjar-second-screen-{}", std::process::id()));
+        let (dir, name) = (std::env::temp_dir(), format!("nightjar-second-screen-{}", std::process::id()));
+        let done = dir.join(&name);
         let _ = std::fs::remove_file(&done);
-        let mut child = Command::new("sh")
-            .args(["-c", "read line; sleep 0.3; : > \"$0\""])
-            .arg(&done)
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
+        // Stands in for the process: its input closes, it takes a moment, and leaves a file.
+        let (shell, run, script) = if cfg!(windows) {
+            ("cmd", "/c", format!("set /p line= & ping -n 2 127.0.0.1 > nul & type nul > {name}"))
+        } else {
+            ("sh", "-c", format!("read line; sleep 0.3; : > {name}"))
+        };
+        let mut child = Command::new(shell).args([run, &script]).current_dir(&dir).stdin(Stdio::piped()).spawn().unwrap();
         let input = child.stdin.take();
-        Companion { child, monitors: [0; 2], input }.end();
+        #[cfg(windows)]
+        let job = job_object::JobGuard::assign(&child);
+        #[cfg(windows)]
+        assert!(job.is_some());
+        Companion {
+            child,
+            monitors: [0; 2],
+            input,
+            #[cfg(windows)]
+            _job: job,
+        }
+        .end();
         assert!(!done.exists());
         wait_ended();
         assert!(done.exists());
         let _ = std::fs::remove_file(&done);
     }
 
+    /// The first line on the second screen's input is the PIN lock's hand-over; what follows only
+    /// keeps the input open.
     #[test]
     fn the_first_line_on_the_input_is_the_hand_over() {
         let token = "ab".repeat(32);

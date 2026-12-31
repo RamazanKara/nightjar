@@ -1673,9 +1673,7 @@ fn finish_app(mut app: App) -> Result<(), String> {
     // second screen has put back its own.
     #[cfg(windows)]
     {
-        if app.hdr_switch.something_noted() {
-            nightjar_desktop_media::second_screen::wait_ended();
-        }
+        nightjar_desktop_media::second_screen::wait_ended();
         app.hdr_switch.finish();
     }
     if app.autostream.as_ref().is_some_and(|a| a.failed) {

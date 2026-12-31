@@ -506,3 +506,86 @@ fn a_window_that_joins_another_says_nothing_of_turning_on() {
     second.finish();
     assert_eq!(screens.now(), OFF);
 }
+
+#[test]
+fn a_screen_on_its_way_to_sdr_is_not_the_players_own_hdr() {
+    let (dir, screens) = (Dir::new("on-its-way"), Arc::new(Fake::with(ScreenHdr { asked: false, ..ON })));
+    let mut switch = dir.switch(&screens);
+    let mut now = Instant::now();
+    // Another window has asked Windows for SDR and its note is gone; the screen follows later.
+    let other = dir.notes().change().unwrap();
+    assert_eq!(asks(&mut switch, &*screens, SCREEN, now), Start::Wait { reread: false });
+    assert!(switch.turning_on(), "and the player hears of it");
+    screens.by_hand(false);
+    drop(other);
+    assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
+    assert!(screens.now().on && dir.notes().has(SCREEN));
+    switch.finish();
+    assert_eq!(screens.now(), OFF);
+}
+
+#[test]
+fn leaving_takes_over_from_a_window_that_went_without_putting_back() {
+    let (dir, screens) = (Dir::new("took-over"), Arc::new(Fake::with(OFF)));
+    let answered = Arc::new(AtomicBool::new(false));
+    let wake = answered.clone();
+    let mut first = HdrSwitch::new(dir.0.clone(), screens.clone(), Arc::new(move || wake.store(true, Ordering::Release)));
+    let mut second = dir.switch(&screens);
+    let mut now = Instant::now();
+    assert_eq!(started(&mut first, &*screens, SCREEN, &mut now), Start::Go);
+    assert_eq!(started(&mut second, &*screens, SCREEN, &mut now), Start::Go);
+    // The first stream ends while the second still runs, then the second's process is gone.
+    answered.store(false, Ordering::Release);
+    first.step(true, false, now);
+    while !answered.load(Ordering::Acquire) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(screens.now().on);
+    drop(second);
+    first.finish();
+    assert_eq!(screens.now(), OFF);
+}
+
+#[test]
+fn leaving_gives_the_way_back_its_own_time() {
+    /// Before Windows 11 24H2: the request reads as done only once the screen has changed.
+    struct Old(Mutex<(bool, Instant)>);
+    const TAKES: Duration = Duration::from_millis(600);
+    impl Screens for Old {
+        fn state(&self, _: &str) -> Result<Option<ScreenHdr>, String> {
+            let (wanted, since) = *self.0.lock().unwrap();
+            Ok(Some(if wanted == (since.elapsed() >= TAKES) { ON } else { OFF }))
+        }
+        fn set(&self, _: &str, on: bool) -> Result<(), String> {
+            *self.0.lock().unwrap() = (on, Instant::now());
+            Ok(())
+        }
+        fn remote_session(&self) -> bool {
+            false
+        }
+        fn on_battery(&self) -> bool {
+            false
+        }
+    }
+    let dir = Dir::new("own-time");
+    let screens = Arc::new(Old(Mutex::new((false, Instant::now()))));
+    std::thread::sleep(TAKES);
+    let mut switch = HdrSwitch::new(dir.0.clone(), screens.clone(), Arc::new(|| {}));
+    assert_eq!(asks(&mut switch, &*screens, SCREEN, Instant::now()), Start::Wait { reread: false });
+    // Enough for either change, too short for both.
+    switch.finish_within(TAKES * 7 / 4);
+    assert!(!dir.notes().has(SCREEN), "no note stays that later takes the player's own HDR");
+    assert_eq!(screens.state(SCREEN), Ok(Some(OFF)));
+}
+
+#[test]
+fn a_note_is_never_there_half_written() {
+    let dir = Dir::new("whole");
+    dir.notes().hold(SCREEN).unwrap();
+    let (note, before) = (dir.notes().path(SCREEN, "note"), dir.0.join("before"));
+    fs::write(&note, "torn").unwrap();
+    fs::hard_link(&note, &before).unwrap();
+    dir.notes().write(SCREEN).unwrap();
+    assert_eq!(dir.notes().all(), [SCREEN]);
+    assert_eq!(fs::read_to_string(&before).unwrap(), "torn", "a finished file took its place, nobody wrote into it");
+}

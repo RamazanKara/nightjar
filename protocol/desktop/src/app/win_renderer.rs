@@ -101,6 +101,13 @@ pub(crate) fn may_switch_screen_hdr(settings: &config::Settings, hdr_auto: bool)
     settings.hdr && settings.hdr_screen_switch && !hdr_auto
 }
 
+/// Whether a start plays in the HDR the window shows. Not after a refusal: the screen is on its way
+/// back to SDR then, and the window can still have the brightness of the screen it opened on.
+#[cfg(any(windows, test))]
+pub(crate) fn start_takes_hdr(refused: bool, window_hdr: bool) -> bool {
+    !refused && window_hdr
+}
+
 #[cfg(windows)]
 impl App {
     /// Brings the window's screen to HDR for a stream with `settings`, or back for one that takes
@@ -132,16 +139,20 @@ impl App {
         }
     }
 
-    /// Puts the screen's HDR back once no stream runs, starts or comes back.
-    pub(crate) fn hdr_switch_step(&mut self) {
+    /// Puts the screen's HDR back once no stream runs, starts or comes back. True: there is
+    /// something new to draw.
+    #[must_use]
+    pub(crate) fn hdr_switch_step(&mut self) -> bool {
         let idle =
             !self.stream_holds_renderer() && !self.stream_comes() && self.pending_end.is_none();
         let may_retry = matches!(self.launcher.dialog, Dialog::ConnectFailed { .. });
         self.hdr_switch.step(idle, may_retry, Instant::now());
-        if self.hdr_switch.take_late_notice() {
+        let late = self.hdr_switch.take_late_notice();
+        if late {
             self.launcher
                 .toast(tr("This display’s HDR is off again, as before the stream."));
         }
+        late
     }
 
     pub(crate) fn screen_hdr_coming(&self) -> bool {
@@ -187,7 +198,7 @@ impl App {
     /// requires it (`windows_needs_linear_with`), so SDR and 10-bit SDR streams on SDR/Optimus
     /// displays avoid DWM scRGB composition overhead and desktop washout.
     pub(crate) fn switch_for_stream(&mut self, settings: &config::Settings) {
-        let window_hdr = self.window_shows_hdr();
+        let window_hdr = self.start_shows_hdr();
         let display_hdr = !settings.hdr && window_hdr;
         let (caps, sdr10_scrgb) = if settings.sdr_10bit && !settings.hdr {
             let device =
@@ -239,6 +250,11 @@ impl App {
         windows_display_hdr(sdl::compositor_window_hdr(self.window), || {
             sdl::window_monitor_hdr(self.window)
         })
+    }
+
+    /// [`Self::window_shows_hdr`], for the stream that starts.
+    pub(crate) fn start_shows_hdr(&self) -> bool {
+        start_takes_hdr(self.hdr_switch.refusal().is_some(), self.window_shows_hdr())
     }
 
     /// Switches the Windows D3D11 swapchain into 16-bit float scRGB while the interactive HDR

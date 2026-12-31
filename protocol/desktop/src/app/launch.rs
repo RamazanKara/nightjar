@@ -1445,7 +1445,11 @@ impl App {
             || (settings.hdr && kms_planes && kms_display_hdr(self.window));
         // The renderer's report stays when the window moves off a screen with HDR on.
         #[cfg(windows)]
-        let hdr_output = hdr_output && (!settings.hdr || self.window_shows_hdr());
+        let hdr_output = hdr_output && (!settings.hdr || self.start_shows_hdr());
+        #[cfg(windows)]
+        let may_come = self.hdr_switch.refusal().is_none();
+        #[cfg(not(windows))]
+        let may_come = true;
         // The window's HDR report can come a moment after it is shown. The start waits for it
         // over the next frames and comes back here (`network_launch`), so the launcher keeps
         // drawing and Cancel works; at the wait's end it goes on with what the window reports.
@@ -1455,7 +1459,7 @@ impl App {
             && hdr_wait_goes_on(
                 &mut self.hdr_wait,
                 Instant::now(),
-                sdl::window_hdr_may_come(self.renderer),
+                may_come && sdl::window_hdr_may_come(self.renderer),
             )
         {
             self.network_launch = Some((host_id, app_id, resume, kind));

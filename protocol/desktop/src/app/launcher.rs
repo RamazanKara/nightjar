@@ -1443,7 +1443,7 @@ impl App {
         self.leave_hdr_after_stream();
         #[cfg(windows)]
         {
-            self.hdr_switch_step();
+            state_changed |= self.hdr_switch_step();
             self.apply_graphics_card();
         }
         #[cfg(windows)]

@@ -185,6 +185,13 @@ fn only_hdr_turned_on_by_hand_switches_the_screen() {
 }
 
 #[test]
+fn a_refused_screen_starts_no_hdr_stream_while_it_goes_back() {
+    assert!(win_renderer::start_takes_hdr(false, true));
+    assert!(!win_renderer::start_takes_hdr(false, false));
+    assert!(!win_renderer::start_takes_hdr(true, true));
+}
+
+#[test]
 fn a_refused_hdr_start_says_its_reason_first() {
     let shown =
         |failure| launch::refusal_text("HDR output unavailable", "On battery. Plug in.", failure);

@@ -139,11 +139,14 @@ impl Notes {
         }
     }
 
-    /// On the disk before the screen changes.
+    /// On the disk before the screen changes, and whole from the first moment: [`Self::all`] of
+    /// another window takes a half-written note for a torn one.
     fn write(&self, screen: &str) -> io::Result<()> {
-        let mut file = File::create(self.path(screen, "note"))?;
+        let part = self.path(screen, "tmp");
+        let mut file = File::create(&part)?;
         file.write_all(screen.as_bytes())?;
-        file.sync_all()
+        file.sync_all()?;
+        fs::rename(part, self.path(screen, "note"))
     }
 
     fn has(&self, screen: &str) -> bool {
@@ -501,11 +504,13 @@ impl HdrSwitch {
             }
             // Switched off since the last stream: on again for this one.
             self.phase = Phase::Idle;
-        } else if state.on && !self.notes.has(&screen) {
+        } else if state.on && state.asked && !self.notes.has(&screen) {
             // The player's own HDR: nothing to switch, to wait for or to put back.
             return Start::Go;
         }
-        self.switching = !state.on;
+        // On and no longer asked for: another window is just switching it off, and it is on again
+        // for this one after that.
+        self.switching = !(state.on && state.asked);
         self.reread_at = None;
         self.phase = Phase::TurningOn(self.work(move |screens, notes| turn_on(screens, notes, screen)));
         Start::Wait { reread: false }
@@ -570,22 +575,27 @@ impl HdrSwitch {
 
     /// Nightjar closes: every screen goes back before the process does, also one an earlier try left.
     pub fn finish(&mut self) {
-        let deadline = Instant::now() + LEAVE_WAIT;
-        let left = || deadline.saturating_duration_since(Instant::now());
+        self.finish_within(LEAVE_WAIT);
+    }
+
+    /// `wait`: for the change under way, and again for the way back.
+    fn finish_within(&mut self, wait: Duration) {
         match &self.phase {
             // Dropped with its lock; the note says what to put back.
-            Phase::TurningOn(done) => drop(done.recv_timeout(left())),
+            Phase::TurningOn(done) => drop(done.recv_timeout(wait)),
             Phase::PuttingBack { done, .. } => {
-                let _ = done.recv_timeout(left());
-                self.phase = Phase::Idle;
-                return;
+                // What it had to leave can go back by now: another window is gone, the PC unlocked.
+                if done.recv_timeout(wait).is_err() || !self.something_noted() {
+                    self.phase = Phase::Idle;
+                    return;
+                }
             }
             Phase::Idle if !self.something_noted() => return,
             Phase::Idle | Phase::Held { .. } => {}
         }
         self.begin_put_back(false);
         if let Phase::PuttingBack { done, .. } = &self.phase
-            && done.recv_timeout(left()).is_err()
+            && done.recv_timeout(wait).is_err()
         {
             eprintln!("nightjar: HDR switch: the screen did not answer while leaving; the next start puts it back");
         }
