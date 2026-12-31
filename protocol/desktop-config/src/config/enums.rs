@@ -413,6 +413,16 @@ pub fn radial_wheel_button_label(button: nightjar_policy::radial_wheel::HoldButt
     }
 }
 
+/// The name of a use of the Siri Remote in the settings.
+pub fn siri_remote_use_label(kind: nightjar_policy::siri_remote::Use) -> &'static str {
+    use nightjar_policy::siri_remote::Use;
+    match kind {
+        Use::Default => labels::DEFAULT,
+        Use::Mouse => labels::MOUSE,
+        Use::TvRemote => labels::TV_REMOTE_MODE,
+    }
+}
+
 /// The name of a rumble feel in the settings.
 pub fn rumble_feel_label(feel: nightjar_policy::rumble::RumbleFeel) -> &'static str {
     use nightjar_policy::rumble::RumbleFeel;

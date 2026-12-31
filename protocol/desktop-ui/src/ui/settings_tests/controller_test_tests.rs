@@ -162,11 +162,13 @@ fn without_a_controller_the_button_waits_for_one() {
     assert!(!f.l.controllers_captured());
 }
 
-/// "Remote as mouse" is an Apple TV's own row: there whatever controller is or isn't connected and
-/// with controllers off, on no other device (a webOS TV included) and on no PC's page.
+/// "Remote use" is an Apple TV's own row, over the controller's picture: there whatever controller
+/// is or isn't connected and with controllers off, on no other device (a webOS TV included). A
+/// PC's and a game's page have it too.
 #[test]
-fn only_an_apple_tv_has_the_remote_as_mouse_row() {
-    let row = "siri_remote_pointer";
+fn only_an_apple_tv_has_the_remote_use_row() {
+    use nightjar_policy::siri_remote::Use;
+    let row = "siri_remote_use";
     for controllers in [true, false] {
         let mut f = settings_read_with(Settings {
             controllers,
@@ -180,36 +182,48 @@ fn only_an_apple_tv_has_the_remote_as_mouse_row() {
             assert!(!setting_keys(&f).contains(&row), "tv: {tv}");
         }
         f.l.apple_tv = true;
+        f.l.settings_view.more = [false; crate::ui::settings::SECTION_COUNT];
         in_section(&mut f, "Controller");
-        open_folds(&mut f);
-        assert!(
-            setting_keys(&f).contains(&row),
+        assert_eq!(
+            setting_keys(&f).iter().filter(|key| **key == row).count(),
+            1,
             "controllers: {controllers}: {:?}",
             setting_keys(&f)
         );
-        let bounds = f
-            .access
-            .as_ref()
-            .expect("AccessKit is on")
-            .nodes
-            .iter()
-            .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some("Remote as mouse"))
-            .map(|(_, n)| n.bounds().expect("laid out"))
-            .expect("the row's switch");
-        let at = egui::pos2(
-            ((bounds.x0 + bounds.x1) / 2.0) as f32,
-            ((bounds.y0 + bounds.y1) / 2.0) as f32,
-        );
-        f.click_at(at, egui::PointerButton::Primary);
-        assert!(
-            f.l.settings.siri_remote_pointer,
-            "the row saves the default"
-        );
+        assert_eq!(setting_keys(&f)[0], row, "over everything else");
+        click_combo(&mut f, "Remote use");
+        click_text(&mut f, "TV remote mode");
+        assert_eq!(f.l.settings.siri_remote_use, Use::TvRemote);
 
-        f.l.go(Screen::HostSettings(0));
-        f.settle();
-        assert!(!setting_keys(&f).contains(&row), "a global setting");
+        let id = f.hosts.list[0].id;
+        f.l.open_app_settings(id, &f.hosts.list[0], game(7));
+        in_section(&mut f, "Controller");
+        assert!(setting_keys(&f).contains(&row), "a game's own page");
+        click_combo(&mut f, "Remote use");
+        click_text(&mut f, "Mouse");
+        assert_eq!(f.l.edit_settings.siri_remote_use, Use::Mouse);
+        assert!(f.l.edit_overrides.has(&[row]));
+        assert_eq!(f.l.settings.siri_remote_use, Use::TvRemote, "only there");
     }
+}
+
+/// Opens the choice of the row `label`.
+fn click_combo(f: &mut Frames, label: &str) {
+    let bounds = f
+        .access
+        .as_ref()
+        .expect("AccessKit is on")
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == egui::Role::ComboBox && n.label() == Some(label))
+        .map(|(_, n)| n.bounds().expect("laid out"))
+        .expect("the row's choice");
+    let at = egui::pos2(
+        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+    f.click_at(at, egui::PointerButton::Primary);
+    f.settle();
 }
 
 #[test]

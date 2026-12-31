@@ -205,9 +205,9 @@ pub struct Settings {
     /// What Y, X, LB and RB run while the stream menu is open; a button not here keeps its own.
     pub stream_menu_buttons: nightjar_policy::stream_menu::Buttons,
     pub controller_mouse: bool,
-    /// "Remote as mouse": every new stream on an Apple TV starts with the Siri Remote as the PC's
-    /// mouse. The Control Center changes only the running stream. Off by default.
-    pub siri_remote_pointer: bool,
+    /// "Remote use": what the Siri Remote is to the PC in every new stream on an Apple TV. The
+    /// Control Center's mouse switch changes only the running stream.
+    pub siri_remote_use: nightjar_policy::siri_remote::Use,
     /// Hold Start (or Guide, 400 ms) 8-sector radial quick wheel. Off by default so Hold-Start
     /// controller mouse mode (750 ms) is preserved unless opted in.
     pub gamepad_radial_wheel: bool,
@@ -715,6 +715,9 @@ pub(super) mod labels {
     use crate::strings::en;
 
     pub const FIT: &str = en("Fit");
+    pub const DEFAULT: &str = en("Default");
+    pub const MOUSE: &str = en("Mouse");
+    pub const TV_REMOTE_MODE: &str = en("TV remote mode");
     pub const FILL_CROP: &str = en("Fill (crop)");
     pub const STRETCH: &str = en("Stretch");
     pub const NATIVE_PIXELS: &str = en("1:1 pixels");

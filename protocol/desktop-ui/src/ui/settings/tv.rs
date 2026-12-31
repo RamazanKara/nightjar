@@ -234,7 +234,7 @@ pub(super) fn audio_channels(tv: bool, saved: AudioChannels) -> AudioChannels {
 }
 
 /// Rows only an Apple TV draws: no computer, phone or webOS TV has a Siri Remote.
-const APPLE_TV_ONLY: &[&str] = &["siri_remote_pointer"];
+const APPLE_TV_ONLY: &[&str] = &["siri_remote_use"];
 
 pub(super) fn is_apple_tv_only(id: &str) -> bool {
     APPLE_TV_ONLY.contains(&id)
