@@ -280,6 +280,7 @@ impl<'a> App<'a> {
                 self.launcher.hdr_display = hdr;
                 self.dirty = true;
             }
+            Event::MouseTaken => self.usb_mouse_taken(),
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
                 self.dirty = true;

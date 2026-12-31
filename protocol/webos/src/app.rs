@@ -135,6 +135,8 @@ pub enum Event {
         display: Display,
         hdr: bool,
     },
+    /// A USB mouse is now read directly (`crate::usb_mouse`): the TV's pointer can go for good.
+    MouseTaken,
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
     #[cfg(any(feature = "root", test))]
@@ -516,6 +518,8 @@ pub struct App<'a> {
     avoid_sdl_cursor_hide: bool,
     /// Currently applied SDL pointer/relative/Meta-key state so transitions stay idempotent.
     applied_input_mode: StreamInputMode,
+    /// The USB mice, held while a stream captures them on webOS 24 and newer.
+    usb_mouse: Option<crate::usb_mouse::UsbMouse>,
     tx: Sender<Event>,
     rx: Receiver<Event>,
     /// Input for the next egui frame.
@@ -693,6 +697,7 @@ impl<'a> App<'a> {
             just_started: true,
             avoid_sdl_cursor_hide,
             applied_input_mode: StreamInputMode::default(),
+            usb_mouse: None,
             tx,
             rx,
             input: Vec::new(),
