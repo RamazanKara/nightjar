@@ -18,6 +18,8 @@
 //!   only the services this lookup wants (blank `steamgriddb` for a facts-only lookup).
 //! - `{"op": "library", "games": [facts | null], "genre": g | null, "length": l | null}`:
 //!   `{"genres": [{"value", "count"}], "lengths": [{"value", "count"}], "shown": [place]}`
+//! - `{"op": "shown", "steam": f | null, "igdb": f | null}`: `{"facts": f | null}`, both sources as one
+//!   (see `cache::shown`)
 //! - `{"op": "facts", "facts": f}`: `{"length": l | null, "hastily": h | null, "normally": h | null,
 //!   "completely": h | null}` with hours as text
 //! - `{"op": "find_games", "key": k, "words": w, "steam": id | null, "replies": [reply]}` with the replies so far:
@@ -32,7 +34,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::built_in;
-use super::cache::{Facts, Record, image_file, record_file};
+use super::cache::{Facts, Record, image_file, record_file, shown};
 use super::choices;
 use super::job::{Game, Job, Keys, Reply, Session, Wants};
 use super::library::{self, Length};
@@ -88,6 +90,12 @@ enum Call {
         genre: Option<String>,
         #[serde(default)]
         length: Option<Length>,
+    },
+    Shown {
+        #[serde(default)]
+        steam: Option<Facts>,
+        #[serde(default)]
+        igdb: Option<Facts>,
     },
     Facts {
         facts: Facts,
@@ -188,6 +196,7 @@ fn answer(call: Call) -> Value {
                 .collect();
             json!({"genres": library::genres(&facts), "lengths": library::lengths(&facts), "shown": shown})
         }
+        Call::Shown { steam, igdb } => json!({"facts": shown(steam, igdb)}),
         Call::Facts { facts } => {
             let mut obj = serde_json::Map::new();
             obj.insert("length".into(), json!(Length::of(&facts)));

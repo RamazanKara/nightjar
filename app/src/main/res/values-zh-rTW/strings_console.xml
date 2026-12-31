@@ -81,4 +81,8 @@
     <string name="game_info_steam_get">從 Steam 取得遊戲資訊</string>
     <string name="game_info_steam_disclosure">這會將遊戲 ID 傳送給 Steam。</string>
     <string name="game_info_steam_unavailable">Steam 無法提供這款遊戲的詳細資料。</string>
+    <string name="game_info_igdb_get">從 IGDB 取得遊戲資訊</string>
+    <string name="game_info_igdb_disclosure">這會將遊戲名稱或 Steam ID 傳送給 IGDB。</string>
+    <string name="game_info_igdb_unavailable">IGDB 無法提供這款遊戲的詳細資料。</string>
+    <string name="game_info_igdb_refused">IGDB 未接受你的用戶端 ID 或密鑰。</string>
 </resources>

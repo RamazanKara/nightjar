@@ -1600,7 +1600,19 @@ fn hosts_with_igdb() -> Hosts {
                 body: Vec::new(),
             }
         }
+        fn store(&self, id: u32) -> Option<Vec<u8>> {
+            (id == 7).then(|| {
+                br#"{"7":{"success":true,"data":{"steam_appid":7,"genres":[{"description":"Racing"}]}}}"#
+                    .to_vec()
+            })
+        }
     }
+    hosts_with(Box::new(NoopHttp), "nightjar-game-info-unused")
+}
+
+fn hosts_with(http: Box<dyn crate::game_info::Http>, folder: &str) -> Hosts {
+    let folder = std::env::temp_dir().join(folder);
+    let _ = std::fs::remove_dir_all(&folder);
     let mut hosts = Hosts::without_discovery(vec![], Arc::new(|| {}));
     let keys = nightjar_policy::game_info::job::Keys {
         igdb_client_id: "id".into(),
@@ -1608,9 +1620,7 @@ fn hosts_with_igdb() -> Hosts {
         ..Default::default()
     };
     hosts.game_info = Some(Arc::new(crate::game_info::GameInfo::new(
-        &std::env::temp_dir().join("nightjar-game-info-unused"),
-        keys,
-        Box::new(NoopHttp),
+        &folder, keys, http,
     )));
     hosts
 }
@@ -1630,20 +1640,20 @@ fn an_igdb_failure_does_not_disable_or_undo_a_steam_lookup() {
     hosts.game_info_landed(failed.clone());
     assert!(hosts.facts_asked.contains("steam:7"));
     hosts.store_lookup(7, true);
-    assert!(matches!(
-        hosts.events.recv_timeout(Duration::from_secs(5)),
-        Ok(Event::StoreFacts {
-            id: 7,
-            fetch: true,
-            ..
-        })
-    ));
+    let Ok(Event::StoreFacts {
+        id: 7,
+        fetch: true,
+        facts,
+    }) = hosts.events.recv_timeout(Duration::from_secs(5))
+    else {
+        panic!("no answer to the press")
+    };
     let chosen = Facts {
         steam_id: Some(7),
         genres: vec!["Racing".into()],
         ..Default::default()
     };
-    hosts.store_facts_landed(7, true, Some(Box::new(chosen.clone())));
+    hosts.store_facts_landed(7, true, facts);
     hosts.game_info_landed(failed);
     assert_eq!(hosts.facts.get("steam:7"), Some(&chosen));
     hosts.set_game_info_keys(Default::default());
@@ -1657,6 +1667,110 @@ fn an_igdb_failure_does_not_disable_or_undo_a_steam_lookup() {
     });
     assert!(!hosts.facts.contains_key("steam:8"));
     assert_eq!(hosts.facts.get("steam:7"), Some(&chosen));
+}
+
+/// Steam's info came over IGDB's and there was no way back to it.
+#[cfg(not(feature = "demo-library"))]
+#[test]
+fn steams_info_keeps_igdbs_and_igdb_can_be_asked_again() {
+    use nightjar_policy::game_info::job::{Request, Service};
+    use nightjar_policy::game_info::names;
+
+    /// IGDB answers from the second round on, as after a wait or a corrected key.
+    struct Both(Arc<std::sync::atomic::AtomicBool>);
+    impl crate::game_info::Http for Both {
+        fn send(&self, request: &Request) -> crate::game_info::Answer {
+            let up = self.0.load(std::sync::atomic::Ordering::Relaxed);
+            let body = match request.service {
+                Service::Twitch => r#"{"access_token":"t","expires_in":5000000}"#,
+                _ if !up => "[]",
+                _ if request.url.contains("external_games") => r#"[{"id":1,"game":9}]"#,
+                _ if request.url.contains("time_to_beat") => {
+                    r#"[{"id":1,"game_id":9,"normally":36000}]"#
+                }
+                _ => {
+                    r#"[{"id":9,"name":"Test","summary":"IGDB's.","rating":88.0,"rating_count":5}]"#
+                }
+            };
+            crate::game_info::Answer {
+                status: 200,
+                retry_after: None,
+                body: body.into(),
+            }
+        }
+        fn store(&self, _: u32) -> Option<Vec<u8>> {
+            Some(
+                br#"{"7":{"success":true,"data":{"steam_appid":7,"short_description":"Steam's.","publishers":["Paper"]}}}"#
+                    .to_vec(),
+            )
+        }
+    }
+    let up = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let folder = "nightjar-game-info-both";
+    let mut hosts = hosts_with(Box::new(Both(up.clone())), folder);
+    let info = hosts.game_info.clone().unwrap();
+    let game = crate::game_info::game_of("Test", Some("steam:7"), None);
+    let key = names::key(&game.name, game.steam);
+    let wait = |hosts: &mut Hosts| match hosts.events.recv_timeout(Duration::from_secs(5)) {
+        Ok(Event::StoreFacts { id, fetch, facts }) => hosts.store_facts_landed(id, fetch, facts),
+        Ok(Event::IgdbFacts { key, result }) => hosts.igdb_facts_landed(key, result),
+        _ => panic!("no answer to the press"),
+    };
+
+    // IGDB knows nothing yet: the page may ask again, and says so when nothing came.
+    hosts.game_info_landed(info.record(&game, false).unwrap());
+    assert!(hosts.igdb_missing.contains(&key));
+    hosts.igdb_lookup(game.clone());
+    wait(&mut hosts);
+    assert_eq!(
+        hosts.igdb_lookup,
+        IgdbLookup::Failed {
+            key: key.clone(),
+            refused: false
+        }
+    );
+    // A second press asks at once, though "not found" would hold for a week.
+    up.store(true, std::sync::atomic::Ordering::Relaxed);
+    hosts.igdb_lookup(game.clone());
+    wait(&mut hosts);
+    assert_eq!(hosts.igdb_lookup, IgdbLookup::Ready);
+    assert!(!hosts.igdb_missing.contains(&key));
+    assert_eq!(hosts.facts[&key].summary.as_deref(), Some("IGDB's."));
+
+    // Steam's words now, and still IGDB's score and time.
+    hosts.store_lookup(7, true);
+    wait(&mut hosts);
+    let both = hosts.facts[&key].clone();
+    assert_eq!(both.summary.as_deref(), Some("Steam's."));
+    assert_eq!((both.rating, both.normally), (Some(88), Some(36_000)));
+    // A background answer changes nothing of that.
+    hosts.game_info_landed(info.record(&game, false).unwrap());
+    assert_eq!(hosts.facts[&key], both);
+
+    // Back to IGDB's words, with what only Steam knew, also after a restart.
+    hosts.igdb_lookup(game.clone());
+    wait(&mut hosts);
+    let back = &hosts.facts[&key];
+    assert_eq!(back.summary.as_deref(), Some("IGDB's."));
+    assert_eq!(
+        (back.steam_id, back.publisher.as_deref()),
+        (None, Some("Paper"))
+    );
+    let again = crate::game_info::GameInfo::new(
+        &std::env::temp_dir().join(folder),
+        info.keys(),
+        Box::new(Both(up)),
+    );
+    assert!(again.store_facts(7, false).unwrap().behind);
+    // Asked again, Steam's come first again.
+    hosts.store_lookup(7, true);
+    wait(&mut hosts);
+    assert_eq!(hosts.facts[&key], both);
+    // Without IGDB's keys nothing of it stays.
+    hosts.set_game_info_keys(Default::default());
+    assert_eq!(hosts.facts[&key].rating, None);
+    assert_eq!(hosts.facts[&key].summary.as_deref(), Some("Steam's."));
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(folder));
 }
 
 #[test]
@@ -1683,6 +1797,14 @@ fn game_info_keys_removed_clears_cached_facts_and_retries_failed_entries() {
     hosts.drain(&egui::Context::default());
     assert!(!hosts.facts_asked.contains("entry-1"));
     assert!(!hosts.facts.contains_key("entry-1"));
+    // Failed again, it is not asked with every picture of the page that shows it.
+    Arc::make_mut(&mut hosts.facts_asked).insert("entry-1".into());
+    hosts.game_info_landed(nightjar_policy::game_info::cache::Record {
+        key: "entry-1".into(),
+        info: nightjar_policy::game_info::cache::Outcome::Failed,
+        ..Default::default()
+    });
+    assert!(hosts.facts_asked.contains("entry-1"));
 
     Arc::make_mut(&mut hosts.facts).insert(
         "entry-2".into(),

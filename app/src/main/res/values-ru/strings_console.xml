@@ -87,4 +87,8 @@
     <string name="game_info_steam_get">Получить сведения об игре из Steam</string>
     <string name="game_info_steam_disclosure">Идентификатор игры будет отправлен в Steam.</string>
     <string name="game_info_steam_unavailable">Steam не предоставил сведения об этой игре.</string>
+    <string name="game_info_igdb_get">Получить сведения об игре из IGDB</string>
+    <string name="game_info_igdb_disclosure">Название игры или её идентификатор Steam будет отправлен в IGDB.</string>
+    <string name="game_info_igdb_unavailable">IGDB не предоставил сведения об этой игре.</string>
+    <string name="game_info_igdb_refused">IGDB не принял ваш ID клиента или секрет клиента.</string>
 </resources>

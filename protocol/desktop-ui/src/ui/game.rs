@@ -24,6 +24,7 @@ enum RowAct {
         open: bool,
     },
     Store(u32),
+    Igdb(nightjar_policy::game_info::job::Game),
     Settings(nightjar_policy::http::App),
     QuitOnLeave {
         uuid: String,
@@ -90,7 +91,7 @@ impl GameRow {
             RowAct::Nothing => None,
             RowAct::Streams { open: true, .. } => Some(Icon::Up),
             RowAct::Streams { open: false, .. } => Some(Icon::Down),
-            RowAct::Store(_) => Some(Icon::Download),
+            RowAct::Store(_) | RowAct::Igdb(_) => Some(Icon::Download),
             RowAct::CopyLink(_) => Some(Icon::Link),
             RowAct::Picture(_) => Some(Icon::Picture),
             RowAct::Shortcut(_) => Some(Icon::Plus),
@@ -163,7 +164,7 @@ impl Launcher {
             .and_then(|id| u32::try_from(id).ok())
             .filter(|&id| id > 0);
         if view.hosts.facts_offered() && !view.hosts.facts_asked(&facts_key) {
-            commands.push(Command::WantFacts(vec![looked_up]));
+            commands.push(Command::WantFacts(vec![looked_up.clone()]));
         }
 
         let running = live_running(host, &state);
@@ -277,14 +278,21 @@ impl Launcher {
         {
             blocks::tiles(ui, facts, minutes, l.parts.shape.surface);
         }
-        let store = if facts.is_none_or(|f| f.steam_id.is_none())
-            && host.paired()
-            && library::has_list_access(host)
-        {
-            steam.and_then(|id| rows::store_lookup(view.hosts, id, &facts_key, commands))
-        } else {
-            None
-        };
+        let steam_first = facts.is_some_and(|f| f.steam_id.is_some());
+        let mut online = Vec::new();
+        if host.paired() && library::has_list_access(host) {
+            if !steam_first {
+                online.extend(
+                    steam.and_then(|id| rows::store_lookup(view.hosts, id, &facts_key, commands)),
+                );
+            }
+            online.extend(rows::igdb_lookup(
+                view.hosts,
+                looked_up,
+                &facts_key,
+                steam_first,
+            ));
+        }
         let page = ui.available_rect_before_wrap();
         let aside = aside(ui.ctx(), page.width());
         let clips = self.dvr_clips.state_for(host_id).is_some_and(|open| {
@@ -292,7 +300,7 @@ impl Launcher {
                 clip.app_title == game.title && rubylight_native_api::dvr::valid_clip_id(&clip.id)
             })
         });
-        let info = facts.is_some() || !personal.is_empty() || store.is_some();
+        let info = facts.is_some() || !personal.is_empty() || !online.is_empty();
         let about = info || clips;
         let beside = about && aside.is_some();
         // iPhone Duo open and held sideways: a column at each side of its fold.
@@ -337,8 +345,8 @@ impl Launcher {
                 if alike {
                     self.alike(ui, view, &sources, &facts_key, commands);
                 }
-                if let Some(store) = store {
-                    self.paint_rows(ui, &[store], host, commands);
+                if !online.is_empty() {
+                    self.paint_rows(ui, &online, host, commands);
                     flush_group_run(ui.ctx());
                 }
                 bottom = ui.cursor().top();

@@ -81,4 +81,8 @@
     <string name="game_info_steam_get">Lấy thông tin trò chơi từ Steam</string>
     <string name="game_info_steam_disclosure">Mã trò chơi sẽ được gửi đến Steam.</string>
     <string name="game_info_steam_unavailable">Steam không cung cấp được thông tin chi tiết về trò chơi này.</string>
+    <string name="game_info_igdb_get">Lấy thông tin trò chơi từ IGDB</string>
+    <string name="game_info_igdb_disclosure">Tên hoặc mã Steam của trò chơi sẽ được gửi đến IGDB.</string>
+    <string name="game_info_igdb_unavailable">IGDB không cung cấp được thông tin chi tiết về trò chơi này.</string>
+    <string name="game_info_igdb_refused">IGDB không chấp nhận client ID hoặc client secret của bạn.</string>
 </resources>

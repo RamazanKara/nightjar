@@ -93,6 +93,69 @@ fn game_info_uses_the_pc_first_and_never_asks_steam_until_pressed() {
     f.settle();
     assert!(shows(&f, "Into the trees.") && !shows(&f, "IGDB.com"));
     assert!(!shows(&f, "Get game info from Steam"));
+    // Steam's info is no dead end: with an account IGDB can be asked again.
+    assert!(matches!(
+        click_text(&mut f, "Get game info from IGDB").as_slice(),
+        [Command::IgdbFacts(game)] if game.steam == Some(1)
+    ));
+    Arc::make_mut(&mut f.hosts.facts)
+        .get_mut(&key)
+        .unwrap()
+        .filled = true;
+    f.settle();
+    assert!(shows(&f, "Steam · IGDB.com"));
+}
+
+/// A wrong key left a game that is not on Steam without a word and without a way to ask again.
+#[test]
+fn a_game_igdb_gave_nothing_for_can_be_asked_again_and_says_why_it_failed() {
+    use crate::hosts_model::IgdbLookup;
+    struct Account;
+    impl crate::hosts::FactsSource for Account {
+        fn offers_facts(&self) -> bool {
+            true
+        }
+        fn cached(&self, _: &str) -> Option<nightjar_policy::game_info::cache::Facts> {
+            None
+        }
+    }
+    let mut f = game_page_with_profiles(&[]);
+    let Screen::Game { app, .. } = f.l.screen else {
+        panic!("no game page")
+    };
+    let game = f.hosts.list[0]
+        .native
+        .library
+        .as_ref()
+        .unwrap()
+        .games
+        .iter()
+        .find(|g| g.app_id == app)
+        .unwrap();
+    let key = nightjar_policy::game_info::names::key(&game.title, None);
+    f.settle();
+    assert!(!shows(&f, "Get game info from IGDB"), "without an account");
+    f.hosts.set_facts_source(Some(Arc::new(Account)));
+    f.settle();
+    assert!(!shows(&f, "Get game info from IGDB"), "still looking");
+    Arc::make_mut(&mut f.hosts.facts_asked).insert(key.clone());
+    Arc::make_mut(&mut f.hosts.igdb_missing).insert(key.clone());
+    f.settle();
+    assert!(matches!(
+        click_text(&mut f, "Get game info from IGDB").as_slice(),
+        [Command::IgdbFacts(game)] if game.steam.is_none()
+    ));
+    for (refused, words) in [
+        (true, "IGDB did not accept your client ID or secret."),
+        (false, "IGDB couldn’t load this game’s info."),
+    ] {
+        f.hosts.igdb_lookup = IgdbLookup::Failed {
+            key: key.clone(),
+            refused,
+        };
+        f.settle();
+        assert!(shows(&f, words) && shows(&f, "Try again"));
+    }
 }
 
 #[test]

@@ -81,4 +81,8 @@
     <string name="game_info_steam_get">Steam에서 게임 정보 가져오기</string>
     <string name="game_info_steam_disclosure">게임 ID가 Steam에 전송됩니다.</string>
     <string name="game_info_steam_unavailable">Steam에서 이 게임의 세부 정보를 가져올 수 없습니다.</string>
+    <string name="game_info_igdb_get">IGDB에서 게임 정보 가져오기</string>
+    <string name="game_info_igdb_disclosure">게임 이름 또는 Steam ID를 IGDB에 보냅니다.</string>
+    <string name="game_info_igdb_unavailable">IGDB에서 이 게임의 세부 정보를 가져올 수 없습니다.</string>
+    <string name="game_info_igdb_refused">IGDB에서 클라이언트 ID 또는 시크릿을 거부했습니다.</string>
 </resources>

@@ -53,6 +53,52 @@ pub(super) fn store_lookup(
     })
 }
 
+/// With the player's IGDB keys a game can always be asked there again: while Steam's info comes
+/// first, or when the lookup by itself brought nothing.
+pub(super) fn igdb_lookup(
+    hosts: &crate::hosts_model::Hosts,
+    game: nightjar_policy::game_info::job::Game,
+    key: &str,
+    steam_first: bool,
+) -> Option<GameRow> {
+    use crate::hosts_model::IgdbLookup;
+    if !hosts.facts_offered()
+        || game.is_no_game()
+        || !(steam_first || hosts.igdb_missing.contains(key))
+    {
+        return None;
+    }
+    let pending = matches!(hosts.igdb_lookup, IgdbLookup::Pending(_));
+    let failed = match &hosts.igdb_lookup {
+        IgdbLookup::Failed { key: of, refused } if of == key => Some(*refused),
+        _ => None,
+    };
+    let label = if pending {
+        tr("Loading…")
+    } else if failed.is_some() {
+        tr("Try again")
+    } else {
+        tr("Get game info from IGDB")
+    };
+    let sub = match failed {
+        Some(true) => (tr("IGDB did not accept your client ID or secret."), *ERROR),
+        Some(false) => (tr("IGDB couldn’t load this game’s info."), *ERROR),
+        None => (
+            tr("This sends the game’s name or Steam ID to IGDB."),
+            *ON_SURFACE_VARIANT,
+        ),
+    };
+    Some(GameRow {
+        key: "igdb".into(),
+        label: label.to_owned(),
+        sub: Some((sub.0.to_owned(), sub.1)),
+        brief: None,
+        said: None,
+        enabled: !pending,
+        act: RowAct::Igdb(game),
+    })
+}
+
 impl Launcher {
     /// Game actions and the other copies on this PC and elsewhere.
     pub(super) fn game_rows(
@@ -441,11 +487,15 @@ impl Launcher {
             if !row.enabled && self.restore_key.as_deref() == Some(&row.key) {
                 self.restore_key = None;
             }
-            let pressed = match row.act {
+            let pressed = match &row.act {
                 RowAct::Store(id) => {
-                    clicked_for(&response, (host.id, id, row.enabled)) && row.enabled
+                    clicked_for(&response, (host.id, *id, row.enabled)) && row.enabled
                 }
-                RowAct::Streams { panel, open } => clicked_for(&response, (panel, open)),
+                RowAct::Igdb(game) => {
+                    clicked_for(&response, (host.id, &game.name, game.steam, row.enabled))
+                        && row.enabled
+                }
+                RowAct::Streams { panel, open } => clicked_for(&response, (*panel, *open)),
                 _ => response.clicked(),
             };
             if pressed {
@@ -593,6 +643,7 @@ impl Launcher {
                 id: *id,
                 fetch: true,
             }),
+            RowAct::Igdb(game) => commands.push(Command::IgdbFacts(game.clone())),
             RowAct::Streams { panel, open } => {
                 ctx.data_mut(|d| d.insert_temp(*panel, !*open));
                 ctx.request_repaint();

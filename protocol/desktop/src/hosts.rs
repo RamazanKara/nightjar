@@ -28,7 +28,7 @@ use nightjar_core::http::{
 #[cfg(test)]
 use nightjar_core::http::{PairResult, PcPowerOffer, PowerError, PowerReply};
 use nightjar_core::internet::InternetPath;
-use nightjar_desktop_ui::hosts_model::StoreLookup;
+use nightjar_desktop_ui::hosts_model::{IgdbLookup, StoreLookup};
 use nightjar_policy::console::pictures::{Chosen, OWN_TILE, is_chosen};
 
 use rubylight_protocol::invite_uri::InviteUri;
@@ -222,6 +222,9 @@ pub struct Hosts {
     /// The worker that looks facts up, one game at a time.
     facts_worker: Option<Sender<nightjar_policy::game_info::job::Game>>,
     store_lookup: StoreLookup,
+    igdb_lookup: IgdbLookup,
+    /// The games a finished lookup got nothing for from IGDB.
+    igdb_missing: Arc<std::collections::HashSet<String>>,
     /// The worker that fetches SteamGridDB covers for the gaps the cover workers found, so a
     /// lookup waiting on the services never holds a cover worker.
     cover_worker: Option<Sender<game_info::CoverJob>>,
@@ -428,6 +431,8 @@ impl Hosts {
             facts_asked: Arc::new(std::collections::HashSet::new()),
             facts_worker: None,
             store_lookup: StoreLookup::Unavailable,
+            igdb_lookup: IgdbLookup::Ready,
+            igdb_missing: Arc::new(std::collections::HashSet::new()),
             cover_worker: None,
             merged_into: HashMap::new(),
             pending_quits: Vec::new(),
@@ -1152,6 +1157,8 @@ impl Hosts {
         out.facts = Arc::clone(&self.facts);
         out.facts_asked = Arc::clone(&self.facts_asked);
         out.store_lookup = self.store_lookup;
+        out.igdb_lookup = self.igdb_lookup.clone();
+        out.igdb_missing = Arc::clone(&self.igdb_missing);
         out.automatic_art = self
             .automatic
             .as_ref()

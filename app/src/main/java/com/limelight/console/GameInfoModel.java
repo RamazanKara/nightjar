@@ -163,6 +163,14 @@ public final class GameInfoModel {
                 .put("older", older == null ? JSONObject.NULL : older)).getJSONObject("record");
     }
 
+    /** Steam's facts and IGDB's as one: the source asked last comes first, the other fills its gaps. Either may be null. */
+    static JSONObject shown(JSONObject steam, JSONObject igdb) throws JSONException {
+        if (steam == null || igdb == null) return steam != null ? steam : igdb;
+        JSONObject facts = ask(new JSONObject().put("op", "shown").put("steam", steam).put("igdb", igdb)).optJSONObject("facts");
+        if (facts != null && facts.has("steam_id")) facts.put("nightjar_source", "steam");
+        return facts;
+    }
+
     /** The record's file name and, for a URL, the image's (null without a URL). */
     static String[] files(String key, String url) throws JSONException {
         JSONObject ok = ask(new JSONObject().put("op", "files").put("key", key).put("url", url == null ? JSONObject.NULL : url));

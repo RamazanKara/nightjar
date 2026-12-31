@@ -1,7 +1,7 @@
 //! Artwork and facts from SteamGridDB and IGDB for the PCs' games ([`crate::game_info`]): the
 //! worker that looks facts up for the library's filters and game pages, and what the pages read.
 
-use nightjar_policy::game_info::cache::Record;
+use nightjar_policy::game_info::cache::{Facts, Outcome, Record, shown};
 use nightjar_policy::game_info::job::{Game, Keys};
 
 use super::*;
@@ -171,6 +171,20 @@ impl Hosts {
             .name("nightjar-game-info".into())
             .spawn(move || {
                 for game in games {
+                    // What Steam gave shows at once; IGDB may take a while or not answer.
+                    let steam = game.steam.and_then(|id| u32::try_from(id).ok());
+                    if steam.is_some_and(|id| worker.store_facts(id, false).is_some()) {
+                        let key = nightjar_policy::game_info::names::key(&game.name, game.steam);
+                        let early = Record {
+                            facts: worker.kept(&key).and_then(|r| r.facts),
+                            key,
+                            ..Default::default()
+                        };
+                        if events.send(Event::GameInfo(Box::new(early))).is_err() {
+                            return;
+                        }
+                        waker();
+                    }
                     let Some(record) = worker.record(&game, false) else {
                         continue;
                     };
@@ -184,6 +198,7 @@ impl Hosts {
             self.facts_worker = Some(sender);
         }
         self.store_lookup = StoreLookup::Ready;
+        self.igdb_lookup = IgdbLookup::Ready;
         self.game_info = Some(info);
     }
 
@@ -203,8 +218,14 @@ impl Hosts {
         }
         info.set_keys(keys);
         Arc::make_mut(&mut self.facts_asked).clear();
+        Arc::make_mut(&mut self.igdb_missing).clear();
+        self.igdb_lookup = IgdbLookup::Ready;
         if !info.keys().info() {
-            Arc::make_mut(&mut self.facts).retain(|_, f| f.steam_id.is_some());
+            // Without IGDB only what Steam gave stays, without what IGDB filled in.
+            Arc::make_mut(&mut self.facts).retain(|_, f| {
+                let steam = f.steam_id.and_then(|id| info.store_facts(id, false));
+                steam.map(|steam| *f = steam).is_some()
+            });
         }
         for host in &mut self.list {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Missing));
@@ -267,12 +288,7 @@ impl Hosts {
         };
     }
 
-    pub(super) fn store_facts_landed(
-        &mut self,
-        id: u32,
-        fetch: bool,
-        facts: Option<Box<nightjar_policy::game_info::cache::Facts>>,
-    ) {
+    pub(super) fn store_facts_landed(&mut self, id: u32, fetch: bool, facts: Option<Box<Facts>>) {
         if self.store_lookup != StoreLookup::Pending(id) {
             return;
         }
@@ -280,29 +296,95 @@ impl Hosts {
         let key = nightjar_policy::game_info::names::key("", Some(id.into()));
         Arc::make_mut(&mut self.facts_asked).insert(key.clone());
         if let Some(facts) = facts.filter(|f| f.steam_id == Some(id)) {
-            Arc::make_mut(&mut self.facts).insert(key, *facts);
+            let igdb = self.kept_igdb(&key);
+            if let Some(facts) = shown(Some(*facts), igdb) {
+                Arc::make_mut(&mut self.facts).insert(key, facts);
+            }
         } else if fetch {
             self.store_lookup = StoreLookup::Failed(id);
         }
     }
 
-    /// Takes in a record a worker finished.
-    pub(super) fn game_info_landed(&mut self, record: Record) {
-        let retry = record.info == nightjar_policy::game_info::cache::Outcome::Failed;
-        let key = record.key;
-        // A late background answer must not undo an opt-out or the player's store choice.
-        if !self.facts_offered() || self.facts.get(&key).is_some_and(|f| f.steam_id.is_some()) {
+    /// What is kept from IGDB for the game of `key`, while IGDB is set up.
+    fn kept_igdb(&self, key: &str) -> Option<Facts> {
+        let info = self.game_info.as_ref().filter(|i| i.keys().info())?;
+        info.kept(key)?.facts
+    }
+
+    /// What Steam gave for the game of `key`, with the player's last choice between the two.
+    fn kept_steam(&self, key: &str) -> Option<Facts> {
+        let id = nightjar_policy::game_info::names::steam_id(Some(key))?;
+        self.game_info
+            .as_ref()?
+            .store_facts(u32::try_from(id).ok()?, false)
+    }
+
+    /// One press asks IGDB about `game` and puts what it knows first.
+    pub(crate) fn igdb_lookup(&mut self, game: Game) {
+        if !self.facts_offered() || matches!(self.igdb_lookup, IgdbLookup::Pending(_)) {
             return;
         }
-        match record.facts.filter(|f| !f.is_empty()) {
+        let Some(info) = self.game_info.clone() else {
+            return;
+        };
+        let key = nightjar_policy::game_info::names::key(&game.name, game.steam);
+        let asked = key.clone();
+        if self.spawn("nightjar-game-igdb", move || {
+            Some(Event::IgdbFacts {
+                key: asked,
+                result: info.choose_igdb(&game),
+            })
+        }) {
+            self.igdb_lookup = IgdbLookup::Pending(key);
+        }
+    }
+
+    pub(super) fn igdb_facts_landed(&mut self, key: String, result: Result<(), bool>) {
+        // Other keys since: this answer is not theirs.
+        if self.igdb_lookup != IgdbLookup::Pending(key.clone()) {
+            return;
+        }
+        if let Err(refused) = result {
+            self.igdb_lookup = IgdbLookup::Failed { key, refused };
+            return;
+        }
+        self.igdb_lookup = IgdbLookup::Ready;
+        if let Some(facts) = shown(self.kept_steam(&key), self.kept_igdb(&key)) {
+            Arc::make_mut(&mut self.igdb_missing).remove(&key);
+            Arc::make_mut(&mut self.facts_asked).insert(key.clone());
+            Arc::make_mut(&mut self.facts).insert(key, facts);
+        }
+    }
+
+    /// Takes in a record a worker finished.
+    pub(super) fn game_info_landed(&mut self, record: Record) {
+        let retry = record.info == Outcome::Failed;
+        let key = record.key;
+        // A late background answer must not undo an opt-out.
+        if !self.facts_offered() {
+            return;
+        }
+        let igdb = record.facts.filter(|f| !f.is_empty());
+        let mut first = false;
+        if igdb.is_some() {
+            Arc::make_mut(&mut self.igdb_missing).remove(&key);
+        } else if record.info != Outcome::Skipped {
+            first = Arc::make_mut(&mut self.igdb_missing).insert(key.clone());
+        }
+        // Nor the player's choice of Steam: which comes first is read now, not when it was asked.
+        match shown(self.kept_steam(&key), igdb) {
             Some(facts) => {
                 Arc::make_mut(&mut self.facts).insert(key, facts);
             }
             None => {
                 Arc::make_mut(&mut self.facts).remove(&key);
-                // Keep the store button usable on a failed account, without asking IGDB
-                // again every frame. Changing the account clears the request history.
-                if retry && nightjar_policy::game_info::names::steam_id(Some(&key)).is_none() {
+                // Asked once more, and then on a press: the kept failure answers at once, and
+                // each answer draws the page that asks. Changing the account clears the history.
+                // A Steam game has the store's button instead.
+                if retry
+                    && first
+                    && nightjar_policy::game_info::names::steam_id(Some(&key)).is_none()
+                {
                     Arc::make_mut(&mut self.facts_asked).remove(&key);
                 }
             }

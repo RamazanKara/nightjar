@@ -1621,3 +1621,49 @@ fn past_their_budget_the_longest_unused_pictures_go_first() {
     // Down to seven eighths, so the next picture does not start over: 80 is within 90, not within 78.
     assert_eq!(past_budget(files(), 90), ["old", "between"]);
 }
+
+#[test]
+fn what_one_source_gave_is_kept_when_the_other_is_asked() {
+    use crate::game_info::cache::shown;
+    let steam = Facts {
+        steam_id: Some(7),
+        name: "Test".into(),
+        summary: Some("Steam's words.".into()),
+        genres: vec!["Racing".into()],
+        ..Default::default()
+    };
+    let igdb = Facts {
+        name: "Test".into(),
+        summary: Some("IGDB's words.".into()),
+        themes: vec!["Open world".into()],
+        rating: Some(88),
+        rating_count: Some(12),
+        normally: Some(36_000),
+        ..Default::default()
+    };
+    // Steam was asked last: its words, and all that only IGDB knows.
+    let both = shown(Some(steam.clone()), Some(igdb.clone())).unwrap();
+    assert_eq!((both.steam_id, both.filled), (Some(7), true));
+    assert_eq!(both.summary, steam.summary);
+    assert_eq!(both.genres, steam.genres);
+    assert_eq!(both.themes, igdb.themes);
+    assert_eq!((both.rating, both.rating_count), (Some(88), Some(12)));
+    assert_eq!(both.normally, igdb.normally);
+    // IGDB was asked again since.
+    let behind = Facts {
+        behind: true,
+        ..steam.clone()
+    };
+    let both = shown(Some(behind.clone()), Some(igdb.clone())).unwrap();
+    assert_eq!((both.steam_id, both.filled), (None, true));
+    assert_eq!(both.summary, igdb.summary);
+    assert_eq!(both.genres, steam.genres);
+    // One alone is shown as it is, and an empty one is none.
+    assert_eq!(shown(Some(behind.clone()), None), Some(behind));
+    assert_eq!(
+        shown(Some(steam.clone()), Some(Facts::default())),
+        Some(steam)
+    );
+    assert_eq!(shown(None, Some(igdb.clone())), Some(igdb));
+    assert_eq!(shown(None, None), None);
+}

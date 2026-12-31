@@ -69,6 +69,12 @@ pub struct Facts {
     /// Average seconds to finish everything.
     #[serde(default)]
     pub completely: Option<u64>,
+    /// On Steam's facts: the player asked IGDB after Steam, so IGDB's come first ([`shown`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub behind: bool,
+    /// The other source filled gaps in these ([`shown`]), so both are named. Never kept on disk.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filled: bool,
 }
 
 impl Facts {
@@ -87,6 +93,55 @@ impl Facts {
             && self.hastily.is_none()
             && self.normally.is_none()
             && self.completely.is_none()
+    }
+
+    /// `self` with what it lacks taken from `other`. A score keeps its own count, and the times
+    /// to beat stay together.
+    fn filled_from(mut self, other: Facts) -> Facts {
+        let blank = |text: &Option<String>| text.as_deref().is_none_or(|s| s.trim().is_empty());
+        if self.name.is_empty() {
+            self.name = other.name;
+        }
+        let own = self.clone();
+        if self.genres.is_empty() {
+            self.genres = other.genres;
+        }
+        if self.themes.is_empty() {
+            self.themes = other.themes;
+        }
+        if blank(&self.summary) {
+            self.summary = other.summary;
+        }
+        if self.rating.is_none() {
+            self.rating = other.rating;
+            self.rating_count = other.rating_count;
+        }
+        if self.aggregated_rating.is_none() {
+            self.aggregated_rating = other.aggregated_rating;
+            self.aggregated_rating_count = other.aggregated_rating_count;
+        }
+        self.release_year = self.release_year.or(other.release_year);
+        if blank(&self.publisher) {
+            self.publisher = other.publisher;
+        }
+        if self.hastily.is_none() && self.normally.is_none() && self.completely.is_none() {
+            self.hastily = other.hastily;
+            self.normally = other.normally;
+            self.completely = other.completely;
+        }
+        self.filled = self != own;
+        self
+    }
+}
+
+/// What a game shows of the two sources: the one the player asked last comes first, and the other
+/// fills its gaps. `steam_id` is set only while Steam's come first.
+pub fn shown(steam: Option<Facts>, igdb: Option<Facts>) -> Option<Facts> {
+    let known = |facts: Option<Facts>| facts.filter(|f| !f.is_empty());
+    match (known(steam), known(igdb)) {
+        (Some(steam), Some(igdb)) if steam.behind => Some(igdb.filled_from(steam)),
+        (Some(steam), Some(igdb)) => Some(steam.filled_from(igdb)),
+        (steam, igdb) => steam.or(igdb),
     }
 }
 

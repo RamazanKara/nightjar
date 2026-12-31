@@ -81,4 +81,8 @@
     <string name="game_info_steam_get">Steam からゲーム情報を取得</string>
     <string name="game_info_steam_disclosure">ゲームの ID が Steam に送信されます。</string>
     <string name="game_info_steam_unavailable">このゲームの詳細を Steam から取得できませんでした。</string>
+    <string name="game_info_igdb_get">IGDB からゲーム情報を取得</string>
+    <string name="game_info_igdb_disclosure">ゲームの名前または Steam ID を IGDB に送信します。</string>
+    <string name="game_info_igdb_unavailable">このゲームの詳細を IGDB から取得できませんでした。</string>
+    <string name="game_info_igdb_refused">IGDB がクライアント ID またはシークレットを受け付けませんでした。</string>
 </resources>

@@ -56,8 +56,12 @@ final class GameDetailView {
     private GameInfoModel.Details known;
     private String knownFor;
     private Long steamId;
+    private GameInfo.Game lookedUp;
     private boolean fromSteam;
-    private boolean loadingSteam;
+    /** A press on Steam or IGDB is on its way. */
+    private boolean loadingFacts;
+    /** The lookup by itself has ended, with or without an answer. */
+    private boolean factsAnswered;
     private ComputerDetails shownComputer;
     private ActionSheet profileSheet;
     /** Play could not take the focus at the start, so another button holds it until Play can or a key says otherwise. */
@@ -397,12 +401,16 @@ final class GameDetailView {
         if (id.equals(knownFor)) return;
         knownFor = id;
         steamId = GameInfo.steamId(game);
-        loadingSteam = false;
+        lookedUp = game;
+        loadingFacts = false;
+        factsAnswered = false;
         about.loading(false);
         applyFacts(null);
         activity.lookUpFacts(game, found -> {
-            // A late background answer must not replace the store entry the player chose.
-            if (!fromSteam && !activity.isFinishing() && !activity.isDestroyed() && id.equals(knownFor)) applyFacts(found);
+            // The player's last choice of Steam or IGDB is in what was found.
+            if (activity.isFinishing() || activity.isDestroyed() || !id.equals(knownFor)) return;
+            factsAnswered = true;
+            applyFacts(found);
         });
     }
 
@@ -423,25 +431,46 @@ final class GameDetailView {
     }
 
     private void renderAbout(GameDetailModel game) {
-        about.show(known, game == null ? null : game.source, fromSteam,
-                steamId == null || game == null || activity.quiet() ? null : this::fetchSteam);
+        boolean asks = game != null && !activity.quiet();
+        // With IGDB keys it can always be asked again: while Steam's info comes first, or when its own lookup brought nothing.
+        boolean igdb = asks && lookedUp != null && (fromSteam || factsAnswered && (known == null || known.isEmpty()))
+                && GameInfo.factsWanted(activity) && GameInfo.isGame(lookedUp);
+        about.show(known, game == null ? null : game.source, fromSteam, found != null && found.optBoolean("filled"),
+                steamId == null || !asks || fromSteam ? null : this::fetchSteam, igdb ? this::fetchIgdb : null);
+    }
+
+    private void fetchIgdb() {
+        if (loadingFacts || lookedUp == null || !com.limelight.computers.GameAction.inFront(activity)) return;
+        String key = knownFor;
+        loadingFacts = true;
+        about.loading(true);
+        GameInfo.get(activity).requestIgdb(lookedUp, answer -> {
+            if (activity.isFinishing() || activity.isDestroyed() || !key.equals(knownFor)) return;
+            loadingFacts = false;
+            about.loading(false);
+            if (answer.facts != null) applyFacts(answer.facts);
+            else failed(answer.refused ? R.string.game_info_igdb_refused : R.string.game_info_igdb_unavailable, this::fetchIgdb);
+        });
+    }
+
+    private void failed(int why, Runnable again) {
+        if (!com.limelight.computers.GameAction.inFront(activity)) return;
+        UiHelper.showDialog(activity, new NavigationDialogBuilder(activity)
+                .setMessage(why)
+                .setPositiveButton(R.string.library_retry, (dialog, which) -> again.run()).create());
     }
 
     private void fetchSteam() {
-        if (loadingSteam || steamId == null || !com.limelight.computers.GameAction.inFront(activity)) return;
+        if (loadingFacts || steamId == null || !com.limelight.computers.GameAction.inFront(activity)) return;
         String key = knownFor;
-        loadingSteam = true;
+        loadingFacts = true;
         about.loading(true);
-        GameInfo.get(activity).requestSteam(steamId, facts -> {
+        GameInfo.get(activity).requestSteam(lookedUp, steamId, facts -> {
             if (activity.isFinishing() || activity.isDestroyed() || !key.equals(knownFor)) return;
-            loadingSteam = false;
+            loadingFacts = false;
             about.loading(false);
             if (facts != null) applyFacts(facts);
-            else if (com.limelight.computers.GameAction.inFront(activity)) {
-                UiHelper.showDialog(activity, new NavigationDialogBuilder(activity)
-                        .setMessage(R.string.game_info_steam_unavailable)
-                        .setPositiveButton(R.string.library_retry, (dialog, which) -> fetchSteam()).create());
-            }
+            else failed(R.string.game_info_steam_unavailable, this::fetchSteam);
         });
     }
 

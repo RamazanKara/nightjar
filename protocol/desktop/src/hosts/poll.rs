@@ -641,6 +641,11 @@ pub enum Event {
         fetch: bool,
         facts: Option<Box<nightjar_policy::game_info::cache::Facts>>,
     },
+    /// IGDB was asked after a press; the error says whether it refused the keys.
+    IgdbFacts {
+        key: String,
+        result: Result<(), bool>,
+    },
     /// Host Hub Sync pass completed (`hub/snapshot`, outbox replay, and ETag covers).
     HubSync {
         id: u64,

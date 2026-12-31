@@ -519,6 +519,7 @@ impl Hosts {
                 }
                 Event::GameInfo(record) => self.game_info_landed(*record),
                 Event::StoreFacts { id, fetch, facts } => self.store_facts_landed(id, fetch, facts),
+                Event::IgdbFacts { key, result } => self.igdb_facts_landed(key, result),
                 Event::Art {
                     id,
                     app,

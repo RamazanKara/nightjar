@@ -786,6 +786,19 @@ pub enum StoreLookup {
     Failed(u32),
 }
 
+/// A player-requested lookup of one game at IGDB, by its lookup key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum IgdbLookup {
+    #[default]
+    Ready,
+    Pending(String),
+    /// Nothing came; `refused` when IGDB did not accept the client ID or secret.
+    Failed {
+        key: String,
+        refused: bool,
+    },
+}
+
 /// The UI-level hosts list and cached game facts.
 pub struct Hosts {
     pub list: Vec<Host>,
@@ -795,6 +808,9 @@ pub struct Hosts {
     pub facts: Arc<HashMap<String, Facts>>,
     pub facts_asked: Arc<std::collections::HashSet<String>>,
     pub store_lookup: StoreLookup,
+    pub igdb_lookup: IgdbLookup,
+    /// The games a finished lookup got nothing for from IGDB.
+    pub igdb_missing: Arc<std::collections::HashSet<String>>,
     /// The picture an app (its PC, its id) would show without the one chosen for it, while a page
     /// offers both.
     pub automatic_art: Option<(u64, i32, Art)>,
@@ -816,6 +832,8 @@ impl Hosts {
             facts: Arc::new(HashMap::new()),
             facts_asked: Arc::new(std::collections::HashSet::new()),
             store_lookup: StoreLookup::Unavailable,
+            igdb_lookup: IgdbLookup::Ready,
+            igdb_missing: Arc::new(std::collections::HashSet::new()),
             automatic_art: None,
             _waker: waker,
         }

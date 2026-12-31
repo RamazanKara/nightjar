@@ -83,4 +83,8 @@
     <string name="game_info_steam_get">Oyun bilgilerini Steam’den al</string>
     <string name="game_info_steam_disclosure">Oyunun kimliği Steam’e gönderilir.</string>
     <string name="game_info_steam_unavailable">Steam bu oyunun ayrıntılarını sağlayamadı.</string>
+    <string name="game_info_igdb_get">Oyun bilgilerini IGDB’den al</string>
+    <string name="game_info_igdb_disclosure">Oyunun adı veya Steam kimliği IGDB’ye gönderilir.</string>
+    <string name="game_info_igdb_unavailable">IGDB bu oyunun ayrıntılarını sağlayamadı.</string>
+    <string name="game_info_igdb_refused">IGDB istemci kimliğinizi veya gizli anahtarınızı kabul etmedi.</string>
 </resources>
