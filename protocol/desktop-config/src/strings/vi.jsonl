@@ -1048,7 +1048,6 @@
 ["Left stick", "Cần analog trái"]
 ["or", "hoặc"]
 ["Stream size", "Kích thước stream"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Luồng trên mạng này dùng hồ sơ {}. Các cài đặt mà nó thay đổi được ưu tiên hơn cài đặt ở đây."]
 ["1 setting is set here.", "1 cài đặt được đặt ở đây."]
 ["{} settings are set here.", "{} cài đặt được đặt ở đây."]
 ["1 of them has no row on this page; Clear all clears it too.", "1 trong số đó không có dòng trên trang này; Xóa tất cả cũng xóa nó."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Ngắn đưa âm thanh đến sớm hơn khoảng 5 ms. Bình thường hữu ích khi âm thanh bị rè. Tự động chọn mức phù hợp với hệ thống này. Áp dụng cho stream tiếp theo."]
 ["Beta releases", "Bản beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Nhận phiên bản mới sớm hơn, gần như mỗi ngày. Chúng có thể có lỗi."]
+["Changes here are saved in the profile.", "Thay đổi tại đây được lưu vào hồ sơ."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Luồng trên mạng này dùng hồ sơ {}. Giá trị của hồ sơ hiện ở các cài đặt mà nó thay đổi."]

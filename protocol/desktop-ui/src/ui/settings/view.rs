@@ -53,6 +53,8 @@ pub(in crate::ui) struct SettingsView {
     pub(in crate::ui) confirm_reset: bool,
     /// Escape dismissed the inline confirmation. Return focus to the button that asked.
     pub(super) focus_reset: bool,
+    /// A row changed the profile in use, which is not written yet (`profile_values`).
+    pub(super) profile_changed: bool,
     /// Adding or removing an override can move the focused control on the next layout.
     pub(super) reveal_after_edit: Option<Id>,
     /// The search field had focus last frame, so Escape leaves it before it leaves the page.

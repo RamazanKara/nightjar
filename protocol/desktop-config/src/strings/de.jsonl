@@ -1048,7 +1048,6 @@
 ["Left stick", "Linker Stick"]
 ["or", "oder"]
 ["Stream size", "Stream-Größe"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Streams in diesem Netzwerk nutzen das Profil {}. Was es ändert, gilt vor den Einstellungen hier."]
 ["1 setting is set here.", "1 Einstellung ist hier eingestellt."]
 ["{} settings are set here.", "{} Einstellungen sind hier eingestellt."]
 ["1 of them has no row on this page; Clear all clears it too.", "1 davon hat keine Zeile auf dieser Seite; „Alle entfernen“ entfernt sie mit."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kurz bringt den Ton etwa 5 ms früher. Normal hilft, wenn er knackt. Automatisch wählt, was zu diesem System passt. Gilt für den nächsten Stream."]
 ["Beta releases", "Beta-Versionen"]
 ["Get new versions sooner, about every day. They can have bugs.", "Du bekommst neue Versionen früher, etwa jeden Tag. Sie können Fehler haben."]
+["Changes here are saved in the profile.", "Änderungen hier werden im Profil gespeichert."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Streams in diesem Netzwerk nutzen das Profil {}. Seine Werte stehen bei den Einstellungen, die es ändert."]

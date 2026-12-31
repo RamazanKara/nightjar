@@ -1048,7 +1048,6 @@
 ["Left stick", "왼쪽 스틱"]
 ["or", "또는"]
 ["Stream size", "스트림 크기"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "이 네트워크의 스트림은 프로필 {}을(를) 사용합니다. 이 프로필이 바꾸는 설정이 여기 설정보다 우선합니다."]
 ["1 setting is set here.", "여기에 설정 1개가 지정되어 있습니다."]
 ["{} settings are set here.", "여기에 설정 {}개가 지정되어 있습니다."]
 ["1 of them has no row on this page; Clear all clears it too.", "그중 1개는 이 페이지에 행이 없습니다. 모두 지우기로 함께 지워집니다."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "짧게는 소리를 약 5ms 더 빨리 들려줍니다. 소리가 지직거리면 보통이 도움이 됩니다. 자동은 이 시스템에 맞는 값을 고릅니다. 다음 스트림부터 적용됩니다."]
 ["Beta releases", "베타 버전"]
 ["Get new versions sooner, about every day. They can have bugs.", "새 버전을 거의 매일, 더 빨리 받습니다. 버그가 있을 수 있습니다."]
+["Changes here are saved in the profile.", "여기서 바꾼 내용은 프로필에 저장됩니다."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "이 네트워크의 스트림은 프로필 {}을(를) 사용합니다. 프로필이 바꾸는 설정에는 프로필의 값이 표시됩니다."]

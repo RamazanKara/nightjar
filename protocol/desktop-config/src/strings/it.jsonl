@@ -1048,7 +1048,6 @@
 ["Left stick", "Stick sinistro"]
 ["or", "o"]
 ["Stream size", "Dimensione dello stream"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Gli stream su questa rete usano il profilo {}. Le impostazioni che cambia prevalgono su quelle impostate qui."]
 ["1 setting is set here.", "Qui è impostata 1 impostazione."]
 ["{} settings are set here.", "Qui sono impostate {} impostazioni."]
 ["1 of them has no row on this page; Clear all clears it too.", "1 di esse non ha una riga in questa pagina; Cancella tutto cancella anche quella."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Breve anticipa l'audio di circa 5 ms. Normale aiuta se gracchia. Automatico sceglie ciò che è adatto a questo sistema. Si applica al prossimo stream."]
 ["Beta releases", "Versioni beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Ricevi prima le nuove versioni, quasi ogni giorno. Possono contenere errori."]
+["Changes here are saved in the profile.", "Le modifiche fatte qui vengono salvate nel profilo."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Gli stream su questa rete usano il profilo {}. I suoi valori compaiono nelle impostazioni che cambia."]

@@ -1048,7 +1048,6 @@
 ["Left stick", "Sol çubuk"]
 ["or", "veya"]
 ["Stream size", "Yayın boyutu"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Bu ağdaki yayınlar {} profilini kullanır. Değiştirdiği ayarlar buradakilerden önce gelir."]
 ["1 setting is set here.", "Burada 1 ayar ayarlı."]
 ["{} settings are set here.", "Burada {} ayar ayarlı."]
 ["1 of them has no row on this page; Clear all clears it too.", "Bunlardan 1 tanesinin bu sayfada satırı yok; Tümünü temizle onu da temizler."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kısa, sesi yaklaşık 5 ms daha erken getirir. Normal, ses çıtırdıyorsa yardımcı olur. Otomatik, bu sisteme uygun olanı seçer. Bir sonraki yayında uygulanır."]
 ["Beta releases", "Beta sürümler"]
 ["Get new versions sooner, about every day. They can have bugs.", "Yeni sürümleri daha erken, neredeyse her gün alın. Hatalar içerebilirler."]
+["Changes here are saved in the profile.", "Buradaki değişiklikler profile kaydedilir."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Bu ağdaki yayınlar {} profilini kullanır. Profilin değerleri, değiştirdiği ayarlarda gösterilir."]

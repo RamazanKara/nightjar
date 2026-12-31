@@ -699,7 +699,7 @@ pub(in crate::ui) struct Answer {
 /// Whether a value for the setting `key` set on the page `screen` is ever read: the main settings
 /// have them all, a PC's, game's or profile's own only what can differ there. An action row, whose
 /// `key` is no setting, is up to the page.
-pub(super) fn page_offers(screen: Screen, key: &str) -> bool {
+pub(in crate::ui) fn page_offers(screen: Screen, key: &str) -> bool {
     use crate::config::{DESKTOP_OVERRIDE_KEYS, DESKTOP_SETTING_KEYS};
     let layered = matches!(
         screen,
@@ -759,6 +759,8 @@ pub(in crate::ui) struct Rows<'a> {
     pub(super) layer_id: Id,
     /// A PC without display modes shows only its physical/virtual choice.
     pub(super) display_modes: bool,
+    /// The profile whose values the main settings show (`profile_values`).
+    pub(super) profile: Option<&'a mut ProfileValues>,
     /// Where a row's inherited value comes from when not the main settings (`Launcher::inherited_from`).
     pub(super) sources: &'a [(Overrides, String)],
     /// The scope of a local change: "For this PC", "For this game" or "In this profile".
@@ -1605,6 +1607,7 @@ mod tests {
                 commands_offered: true,
                 layer_id: Id::unique("test"),
                 display_modes: true,
+                profile: None,
                 sources: &[],
                 own: "",
                 tv: false,

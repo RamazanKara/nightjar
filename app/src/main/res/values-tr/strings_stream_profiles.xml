@@ -128,4 +128,5 @@
     <string name="layers_part_profile_screen">profil %1$s, bu ekran için saklandı</string>
     <string name="profiles_external">Harici ekran profili (HDMI)</string>
     <string name="profiles_external_summary">Ekran bağlıyken yeni yayınlarda bu profil kullanılır. Önceki profile dönmek için ekranın bağlantısını kesin.</string>
+    <string name="profiles_row_uses">%1$s profili bunun yerine %2$s kullanır. Bunu Profiller bölümünden değiştirebilirsiniz.</string>
 </resources>

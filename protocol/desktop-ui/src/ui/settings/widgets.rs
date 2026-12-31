@@ -537,6 +537,10 @@ pub(in crate::ui) fn setting_row(
     let line = std::mem::take(&mut rows.line);
     let id = keys.first().copied().or(action).unwrap_or_default();
     let scope_keys = super::rows::scope_keys(keys);
+    let from_profile = rows
+        .profile
+        .as_ref()
+        .is_some_and(|profile| profile.sets(id, scope_keys));
     let parent = reason.as_ref().and_then(|idle| idle.parent);
     let has_reason = reason.is_some();
     let row_id = action.unwrap_or(id);
@@ -571,7 +575,8 @@ pub(in crate::ui) fn setting_row(
             || rows
                 .layer
                 .as_ref()
-                .is_some_and(|(_, overrides)| !keys.is_empty() && overrides.has(scope_keys)));
+                .is_some_and(|(_, overrides)| !keys.is_empty() && overrides.has(scope_keys))
+            || from_profile);
     // A row whose own control had focus or was dragged when last drawn stays while that control still
     // has it, so setting it back to its default does not take the row from under the slider or the focus.
     let in_use_id = check_changed
@@ -695,9 +700,25 @@ pub(in crate::ui) fn setting_row(
         inactive: parent.is_some(),
     };
     let essentials = rows.essentials();
-    let response = match (rows.layer.as_mut(), first) {
+    // A profile's value on the main settings is changed and set back as on the profile's own page.
+    let profile_row = first.is_some_and(|_| from_profile && custom_reset.is_none() && !defer_reset);
+    let from = rows
+        .profile
+        .as_ref()
+        .filter(|_| from_profile)
+        .map(|profile| profile.from.clone());
+    let own_name = from.clone().unwrap_or_else(|| tr(rows.own).to_owned());
+    let profile_state = |otherwise| {
+        let from = from.clone()?;
+        Some(LayerState::Profile { from, otherwise })
+    };
+    let layer = match (rows.layer.as_mut(), rows.profile.as_mut()) {
+        (Some((inherited, overrides)), _) => Some((*inherited, &mut **overrides)),
+        (None, Some(profile)) if profile_row => Some((&profile.main, &mut profile.own)),
+        _ => None,
+    };
+    let response = match (layer, first) {
         (Some((inherited, overrides)), Some(key)) => {
-            let inherited = *inherited;
             let own = overrides.has(scope_keys);
             // A PC without display arrangements offers the virtual switch alone. Keeping that
             // switch should save exactly what choosing the visible option would have saved.
@@ -715,10 +736,13 @@ pub(in crate::ui) fn setting_row(
                 .iter()
                 .find(|(layer, _)| layer.has(scope_keys))
                 .map_or(tr("From main settings"), |(_, from)| from.as_str());
-            let state = if own {
+            let otherwise = trf("Otherwise {}", &[&inherited_val]);
+            let state = if let Some(state) = profile_state(Some(otherwise.clone())) {
+                state
+            } else if own {
                 LayerState::Customized {
                     scope: rows.own,
-                    otherwise: trf("Otherwise {}", &[&inherited_val]),
+                    otherwise,
                 }
             } else {
                 LayerState::Inherited(source.to_owned())
@@ -750,7 +774,7 @@ pub(in crate::ui) fn setting_row(
                     let value = control(ui, settings);
                     name_for_readers(ui, &value, label, description);
                     ui.ctx().accesskit_node_builder(value.id, |node| {
-                        let context = if own { tr(rows.own) } else { source };
+                        let context = if own { own_name.as_str() } else { source };
                         let hint = node.description().unwrap_or(tr(description));
                         node.set_description(format!("{context}. {hint}"));
                     });
@@ -783,7 +807,7 @@ pub(in crate::ui) fn setting_row(
                         let name = if own {
                             trf("Reset {} to its default, {}", &[&tr(label), &inherited_val])
                         } else {
-                            format!("{action}, {}, {inherited_val}, {}", tr(label), tr(rows.own))
+                            format!("{action}, {}, {inherited_val}, {own_name}", tr(label))
                         };
                         ui.ctx().accesskit_node_builder(button.id, |node| {
                             node.set_label(name.as_str());
@@ -818,7 +842,7 @@ pub(in crate::ui) fn setting_row(
             )
         }
         (None, Some(_)) if essentials && custom_reset.is_none() && !defer_reset => {
-            let text = row_text(None, true);
+            let text = row_text(profile_state(None), true);
             settings_row(ui, &text, room, &card, |ui| {
                 let value = control(ui, settings);
                 name_for_readers(ui, &value, label, description);
@@ -845,31 +869,38 @@ pub(in crate::ui) fn setting_row(
                 }
             };
             let mut reset = false;
-            let response = settings_row(ui, &row_text(None, false), reset_w + room, &card, |ui| {
-                let preview_before = (preview.is_some() && chosen(ui)).then(|| settings.digest());
-                let value = control(ui, settings);
-                name_for_readers(ui, &value, label, description);
-                let preview_changed = preview_before.is_some_and(|b| settings.digest() != b)
-                    || (preview.is_some() && value.changed());
-                if preview_changed {
-                    auto_open_preview = true;
-                }
-                build_card(settings, preview_changed);
-                if differs {
-                    let button =
-                        text_button(ui, "Reset").on_hover_text(trf("Default: {}", &[&default]));
-                    rows.actions.push((button.id, value.id));
-                    let name = trf("Reset {} to its default, {}", &[&tr(label), &default]);
-                    ui.ctx()
-                        .accesskit_node_builder(button.id, |node| node.set_label(name));
-                    reset = button.clicked();
-                    // This Reset disappears at the default. Keep the keyboard on its row.
-                    if reset && button.has_focus() {
-                        value.request_focus();
+            let response = settings_row(
+                ui,
+                &row_text(profile_state(None), false),
+                reset_w + room,
+                &card,
+                |ui| {
+                    let preview_before =
+                        (preview.is_some() && chosen(ui)).then(|| settings.digest());
+                    let value = control(ui, settings);
+                    name_for_readers(ui, &value, label, description);
+                    let preview_changed = preview_before.is_some_and(|b| settings.digest() != b)
+                        || (preview.is_some() && value.changed());
+                    if preview_changed {
+                        auto_open_preview = true;
                     }
-                }
-                value
-            });
+                    build_card(settings, preview_changed);
+                    if differs {
+                        let button =
+                            text_button(ui, "Reset").on_hover_text(trf("Default: {}", &[&default]));
+                        rows.actions.push((button.id, value.id));
+                        let name = trf("Reset {} to its default, {}", &[&tr(label), &default]);
+                        ui.ctx()
+                            .accesskit_node_builder(button.id, |node| node.set_label(name));
+                        reset = button.clicked();
+                        // This Reset disappears at the default. Keep the keyboard on its row.
+                        if reset && button.has_focus() {
+                            value.request_focus();
+                        }
+                    }
+                    value
+                },
+            );
             if reset {
                 if defer_reset {
                     rows.reset_clicked = true;
@@ -881,12 +912,18 @@ pub(in crate::ui) fn setting_row(
             }
             response
         }
-        _ => settings_row(ui, &row_text(None, false), room, &card, |ui| {
-            let value = control(ui, settings);
-            name_for_readers(ui, &value, label, description);
-            build_card(settings, false);
-            value
-        }),
+        _ => settings_row(
+            ui,
+            &row_text(profile_state(None), false),
+            room,
+            &card,
+            |ui| {
+                let value = control(ui, settings);
+                name_for_readers(ui, &value, label, description);
+                build_card(settings, false);
+                value
+            },
+        ),
     };
     ui.set_opacity(opacity);
     if auto_open_preview {

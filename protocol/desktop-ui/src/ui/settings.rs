@@ -380,6 +380,7 @@ mod pacing_stops;
 mod pointer_pad;
 mod preset_cards;
 mod private_networks;
+mod profile_values;
 mod profiles;
 mod row;
 mod rows;
@@ -417,7 +418,9 @@ pub(super) use choices::{
 #[cfg(test)]
 pub(super) use choices::{preset_value, vrr_choice_where};
 #[cfg(test)]
-pub(super) use rows::{ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text};
+pub(super) use rows::{
+    ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, page_offers, value_text,
+};
 pub(super) use rows::{
     Rows, guide_hold_name, network_test_pc, set_start_screen, start_screen, test_pcs,
     value_text_for,
@@ -439,6 +442,7 @@ use choices::{
     vrr_choice_name, window_name,
 };
 use frame::Form;
+use profile_values::ProfileValues;
 use row::{LayerState, PreviewSlot, settings_row};
 use rows::{
     audio_name, drawable_language_name, gyro_button_name, menu_combo_name, mobile_bitrate_name,
@@ -532,8 +536,6 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) taps_kept: bool,
     pub(super) wayland: bool,
     pub(super) layered: bool,
-    /// The profile the next stream uses, on the main settings.
-    pub(super) profile: Option<crate::config::Profile>,
     /// The live overlay follows the launcher's zoom even in a scoped editor.
     pub(super) ui_zoom: u32,
     /// The controller remaps of the PC or game the page is for.
@@ -820,7 +822,14 @@ impl Launcher {
         // edited), while it is open (a link led there) or while the rows come from every section.
         let debug = self.settings_view.section == en("Debug")
             || self.settings_view.listing()
-            || debug_listed(&self.settings, layered.then_some(&self.edit_overrides));
+            || debug_listed(
+                &self.settings,
+                if layered {
+                    Some(&self.edit_overrides)
+                } else {
+                    self.active_profile().map(|profile| &profile.settings)
+                },
+            );
         let sections: Vec<&'static str> = SETTINGS_SECTIONS
             .into_iter()
             .filter(|s| {
@@ -901,6 +910,7 @@ impl Launcher {
         self.page_scrolled = page_scroll(ui, ("settings", open), to_top, |ui| {
             self.settings_body(ui, view, &sections, layered, commands)
         });
+        self.save_changed_profile(ui, commands);
         let frame = ui.ctx().cumulative_frame_nr();
         self.settings_view.presets.leave_before(frame);
     }
@@ -1251,14 +1261,14 @@ impl Launcher {
         }
     }
 
-    /// While a profile is in use, the page says so: some of its settings win over these. True when
-    /// Manage profiles was chosen.
+    /// While a profile is in use, the page says so: its values show at the settings it changes
+    /// (`profile_values`). True when Manage profiles was chosen.
     fn active_profile_notice(&mut self, ui: &mut Ui) -> bool {
         let Some(name) = self.active_profile().map(|p| p.name.clone()) else {
             return false;
         };
         let words = trf(
-            "Streams on this network use the profile {}. The settings it changes win over the ones here.",
+            "Streams on this network use the profile {}. Its values show at the settings it changes.",
             &[&name],
         );
         let manage = notice(ui, &words, en("Manage profiles"));
@@ -1366,6 +1376,8 @@ impl Launcher {
         let open = self.settings_view.section;
         let mut links: Vec<(&str, Response)> = Vec::new();
         let layers = self.edit_layers();
+        let mut profile = self.profile_values();
+        let mut shown = profile.as_ref().map(ProfileValues::shown);
         let inherited = &self.inherited_settings;
         let overrides = &mut self.edit_overrides;
         let own = match self.screen {
@@ -1389,6 +1401,7 @@ impl Launcher {
                 self.editing_app.as_ref().map(|app| app.id),
             )),
             display_modes: true,
+            profile: profile.as_mut(),
             sources: &self.inherited_from,
             commands_offered: self.client_commands
                 && !self.tv
@@ -1471,9 +1484,6 @@ impl Launcher {
             h.info.as_ref().is_some_and(|i| i.pyrowave_burst_probe) || h.record.pace.is_some()
         });
         let open_game = self.open_game.as_ref().map(|g| g.title.clone());
-        // As `active_profile`, beside the parts of self borrowed above.
-        let network = self.network.kind(&self.profiles.home_wifi);
-        let profile = self.profiles.profile(network).filter(|_| !layered).cloned();
         let (custom_size_on, custom_fps_on) = (&mut self.custom_size, &mut self.custom_fps);
         let confirm_reset = &mut self.settings_view.confirm_reset;
         let test_pc = &mut self.settings_view.test_pc;
@@ -1490,7 +1500,7 @@ impl Launcher {
         let s = if layered {
             &mut self.edit_settings
         } else {
-            &mut self.settings
+            shown.as_mut().unwrap_or(&mut self.settings)
         };
         let (
             before_window_mode,
@@ -1546,7 +1556,6 @@ impl Launcher {
                 taps_kept,
                 wayland,
                 layered,
-                profile,
                 ui_zoom,
                 layers: &layers,
                 open,
@@ -1666,7 +1675,13 @@ impl Launcher {
             None => {}
         }
         if reset_all {
-            *s = reset_to_defaults(s, self.tv && !self.apple_tv);
+            // The profiles are kept: the main settings alone go back, under the one in use.
+            if let Some(profile) = &mut rows.profile {
+                profile.main = reset_to_defaults(&profile.main, self.tv && !self.apple_tv);
+                *s = profile.shown();
+            } else {
+                *s = reset_to_defaults(s, self.tv && !self.apple_tv);
+            }
             (*custom_size_on, *custom_fps_on) = (None, None);
             // The cap for mobile data is a row of the page too, though the profiles keep it.
             if mobile_shown && !self.ios {
@@ -1705,6 +1720,9 @@ impl Launcher {
         let focus_first = rows.focus_first;
         if listing && found != self.settings_view.found {
             ui.ctx().request_repaint();
+        }
+        if let (Some(profile), Some(shown)) = (profile, &shown) {
+            self.keep_profile_values(profile, shown);
         }
         self.settings_view.found = found;
         self.settings_view.drawn = drawn;

@@ -1048,7 +1048,6 @@
 ["Left stick", "Левый стик"]
 ["or", "или"]
 ["Stream size", "Размер трансляции"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Трансляции в этой сети используют профиль {}. Изменённые им настройки важнее здешних."]
 ["1 setting is set here.", "Здесь задана 1 настройка."]
 ["{} settings are set here.", "Здесь задано настроек: {}."]
 ["1 of them has no row on this page; Clear all clears it too.", "У 1 из них нет строки на этой странице; «Очистить всё» очищает и её."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "«Короткая» даёт звук примерно на 5 мс раньше. «Обычная» помогает, если он трещит. «Автоматически» выбирает подходящее для этой системы. Применяется со следующей трансляции."]
 ["Beta releases", "Бета-версии"]
 ["Get new versions sooner, about every day. They can have bugs.", "Новые версии приходят раньше, примерно каждый день. В них могут быть ошибки."]
+["Changes here are saved in the profile.", "Изменения здесь сохраняются в профиле."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Трансляции в этой сети используют профиль {}. Его значения показаны у настроек, которые он меняет."]

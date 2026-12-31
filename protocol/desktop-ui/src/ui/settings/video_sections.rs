@@ -12,20 +12,16 @@ const SMOOTHNESS: [simple::Smoothness; 4] = [
 ];
 
 /// What the Screen row says: the size and rate the next stream asks for, read as a stream start reads
-/// them (`stream_mode`) with the profile it uses. Custom where they are not this display's own (NJ#522).
-fn next_stream(
-    main: &Settings,
-    profile: Option<&crate::config::Profile>,
-    display: Display,
-) -> String {
-    let settings = profile.map_or_else(|| main.clone(), |p| p.apply(main));
-    let (w, h, fps, _) = stream_mode(&settings, display);
+/// them (`stream_mode`), a profile's in `settings` already. Custom where they are not this display's own
+/// (NJ#522).
+fn next_stream(settings: &Settings, display: Display) -> String {
+    let (w, h, fps, _) = stream_mode(settings, display);
     let own = Settings {
         width: 0,
         height: 0,
         native_scale: 100,
         fps: 0,
-        ..settings
+        ..settings.clone()
     };
     let (own_w, own_h, own_fps, _) = stream_mode(&own, display);
     if (w, h, fps) == (own_w, own_h, own_fps) {
@@ -176,10 +172,7 @@ pub(super) fn draw_video_sections(
                 let button = button(ui, None, tr("Details"), Tone::Quiet, Size::COMPACT);
                 ctx.links.push((SCREEN, button.clone()));
                 jump_video = button.clicked();
-                ui.label(
-                    RichText::new(next_stream(s, ctx.profile.as_ref(), display))
-                        .color(*ON_SURFACE_VARIANT),
-                );
+                ui.label(RichText::new(next_stream(s, display)).color(*ON_SURFACE_VARIANT));
                 button
             },
         );

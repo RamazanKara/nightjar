@@ -294,17 +294,27 @@ final class StreamSettingsSearchAndSummaries {
     }
 
     static void updateValueSummaries(StreamSettingsFragment fragment, PreferenceGroup group) {
+        updateValueSummaries(fragment, group, ProfileNotes.of(fragment.getActivity()));
+    }
+
+    private static void updateValueSummaries(StreamSettingsFragment fragment, PreferenceGroup group, ProfileNotes profile) {
         Activity activity = fragment.getActivity();
         SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
         for (int i = 0; i < group.getPreferenceCount(); i++) {
             Preference pref = group.getPreference(i);
             if (pref instanceof PreferenceGroup) {
-                updateValueSummaries(fragment, (PreferenceGroup) pref);
+                updateValueSummaries(fragment, (PreferenceGroup) pref, profile);
                 continue;
             }
             SettingRules.Block block = fragment.blocked.get(pref.getKey());
             if (block != null && pref instanceof android.preference.TwoStatePreference) {
                 setSummaryIfChanged(pref, block.text(activity));
+                continue;
+            }
+            String profileNote = profile == null ? null : profile.at(pref.getKey());
+            if (SettingsCatalogGen.ENABLE_HDR_PREF_STRING.equals(pref.getKey()) && pref.isEnabled()) {
+                // A switch has no value line; it says what the profile in use sets.
+                setSummaryIfChanged(pref, profileNote);
                 continue;
             }
             CharSequence value;
@@ -417,6 +427,7 @@ final class StreamSettingsSearchAndSummaries {
             if (value != null && SettingRules.micEffectMissing(pref.getKey(), prefs, fragment.micEffects())) {
                 value = fragment.getString(R.string.settings_joined, value, fragment.getString(R.string.mic_effect_not_on_device));
             }
+            if (value != null && profileNote != null) value = value + "\n" + profileNote;
             if (value != null) {
                 CharSequence nextSummary = pref instanceof ListPreference ? value.toString().replace("%", "%%") : value;
                 setSummaryIfChanged(pref, nextSummary);

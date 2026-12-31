@@ -1048,7 +1048,6 @@
 ["Left stick", "Analógico esquerdo"]
 ["or", "ou"]
 ["Stream size", "Tamanho da transmissão"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "As transmissões nesta rede usam o perfil {}. As configurações que ele muda prevalecem sobre as daqui."]
 ["1 setting is set here.", "1 configuração está definida aqui."]
 ["{} settings are set here.", "{} configurações estão definidas aqui."]
 ["1 of them has no row on this page; Clear all clears it too.", "1 delas não tem linha nesta página; Limpar tudo também a limpa."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Curto adianta o som em cerca de 5 ms. Normal ajuda se ele estalar. Automático escolhe o que combina com este sistema. Vale a partir da próxima transmissão."]
 ["Beta releases", "Versões beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Receba novas versões mais cedo, quase todos os dias. Elas podem ter bugs."]
+["Changes here are saved in the profile.", "As alterações feitas aqui são salvas no perfil."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "As transmissões nesta rede usam o perfil {}. Os valores dele aparecem nas configurações que ele altera."]

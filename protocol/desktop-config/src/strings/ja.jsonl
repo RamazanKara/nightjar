@@ -1048,7 +1048,6 @@
 ["Left stick", "左スティック"]
 ["or", "または"]
 ["Stream size", "ストリームのサイズ"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "このネットワークのストリームはプロファイル{}を使います。そのプロファイルが変更する設定はここの設定より優先されます。"]
 ["1 setting is set here.", "ここで設定済みの項目: 1 個"]
 ["{} settings are set here.", "ここで設定済みの項目: {} 個"]
 ["1 of them has no row on this page; Clear all clears it too.", "そのうち1つはこのページに行がありません。「すべてを消去」でそれも消去されます。"]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短い」は音声が約 5 ms 早く届きます。音が途切れてプツプツする場合は「標準」が有効です。「自動」はこのシステムに合うほうを選びます。次のストリームから適用されます。"]
 ["Beta releases", "ベータ版"]
 ["Get new versions sooner, about every day. They can have bugs.", "新しいバージョンをいち早く、ほぼ毎日受け取れます。不具合が含まれることがあります。"]
+["Changes here are saved in the profile.", "ここでの変更はプロファイルに保存されます。"]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "このネットワークのストリームはプロファイル{}を使います。プロファイルが変更する設定には、その値が表示されます。"]

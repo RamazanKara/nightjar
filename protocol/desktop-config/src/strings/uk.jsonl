@@ -1048,7 +1048,6 @@
 ["Left stick", "Лівий стік"]
 ["or", "або"]
 ["Stream size", "Розмір трансляції"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "Трансляції в цій мережі використовують профіль {}. Змінені ним налаштування важливіші за тутешні."]
 ["1 setting is set here.", "Тут задано налаштувань: 1."]
 ["{} settings are set here.", "Тут задано налаштувань: {}."]
 ["1 of them has no row on this page; Clear all clears it too.", "1 з них не має рядка на цій сторінці; «Очистити все» очищає й його."]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "«Коротка» дає звук приблизно на 5 мс раніше. «Звичайна» допомагає, якщо він тріщить. «Автоматично» вибирає те, що підходить цій системі. Застосовується з наступного потоку."]
 ["Beta releases", "Бета-версії"]
 ["Get new versions sooner, about every day. They can have bugs.", "Нові версії надходять раніше, приблизно щодня. У них можуть бути помилки."]
+["Changes here are saved in the profile.", "Зміни тут зберігаються в профілі."]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "Трансляції в цій мережі використовують профіль {}. Його значення показано біля налаштувань, які він змінює."]

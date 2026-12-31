@@ -1048,7 +1048,6 @@
 ["Left stick", "左搖桿"]
 ["or", "或"]
 ["Stream size", "串流尺寸"]
-["Streams on this network use the profile {}. The settings it changes win over the ones here.", "此網路上的串流使用設定檔 {}。它更改的設定優先於這裡的設定。"]
 ["1 setting is set here.", "這裡設定了 1 項。"]
 ["{} settings are set here.", "這裡設定了 {} 項。"]
 ["1 of them has no row on this page; Clear all clears it too.", "其中 1 項在此頁面上沒有對應的列；「全部清除」也會將其清除。"]
@@ -3776,3 +3775,5 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短」可讓聲音提早約 5 毫秒。如果聲音有爆音，請選擇「一般」。「自動」會選擇適合此系統的方式。從下一次串流開始套用。"]
 ["Beta releases", "測試版"]
 ["Get new versions sooner, about every day. They can have bugs.", "更早取得新版本，大約每天一個。可能會有錯誤。"]
+["Changes here are saved in the profile.", "在此處所做的變更會儲存到設定檔中。"]
+["Streams on this network use the profile {}. Its values show at the settings it changes.", "此網路上的串流使用設定檔 {}。它更改的設定會顯示該設定檔的值。"]

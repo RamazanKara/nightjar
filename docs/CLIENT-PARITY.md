@@ -58,6 +58,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Remote Monitor and Input-only entries | Yes | Yes | Yes | Remote Monitor sends no input, microphone, clipboard or commands. |
 | Input-only on any PC | Yes | Yes | Yes | Off by default. A 640×360, 30 fps, 500 kbps stream that is neither shown nor played. |
 | Settings per PC and per game, profiles by network, mobile data cap | Yes | Yes | Yes | |
+| The value of the profile in use at the setting itself | Yes | Yes | Yes | Desktop: every setting a profile can hold shows the profile's value, and a change there is saved in the profile. Android: resolution, frame rate, bitrate, codec and HDR on **Video** say the profile's value, and a change there is saved in the main settings. |
 | Profile for this screen | Yes | Yes | Yes | A stream started on that screen uses the profile, ahead of the network choice. |
 | Quick settings | Yes | Yes | Yes | Smoothness, picture, sound and controls share one page. Each choice changes its own setting. Search reaches the other sections, including **Expert**. |
 | Window modes (`Fullscreen`, `Borderless`, `Windowed`, macOS `Own Space`) | N/A | Yes | Yes | With the default trackpad mode, **Own Space** keeps three-finger swipes and Mission Control available for switching apps. It also works with screen sharing. During input capture, **Send system keys** sends `Cmd+Tab` and Mission Control’s keys to the PC where macOS allows it. `Borderless` stays the default on MacBooks with a notch. |
