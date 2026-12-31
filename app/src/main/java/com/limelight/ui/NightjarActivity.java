@@ -78,22 +78,27 @@ public abstract class NightjarActivity extends AppCompatActivity {
         appearance = AppTheme.appearance(this);
         AppTheme.apply(this);
         super.onCreate(state);
+        created = true;
         InterfaceSounds.follow(getWindow());
         form = GlassForm.of(this);
         PluginSession.start(this);
         pluginRevision = PluginSession.revision();
     }
 
-    /** From Android 14 on the pages get Back here and never as a key. */
+    /**
+     * From Android 14 on the pages get Back here and never as a key. While it creates a page Android puts in its own Back,
+     * which leaves the page, through a method that only its own dispatcher has.
+     */
     @Override
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     public OnBackInvokedDispatcher getOnBackInvokedDispatcher() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return super.getOnBackInvokedDispatcher();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !created) return super.getOnBackInvokedDispatcher();
         if (backSounds == null) backSounds = new BackSounds(super.getOnBackInvokedDispatcher(), own -> InterfaceSounds.back(this, own));
         return backSounds;
     }
 
     private BackSounds backSounds;
+    private boolean created;
 
     private int pluginRevision;
     private android.content.Context pageContext;

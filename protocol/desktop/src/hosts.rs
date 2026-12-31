@@ -593,9 +593,9 @@ impl Hosts {
             .map(|host| host.poll_seq)
     }
 
-    /// Once poll `seq` (or a later one) answered: the reason the PC gave for this device's
-    /// latest failed stream, `Some(None)` when it gave none or could not be asked. `None` while
-    /// the poll is still out.
+    /// Once poll `seq` (or a later one) ended: the reason the PC gave for this device's latest
+    /// failed stream, empty when nothing went wrong there, `Some(None)` when it could not be asked.
+    /// `None` while the poll is still out.
     pub fn failure_after(&self, id: u64, seq: u64) -> Option<Option<String>> {
         let Some(host) = self.get(id) else {
             return Some(None);
@@ -604,7 +604,7 @@ impl Hosts {
             host.info
                 .as_ref()
                 .filter(|_| host.error.is_none())
-                .and_then(|info| info.last_failure.clone())
+                .map(|info| info.last_failure.clone().unwrap_or_default())
         })
     }
 

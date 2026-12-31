@@ -464,6 +464,8 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// The first game said how to get to the Control Center and out: no other one does.
+    pub menu_hint_shown: bool,
     /// macOS: "Don't show this again" was chosen on the Steam Controller's Input Monitoring help, so
     /// it no longer opens by itself. Settings → Controller still shows it and turns it back on. No
     /// setting, as `settings_more_open`.

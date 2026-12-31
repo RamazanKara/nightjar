@@ -12,7 +12,7 @@ Start on the same local network, with the PC awake and its host running, and fol
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| The PC is not discovered | The host is stopped, a firewall blocks discovery, or discovery cannot cross the network boundary. | Start the host and add the PC with **Add PC** and its local address. Check guest Wi-Fi isolation, VPN routes and the PC's firewall. |
+| The PC is not discovered | The host is stopped, a firewall blocks discovery, or discovery cannot cross the network boundary. | Start the host and choose **Search again**. The first page says so when this device has no network or only mobile data. Check guest Wi-Fi isolation, VPN routes and the PC's firewall, or add the PC with **Add PC** and its local address. |
 | A manual address fails | Wrong address or port, no route, or the host is not running. | Enter the PC's address and the streaming service's HTTP port, not the web UI's URL or `127.0.0.1`. Write IPv6 addresses with a port as `[address]:port`. |
 | The PIN is rejected or pairing stalls | An old PIN, an expired one-time PIN, a wrong passphrase, or another pending request. | Cancel the attempt, clear the pending request on the host and use a new PIN. For a one-time PIN, enter both the PIN and the passphrase before it expires. |
 | Pairing is gone after a restore | Backups leave the client identity out unless you include the pairings, and device transfers always do. | Pair the restored installation again and revoke the old device on the host. |
@@ -28,6 +28,7 @@ Nightjar uses the ports the host advertises, including custom port offsets; chec
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
+| The game starts, but no picture comes | A firewall on the PC or a router blocks the video, or the PC could not prepare it. | Nightjar gives a PC that reports its problems (Rubylight) up to 20 seconds and any other PC 10, then shows the PC's reason and what to do. For a firewall, allow the host in the PC's firewall; **Details** (**Show details** on Android) lists the ports. If the PC reports no error, try without a VPN or on another network. |
 | Black or flickering picture, or misplaced video | A decoder or display-surface problem. | Try H.264 at 720p and 60 fps with HDR and upscaling off. |
 | Video stops on this device | The video decoder or renderer stopped responding. | With automatic reconnect on, Nightjar can retry once with simpler playback and tell you what changed. If the app closed, open the same game on the same PC. Your saved choices stay in place. |
 | The picture freezes and the Android report says `0 outputs` | Video kept reaching the decoder, but it stopped returning pictures. | Nightjar asks for a fresh keyframe. Search the report for `recovery IDR` to see how long it took to decode the requested keyframe or a later picture. If the freeze repeats, note the time and include the problem report and latency CSV from the same stream. |

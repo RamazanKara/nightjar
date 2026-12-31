@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Разбудите ПК и запустите на нём приложение для трансляции.\nПодключитесь к той же сети и повторите попытку.</string>
     <string name="pair_pc_ingame">Остановите трансляцию на ПК и повторите сопряжение.</string>
     <string name="pair_pairing_title">Сопряжение с ПК</string>
-    <string name="pair_pairing_help">На ПК откройте веб-интерфейс приложения для трансляции и найдите запрос на сопряжение.</string>
     <string name="pair_incorrect_pin">PIN-код отклонён. Начните сопряжение заново и введите новый PIN-код на ПК.</string>
     <string name="pair_fail">ПК прервал сопряжение, например потому что PIN-код не был введён вовремя. Начните сопряжение снова и введите новый PIN-код на ПК.</string>
     <string name="pair_already_in_progress">Другой запрос на сопряжение ожидает ответа. Завершите сопряжение на ПК или дождитесь истечения срока запроса и повторите попытку.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">Администратор устройства заблокировал доступ к USB.</string>
     <string name="unable_to_pin_shortcut">Ваш лаунчер не поддерживает добавление ярлыков.</string>
     <string name="video_decoder_init_failed">Не удалось запустить видео на этом устройстве.</string>
-    <string name="no_video_received_error">ПК ответил, но видео не поступило. Скорее всего, трансляцию блокирует брандмауэр.</string>
-    <string name="no_frame_received_error">С ПК не пришло ни одного полного кадра.</string>
+    <string name="no_video_received_error">ПК ответил, но видео не поступило. Скорее всего, трансляцию блокирует брандмауэр.\nРазрешите приложение для трансляции в брандмауэре ПК и повторите попытку.</string>
+    <string name="no_frame_received_error">С ПК не пришло ни одного полного кадра.\nСеть теряет данные. Подключите это устройство или ПК кабелем или подойдите ближе к роутеру.</string>
     <string name="early_termination_error">На ПК открыто защищённое видео, которое нельзя транслировать. Закройте его на ПК и начните трансляцию снова.</string>
     <string name="early_stop_error">ПК завершил трансляцию до первого кадра.\nВозможно, игра закрылась. Запустите её снова.</string>
     <string name="host_failure_reason">ПК сообщает: %1$s</string>
-    <string name="frame_conversion_error">ПК не удалось подготовить видео.</string>
+    <string name="frame_conversion_error">ПК не удалось подготовить видео.\nПовторите попытку. Если это повторяется, перезагрузите ПК и обновите графический драйвер.</string>
     <string name="check_ports_msg">Порты, которые нужно разрешить в брандмауэре ПК, а при игре через интернет — ещё и пробросить на роутере:</string>
     <string name="conn_establishing_title">Подключение</string>
     <string name="conn_establishing_msg">Установка соединения</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Запуск</string>
     <string name="conn_error_title">Не удалось подключиться</string>
     <string name="conn_terminated_title">Трансляция завершена</string>
-    <string name="ip_hint">IP-адрес или имя (включая Tailscale)</string>
+    <string name="ip_hint">Адрес или имя ПК</string>
     <string name="searching_pc">Поиск ПК…</string>
     <string name="yes">Да</string>
     <string name="lost_connection">Потеряно соединение с ПК</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Закрыть игру на ПК?\nНесохранённый прогресс в запущенной игре будет потерян.</string>
     <string name="title_add_pc">Добавить ПК</string>
     <string name="msg_add_pc">Подключение к ПК…</string>
-    <string name="addpc_fail">Nightjar не удалось связаться с приложением для трансляции на ПК.</string>
+    <string name="addpc_fail">По этому адресу не ответил ни один ПК.\nПроверьте адрес, а также что ПК включён и на нём запущено приложение для трансляции.</string>
     <string name="addpc_success">ПК добавлен</string>
     <string name="addpc_unknown_host">Nightjar не нашёл ПК по этому адресу.</string>
     <string name="addpc_enter_ip">Введите IP-адрес или имя ПК</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">Рекомендуется</string>
     <string name="settings_section_simple_summary">Плавность, изображение, звук и управление</string>
     <string name="summary_simple_hdr">Включает более яркие светлые участки и насыщенные цвета на экранах HDR. Авто включает HDR только при поддержке экрана, декодера и ПК.</string>
-    <string name="home_setup_title">Настроено для этого устройства и %1$s</string>
-    <string name="home_setup_codec_auto">кодек выбирается при запуске трансляции</string>
+    <string name="home_setup_title">Всё готово</string>
     <string name="home_setup_dismiss">Скрыть</string>
     <string name="help_loading_error">Невозможно открыть справку без WebView или браузера.</string>
     <string name="summary_hdr_shield_firmware_update">Обновите прошивку NVIDIA SHIELD Android TV, чтобы включить HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Пакет пробуждения отправлен на %1$s</string>
     <string name="widget_config_title">Настройка виджета ПК</string>
     <string name="widget_config_empty">Сначала выполните сопряжение с ПК в Nightjar, прежде чем добавлять виджет.</string>
-    <string name="pc_list_not_seen_hint">ПК не отображается? Проверьте, что оба устройства в одной сети, или выберите «Добавить ПК».</string>
     <string name="widget_config_prompt">Выберите сопряжённый ПК для закрепления на главном экране:</string>
     <string name="widget_quick_app_none">Продолжить запущенную игру или открыть библиотеку</string>
     <string name="widget_config_pick_app_title">Выберите действие быстрого запуска</string>
@@ -1122,7 +1119,7 @@
     <string name="low_latency_release_fast_vsync">Быстрый V-Sync</string>
     <string name="low_latency_release_immediate">Немедленно</string>
     <string name="tag_unused_fast_vsync_rate">Требуется совпадение FPS и частоты экрана</string>
-    <string name="stream_ended_by_pc_error">ПК остановил трансляцию.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">ПК неожиданно завершил трансляцию.\nПроверьте приложение для трансляции на ПК (%1$s).</string>
     <string name="library_unpaired">%1$s больше не узнаёт это устройство. Выполните сопряжение заново, чтобы увидеть игры.</string>
     <string name="backup_restore_not_saved">Некоторые настройки не удалось сохранить на этом устройстве, поэтому восстановление неполное. Освободите место и восстановите резервную копию ещё раз.</string>
     <string name="applist_quit_other_device_confirm">Эта игра открыта на другом устройстве.\nЗакрыть её на ПК? Несохранённый прогресс будет потерян.</string>

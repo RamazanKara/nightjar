@@ -867,7 +867,7 @@ final class GameRecovery {
      */
     boolean waitsForFirstPicture() {
         return (game.decoderRenderer == null || !game.decoderRenderer.hasReceivedVideo())
-                && game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction();
+                && game.app != null && game.app.getRole() != NvApp.Role.INPUT_ONLY && !game.app.isControlAction();
     }
 
     /**

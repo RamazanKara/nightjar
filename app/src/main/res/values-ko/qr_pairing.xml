@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">QR 코드 스캔</string>
-    <string name="addpc_scan_code">페어링 코드 스캔</string>
     <string name="addpc_qr_hint">PC 웹 UI의 ‘기기’ 페이지에 페어링 QR 코드를 표시하고 스캔하면 PC를 추가하고 페어링까지 한 번에 할 수 있습니다.</string>
     <string name="addpc_qr_invalid">PC에 새 페어링 코드를 표시해야 합니다.</string>
     <string name="addpc_link_ended">작업이 끝나기 전에 Android가 이 화면을 다시 시작했습니다. PC가 목록에 없으면 링크를 다시 열거나 새 QR 코드를 스캔하세요.</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Не удалось подключиться к ПК. Убедитесь, что на нём запущено приложение для трансляции, устройства видят друг друга, а брандмауэр ПК разрешает трансляцию. Затем повторите попытку.</string>
     <string name="startup_permission_denied">ПК отклонил запрос. В веб-интерфейсе ПК включите это устройство и разрешите просмотр или запуск приложений.</string>
-    <string name="startup_host_error">ПК не удалось начать трансляцию.\n\nОшибка %1$d</string>
+    <string name="startup_host_error">ПК не смог начать эту трансляцию.\nПроверьте приложение для трансляции на ПК (ошибка %1$d).</string>
     <string name="startup_invalid_host">ПК вернул недопустимую версию сервера. Обновите или перезапустите на нём приложение для трансляции и повторите попытку.</string>
     <string name="startup_virtual_display_unavailable">У этого ПК нет виртуального дисплея, поэтому транслируется его собственный экран.</string>
     <string name="startup_not_paired">Это устройство больше не сопряжено. Вернитесь к списку ПК и повторите сопряжение.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Действия с ПК</string>
     <string name="app_details">Название: %1$s\nПоддержка HDR: %2$s\nID приложения: %3$d</string>
     <string name="app_hdr_unknown">Неизвестно</string>
-    <string name="startup_stream_blocked">ПК ответил, но трансляция не смогла к нему подключиться. Скорее всего, её блокирует брандмауэр.</string>
+    <string name="startup_stream_blocked">ПК ответил, но трансляция не смогла к нему подключиться. Скорее всего, её блокирует брандмауэр.\nРазрешите приложение для трансляции в брандмауэре ПК и повторите попытку.</string>
 </resources>

@@ -69,7 +69,8 @@ pub fn now_us() -> u64 {
 /// ([`crate::control::events::termination`]) and socket errors.
 pub mod error {
     pub use crate::control::events::termination::*;
-    /// No video packet arrived within 10 seconds (`ML_ERROR_NO_VIDEO_TRAFFIC`).
+    /// No video packet arrived within [`super::SessionConfig::first_video_wait`]
+    /// (`ML_ERROR_NO_VIDEO_TRAFFIC`).
     pub const NO_VIDEO_TRAFFIC: i32 = -100;
     /// Video arrived but no complete key frame within 10 seconds (`ML_ERROR_NO_VIDEO_FRAME`).
     pub const NO_VIDEO_FRAME: i32 = -101;
@@ -190,6 +191,10 @@ pub struct SessionConfig {
     /// unthrottled control-channel IDR requests and the standard `100 ms + 4 frames` decoder
     /// refresh window.
     pub idr_request_interval: Duration,
+    /// How long the PC may take to its first video packet before the session ends the stream
+    /// ([`error::NO_VIDEO_TRAFFIC`]). Zero (the default) keeps moonlight-common-c's ten seconds;
+    /// [`nightjar_policy::launch::first_video_wait_ms`] picks it.
+    pub first_video_wait: Duration,
     /// Client roaming (Experimental), with hosts that advertise it.
     pub roaming: RoamingConfig,
     /// Frame Warp: the session counts input for it, asks a host that lists 0x5543 for its

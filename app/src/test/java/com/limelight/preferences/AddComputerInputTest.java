@@ -593,22 +593,70 @@ public class AddComputerInputTest {
             android.app.Dialog connecting = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(connecting.isShowing());
             answer.countDown();
+            // What to do stands there at once: nothing of it waits behind another tap.
             String words = activity.getString(R.string.pc_another_answers);
-            String summary = "Another PC or program answers at this PC’s address.";
-            awaitMessage(summary);
-            android.app.Dialog explanation = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-            explanation.findViewById(R.id.conn_error_details).performClick();
             awaitMessage(words);
+            assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById(R.id.conn_error_details));
             assertFalse("the reply closes the replacement spinner", connecting.isShowing());
             assertFalse(activity.isFinishing());
             // Turned before it was read: the screen in its place says it again.
             android.app.Dialog first = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             controller.recreate();
-            awaitMessage(summary);
-            android.app.Dialog recreated = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-            assertNotSame(first, recreated);
-            recreated.findViewById(R.id.conn_error_details).performClick();
             awaitMessage(words);
+            assertNotSame(first, org.robolectric.shadows.ShadowDialog.getLatestDialog());
+        }
+    }
+
+    /** The connection test that runs after no PC answered, without its server. */
+    @org.robolectric.annotation.Implements(value = com.limelight.nvstream.jni.MoonBridge.class, isInAndroidSdk = false)
+    public static class OpenNetwork {
+        @org.robolectric.annotation.Implementation protected static void __staticInitializer__() { }
+        @org.robolectric.annotation.Implementation
+        public static int testClientConnectivity(String server, int port, int portFlags) { return 0; }
+    }
+
+    /** What to check stands there at once. A scanned code brings the PC's own address: that one needs no check. */
+    @Test @Config(shadows = OpenNetwork.class)
+    public void aPcThatDoesNotAnswerSaysWhatToCheck() throws Exception {
+        com.limelight.computers.ComputerManagerService manager = new com.limelight.computers.ComputerManagerService();
+        String scanned = LINK.replace("192.168.4.2", "203.0.113.7");
+        for (String entered : new String[]{"203.0.113.7", scanned}) {
+            LinkGate.reset();
+            try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
+                Screen activity = controller.get();
+                ReflectionHelpers.setField(activity, "managerBinder", manager.new ComputerManagerBinder() {
+                    @Override public com.limelight.computers.ComputerManagerService.LinkAdd addTypedComputer(
+                            com.limelight.nvstream.http.ComputerDetails details) {
+                        return com.limelight.computers.ComputerManagerService.LinkAdd.UNREACHABLE;
+                    }
+                    @Override public com.limelight.computers.ComputerManagerService.LinkAdd addComputerForLink(
+                            com.limelight.nvstream.http.ComputerDetails details,
+                            com.limelight.nvstream.http.PairingLink link) {
+                        return com.limelight.computers.ComputerManagerService.LinkAdd.UNREACHABLE;
+                    }
+                });
+                ReflectionHelpers.callInstanceMethod(activity, "startAddThread");
+                activity.<TextView>findViewById(R.id.hostTextView).setText(entered);
+                activity.findViewById(R.id.addPcButton).performClick();
+                String words = activity.getString(entered.equals(scanned) ? R.string.pair_connection_fix : R.string.addpc_fail);
+                awaitMessage(words);
+                assertTrue(words, words.contains("streaming app") && words.contains("\n"));
+                assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById(R.id.conn_error_details));
+            }
+        }
+        LinkGate.reset();
+    }
+
+    /** The field's name and its example share the field: at the largest text size too, each keeps one line. */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xhdpi")
+    public void theExampleStaysOnOneLineAtTheLargestTextSize() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f);
+        try (var controller = Robolectric.buildActivity(Screen.class).setup().visible()) {
+            TextView example = controller.get().findViewById(com.google.android.material.R.id.textinput_placeholder);
+            assertEquals(controller.get().getString(R.string.addpc_example), example.getText().toString());
+            assertEquals(1, example.getLineCount());
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f);
         }
     }
 

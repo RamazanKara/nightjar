@@ -266,6 +266,18 @@ public class TvChannelShortcutLaunchTest {
     }
 
     @Test
+    public void aNewPcsChannelIsAskedForOnlyWhenGamesMayStandInIt() {
+        for (boolean allowed : new boolean[] {false, true}) {
+            namesOutside(allowed);
+            Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+            new ShortcutHelper(activity).createAppViewShortcut(onlineComputer(), true, true);
+            var asked = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+            assertEquals(allowed ? TvContract.ACTION_REQUEST_CHANNEL_BROWSABLE : null,
+                    asked == null ? null : asked.intent.getAction());
+        }
+    }
+
+    @Test
     public void connectedGameUsesLivePermissionsForContinueAndTvCards() throws Exception {
         ComputerDetails saved = onlineComputer();
         saved.serverCert = NativeApiFixtures.certificate();

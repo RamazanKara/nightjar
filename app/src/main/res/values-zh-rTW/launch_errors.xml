@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">電腦無法啟動這個串流。\n\n%1$s (錯誤 %2$d)</string>
+    <string name="startup_host_message">電腦無法開始這次串流。\n電腦回報：%1$s（錯誤 %2$d）</string>
     <string name="startup_launch_cancelled">已取消啟動。</string>
     <string name="startup_confirmation_timed_out">未及時確認。請重新啟動。</string>
     <string name="startup_confirmation_rejected">在你確認之前，電腦的工作階段已變更。請重新啟動。</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">此裝置無法開始播放影片。\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">此裝置無法播放這部影片。\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave 在 %1$d × %2$d、%3$d fps 下需要 %4$d Mbps，而此連線可傳輸 %5$d Mbps。</string>
-    <string name="startup_not_started">無法啟動串流。\n\n錯誤 %1$s</string>
+    <string name="startup_not_started">無法開始串流。\n請確認 Nightjar 和電腦上的串流應用程式皆為最新版本（錯誤 %1$s）。</string>
     <string name="startup_audio_failed">無法在此裝置上啟動音訊。請檢查其聲音輸出，然後再試一次。</string>
+    <string name="no_picture_blocked">電腦已回應，但防火牆或路由器封鎖了串流。\n請在電腦的防火牆中允許串流應用程式，然後再試一次。</string>
+    <string name="no_picture_pc_failed">電腦無法傳送畫面。\n請再試一次。如果問題持續發生，請重新啟動電腦並更新圖形驅動程式。</string>
+    <string name="no_picture_lost">電腦未回報錯誤，但這部裝置收不到畫面。\n可能是 VPN 或路由器封鎖了畫面。請關閉 VPN 或換一個網路再試。</string>
 </resources>

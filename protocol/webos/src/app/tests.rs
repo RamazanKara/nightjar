@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use egui::Pos2;
 use nightjar_desktop_config::config::{MouseMode, Settings};
+use nightjar_desktop_ui::input_source::InputSource;
 
 use crate::keyboard::Keyboard;
 
@@ -346,25 +347,48 @@ fn waking_a_pc_goes_on_until_it_answers_and_offers_to_retry() {
     );
 }
 
+/// The page then says "The stream could not start" and offers to try again, as on the other devices.
+#[test]
+fn an_end_without_a_picture_is_a_start_that_failed() {
+    use super::session::end_failure;
+    use nightjar_core::http::AppRole;
+    use nightjar_desktop_ui::ui::Failure;
+    assert!(end_failure(0, AppRole::Stream, false) == Failure::Start);
+    assert!(end_failure(1, AppRole::Stream, false) == Failure::Stream);
+    assert!(
+        end_failure(0, AppRole::Stream, true) == Failure::Stream,
+        "a reconnect that failed ends a game that ran"
+    );
+    assert!(
+        end_failure(0, AppRole::InputOnly, false) == Failure::Stream,
+        "Remote Input shows no picture at all"
+    );
+}
+
 #[test]
 fn stream_controls_hint_names_start_plus_back_not_quit_combo() {
+    use nightjar_desktop_ui::glyphs::Style;
+    let pad = InputSource::Pad(Style::Xbox);
     for capture in [false, true] {
-        let with_pad = stream_controls_hint(1, capture);
+        let with_pad = stream_controls_hint(pad, 1, capture);
         assert!(
-            with_pad.contains("Start + Back"),
-            "hint must name Start + Back: {with_pad}"
+            with_pad.contains("Start+Back"),
+            "hint must name Start+Back: {with_pad}"
         );
         assert!(
             !with_pad.contains("LB") && !with_pad.contains("RB"),
             "hint must never tell users to press the Quit combo: {with_pad}"
         );
-        let remote_only = stream_controls_hint(0, capture);
-        assert!(remote_only.contains("BACK"));
-        assert!(!remote_only.contains("LB"));
+        // One way, the one in the hand: a controller on the table, or without the two buttons, is not it.
+        for remote in [
+            stream_controls_hint(InputSource::Remote, 1, capture),
+            stream_controls_hint(pad, 0, capture),
+        ] {
+            assert!(remote.contains("BACK on the remote") && !remote.contains("Start"));
+        }
     }
-    assert!(stream_controls_hint(0, true).contains("Hold BACK"));
-    assert!(stream_controls_hint(0, true).contains("Ctrl+Alt+Shift+Tab"));
-    assert!(!stream_controls_hint(0, false).contains("Hold BACK"));
+    assert!(stream_controls_hint(InputSource::Remote, 0, true).contains("Hold BACK"));
+    assert!(!stream_controls_hint(InputSource::Remote, 0, false).contains("Hold BACK"));
 }
 
 #[test]
@@ -1322,12 +1346,17 @@ fn webos_stream_warnings_and_hints_are_suppressed_by_default_and_available_on_op
     assert!(should_show_poor_connection_toast(true, false));
     assert!(!should_show_poor_connection_toast(false, false));
 
+    let every = || "every start".to_owned();
     assert_eq!(
-        stream_start_controls_toast(defaults.hide_connection_warnings, 1, false),
+        stream_start_controls_toast(defaults.hide_connection_warnings, None, every),
         None
     );
-    assert!(
-        stream_start_controls_toast(false, 1, false).is_some_and(|s| s.contains("Start + Back"))
+    assert!(stream_start_controls_toast(false, None, every).is_some());
+    // The first game says it whatever the switch: nobody knows the way yet.
+    let first = Some("Hold BACK on the remote for the menu or to leave".to_owned());
+    assert_eq!(
+        stream_start_controls_toast(true, first.clone(), every),
+        first
     );
 
     assert_eq!(

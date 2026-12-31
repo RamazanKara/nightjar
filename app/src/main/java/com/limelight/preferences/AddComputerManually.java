@@ -579,7 +579,8 @@ public class AddComputerManually extends NightjarActivity {
             String dialogText;
             // A blocked test is one more thing to check: on a home network it says nothing about the PC.
             boolean blocked = portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0;
-            dialogText = getResources().getString(R.string.addpc_fail)
+            // A scanned code has the PC's own address in it: nothing to check there.
+            dialogText = getResources().getString(link != null ? R.string.pair_connection_fix : R.string.addpc_fail)
                     + (blocked ? "\n\n" + getResources().getString(R.string.nettest_text_blocked) : "");
             forAttempt(attempt, () -> addFailed(getString(R.string.conn_error_title), dialogText));
         }
@@ -797,6 +798,10 @@ public class AddComputerManually extends NightjarActivity {
         this.hostText = content.findViewById(R.id.hostTextView);
         this.hostInput = content.findViewById(R.id.host_input);
         com.limelight.ui.FieldLook.apply(hostInput);
+        // At the largest text size the example took two lines and ran into the field's name.
+        TextView example = hostInput.findViewById(com.google.android.material.R.id.textinput_placeholder);
+        example.setSingleLine();
+        example.setEllipsize(android.text.TextUtils.TruncateAt.END);
         // This field also accepts pairing and invite links. Only restore the address saved below.
         hostText.setSaveEnabled(false);
         hostText.addTextChangedListener(new TextWatcher() {

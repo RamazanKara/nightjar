@@ -291,7 +291,8 @@ public final class NightjarPolicyJni {
     public static native boolean exitQuitsOnLeave(boolean quitOnLeaveChosen, int roleOrdinal, boolean connected, boolean secondScreen);
     public static native boolean exitTerminationNeedsAction(int errorCode, boolean portTestBlocked,
                                                               boolean networkGraceGaveUp, boolean recoveryExhausted);
-    public static native boolean exitHostEndedStream(int errorCode);
+    /** {@code keepsWhy}: no picture was shown yet, on a PC that keeps why a stream failed. */
+    public static native boolean exitHostMaySayWhy(int errorCode, boolean keepsWhy);
     public static native int exitCodeAfterSilence(String reason);
     public static native boolean exitRefusedInHandshake(String stage);
 

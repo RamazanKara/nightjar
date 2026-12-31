@@ -16,8 +16,16 @@
     <dimen name="pc_state_lock">16dp</dimen>
     <!-- The link under the list: its words start where the words over it do. -->
     <dimen name="pc_list_help_start">10dp</dimen>
-    <!-- The first run: from the words to the actions, and on to the PCs found. -->
-    <dimen name="first_run_actions_top">@dimen/nj_space_xl</dimen>
+    <!-- The first run in a low window, such as a phone held sideways: its words run up to the scan's bird, in smaller type and closer
+         together, so that they and their actions fit. values-h440dp has the usual sizes. -->
+    <bool name="first_run_low">true</bool>
+    <style name="TextAppearance.Nightjar.Step" parent="TextAppearance.Nightjar.Supporting" />
+    <!-- The first line of a step's words stands beside the middle of its number's circle. -->
+    <dimen name="first_run_words_down">5sp</dimen>
+    <dimen name="first_run_steps_top">@dimen/nj_space_m</dimen>
+    <dimen name="first_run_steps_gap">@dimen/nj_space_s</dimen>
+    <dimen name="first_run_actions_top">@dimen/nj_space_l</dimen>
+    <!-- From the first run's actions to the PCs found. -->
     <dimen name="first_run_found_top">@dimen/nj_space_xxl</dimen>
     <!-- The pairing panel: its padding, its distance from the window's edges, and the PIN to read from it. -->
     <dimen name="pair_panel_padding">20dp</dimen>

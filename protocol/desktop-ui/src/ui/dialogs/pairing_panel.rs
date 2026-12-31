@@ -190,17 +190,24 @@ fn digits(ui: &mut Ui, pin: &str) {
     }
 }
 
-/// Where the PIN goes: what to open on the PC, then what to do there.
+/// Where the PIN goes: the message every PC app puts up for a new device, then, quieter, the page
+/// behind it for whoever missed the message.
 fn where_to_enter(ui: &mut Ui, guide: bool) {
-    let open = if guide {
-        tr("On the PC, open the streaming app’s console and select Devices.")
+    let page = if guide {
+        tr("No message? Open the streaming app there and select Devices.")
     } else {
-        tr("On the PC, open the streaming app and look for the pairing request.")
+        tr("No message? Open the streaming app’s web page there and select PIN.")
     };
-    for line in [open, tr("Choose this device and enter the PIN above.")] {
-        let words = RichText::new(line)
-            .font(regular(text::BODY))
-            .color(ON_SURFACE);
+    for (line, ink) in [
+        (
+            tr(
+                "On the PC, a message about this device has appeared. Click it and enter the PIN above.",
+            ),
+            ON_SURFACE,
+        ),
+        (page, ON_SURFACE_VARIANT),
+    ] {
+        let words = RichText::new(line).font(regular(text::BODY)).color(ink);
         ui.add(egui::Label::new(words).wrap());
     }
 }
@@ -282,10 +289,11 @@ pub(super) fn help(ui: &mut Ui, first: bool) -> (Response, Option<Response>) {
     let stack = crate::device::HAS_BROWSER && stacked(ui, done, guide);
     body(ui, if stack { 2 } else { 1 }, first, |ui| {
         dialog_title(ui, tr("Connect to your PC"));
+        let [app, pair, _] = PAIRING_STEPS;
         for ((title, words), icon) in
-            PAIRING_STEPS
+            [app, pair, PC_MISSING]
                 .into_iter()
-                .zip([Icon::Monitor, Icon::Key, Icon::Gamepad])
+                .zip([Icon::Monitor, Icon::Key, Icon::Network])
         {
             ui.add_space(gaps(ui).0);
             step(ui, icon, tr(title), tr(words));

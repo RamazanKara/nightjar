@@ -396,6 +396,7 @@ settings_fields!(
     bool setup_card_seen,
     bool moonlight_offer_seen,
     bool control_center_opened,
+    bool menu_hint_shown,
     bool input_monitoring_help_hidden,
     bool native_decoders_note,
     bool balanced_pacing_notice,

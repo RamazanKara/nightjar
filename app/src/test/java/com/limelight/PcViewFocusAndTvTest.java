@@ -415,18 +415,19 @@ public class PcViewFocusAndTvTest {
         }
     }
 
-    /** With a remote the sheet opens with the ring on its first row. */
+    /** With a remote a sheet opens with the ring on its first row. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    public void theAddSheetOpensWithItsFirstRowFocused() {
-        TestCamera.plugIn();
+    public void aSheetOpensWithItsFirstRowFocused() {
         ActivityController<Library> controller = support.pairingScreen(new CountDownLatch(0), 47989);
         try {
             Library screen = controller.get();
             Object root = ReflectionHelpers.callInstanceMethod(screen.getWindow().getDecorView(), "getViewRootImpl");
             ReflectionHelpers.callInstanceMethod(root, "ensureTouchMode", ReflectionHelpers.ClassParameter.from(boolean.class, false));
-            screen.findViewById(R.id.manuallyAddPc).performClick();
-            com.limelight.ui.ActionSheet sheet = ReflectionHelpers.getField(screen, "addPcSheet");
+            com.limelight.ui.ActionSheet sheet = new com.limelight.ui.ActionSheet(screen, screen.getString(R.string.title_add_pc));
+            sheet.addAction(R.drawable.ic_keyboard, screen.getString(R.string.addpc_type_address));
+            sheet.addAction(R.drawable.ic_camera, screen.getString(R.string.addpc_scan_qr));
+            sheet.show();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             android.view.View dropped = sheet.getCurrentFocus();
             if (dropped != null) dropped.clearFocus();

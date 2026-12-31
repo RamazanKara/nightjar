@@ -913,9 +913,10 @@ fn the_failure_reason_comes_only_from_the_poll_after_the_stream() {
         hosts.failure_after(id, 2),
         Some(Some("HDR is on, but the display is not in HDR".into()))
     );
-    // A PC that gives no reason, or could not be asked, ends the wait without one.
+    // A PC that gives no reason, or could not be asked, ends the wait without one. They are not
+    // the same: only the first says that nothing went wrong there.
     send(&mut hosts, info_event(id, 3, 0));
-    assert_eq!(hosts.failure_after(id, 3), Some(None));
+    assert_eq!(hosts.failure_after(id, 3), Some(Some(String::new())));
     send(
         &mut hosts,
         Event::Info {

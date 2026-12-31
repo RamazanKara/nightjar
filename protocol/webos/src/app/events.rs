@@ -199,12 +199,15 @@ impl<'a> App<'a> {
         }
     }
 
-    /// Keeps looking for a first PC, and tells the pages whether a search runs.
+    /// Keeps looking for a first PC, and tells the pages whether a search runs and could find one.
     fn sync_search(&mut self, now: Instant) {
-        self.hosts.keep_searching(self.model.list.is_empty(), now);
+        let empty = self.model.list.is_empty();
+        self.hosts.keep_searching(empty, now);
         let searching = self.hosts.searching();
-        if self.model.discovering != searching {
+        let offline = empty && !nightjar_core::route::on_a_network();
+        if self.model.discovering != searching || self.launcher.network.offline != offline {
             self.model.discovering = searching;
+            self.launcher.network.offline = offline;
             self.dirty = true;
         }
     }
@@ -732,15 +735,27 @@ impl<'a> App<'a> {
                 self.sync_stream_input_mode();
                 nightjar_desktop_ui::theme::set_over_video(&self.egui, true);
                 self.launcher.finish_plugins();
-                if let Some(hint) = stream_start_controls_toast(
-                    self.stream_shows.hide_warnings,
-                    self.pads.start_back_count(),
-                    self.stream_capture_system_keys,
-                ) {
-                    self.overlay.toast = Some((hint, Instant::now()));
-                }
                 // Whose saves the game opens comes before everything else.
-                if let Some(text) = steam_account_kept.or(recovered).or(notice) {
+                let mut toast = steam_account_kept.or(recovered).or(notice);
+                if toast.is_none() {
+                    // The first game says it once, in the words of the connecting screen.
+                    let first = connecting.view.hint.clone();
+                    let first = first.filter(|_| !self.launcher.settings.menu_hint_shown);
+                    if first.is_some() {
+                        self.launcher.settings.menu_hint_shown = true;
+                        // Written when Nightjar leaves the screen, not while the stream starts.
+                        self.launcher.settings_dirty = true;
+                    }
+                    toast =
+                        stream_start_controls_toast(self.stream_shows.hide_warnings, first, || {
+                            stream_controls_hint(
+                                self.input_source,
+                                self.pads.start_back_count(),
+                                self.stream_capture_system_keys,
+                            )
+                        });
+                }
+                if let Some(text) = toast {
                     self.overlay.toast = Some((text, Instant::now()));
                 }
                 self.dirty = true;
@@ -1555,13 +1570,14 @@ pub(super) fn opens_home(just_started: bool, launcher: &Launcher, model: &UiHost
         && opens_on_home(launcher.settings.console_home, &sources)
 }
 
-/// Stream-start controls hint toast; suppressed by default while `hide_warnings` is enabled.
+/// How to get to the Control Center and out, as a stream starts: what the `first` game says, and at
+/// every start for whoever turned `hide_warnings` off.
 pub(super) fn stream_start_controls_toast(
     hide_warnings: bool,
-    pads: usize,
-    capture_system_keys: bool,
+    first: Option<String>,
+    every: impl FnOnce() -> String,
 ) -> Option<String> {
-    (!hide_warnings).then(|| stream_controls_hint(pads, capture_system_keys).to_owned())
+    first.or_else(|| (!hide_warnings).then(every))
 }
 
 /// Live TV decoder-behind toast; suppressed by default while `hide_warnings` is enabled. Where the

@@ -5,7 +5,7 @@ use super::*;
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
 mod runtime;
-pub(crate) use runtime::{PendingEnd, StreamDiskIo, TimerResolution};
+pub(crate) use runtime::{PendingEnd, StreamDiskIo, StreamEnd, TimerResolution};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
 fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
@@ -66,18 +66,17 @@ impl App {
         crate::glyphs::Style::of_brands(self.pads.pads.iter().map(gamepad::Pad::brand))
     }
 
-    /// The connecting screen's line on how to open the Control Center with the input in hand: until
-    /// it was opened once on this device, and not for an input-only session, on the way back into a
-    /// stream (`kept`) nor on the second screen. None for a finger: iPhone and iPad show a button
-    /// over the stream.
-    pub(crate) fn connecting_hint(
-        &self,
-        settings: &config::Settings,
-        role: nightjar_core::http::AppRole,
-    ) -> Option<String> {
+    /// The connecting screen's line on how to get to the Control Center and out, with the input in
+    /// hand: until it was opened once on this device, and not for an input-only or sound session, on
+    /// the way back into a stream (`kept`) nor on the second screen. The first game says it too
+    /// (`StreamOverlay::menu_hint`). None for a finger: iPhone and iPad show a button over the stream.
+    pub(crate) fn connecting_hint(&self, start: &Connecting) -> Option<String> {
         use nightjar_core::http::AppRole;
+        let (plan, settings) = (start.plan(), &start.settings);
+        let role = plan.app.role(plan.small_stream_input_only);
         if self.launcher.settings.control_center_opened
             || role == AppRole::InputOnly
+            || plan.audio_only.is_some()
             || self.kept.menu.is_some()
             || second_screen::this_process()
         {
@@ -101,7 +100,7 @@ impl App {
             })
             .or_else(|| {
                 (cfg!(target_os = "tvos") && source == input_source::InputSource::Remote)
-                    .then(|| tr("Play/Pause on the remote opens the Control Center").to_owned())
+                    .then(|| tr(REMOTE_MENU_HINT).to_owned())
             })
             .or_else(|| self.finger_menu_hint(settings))
             .or_else(|| {
@@ -111,7 +110,7 @@ impl App {
                 let chord = keys
                     .then(|| shortcuts::chord_for(Scope::Stream, Action::StreamControls))
                     .flatten()?;
-                Some(trf("{} opens the Control Center", &[&chord.text()]))
+                Some(trf(MENU_HINT, &[&chord.text()]))
             })
     }
 
@@ -144,6 +143,11 @@ impl App {
         let magnifier = std::mem::take(&mut self.overlay.magnifier);
         self.overlay = StreamOverlay::default();
         self.overlay.magnifier = magnifier;
+        // With the start's notices on, every start says it (`start_toast`).
+        self.overlay.menu_hint = (connecting.settings.hide_connection_warnings
+            && !self.launcher.settings.menu_hint_shown)
+            .then(|| self.connecting_hint(&connecting))
+            .flatten();
         // Connection can finish before the next launcher frame. A queued
         // Back press must not escape to the overlay or the returning launcher.
         self.gui.cancel_launcher_nav();
@@ -505,7 +509,7 @@ impl App {
         .flatten()
         .or_else(|| {
             (cfg!(target_os = "tvos") && source == input_source::InputSource::Remote)
-                .then(|| tr("Play/Pause on the remote opens the Control Center").to_owned())
+                .then(|| tr(REMOTE_MENU_HINT).to_owned())
         })
         .or_else(|| self.finger_menu_hint(&settings));
         if let Some(toast) = stream_start_toast(
@@ -893,6 +897,7 @@ impl App {
         self.launcher.tip = None;
         let http_port = streaming.http_port();
         let jumbo_untested = streaming.facts.jumbo_untested;
+        let no_picture_yet = streaming.no_picture_yet();
         let host_reason = streaming.host_reason();
         let again = StreamAgain::of(&streaming).filter(|_| reconnect.is_none());
         eprintln!(
@@ -1049,12 +1054,16 @@ impl App {
             self.start_or_defer_reconnect(plan, teardown, renderer_lost);
         } else {
             self.push_teardown(teardown);
-            // A failure the PC ended the stream on: the message waits for the poll just started,
-            // which carries the PC's own words for it where it says them. After a silence the
-            // session has asked already.
+            // A failure the PC may explain, whether it ended the stream or sent no picture: the
+            // message waits for the poll just started, which carries the PC's own words for it
+            // where it says them. After a silence the session has asked already.
             let reason_poll = match exit {
                 Exit::Terminated(code)
-                    if host_reason.is_none() && stream::host_ended_stream(code) =>
+                    if host_reason.is_none()
+                        && nightjar_policy::launch::host_may_say_why(
+                            code,
+                            no_picture_yet == Some(true),
+                        ) =>
                 {
                     self.hosts.polling_seq(host)
                 }
@@ -1069,24 +1078,26 @@ impl App {
                     }
                     None
                 }
-                Exit::User | Exit::Reconnect | Exit::Ended(None) => None,
-                Exit::Terminated(nightjar_core::session::error::NO_VIDEO_TRAFFIC)
-                    if jumbo_untested =>
-                {
-                    stream::termination_text(
-                        nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-                        http_port,
-                    )
-                    .map(|text| format!("{text}\n\n{}", stream::jumbo_untested_text()))
-                }
-                Exit::Terminated(code) => stream::termination_text(code, http_port),
+                Exit::User
+                | Exit::Reconnect
+                | Exit::Ended(None)
+                | Exit::Terminated(nightjar_core::session::error::GRACEFUL) => None,
+                Exit::Terminated(code) => Some(StreamEnd::Code {
+                    code,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested,
+                }),
                 // Not reconnecting after all (minimized since the network came back): the connection is lost.
-                Exit::NetworkReturned => {
-                    stream::termination_text(nightjar_core::session::error::FAILED, http_port)
-                }
+                Exit::NetworkReturned => Some(StreamEnd::Code {
+                    code: nightjar_core::session::error::FAILED,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested: false,
+                }),
                 Exit::RenderDeviceLost(message)
                 | Exit::DecoderFailed(message)
-                | Exit::Ended(Some(message)) => Some(message),
+                | Exit::Ended(Some(message)) => Some(StreamEnd::Words(message)),
             };
             if self.running && reason_poll.is_none() && ended.is_none() {
                 self.refresh_tip();
@@ -2162,15 +2173,8 @@ impl App {
                 &self.waker,
             );
         }
-        // No picture for 12 s after the start means the stream never came up.
-        if streaming.facts.role != nightjar_core::http::AppRole::InputOnly
-            && !streaming.has_picture()
-            && streaming.since_start() > Duration::from_secs(12)
-            && streaming.exit.is_none()
-        {
-            streaming.exit = Some(Exit::Terminated(
-                nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-            ));
+        if streaming.exit.is_none() {
+            streaming.exit = streaming.first_picture_overdue();
         }
         if let Some(auto) = &self.autostream
             && streaming.exit.is_none()
@@ -5127,6 +5131,12 @@ pub(crate) fn start_toast(
     }
 }
 
+/// How to get to the Control Center and out of the game, with the buttons or keys that open it, and
+/// with the Siri Remote. "Menu", as someone in their first game calls it.
+const MENU_HINT: &str = strings::en("Press {} for the menu or to leave");
+const REMOTE_MENU_HINT: &str =
+    strings::en("Press Play/Pause on the remote for the menu or to leave");
+
 /// How a finger opens the Control Center: the tap set to it, or the round button where the system
 /// keeps such taps (`kept`) or the player has it on (`button`).
 pub(crate) fn finger_menu_hint(
@@ -5136,11 +5146,11 @@ pub(crate) fn finger_menu_hint(
 ) -> Option<&'static str> {
     use nightjar_policy::touch_modes::FingerTapAction::ControlCenter;
     if button || (kept && taps.opens_control_center()) {
-        Some(tr("The round button opens the Control Center"))
+        Some(tr("Tap the round button for the menu or to leave"))
     } else if taps.three == ControlCenter {
-        Some(tr("A tap with three fingers opens the Control Center"))
+        Some(tr("Tap with three fingers for the menu or to leave"))
     } else if taps.four == ControlCenter {
-        Some(tr("A tap with four fingers opens the Control Center"))
+        Some(tr("Tap with four fingers for the menu or to leave"))
     } else {
         None
     }
@@ -5177,12 +5187,12 @@ pub(crate) fn pad_menu_hint(
     use crate::config::GamepadMenuCombo;
     match (menu, menu.quit()) {
         (GamepadMenuCombo::Unset, _) => None,
-        (_, None) => Some(match start_back {
-            Some(names) => trf("{} opens the Control Center", &[&names]),
-            None => tr("Start+Back opens the Control Center").to_owned(),
-        }),
+        (_, None) => Some(trf(
+            MENU_HINT,
+            &[&start_back.as_deref().unwrap_or("Start+Back")],
+        )),
         (_, Some(combo)) if combo == quit => None,
-        (_, Some(combo)) => Some(trf("{} opens the Control Center", &[&name(combo)])),
+        (_, Some(combo)) => Some(trf(MENU_HINT, &[&name(combo)])),
     }
 }
 

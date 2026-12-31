@@ -1162,7 +1162,7 @@ fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
             defaults.hide_connection_warnings,
             Some("Wi-Fi name unavailable."),
             Some("Streaming in YUV 4:4:4."),
-            Some("Start+Back opens the Control Center".into()),
+            Some("Press Start+Back for the menu or to leave".into()),
             true,
             [None; 3],
         ),
@@ -1353,7 +1353,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
     let pad = |menu| pad_menu_hint(menu, GamepadQuitCombo::StartSelectLbRb, None, name);
     assert_eq!(
         start_toast(None, None, pad(GamepadMenuCombo::StartSelect), true),
-        "Start+Back opens the Control Center"
+        "Press Start+Back for the menu or to leave"
     );
     assert_eq!(
         pad_menu_hint(
@@ -1362,7 +1362,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
             Some("Options+Share".into()),
             name
         ),
-        Some("Options+Share opens the Control Center".into()),
+        Some("Press Options+Share for the menu or to leave".into()),
         "a DualSense's own names, on an Apple TV"
     );
     assert_eq!(
@@ -1378,7 +1378,7 @@ fn under_gamescope_a_stream_starts_with_start_back_and_the_hdr_note() {
     // The hint follows "Buttons to show/hide the Control Center"; Unset leaves it to the hotkeys.
     assert_eq!(
         start_toast(None, None, pad(GamepadMenuCombo::LbRbAB), true),
-        "LbRbAB opens the Control Center"
+        "Press LbRbAB for the menu or to leave"
     );
     assert_eq!(pad(GamepadMenuCombo::Unset), None);
     assert_eq!(

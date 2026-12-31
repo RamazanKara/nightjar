@@ -214,10 +214,7 @@ fn add_pc_hides_discovery_and_navigation_until_the_reader_cancels() {
     assert_dialog_title(&shown, "Add a PC");
     let edit = shown[&f.access.as_ref().unwrap().focus];
     assert_eq!(edit.role(), Role::TextInput);
-    assert_eq!(
-        edit.label(),
-        Some("IP address or name (including Tailscale)")
-    );
+    assert_eq!(edit.label(), Some("The PC’s address or name"));
     let cancel = *shown
         .iter()
         .find(|(_, n)| n.label() == Some("Cancel"))

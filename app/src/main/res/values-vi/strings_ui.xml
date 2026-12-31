@@ -10,5 +10,5 @@
     <string name="app_hidden">Đã ẩn</string>
     <string name="app_running_hidden">Đang chạy · Đã ẩn</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Nhập địa chỉ IP hoặc tên PC, có thể kèm cổng.</string>
+    <string name="add_pc_hint">Nhập địa chỉ của PC. Rubylight hiển thị địa chỉ này trên PC.</string>
 </resources>

@@ -45,7 +45,19 @@ fn the_hosts_last_failure_is_read_when_it_says_one() {
         "<RustHostSessionCount>",
         "<RustHostLastFailure></RustHostLastFailure><RustHostSessionCount>",
     );
-    assert_eq!(ServerInfo::parse(&empty, 47989).unwrap().last_failure, None);
+    let empty = ServerInfo::parse(&empty, 47989).unwrap();
+    assert_eq!(empty.last_failure, None);
+    // Without a reason it still says that it would give one. A PC without the field doesn't.
+    let silent = ServerInfo::parse(RUBYLIGHT, 47989).unwrap().capabilities;
+    let told = ServerInfo::parse(&reply, 47989).unwrap().capabilities;
+    for (keeps, caps) in [(false, silent), (true, told), (true, empty.capabilities)] {
+        assert_eq!(caps.keeps_failure_reason(), keeps);
+        let bit = super::super::capabilities::NATIVE_FAILURE_REASON;
+        assert_eq!(caps.native_features() & bit != 0, keeps);
+        // As both apps keep it from one start to the next.
+        let kept = HostCapabilities::from_versioned_json(&caps.to_versioned_json().unwrap());
+        assert_eq!(kept.keeps_failure_reason(), keeps);
+    }
 }
 
 #[test]

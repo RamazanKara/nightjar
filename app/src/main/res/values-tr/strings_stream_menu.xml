@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Seçili değil</string>
     <string name="stream_web_ui_leaves">Tarayıcıyı açmak yayından çıkarır; oyun bilgisayarda çalışmaya devam eder.</string>
     <string name="stream_menu_hint">Kontrol Merkezini açmak için %1$s.</string>
-    <string name="stream_menu_hint_swipe">ekran kenarından geri kaydırın</string>
-    <string name="stream_menu_hint_buttons">alttan yukarı kaydırıp Geri’ye dokunun</string>
+    <string name="stream_menu_hint_swipe">ekran kenarından iki kez geri kaydırın</string>
+    <string name="stream_menu_hint_buttons">üstten aşağı kaydırıp Geri’ye dokunun</string>
     <string name="stream_menu_hint_back">Geri’ye basın</string>
     <string name="stream_menu_hint_controller">kumandada %1$s’ye basın</string>
     <string name="stream_menu_hint_keyboard">%1$s tuşlarına basın</string>
@@ -178,4 +178,5 @@
     <string name="summary_control_center_favorites">En fazla yedi eylem ve kompakt düzen seçin. Kullanılamayan eylemler sonraki yayın için kayıtlı kalır.</string>
     <string name="stream_privacy_curtain_dismissed">Bilgisayarda kapatıldı.</string>
     <string name="stream_privacy_curtain_unconfirmed">Örtü doğrulanamadı</string>
+    <string name="stream_menu_hint_first">Menüyü açmak veya çıkmak için %1$s.</string>
 </resources>

@@ -1836,11 +1836,7 @@ fn hide_device_preserves_discovery_when_hidden_and_revealed() {
     for reveal in [false, true, false] {
         f.settle();
         let sees = |text: &str| f.drawn.iter().any(|s| s.contains(text));
-        assert!(
-            sees("Connect to your PC") && sees("192.0.2.7"),
-            "{:?}",
-            f.drawn
-        );
+        assert!(sees("Choose your PC") && sees("192.0.2.7"), "{:?}", f.drawn);
         assert!(sees("Office") && sees("192.0.2.1"));
         assert_eq!(sees("Laptop"), reveal);
         assert_eq!(sees("192.0.2.2"), reveal);

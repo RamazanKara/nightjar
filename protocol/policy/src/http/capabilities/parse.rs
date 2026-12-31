@@ -217,6 +217,7 @@ impl Evidence {
                 rubylight_protocol::hdr::DYNAMIC_SERVERINFO_FIELD => {
                     e.hdr_dynamic_control = unsigned(&text, 0xFFFF) > 0
                 }
+                "RustHostLastFailure" => e.failure_reason = true,
                 "RustHostInternetPlayVersion" => {
                     e.internet_play_version = unsigned(&text, 0xFFFF) as i32
                 }

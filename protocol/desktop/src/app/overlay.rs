@@ -634,6 +634,8 @@ pub(crate) struct StreamOverlay {
     pub(crate) fingers_beside_keyboard: Vec<(SDL_TouchID, SDL_FingerID)>,
     /// Opens the system soft keyboard right after Control Center closes.
     pub(crate) open_soft_keyboard: bool,
+    /// How to get to the menu and out, still to be said over the first game's picture.
+    pub(crate) menu_hint: Option<String>,
     /// Set when the player edits or resets the on-screen virtual gamepad layout.
     pub(crate) osc_layout_dirty: bool,
     /// Debounced async disk writer for problem reports, stream settings, and OSC layouts.
@@ -818,6 +820,22 @@ pub(crate) enum AgentBannerPointerRouting {
 }
 
 impl StreamOverlay {
+    /// The first game's line on the menu and the way out, once: when `ready`, its picture there and
+    /// nothing else being said. Whoever finds the menu before needs no line.
+    pub(crate) fn say_menu_hint(
+        &mut self,
+        main: &mut config::Settings,
+        menu: bool,
+        ready: bool,
+    ) -> Option<String> {
+        if menu {
+            self.menu_hint = None;
+        }
+        let hint = self.menu_hint.take_if(|_| ready)?;
+        main.menu_hint_shown = true;
+        Some(hint)
+    }
+
     /// The first native stream under Automatic offers a way back to FFmpeg.
     pub(crate) fn offer_native_note(
         &mut self,
@@ -2839,6 +2857,28 @@ mod native_note_tests {
         assert_eq!(launches, [(false, false); 2]);
         assert_eq!(main.native_decoding, On);
         assert!(main.native_decoders_note);
+    }
+
+    #[test]
+    fn the_first_game_says_once_how_to_get_to_the_menu_and_out() {
+        let mut main = config::Settings::default();
+        let first = || StreamOverlay {
+            menu_hint: Some("Press Start+Back for the menu or to leave".into()),
+            ..Default::default()
+        };
+        // Not before the picture is there, nor over what else the start says.
+        let mut overlay = first();
+        assert_eq!(overlay.say_menu_hint(&mut main, false, false), None);
+        assert!(!main.menu_hint_shown && overlay.menu_hint.is_some());
+        assert!(overlay.say_menu_hint(&mut main, false, true).is_some());
+        assert!(main.menu_hint_shown);
+        assert_eq!(overlay.say_menu_hint(&mut main, false, true), None, "once");
+        // Whoever opened the menu already knows the way.
+        let mut main = config::Settings::default();
+        let mut overlay = first();
+        assert_eq!(overlay.say_menu_hint(&mut main, true, true), None);
+        assert_eq!(overlay.say_menu_hint(&mut main, false, true), None);
+        assert!(!main.menu_hint_shown);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">无法连接到电脑。请检查其串流应用是否正在运行、两台设备能否互相访问，以及电脑防火墙是否允许串流。然后重试。</string>
     <string name="startup_permission_denied">电脑拒绝了此请求。请在电脑的网页界面中启用此设备，并允许查看或启动应用。</string>
-    <string name="startup_host_error">电脑无法启动此串流。\n\n错误 %1$d</string>
+    <string name="startup_host_error">电脑无法开始本次串流。\n请检查电脑上的串流应用（错误 %1$d）。</string>
     <string name="startup_invalid_host">电脑返回了无效的服务器版本。请更新或重启其串流应用后重试。</string>
     <string name="startup_virtual_display_unavailable">此电脑没有虚拟显示器，因此将串流其自身的屏幕。</string>
     <string name="startup_not_paired">此设备已不再配对。请返回电脑列表重新配对。</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">电脑操作</string>
     <string name="app_details">名称：%1$s\n支持 HDR：%2$s\n应用 ID：%3$d</string>
     <string name="app_hdr_unknown">未知</string>
-    <string name="startup_stream_blocked">电脑已响应，但串流无法连接。可能是防火墙阻止了串流。</string>
+    <string name="startup_stream_blocked">电脑已响应，但串流无法连接。可能是防火墙阻止了串流。\n请在电脑的防火墙中允许串流应用，然后重试。</string>
 </resources>

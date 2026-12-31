@@ -1890,6 +1890,36 @@ impl Streaming {
         self.first_frame
     }
 
+    /// A stream that is to show the PC's picture and hasn't yet: whether this PC keeps why such a
+    /// stream failed. None once a picture was there, and for a stream without one.
+    pub fn no_picture_yet(&self) -> Option<bool> {
+        let shows = self.facts.role != AppRole::InputOnly && !self.audio_only();
+        (shows && !self.video_started()).then(|| self.plan.info.capabilities.keeps_failure_reason())
+    }
+
+    /// Ends a stream that shows nothing although the engine, which ends one whose video never
+    /// comes, goes on: the PC's picture is here and this device doesn't show it. That is the
+    /// decoder's failure, which has its own way out, and no firewall's. None while there is still
+    /// time, and once a picture was shown.
+    pub fn first_picture_overdue(&mut self) -> Option<Exit> {
+        /// As long as the engine gives a picture whose first packet is here.
+        const SHOWING: Duration = Duration::from_secs(10);
+        if self.facts.role == AppRole::InputOnly || self.audio_only() || self.first_frame {
+            return None;
+        }
+        if self.session.stats().video.frames_completed > 0 {
+            let since = *self.picture_came.get_or_insert_with(Instant::now);
+            return (since.elapsed() > SHOWING).then(|| {
+                Exit::DecoderFailed(tr("Nightjar couldn’t show the video on this device.").into())
+            });
+        }
+        // The engine's own limits have passed: it doesn't answer any more.
+        let engine = self.plan.first_video_wait() + SHOWING + Duration::from_secs(2);
+        (self.since_start() > engine).then_some(Exit::Terminated(
+            nightjar_core::session::error::NO_VIDEO_TRAFFIC,
+        ))
+    }
+
     /// [`LaunchPlan::http_port`] of this stream's PC.
     pub fn http_port(&self) -> u16 {
         self.plan.http_port()

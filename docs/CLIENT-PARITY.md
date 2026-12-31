@@ -30,7 +30,8 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Startup screen: PCs, last game or a chosen game, with countdown and guard | Yes | Yes | Yes | The decision is shared (`nightjar-policy`'s `open_play`). |
 | Launch at sign-in | No | Yes | Yes | Run value on Windows; a launch agent on a Mac; XDG autostart on Linux (a removed package leaves the per-user entry, which `TryExec` makes the desktop skip), the Background portal in a Flatpak. A start at sign-in waits up to a minute for the network. Android has no sign-in start. |
 | "Continue" with the last game on the app icon's long press | Yes | No | No | An Android launcher feature. |
-| PIN and one-time PIN pairing | Yes | Yes | Yes | |
+| First page: what a first stream needs, step by step, and why no PC shows | Yes | Yes | Yes | It names a missing network, mobile data only (phones and tablets) and, on Android, a VPN. |
+| PIN and one-time PIN pairing | Yes | Yes | Yes | The PIN’s page says where it goes on the PC. |
 | Approve a new device from a paired one | Yes | Yes | Yes | On a Rubylight host, for a device with Approve new devices or Host control. Home shows who waits; Pair another device is always in the PC's options, dimmed with the reason without the permission. |
 | QR pairing | Yes | Yes | Yes | Android scans the code; the desktop pastes the host's pairing link. |
 | Open a pairing link from a browser, a QR reader or the host console | Yes | Yes | Yes | Asks with the PC and its address first. On the desktop a link goes to the open window; the Windows installer and the Linux packages register the `rubylight:` scheme. |
@@ -150,6 +151,8 @@ Android needs no scan-line check: SurfaceFlinger never flips mid-scan.
 | Stream tips on Home | Yes | Yes | Yes | An eligible tip for an Auto setting includes **Undo**. A setting the player chose stays under their control. LG TVs measure loss and picture transfers. A tip about heat needs a device that reports throttling. |
 | Speed test and PyroWave pace calibration | Yes | Yes | Yes | **Settings → Streaming → Connection test** and **Settings → Debug → PyroWave pace calibration**, and both in each PC's settings; with several paired PCs you choose the PC. |
 | Connection test | Yes | Partial | Partial | The desktop's **Connection test** reports ping, jitter and loss and measures the download speed, on PCs that offer the test; it has no network path or delay test. Its **Remote access** check verifies the paired PC over HTTPS. |
+| Why no first picture came | Yes | Yes | Yes | The PC’s own reason and what to do. A PC that keeps its reason (Rubylight) gets 20 seconds for its first picture, any other 10. |
+| The first game says how to open the menu and leave | Yes | Yes | Yes | One line, once, for the input in hand. |
 | Test the network after a failed start | Yes | Yes | Yes | Moonlight's port-test server checks whether a firewall blocks the streaming ports. Android also runs the check by itself after some failed connections; the desktop runs it only when you choose it. |
 | Play away from home | Yes | Partial | Partial | Android has the Tailscale setup guide; the desktop has the **Remote access** check only. |
 | Stream traffic priority | Yes | Yes | Yes | The engine sets socket and thread priorities on Android and Linux, and thread priorities on Windows. |

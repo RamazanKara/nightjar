@@ -7,13 +7,18 @@
     <string name="pair_otp_invalid_pin">Insira o PIN de quatro dígitos do PC.</string>
     <string name="pair_otp_invalid_passphrase">Insira a senha do PC (pelo menos quatro caracteres).</string>
     <string name="guide_title">Conectar ao seu PC</string>
-    <string name="guide_text">Instale e abra no PC um app de transmissão compatível com Moonlight. Selecione o PC no Nightjar e digite o PIN no app do PC.</string>
     <string name="guide_done">Entendi</string>
     <string name="guide_troubleshooting">Ajuda</string>
-    <string name="pair_guide_devices">No PC, abra a interface web do app de transmissão e selecione “Dispositivos”.</string>
-    <string name="pair_guide_generic">No PC, abra o app de transmissão e procure a solicitação de pareamento.</string>
-    <string name="pair_guide_enter">Selecione este dispositivo e digite o PIN acima.</string>
+    <string name="pair_guide_devices">Não há mensagem? Abra lá o app de transmissão e selecione “Dispositivos”.</string>
+    <string name="pair_guide_generic">Não há mensagem? Abra lá a página web do app de transmissão e selecione “PIN”.</string>
+    <string name="pair_guide_enter">Apareceu no PC uma mensagem sobre este dispositivo. Clique nela e digite o PIN acima.</string>
     <string name="pair_success_named">Pareado com %1$s</string>
-    <string name="discovery_start">Abra o app de transmissão no PC e conecte os dois dispositivos à mesma rede.</string>
-    <string name="pair_guide_enter_named">Escolha %1$s e digite o PIN acima.</string>
+    <string name="pair_guide_enter_named">Apareceu no PC uma mensagem sobre %1$s. Clique nela e digite o PIN acima.</string>
+    <string name="guide_app">Instale o app do PC</string>
+    <string name="guide_pair">Escolha seu PC e depois “Parear”. O Nightjar mostra um PIN; digite-o no PC.</string>
+    <string name="guide_missing">Seu PC não aparece?</string>
+    <string name="guide_missing_text">Não use o Wi-Fi de convidados e pause qualquer VPN. Ou escolha “Adicionar PC” e digite o endereço do PC, que o Rubylight mostra no PC.</string>
+    <string name="addpc_either">O Rubylight mostra no PC um código QR e o endereço. Qualquer um dos dois serve.</string>
+    <string name="addpc_type_address">Digitar o endereço do PC</string>
+    <string name="addpc_example">Ex.: 192.168.1.20 ou GAMING-PC</string>
 </resources>

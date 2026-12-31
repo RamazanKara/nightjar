@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">PC를 절전 해제하고 스트리밍 앱을 실행하세요.\n같은 네트워크를 사용한 후 다시 시도하세요.</string>
     <string name="pair_pc_ingame">PC의 스트림을 중지한 후 다시 페어링하세요.</string>
     <string name="pair_pairing_title">PC와 페어링</string>
-    <string name="pair_pairing_help">PC에서 스트리밍 앱의 웹 UI를 열고 페어링 요청을 찾으세요.</string>
     <string name="pair_incorrect_pin">PIN이 거부되었습니다. 페어링을 다시 시작하고 PC에 새 PIN을 입력하세요.</string>
     <string name="pair_fail">PIN을 제시간에 입력하지 않는 등의 이유로 PC가 페어링을 끝냈습니다. 페어링을 다시 시작하고 새 PIN을 PC에 입력하세요.</string>
     <string name="pair_already_in_progress">다른 페어링 요청이 대기 중입니다. PC에서 완료하거나 요청이 만료될 때까지 기다린 후 다시 시도하세요.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">기기 관리자가 USB 접근을 차단했습니다.</string>
     <string name="unable_to_pin_shortcut">런처에서 바로가기를 추가할 수 없습니다.</string>
     <string name="video_decoder_init_failed">이 기기에서 동영상을 시작할 수 없습니다.</string>
-    <string name="no_video_received_error">PC가 응답했지만 영상이 도착하지 않았습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.</string>
-    <string name="no_frame_received_error">PC에서 완전한 화면을 받지 못했습니다.</string>
+    <string name="no_video_received_error">PC가 응답했지만 영상이 도착하지 않았습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.\nPC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요.</string>
+    <string name="no_frame_received_error">PC에서 완전한 화면을 받지 못했습니다.\n네트워크에서 데이터가 손실됩니다. 이 기기나 PC를 유선으로 연결하거나 공유기에 더 가까이 가세요.</string>
     <string name="early_termination_error">PC에 보호된 영상이 표시되고 있어 스트리밍할 수 없습니다. PC에서 해당 영상을 닫은 후 스트림을 다시 시작하세요.</string>
     <string name="early_stop_error">첫 화면이 나오기 전에 PC가 스트림을 종료했습니다.\n게임이 종료되었을 수 있습니다. 다시 시작하세요.</string>
     <string name="host_failure_reason">PC 보고: %1$s</string>
-    <string name="frame_conversion_error">PC에서 동영상을 준비할 수 없습니다.</string>
+    <string name="frame_conversion_error">PC에서 동영상을 준비할 수 없습니다.\n다시 시도하세요. 계속 발생하면 PC를 다시 시작하고 그래픽 드라이버를 업데이트하세요.</string>
     <string name="check_ports_msg">PC 방화벽에서 허용할 포트(인터넷으로 플레이하는 경우 공유기에서도 포워딩):</string>
     <string name="conn_establishing_title">연결 중</string>
     <string name="conn_establishing_msg">연결 시작 중</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">시작 중</string>
     <string name="conn_error_title">연결할 수 없음</string>
     <string name="conn_terminated_title">스트리밍 종료됨</string>
-    <string name="ip_hint">IP 주소 또는 이름(Tailscale 포함)</string>
+    <string name="ip_hint">PC의 주소 또는 이름</string>
     <string name="searching_pc">PC 검색 중…</string>
     <string name="yes">예</string>
     <string name="lost_connection">PC와의 연결이 끊어졌습니다</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">PC에서 게임을 종료할까요?\n실행 중인 게임의 저장하지 않은 진행 상황이 사라집니다.</string>
     <string name="title_add_pc">PC 추가</string>
     <string name="msg_add_pc">PC에 연결 중…</string>
-    <string name="addpc_fail">Nightjar가 PC의 스트리밍 앱에 연결할 수 없습니다.</string>
+    <string name="addpc_fail">이 주소에서 응답한 PC가 없습니다.\n주소를 확인하고, PC가 켜져 있고 스트리밍 앱이 실행 중인지 확인하세요.</string>
     <string name="addpc_success">PC를 추가했습니다</string>
     <string name="addpc_unknown_host">Nightjar가 이 주소에서 PC를 찾지 못했습니다.</string>
     <string name="addpc_enter_ip">IP 주소 또는 PC 이름 입력</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">추천</string>
     <string name="settings_section_simple_summary">부드러움, 화면, 소리 및 조작</string>
     <string name="summary_simple_hdr">HDR 디스플레이에서 더 밝은 하이라이트와 풍부한 색상을 표시합니다. 자동은 화면, 디코더, PC가 모두 지원할 때만 HDR을 켭니다.</string>
-    <string name="home_setup_title">이 기기와 %1$s에 맞게 설정됨</string>
-    <string name="home_setup_codec_auto">코덱은 스트림 시작 시 선택</string>
+    <string name="home_setup_title">모든 준비가 끝났습니다</string>
     <string name="home_setup_dismiss">닫기</string>
     <string name="help_loading_error">WebView 또는 브라우저가 없어 도움말을 열 수 없습니다.</string>
     <string name="summary_hdr_shield_firmware_update">HDR을 사용하려면 NVIDIA SHIELD Android TV의 펌웨어를 업데이트하세요</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">%1$s에 깨우기 패킷을 보냈습니다</string>
     <string name="widget_config_title">PC 위젯 설정</string>
     <string name="widget_config_empty">이 위젯을 추가하기 전에 먼저 Nightjar에서 PC를 페어링하세요.</string>
-    <string name="pc_list_not_seen_hint">PC가 보이지 않나요? 두 기기가 같은 네트워크에 있는지 확인하거나 PC 추가를 선택하세요.</string>
     <string name="widget_config_prompt">홈 화면에 고정할 페어링된 PC를 선택하세요:</string>
     <string name="widget_quick_app_none">실행 중인 게임 재개 또는 라이브러리 열기</string>
     <string name="widget_config_pick_app_title">빠른 실행 동작 선택</string>
@@ -1116,7 +1113,7 @@
     <string name="low_latency_release_fast_vsync">빠른 V-Sync</string>
     <string name="low_latency_release_immediate">즉시</string>
     <string name="tag_unused_fast_vsync_rate">스트림과 화면 주사율 일치 필요</string>
-    <string name="stream_ended_by_pc_error">PC가 스트림을 중지했습니다.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">PC가 예기치 않게 스트림을 종료했습니다.\nPC의 스트리밍 앱을 확인하세요(%1$s).</string>
     <string name="library_unpaired">%1$s에서 이 기기를 더 이상 인식하지 않습니다. 게임을 보려면 다시 페어링하세요.</string>
     <string name="backup_restore_not_saved">일부 설정을 이 기기에 저장할 수 없어 복원이 완료되지 않았습니다. 저장 공간을 확보한 뒤 백업을 다시 복원하세요.</string>
     <string name="applist_quit_other_device_confirm">다른 기기에서 이 게임을 열어 두었습니다.\nPC에서 종료할까요? 저장하지 않은 진행 상황은 사라집니다.</string>

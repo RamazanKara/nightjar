@@ -19,7 +19,8 @@
 //! Looks are `night`, `day`, `oled` and `hc`. `art=cover` and `art=none` take the game on the stage or on the
 //! page its wide art and all of it, `long` gives it a long title, `idle` ends it, `empty` leaves the PC without games and
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer, `usb` leaves the PC one step away from
-//! USB devices. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! USB devices. On the first page `settled` is a search that found no PC in its time, `offline` a device without a
+//! network and `cellular` one on mobile data only. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
 //! `profiles` brings three profiles of the player's own, the first of them in use.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
@@ -160,6 +161,9 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "usb",
                 "profiles",
                 "film",
+                "settled",
+                "offline",
+                "cellular",
             ]
             .contains(&word) =>
             {
@@ -387,6 +391,13 @@ fn dressed(scene: &Scene) -> Frames {
     } else {
         crate::config::ReduceMotion::Reduce
     };
+    f.l.network.offline = has("offline");
+    f.l.network.cellular = has("cellular");
+    if has("settled") {
+        let since = Instant::now().checked_sub(Duration::from_secs(60));
+        let id = Id::unique("first-run-search-since");
+        f.ctx.data_mut(|d| d.insert_temp(id, since));
+    }
     if has("moonlight") {
         f.l.from_moonlight = Some(crate::ui::FromMoonlight {
             found: true,

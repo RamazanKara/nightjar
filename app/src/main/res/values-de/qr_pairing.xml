@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">QR-Code scannen</string>
-    <string name="addpc_scan_code">Kopplungscode scannen</string>
     <string name="addpc_qr_hint">Zeige am PC auf der Seite „Geräte“ den Kopplungs-QR-Code an und scanne ihn, um den PC in einem Schritt hinzuzufügen und zu koppeln.</string>
     <string name="addpc_qr_invalid">Der PC muss einen neuen Kopplungscode anzeigen.</string>
     <string name="addpc_link_ended">Android hat diesen Bildschirm neu gestartet, bevor er fertig war. Wenn der PC nicht in deiner Liste steht, öffne den Link erneut oder scanne einen neuen QR-Code.</string>

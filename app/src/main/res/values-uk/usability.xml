@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Не вдалося підключитися до ПК. Переконайтеся, що на ньому запущено застосунок для трансляції, обидва пристрої бачать один одного, а брандмауер ПК дозволяє трансляцію. Потім спробуйте ще раз.</string>
     <string name="startup_permission_denied">ПК відхилив цей запит. У вебінтерфейсі ПК ввімкніть цей пристрій і дозвольте перегляд або запуск застосунків.</string>
-    <string name="startup_host_error">ПК не вдалося почати цю трансляцію.\n\nПомилка %1$d</string>
+    <string name="startup_host_error">ПК не зміг розпочати цю трансляцію.\nПеревірте програму трансляції на ПК (помилка %1$d).</string>
     <string name="startup_invalid_host">ПК повернув недійсну версію сервера. Оновіть або перезапустіть на ньому застосунок для трансляції й спробуйте ще раз.</string>
     <string name="startup_virtual_display_unavailable">Цей ПК не має віртуального дисплея, тому транслює власний екран.</string>
     <string name="startup_not_paired">Цей пристрій більше не сполучено. Поверніться до списку ПК і сполучіть його знову.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Дії з ПК</string>
     <string name="app_details">Назва: %1$s\nПідтримка HDR: %2$s\nID застосунку: %3$d</string>
     <string name="app_hdr_unknown">Невідомо</string>
-    <string name="startup_stream_blocked">ПК відповів, але трансляція не змогла до нього підключитися. Імовірно, її блокує брандмауер.</string>
+    <string name="startup_stream_blocked">ПК відповів, але трансляція не змогла до нього підключитися. Імовірно, її блокує брандмауер.\nДозвольте програму трансляції в брандмауері ПК і спробуйте ще раз.</string>
 </resources>

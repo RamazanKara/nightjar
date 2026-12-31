@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Bilgisayarı uyandırın ve üzerindeki yayın uygulamasını başlatın.\nAynı ağı kullanıp tekrar deneyin.</string>
     <string name="pair_pc_ingame">Bilgisayardaki yayını durdurun, ardından yeniden eşleştirin.</string>
     <string name="pair_pairing_title">Bilgisayarla eşleştir</string>
-    <string name="pair_pairing_help">Bilgisayarda yayın uygulamasının web arayüzünü açıp eşleştirme isteğini bulun.</string>
     <string name="pair_incorrect_pin">PIN reddedildi. Eşleştirmeyi yeniden başlatıp yeni PIN’i bilgisayarda girin.</string>
     <string name="pair_fail">Bilgisayar eşleştirmeyi sonlandırdı; örneğin PIN zamanında girilmedi. Eşleştirmeyi yeniden başlatın ve yeni PIN’i bilgisayara girin.</string>
     <string name="pair_already_in_progress">Başka bir eşleştirme isteği bekliyor. Bilgisayarda işlemi tamamlayın veya isteğin süresinin dolmasını bekleyip tekrar deneyin.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">Cihaz yöneticiniz USB erişimini engelledi.</string>
     <string name="unable_to_pin_shortcut">Başlatıcınız kısayol ekleyemiyor.</string>
     <string name="video_decoder_init_failed">Bu cihazda video başlatılamadı.</string>
-    <string name="no_video_received_error">Bilgisayar yanıt verdi ama video gelmedi. Büyük olasılıkla bir güvenlik duvarı yayını engelliyor.</string>
-    <string name="no_frame_received_error">Bilgisayardan tam bir görüntü alınamadı.</string>
+    <string name="no_video_received_error">Bilgisayar yanıt verdi ama video gelmedi. Büyük olasılıkla bir güvenlik duvarı yayını engelliyor.\nBilgisayarın güvenlik duvarında yayın uygulamasına izin verin ve yeniden deneyin.</string>
+    <string name="no_frame_received_error">Bilgisayardan tam bir görüntü alınamadı.\nAğ veri kaybediyor. Bu cihazı veya bilgisayarı kabloyla bağlayın ya da yönlendiriciye yaklaşın.</string>
     <string name="early_termination_error">Bilgisayarda yayınlanamayan korumalı bir video gösteriliyor. Bilgisayarda kapatıp yayını yeniden başlatın.</string>
     <string name="early_stop_error">Bilgisayar yayını ilk görüntüden önce sonlandırdı.\nOyun kapanmış olabilir. Yeniden başlatın.</string>
     <string name="host_failure_reason">Bilgisayarın bildirdiği: %1$s</string>
-    <string name="frame_conversion_error">Bilgisayar videoyu hazırlayamadı.</string>
+    <string name="frame_conversion_error">Bilgisayar videoyu hazırlayamadı.\nYeniden deneyin. Tekrarlanırsa bilgisayarı yeniden başlatın ve grafik sürücüsünü güncelleyin.</string>
     <string name="check_ports_msg">Bilgisayarın güvenlik duvarında izin verilecek, internet üzerinden oynuyorsanız yönlendiricide de yönlendirilecek portlar:</string>
     <string name="conn_establishing_title">Bağlanılıyor</string>
     <string name="conn_establishing_msg">Bağlantı başlatılıyor</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Başlatılıyor</string>
     <string name="conn_error_title">Bağlanılamadı</string>
     <string name="conn_terminated_title">Yayın sona erdi</string>
-    <string name="ip_hint">IP adresi veya ad (Tailscale dâhil)</string>
+    <string name="ip_hint">Bilgisayarın adresi veya adı</string>
     <string name="searching_pc">Bilgisayarlar aranıyor…</string>
     <string name="yes">Evet</string>
     <string name="lost_connection">Bilgisayarla bağlantı kesildi</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Bilgisayardaki oyundan çıkılsın mı?\nÇalışan oyundaki kaydedilmemiş ilerleme kaybolur.</string>
     <string name="title_add_pc">Bilgisayar ekle</string>
     <string name="msg_add_pc">Bilgisayara bağlanılıyor…</string>
-    <string name="addpc_fail">Nightjar bilgisayarındaki yayın uygulamasına ulaşamadı.</string>
+    <string name="addpc_fail">Bu adreste yanıt veren bir bilgisayar yok.\nAdresi, bilgisayarın açık olduğunu ve yayın uygulamasının çalıştığını kontrol edin.</string>
     <string name="addpc_success">Bilgisayar eklendi</string>
     <string name="addpc_unknown_host">Nightjar bu adreste bilgisayar bulamadı.</string>
     <string name="addpc_enter_ip">Bir IP adresi veya bilgisayar adı girin</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">Önerilen</string>
     <string name="settings_section_simple_summary">Akıcılık, görüntü, ses ve kontroller</string>
     <string name="summary_simple_hdr">HDR ekranlarda daha parlak vurgular ve daha zengin renkler sağlar. Otomatik, HDR\'yi yalnızca ekranınız, kod çözücünüz ve bilgisayarınız destekliyorsa açar.</string>
-    <string name="home_setup_title">Bu cihaz ve %1$s için ayarlandı</string>
-    <string name="home_setup_codec_auto">kodek yayın başlarken seçilir</string>
+    <string name="home_setup_title">Her şey hazır</string>
     <string name="home_setup_dismiss">Kapat</string>
     <string name="help_loading_error">WebView veya tarayıcı olmadan yardım açılamıyor.</string>
     <string name="summary_hdr_shield_firmware_update">HDR’yi etkinleştirmek için NVIDIA SHIELD Android TV’nizin ürün yazılımını güncelleyin</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">%1$s için uyandırma paketi gönderildi</string>
     <string name="widget_config_title">Bilgisayar widget\'ını yapılandır</string>
     <string name="widget_config_empty">Bu widget\'ı eklemeden önce Nightjar\'da bir bilgisayar eşleştirin.</string>
-    <string name="pc_list_not_seen_hint">Bilgisayar görünmüyor mu? İki cihazın aynı ağda olduğunu kontrol edin veya Bilgisayar ekle’yi seçin.</string>
     <string name="widget_config_prompt">Ana ekrana sabitlemek için eşleştirilmiş bir bilgisayar seçin:</string>
     <string name="widget_quick_app_none">Çalışan oyunu sürdür veya kitaplığı aç</string>
     <string name="widget_config_pick_app_title">Hızlı Başlat eylemini seçin</string>
@@ -1118,7 +1115,7 @@
     <string name="low_latency_release_fast_vsync">Hızlı V-Sync</string>
     <string name="low_latency_release_immediate">Anında</string>
     <string name="tag_unused_fast_vsync_rate">Eşleşen yayın ve ekran yenileme hızı gerekir</string>
-    <string name="stream_ended_by_pc_error">Bilgisayar yayını durdurdu.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Bilgisayar yayını beklenmedik şekilde sonlandırdı.\nBilgisayardaki yayın uygulamasını kontrol et (%1$s).</string>
     <string name="library_unpaired">%1$s artık bu cihazı tanımıyor. Oyunlarını görmek için yeniden eşleştirin.</string>
     <string name="backup_restore_not_saved">Bazı ayarlar bu cihaza kaydedilemedi, bu yüzden geri yükleme eksik kaldı. Depolama alanı açın, sonra yedeği yeniden geri yükleyin.</string>
     <string name="applist_quit_other_device_confirm">Bu oyun başka bir cihazda açık.\nBilgisayarda oyundan çıkılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>

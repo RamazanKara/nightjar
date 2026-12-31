@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">未選取</string>
     <string name="stream_web_ui_leaves">開啟瀏覽器會離開串流；遊戲會繼續在電腦上執行。</string>
     <string name="stream_menu_hint">如要開啟控制中心，請%1$s。</string>
-    <string name="stream_menu_hint_swipe">從螢幕邊緣向內滑動以返回</string>
-    <string name="stream_menu_hint_buttons">從底部向上滑動並輕觸「返回」</string>
+    <string name="stream_menu_hint_swipe">從螢幕邊緣向內滑動兩次</string>
+    <string name="stream_menu_hint_buttons">從頂部向下滑動並輕觸「返回」</string>
     <string name="stream_menu_hint_back">按下「返回」</string>
     <string name="stream_menu_hint_controller">按下控制器上的 %1$s</string>
     <string name="stream_menu_hint_keyboard">按下 %1$s</string>
@@ -178,4 +178,5 @@
     <string name="summary_control_center_favorites">最多可選擇七項操作，還能啟用精簡配置。暫時無法使用的操作會保留到下次串流。</string>
     <string name="stream_privacy_curtain_dismissed">已在電腦上關閉。</string>
     <string name="stream_privacy_curtain_unconfirmed">尚未確認遮蔽</string>
+    <string name="stream_menu_hint_first">如要開啟選單或離開，請%1$s。</string>
 </resources>

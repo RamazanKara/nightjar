@@ -8,7 +8,19 @@
     <string name="pc_menu_settings">Personalizza per questo PC</string>
     <string name="pc_menu_resume_game">Riprendi %1$s</string>
     <string name="pc_menu_quit_game">Chiudi %1$s</string>
-    <string name="discovery_still_looking">Ancora nessun PC trovato. Sul PC serve un’app di streaming gratuita, come Apollo, Rubylight, Sunshine o Vibepollo. Controlla che sia in esecuzione e che entrambi i dispositivi siano sulla stessa rete.</string>
     <string name="pc_settings_wake_needs_mac">Connettiti quando il PC è acceso, poi verifica Wake-on-LAN sul PC.</string>
     <string name="host_wake_needs_mac">Connettiti quando il PC è acceso per consentire a Nightjar di salvare l’indirizzo per la riattivazione.</string>
+    <string name="first_run_none">Ancora nessun PC trovato</string>
+    <string name="first_run_step_app">Sul PC con i tuoi giochi, apri rubylight.de e installa Rubylight. È gratis. Vanno bene anche Apollo, Sunshine e Vibepollo.</string>
+    <string name="first_run_step_router">Collega il PC e questo dispositivo allo stesso router, via cavo o Wi-Fi.</string>
+    <string name="first_run_step_appears">Il tuo PC appare qui da solo.</string>
+    <string name="first_run_step_scan">Il tuo PC appare qui da solo. Oppure scansiona il codice QR che mostra.</string>
+    <string name="first_run_choose">Scegli il tuo PC</string>
+    <string name="first_run_pair">Scegli «Accoppia». Poi inserisci un PIN sul PC, solo questa volta.</string>
+    <string name="first_run_offline">Questo dispositivo non è collegato a nessuna rete. Collegalo allo stesso router del PC, via cavo o Wi-Fi.</string>
+    <string name="first_run_mobile_data">Questo dispositivo usa solo i dati mobili. Collegalo al Wi-Fi del router usato dal PC.</string>
+    <string name="first_run_vpn">È attiva una VPN che può nascondere il PC. Mettila in pausa finché il PC non appare.</string>
+    <string name="first_run_wifi_settings">Impostazioni Wi-Fi</string>
+    <string name="first_run_vpn_settings">Impostazioni VPN</string>
+    <string name="home_setup_line">Scegli un gioco per giocare. Nightjar ha già scelto le impostazioni per questo dispositivo e %1$s, quindi non devi cambiare nulla.</string>
 </resources>

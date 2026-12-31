@@ -216,6 +216,8 @@ public final class HostCapabilities {
     public static final int NATIVE_CURSOR_STATE = 8;
     /** Not from serverinfo: MoonBridge adds it to the engine's bits for a stream that asks for motion cover. */
     public static final int NATIVE_MOTION_COVER = 32;
+    /** The host keeps why this device's latest stream failed: NvConnection.hostFailureReason also means something empty. */
+    public static final int NATIVE_FAILURE_REASON = 64;
     public static final String NVIDIA_ENHANCEMENTS_FIELD = "NvidiaEnhancements";
     public static final String MAX_VIDEO_PACKET_FIELD = "MaxVideoPacket";
     public static final int MAX_VIDEO_PACKET = 8192;

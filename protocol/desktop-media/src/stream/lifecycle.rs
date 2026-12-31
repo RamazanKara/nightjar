@@ -616,6 +616,7 @@ impl Streaming {
             behind: stats::Behind::default(),
             started: Instant::now(),
             first_frame: false,
+            picture_came: None,
             unshown: render::Unshown::default(),
             unseen: render::Unseen::default(),
             surface_line: render::SurfaceLine::default(),

@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Riattiva il PC e avvia la sua app di streaming.\nUsa la stessa rete, poi riprova.</string>
     <string name="pair_pc_ingame">Interrompi lo stream del PC, poi accoppia di nuovo.</string>
     <string name="pair_pairing_title">Accoppia con il PC</string>
-    <string name="pair_pairing_help">Sul PC, apri l’interfaccia web dell’app di streaming e cerca la richiesta di accoppiamento.</string>
     <string name="pair_incorrect_pin">PIN rifiutato. Riavvia l’accoppiamento e inserisci il nuovo PIN sul PC.</string>
     <string name="pair_fail">Il PC ha interrotto l’accoppiamento, ad esempio perché il PIN non è stato inserito in tempo. Avvia di nuovo l’accoppiamento e inserisci il nuovo PIN sul PC.</string>
     <string name="pair_already_in_progress">C’è un’altra richiesta di accoppiamento in sospeso. Completala sul PC o attendi che scada, poi riprova.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">L’amministratore del dispositivo ha bloccato l’accesso USB.</string>
     <string name="unable_to_pin_shortcut">Il launcher non può aggiungere scorciatoie.</string>
     <string name="video_decoder_init_failed">Impossibile avviare il video su questo dispositivo.</string>
-    <string name="no_video_received_error">Il PC ha risposto, ma non è arrivato alcun video. Probabilmente un firewall blocca lo stream.</string>
-    <string name="no_frame_received_error">Non è arrivata alcuna immagine completa dal PC.</string>
+    <string name="no_video_received_error">Il PC ha risposto, ma non è arrivato alcun video. Probabilmente un firewall blocca lo stream.\nConsenti l’app di streaming nel firewall del PC, poi riprova.</string>
+    <string name="no_frame_received_error">Non è arrivata alcuna immagine completa dal PC.\nLa rete perde dati. Collega questo dispositivo o il PC via cavo, oppure avvicinati al router.</string>
     <string name="early_termination_error">Il PC mostra un video protetto, che non può essere trasmesso. Chiudilo sul PC, poi riavvia lo stream.</string>
     <string name="early_stop_error">Il PC ha terminato lo stream prima della prima immagine.\nIl gioco potrebbe essersi chiuso. Avvialo di nuovo.</string>
     <string name="host_failure_reason">Il PC segnala: %1$s</string>
-    <string name="frame_conversion_error">Il PC non è riuscito a preparare il video.</string>
+    <string name="frame_conversion_error">Il PC non è riuscito a preparare il video.\nRiprova. Se succede ancora, riavvia il PC e aggiorna il suo driver grafico.</string>
     <string name="check_ports_msg">Porte da consentire nel firewall del PC e da inoltrare sul router se giochi via Internet:</string>
     <string name="conn_establishing_title">Connessione</string>
     <string name="conn_establishing_msg">Avvio della connessione</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Avvio in corso</string>
     <string name="conn_error_title">Connessione non riuscita</string>
     <string name="conn_terminated_title">Stream terminato</string>
-    <string name="ip_hint">Indirizzo IP o nome (anche Tailscale)</string>
+    <string name="ip_hint">Indirizzo o nome del PC</string>
     <string name="searching_pc">Ricerca dei PC…</string>
     <string name="yes">Sì</string>
     <string name="lost_connection">Connessione al PC persa</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Chiudere il gioco sul PC?\nI progressi non salvati del gioco in esecuzione vanno persi.</string>
     <string name="title_add_pc">Aggiungi PC</string>
     <string name="msg_add_pc">Connessione al PC…</string>
-    <string name="addpc_fail">Nightjar non ha raggiunto l’app di streaming sul PC.</string>
+    <string name="addpc_fail">Nessun PC ha risposto a questo indirizzo.\nControllalo e verifica che il PC sia acceso e la sua app di streaming in esecuzione.</string>
     <string name="addpc_success">PC aggiunto</string>
     <string name="addpc_unknown_host">Nightjar non ha trovato un PC a questo indirizzo.</string>
     <string name="addpc_enter_ip">Inserisci un indirizzo IP o il nome del PC</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">Consigliato</string>
     <string name="settings_section_simple_summary">Fluidità, immagine, audio e comandi</string>
     <string name="summary_simple_hdr">Attiva alte luci più brillanti e colori più ricchi sui display HDR. Auto attiva l’HDR solo quando schermo, decoder e PC lo supportano.</string>
-    <string name="home_setup_title">Configurato per questo dispositivo e %1$s</string>
-    <string name="home_setup_codec_auto">codec scelto all’avvio dello stream</string>
+    <string name="home_setup_title">È tutto pronto</string>
     <string name="home_setup_dismiss">Ignora</string>
     <string name="help_loading_error">Impossibile aprire la guida senza WebView o un browser.</string>
     <string name="summary_hdr_shield_firmware_update">Aggiorna il firmware del tuo NVIDIA SHIELD Android TV per abilitare l’HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Pacchetto di riattivazione inviato a %1$s</string>
     <string name="widget_config_title">Configura widget PC</string>
     <string name="widget_config_empty">Abbina prima un PC in Nightjar prima di aggiungere questo widget.</string>
-    <string name="pc_list_not_seen_hint">Non vedi il PC? Verifica che i dispositivi siano sulla stessa rete o scegli Aggiungi PC.</string>
     <string name="widget_config_prompt">Scegli un PC accoppiato da aggiungere alla schermata Home:</string>
     <string name="widget_quick_app_none">Riprendi il gioco in corso o apri la libreria</string>
     <string name="widget_config_pick_app_title">Scegli azione di avvio rapido</string>
@@ -1118,7 +1115,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync rapido</string>
     <string name="low_latency_release_immediate">Immediato</string>
     <string name="tag_unused_fast_vsync_rate">Richiede FPS dello stream e schermo uguali</string>
-    <string name="stream_ended_by_pc_error">Il PC ha interrotto la trasmissione.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Il PC ha interrotto la trasmissione in modo imprevisto.\nControlla l’app di streaming sul PC (%1$s).</string>
     <string name="library_unpaired">%1$s non riconosce più questo dispositivo. Accoppialo di nuovo per vedere i giochi.</string>
     <string name="backup_restore_not_saved">Non è stato possibile salvare alcune impostazioni su questo dispositivo, quindi il ripristino è incompleto. Libera spazio, poi ripristina di nuovo il backup.</string>
     <string name="applist_quit_other_device_confirm">Questo gioco è aperto su un altro dispositivo.\nChiuderlo sul PC? I progressi non salvati andranno persi.</string>

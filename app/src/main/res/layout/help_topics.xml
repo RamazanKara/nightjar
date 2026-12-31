@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bundled help (HelpTopicsActivity): short, host-neutral sections that work offline.
+<!-- Bundled help (HelpTopicsActivity): short sections that work offline.
      Each section ends with a link to the matching page of the web documentation. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"

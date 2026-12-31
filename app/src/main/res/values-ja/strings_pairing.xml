@@ -7,13 +7,18 @@
     <string name="pair_otp_invalid_pin">PC に表示された 4 桁の PIN を入力してください。</string>
     <string name="pair_otp_invalid_passphrase">PC のパスフレーズを入力してください（4 文字以上）。</string>
     <string name="guide_title">PC に接続</string>
-    <string name="guide_text">PC に Moonlight 互換のストリーミングアプリをインストールして起動します。Nightjar で PC を選び、表示された PIN を PC のアプリに入力してください。</string>
     <string name="guide_done">OK</string>
     <string name="guide_troubleshooting">ヘルプ</string>
-    <string name="pair_guide_devices">PC でストリーミングアプリのウェブ UI を開き、「デバイス」を選択します。</string>
-    <string name="pair_guide_generic">PC で配信アプリを開き、ペアリング要求を探します。</string>
-    <string name="pair_guide_enter">このデバイスを選び、上の PIN を入力します。</string>
+    <string name="pair_guide_devices">メッセージがない場合は、PC でストリーミングアプリを開き、「デバイス」を選択します。</string>
+    <string name="pair_guide_generic">メッセージがない場合は、PC でストリーミングアプリのウェブページを開き、「PIN」を選択します。</string>
+    <string name="pair_guide_enter">PC にこのデバイスについてのメッセージが表示されました。クリックして、上の PIN を入力します。</string>
     <string name="pair_success_named">%1$s とペアリングしました</string>
-    <string name="discovery_start">PC でストリーミングアプリを起動し、両方のデバイスを同じネットワークに接続します。</string>
-    <string name="pair_guide_enter_named">%1$s を選び、上の PIN を入力します。</string>
+    <string name="pair_guide_enter_named">PC に「%1$s」についてのメッセージが表示されました。クリックして、上の PIN を入力します。</string>
+    <string name="guide_app">PC 用アプリを入手</string>
+    <string name="guide_pair">PC を選び、「ペアリング」を選択します。Nightjar に表示される PIN を PC で入力します。</string>
+    <string name="guide_missing">PC が表示されない場合</string>
+    <string name="guide_missing_text">ゲスト用 Wi-Fi は使わず、VPN は一時停止してください。または「PC を追加」を選び、PC の Rubylight に表示されるアドレスを入力します。</string>
+    <string name="addpc_either">PC の Rubylight に QR コードとアドレスが表示されます。どちらでも追加できます。</string>
+    <string name="addpc_type_address">PC のアドレスを入力</string>
+    <string name="addpc_example">例: 192.168.1.20 または GAMING-PC</string>
 </resources>
