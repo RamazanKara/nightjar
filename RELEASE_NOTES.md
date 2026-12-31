@@ -153,6 +153,9 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### Windows, Linux and Steam Deck
 
+- Linux: when Nightjar is killed or crashes while your PC has your wheel, the wheel works on this computer again as soon as you start Nightjar. Before, you had to end another stream or plug it in again.
+- Linux: a USB device that is several things at once, such as a wheel with a serial port, works completely again on this computer after the stream. Before, a part of it could stay off until you plugged it in again.
+- Windows: the picture of a webcam your PC uses waits until the camera is ready for it, and starts again when the camera's video breaks off.
 - Windows: when you turn HDR off in Windows during an HDR stream, or move Nightjar to another screen first, the menu and the statistics no longer stay too bright until the stream ends.
 - Windows: highlights stay bright with software decoding when Windows' SDR brightness slider is above what the screen says it can show.
 - When the PC has no picture to send, the Control Center now reads **Stream struggling** instead of what it measured before, and doesn't offer **Use Auto bitrate**, which can't bring the picture back.
