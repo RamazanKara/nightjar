@@ -533,6 +533,11 @@ impl<'a> App<'a> {
             }
             Command::SaveSettings => {
                 self.save_settings();
+                let root_tune = self.launcher.settings.webos_root_tune;
+                if root_tune && !self.root_tune_enabled {
+                    crate::root_tune::apply_async();
+                }
+                self.root_tune_enabled = root_tune;
                 self.pads.configure(&self.launcher.settings);
                 self.pads_view = self.pads.view();
                 if self.launcher.settings.stream_tips {

@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "“短”可让声音提前约 5 毫秒。如果声音有爆音，请选择“正常”。“自动”会选择适合此系统的方式。从下一次串流开始生效。"]
 ["Beta releases", "测试版"]
 ["Get new versions sooner, about every day. They can have bugs.", "更早获得新版本，大约每天一个。可能存在错误。"]
+["Needs Homebrew Channel with root access on this TV.", "需要在此电视上安装具备 root 权限的 Homebrew Channel。"]
+["Larger TV receive buffer", "更大的电视接收缓冲区"]
+["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "通过 Homebrew Channel 将电视的 UDP 接收缓冲区上限提高至 8 MiB，并保护 Nightjar 免于因内存不足被终止。以 root 权限运行，更高的网络上限会一直保持到电视重启；除非高码率串流出现丢包，否则请保持关闭。"]

@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kısa, sesi yaklaşık 5 ms daha erken getirir. Normal, ses çıtırdıyorsa yardımcı olur. Otomatik, bu sisteme uygun olanı seçer. Bir sonraki yayında uygulanır."]
 ["Beta releases", "Beta sürümler"]
 ["Get new versions sooner, about every day. They can have bugs.", "Yeni sürümleri daha erken, neredeyse her gün alın. Hatalar içerebilirler."]
+["Needs Homebrew Channel with root access on this TV.", "Bu TV’de root erişimli Homebrew Channel gerekir."]
+["Larger TV receive buffer", "Daha büyük TV alma arabelleği"]
+["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "Homebrew Channel üzerinden TV’nin UDP alma arabelleği sınırını 8 MiB’ye yükseltir ve Nightjar’ı düşük bellek nedeniyle sonlandırılmaktan korur. Root olarak çalışır ve yükseltilen ağ sınırını TV yeniden başlayana kadar korur; yüksek bit hızlı akışlarda paket kaybı olmadıkça kapalı bırakın."]

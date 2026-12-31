@@ -240,6 +240,13 @@ pub(super) fn is_apple_tv_only(id: &str) -> bool {
     APPLE_TV_ONLY.contains(&id)
 }
 
+/// Rows only a webOS TV draws: desktop, iOS and Apple TV have no Homebrew Channel root tuning.
+const WEBOS_ONLY: &[&str] = &["webos_root_tune"];
+
+pub(super) fn is_webos_only(id: &str) -> bool {
+    WEBOS_ONLY.contains(&id)
+}
+
 pub(super) fn hides(id: &str) -> bool {
     hides_for(cfg!(target_os = "tvos"), id)
 }

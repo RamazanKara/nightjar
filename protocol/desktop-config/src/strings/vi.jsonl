@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Ngắn đưa âm thanh đến sớm hơn khoảng 5 ms. Bình thường hữu ích khi âm thanh bị rè. Tự động chọn mức phù hợp với hệ thống này. Áp dụng cho stream tiếp theo."]
 ["Beta releases", "Bản beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Nhận phiên bản mới sớm hơn, gần như mỗi ngày. Chúng có thể có lỗi."]
+["Needs Homebrew Channel with root access on this TV.", "Cần có Homebrew Channel với quyền root trên TV này."]
+["Larger TV receive buffer", "Bộ đệm nhận TV lớn hơn"]
+["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "Tăng giới hạn bộ đệm nhận UDP của TV lên 8 MiB và bảo vệ Nightjar khỏi bị đóng do thiếu bộ nhớ thông qua Homebrew Channel. Chạy với quyền root và giữ giới hạn mạng cao hơn cho đến khi TV khởi động lại; hãy để tắt trừ khi luồng bitrate cao bị mất gói tin."]

@@ -58,6 +58,8 @@ mod power;
 #[cfg(target_os = "linux")]
 mod quit;
 #[cfg(target_os = "linux")]
+mod root_tune;
+#[cfg(target_os = "linux")]
 mod sdl;
 #[cfg(target_os = "linux")]
 mod settings;
@@ -134,6 +136,7 @@ fn platform_hooks() -> nightjar_desktop_ui::platform_hooks::PlatformHooks {
         // Homebrew Channel updates the app, from the repository added on the TV.
         self_update_checks: || false,
         conn_test_start: net_test::start,
+        webos_root_tune_supported: root_tune::available,
         hdr_calibration_supported: hdr_calibration::supported,
         ..nightjar_desktop_ui::platform_hooks::PlatformHooks::default()
     }
@@ -153,6 +156,7 @@ fn run() -> i32 {
         }
     );
     log::keep_panics();
+    root_tune::init();
     for refused in paths::data_dir_refused() {
         logf!("data folder not writable: {refused}");
     }

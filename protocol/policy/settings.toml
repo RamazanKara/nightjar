@@ -5579,6 +5579,14 @@ override_allowed = true
 android_key = "jumbo_frames"
 
 [[desktop_setting]]
+key = "webos_root_tune"
+search = ["receive buffer", "rmem", "udp buffer", "packet loss", "oom", "root"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "wifi_keepawake"
 rust_type = "bool"
 default_expr = "false"

@@ -1036,6 +1036,24 @@ pub(super) fn draw_controls_sections(
         |ui, s| toggle(ui, &mut s.jumbo_frames),
     );
     rows.always();
+    // Only a webOS TV draws this (`tv::is_webos_only`), and only while Homebrew Channel's root
+    // environment is present; otherwise it stays hidden while default and search shows the note.
+    rows.applies(
+        (crate::platform_hooks::hooks().webos_root_tune_supported)(),
+        || tr("Needs Homebrew Channel with root access on this TV.").to_owned(),
+    );
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["webos_root_tune"],
+        en("Larger TV receive buffer"),
+        en(
+            "Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.",
+        ),
+        |ui, s| toggle(ui, &mut s.webos_root_tune),
+    );
+    rows.always();
     setting_row(
         ui,
         s,
