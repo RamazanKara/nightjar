@@ -809,21 +809,34 @@ impl Output for Mac {
     }
 }
 
-/// The reports `output` was given for `want` or more of them while haptics alone played.
-fn haptics_on(output: Mac, reports: &Receiver<Vec<u8>>, want: usize) -> Vec<Vec<u8>> {
+/// The reports `output` was given while haptics alone played, until they are `enough`.
+fn haptics_on(
+    output: Mac,
+    reports: &Receiver<Vec<u8>>,
+    enough: impl Fn(&[Vec<u8>]) -> bool,
+) -> Vec<Vec<u8>> {
+    const BLOCK: Duration = Duration::from_millis(5);
     let audio = BtAudio::start(output).unwrap();
     assert_eq!(reports.recv_timeout(HANG).unwrap()[0], 0x36, "the probe");
     let (mut sequence, mut played) = (0, Vec::new());
-    let deadline = Instant::now() + HANG;
-    while played.len() < want && Instant::now() < deadline {
-        audio.offer(&pcm(sequence, 2000), false);
-        sequence += 1;
-        if let Ok(out) = reports.recv_timeout(Duration::from_millis(5)) {
+    let begun = Instant::now();
+    while !enough(&played) && begun.elapsed() < HANG {
+        // By the clock and a pair ahead of it: a busy Mac wakes this thread late.
+        while BLOCK * sequence < begun.elapsed() + 5 * BLOCK {
+            audio.offer(&pcm(sequence, 2000), false);
+            sequence += 1;
+        }
+        if let Ok(out) = reports.recv_timeout(BLOCK) {
             played.push(out);
         }
     }
     assert!(audio.alive());
     played
+}
+
+/// How many of `played` are paired blocks.
+fn pairs_in(played: &[Vec<u8>]) -> usize {
+    played.iter().filter(|out| out[0] == 0x32).count()
 }
 
 #[test]
@@ -835,11 +848,10 @@ fn a_mac_gets_pairs_and_single_blocks_once_the_controller_refuses_them() {
             takes_pairs: true,
         },
         &reports,
-        6,
+        |played| pairs_in(played) == 4,
     );
-    let pairs: Vec<_> = taken.iter().filter(|out| out[0] == 0x32).collect();
-    assert!(pairs.len() >= 3, "{} of {} pairs", pairs.len(), taken.len());
-    for out in pairs {
+    assert_eq!(pairs_in(&taken), 4, "of {}", taken.len());
+    for out in taken.iter().filter(|out| out[0] == 0x32) {
         assert_eq!(out.len(), PAIR_BYTES);
         let mut check = out.clone();
         seal(&mut check);
@@ -853,10 +865,16 @@ fn a_mac_gets_pairs_and_single_blocks_once_the_controller_refuses_them() {
             takes_pairs: false,
         },
         &reports,
-        12,
+        |played| {
+            let single = played.iter().rev().take_while(|out| out[0] == 0x36);
+            pairs_in(played) >= PAIR_TRIES as usize && single.count() >= 9
+        },
     );
-    let pairs = refused.iter().filter(|out| out[0] == 0x32).count();
-    assert_eq!(pairs, PAIR_TRIES as usize, "no more tries than that");
+    assert_eq!(
+        pairs_in(&refused),
+        PAIR_TRIES as usize,
+        "no more tries than that"
+    );
     let last = refused.last().unwrap();
     assert_eq!((last[0], last[76]), (0x36, 0x92), "single blocks play on");
     settle(Duration::from_secs(2));
