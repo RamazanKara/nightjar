@@ -676,7 +676,7 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 
 | Setting | Tier | Default | Choices | Notes |
 | --- | --- | --- | --- | --- |
-| Three-finger tap<br>`three_finger_tap` | Main | Control Center | Control Center, Keyboard, PC keyboard, Right-click, Escape, Off | Shown when the computer has a touch screen. The touches go to the PC as they happen and are taken back when the tap is complete, so nothing under them is clicked. |
+| Three-finger tap<br>`three_finger_tap` | Main | Control Center | Control Center, Keyboard, PC keyboard, Floating Control Center button, Right-click, Escape, Off | Shown when the computer has a touch screen. The touches go to the PC as they happen and are taken back when the tap is complete, so nothing under them is clicked. |
 | Four-finger tap<br>`four_finger_tap` | Main | Keyboard | As Three-finger tap | As Three-finger tap. Windows 11 keeps both for its own gestures by default; a note on the row says how to change that. |
 | Mouse mode<br>`mouse_mode` | Main | Automatic | Automatic, Captured, Desktop pointer | Automatic captures the mouse when a game takes it and gives you a desktop pointer drawn by this device when the PC shows its pointer; on PCs that can’t report their pointer it stays Captured. Pick Captured or Desktop pointer to keep one mode for every game. |
 | Capture mouse on right drag<br>`right_drag_camera` | More | Off | On, Off | In Automatic mouse mode, hold the right mouse button to turn the camera in games that keep the pointer visible, and release it to put the pointer back. Turn this on if the camera spins too fast. |
@@ -839,7 +839,7 @@ The iPhone and iPad app has the rows above that apply to it, and these in the sa
 | Device haptics fallback<br>`device_haptics_fallback` | More | On | On, Off | Play game rumble on this device’s Taptic Engine when no rumble-capable controller is connected. |
 | Use device motion sensor<br>`gamepad_motion_fallback` | More | Off | On, Off | Send this device’s gyroscope and accelerometer when a connected controller has no motion sensor. |
 | Touch mode<br>`touch_mode` | Main | Trackpad | Trackpad, Touchpad, Direct touch, Local cursor, Multi-touch, Off | How screen touches control the PC: Trackpad moves relatively with acceleration, Touchpad emulates a laptop pad, Direct touch clicks where you tap, Local cursor moves a local pointer, and Multi-touch forwards touches to Windows. |
-| Three-finger tap<br>`three_finger_tap` | More | Control Center | Off, Control Center, Keyboard, PC keyboard, On-screen controls, Right-click, Escape | Action triggered by tapping the stream with three fingers. |
+| Three-finger tap<br>`three_finger_tap` | More | Control Center | Off, Control Center, Keyboard, PC keyboard, On-screen controls, Floating Control Center button, Right-click, Escape | Action triggered by tapping the stream with three fingers. |
 | Four-finger tap<br>`four_finger_tap` | More | Keyboard | As Three-finger tap | Action triggered by tapping the stream with four fingers. |
 | Pinch to zoom<br>`pinch_to_zoom` | More | On | On, Off | Use a two-finger pinch gesture to zoom and pan the stream picture. |
 | Allow Bluetooth microphone<br>`mic_allow_bluetooth` | More | Off | On, Off | Allow Bluetooth headsets (HFP) for microphone input. Turn off to keep high-quality Bluetooth stereo audio and use the built-in mic. |

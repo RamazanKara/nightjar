@@ -8,6 +8,10 @@ use nightjar_core::input::packets::button;
 use nightjar_policy::controller::pad_shortcut::{Combo, Gate, SDL, trigger_pulled};
 use sdl3_sys::everything::*;
 
+/// Both stick clicks, as `1 << SDL_GamepadButton` bits.
+pub(super) const STICK_CLICKS: u32 =
+    1 << SDL_GAMEPAD_BUTTON_LEFT_STICK.0 | 1 << SDL_GAMEPAD_BUTTON_RIGHT_STICK.0;
+
 pub struct Pad {
     pub audio: Option<crate::controller_audio::Audio>,
     /// A DualSense on Bluetooth playing speaker and haptics PCM in its audio reports.
@@ -57,6 +61,8 @@ pub struct Pad {
     /// With Back opening the stream controls: Back is held while other buttons of a quit combo
     /// with Select are, so it counts toward that combo and opens the controls on release instead.
     pub(super) back_waiting: bool,
+    /// Both sticks were clicked together, until [`super::Gamepads::take_stick_clicks`] reads it.
+    pub(super) sticks_clicked: bool,
     /// Physical button bitmask SDL expects `set_motion` not to churn redundantly on repeated state.
     pub(super) motion_rates: [std::cell::Cell<u16>; 2],
     /// A game chose the light's colour ([`super::Gamepads::set_led`]).

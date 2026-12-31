@@ -281,6 +281,8 @@ fn stick_clicks_held_together_reach_the_host_and_are_no_action() {
             assert!(queue.len() > queued, "each click is sent");
         }
         assert_eq!(pads.pads[0].buttons, button::LS_CLK | button::RS_CLK);
+        assert!(pads.take_stick_clicks(), "noted for the floating button");
+        assert!(!pads.take_stick_clicks(), "once");
         // Held for two seconds: nothing local fires, and both stay down for the host.
         std::thread::sleep(std::time::Duration::from_secs(2));
         assert!(!pads.update_mouse(None, &mut queue));
@@ -296,6 +298,24 @@ fn stick_clicks_held_together_reach_the_host_and_are_no_action() {
             assert_eq!(pads.handle(&event, &mut queue), None);
         }
         assert_eq!(pads.pads[0].buttons, 0);
+        assert!(!pads.take_stick_clicks(), "nor by letting go");
+        // One stick alone, or both with another button held, is the game's.
+        let (left, right) = (
+            SDL_GAMEPAD_BUTTON_LEFT_STICK.0,
+            SDL_GAMEPAD_BUTTON_RIGHT_STICK.0,
+        );
+        for buttons in [
+            vec![left],
+            vec![right],
+            vec![SDL_GAMEPAD_BUTTON_SOUTH.0, left, right],
+        ] {
+            for down in [true, false] {
+                for button in &buttons {
+                    press_button(&mut pads, &mut queue, id, *button, down);
+                }
+            }
+            assert!(!pads.take_stick_clicks(), "{buttons:?}");
+        }
 
         pads.close_all();
         SDL_DetachVirtualJoystick(id);
