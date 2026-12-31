@@ -39,6 +39,7 @@ impl Hosts {
         while let Ok(event) = self.events.try_recv() {
             drained_any = true;
             let mut resolved = None;
+            let mut met = String::new();
             let event = match event {
                 Event::Library {
                     mut selection,
@@ -86,6 +87,7 @@ impl Hosts {
                         changed |= self.pass_on_sighting(from.id, port, strangers);
                     }
                     if selection.current(self, &event) {
+                        met = selection.server;
                         resolved = selection.key.map(|key| (key, selection.migrate));
                         *event
                     } else {
@@ -198,7 +200,7 @@ impl Hosts {
                             self.fail_pending_pair(id, PAIR_NETWORK);
                         }
                         if answered || !again {
-                            changed |= self.settle_added(id, answered);
+                            changed |= self.settle_added(id, answered, &met);
                             changed |= self.beside_usual(id, answered);
                         }
                         // Taken in for its address only: the pinned check that follows ends Checking….
@@ -309,7 +311,18 @@ impl Hosts {
                     let id = self.canonical_id(id);
                     self.pairing = None;
                     self.link_claims.remove(&id);
+                    // A PC with a new certificate: what the old pairing brought goes with it.
+                    if let (Ok(pem), Some(host)) = (&result, self.get(id))
+                        && host
+                            .record
+                            .server_certificate
+                            .as_ref()
+                            .is_some_and(|c| c != pem)
+                    {
+                        self.forget_pairing(id);
+                    }
                     if let (Ok(pem), Some(host)) = (&result, self.get_mut(id)) {
+                        host.renewed = false;
                         host.record.server_certificate = Some(pem.clone());
                         host.invalidate_identity();
                         host.apps = Apps::NotLoaded;
@@ -1282,6 +1295,7 @@ impl Hosts {
                 return changed;
             }
             Ok(info) => {
+                host.renewed = false;
                 if host.networks_epoch != info.private_networks_epoch {
                     host.networks_epoch = info.private_networks_epoch;
                     host.internet_read = None;

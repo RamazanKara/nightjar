@@ -193,7 +193,7 @@ pub(super) fn pc_line_of(host: &Host) -> PcLine {
 
 /// Whether something else answers where a known PC was: that PC with a new installation, or another
 /// one, here or on a network that uses the same addresses.
-fn replaced(host: &Host) -> bool {
+pub(super) fn replaced(host: &Host) -> bool {
     host.reach == Reach::Offline
         && !host.checking
         && (host.paired() || !host.record.unique_id.is_empty())

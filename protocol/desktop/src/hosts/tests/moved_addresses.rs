@@ -524,3 +524,196 @@ fn a_pc_that_only_used_the_address_once_does_not_take_the_place_of_its_card() {
     hosts.list[0].record.address = HERE.into();
     assert!(hosts.answers_at_address_of(other, old));
 }
+
+/// `desk` with a new certificate: HTTP names its HTTPS port, where another certificate answers.
+/// Returns its port, and what it was asked over HTTP.
+fn renewed_desk() -> (u16, Arc<Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Write};
+
+    let listen = || std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let new = ClientIdentity::generate().unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![new.certificate_der().to_vec().into()],
+        rustls::pki_types::PrivatePkcs8KeyDer::from(new.private_key_pkcs8().to_vec()).into(),
+    )
+    .unwrap();
+    let config = Arc::new(config);
+    let https = listen();
+    let https_port = https.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for client in https.incoming() {
+            let mut client = client.unwrap();
+            let mut tls = rustls::ServerConnection::new(config.clone()).unwrap();
+            while tls.is_handshaking() && tls.complete_io(&mut client).is_ok() {}
+        }
+    });
+    let body = format!(
+        r#"<root status_code="200"><hostname>Desk</hostname><appversion>7.1.431.0</appversion><uniqueid>desk</uniqueid><HttpsPort>{https_port}</HttpsPort><PairStatus>0</PairStatus><paired>0</paired><state>SUNSHINE_SERVER_FREE</state></root>"#
+    );
+    let http = listen();
+    let port = http.local_addr().unwrap().port();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = asked.clone();
+    std::thread::spawn(move || {
+        for client in http.incoming() {
+            let mut client = client.unwrap();
+            let mut reader = BufReader::new(client.try_clone().unwrap());
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|n| n > 0) && !line.ends_with("\r\n\r\n") {}
+            log.lock().unwrap().push(first);
+            let _ = write!(
+                client,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (port, asked)
+}
+
+/// The saved `desk`, whose check met its new certificate.
+fn desk_with_a_new_certificate() -> (Hosts, Receiver<()>, u64, Arc<Mutex<Vec<String>>>) {
+    let (port, asked_for) = renewed_desk();
+    let mut desk = pc("desk", "127.0.0.1");
+    desk.http_port = port;
+    desk.alias = Some("Living room".into());
+    desk.own_wake_macs = vec!["00:1a:2b:3c:4d:5e".into()];
+    let (mut hosts, ready) = asked(vec![desk]);
+    let id = hosts.list[0].id;
+    // The HTTPS port is learned from an answer.
+    hosts.list[0].record.https_port = client_for(
+        &ClientIdentity::generate().unwrap().into(),
+        &unpaired("desk", "127.0.0.1", port),
+        "127.0.0.1",
+    )
+    .unwrap()
+    .server_info_http(true)
+    .unwrap()
+    .https_port;
+    hosts.poll(true, None);
+    drain_until(&mut hosts, &ready, |hosts| {
+        hosts.list[0].reach == Reach::Offline
+    });
+    assert_eq!(hosts.list[0].error.as_deref(), Some(ANOTHER_PC_ANSWERS));
+    (hosts, ready, id, asked_for)
+}
+
+/// "Pair again" for a PC that kept its ID and got a new certificate: it pairs on its own card,
+/// whose old pin stays until the new pairing is through and whose settings stay for good.
+#[test]
+fn a_pc_with_a_new_certificate_is_paired_again_on_its_own_card() {
+    let (mut hosts, ready, id, asked_for) = desk_with_a_new_certificate();
+    assert!(!hosts.renewed(id), "nobody asked for it");
+    let before = hosts.list[0].record.clone();
+    let (address, port) = (before.address.clone(), before.http_port);
+    let added = hosts.add_typed(&address, Some(port));
+    assert_ne!(added, id);
+    drain_until(&mut hosts, &ready, |hosts| {
+        hosts.canonical_id(added) == id && hosts.polling_seq(id).is_none()
+    });
+    assert!(hosts.renewed(id));
+    assert_eq!(hosts.list.len(), 1);
+    assert_eq!(
+        hosts.list[0].record.server_certificate,
+        before.server_certificate
+    );
+
+    // The PIN is asked for on the PC. It does not take it here, so the old pairing stays.
+    hosts.pair(id, "1234".into(), None);
+    let request = hosts.pairing_generation;
+    drain_until(&mut hosts, &ready, |hosts| hosts.pairing.is_none());
+    assert!(
+        asked_for
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("/pair")),
+        "it was asked to pair: {asked_for:?}"
+    );
+    assert_eq!(
+        hosts.list[0].record.server_certificate,
+        before.server_certificate
+    );
+
+    let new = ClientIdentity::generate().unwrap();
+    let paired = Event::Paired {
+        id,
+        request,
+        result: Ok(new.certificate_pem().into()),
+    };
+    send(&mut hosts, paired);
+    let record = &hosts.list[0].record;
+    assert_eq!(
+        record.server_certificate.as_deref(),
+        Some(new.certificate_pem())
+    );
+    assert_eq!(record.alias, before.alias);
+    assert_eq!(record.own_wake_macs, before.own_wake_macs);
+    assert!(!hosts.renewed(id));
+}
+
+/// Another PC that answers there is no reason to pair the card of the one that left.
+#[test]
+fn a_different_pc_at_the_address_is_not_the_old_one_renewed() {
+    let mut hosts = away(vec![pc("desk", HERE)]);
+    let desk = hosts.list[0].id;
+    let added = hosts.add_typed(HERE, None);
+    info_lands(&mut hosts, added, native_info_of("den", false));
+    assert!(!hosts.renewed(desk) && !hosts.renewed(added));
+    assert_eq!(hosts.list.len(), 2);
+}
+
+#[test]
+fn unpair_lets_go_of_a_pc_with_a_new_certificate_and_says_so() {
+    // Also where its card does not show the new certificate yet.
+    for noticed in [true, false] {
+        let (mut hosts, ready, id, _) = desk_with_a_new_certificate();
+        if !noticed {
+            hosts.list[0].reach = Reach::Online;
+            hosts.list[0].error = None;
+        }
+        let before = hosts.list[0].record.clone();
+        hosts.unpair(id).unwrap();
+        let mut said = None;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while said.is_none() {
+            ready
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("the PC is asked");
+            said = hosts
+                .drain(&egui::Context::default())
+                .0
+                .into_iter()
+                .find_map(|event| match event {
+                    Event::Unpaired { result, .. } => Some(result),
+                    _ => None,
+                });
+        }
+        assert_eq!(said, Some(Err(UNPAIR_HERE_ONLY.into())));
+        let record = &hosts.list[0].record;
+        assert_eq!(record.server_certificate, None);
+        assert_eq!(record.alias, before.alias);
+    }
+    // Away or asleep it can still be asked later: the pairing stays.
+    let mut hosts = away(vec![pc("desk", "127.0.0.1")]);
+    let (wake, ready) = channel();
+    hosts.waker = Arc::new(move || {
+        let _ = wake.send(());
+    });
+    hosts.set_identity(Arc::new(ClientIdentity::generate().unwrap()));
+    hosts.list[0].record.http_port = 1;
+    hosts.list[0].record.https_port = 1;
+    let id = hosts.list[0].id;
+    hosts.unpair(id).unwrap();
+    ready.recv_timeout(Duration::from_secs(20)).unwrap();
+    hosts.drain(&egui::Context::default());
+    assert!(hosts.list[0].record.server_certificate.is_some());
+}

@@ -714,8 +714,15 @@ impl App {
             return false;
         };
         let id = self.hosts.canonical_id(id);
+        let renewed = self.hosts.renewed(id)
+            && self
+                .pair_again
+                .is_some_and(|(_, new)| self.hosts.canonical_id(new) == id);
         let step = added_step(
-            self.hosts.get(id).map(|pc| (pc.reach, pc.paired())),
+            self.hosts
+                .get(id)
+                .map(|pc| (pc.reach, pc.paired() && !renewed)),
+            renewed,
             self.hosts.identity().is_none()
                 || self.hosts.polling_seq(id).is_some()
                 || self.hosts.beside_waiting(id),
@@ -794,11 +801,13 @@ pub(crate) enum AddedStep {
     Done,
 }
 
-/// `pc`: how the PC was reached and whether it is paired, none once it left the list. `busy`: it
+/// `pc`: how the PC was reached and whether it is paired, none once it left the list. `renewed`:
+/// it answered "Pair again" with a new certificate, so its card reads as away. `busy`: it
 /// is still being asked, or this device has no key to pair with yet. `free`: nothing else is open
 /// or starting; otherwise the player went on to something and pairs from the PC's card.
 pub(crate) fn added_step(
     pc: Option<(hosts::Reach, bool)>,
+    renewed: bool,
     busy: bool,
     free: bool,
     late: bool,
@@ -810,6 +819,7 @@ pub(crate) fn added_step(
         None | Some((hosts::Reach::Online, true)) => AddedStep::Done,
         Some(_) if !free => AddedStep::Done,
         Some((hosts::Reach::Online, _)) if !busy => AddedStep::Pair,
+        Some(_) if renewed && !busy => AddedStep::Pair,
         // Apple's systems refuse the first try while they still ask about the local network.
         Some((hosts::Reach::Offline, _)) if !busy && !cfg!(target_vendor = "apple") => {
             AddedStep::NoAnswer

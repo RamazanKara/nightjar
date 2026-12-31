@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn a_pc_added_by_address_is_paired_once_it_answers() {
     use hosts::Reach::{Offline, Online, Unknown};
-    let step = |pc, busy, free, late| added_step(pc, busy, free, late);
+    let step = |pc, busy, free, late| added_step(pc, false, busy, free, late);
     // Asked, then answered.
     assert_eq!(
         step(Some((Unknown, false)), true, true, false),
@@ -60,6 +60,11 @@ fn a_pc_added_by_address_is_paired_once_it_answers() {
         step(Some((Online, false)), false, false, false),
         AddedStep::Done
     );
+    // A new certificate where the PC was: its card stays away until it is paired again.
+    let renewed = |busy, free| added_step(Some((Offline, false)), true, busy, free, false);
+    assert_eq!(renewed(true, true), AddedStep::Wait);
+    assert_eq!(renewed(false, true), AddedStep::Pair);
+    assert_eq!(renewed(false, false), AddedStep::Done);
 }
 
 /// Without Local Network access an iPhone or iPad reaches no address and says nothing of it.

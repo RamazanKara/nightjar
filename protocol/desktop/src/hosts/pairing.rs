@@ -61,11 +61,11 @@ pub(super) fn pair_outcome(result: PairResult, one_time: bool) -> Result<String,
         .map_err(format_pair_failure)
 }
 
-/// An unpair answer that leaves this device unpaired: done, or the PC never knew it.
+/// An unpair answer that leaves this device unpaired: done, the PC never knew it, or it is gone.
 pub fn now_unpaired(result: &Result<(), String>) -> bool {
     match result {
         Ok(()) => true,
-        Err(e) => e == UNPAIR_NOT_PAIRED,
+        Err(e) => e == UNPAIR_NOT_PAIRED || e == UNPAIR_HERE_ONLY,
     }
 }
 
@@ -216,6 +216,9 @@ impl Hosts {
         }
         let selected = self.selection(Some(host), host.record.server_id());
         let mut record = host.connect_record();
+        if self.renewed(id) {
+            record.server_certificate = None;
+        }
         // The PC shows a code for each of its addresses. Pair at the link's when this PC is known
         // to have it, whichever of them answered last.
         if let Secret::Link(link) = &secret
@@ -332,7 +335,8 @@ impl Hosts {
         });
     }
 
-    /// Asks the PC to forget this device.
+    /// Asks the PC to forget this device. One that was set up again, or whose address another PC
+    /// has, cannot be asked any more: this device then lets go of it alone.
     pub fn unpair(&mut self, id: u64) -> Result<(), String> {
         let Some(identity) = self.identity.clone() else {
             return Err(en(
@@ -345,18 +349,31 @@ impl Hosts {
         };
         let record = host.connect_record();
         let selected = self.selection(Some(host), record.server_id());
-        if !selected.accepts(&record.address, http_port(record.http_port)) {
+        let gone =
+            host.reach == Reach::Offline && host.error.as_deref() == Some(ANOTHER_PC_ANSWERS);
+        if !gone && !selected.accepts(&record.address, http_port(record.http_port)) {
             return Err(UNPAIR_FAILED.into());
         }
         self.spawn("unpair", move || {
             let result = client_for(&identity, &record, &record.address)
                 .map_err(|_| UNPAIR_FAILED.to_string())
                 .and_then(|client| {
-                    let (info, path) = client
-                        .server_info_checked(true)
-                        .map_err(|_| UNPAIR_FAILED.to_owned())?;
+                    let (info, path) = client.server_info_checked(true).map_err(|e| {
+                        if matches!(e, nightjar_core::http::Error::CertificateMismatch) {
+                            UNPAIR_HERE_ONLY.to_owned()
+                        } else {
+                            UNPAIR_FAILED.to_owned()
+                        }
+                    })?;
                     may_unpair(path, record.check_server_id(&info.unique_id).is_ok())?;
                     client.unpair().map_err(|e| unpair_error(&e))
+                })
+                .map_err(|e| {
+                    if gone && e == UNPAIR_FAILED {
+                        UNPAIR_HERE_ONLY.into()
+                    } else {
+                        e
+                    }
                 });
             Some(selected.checked(Event::Unpaired { id, result }))
         });

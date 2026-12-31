@@ -3787,3 +3787,6 @@
 ["Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.", "串流时将电视切换到游戏画面和声音，并关闭运动平滑和降噪以减少延迟。串流结束后会恢复您自己的电视设置。"]
 ["Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.", "未在此电视上找到具有 root 权限的 Homebrew Channel，因此这两项不起作用。其他功能一切如常。"]
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "一次中断的串流使电视停留在游戏模式。“恢复”会还原仍处于更改状态的画面和声音设置。“保留当前设置”会让电视保持现状。"]
+["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "此设备已忘记配对。无法通知电脑，电脑的列表中可能仍有此设备：请在电脑上也将其移除。"]
+["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "已无法再询问这台电脑，因此只有此设备会忘记配对。电脑及其设置会保留在列表中；要串流请重新配对。"]
+["Unpaired on this device", "已在此设备上取消配对"]

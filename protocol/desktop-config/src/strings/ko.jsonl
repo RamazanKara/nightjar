@@ -3787,3 +3787,6 @@
 ["Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.", "스트리밍하는 동안 TV를 게임 화질과 음향으로 바꾸고 움직임 보정과 노이즈 감소를 꺼서 지연을 줄입니다. 스트리밍이 끝나면 원래 TV 설정으로 돌아갑니다."]
 ["Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.", "이 TV에서 루트 권한이 있는 Homebrew Channel을 찾지 못해 이 두 설정은 작동하지 않습니다. 다른 기능은 모두 평소처럼 작동합니다."]
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "중단된 스트리밍 때문에 TV가 게임 모드로 남아 있습니다. 복원은 아직 바뀐 상태인 화면과 사운드 설정을 원래대로 되돌립니다. 현재 설정 유지는 TV를 지금 그대로 둡니다."]
+["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "이 기기에서 페어링을 지웠습니다. PC에는 알릴 수 없어 PC 목록에 이 기기가 남아 있을 수 있으니 PC에서도 제거하세요."]
+["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "이 PC에는 더 이상 요청할 수 없어 이 기기에서만 페어링을 지웁니다. PC와 설정은 목록에 남으며, 스트리밍하려면 다시 페어링하세요."]
+["Unpaired on this device", "이 기기에서 페어링 해제됨"]

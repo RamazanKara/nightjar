@@ -1067,6 +1067,11 @@ pub const INVITE_KNOWN_PC: &str = en(
     "This invite is for a PC that is already on your list with another certificate, so Nightjar did not join it and changed nothing. If that PC was set up again, remove it from the list and open the invite again.",
 );
 pub const UNPAIR_FAILED: &str = en("Failed to unpair. The PC may still list this device.");
+/// Only this device's side of the pairing could be ended: the PC has another certificate now, or
+/// another one has its address.
+pub const UNPAIR_HERE_ONLY: &str = en(
+    "This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.",
+);
 pub const UNPAIR_NOT_PAIRED: &str = en("Device was not paired.");
 pub const QUIT_OTHER_DEVICE: &str =
     en("Another device started this game, so it can only be quit from that device or on the PC.");

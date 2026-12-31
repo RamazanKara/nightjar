@@ -76,8 +76,8 @@ pub use nightjar_desktop_ui::hosts_model::{
     INVITE_KNOWN_PC, LINK_INVALID, NO_CAMERA, Native, PAIR_DECLINED, PAIR_IN_GAME,
     PAIR_IN_PROGRESS, PAIR_LINK_MISMATCH, PAIR_NETWORK, PAIR_OFFLINE, PAIR_OTP_PIN_WRONG,
     PAIR_PIN_WRONG, PAIR_UNVERIFIED, PC_POWER_BUSY, QUIT_OTHER_DEVICE, Reach, SLEEP_BUSY,
-    SLEEP_NOT_ALLOWED, SLEEP_UNSUPPORTED, UNPAIR_FAILED, UNPAIR_NOT_PAIRED, chosen_art,
-    invite_error, pair_failure_text, parse_entry, quit_failure, scanned_code_refusal,
+    SLEEP_NOT_ALLOWED, SLEEP_UNSUPPORTED, UNPAIR_FAILED, UNPAIR_HERE_ONLY, UNPAIR_NOT_PAIRED,
+    chosen_art, invite_error, pair_failure_text, parse_entry, quit_failure, scanned_code_refusal,
 };
 
 /// A request a PC's own worker runs; what it returns is queued for the UI thread.
@@ -524,6 +524,7 @@ impl Hosts {
             passed_on: false,
             strangers: Arc::default(),
             instead_of: None,
+            renewed: false,
             recheck_until: None,
             pinned_check: false,
             via_remote: None,
@@ -1052,21 +1053,29 @@ impl Hosts {
 
     /// The poll of a PC added by a listed one's address is over. One that answered is a PC of its
     /// own by now, or was merged into its record. With no answer it can only mean the listed PC.
-    /// True when the saved hosts changed.
-    pub(super) fn settle_added(&mut self, id: u64, answered: bool) -> bool {
+    /// `met` is the server ID that was read there, if any. True when the saved hosts changed.
+    pub(super) fn settle_added(&mut self, id: u64, answered: bool, met: &str) -> bool {
         let Some(known) = self.get_mut(id).and_then(|h| h.instead_of.take()) else {
             return false;
         };
         if answered || self.get(known).is_none() {
             return true;
         }
+        let another = self.get(id).and_then(|h| h.error.as_deref()) == Some(ANOTHER_PC_ANSWERS);
         self.remove(id);
         self.record_merge(id, known);
         if let Some(host) = self.get_mut(known) {
             host.record.manual = true;
+            host.renewed = another && !met.is_empty() && host.record.server_id() == met;
         }
         self.poll_one(known);
         true
+    }
+
+    /// Whether PC `id` answers with a new certificate, so that only a new pairing brings it back.
+    pub fn renewed(&self, id: u64) -> bool {
+        self.get(id)
+            .is_some_and(|h| h.renewed && h.reach == Reach::Offline)
     }
 
     /// Records that `gone` was merged into `keep`, updating any transitive chain.

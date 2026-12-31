@@ -118,6 +118,9 @@ pub struct Host {
     /// The listed PC that was known by the address this one was added by. Nobody knows yet whether
     /// it is that PC or another one, so it is not saved, and it goes if nothing answers.
     pub(super) instead_of: Option<u64>,
+    /// "Pair again" found this very PC at its address, with another certificate than the saved
+    /// one. The next pairing asks it without that pin, which stays until the PIN was right.
+    pub(super) renewed: bool,
     /// Until then the PC is polled every second (see `RECHECK_WINDOW`).
     pub(super) recheck_until: Option<Instant>,
     /// A plain HTTP answer for this paired PC was taken in for its address only: ask it again over

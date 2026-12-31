@@ -316,7 +316,7 @@ impl App {
                 let Some(pc) = self.hosts.get(host) else {
                     return;
                 };
-                if pc.paired() {
+                if pc.paired() && !self.hosts.renewed(host) {
                     // A start was refused as not paired before the next poll could notice: the PC is
                     // asked again, and its answer opens the pairing (`pair_added_step`).
                     self.pair_when_answered(host);

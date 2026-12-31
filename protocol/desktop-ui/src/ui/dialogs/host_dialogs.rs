@@ -791,13 +791,19 @@ impl Launcher {
             }
             Dialog::ConfirmUnpair { host, name } => {
                 let id = *host;
+                let words = if view.hosts.get(id).is_some_and(pcs::replaced) {
+                    tr(
+                        "This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.",
+                    )
+                } else {
+                    tr(
+                        "The PC drops this device and its saved library is forgotten. It stays in the list; pair again to stream.",
+                    )
+                };
                 modal(ctx, "confirm-unpair", |ui| {
                     fit_width(ui, 440.0);
                     dialog_title(ui, trf("Unpair {}?", &[&name]));
-                    ui.label(
-                        RichText::new(tr("The PC drops this device and its saved library is forgotten. It stays in the list; pair again to stream."))
-                            .color(ON_SURFACE_VARIANT),
-                    );
+                    ui.label(RichText::new(words).color(ON_SURFACE_VARIANT));
                     dialog_buttons(ui, |ui| {
                         if danger_button(ui, "Unpair").clicked() {
                             commands.push(Command::Unpair(id));
