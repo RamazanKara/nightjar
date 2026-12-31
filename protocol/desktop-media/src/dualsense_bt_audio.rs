@@ -13,6 +13,17 @@
 //! warm-up, and bounded input-queue draining) builds on the DualSense Bluetooth HID research in
 //! Moonlight V+ PC (https://github.com/qiin2333/moonlight-qt, GPL-3.0, PRs #250/#316/#334).
 //!
+//! macOS gets only about 45 reports a second out to the controller, however small they are, where
+//! one block of haptics per report needs 94. While haptics play without speaker sound they
+//! therefore go there two blocks at a time in the 142-byte report 0x32 ([`pair_report`]). The
+//! finding, the measurements and the idea to pair blocks in this report are Benja444's
+//! (https://github.com/RamazanKara/nightjar/issues/540), who took the double block from P5M for
+//! Mac's report 0x39 by beecrepaldi-afk (https://github.com/beecrepaldi-afk/P5M-mac, AGPL-3.0).
+//! The layout with the audio control in front is a fact read from awalol's DS5Dongle
+//! (https://github.com/awalol/DS5Dongle, MIT, `src/audio.cpp` at commit eccac8c), and the flag for
+//! two blocks is also in decky-dualsense-wired's findings. No code of these was copied. Linux and
+//! Windows take all 94 reports and keep the single block.
+//!
 //! [`BtAudio::open`] opens a HID handle of its own on the controller, warms it up on the worker
 //! thread, probes with a silent report and then sends reports while speaker or haptics samples
 //! arrive, so SDL keeps the controller's input, rumble, lights and triggers. A silent controller
@@ -34,6 +45,8 @@ use crate::stream::pipeline::lock;
 
 /// One report: the bytes the controller takes.
 pub const REPORT_BYTES: usize = 398;
+/// The report with two blocks of haptics and no speaker sound: the bytes the controller takes.
+pub const PAIR_BYTES: usize = 142;
 /// Sony Interactive Entertainment USB/Bluetooth HID vendor ID.
 pub const SONY_VENDOR_ID: u16 = 0x054C;
 /// DualSense wireless controller product ID.
@@ -195,6 +208,15 @@ const HAPTICS_FRAMES: usize = 32;
 const START_FRAMES: usize = 768;
 /// Frames a stream holds at most; past it, it drops back to [`START_FRAMES`].
 const MAX_FRAMES: usize = 1536;
+/// Host frames two blocks of haptics take.
+const PAIR_FRAMES: usize = 2 * REPORT_FRAMES;
+/// Frames a stream that goes in pairs holds at most (43 ms), as far above what it needs as
+/// [`MAX_FRAMES`] is; past it, it drops back to one pair.
+const MAX_PAIR_FRAMES: usize = PAIR_FRAMES + MAX_FRAMES - START_FRAMES;
+/// How soon a pair whose second block is still on its way is looked for again.
+const PAIR_POLL: Duration = Duration::from_millis(2);
+/// How many pairs a controller that never took one may refuse before it gets single blocks.
+const PAIR_TRIES: u32 = 3;
 /// Idle gap after which a short `< START_FRAMES` tail flushes instead of staying stranded.
 const TAIL_FLUSH: Duration = Duration::from_millis(16);
 /// Short linear fade-out length (~2 ms at 48 kHz) applied on underrun/tail.
@@ -301,6 +323,22 @@ pub fn report(
     }
     out[at..at + 2].copy_from_slice(&[0x93, OPUS_BYTES as u8]);
     out[at + 2..at + 2 + OPUS_BYTES].copy_from_slice(opus);
+    seal(&mut out);
+    out
+}
+
+/// Report 0x32 with two consecutive blocks of actuator frames behind a short audio control
+/// (microphone off, the same buffer as report 0x36 asks for). `audio` counts blocks, so it goes
+/// up by two. It carries no output state: speaker, lights and triggers stay as they are.
+fn pair_report(report: u8, audio: u8, blocks: [&[u8; 64]; 2]) -> [u8; PAIR_BYTES] {
+    let mut out = [0u8; PAIR_BYTES];
+    out[0] = 0x32;
+    out[1] = (report & 15) << 4;
+    out[2..8].copy_from_slice(&[0x91, 4, 0x66, 0x30, 0x30, audio]);
+    // Bit 0x40 says two blocks follow; the length stays that of one.
+    out[8..10].copy_from_slice(&[0xD2, 64]);
+    out[10..74].copy_from_slice(blocks[0]);
+    out[74..138].copy_from_slice(blocks[1]);
     seal(&mut out);
     out
 }
@@ -456,6 +494,8 @@ struct Fifo {
     last_sample: [i16; 2],
     fade_out_start: [i16; 2],
     fade_out_remaining: usize,
+    /// Whether it goes in pairs, which need more frames held.
+    paired: bool,
 }
 
 impl Fifo {
@@ -497,8 +537,13 @@ impl Fifo {
             self.frames.push_back(frame);
         }
         self.last_pushed = Some(now);
-        if self.frames.len() > MAX_FRAMES {
-            let excess = self.frames.len() - START_FRAMES;
+        let (most, keep) = if self.paired {
+            (MAX_PAIR_FRAMES, PAIR_FRAMES)
+        } else {
+            (MAX_FRAMES, START_FRAMES)
+        };
+        if self.frames.len() > most {
+            let excess = self.frames.len() - keep;
             self.frames.drain(..excess);
         }
     }
@@ -519,14 +564,18 @@ impl Fifo {
         self.fade_out_remaining = 0;
     }
 
+    /// Whether frames came in so lately that more are to be expected.
+    fn filling(&self, now: Instant) -> bool {
+        self.last_pushed
+            .is_some_and(|at| now.saturating_duration_since(at) < TAIL_FLUSH)
+    }
+
     /// The next report's frames: silence until enough are held (or a short tail
     /// has waited [`TAIL_FLUSH`]), and a smooth linear fade-out when running dry.
     fn take(&mut self, now: Instant) -> [[i16; 2]; REPORT_FRAMES] {
         let mut out = [[0; 2]; REPORT_FRAMES];
-        let flush_short = !self.frames.is_empty()
-            && self
-                .last_pushed
-                .is_some_and(|at| now.saturating_duration_since(at) >= TAIL_FLUSH);
+        let flush_short =
+            !self.frames.is_empty() && self.last_pushed.is_some() && !self.filling(now);
         if !self.playing && (self.frames.len() >= START_FRAMES || flush_short) {
             self.playing = true;
             self.fade_out_remaining = 0;
@@ -569,6 +618,16 @@ struct Mix {
     haptics: Fifo,
 }
 
+/// What [`Player::pair`] has for now.
+enum Pair {
+    /// Two blocks to send.
+    Due([u8; PAIR_BYTES]),
+    /// The rest of the second block is on its way.
+    Filling,
+    /// [`Player::tick`] decides: speaker sound, a short tail, silence or a link without pairs.
+    No,
+}
+
 /// Makes the reports: the encoder and the two counters.
 struct Player {
     opus: Opus,
@@ -604,6 +663,34 @@ impl Player {
         self.make(&[[0; 2]; REPORT_FRAMES], None)
     }
 
+    /// Haptics alone, two blocks at once.
+    fn pair(&mut self, now: Instant) -> Pair {
+        let blocks = {
+            let mut mix = lock(&self.mix);
+            mix.haptics.paired = !mix.speaker.active(now);
+            if !mix.haptics.paired || !mix.haptics.active(now) {
+                return Pair::No;
+            }
+            if mix.haptics.frames.len() < PAIR_FRAMES {
+                return if mix.haptics.filling(now) {
+                    Pair::Filling
+                } else {
+                    Pair::No
+                };
+            }
+            [(); 2].map(|()| decimate(&mix.haptics.take(now)))
+        };
+        let out = pair_report(self.report, self.audio, [&blocks[0], &blocks[1]]);
+        self.report = self.report.wrapping_add(1);
+        self.audio = self.audio.wrapping_add(2);
+        Pair::Due(out)
+    }
+
+    /// No more pairs: the haptics' queue holds what single blocks need again.
+    fn unpair(&mut self) {
+        lock(&self.mix).haptics.paired = false;
+    }
+
     /// The report due now, or `None` while both streams are silent.
     fn tick(&mut self, now: Instant) -> Option<[u8; REPORT_BYTES]> {
         let (speaker, haptics) = {
@@ -627,6 +714,11 @@ pub trait Output: Send + 'static {
     /// stops startup cleanly without sending the probe.
     fn prepare(&mut self) -> bool {
         true
+    }
+
+    /// Whether the link takes too few reports for one per block of haptics, so two go in one.
+    fn pairs(&self) -> bool {
+        false
     }
 
     /// Whether the controller took the whole report.
@@ -663,6 +755,10 @@ impl Output for Hid {
             );
         }
         self.drain();
+        true
+    }
+
+    fn pairs(&self) -> bool {
         true
     }
 
@@ -886,7 +982,8 @@ impl Drop for BtAudio {
 }
 
 /// Warms up and probes `output` with a silent report, then sends one report per [`PERIOD`] while
-/// there is sound, until `stop` or writes failing for [`GIVE_UP`].
+/// there is sound, until `stop` or writes failing for [`GIVE_UP`]. Where [`Output::pairs`] says
+/// so, haptics alone go two blocks per report, unless the controller refuses the first few.
 fn run(mut output: impl Output, mut player: Player, probe: [u8; REPORT_BYTES], stop: &AtomicBool) {
     if stop.load(Ordering::Acquire) {
         return;
@@ -908,11 +1005,41 @@ fn run(mut output: impl Output, mut player: Player, probe: [u8; REPORT_BYTES], s
     let mut next = Instant::now();
     // Since when, and how many, writes failed in a row.
     let mut failing: Option<(Instant, u32)> = None;
+    let mut pairs = output.pairs();
+    // How many pairs were refused while none was taken yet; `None` once one was.
+    let mut refused = Some(0);
     while !stop.load(Ordering::Acquire) {
         let now = Instant::now();
-        match player.tick(now) {
-            Some(report) if output.write(&report) => failing = None,
-            Some(_) => {
+        let pair = if pairs { player.pair(now) } else { Pair::No };
+        let (taken, blocks) = match pair {
+            Pair::Due(report) => (Some(output.write(&report)), 2),
+            Pair::Filling => {
+                std::thread::sleep(PAIR_POLL);
+                // All that was held is sent, so there is nothing to catch up on.
+                next = Instant::now();
+                continue;
+            }
+            Pair::No => (player.tick(now).map(|report| output.write(&report)), 1),
+        };
+        match (taken, &mut refused) {
+            (Some(true), _) => {
+                failing = None;
+                if blocks == 2 {
+                    refused = None;
+                }
+            }
+            // It may not know this report: that says nothing about the link.
+            (Some(false), Some(count)) if blocks == 2 => {
+                *count += 1;
+                if *count >= PAIR_TRIES {
+                    eprintln!(
+                        "nightjar: controller haptics over Bluetooth: the controller takes no paired blocks, sending single ones"
+                    );
+                    pairs = false;
+                    player.unpair();
+                }
+            }
+            (Some(false), _) => {
                 let (since, count) = failing.get_or_insert((now, 0));
                 *count += 1;
                 if *count >= 2 && since.elapsed() >= GIVE_UP {
@@ -924,10 +1051,10 @@ fn run(mut output: impl Output, mut player: Player, probe: [u8; REPORT_BYTES], s
                 }
             }
             // Silence sends nothing, so it tells nothing of the link.
-            None => failing = None,
+            (None, _) => failing = None,
         }
         output.drain();
-        next += PERIOD;
+        next += PERIOD * blocks;
         if next + PERIOD * 4 < now {
             // Far behind (a stalled write): pick up from now rather than burst.
             next = now;
