@@ -103,11 +103,11 @@ impl Chain {
         }
         // SAFETY: a target we just made on this live renderer; the frame's target comes back.
         unsafe {
-            let ok = SDL_SetRenderTarget(renderer, target)
+            let ok = sdl::set_render_target(renderer, target)
                 && SDL_RenderClear(renderer)
-                && SDL_SetRenderTarget(renderer, std::ptr::null_mut());
+                && sdl::set_render_target(renderer, std::ptr::null_mut());
             let why = sdl::error();
-            SDL_SetRenderTarget(renderer, std::ptr::null_mut());
+            sdl::set_render_target(renderer, std::ptr::null_mut());
             SDL_DestroyTexture(target);
             ok.then_some(())
                 .ok_or_else(|| format!("the render target could not be set: {why}"))
@@ -143,7 +143,7 @@ impl Chain {
         }
         // SAFETY: a target we created on this renderer.
         unsafe {
-            if !SDL_SetRenderTarget(renderer, self.scene) {
+            if !sdl::set_render_target(renderer, self.scene) {
                 return Err(format!(
                     "the render target could not be set: {}",
                     sdl::error()
@@ -168,7 +168,7 @@ impl Chain {
             let mut from = self.scene;
             let mut ok = true;
             for &level in &self.levels {
-                ok &= SDL_SetRenderTarget(renderer, level);
+                ok &= sdl::set_render_target(renderer, level);
                 ok &= SDL_RenderTexture(renderer, from, std::ptr::null(), std::ptr::null());
                 from = level;
             }
@@ -177,7 +177,7 @@ impl Chain {
             }
             let ms = timing
                 .map(|started| started.map(|started| started.elapsed().as_secs_f32() * 1000.0));
-            ok &= SDL_SetRenderTarget(renderer, std::ptr::null_mut());
+            ok &= sdl::set_render_target(renderer, std::ptr::null_mut());
             ok &= SDL_RenderTexture(renderer, self.scene, std::ptr::null(), std::ptr::null());
             if !ok {
                 return Err(format!("a chain pass failed: {}", sdl::error()));
@@ -214,4 +214,65 @@ unsafe fn sync(renderer: *mut SDL_Renderer) -> Result<(), String> {
         SDL_DestroySurface(surface);
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// The menu's glass while a stream lost HDR: the scene and each blur pass were drawn at the colour
+    /// scale, so the blur came out at its seventh power.
+    #[test]
+    fn the_glass_has_the_white_of_the_screen_the_window_is_on_now() {
+        let _sdl = sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const NOW: f32 = 2.5;
+        let shown = |made: f32| {
+            // SAFETY: a hidden window, its renderer and the chain made, used and freed on this thread.
+            unsafe {
+                assert!(SDL_InitSubSystem(SDL_INIT_VIDEO), "{}", sdl::error());
+                let window = SDL_CreateWindow(c"Glass".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+                let light = SDL_GetWindowProperties(window);
+                SDL_SetFloatProperty(light, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, made);
+                let renderer = sdl::create_renderer_with(window, true, false);
+                assert!(!renderer.is_null() && sdl::renderer_linear(renderer));
+                // As the window's new light leaves the renderer.
+                SDL_SetFloatProperty(light, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, NOW);
+                SDL_SetRenderColorScale(renderer, NOW / made);
+                let middle = || {
+                    let read = SDL_RenderReadPixels(renderer, std::ptr::null());
+                    let props = SDL_GetSurfaceProperties(read);
+                    SDL_SetFloatProperty(props, SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1.0);
+                    let none = c"none".as_ptr();
+                    SDL_SetStringProperty(props, SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING, none);
+                    let floats = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA128_FLOAT);
+                    assert!(!floats.is_null(), "{}", sdl::error());
+                    let row = (*floats).pixels.cast::<u8>();
+                    let value = *row
+                        .add(32 * (*floats).pitch as usize + 32 * 16)
+                        .cast::<f32>();
+                    SDL_DestroySurface(read);
+                    SDL_DestroySurface(floats);
+                    value
+                };
+                let mut chain = Chain::default();
+                SDL_SetRenderDrawColor(renderer, 128, 128, 128, 255);
+                chain.begin(renderer).unwrap();
+                chain.run(renderer, false).unwrap();
+                let scene = middle();
+                let blur = chain.output().unwrap();
+                SDL_RenderTexture(renderer, blur, std::ptr::null(), std::ptr::null());
+                let blur = middle();
+                chain.release();
+                SDL_DestroyRenderer(renderer);
+                SDL_DestroyWindow(window);
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+                [scene, blur]
+            }
+        };
+        let (moved, made) = (shown(7.5), shown(NOW));
+        for (moved, made) in moved.into_iter().zip(made) {
+            assert!((made - 0.54).abs() < 0.03, "{made}");
+            assert!((moved - made).abs() < 0.01, "{moved} for {made}");
+        }
+    }
 }

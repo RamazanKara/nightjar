@@ -263,7 +263,8 @@ pub(crate) fn is_high_bit_depth_format(format: SDL_PixelFormat) -> bool {
 /// On linear (`SDL_COLORSPACE_SRGB_LINEAR` / scRGB) renderers, SDL's Direct3D 11 backend samples
 /// `ABGR2101010` via plain `R10G10B10A2_UNORM` with `INPUTTYPE_UNSPECIFIED` (no sRGB-to-linear
 /// decode), which washes out midtones; prefer linear FP16 (`RGBA64_FLOAT`, `INPUTTYPE_SCRGB`)
-/// there instead.
+/// there instead. 8-bit pictures too: SDL backs `RGBA32` with an sRGB format there, which encodes the
+/// already encoded colours SDL draws into it once more.
 pub(crate) fn target_formats(
     high_bit_depth: bool,
     output_linear: bool,
@@ -273,13 +274,12 @@ pub(crate) fn target_formats(
         SDL_PIXELFORMAT_RGBA64_FLOAT,
         SDL_PIXELFORMAT_RGBA32,
     ];
-    const HIGH_BIT_LINEAR: &[SDL_PixelFormat] =
-        &[SDL_PIXELFORMAT_RGBA64_FLOAT, SDL_PIXELFORMAT_RGBA32];
+    const LINEAR: &[SDL_PixelFormat] = &[SDL_PIXELFORMAT_RGBA64_FLOAT, SDL_PIXELFORMAT_RGBA32];
     const EIGHT_BIT: &[SDL_PixelFormat] = &[SDL_PIXELFORMAT_RGBA32];
     match (high_bit_depth, output_linear) {
-        (true, true) => HIGH_BIT_LINEAR,
+        (_, true) => LINEAR,
         (true, false) => HIGH_BIT_SRGB,
-        (false, _) => EIGHT_BIT,
+        (false, false) => EIGHT_BIT,
     }
 }
 
@@ -698,7 +698,7 @@ impl Upscaler {
                 }
             } else {
                 let previous = SDL_GetRenderTarget(renderer);
-                if !SDL_SetRenderTarget(renderer, self.textures[0]) {
+                if !crate::sdl::set_render_target(renderer, self.textures[0]) {
                     return Err(failed("the picture cannot be copied in"));
                 }
                 let picture = source_rect(self.input);
@@ -717,7 +717,7 @@ impl Upscaler {
                 // Only D3D11 native passes need SDL's copy flushed before reading `textures[0]`
                 // directly on the immediate context; SDL's GPU renderer batches passes itself.
                 let ok = copied && (!native || SDL_FlushRenderer(renderer));
-                SDL_SetRenderTarget(renderer, previous);
+                crate::sdl::set_render_target(renderer, previous);
                 if !ok {
                     return Err(failed("the picture cannot be copied in"));
                 }
@@ -1019,6 +1019,45 @@ pub(super) fn check_scalers() {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    fn upscaled_grey(high_bit_depth: bool) -> (f32, f32) {
+        crate::sdl::tests::on_a_darker_screen(|renderer| unsafe {
+            // SAFETY: a live renderer; the textures and the upscaler go before it.
+            let input = crate::sdl::tests::grey_yuv(renderer);
+            let sizes = ((64, 64), (128, 128));
+            let mut upscaler =
+                Upscaler::new(renderer, sizes.0, sizes.1, Upscaling::Fsr1, high_bit_depth).unwrap();
+            let output = upscaler.draw(renderer, input, 50).unwrap();
+            SDL_SetTextureBlendMode(output, SDL_BLENDMODE_NONE);
+            assert!(SDL_RenderTexture(
+                renderer,
+                output,
+                ptr::null(),
+                ptr::null()
+            ));
+            let shown = crate::sdl::tests::middle(renderer);
+            SDL_DestroyTexture(input);
+            shown
+        })
+    }
+
+    /// An 8-bit picture on an HDR renderer was encoded twice on its way in, and came out too bright.
+    #[cfg(windows)]
+    #[test]
+    fn an_upscaled_8_bit_picture_keeps_its_grey_on_an_hdr_renderer() {
+        let (_, made) = upscaled_grey(false);
+        assert!((made - 0.54).abs() < 0.05, "{made}");
+    }
+
+    /// The copy in was drawn at the colour scale, and the finished picture once more.
+    #[cfg(windows)]
+    #[test]
+    fn an_upscaled_picture_has_the_white_of_the_screen_the_window_is_on_now() {
+        let (moved, made) = upscaled_grey(true);
+        assert!((made - 0.54).abs() < 0.05, "{made}");
+        assert!((moved - made).abs() < 0.01, "{moved} for {made}");
+    }
+
     #[test]
     fn the_upscalers_read_only_the_picture_of_a_padded_texture() {
         // A 2184x1968 stream's AV1 picture in its 2240x1968 texture.
@@ -1047,7 +1086,7 @@ mod tests {
             "linear (scRGB) renderers must skip ABGR2101010 to avoid SDL D3D11 INPUTTYPE_UNSPECIFIED midtone washout"
         );
         assert!(target_formats(false, false) == [SDL_PIXELFORMAT_RGBA32]);
-        assert!(target_formats(false, true) == [SDL_PIXELFORMAT_RGBA32]);
+        assert!(target_formats(false, true) == target_formats(true, true));
         assert_eq!(
             target_colorspace_for(SDL_PIXELFORMAT_ABGR2101010).0,
             SDL_COLORSPACE_SRGB.0,

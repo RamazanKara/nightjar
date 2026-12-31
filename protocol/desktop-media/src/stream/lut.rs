@@ -1787,7 +1787,7 @@ impl StreamLut {
         let (drawn, restored) = unsafe {
             let previous = SDL_GetRenderTarget(renderer);
             SDL_SetGPURenderState(renderer, ptr::null_mut());
-            let drawn = if SDL_SetRenderTarget(renderer, target) {
+            let drawn = if crate::sdl::set_render_target(renderer, target) {
                 let (warp_draw, mesh) = warp;
                 if !warp_draw.is_identity() {
                     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -1810,7 +1810,7 @@ impl StreamLut {
             } else {
                 false
             };
-            let restored = SDL_SetRenderTarget(renderer, previous);
+            let restored = crate::sdl::set_render_target(renderer, previous);
             (drawn, restored)
         };
         if !restored {
@@ -1910,6 +1910,63 @@ fn pass_matches_renderer(pass: &GpuPass, renderer: *mut SDL_Renderer) -> bool {
 mod tests {
     use super::*;
     use nightjar_policy::color_lut::LutSlot;
+
+    /// The picture was drawn into the pass's texture at the colour scale, and from there once more.
+    #[cfg(windows)]
+    #[test]
+    fn a_calibrated_picture_has_the_white_of_the_screen_the_window_is_on_now() {
+        let mut cube = String::from("LUT_3D_SIZE 2\n");
+        for i in 0..8 {
+            cube += &format!("{} {} {}\n", i & 1, (i >> 1) & 1, i >> 2);
+        }
+        let same = nightjar_policy::color_lut::parse_cube_bytes(cube.as_bytes()).unwrap();
+        let (moved, made) = crate::sdl::tests::on_a_darker_screen(|renderer| unsafe {
+            // SAFETY: a live renderer; the texture and the pass go before it.
+            let mut lut = StreamLut::new(
+                ColorLutStore::default(),
+                PathBuf::new(),
+                String::new(),
+                String::new(),
+            );
+            let pass = lut
+                .build_or_update_pass(renderer, Backend::D3d11, &same)
+                .unwrap();
+            lut.loaded = Some(LoadedLut {
+                file_id: String::new(),
+                label: String::new(),
+                kind: LutKind::Sdr,
+                domain_min: same.domain_min,
+                domain_inv_span: same.domain_inv_span(),
+                lut_size: same.size as f32,
+                pass,
+            });
+            let picture = crate::sdl::tests::grey_yuv(renderer);
+            let whole = SDL_FRect {
+                x: 0.0,
+                y: 0.0,
+                w: 64.0,
+                h: 64.0,
+            };
+            assert!(lut.draw_video(
+                renderer,
+                picture,
+                None,
+                &whole,
+                false,
+                &WarpDraw::default(),
+                &mut Mesh::default(),
+                false,
+                None
+            ));
+            assert!(lut.pool_src.is_some(), "through a texture");
+            let shown = crate::sdl::tests::middle(renderer);
+            lut.destroy();
+            SDL_DestroyTexture(picture);
+            shown
+        });
+        assert!((made - 0.54).abs() < 0.05, "{made}");
+        assert!((moved - made).abs() < 0.01, "{moved} for {made}");
+    }
 
     #[test]
     fn lut_uniforms_match_64_byte_shader_cbuffer_layout() {

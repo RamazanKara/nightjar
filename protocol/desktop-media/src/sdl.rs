@@ -1573,6 +1573,8 @@ pub fn capture_screenshot(renderer: *mut SDL_Renderer) -> Result<CapturedScreens
         if surface.is_null() {
             return Err(error());
         }
+        #[cfg(windows)]
+        mark_drawn_light(renderer, surface);
         let rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
         SDL_DestroySurface(surface);
         if rgba.is_null() {
@@ -1758,7 +1760,7 @@ fn trim_screenshots(dir: &Path) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "pq_present_tests.rs"]
