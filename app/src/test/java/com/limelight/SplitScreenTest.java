@@ -104,7 +104,7 @@ public class SplitScreenTest {
         }
     }
 
-    /** An upright screen is cut as it stands (nightjar#545); one that lies on its side, and every foldable, as before. */
+    /** An upright screen is cut as it stands (nightjar#545); one that lies on its side as before. */
     @Test
     public void eachSideHasTheShapeOfItsHalfOfTheScreen() {
         // Upright: a small tablet, a large one, a phone.
@@ -116,9 +116,11 @@ public class SplitScreenTest {
         sides("2944x1840", "1468x1840", "2944x916", false);
         sides("2400x1080", "1198x1080", "2400x538", false);
         sides("3840x2160", "1916x2160", "3840x1076", false);
-        // A foldable's inner screen both ways, half open or flat, and its cover screen both ways.
-        for (String inner : new String[] {"1968x2184", "2184x1968"}) sides(inner, "1088x1968", "2184x980", true);
-        for (String cover : new String[] {"1080x2520", "2520x1080"}) sides(cover, "1258x1080", "2520x538", true);
+        // A foldable's inner screen and its cover screen, both ways.
+        sides("1968x2184", "980x2184", "1968x1088", true);
+        sides("2184x1968", "1088x1968", "2184x980", true);
+        sides("1080x2520", "538x2520", "1080x1258", true);
+        sides("2520x1080", "1258x1080", "2520x538", true);
     }
 
     /** A side left alone gets the orientation it asks for, so its stream has that shape however the screen stands now. */

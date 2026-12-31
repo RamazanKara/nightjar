@@ -64,6 +64,10 @@ public class SplitSideStateTest {
         final List<Integer> played = new ArrayList<>();
 
         @Override public void recreate() { remade++; }
+        /** As Android has it: each half of the screen counts as multi-window. Null for the whole screen. */
+        android.graphics.Rect half;
+        @Override public boolean isInMultiWindowMode() { return half != null; }
+        @Override android.graphics.Rect windowBounds() { return half; }
         @Override void startAgain() {
             if (countStarts) startedAgain++;
             else super.startAgain();
@@ -331,6 +335,8 @@ public class SplitSideStateTest {
 
     private void turnTo(String qualifiers) {
         RuntimeEnvironment.setQualifiers(qualifiers);
+        android.util.DisplayMetrics screen = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics();
+        side.half = new android.graphics.Rect(0, 0, screen.widthPixels / 2 - 1, screen.heightPixels);
         side.onConfigurationChanged(RuntimeEnvironment.getApplication().getResources().getConfiguration());
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
     }
@@ -353,6 +359,44 @@ public class SplitSideStateTest {
         assertEquals("it has that shape now", 1, side.startedAgain);
         turnTo("w1920dp-h1080dp-land-mdpi");
         assertEquals(2, side.startedAgain);
+        // Both sides in a window on a screen that turns: their size stays.
+        RuntimeEnvironment.setQualifiers("w1080dp-h1920dp-port-mdpi");
+        side.half = new android.graphics.Rect(0, 0, 540, 960);
+        side.onConfigurationChanged(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        assertEquals("in a window", 2, side.startedAgain);
+    }
+
+    /** Opening, closing and half opening a foldable while both play: one new start for a turned screen, none for the rest. */
+    @Test public void aFoldableStartsTheSideAgainOnlyWhereItsScreenTurned() {
+        side.countStarts = true;
+        side.getIntent().putExtra(SplitScreen.EXTRA_FULL_SIZE, new int[] {1080, 2520});
+        turnTo("w1080dp-h2520dp-port-mdpi");
+        assertEquals("the cover screen as it was", 0, side.startedAgain);
+        turnTo("w1968dp-h2184dp-port-mdpi");
+        assertEquals("opened, still upright", 0, side.startedAgain);
+        turnTo("w1968dp-h2184dp-port-mdpi");
+        assertEquals("half open: the same screen", 0, side.startedAgain);
+        // On the way the display passes through the other shape: nothing happens before it rests.
+        for (String step : new String[] {"w2520dp-h1080dp-land-mdpi", "w1080dp-h2520dp-port-mdpi"}) {
+            RuntimeEnvironment.setQualifiers(step);
+            android.util.DisplayMetrics screen = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics();
+            side.half = new android.graphics.Rect(0, 0, screen.widthPixels / 2 - 1, screen.heightPixels);
+            side.onConfigurationChanged(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        assertEquals("closed, still upright", 0, side.startedAgain);
+        // Opened to an inner screen that lies on its side, in two steps: one start.
+        for (String step : new String[] {"w2208dp-h1080dp-land-mdpi", "w2208dp-h1840dp-land-mdpi"}) {
+            RuntimeEnvironment.setQualifiers(step);
+            android.util.DisplayMetrics screen = RuntimeEnvironment.getApplication().getResources().getDisplayMetrics();
+            side.half = new android.graphics.Rect(0, 0, screen.widthPixels / 2 - 1, screen.heightPixels);
+            side.onConfigurationChanged(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        assertEquals("opened to a wide screen", 1, side.startedAgain);
     }
 
     /** The Orientation setting turns a whole stream, never the half split screen gave a side. */

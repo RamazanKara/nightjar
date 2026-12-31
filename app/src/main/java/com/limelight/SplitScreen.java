@@ -3,10 +3,8 @@ package com.limelight;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.content.pm.PackageManager;
 import android.graphics.Point;
 import android.graphics.Rect;
-import android.os.Build;
 
 import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -111,11 +109,9 @@ final class SplitScreen {
     /**
      * Whether split screen in {@code activity} fills a screen that is upright. While both halves show, Android turns the
      * screen as it is held, whatever a side asks for; a side alone gets the orientation it asked for, {@code asked} (an
-     * {@code ActivityInfo} constant). A foldable keeps the wide shape on each of its screens, however it is held.
+     * {@code ActivityInfo} constant). A foldable's cover and inner screens count as any other.
      */
     static boolean upright(Activity activity, int asked) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                && activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) return false;
         switch (asked) {
             case ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
             case ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
@@ -129,6 +125,16 @@ final class SplitScreen {
                 activity.getWindowManager().getDefaultDisplay().getRealSize(size);
                 return size.y > size.x;
         }
+    }
+
+    /**
+     * Whether a side whose window has this size, with the other half where it is not {@code alone}, fills the screen:
+     * Android calls each half of a full screen multi-window, as it does a real window. A tenth is left for the divider.
+     */
+    static boolean fillsScreen(int width, int height, Point screen, Layout layout, boolean alone) {
+        if (!alone && layout == Layout.TOP_BOTTOM) height *= 2;
+        else if (!alone) width *= 2;
+        return Math.abs(width - screen.x) * 10 <= screen.x && Math.abs(height - screen.y) * 10 <= screen.y;
     }
 
     /** {@code size} with its long side down where the screen is {@code upright}, across elsewhere. */

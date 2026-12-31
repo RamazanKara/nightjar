@@ -4,6 +4,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.graphics.Point;
+import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
 import android.view.KeyEvent;
@@ -267,10 +270,24 @@ public abstract class GameSplitSide extends Game {
     /** The whole screen's stream size in the shape the screen has now; in a window it stays as it was. Null without one. */
     int[] fullSizeNow() {
         int[] full = getIntent().getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE);
-        if (full == null || full.length != 2 || inWindow()
+        if (full == null || full.length != 2 || inOwnWindow()
                 || getIntent().getIntExtra(GameVideoOutput.EXTRA_OUTPUT_DISPLAY, Display.DEFAULT_DISPLAY) != Display.DEFAULT_DISPLAY) return full;
         return SplitScreen.turned(full, SplitScreen.upright(this, split.alone() ? getRequestedOrientation()
                 : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+    }
+
+    /** Whether both sides together stand in a window on the screen, or this one in picture-in-picture. */
+    private boolean inOwnWindow() {
+        if (!isInMultiWindowMode() || isInPictureInPictureMode() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return inWindow();
+        Point screen = new Point();
+        getWindowManager().getDefaultDisplay().getRealSize(screen);
+        Rect window = windowBounds();
+        return !SplitScreen.fillsScreen(window.width(), window.height(), screen, SplitScreen.layout(getIntent()), split.alone());
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    Rect windowBounds() {
+        return getWindowManager().getCurrentWindowMetrics().getBounds();
     }
 
     private final Runnable takeTurn = this::takeTurn;
