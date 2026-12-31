@@ -1012,7 +1012,9 @@ fn direct_key(
     mods: SDL_Keymod,
     down: bool,
 ) -> Option<KeyInput> {
-    if is_panic_kill_chord(scancode, mods, down) || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some()) {
+    if is_panic_kill_chord(scancode, mods, down)
+        || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some())
+    {
         return None;
     }
     let keys = rules?.keys.filter(|_| held == (0, 0))?;
@@ -2061,8 +2063,14 @@ pub struct DirectMotion {
 impl DirectMotion {
     /// Installs the filter, unless `NIGHTJAR_DIRECT_MOTION=0` (measurement only) keeps all input
     /// on the main loop; `NIGHTJAR_DIRECT_INPUT=0` (measurement only) keeps keys, clicks and
-    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS).
-    pub fn new(input: InputHandle, touch: bool, raw_mouse: bool) -> Self {
+    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS);
+    /// `wheel` filters the wheel's turns for this PC.
+    pub fn new(
+        input: InputHandle,
+        touch: bool,
+        raw_mouse: bool,
+        wheel: crate::sdl::ScrollAxisLock,
+    ) -> Self {
         let shared = Arc::new(Shared {
             input,
             active: AtomicBool::new(false),
@@ -2077,7 +2085,7 @@ impl DirectMotion {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
-            wheel_axis: Mutex::default(),
+            wheel_axis: Mutex::new(wheel),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),

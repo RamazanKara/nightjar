@@ -884,6 +884,9 @@ impl Streaming {
                                 ),
                             };
                             if consumed {
+                                if kind == SDL_EVENT_FINGER_DOWN {
+                                    self.mobile.touch_sm.stop_scroll();
+                                }
                                 if haptic && self.settings.osc_haptics {
                                     crate::ios_bridge::tap_haptic(0);
                                 }
@@ -937,7 +940,7 @@ impl Streaming {
                                         .controls_pane
                                         .is_some_and(|p| f.y * win_h >= p.top))
                             {
-                                self.mobile.outside_picture.push(fid);
+                                self.mobile.touch_beside_picture(fid);
                                 return;
                             }
                         } else if self.mobile.outside_picture.contains(&fid) {
