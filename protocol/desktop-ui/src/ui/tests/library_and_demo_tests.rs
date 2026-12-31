@@ -229,7 +229,7 @@ fn add_and_rename_say_what_a_field_takes_in_its_placeholder() {
     f.l.add_host_dialog();
     f.settle();
     assert!(
-        shows(&f, "IP address or name (including Tailscale)"),
+        shows(&f, "For example 192.168.1.20 or GAMING-PC"),
         "{:?}",
         f.drawn
     );

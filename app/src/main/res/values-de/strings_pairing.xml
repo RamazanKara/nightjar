@@ -19,7 +19,8 @@
     <string name="guide_app">PC-App installieren</string>
     <string name="guide_pair">Wähle deinen PC und dann „Koppeln“. Nightjar zeigt eine PIN; gib sie am PC ein.</string>
     <string name="guide_missing">PC nicht zu sehen?</string>
-    <string name="guide_missing_text">Nutze kein Gäste-WLAN und pausiere ein VPN. Oder wähle „PC hinzufügen“ und tippe die Adresse des PCs ein. Rubylight zeigt sie am PC an.</string>
+    <string name="guide_missing_text">Nutze kein Gäste-WLAN und pausiere ein VPN. Oder wähle „PC hinzufügen“ und gib die Adresse des PCs ein. Rubylight zeigt sie am PC an.</string>
     <string name="addpc_either">Rubylight zeigt am PC einen QR-Code und die Adresse. Beides geht.</string>
     <string name="addpc_type_address">Adresse des PCs eingeben</string>
+    <string name="addpc_example">z. B. 192.168.1.20 oder GAMING-PC</string>
 </resources>

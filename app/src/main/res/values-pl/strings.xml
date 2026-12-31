@@ -70,7 +70,7 @@
     <string name="conn_starting">Uruchamianie</string>
     <string name="conn_error_title">Nie udało się połączyć</string>
     <string name="conn_terminated_title">Strumień zakończony</string>
-    <string name="ip_hint">Adres IP lub nazwa (także Tailscale)</string>
+    <string name="ip_hint">Adres lub nazwa komputera</string>
     <string name="searching_pc">Wyszukiwanie komputerów…</string>
     <string name="yes">Tak</string>
     <string name="lost_connection">Utracono połączenie z komputerem</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Zalecane</string>
     <string name="settings_section_simple_summary">Płynność, obraz, dźwięk i sterowanie</string>
     <string name="summary_simple_hdr">Włącza jaśniejsze światła i bogatsze kolory na ekranach HDR. Automatycznie włącza HDR tylko wtedy, gdy ekran, dekoder i komputer go obsługują.</string>
-    <string name="home_setup_title">Skonfigurowano dla tego urządzenia i %1$s</string>
+    <string name="home_setup_title">Wszystko gotowe</string>
     <string name="home_setup_codec_auto">kodek wybierany przy starcie strumienia</string>
     <string name="home_setup_dismiss">Odrzuć</string>
     <string name="help_loading_error">Nie można otworzyć pomocy bez komponentu WebView lub przeglądarki.</string>

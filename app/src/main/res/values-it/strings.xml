@@ -70,7 +70,7 @@
     <string name="conn_starting">Avvio in corso</string>
     <string name="conn_error_title">Connessione non riuscita</string>
     <string name="conn_terminated_title">Stream terminato</string>
-    <string name="ip_hint">Indirizzo IP o nome (anche Tailscale)</string>
+    <string name="ip_hint">Indirizzo o nome del PC</string>
     <string name="searching_pc">Ricerca dei PC…</string>
     <string name="yes">Sì</string>
     <string name="lost_connection">Connessione al PC persa</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Consigliato</string>
     <string name="settings_section_simple_summary">Fluidità, immagine, audio e comandi</string>
     <string name="summary_simple_hdr">Attiva alte luci più brillanti e colori più ricchi sui display HDR. Auto attiva l’HDR solo quando schermo, decoder e PC lo supportano.</string>
-    <string name="home_setup_title">Configurato per questo dispositivo e %1$s</string>
+    <string name="home_setup_title">È tutto pronto</string>
     <string name="home_setup_codec_auto">codec scelto all’avvio dello stream</string>
     <string name="home_setup_dismiss">Ignora</string>
     <string name="help_loading_error">Impossibile aprire la guida senza WebView o un browser.</string>

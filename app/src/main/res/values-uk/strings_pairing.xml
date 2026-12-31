@@ -22,4 +22,5 @@
     <string name="guide_missing_text">Не користуйтеся гостьовим Wi-Fi і призупиніть VPN. Або натисніть «Додати ПК» і введіть адресу ПК: Rubylight показує її на ПК.</string>
     <string name="addpc_either">Rubylight показує на ПК QR-код і адресу. Підійде будь-що з них.</string>
     <string name="addpc_type_address">Ввести адресу ПК</string>
+    <string name="addpc_example">Напр., 192.168.1.20 або GAMING-PC</string>
 </resources>

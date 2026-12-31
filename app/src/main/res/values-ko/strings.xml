@@ -70,7 +70,7 @@
     <string name="conn_starting">시작 중</string>
     <string name="conn_error_title">연결할 수 없음</string>
     <string name="conn_terminated_title">스트리밍 종료됨</string>
-    <string name="ip_hint">IP 주소 또는 이름(Tailscale 포함)</string>
+    <string name="ip_hint">PC의 주소 또는 이름</string>
     <string name="searching_pc">PC 검색 중…</string>
     <string name="yes">예</string>
     <string name="lost_connection">PC와의 연결이 끊어졌습니다</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">추천</string>
     <string name="settings_section_simple_summary">부드러움, 화면, 소리 및 조작</string>
     <string name="summary_simple_hdr">HDR 디스플레이에서 더 밝은 하이라이트와 풍부한 색상을 표시합니다. 자동은 화면, 디코더, PC가 모두 지원할 때만 HDR을 켭니다.</string>
-    <string name="home_setup_title">이 기기와 %1$s에 맞게 설정됨</string>
+    <string name="home_setup_title">모든 준비가 끝났습니다</string>
     <string name="home_setup_codec_auto">코덱은 스트림 시작 시 선택</string>
     <string name="home_setup_dismiss">닫기</string>
     <string name="help_loading_error">WebView 또는 브라우저가 없어 도움말을 열 수 없습니다.</string>

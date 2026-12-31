@@ -70,7 +70,7 @@
     <string name="conn_starting">Démarrage</string>
     <string name="conn_error_title">Connexion impossible</string>
     <string name="conn_terminated_title">Stream terminé</string>
-    <string name="ip_hint">Adresse IP ou nom (y compris Tailscale)</string>
+    <string name="ip_hint">Adresse ou nom du PC</string>
     <string name="searching_pc">Recherche de PC…</string>
     <string name="yes">Oui</string>
     <string name="lost_connection">Connexion perdue avec le PC</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Recommandé</string>
     <string name="settings_section_simple_summary">Fluidité, image, son et commandes</string>
     <string name="summary_simple_hdr">Active des hautes lumières plus éclatantes et des couleurs plus riches sur les écrans HDR. Auto active le HDR uniquement si votre écran, le décodeur et le PC le prennent en charge.</string>
-    <string name="home_setup_title">Configuré pour cet appareil et %1$s</string>
+    <string name="home_setup_title">Tout est prêt</string>
     <string name="home_setup_codec_auto">codec choisi au démarrage du stream</string>
     <string name="home_setup_dismiss">Ignorer</string>
     <string name="help_loading_error">Impossible d’ouvrir l’aide sans WebView ni navigateur.</string>

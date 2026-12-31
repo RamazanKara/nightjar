@@ -23,4 +23,5 @@
     <string name="first_run_vpn">Включён VPN, и он может скрывать ПК. Приостановите его, пока ПК не появится.</string>
     <string name="first_run_wifi_settings">Настройки Wi-Fi</string>
     <string name="first_run_vpn_settings">Настройки VPN</string>
+    <string name="home_setup_line">Выберите игру, чтобы начать. Nightjar уже подобрал настройки для этого устройства и %1$s, менять ничего не нужно.</string>
 </resources>

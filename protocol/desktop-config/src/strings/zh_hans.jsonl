@@ -3867,3 +3867,6 @@
 ["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "电脑上出现了有关此设备的消息。点击它并输入上方的 PIN 码。"]
 ["No message? Open the streaming app there and select Devices.", "没有消息？请在电脑上打开串流应用，选择“设备”。"]
 ["No message? Open the streaming app’s web page there and select PIN.", "没有消息？请在电脑上打开串流应用的网页，选择“PIN”。"]
+["For example 192.168.1.20 or GAMING-PC", "例如 192.168.1.20 或 GAMING-PC"]
+["The PC’s address or name", "电脑的地址或名称"]
+["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "请在电脑的防火墙中允许串流应用，然后重试。如果仍然不行，请尝试 720p 的 H.264，并关闭 HDR 和画面放大，然后一次只调高一项设置。"]

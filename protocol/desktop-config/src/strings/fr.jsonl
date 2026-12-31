@@ -3867,3 +3867,6 @@
 ["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "Un message concernant cet appareil est apparu sur le PC. Cliquez dessus et saisissez le code PIN ci-dessus."]
 ["No message? Open the streaming app there and select Devices.", "Pas de message ? Ouvrez-y l’application de streaming et sélectionnez « Appareils »."]
 ["No message? Open the streaming app’s web page there and select PIN.", "Pas de message ? Ouvrez-y la page web de l’application de streaming et sélectionnez « PIN »."]
+["For example 192.168.1.20 or GAMING-PC", "Ex. : 192.168.1.20 ou GAMING-PC"]
+["The PC’s address or name", "Adresse ou nom du PC"]
+["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Autorisez l’application de diffusion dans le pare-feu du PC, puis réessayez. Si cela ne suffit pas, essayez H.264 en 720p avec le HDR et la mise à l’échelle désactivés, puis augmentez un paramètre à la fois."]

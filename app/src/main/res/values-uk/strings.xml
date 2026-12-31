@@ -70,7 +70,7 @@
     <string name="conn_starting">Запуск</string>
     <string name="conn_error_title">Не вдалося підключитися</string>
     <string name="conn_terminated_title">Трансляцію завершено</string>
-    <string name="ip_hint">IP-адреса або ім’я (зокрема Tailscale)</string>
+    <string name="ip_hint">Адреса або назва ПК</string>
     <string name="searching_pc">Пошук ПК…</string>
     <string name="yes">Так</string>
     <string name="lost_connection">З’єднання з ПК втрачено</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Рекомендовано</string>
     <string name="settings_section_simple_summary">Плавність, зображення, звук і керування</string>
     <string name="summary_simple_hdr">Вмикає яскравіші світлі ділянки та насиченіші кольори на екранах HDR. Авто вмикає HDR лише за підтримки екрана, декодера та ПК.</string>
-    <string name="home_setup_title">Налаштовано для цього пристрою та %1$s</string>
+    <string name="home_setup_title">Усе готово</string>
     <string name="home_setup_codec_auto">кодек обирається під час запуску стриму</string>
     <string name="home_setup_dismiss">Сховати</string>
     <string name="help_loading_error">Неможливо відкрити довідку без WebView або браузера.</string>

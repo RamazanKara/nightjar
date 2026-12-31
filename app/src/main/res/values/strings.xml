@@ -108,7 +108,7 @@
     <string name="conn_terminated_title">Stream ended</string>
 
     <!-- General strings -->
-    <string name="ip_hint">IP address or name (including Tailscale)</string>
+    <string name="ip_hint">The PC’s address or name</string>
     <string name="searching_pc">Searching for PCs…</string>
     <string name="yes">Yes</string>
     <string name="lost_connection">Lost connection to PC</string>
@@ -593,7 +593,7 @@
     <string name="game_info_length_very_long">Over 40 hours</string>
     <string name="game_info_credits">Artwork from SteamGridDB. Game facts from IGDB.com.</string>
     <!-- Home, after the first pairing: what the automatic settings will use for this device and that PC. -->
-    <string name="home_setup_title">Set up for this device and %1$s</string>
+    <string name="home_setup_title">Everything is ready</string>
     <string name="home_setup_codec_auto">codec chosen when the stream starts</string>
     <string name="home_setup_dismiss">Dismiss</string>
     <string name="full_range_vulkan_switched">The decoder dropped full color range. Switched to Vulkan to keep black levels right.</string>

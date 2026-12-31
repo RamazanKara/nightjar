@@ -22,4 +22,5 @@
     <string name="guide_missing_text">不要使用訪客 Wi-Fi，並暫停 VPN。也可以選擇「新增電腦」，輸入電腦上 Rubylight 顯示的位址。</string>
     <string name="addpc_either">電腦上的 Rubylight 會顯示 QR 碼和位址，用哪一個都可以。</string>
     <string name="addpc_type_address">輸入電腦的位址</string>
+    <string name="addpc_example">例如 192.168.1.20 或 GAMING-PC</string>
 </resources>

@@ -70,7 +70,7 @@
     <string name="conn_starting">Wird gestartet</string>
     <string name="conn_error_title">Verbindung fehlgeschlagen</string>
     <string name="conn_terminated_title">Stream beendet</string>
-    <string name="ip_hint">IP-Adresse oder Name (auch Tailscale)</string>
+    <string name="ip_hint">Adresse oder Name des PCs</string>
     <string name="searching_pc">Suche nach PCs…</string>
     <string name="yes">Ja</string>
     <string name="lost_connection">Verbindung zum PC verloren</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Empfohlen</string>
     <string name="settings_section_simple_summary">Flüssigkeit, Bild, Ton und Steuerung</string>
     <string name="summary_simple_hdr">Aktiviert hellere Lichter und sattere Farben auf HDR-Displays. „Auto“ schaltet HDR nur ein, wenn Bildschirm, Decoder und PC es unterstützen.</string>
-    <string name="home_setup_title">Eingerichtet für dieses Gerät und %1$s</string>
+    <string name="home_setup_title">Alles ist bereit</string>
     <string name="home_setup_codec_auto">Codec wird beim Start des Streams gewählt</string>
     <string name="home_setup_dismiss">Ausblenden</string>
     <string name="help_loading_error">Hilfe kann ohne WebView oder einen Browser nicht geöffnet werden.</string>

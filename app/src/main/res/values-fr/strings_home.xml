@@ -23,4 +23,5 @@
     <string name="first_run_vpn">Un VPN est actif et peut masquer votre PC. Mettez-le en pause jusqu’à ce que votre PC apparaisse.</string>
     <string name="first_run_wifi_settings">Réglages Wi-Fi</string>
     <string name="first_run_vpn_settings">Réglages VPN</string>
+    <string name="home_setup_line">Choisissez un jeu pour y jouer. Nightjar a déjà choisi les réglages pour cet appareil et %1$s : vous n’avez rien à changer.</string>
 </resources>

@@ -22,4 +22,5 @@
     <string name="guide_missing_text">Non usare il Wi-Fi per gli ospiti e metti in pausa l’eventuale VPN. Oppure scegli «Aggiungi PC» e scrivi l’indirizzo del PC, che Rubylight mostra sul PC.</string>
     <string name="addpc_either">Rubylight mostra sul PC un codice QR e l’indirizzo. Va bene l’uno o l’altro.</string>
     <string name="addpc_type_address">Scrivi l’indirizzo del PC</string>
+    <string name="addpc_example">Es.: 192.168.1.20 o GAMING-PC</string>
 </resources>

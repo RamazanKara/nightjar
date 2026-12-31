@@ -23,4 +23,5 @@
     <string name="first_run_vpn">Увімкнено VPN, і він може приховувати ПК. Призупиніть його, доки ПК не з’явиться.</string>
     <string name="first_run_wifi_settings">Налаштування Wi-Fi</string>
     <string name="first_run_vpn_settings">Налаштування VPN</string>
+    <string name="home_setup_line">Виберіть гру, щоб почати. Nightjar уже підібрав налаштування для цього пристрою та %1$s, тож нічого змінювати не потрібно.</string>
 </resources>

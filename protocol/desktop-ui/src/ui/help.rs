@@ -72,7 +72,9 @@ const PROBLEMS: [(&str, &str); 8] = [
     ),
     (
         en("Black picture or no video"),
-        en("Try H.264 at 720p with HDR and upscaling off, then raise one setting at a time."),
+        en(
+            "Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.",
+        ),
     ),
     (
         en("Stutter or lag"),

@@ -23,4 +23,5 @@
     <string name="first_run_vpn">VPN đang bật và có thể che mất PC của bạn. Hãy tạm dừng VPN cho đến khi PC xuất hiện.</string>
     <string name="first_run_wifi_settings">Cài đặt Wi-Fi</string>
     <string name="first_run_vpn_settings">Cài đặt VPN</string>
+    <string name="home_setup_line">Chọn một trò chơi để chơi. Nightjar đã chọn sẵn cài đặt cho thiết bị này và %1$s, bạn không cần thay đổi gì.</string>
 </resources>

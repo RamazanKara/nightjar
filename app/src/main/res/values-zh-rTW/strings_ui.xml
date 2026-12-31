@@ -10,5 +10,5 @@
     <string name="app_hidden">已隱藏</string>
     <string name="app_running_hidden">執行中 · 已隱藏</string>
     <string name="library_item_description">%1$s，%2$s</string>
-    <string name="add_pc_hint">請輸入 IP 位址或電腦名稱，也可加上連接埠。</string>
+    <string name="add_pc_hint">輸入電腦的位址。電腦上的 Rubylight 會顯示它。</string>
 </resources>

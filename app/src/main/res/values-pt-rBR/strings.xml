@@ -70,7 +70,7 @@
     <string name="conn_starting">Iniciando</string>
     <string name="conn_error_title">Não foi possível conectar</string>
     <string name="conn_terminated_title">Transmissão encerrada</string>
-    <string name="ip_hint">Endereço IP ou nome (inclusive Tailscale)</string>
+    <string name="ip_hint">Endereço ou nome do PC</string>
     <string name="searching_pc">Procurando PCs…</string>
     <string name="yes">Sim</string>
     <string name="lost_connection">Conexão com o PC perdida</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Recomendado</string>
     <string name="settings_section_simple_summary">Fluidez, imagem, som e controles</string>
     <string name="summary_simple_hdr">Ativa realces mais brilhantes e cores mais ricas em telas HDR. Automático liga o HDR apenas quando sua tela, decodificador e PC suportam.</string>
-    <string name="home_setup_title">Configurado para este dispositivo e %1$s</string>
+    <string name="home_setup_title">Tudo pronto</string>
     <string name="home_setup_codec_auto">codec escolhido ao iniciar a transmissão</string>
     <string name="home_setup_dismiss">Dispensar</string>
     <string name="help_loading_error">Não é possível abrir a ajuda sem o WebView ou um navegador.</string>

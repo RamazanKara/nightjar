@@ -22,4 +22,5 @@
     <string name="guide_missing_text">Nie używaj sieci Wi-Fi dla gości i wstrzymaj VPN. Albo wybierz „Dodaj komputer” i wpisz adres komputera, który Rubylight pokazuje na komputerze.</string>
     <string name="addpc_either">Rubylight pokazuje na komputerze kod QR i adres. Wystarczy jedno z nich.</string>
     <string name="addpc_type_address">Wpisz adres komputera</string>
+    <string name="addpc_example">Np. 192.168.1.20 lub GAMING-PC</string>
 </resources>

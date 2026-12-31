@@ -70,7 +70,7 @@
     <string name="conn_starting">Запуск</string>
     <string name="conn_error_title">Не удалось подключиться</string>
     <string name="conn_terminated_title">Трансляция завершена</string>
-    <string name="ip_hint">IP-адрес или имя (включая Tailscale)</string>
+    <string name="ip_hint">Адрес или имя ПК</string>
     <string name="searching_pc">Поиск ПК…</string>
     <string name="yes">Да</string>
     <string name="lost_connection">Потеряно соединение с ПК</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Рекомендуется</string>
     <string name="settings_section_simple_summary">Плавность, изображение, звук и управление</string>
     <string name="summary_simple_hdr">Включает более яркие светлые участки и насыщенные цвета на экранах HDR. Авто включает HDR только при поддержке экрана, декодера и ПК.</string>
-    <string name="home_setup_title">Настроено для этого устройства и %1$s</string>
+    <string name="home_setup_title">Всё готово</string>
     <string name="home_setup_codec_auto">кодек выбирается при запуске трансляции</string>
     <string name="home_setup_dismiss">Скрыть</string>
     <string name="help_loading_error">Невозможно открыть справку без WebView или браузера.</string>

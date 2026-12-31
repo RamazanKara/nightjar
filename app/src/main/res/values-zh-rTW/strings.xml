@@ -70,7 +70,7 @@
     <string name="conn_starting">正在啟動</string>
     <string name="conn_error_title">無法連線</string>
     <string name="conn_terminated_title">串流已結束</string>
-    <string name="ip_hint">IP 位址或名稱（含 Tailscale）</string>
+    <string name="ip_hint">電腦的位址或名稱</string>
     <string name="searching_pc">正在搜尋電腦…</string>
     <string name="yes">是</string>
     <string name="lost_connection">與電腦的連線中斷</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">推薦</string>
     <string name="settings_section_simple_summary">流暢度、畫面、聲音和操控</string>
     <string name="summary_simple_hdr">在 HDR 顯示器上呈現更明亮的亮部與更豐富的色彩。「自動」只在螢幕、解碼器與電腦皆支援時開啟 HDR。</string>
-    <string name="home_setup_title">已配合此裝置和 %1$s 完成設定</string>
+    <string name="home_setup_title">一切就緒</string>
     <string name="home_setup_codec_auto">串流開始時選擇編解碼器</string>
     <string name="home_setup_dismiss">關閉</string>
     <string name="help_loading_error">沒有 WebView 或瀏覽器，無法開啟說明。</string>

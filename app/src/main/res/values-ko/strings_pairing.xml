@@ -22,4 +22,5 @@
     <string name="guide_missing_text">게스트 Wi-Fi는 쓰지 말고 VPN은 일시 중지하세요. 또는 ‘PC 추가’를 선택하고 PC의 Rubylight에 표시된 주소를 입력하세요.</string>
     <string name="addpc_either">PC의 Rubylight에 QR 코드와 주소가 표시됩니다. 둘 중 하나를 사용하면 됩니다.</string>
     <string name="addpc_type_address">PC 주소 입력</string>
+    <string name="addpc_example">예: 192.168.1.20 또는 GAMING-PC</string>
 </resources>

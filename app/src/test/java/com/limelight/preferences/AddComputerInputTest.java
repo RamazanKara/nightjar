@@ -607,6 +607,19 @@ public class AddComputerInputTest {
         }
     }
 
+    /** The field's name and its example share the field: at the largest text size too, each keeps one line. */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xhdpi")
+    public void theExampleStaysOnOneLineAtTheLargestTextSize() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f);
+        try (var controller = Robolectric.buildActivity(Screen.class).setup().visible()) {
+            TextView example = controller.get().findViewById(com.google.android.material.R.id.textinput_placeholder);
+            assertEquals(controller.get().getString(R.string.addpc_example), example.getText().toString());
+            assertEquals(1, example.getLineCount());
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
     /** Only an address without a port is also asked beside its usual one. */
     @Test public void aTypedAddressSaysWhetherItNamedAPort() throws Exception {
         for (String typed : new String[] {"192.0.2.10", "192.0.2.10:47989"}) {

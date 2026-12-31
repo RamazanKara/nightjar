@@ -22,4 +22,5 @@
     <string name="guide_missing_text">Đừng dùng Wi-Fi khách và hãy tạm dừng VPN. Hoặc chọn “Thêm PC” rồi nhập địa chỉ của PC mà Rubylight hiển thị trên PC.</string>
     <string name="addpc_either">Rubylight trên PC hiển thị mã QR và địa chỉ. Dùng cách nào cũng được.</string>
     <string name="addpc_type_address">Nhập địa chỉ của PC</string>
+    <string name="addpc_example">Ví dụ: 192.168.1.20 hoặc GAMING-PC</string>
 </resources>

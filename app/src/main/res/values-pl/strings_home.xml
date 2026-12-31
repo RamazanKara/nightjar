@@ -23,4 +23,5 @@
     <string name="first_run_vpn">Włączony VPN może ukrywać komputer. Wstrzymaj go, aż komputer się pojawi.</string>
     <string name="first_run_wifi_settings">Ustawienia Wi-Fi</string>
     <string name="first_run_vpn_settings">Ustawienia VPN</string>
+    <string name="home_setup_line">Wybierz grę, aby w nią zagrać. Nightjar dobrał już ustawienia dla tego urządzenia i %1$s, więc nie musisz niczego zmieniać.</string>
 </resources>

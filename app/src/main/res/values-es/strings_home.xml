@@ -23,4 +23,5 @@
     <string name="first_run_vpn">Hay una VPN activa que puede ocultar tu PC. Páusala hasta que aparezca tu PC.</string>
     <string name="first_run_wifi_settings">Ajustes de Wi-Fi</string>
     <string name="first_run_vpn_settings">Ajustes de VPN</string>
+    <string name="home_setup_line">Elige un juego para jugar. Nightjar ya ha elegido los ajustes para este dispositivo y %1$s, así que no tienes que cambiar nada.</string>
 </resources>

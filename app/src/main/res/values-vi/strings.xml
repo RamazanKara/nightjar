@@ -70,7 +70,7 @@
     <string name="conn_starting">Đang bắt đầu</string>
     <string name="conn_error_title">Không thể kết nối</string>
     <string name="conn_terminated_title">Đã kết thúc stream</string>
-    <string name="ip_hint">Địa chỉ IP hoặc tên (kể cả Tailscale)</string>
+    <string name="ip_hint">Địa chỉ hoặc tên của PC</string>
     <string name="searching_pc">Đang tìm PC…</string>
     <string name="yes">Có</string>
     <string name="lost_connection">Mất kết nối với PC</string>
@@ -514,7 +514,7 @@
     <string name="settings_section_simple">Đề xuất</string>
     <string name="settings_section_simple_summary">Độ mượt, hình ảnh, âm thanh và điều khiển</string>
     <string name="summary_simple_hdr">Bật vùng sáng rực rỡ và màu sắc phong phú hơn trên màn hình HDR. Tự động chỉ bật HDR khi màn hình, bộ giải mã và PC đều hỗ trợ.</string>
-    <string name="home_setup_title">Đã thiết lập cho thiết bị này và %1$s</string>
+    <string name="home_setup_title">Mọi thứ đã sẵn sàng</string>
     <string name="home_setup_codec_auto">codec được chọn khi bắt đầu truyền</string>
     <string name="home_setup_dismiss">Bỏ qua</string>
     <string name="help_loading_error">Không thể mở trợ giúp khi không có WebView hoặc trình duyệt.</string>

@@ -425,21 +425,26 @@ impl Launcher {
                     dialog_title(ui, tr("Add a PC"));
                     // Keep the address and all buttons in reach above a controller keyboard.
                     if !keys_on_screen && ui.ctx().content_rect().height() >= 400.0 {
-                        ui.label(RichText::new(tr("Type the PC’s address. Rubylight shows it on the PC."))
-                            .font(regular(text::BODY)).color(ON_SURFACE_VARIANT));
+                        ui.label(
+                            RichText::new(tr(
+                                "Type the PC’s address. Rubylight shows it on the PC.",
+                            ))
+                            .font(regular(text::BODY))
+                            .color(ON_SURFACE_VARIANT),
+                        );
                     }
                     ui.add_space(space::M);
                     let edit = ui
                         .add(
                             egui::TextEdit::singleline(text)
                                 .hint_text(hint(
-                                    tr("IP address or name (including Tailscale)"),
+                                    tr("For example 192.168.1.20 or GAMING-PC"),
                                     regular(text::BODY),
                                 ))
                                 .desired_width(f32::INFINITY)
                                 .margin(Margin::symmetric(12, 10)),
                         )
-                        .accessible_name(tr("IP address or name (including Tailscale)"));
+                        .accessible_name(tr("The PC’s address or name"));
                     if edit.changed() {
                         *error = None;
                     }

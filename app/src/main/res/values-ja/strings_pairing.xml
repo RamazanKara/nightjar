@@ -22,4 +22,5 @@
     <string name="guide_missing_text">ゲスト用 Wi-Fi は使わず、VPN は一時停止してください。または「PC を追加」を選び、PC の Rubylight に表示されるアドレスを入力します。</string>
     <string name="addpc_either">PC の Rubylight に QR コードとアドレスが表示されます。どちらでも追加できます。</string>
     <string name="addpc_type_address">PC のアドレスを入力</string>
+    <string name="addpc_example">例: 192.168.1.20 または GAMING-PC</string>
 </resources>

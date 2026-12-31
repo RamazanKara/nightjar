@@ -34,6 +34,7 @@ import com.limelight.binding.video.FramePacingPolicy;
 import com.limelight.binding.video.RefreshSwitchMonitor;
 import com.limelight.console.GameClips;
 import com.limelight.console.OpenPlay;
+import com.limelight.console.SetupCard;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
@@ -702,6 +703,8 @@ final class GameConnection {
             dropConnectingCover();
             game.connected = true;
             GameClips.streamStarted();
+            // It says how to start a game: they have.
+            SetupCard.dismiss(game);
             if (game.getIntent().getBooleanExtra(SplitScreen.EXTRA_OPEN_SETUP, false)) {
                 game.getIntent().removeExtra(SplitScreen.EXTRA_OPEN_SETUP);
                 game.menuActions.showSplitScreen();

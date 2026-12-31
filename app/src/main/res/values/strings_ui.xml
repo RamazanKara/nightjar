@@ -9,5 +9,5 @@
     <string name="app_hidden">Hidden</string>
     <string name="app_running_hidden">Running · Hidden</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Enter an IP address or PC name, with an optional port.</string>
+    <string name="add_pc_hint">Type the PC’s address. Rubylight shows it on the PC.</string>
 </resources>

@@ -23,4 +23,5 @@
     <string name="first_run_vpn">È attiva una VPN che può nascondere il PC. Mettila in pausa finché il PC non appare.</string>
     <string name="first_run_wifi_settings">Impostazioni Wi-Fi</string>
     <string name="first_run_vpn_settings">Impostazioni VPN</string>
+    <string name="home_setup_line">Scegli un gioco per giocare. Nightjar ha già scelto le impostazioni per questo dispositivo e %1$s, quindi non devi cambiare nulla.</string>
 </resources>

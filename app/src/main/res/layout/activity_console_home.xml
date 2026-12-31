@@ -16,7 +16,7 @@
             <include layout="@layout/view_library_recovery" />
         </FrameLayout>
     </FrameLayout>
-    <!-- What the automatic settings will use, after the first pairing: between the stage and the first shelf, and it scrolls with them. It
+    <!-- Everything is ready, after the first pairing: between the stage and the first shelf, and it scrolls with them. It
          yields to the pairing banner. -->
     <include layout="@layout/view_home_setup_card" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="top|start" />

@@ -3867,3 +3867,6 @@
 ["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "На ПК з’явилося повідомлення про цей пристрій. Натисніть його та введіть PIN-код, показаний вище."]
 ["No message? Open the streaming app there and select Devices.", "Повідомлення немає? Відкрийте там застосунок для трансляції та виберіть «Пристрої»."]
 ["No message? Open the streaming app’s web page there and select PIN.", "Повідомлення немає? Відкрийте там вебсторінку застосунку для трансляції та виберіть «PIN»."]
+["For example 192.168.1.20 or GAMING-PC", "Напр., 192.168.1.20 або GAMING-PC"]
+["The PC’s address or name", "Адреса або назва ПК"]
+["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Дозвольте програму трансляції в брандмауері ПК і спробуйте ще раз. Якщо не допоможе, спробуйте H.264 у 720p без HDR і масштабування, а потім підвищуйте налаштування по одному."]

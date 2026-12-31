@@ -22,4 +22,5 @@
     <string name="guide_missing_text">不要使用访客 Wi-Fi，并暂停 VPN。也可以选择“添加电脑”，输入电脑上 Rubylight 显示的地址。</string>
     <string name="addpc_either">电脑上的 Rubylight 会显示二维码和地址，用哪一个都可以。</string>
     <string name="addpc_type_address">输入电脑的地址</string>
+    <string name="addpc_example">例如 192.168.1.20 或 GAMING-PC</string>
 </resources>
