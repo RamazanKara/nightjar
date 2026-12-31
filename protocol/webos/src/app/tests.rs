@@ -910,6 +910,31 @@ fn host_record_from_entry_preserves_shared_and_extra_fields() {
     );
 }
 
+/// The PC list turns these words into "Pair again" and what happened to the PC.
+#[test]
+fn another_certificate_at_a_pcs_address_is_not_just_offline() {
+    use nightjar_core::hosts::{EndpointSlot, HostEntry, manager::HostManager};
+    let dir = std::env::temp_dir().join(format!("nightjar-webos-reason-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create dir");
+    let manager = HostManager::open(&dir, None).expect("open");
+    let mut entry = HostEntry::default();
+    entry.shared.unique_id = "pc".into();
+    entry.local_endpoint = EndpointSlot::new("192.0.2.5", 47989);
+    entry.sync_shared_from_slots();
+    manager.upsert_tuple(entry);
+    let mut pc = manager.get_snapshot("pc").expect("known");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(super::offline_reason(&pc), None);
+    pc.unreachable = Some("No path over the internet.".into());
+    assert_eq!(super::offline_reason(&pc), pc.unreachable);
+    pc.another_certificate = true;
+    assert_eq!(
+        super::offline_reason(&pc).as_deref(),
+        Some(nightjar_desktop_config::failure_text::ANOTHER_PC_ANSWERS)
+    );
+}
+
 #[test]
 fn private_networks_follow_the_current_path_even_when_the_pc_stays_online() {
     use super::{HostReachState, InternetPath, UiHost, sync_reach};

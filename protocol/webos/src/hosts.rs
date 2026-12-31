@@ -21,7 +21,7 @@ use nightjar_desktop_config::strings::{en, tr};
 use nightjar_desktop_ui::cover_queue::CoverQueue;
 use nightjar_desktop_ui::hosts as words;
 use nightjar_policy::hosts::DEFAULT_HTTP_PORT;
-use nightjar_policy::hosts::pairing::PairFailureKind;
+use nightjar_policy::hosts::pairing::{PairFailureKind, UnpairFailureKind};
 use nightjar_policy::http::{App, ServerInfo};
 
 use crate::app::{AddedPc, Event, send_event};
@@ -475,6 +475,16 @@ impl Hosts {
     /// Pairs with a PIN the person types into the PC (Sunshine's PIN page), or with the one-time PIN
     /// and passphrase the PC's web page made. Ends the pairing before.
     pub fn pair(&self, uuid: &str, secret: PairSecret) {
+        self.begin_pairing(uuid, secret, false);
+    }
+
+    /// [`Self::pair`] with a PC that has a new certificate ([`Self::pair_again`] found it): it is
+    /// asked without the saved one, which stays until the PIN was right.
+    pub fn pair_renewed(&self, uuid: &str, secret: PairSecret) {
+        self.begin_pairing(uuid, secret, true);
+    }
+
+    fn begin_pairing(&self, uuid: &str, secret: PairSecret, renewed: bool) {
         let manager = self.manager.clone();
         let events = self.events.clone();
         let uuid = uuid.to_owned();
@@ -485,8 +495,13 @@ impl Hosts {
             let result = reach
                 .ok_or_else(|| tr("This PC is no longer in your list.").to_owned())
                 .and_then(|reach| {
-                    pair_selected(&manager, &pairing, attempt, &reach, |client| {
-                        execute_pair_for_entry(client, &secret, &reach.entry, false)
+                    let asked = if renewed {
+                        without_pin(&reach)
+                    } else {
+                        reach.clone()
+                    };
+                    pair_selected(&manager, &pairing, attempt, (&reach, &asked), |client| {
+                        execute_pair_for_entry(client, &secret, &asked.entry, false)
                             .map_err(|kind| pair_failure(kind, client.take_pairing_refusal()))
                     })
                 });
@@ -502,6 +517,34 @@ impl Hosts {
                     result,
                 },
             );
+        });
+    }
+
+    /// Asks who answers at the PC's address now that its certificate does not match any more: the PC
+    /// itself is paired again (`Event::PairAgain`), another one is added beside it.
+    pub fn pair_again(&self, uuid: &str) {
+        let Some(pc) = self.manager.get_snapshot(uuid) else {
+            return;
+        };
+        let manager = self.manager.clone();
+        let adding = self.adding.clone();
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let answer = request_client(&manager, &without_pin(&pc))
+                .and_then(|client| client.server_info_http(true).map_err(|e| request_text(&e)));
+            match answer {
+                Ok(info) if info.unique_id == pc.entry.server_id() => {
+                    let uuid = pc.entry.shared.unique_id;
+                    send_event(&events, Event::PairAgain { uuid });
+                }
+                Ok(_) => {
+                    let EndpointSlot { address, port } = pc.request_endpoint();
+                    add_in_background(&manager, &adding, &events, address, port, true, false);
+                }
+                Err(text) => {
+                    send_event(&events, Event::Toast(text));
+                }
+            }
         });
     }
 
@@ -682,17 +725,25 @@ impl Hosts {
         send_event(&self.events, Event::HostsChanged);
     }
 
-    /// Unpairs on the PC where it answers, and forgets its certificate here either way.
+    /// Unpairs on the PC where it answers, and forgets its certificate here either way. Says so
+    /// when the PC could not be told.
     pub fn unpair(&self, uuid: &str) {
         let manager = self.manager.clone();
         let events = self.events.clone();
         let uuid = uuid.to_owned();
         let client = self.client(&uuid);
         std::thread::spawn(move || {
-            if let Ok(client) = client
-                && let Err(e) = nightjar_core::hosts::pairing::execute_unpair_verified(&client)
-            {
-                logf!("unpair {uuid}: {e:?}");
+            let told = client.is_ok_and(|client| {
+                match nightjar_core::hosts::pairing::execute_unpair_verified(&client) {
+                    Ok(()) | Err(UnpairFailureKind::NotPaired) => true,
+                    Err(e) => {
+                        logf!("unpair {uuid}: {e:?}");
+                        false
+                    }
+                }
+            });
+            if !told {
+                send_event(&events, Event::Toast(tr(words::UNPAIR_HERE_ONLY).into()));
             }
             if let Err(e) = manager.forget_certificate(&uuid) {
                 save_failed(&events, "the unpaired PC", e);
@@ -1210,18 +1261,25 @@ fn typed_address(endpoint: &EndpointSlot) -> String {
     }
 }
 
-/// Runs `handshake` with the PC `selected` and saves the certificate it proved, unless `attempt`
-/// was cancelled before.
+/// The PC as if it was never paired, to ask one that has a new certificate.
+fn without_pin(pc: &HostSnapshot) -> HostSnapshot {
+    let mut pc = pc.clone();
+    pc.entry.shared.server_certificate = None;
+    pc
+}
+
+/// Runs `handshake` with the PC `asked` and saves the certificate it proved for `selected`, unless
+/// `attempt` was cancelled before. Both are one PC, `asked` without its pin if that changed.
 fn pair_selected(
     manager: &HostManager,
     pairing: &Attempts,
     attempt: u64,
-    selected: &HostSnapshot,
+    (selected, asked): (&HostSnapshot, &HostSnapshot),
     handshake: impl FnOnce(&HostClient) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     // Nobody reads this one: the answer of a cancelled attempt is dropped.
     let cancelled = || "Cancelled.".to_owned();
-    let client = request_client(manager, selected)?;
+    let client = request_client(manager, asked)?;
     if !pairing.asks_with(attempt, client.canceller()) {
         return Err(cancelled());
     }
@@ -1494,32 +1552,126 @@ mod tests {
 
         // Cancelled while the PC waits for the PIN, which somebody then types all the same.
         let first = pairing.begin();
-        let ended = pair_selected(&manager, &pairing, first, &selected, |client| {
-            assert!(!client.is_cancelled());
-            pairing.cancel();
-            assert!(client.is_cancelled(), "the PC is no longer asked");
-            Ok(vec![1, 2, 3])
-        });
+        let ended = pair_selected(
+            &manager,
+            &pairing,
+            first,
+            (&selected, &selected),
+            |client| {
+                assert!(!client.is_cancelled());
+                pairing.cancel();
+                assert!(client.is_cancelled(), "the PC is no longer asked");
+                Ok(vec![1, 2, 3])
+            },
+        );
         assert!(ended.is_err());
         assert_eq!(saved(), None);
 
         // Cancelled before the worker got to it: the PC is not asked at all.
         let second = pairing.begin();
         let third = pairing.begin();
-        let ended = pair_selected(&manager, &pairing, second, &selected, |_| {
+        let ended = pair_selected(&manager, &pairing, second, (&selected, &selected), |_| {
             panic!("a cancelled pairing asked the PC")
         });
         assert!(ended.is_err());
         assert_eq!(saved(), None);
 
         // The one that counts is saved.
-        pair_selected(&manager, &pairing, third, &selected, |client| {
-            assert!(!client.is_cancelled());
-            Ok(vec![1, 2, 3])
-        })
+        pair_selected(
+            &manager,
+            &pairing,
+            third,
+            (&selected, &selected),
+            |client| {
+                assert!(!client.is_cancelled());
+                Ok(vec![1, 2, 3])
+            },
+        )
         .expect("paired");
         assert_eq!(saved(), Some(vec![1, 2, 3]));
+
+        manager
+            .import_internet_play("pc", Some(r#"{"version":1}"#))
+            .expect("saved");
+
+        // A new certificate: asked without the old one, which stays until the new one is proved.
+        let paired = manager.get_snapshot("pc").expect("known");
+        let asked = without_pin(&paired);
+        let fourth = pairing.begin();
+        let ended = pair_selected(&manager, &pairing, fourth, (&paired, &asked), |client| {
+            assert_eq!(client.server_certificate_der(), None);
+            Err("wrong PIN".into())
+        });
+        assert!(ended.is_err());
+        assert_eq!(saved(), Some(vec![1, 2, 3]));
+        let fifth = pairing.begin();
+        pair_selected(&manager, &pairing, fifth, (&paired, &asked), |_| {
+            Ok(vec![4, 5, 6])
+        })
+        .expect("paired again");
+        assert_eq!(saved(), Some(vec![4, 5, 6]));
+        let again = manager.get_snapshot("pc").expect("known");
+        assert_eq!(again.entry.shared.internet_play, None, "the old one's");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Who answers where the PC was decides: the PC itself is paired again on its own card, and
+    /// another one gets a card of its own.
+    #[test]
+    fn pair_again_pairs_the_pc_itself_or_adds_the_other_one() {
+        use std::io::{Read, Write};
+        for (server, own) in [("pc", true), ("other", false)] {
+            let dir = std::env::temp_dir().join(format!(
+                "nightjar-webos-again-{server}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("create dir");
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+            let port = listener.local_addr().expect("address").port();
+            std::thread::spawn(move || {
+                let body = format!(
+                    r#"<root status_code="200"><hostname>PC</hostname><uniqueid>{server}</uniqueid><PairStatus>0</PairStatus><state>MJ_SERVER_FREE</state></root>"#
+                );
+                for client in listener.incoming() {
+                    let mut client = client.expect("a client");
+                    let _ = client.read(&mut [0; 4096]);
+                    let _ = write!(
+                        client,
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                }
+            });
+            let (events, said) = std::sync::mpsc::channel();
+            let hosts = Hosts {
+                manager: HostManager::open(&dir, None).expect("open"),
+                events,
+                libraries: Default::default(),
+                search: Search::default(),
+                adding: Arc::default(),
+                refreshing: Arc::default(),
+                pairing: Attempts::default(),
+                covers: std::sync::mpsc::channel().0,
+            };
+            let mut entry = HostEntry::default();
+            entry.shared.unique_id = "pc".into();
+            entry.local_endpoint = EndpointSlot::new("127.0.0.1", port);
+            entry.set_server_certificate_der(Some(&[1, 2, 3]));
+            entry.sync_shared_from_slots();
+            hosts.manager.upsert_tuple(entry);
+            hosts.pair_again("pc");
+            let said = std::iter::from_fn(|| said.recv_timeout(Duration::from_secs(20)).ok())
+                .find_map(|event| match event {
+                    Event::PairAgain { uuid } => Some((uuid, true)),
+                    Event::Added { result, .. } => Some((result.expect("added").uuid, false)),
+                    _ => None,
+                });
+            assert_eq!(said, Some((server.to_owned(), own)));
+            let pc = hosts.manager.get_snapshot("pc").expect("known");
+            assert_eq!(pc.entry.server_certificate_der(), Some(vec![1, 2, 3]));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

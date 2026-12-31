@@ -144,6 +144,10 @@ pub enum Event {
         address: String,
         result: Result<AddedPc, String>,
     },
+    /// The PC answers with a new certificate where it was, and the player wants to pair it again.
+    PairAgain {
+        uuid: String,
+    },
     /// Pairing `attempt` with a PC ended (`crate::pairing::Attempts`).
     Paired {
         uuid: String,
@@ -841,7 +845,7 @@ impl<'a> App<'a> {
                 merge_native(&mut info, host.native.capabilities.as_ref());
                 host.info = Some(info);
             }
-            host.error = snapshot.unreachable.clone();
+            host.error = offline_reason(&snapshot);
             host.sync_classic();
         }
         let before = self.model.list.len();
@@ -964,6 +968,15 @@ fn needs_apps(apps: &Apps, paired_now: bool) -> bool {
         Apps::Loaded(_) => paired_now,
         Apps::NotLoaded | Apps::Failed(_) => true,
     }
+}
+
+/// Why the PC is away. Another certificate at its address comes first: its card then offers "Pair
+/// again", which is the player's to choose.
+fn offline_reason(pc: &nightjar_core::hosts::manager::HostSnapshot) -> Option<String> {
+    if pc.another_certificate {
+        return Some(nightjar_desktop_config::failure_text::ANOTHER_PC_ANSWERS.into());
+    }
+    pc.unreachable.clone()
 }
 
 fn sync_reach(host: &mut UiHost, state: HostReachState, path: Option<&str>) {

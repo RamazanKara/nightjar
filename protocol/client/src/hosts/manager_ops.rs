@@ -664,6 +664,11 @@ impl HostManager {
                 return Err(io::Error::other(PAIRING_TARGET_CHANGED));
             }
             let mut entry = t.snapshot.entry.clone();
+            // What a pairing with an older certificate brought does not hold for the new one.
+            let before = entry.server_certificate_der();
+            if before.is_some() && before.as_deref() != der {
+                entry.shared.internet_play = None;
+            }
             entry.set_server_certificate_der(der);
             self.inner.store.replace_entry(entry.clone())?;
             t.poll_state.has_polled_successfully = false;
