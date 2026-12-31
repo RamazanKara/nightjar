@@ -351,9 +351,10 @@ pub fn termination_text(code: i32, http_port: u16) -> Option<String> {
     })
 }
 
-/// [`termination_text`] for a stream whose PC was asked why it ended, and answered `reason` or
-/// nothing. `no_picture_yet`: the stream never showed a picture, on a PC that keeps why a stream
-/// failed (`Some(true)`) or one that can't say (`Some(false)`).
+/// [`termination_text`] for a stream whose PC was asked why it ended: `reason` is empty when
+/// nothing went wrong there, and `None` when no answer came. `no_picture_yet`: the stream never
+/// showed a picture, on a PC that keeps why a stream failed (`Some(true)`) or one that can't say
+/// (`Some(false)`).
 pub fn end_text(
     code: i32,
     http_port: u16,
@@ -376,6 +377,11 @@ pub fn end_text(
                 "A VPN or the router may be blocking it. Try without the VPN, or on another network."
             ),
         ),
+        Some(NoPicture::NoAnswer) => format!(
+            "{}\n{}",
+            tr("The PC did not answer in time."),
+            tr("Check that the PC is awake, connected and running its streaming app."),
+        ),
         None => tr(&termination_text(code, http_port)?).to_owned(),
     };
     Some(with_host_reason(body, reason))
@@ -387,7 +393,7 @@ pub fn with_host_reason(body: String, reason: Option<&str>) -> String {
     if let Some(text) = reason.and_then(guest_text) {
         return text.to_owned();
     }
-    match reason {
+    match reason.filter(|reason| !reason.is_empty()) {
         Some(reason) => with_pc_words(&body, &trf("The PC reported: {}", &[&reason])),
         None => body,
     }
@@ -553,9 +559,16 @@ mod tests {
         );
         assert!(!failed.contains("firewall"), "{failed}");
         // It would say so, and says nothing: its firewall let this device through.
-        let lost = end_text(-100, 47989, Some(true), None).unwrap();
+        let lost = end_text(-100, 47989, Some(true), Some("")).unwrap();
         assert!(shown(&lost).contains("VPN"), "{lost}");
-        assert!(!shown(&lost).contains("firewall"), "{lost}");
+        assert!(!lost.contains("firewall"), "{lost}");
+        assert!(!lost.contains("The PC reported"), "{lost}");
+        // It went to sleep or lost its network meanwhile, so it reports nothing at all.
+        let gone = end_text(-100, 47989, Some(true), None).unwrap();
+        assert_eq!(
+            gone,
+            "The PC did not answer in time.\nCheck that the PC is awake, connected and running its streaming app."
+        );
         // Any other PC, as before.
         let unknown = end_text(-100, 47989, Some(false), None).unwrap();
         assert_eq!(unknown, no_video_text(47989));

@@ -351,11 +351,16 @@ fn waking_a_pc_goes_on_until_it_answers_and_offers_to_retry() {
 #[test]
 fn an_end_without_a_picture_is_a_start_that_failed() {
     use super::session::end_failure;
+    use nightjar_core::http::AppRole;
     use nightjar_desktop_ui::ui::Failure;
-    assert!(end_failure(0, false) == Failure::Start);
-    assert!(end_failure(1, false) == Failure::Stream);
+    assert!(end_failure(0, AppRole::Stream, false) == Failure::Start);
+    assert!(end_failure(1, AppRole::Stream, false) == Failure::Stream);
     assert!(
-        end_failure(0, true) == Failure::Stream,
+        end_failure(0, AppRole::Stream, true) == Failure::Stream,
+        "a reconnect that failed ends a game that ran"
+    );
+    assert!(
+        end_failure(0, AppRole::InputOnly, false) == Failure::Stream,
         "Remote Input shows no picture at all"
     );
 }

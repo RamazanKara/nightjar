@@ -423,7 +423,7 @@ impl<'a> App<'a> {
             .media
             .frames
             .load(std::sync::atomic::Ordering::Relaxed);
-        let failure = end_failure(pictures, running.role == AppRole::InputOnly);
+        let failure = end_failure(pictures, running.role, running.recovery.is_some());
         stream::stop(running, quit);
         if let Some(message) = message {
             self.show_stream_end(app_name, mode, message, failure);
@@ -985,8 +985,8 @@ pub(super) fn leaving_quits(
 }
 
 /// How the page names a stream's end: without a single picture the player saw a start that failed.
-pub(super) fn end_failure(pictures: u64, input_only: bool) -> Failure {
-    if pictures == 0 && !input_only {
+pub(super) fn end_failure(pictures: u64, role: AppRole, reconnects: bool) -> Failure {
+    if pictures == 0 && stream::waits_for_first_picture(role, reconnects) {
         Failure::Start
     } else {
         Failure::Stream

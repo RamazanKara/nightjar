@@ -129,16 +129,21 @@ public class GameTerminationFlowTest {
         }
     }
 
+    private boolean jumboUntested, monitor;
+
     /**
      * A start that never showed a picture, on a PC that keeps why a stream failed or one that can't say; asked why, it
      * answers {@code reason}.
      */
-    private static Game withoutAPicture(int code, boolean keepsWhy, String reason, java.util.concurrent.atomic.AtomicInteger asked) {
+    private Game withoutAPicture(int code, boolean keepsWhy, String reason, java.util.concurrent.atomic.AtomicInteger asked) {
         Game game = establishedGame();
+        game.pcName = "Desk";
+        if (monitor) game.app = new com.limelight.nvstream.http.NvApp("Monitor", 2147483505, false);
         org.robolectric.util.ReflectionHelpers.setField(game.decoderRenderer, "lastVideoFrameTimeMs", 0L);
         game.conn = new MuteConnection() {
             @Override public boolean hasEndedSession(boolean recoveryFollows) { return false; }
             @Override public boolean keepsFailureReason() { return keepsWhy; }
+            @Override public boolean sentJumboUntested() { return jumboUntested; }
             @Override public String hostFailureReason() {
                 asked.incrementAndGet();
                 return reason;
@@ -182,13 +187,22 @@ public class GameTerminationFlowTest {
                 cleanupRecovery(game);
             }
         }
-        // It would say so, and says nothing.
-        game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, true, null, asked);
-        try {
-            assertEquals(game.getString(R.string.no_picture_lost), shown(game, R.id.conn_error_message));
-        } finally {
-            cleanupRecovery(game);
+        // Nothing went wrong there, or it went to sleep meanwhile and answers no more; its monitor alone is asked about too.
+        // The next start tests jumbo frames again.
+        jumboUntested = true;
+        for (String answer : new String[] {"", null}) {
+            monitor = answer == null;
+            game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, true, answer, asked);
+            try {
+                assertEquals(answer != null ? game.getString(R.string.no_picture_lost)
+                                : game.getString(R.string.open_play_no_answer, "Desk") + "\n" + game.getString(R.string.console_pc_off_body),
+                        shown(game, R.id.conn_error_message));
+                assertEquals(game.getString(R.string.jumbo_untested_no_video), shown(game, R.id.conn_error_detail_text));
+            } finally {
+                cleanupRecovery(game);
+            }
         }
+        jumboUntested = monitor = false;
         // Any other PC is not asked, and it stays with the firewall.
         asked.set(0);
         game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, false, capture, asked);
@@ -249,7 +263,7 @@ public class GameTerminationFlowTest {
     @Test
     @Config(shadows = GaveUpBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
     public void aDeviceThePcOnlyLostReconnects() {
-        for (String reason : new String[] {"the client's control stream timed out", null}) {
+        for (String reason : new String[] {"the client's control stream timed out", "", null}) {
             java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
             Game game = endedInASilence(reason, asked);
             try {

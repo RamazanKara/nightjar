@@ -464,11 +464,17 @@ fn transient_start(stage: Stage, code: i32) -> bool {
             || code == nightjar_core::session::error::UNUSABLE_ANSWER)
 }
 
+/// Whether a stream without a picture never started, for the player: not one that brings a lost
+/// stream back, and Remote Input shows none.
+pub fn waits_for_first_picture(role: AppRole, reconnects: bool) -> bool {
+    role != AppRole::InputOnly && !reconnects
+}
+
 struct EventListener {
     session_id: u64,
     /// The PC's HTTP port, which its stream's ports are counted from.
     http_port: u16,
-    /// Whether the PC keeps why a stream failed; none for a stream that shows no picture.
+    /// Whether the PC keeps why a stream failed; none where no first picture is waited for.
     keeps_why: Option<bool>,
     /// Asks the PC why the stream ended.
     client: HostClient,
@@ -550,7 +556,7 @@ impl Listener for EventListener {
         let (events, session_id, http_port) =
             (self.events.clone(), self.session_id, self.http_port);
         let ended = move |said: Option<String>| {
-            if let Some(said) = &said {
+            if let Some(said) = said.as_deref().filter(|said| !said.is_empty()) {
                 logf!("the PC reported: {said}");
             }
             send_event(
@@ -575,7 +581,8 @@ impl Listener for EventListener {
                 .name("stream-ended".into())
                 .spawn(move || {
                     ended(answer_within(REASON_WAIT, move || {
-                        client.server_info_https().ok()?.last_failure
+                        let info = client.server_info_https().ok()?;
+                        Some(info.last_failure.unwrap_or_default())
                     }));
                 });
             if told.is_ok() {
@@ -1470,7 +1477,7 @@ fn connect(
     let listener = Arc::new(EventListener {
         session_id,
         http_port: info.external_port,
-        keeps_why: (role != AppRole::InputOnly).then_some(keeps_why),
+        keeps_why: waits_for_first_picture(role, request.recovery.is_some()).then_some(keeps_why),
         client: client.detached(),
         said: Mutex::new(None),
         events: events.clone(),
@@ -1747,29 +1754,41 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_end_of_a_stream_shows_what_the_pc_answered_without_asking_again() {
+    /// What the player reads of a stream without a picture that ends with `code` on a PC that keeps
+    /// why, and does not answer any more. `said`: what it told the session before.
+    fn told_at_the_end(code: i32, said: Option<&str>) -> String {
         let (events, received) = std::sync::mpsc::channel();
         let listener = EventListener {
             session_id: 7,
             http_port: 47989,
             keeps_why: Some(true),
-            // Nothing listens here: a second question would have no answer to show.
+            // Nothing listens here.
             client: HostClient::new_unauthenticated("127.0.0.1", 1, "tv").unwrap(),
-            said: Mutex::new(Some("The player removed you from the game".to_owned())),
+            said: Mutex::new(said.map(str::to_owned)),
             events,
             media: MediaShared::new(AudioConfiguration::STEREO, false),
         };
-        listener.connection_terminated(0x8000_4005_u32 as i32);
-        let Ok(Event::StreamEnded { reason, .. }) = received.recv_timeout(Duration::from_secs(20))
-        else {
-            panic!("the end was not told");
-        };
-        let shown = reason.expect("a reason");
+        listener.connection_terminated(code);
+        match received.recv_timeout(Duration::from_secs(20)) {
+            Ok(Event::StreamEnded { reason, .. }) => reason.expect("a reason"),
+            _ => panic!("the end was not told"),
+        }
+    }
+
+    #[test]
+    fn the_end_of_a_stream_shows_what_the_pc_answered_without_asking_again() {
+        let removed = Some("The player removed you from the game");
+        let shown = told_at_the_end(0x8000_4005_u32 as i32, removed);
         assert!(
             shown.starts_with("The person playing removed you"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn a_pc_that_does_not_answer_is_not_said_to_report_no_error() {
+        let shown = told_at_the_end(nightjar_core::session::error::NO_VIDEO_TRAFFIC, None);
+        assert!(shown.starts_with("The PC did not answer"), "{shown}");
     }
     use nightjar_policy::http::MovedTo;
     use std::sync::atomic::AtomicBool;

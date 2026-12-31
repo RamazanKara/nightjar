@@ -54,8 +54,8 @@ public final class NightjarSessionJni {
     public static native String terminationTextKey(int code);
 
     /**
-     * Why a stream ended without a single picture ({@code connect_text::NoPicture}): blocked, pc_failed, lost, or null
-     * where {@link #terminationTextKey} says it best.
+     * Why a stream ended without a single picture ({@code connect_text::NoPicture}): blocked, pc_failed, lost, no_answer,
+     * or null where {@link #terminationTextKey} says it best. {@code reason} is NvConnection.hostFailureReason's.
      */
     public static native String noPictureKey(int code, boolean keepsWhy, String reason);
 

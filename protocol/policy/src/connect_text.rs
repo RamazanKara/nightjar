@@ -138,6 +138,9 @@ pub enum NoPicture {
     /// The PC would say so if anything went wrong there, and it doesn't: the picture got lost on
     /// the way here.
     Lost,
+    /// The PC would say so, but it did not answer: it is off or asleep by now, or its network is
+    /// gone.
+    NoAnswer,
 }
 
 impl NoPicture {
@@ -147,20 +150,24 @@ impl NoPicture {
             Self::Blocked => "blocked",
             Self::PcFailed => "pc_failed",
             Self::Lost => "lost",
+            Self::NoAnswer => "no_answer",
         }
     }
 }
 
 /// What to tell about a stream that ended with `code` and never showed a picture; `None` when
-/// [`classify_termination`] says it best. `reason` is what the PC said, `keeps_why` whether it
-/// keeps why a stream failed at all.
-pub fn no_picture(code: i32, keeps_why: bool, reason: Option<&str>) -> Option<NoPicture> {
-    let reason = reason.map(str::trim).filter(|reason| !reason.is_empty());
+/// [`classify_termination`] says it best. `keeps_why`: whether the PC keeps why a stream failed at
+/// all. `said`: what it answered then, empty when nothing went wrong there and `None` when no
+/// answer came.
+pub fn no_picture(code: i32, keeps_why: bool, said: Option<&str>) -> Option<NoPicture> {
     if transport_termination(code) {
         return None;
     }
-    match (classify_termination(code), reason) {
+    match (classify_termination(code), said.map(str::trim)) {
         (_, Some(VIDEO_PING_LOST)) => Some(NoPicture::Blocked),
+        (TerminationTextKey::NoVideoTraffic, None) if keeps_why => Some(NoPicture::NoAnswer),
+        (TerminationTextKey::NoVideoTraffic, Some("")) if keeps_why => Some(NoPicture::Lost),
+        (_, None | Some("")) => None,
         (
             TerminationTextKey::NoVideoTraffic
             | TerminationTextKey::NoVideoFrame
@@ -168,7 +175,6 @@ pub fn no_picture(code: i32, keeps_why: bool, reason: Option<&str>) -> Option<No
             | TerminationTextKey::Unexpected(_),
             Some(_),
         ) => Some(NoPicture::PcFailed),
-        (TerminationTextKey::NoVideoTraffic, None) if keeps_why => Some(NoPicture::Lost),
         _ => None,
     }
 }
@@ -438,14 +444,16 @@ mod tests {
         for code in [NO_VIDEO_TRAFFIC, UNEXPECTED_EARLY, ENDED] {
             assert_eq!(no_picture(code, true, capture), Some(NoPicture::PcFailed));
         }
-        // A PC that keeps why and says nothing sent its picture; any other PC can't say.
-        for silent in [None, Some(""), Some("  ")] {
-            assert_eq!(
-                no_picture(NO_VIDEO_TRAFFIC, true, silent),
-                Some(NoPicture::Lost)
-            );
-            assert_eq!(no_picture(NO_VIDEO_TRAFFIC, false, silent), None);
-            assert_eq!(no_picture(ENDED, true, silent), None);
+        // A PC that keeps why and has nothing to say sent its picture, one that is not there any
+        // more is no such PC, and any other can't say.
+        for (said, why) in [
+            (None, NoPicture::NoAnswer),
+            (Some(""), NoPicture::Lost),
+            (Some("  "), NoPicture::Lost),
+        ] {
+            assert_eq!(no_picture(NO_VIDEO_TRAFFIC, true, said), Some(why));
+            assert_eq!(no_picture(NO_VIDEO_TRAFFIC, false, said), None);
+            assert_eq!(no_picture(ENDED, true, said), None);
         }
         // These say what happened and what to do by themselves.
         for code in [

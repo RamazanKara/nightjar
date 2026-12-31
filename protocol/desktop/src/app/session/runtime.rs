@@ -52,7 +52,7 @@ pub(crate) enum StreamEnd {
 }
 
 impl StreamEnd {
-    /// What the player reads, with the PC's own `reason` where it gave one.
+    /// What the player reads, with the PC's own `reason` where it gave one ([`stream::end_text`]).
     pub(super) fn text(self, reason: Option<&str>) -> Option<String> {
         match self {
             Self::Words(words) => Some(stream::doctor::with_host_reason(words, reason)),
@@ -64,7 +64,7 @@ impl StreamEnd {
             } => {
                 let text = stream::end_text(code, http_port, no_picture_yet, reason)?;
                 let test = jumbo_untested
-                    && reason.is_none()
+                    && reason.is_none_or(str::is_empty)
                     && code == nightjar_core::session::error::NO_VIDEO_TRAFFIC;
                 Some(if test {
                     format!("{text}\n\n{}", stream::jumbo_untested_text())
@@ -179,7 +179,7 @@ impl App {
     }
 
     /// Shows the message of a stream the PC failed once the poll after it answered, with the
-    /// PC's reason, or after `REASON_WAIT` without it.
+    /// PC's reason, or after `REASON_WAIT` as that of a PC that does not answer.
     pub(crate) fn show_pending_end(&mut self) {
         let Some(pending) = &self.pending_end else {
             return;
