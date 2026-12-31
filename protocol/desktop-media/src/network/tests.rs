@@ -343,6 +343,7 @@ fn only_an_answer_that_differs_from_the_last_is_news() {
     assert!(plan.read(&Network { ssid: Some("Guest".into()), ..on_wifi(720) }, start), "the network's name");
     assert!(plan.read(&Network { metered: true, ssid: Some("Guest".into()), ..on_wifi(720) }, start), "its cost");
     assert!(plan.read(&Network { cellular: true, ..Default::default() }, start), "its kind");
+    assert!(plan.read(&Network { offline: true, ..Default::default() }, start), "no network at all");
     let failed = Network { error: Some("no answer".into()), ..Default::default() };
     assert!(plan.read(&failed, start), "a read that failed");
     assert!(!plan.read(&failed, start));

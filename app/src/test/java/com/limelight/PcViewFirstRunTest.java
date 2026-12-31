@@ -207,6 +207,9 @@ public class PcViewFirstRunTest {
             TextView settings = screen.findViewById(R.id.discovery_settings);
             assertEquals(screen.getString(R.string.first_run_none), title.getText().toString());
             assertEquals(screen.getString(R.string.first_run_offline), router.getText().toString());
+            TestNetwork.only(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_BLUETOOTH);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
+            assertEquals("neither leads to the PC", screen.getString(R.string.first_run_offline), router.getText().toString());
             assertEquals(screen.getString(R.string.first_run_wifi_settings), settings.getText().toString());
             assertTrue(settings.isShown() && ruby(settings));
             assertFalse("one ruby action", ruby(screen.findViewById(R.id.discovery_add)));
@@ -214,8 +217,7 @@ public class PcViewFirstRunTest {
             assertEquals(android.provider.Settings.ACTION_WIFI_SETTINGS, Shadows.shadowOf(screen).getNextStartedActivity().getAction());
 
             TestNetwork.only(NetworkCapabilities.TRANSPORT_WIFI);
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
-            assertEquals(screen.getString(R.string.searching_pc), title.getText().toString());
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertEquals(screen.getString(R.string.first_run_step_router), router.getText().toString());
             assertFalse(settings.isShown());
             assertTrue(ruby(screen.findViewById(R.id.discovery_add)));
@@ -225,7 +227,7 @@ public class PcViewFirstRunTest {
         }
     }
 
-    /** A VPN lets most devices see their own network, so nobody is sent to its settings while the search may still find the PC. */
+    /** A VPN lets most devices see their own network, and many have one on to reach their PC: it takes no button's place. */
     @Test
     @Config(qualifiers = PHONE + "-night-xhdpi")
     public void aVpnIsNamedOnceTheSearchFoundNothing() {
@@ -234,11 +236,18 @@ public class PcViewFirstRunTest {
         try {
             Library screen = controller.get();
             TextView router = screen.findViewById(R.id.first_run_router);
+            View vpn = screen.findViewById(R.id.discovery_vpn), add = screen.findViewById(R.id.discovery_add);
+            int ink = router.getCurrentTextColor();
             assertEquals(screen.getString(R.string.first_run_step_router), router.getText().toString());
-            assertFalse(screen.findViewById(R.id.discovery_settings).isShown());
+            assertFalse(vpn.isShown());
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
             assertEquals(screen.getString(R.string.first_run_vpn), router.getText().toString());
-            screen.findViewById(R.id.discovery_settings).performClick();
+            assertEquals("a hint, no fault", ink, router.getCurrentTextColor());
+            assertFalse(screen.findViewById(R.id.discovery_settings).isShown());
+            assertTrue(ruby(add));
+            ScreenShots.fit(screen, 824, 1830);
+            assertTrue("last", vpn.isShown() && top(vpn) > top(add));
+            vpn.performClick();
             assertEquals(android.provider.Settings.ACTION_VPN_SETTINGS, Shadows.shadowOf(screen).getNextStartedActivity().getAction());
         } finally {
             controller.pause().stop().destroy();
@@ -248,13 +257,13 @@ public class PcViewFirstRunTest {
 
     @Test
     public void onlyWhatKeepsEveryPcAwayIsNamed() {
-        assertEquals(FirstRunWords.Trouble.NONE, FirstRunWords.Trouble.of(true, true, false, true));
-        assertEquals("mobile data beside a hotspot or Wi-Fi", FirstRunWords.Trouble.NONE, FirstRunWords.Trouble.of(true, true, false, false));
-        assertEquals(FirstRunWords.Trouble.MOBILE_DATA, FirstRunWords.Trouble.of(false, true, false, false));
-        assertEquals("a VPN over mobile data", FirstRunWords.Trouble.MOBILE_DATA, FirstRunWords.Trouble.of(false, true, true, true));
-        assertEquals(FirstRunWords.Trouble.OFFLINE, FirstRunWords.Trouble.of(false, false, false, false));
-        assertEquals("only the VPN shows", FirstRunWords.Trouble.NONE, FirstRunWords.Trouble.of(false, false, true, false));
-        assertEquals(FirstRunWords.Trouble.VPN, FirstRunWords.Trouble.of(false, false, true, true));
+        assertEquals("mobile data beside a hotspot or Wi-Fi", R.string.first_run_step_router, FirstRunWords.step(true, true, false, true));
+        assertEquals(R.string.first_run_mobile_data, FirstRunWords.step(false, true, false, false));
+        assertEquals("a VPN over mobile data", R.string.first_run_mobile_data, FirstRunWords.step(false, true, true, true));
+        assertEquals(R.string.first_run_offline, FirstRunWords.step(false, false, false, false));
+        assertEquals("only the VPN is left", R.string.first_run_offline, FirstRunWords.step(false, false, true, true));
+        assertEquals(R.string.first_run_step_router, FirstRunWords.step(true, false, true, false));
+        assertEquals(R.string.first_run_vpn, FirstRunWords.step(true, false, true, true));
     }
 
     /** The PC shows a code that adds and pairs it at once: with a camera that is the shortest way, and Add PC stays beside it. */
@@ -321,7 +330,7 @@ public class PcViewFirstRunTest {
             com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_LEFT);
             assertTrue(settings.isFocused());
             TestNetwork.only(NetworkCapabilities.TRANSPORT_ETHERNET);
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertTrue("the button left with its reason, not the focus", add.isFocused());
         } finally {
             controller.pause().stop().destroy();

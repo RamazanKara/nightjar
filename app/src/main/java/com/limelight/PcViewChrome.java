@@ -215,7 +215,7 @@ final class PcViewChrome {
                 view.refreshVisibility();
             });
         }
-        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help}) {
+        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn}) {
             view.findViewById(id).setOnFocusChangeListener(back);
         }
         setUpTip();

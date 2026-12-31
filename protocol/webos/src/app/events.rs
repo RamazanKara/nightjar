@@ -199,16 +199,15 @@ impl<'a> App<'a> {
         }
     }
 
-    /// Keeps looking for a first PC, and tells the pages whether a search runs.
+    /// Keeps looking for a first PC, and tells the pages whether a search runs and could find one.
     fn sync_search(&mut self, now: Instant) {
         let empty = self.model.list.is_empty();
-        if self.network.look(empty, now) {
-            self.hosts.search_again();
-        }
         self.hosts.keep_searching(empty, now);
-        let (searching, offline) = (self.hosts.searching(), self.network.offline());
-        if (self.model.discovering, self.model.offline) != (searching, offline) {
-            (self.model.discovering, self.model.offline) = (searching, offline);
+        let searching = self.hosts.searching();
+        let offline = empty && !nightjar_core::route::on_a_network();
+        if self.model.discovering != searching || self.launcher.network.offline != offline {
+            self.model.discovering = searching;
+            self.launcher.network.offline = offline;
             self.dirty = true;
         }
     }

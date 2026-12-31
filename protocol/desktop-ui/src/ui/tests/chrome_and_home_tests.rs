@@ -530,7 +530,7 @@ fn a_device_on_no_network_hears_of_it_at_once() {
     for discovering in [true, false] {
         let mut f = first_run_frames(Vec::new());
         f.hosts.discovering = discovering;
-        f.hosts.offline = true;
+        f.l.network.offline = true;
         f.l.go(Screen::Hosts);
         f.settle();
         assert!(
@@ -543,21 +543,33 @@ fn a_device_on_no_network_hears_of_it_at_once() {
             galley_inks(&clipped.shape, offline, &mut inks);
         }
         assert_eq!(inks, [*crate::theme::WARN]);
-        f.hosts.offline = false;
+        f.l.network.offline = false;
         f.hosts.discovering = true;
         f.settle();
         assert!(shows(&f, router) && !shows(&f, offline), "{:?}", f.drawn);
     }
     // Mobile data alone keeps a phone from its PC; a computer may have it beside its own network.
+    // No permission helps there, also once the search has found nothing for a while.
     for phone in [true, false] {
         let mut f = first_run_frames(Vec::new());
         f.l.ios = phone;
         f.l.network.cellular = true;
         f.l.go(Screen::Hosts);
         f.settle();
+        let started = std::time::Instant::now() - std::time::Duration::from_secs(11);
+        f.ctx
+            .data_mut(|d| d.insert_temp(Id::unique("first-run-search-since"), Some(started)));
+        f.settle();
+        assert!(shows(&f, "Search again"), "{:?}", f.drawn);
         assert_eq!(
             (shows(&f, mobile), shows(&f, router)),
             (phone, !phone),
+            "{:?}",
+            f.drawn
+        );
+        assert_eq!(
+            shows(&f, "Open system settings"),
+            crate::device::HAS_APP_SETTINGS && !phone,
             "{:?}",
             f.drawn
         );

@@ -25,8 +25,12 @@ public final class TestNetwork {
     /** Exactly these, one for each of {@code NetworkCapabilities.TRANSPORT_*}; the computer the test runs on has no say. */
     public static void only(int... transports) {
         FirstRunWords.ownNetwork = () -> false;
-        ShadowConnectivityManager connectivity = Shadows.shadowOf((ConnectivityManager)
-                RuntimeEnvironment.getApplication().getSystemService(Context.CONNECTIVITY_SERVICE));
+        ConnectivityManager manager = (ConnectivityManager)
+                RuntimeEnvironment.getApplication().getSystemService(Context.CONNECTIVITY_SERVICE);
+        ShadowConnectivityManager connectivity = Shadows.shadowOf(manager);
+        for (Network network : manager.getAllNetworks()) {
+            for (ConnectivityManager.NetworkCallback told : connectivity.getNetworkCallbacks()) told.onLost(network);
+        }
         connectivity.clearAllNetworks();
         NetworkInfo connected = ShadowNetworkInfo.newInstance(
                 NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED);
@@ -36,6 +40,7 @@ public final class TestNetwork {
             Shadows.shadowOf(has).addTransportType(transports[i]);
             connectivity.addNetwork(network, connected);
             connectivity.setNetworkCapabilities(network, has);
+            for (ConnectivityManager.NetworkCallback told : connectivity.getNetworkCallbacks()) told.onCapabilitiesChanged(network, has);
         }
     }
 

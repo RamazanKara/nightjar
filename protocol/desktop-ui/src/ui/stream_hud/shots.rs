@@ -10,7 +10,6 @@ use rubylight_native_api::mcp_ipc::{
 
 use super::*;
 use crate::input_source::InputSource;
-use crate::strings::trf;
 use crate::theme::{self, Look};
 use crate::ui::control_center as center;
 
@@ -159,48 +158,6 @@ fn hud_overlay_screenshots() {
                 stats(ctx, Align2::LEFT_TOP, vec2(12.0, 12.0), what, look);
             },
         );
-    }
-}
-
-/// The first game's one line on the menu and the way out, as each device words it.
-#[test]
-#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
-fn first_game_overlay_screenshots() {
-    let keys = "Press {} for the menu or to leave";
-    for (name, size, words) in [
-        (
-            "desktop",
-            vec2(1440.0, 900.0),
-            trf(keys, &[&"Ctrl+Alt+Shift+Tab"]),
-        ),
-        ("deck", vec2(853.0, 533.0), trf(keys, &[&"Start+Back"])),
-        (
-            "tv",
-            vec2(960.0, 540.0),
-            tr("Hold BACK on the remote for the menu or to leave").into(),
-        ),
-        (
-            "iphone",
-            vec2(852.0, 393.0),
-            tr("Tap with three fingers for the menu or to leave").into(),
-        ),
-        (
-            "iphone-upright",
-            vec2(393.0, 852.0),
-            tr("Tap with three fingers for the menu or to leave").into(),
-        ),
-    ] {
-        for (look, over, video) in CASES {
-            shoot(
-                &format!("first-game-{name}-{look}"),
-                size,
-                over,
-                video,
-                |ctx| {
-                    toast(ctx, &words);
-                },
-            );
-        }
     }
 }
 

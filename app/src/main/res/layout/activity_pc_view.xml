@@ -90,6 +90,11 @@
                     <com.limelight.ui.GlassButton android:id="@+id/discovery_reveal" style="@style/Widget.Nightjar.Glass.Control"
                         android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
                         android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help" />
+                    <!-- Last: many have their VPN on to reach the PC. -->
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_vpn" style="@style/Widget.Nightjar.Glass.Control.Big"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
+                        android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help"
+                        android:text="@string/first_run_vpn_settings" app:icon="@drawable/ic_glass_settings" />
                 </com.limelight.ui.WrapRow>
                 <!-- Over the PCs found: what they are, and that the search goes on. -->
                 <com.limelight.ui.WrapRow android:id="@+id/first_run_found" android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -28,6 +29,8 @@ import com.limelight.preferences.QrScanActivity;
 import com.limelight.ui.GlassButton;
 import com.limelight.ui.GlassForm;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -35,73 +38,42 @@ import java.util.function.BooleanSupplier;
  * first one. Where this device itself keeps every PC away, the second step says so and the first action opens the settings for it.
  */
 final class FirstRunWords {
-    /** Why no PC can show up here, as far as Android knows it. */
-    enum Trouble {
-        NONE(R.string.first_run_step_router, 0, null),
-        OFFLINE(R.string.first_run_offline, R.string.first_run_wifi_settings, Settings.ACTION_WIFI_SETTINGS),
-        MOBILE_DATA(R.string.first_run_mobile_data, R.string.first_run_wifi_settings, Settings.ACTION_WIFI_SETTINGS),
-        VPN(R.string.first_run_vpn, R.string.first_run_vpn_settings, Settings.ACTION_VPN_SETTINGS);
+    /** What a network of this device is to the search for the PC. */
+    private enum Reach {
+        LAN, MOBILE, VPN, OTHER;
 
-        final int words, button;
-        final String settings;
-
-        Trouble(int words, int button, String settings) {
-            this.words = words;
-            this.button = button;
-            this.settings = settings;
-        }
-
-        /** {@code near}: a network other than mobile data and a VPN. A VPN hides PCs only sometimes, so it waits for an empty search. */
-        static Trouble of(boolean near, boolean mobile, boolean vpn, boolean settled) {
-            if (vpn && (near || !mobile)) return settled ? VPN : NONE;
-            return near ? NONE : mobile ? MOBILE_DATA : OFFLINE;
-        }
-
-        @SuppressWarnings("deprecation")
-        static Trouble now(Context context, boolean settled) {
-            ConnectivityManager connectivity = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (connectivity == null) return NONE;
-            boolean near = false, mobile = false, vpn = false;
-            try {
-                for (Network network : connectivity.getAllNetworks()) {
-                    NetworkCapabilities has = connectivity.getNetworkCapabilities(network);
-                    if (has == null) continue;
-                    // A VPN also has the transport of what it runs over, which is a network of its own.
-                    if (has.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) vpn = true;
-                    else if (has.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) mobile = true;
-                    else near = true;
-                }
-            } catch (RuntimeException e) {
-                // Some devices refuse to say. The usual step is right for most.
-                return NONE;
-            }
-            // Android lists no network for this device's own hotspot, which the PC can be on.
-            return of(near || ownNetwork.getAsBoolean(), mobile, vpn, settled);
+        static Reach of(NetworkCapabilities has) {
+            // A VPN also has the transport of what it runs over, which is a network of its own.
+            if (has.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return VPN;
+            if (has.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || has.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    || has.hasTransport(NetworkCapabilities.TRANSPORT_USB)) return LAN;
+            return has.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? MOBILE : OTHER;
         }
     }
 
+    /** Android lists no network for this device's own hotspot, which the PC can be on. */
     @VisibleForTesting
     static BooleanSupplier ownNetwork = MdnsDiscoveryAgent::hasLocalNetwork;
 
     /** How long "searching" stands before the words say that no PC was found yet. */
     private static final long SETTLED_MS = 8000;
-    /** How often this device's networks are looked at while no PC is there. */
-    private static final long LOOK_MS = 2000;
     /** Where the PC's app comes from: set off in the words, since it has to be typed on the PC. */
     private static final String SITE = "rubylight.de";
 
     private final PcView view;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable look = this::look;
+    private final Runnable write = this::write;
     private TextView message, hint, router;
-    private View steps;
+    private View steps, vpn;
     private GlassButton settings, scan, add;
     private boolean camera;
     /** There is a PC to pair with: the words say how. */
     private boolean found;
     /** When the search for a first PC began; negative while none runs. */
     private long since = -1;
-    private Trouble trouble = Trouble.NONE;
+    /** This device's networks, null where Android does not say, and what tells of changes while the search runs. */
+    private Map<Network, Reach> networks;
+    private ConnectivityManager.NetworkCallback changes;
 
     FirstRunWords(PcView view) {
         this.view = view;
@@ -113,14 +85,15 @@ final class FirstRunWords {
         steps = view.findViewById(R.id.first_run_steps);
         router = view.findViewById(R.id.first_run_router);
         settings = view.findViewById(R.id.discovery_settings);
+        vpn = view.findViewById(R.id.discovery_vpn);
         scan = view.findViewById(R.id.discovery_scan);
         add = view.findViewById(R.id.discovery_add);
         // Nobody holds a TV's webcam up to the PC's screen: there the code stays a choice of Add PC.
         camera = GlassForm.of(view) != GlassForm.TELEVISION && QrScanActivity.hasCamera(view);
         ((TextView) view.findViewById(R.id.first_run_app)).setText(getTheApp(view));
         ((TextView) view.findViewById(R.id.first_run_appears)).setText(camera ? R.string.first_run_step_scan : R.string.first_run_step_appears);
-        settings.setOnClickListener(v -> openSettings());
-        write();
+        settings.setOnClickListener(v -> open(Settings.ACTION_WIFI_SETTINGS));
+        vpn.setOnClickListener(v -> open(Settings.ACTION_VPN_SETTINGS));
     }
 
     /** The first step, with the address to type set off. */
@@ -157,7 +130,10 @@ final class FirstRunWords {
     /** The search for a first PC begins, or ends: discovery stopped, or there is one. */
     void search(boolean runs) {
         since = runs ? SystemClock.uptimeMillis() : -1;
-        look();
+        handler.removeCallbacks(write);
+        if (runs) handler.postDelayed(write, SETTLED_MS);
+        follow(runs);
+        write();
     }
 
     void setFound(boolean found) {
@@ -166,15 +142,44 @@ final class FirstRunWords {
         search(false);
     }
 
-    private void look() {
-        handler.removeCallbacks(look);
-        if (message == null) return;
-        write();
-        if (since >= 0) handler.postDelayed(look, LOOK_MS);
+    void stop() {
+        handler.removeCallbacks(write);
+        follow(false);
     }
 
-    void stop() {
-        handler.removeCallbacks(look);
+    /** Looks what this device is on; while the search {@code runs}, Android tells of every change. */
+    @SuppressWarnings("deprecation")
+    private void follow(boolean runs) {
+        ConnectivityManager connectivity = view.getSystemService(ConnectivityManager.class);
+        if (connectivity == null) return;
+        try {
+            if (changes != null) connectivity.unregisterNetworkCallback(changes);
+            changes = null;
+            if (!runs && networks != null) return;
+            Map<Network, Reach> now = new ConcurrentHashMap<>();
+            for (Network network : connectivity.getAllNetworks()) {
+                NetworkCapabilities has = connectivity.getNetworkCapabilities(network);
+                if (has != null) now.put(network, Reach.of(has));
+            }
+            networks = now;
+            if (!runs) return;
+            changes = new ConnectivityManager.NetworkCallback() {
+                @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities has) {
+                    Reach reach = Reach.of(has);
+                    if (now.put(network, reach) != reach) handler.post(write);
+                }
+
+                @Override public void onLost(Network network) {
+                    if (now.remove(network) != null) handler.post(write);
+                }
+            };
+            connectivity.registerNetworkCallback(new NetworkRequest.Builder()
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), changes);
+        } catch (RuntimeException e) {
+            // Some devices refuse to say. The usual step is right for most.
+            networks = null;
+            changes = null;
+        }
     }
 
     /** The first of the actions that show: the ruby one while no PC is found, and where the focus starts. */
@@ -182,24 +187,38 @@ final class FirstRunWords {
         return settings.getVisibility() == View.VISIBLE ? settings : scan.getVisibility() == View.VISIBLE ? scan : add;
     }
 
+    /** The second step, or why no PC shows up. A VPN hides it only sometimes, and many need theirs: it waits for an empty search. */
+    @VisibleForTesting
+    static int step(boolean lan, boolean mobile, boolean vpn, boolean settled) {
+        if (!lan) return mobile ? R.string.first_run_mobile_data : R.string.first_run_offline;
+        return vpn && settled ? R.string.first_run_vpn : R.string.first_run_step_router;
+    }
+
     private void write() {
+        if (message == null) return;
         boolean settled = since >= 0 && SystemClock.uptimeMillis() - since >= SETTLED_MS;
-        trouble = found ? Trouble.NONE : Trouble.now(view, settled);
-        boolean blocked = trouble != Trouble.NONE;
-        write(message, found ? R.string.first_run_choose
-                : settled || trouble == Trouble.OFFLINE ? R.string.first_run_none : R.string.searching_pc);
+        int step = found || networks == null ? R.string.first_run_step_router
+                : step(networks.containsValue(Reach.LAN) || ownNetwork.getAsBoolean(),
+                        networks.containsValue(Reach.MOBILE), networks.containsValue(Reach.VPN), settled);
+        boolean offline = step == R.string.first_run_offline, blocked = offline || step == R.string.first_run_mobile_data;
+        write(message, found ? R.string.first_run_choose : settled || offline ? R.string.first_run_none : R.string.searching_pc);
         hint.setVisibility(found ? View.VISIBLE : View.GONE);
         steps.setVisibility(found ? View.GONE : View.VISIBLE);
-        write(router, trouble.words);
+        write(router, step);
         router.setTextColor(MaterialColors.getColor(router, blocked ? R.attr.glassWarn : com.google.android.material.R.attr.colorOnSurfaceVariant));
-        boolean onSettings = settings.isFocused();
-        if (blocked) write(settings, trouble.button);
-        settings.setVisibility(blocked ? View.VISIBLE : View.GONE);
         scan.setVisibility(camera && !found ? View.VISIBLE : View.GONE);
+        show(settings, blocked);
+        show(vpn, step == R.string.first_run_vpn);
         scan.setMoon(!blocked);
         // Once there is a PC its Pair is ruby, and Add PC steps down.
         add.setMoon(!found && first() == add);
-        if (onSettings && !blocked) first().requestFocus();
+    }
+
+    /** A button that goes leaves the focus to the first. */
+    private void show(View button, boolean shown) {
+        boolean focused = button.isFocused();
+        button.setVisibility(shown ? View.VISIBLE : View.GONE);
+        if (focused && !shown) first().requestFocus();
     }
 
     /** The lines are read out as they change, so the same words are not set again. */
@@ -208,8 +227,8 @@ final class FirstRunWords {
         if (!TextUtils.equals(text, line.getText())) line.setText(text);
     }
 
-    private void openSettings() {
-        for (String page : new String[] {trouble.settings, Settings.ACTION_SETTINGS}) {
+    private void open(String settings) {
+        for (String page : new String[] {settings, Settings.ACTION_SETTINGS}) {
             try {
                 view.startActivity(new Intent(page));
                 return;

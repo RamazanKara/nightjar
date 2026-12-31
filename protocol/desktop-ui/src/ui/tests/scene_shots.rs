@@ -15,7 +15,6 @@
 //! `open <title>` goes to the page of that game, `press <words>` stands for a click on what is called that,
 //! `write <text>` for typing it, and `ask <dialog>` opens a dialog that only the app itself can:
 //! `backup-save`, `backup-open`, `backup-review`, `moonlight` or `shortcut`. `ask pc-menu` opens the PC's menu.
-//! `ask connecting` starts a game, and `ask no-picture` ends its start because a firewall lets no picture through.
 //!
 //! Looks are `night`, `day`, `oled` and `hc`. `art=cover` and `art=none` take the game on the stage or on the
 //! page its wide art and all of it, `long` gives it a long title, `idle` ends it, `empty` leaves the PC without games and
@@ -36,7 +35,6 @@ use std::time::{Duration, Instant};
 use nightjar_policy::console::pictures::{Chosen, OWN_TILE, PcApp};
 use nightjar_policy::game_info::job::{Reply, Request};
 
-use super::super::launch_scene::Failure;
 use super::*;
 use crate::config::{Language, Theme};
 use crate::cover_choice::{CoverService, CoverSource, Listing, SearchState};
@@ -201,9 +199,7 @@ fn scene(line: &str) -> Result<Scene, String> {
             }
             Some(("press", name)) => Do::Press(name.trim().to_owned()),
             Some(("ask", name)) => {
-                if !STARTS.contains(&name.trim()) {
-                    asked(name.trim(), 0)?;
-                }
+                asked(name.trim(), 0)?;
                 Do::Ask(name.trim().to_owned())
             }
             Some(("write", text)) => Do::Write(text.trim().to_owned()),
@@ -395,7 +391,7 @@ fn dressed(scene: &Scene) -> Frames {
     } else {
         crate::config::ReduceMotion::Reduce
     };
-    f.hosts.offline = has("offline");
+    f.l.network.offline = has("offline");
     f.l.network.cellular = has("cellular");
     if has("settled") {
         let since = Instant::now().checked_sub(Duration::from_secs(60));
@@ -583,41 +579,6 @@ fn asked(name: &str, pc: u64) -> Result<Dialog, String> {
     })
 }
 
-/// What `ask` shows of a game's start.
-const STARTS: [&str; 2] = ["connecting", "no-picture"];
-
-/// A start of the demo's game, under way or failed as behind a firewall.
-fn start(f: &mut Frames, page: &str) {
-    let way = match f.l.input_source {
-        InputSource::Remote => tr("Hold BACK on the remote for the menu or to leave").to_owned(),
-        _ if f.l.ios => tr("Tap with three fingers for the menu or to leave").to_owned(),
-        _ => trf("Press {} for the menu or to leave", &[&"Start+Back"]),
-    };
-    let launch = ConnectingView {
-        app: "Open World".into(),
-        host: f.hosts.list[0].display_name().into(),
-        stage: "Starting video".into(),
-        host_id: f.hosts.list[0].id,
-        app_id: 1002,
-        notice: None,
-        hint: Some(way),
-    };
-    if page == "connecting" {
-        f.connecting = Some(launch);
-        return;
-    }
-    let ended = 0x8000_4005_u32 as i32;
-    let body = nightjar_desktop_config::failure_text::end_text(
-        ended,
-        47989,
-        Some(true),
-        Some("client video ping timed out"),
-    );
-    let settings = settings_line((1920, 1080, 60, 20_000));
-    let body = body.expect("a failure in words");
-    f.l.connection_failed(launch, body, Some(settings), Failure::Start);
-}
-
 /// The middle of what a screen reader is told is called `name`: a control before a mere text.
 fn middle_of(f: &Frames, name: &str) -> Option<Pos2> {
     let nodes = &f.access.as_ref()?.nodes;
@@ -662,11 +623,6 @@ fn act(f: &mut Frames, step: &Do) {
             f.click_at(at, egui::PointerButton::Primary);
             f.settle();
             come(f);
-            return;
-        }
-        Do::Ask(name) if STARTS.contains(&name.as_str()) => {
-            start(f, name);
-            f.settle();
             return;
         }
         Do::Ask(name) => {

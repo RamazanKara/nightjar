@@ -325,7 +325,7 @@ fn the_steps_and_their_actions_fit_every_window() {
                 if tv {
                     f.l.input_source = crate::input_source::InputSource::Remote;
                 }
-                f.hosts.offline = !searching;
+                f.l.network.offline = !searching;
                 let mobile = MobileContext {
                     safe: SafeAreaInsets {
                         top,

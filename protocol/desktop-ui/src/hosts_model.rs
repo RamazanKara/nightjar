@@ -805,8 +805,6 @@ pub enum StoreLookup {
 pub struct Hosts {
     pub list: Vec<Host>,
     pub discovering: bool,
-    /// This device is on no network at all, so no search can find a PC. Only read while no PC is known.
-    pub offline: bool,
     pub has_identity: bool,
     facts_source: Option<Arc<dyn FactsSource>>,
     pub facts: Arc<HashMap<String, Facts>>,
@@ -828,7 +826,6 @@ impl Hosts {
         Self {
             list,
             discovering: false,
-            offline: false,
             has_identity: false,
             facts_source: None,
             facts: Arc::new(HashMap::new()),

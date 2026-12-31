@@ -553,7 +553,7 @@ impl Launcher {
             (reason, false)
         } else if !self.identity_ready {
             (tr("Creating this device’s pairing key…"), true)
-        } else if view.hosts.offline
+        } else if (self.network.offline && !self.found_shown)
             || settled_without_results(
                 view.hosts.discovering,
                 view.hosts.list.is_empty(),
@@ -579,8 +579,8 @@ impl Launcher {
 
     /// Why no PC can show up while it stays like this, where the device knows it itself. Only a phone
     /// or tablet is asked for mobile data: a computer may have it beside its own network.
-    fn network_trouble(&self, view: &View<'_>) -> Option<&'static str> {
-        if view.hosts.offline {
+    fn network_trouble(&self) -> Option<&'static str> {
+        if self.network.offline {
             Some(tr(
                 "This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.",
             ))
@@ -604,12 +604,12 @@ impl Launcher {
         if !self.identity_ready || self.identity_error.is_some() {
             return Vec::new();
         }
-        if !view.hosts.discovering && !view.hosts.offline {
+        if !view.hosts.discovering && !self.network.offline {
             return vec![Line::advice(tr(
                 "Not seen on this network? Check both devices are on the same network, or add the PC by address.",
             ))];
         }
-        let router = match self.network_trouble(view) {
+        let router = match self.network_trouble() {
             Some(trouble) => (trouble, *WARN),
             None => (
                 tr("Connect the PC and this device to the same router, by cable or Wi-Fi."),
@@ -636,7 +636,7 @@ impl Launcher {
         .collect();
         // macOS and iOS never say that Local Network was refused: the search only stays empty, and an
         // address typed by hand needs the same permission.
-        if !searching && !view.hosts.offline && crate::device::HAS_APP_SETTINGS {
+        if !searching && self.network_trouble().is_none() && crate::device::HAS_APP_SETTINGS {
             lines.push(Line::advice(tr(
                 "Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.",
             )));
@@ -673,11 +673,14 @@ impl Launcher {
         // Nightjar on the network, or after starting the PC's streaming app. Without a network it starts
         // by itself once there is one.
         let retry = !searching
-            && !view.hosts.offline
+            && !self.network.offline
             && self.identity_ready
             && self.identity_error.is_none();
         // Where the words ask for a permission, the system's page for it is one press away.
-        let permission = crate::device::HAS_APP_SETTINGS && retry && !self.found_shown;
+        let permission = crate::device::HAS_APP_SETTINGS
+            && retry
+            && !self.found_shown
+            && self.network_trouble().is_none();
         let mut actions = first_run_actions(self.found_shown, retry, permission, self.ios);
         let hidden = self.hidden_count(view.hosts);
         if hidden > 0 {

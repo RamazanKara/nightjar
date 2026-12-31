@@ -93,6 +93,12 @@ pub fn has_route(address: &str) -> bool {
     }
 }
 
+/// Whether the system has a way to anywhere at all, through a router: by cable, Wi-Fi or mobile
+/// data. The adapters of Docker, WSL or a VPN on their own are none. As cheap as [`has_route`].
+pub fn on_a_network() -> bool {
+    has_route("192.0.2.1") || has_route("2001:db8::1")
+}
+
 /// A port of a PC that answered a check, and the local address the check left from.
 struct Answer {
     host: String,

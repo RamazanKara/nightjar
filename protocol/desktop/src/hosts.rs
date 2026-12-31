@@ -201,8 +201,6 @@ pub struct Hosts {
     swept_at: Option<Instant>,
     /// Whether this network is being searched for PCs: the first run's orbit runs on it.
     pub(crate) discovering: bool,
-    /// Whether this device is on a network at all, while no PC is known.
-    network: nightjar_core::hosts::on_network::NetworkWatch,
     /// Each PC's workers, one per [`Lane`]: a thread that lives as long as the PC is listed runs
     /// its lane's requests in turn, instead of a new thread for each. Dropping the sender ends it.
     pc_workers: HashMap<(u64, Lane), Sender<PcJob>>,
@@ -417,7 +415,6 @@ impl Hosts {
             searched_at: None,
             swept_at: None,
             discovering: false,
-            network: Default::default(),
             pc_workers: HashMap::new(),
             workstation_agent_action_tx: Mutex::new(None),
             game_info: None,
@@ -565,9 +562,6 @@ impl Hosts {
         let due = self.due(now, shown, waking);
         let mut started = self.check_waking_lan(now, waking);
         if shown {
-            if self.network.look(self.list.is_empty(), now) {
-                self.search_again();
-            }
             self.keep_searching(now);
         }
         for id in due {
@@ -1148,7 +1142,6 @@ impl Hosts {
             self.waker.clone(),
         );
         out.discovering = self.discovering;
-        out.offline = self.network.offline();
         out.has_identity = self.identity.is_some();
         out.facts = Arc::clone(&self.facts);
         out.facts_asked = Arc::clone(&self.facts_asked);

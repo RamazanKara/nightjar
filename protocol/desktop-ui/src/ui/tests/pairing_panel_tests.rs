@@ -524,6 +524,8 @@ fn retrying_discovery_keeps_found_pcs_and_closing_help_returns_to_the_action() {
     );
     assert!(matches!(commands.as_slice(), [Command::SearchAgain]));
     f.hosts.discovering = true;
+    // Its network gone for a moment does not make a PC that was found one that was not.
+    f.l.network.offline = true;
     f.settle();
     assert!(shows(&f, "Searching for PCs…") && !shows(&f, "Search again"));
     assert!(shows(&f, "Pair") && shows(&f, "Studio"));
