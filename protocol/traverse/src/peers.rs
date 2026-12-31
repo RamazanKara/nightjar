@@ -126,26 +126,11 @@ pub fn is_tunnelled_ip(ip: IpAddr) -> bool {
     PEERS.read().unwrap().ips.binary_search(&ip).is_ok()
 }
 
-/// What a device is registered as that came through the built-in Tailscale without a tunnel.
-pub(crate) const TAILNET: &str = "tailnet";
-
 /// Whether `ip` stands for a device that came through this PC's built-in Tailscale without a
-/// tunnel (tsnet/streaming.go), as the host's servers see it. No punched path has such a source:
-/// those are 127.77.x.y.
+/// tunnel (tsnet/streaming.go). Its launch has this address on every host, also on one that
+/// listens on one address. No punched path has such a source: those are 127.77.x.y.
 pub fn on_tailnet(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) if v4.octets()[..2] == [127, 78] => true,
-        ip => {
-            is_tunnelled_ip(ip)
-                && PEERS
-                    .read()
-                    .unwrap()
-                    .entries
-                    .iter()
-                    .filter(|(peer, _)| peer.ip() == ip)
-                    .any(|(_, entries)| entries.iter().any(|entry| entry.device == TAILNET))
-        }
-    }
+    matches!(ip.to_canonical(), IpAddr::V4(ip) if ip.octets()[..2] == [127, 78])
 }
 
 /// The device a registered peer belongs to.

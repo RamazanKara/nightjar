@@ -53,6 +53,9 @@ const (
 	maxPacket  = 65535
 )
 
+// A flow is looked at this often. Tests don't wait that long.
+var flowCheck = flowIdle / 8
+
 // The host's stream ports. Zero is one the host does not have.
 type streamPorts struct {
 	rtsp uint16
@@ -203,7 +206,7 @@ func (m *mediaPort) carry(ctx context.Context, f *flow, from netip.AddrPort) {
 	}()
 	defer func() { unmark(); local.Close(); <-replies }()
 	service := netip.AddrPortFrom(netip.AddrFrom4([4]byte(ipv4(m.bind))), m.port)
-	idle := time.NewTicker(flowIdle / 8)
+	idle := time.NewTicker(flowCheck)
 	defer idle.Stop()
 	for {
 		select {
@@ -212,7 +215,8 @@ func (m *mediaPort) carry(ctx context.Context, f *flow, from netip.AddrPort) {
 			// A port the host has not opened yet refuses a packet, not the flow.
 			local.WriteToUDPAddrPort(data, service)
 		case <-idle.C:
-			if f.idle() > flowIdle {
+			// A device keeps no flow after its stream, however much it sends.
+			if f.idle() > flowIdle || !m.host.expects(alias) {
 				return
 			}
 		case <-ctx.Done():

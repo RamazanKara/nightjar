@@ -118,7 +118,7 @@ pub extern "C" fn media_source(bind: u32, alias: u32, port: u16) {
     if alias == 0 {
         sources.remove(&source);
     } else {
-        let mark = crate::peers::register(source, crate::peers::TAILNET);
+        let mark = crate::peers::register(source, "tailnet");
         sources.insert(source, (Ipv4Addr::from(alias).into(), mark));
     }
 }

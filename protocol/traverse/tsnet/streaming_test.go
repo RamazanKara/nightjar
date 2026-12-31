@@ -250,6 +250,30 @@ func TestDevicesShareThePorts(t *testing.T) {
 		t.Fatal("the stream that ran all along moved from", stream, "to", at)
 	}
 
+	// A device's flows end with its stream, and the others' stay.
+	flows := func(n *node) (count int) {
+		port.mu.Lock()
+		defer port.mu.Unlock()
+		for from := range port.flows {
+			if from.Addr() == home[n] {
+				count++
+			}
+		}
+		return
+	}
+	if flows(other) == 0 {
+		t.Fatal("the busy device has no flows to end")
+	}
+	launched.Delete(otherAlias)
+	for until := time.Now().Add(5 * time.Second); flows(other) != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal(flows(other), "flows of a device whose stream has ended")
+		}
+	}
+	if at := ping(first, "after"); at == nil || at.String() != stream.String() {
+		t.Fatal("the stream that ran all along moved from", stream, "to", at)
+	}
+
 	// RTSP: a device that opens connections and says nothing.
 	silent := func() {
 		for range 2 * addrConns {
@@ -266,6 +290,8 @@ func TestDevicesShareThePorts(t *testing.T) {
 		t.Fatal("RTSP next to a device with silent connections")
 	}
 }
+
+func init() { flowCheck = 200 * time.Millisecond }
 
 func TestConnectionsAreShared(t *testing.T) {
 	s := slots{of: map[netip.Addr]int{}}

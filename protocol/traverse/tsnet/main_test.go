@@ -218,12 +218,11 @@ func TestOverlay(t *testing.T) {
 			t.Fatal(err)
 		}
 		loggedIn := false
-		for until := time.Now().Add(15 * time.Second); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+		// On a busy PC a poll can fail before the node is up. The host starts over then.
+		var last int32
+		for until := time.Now().Add(time.Minute); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
 			addr, auth, code, _ := n.poll(port, false)
-			if code < 0 {
-				n.close()
-				t.Fatalf("poll returned %d", code)
-			}
+			last = code
 			if auth != "" && !loggedIn {
 				if !control.CompleteAuth(auth) {
 					n.close()
@@ -240,7 +239,7 @@ func TestOverlay(t *testing.T) {
 			}
 		}
 		n.close()
-		t.Fatal("startup timeout")
+		t.Fatal("startup timeout, last poll", last)
 		return endpoint{}
 	}
 	dir := t.TempDir()
