@@ -179,10 +179,13 @@ public final class UsbForwarding {
     private final Map<String, Forwarded> forwarded = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Set<String> asking = Collections.synchronizedSet(new HashSet<>());
     private final UsbAnswers answers;
-    /** By usbfs path, whose "Use on PC" counts once Android lets the app have the device. */
-    private final Map<String, UsbTable.Row> wanted = new HashMap<>();
+    /** By usbfs path, the answer that counts once Android lets the app have the device. */
+    private final Map<String, Runnable> wanted = new HashMap<>();
     /** By usbfs path, why a device that was to go to the PC did not, until it is tried again or unplugged. */
     private final Map<String, String> failed = new HashMap<>();
+    /** By usbfs path, whose request got no answer from the PC: it is asked once more, over the stream. */
+    private final Set<String> unanswered = new HashSet<>();
+    private boolean streaming;
     private Runnable changed = () -> { };
     private volatile boolean started;
     private volatile boolean stopped;
@@ -199,13 +202,14 @@ public final class UsbForwarding {
             if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(intent.getAction())) {
                 unplugged(device);
             } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
-                if (autoActive && comesAlong(device) && forwardable(device)) attachIfIdle(device);
+                if (autoActive && forwardable(device)) bring(device);
                 changed.run();
             } else if (ACTION_PERMISSION.equals(intent.getAction()) && asking.remove(device.getDeviceName())) {
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     open(device);
                 } else {
                     wanted.remove(device.getDeviceName());
+                    answers.android(autoKey(device), false);
                     returned(device);
                     failed.put(device.getDeviceName(), context.getString(R.string.usb_android_refused));
                     say(R.string.usb_forwarding_permission_denied, name(device));
@@ -417,9 +421,17 @@ public final class UsbForwarding {
 
     /** Whether the device goes to the PC whenever it is plugged in during this stream. */
     boolean comesAlong(UsbDevice device) {
-        if (device == null) return false;
+        return device != null && chosen(device) && !refused(usbManager, answers, device);
+    }
+
+    private boolean chosen(UsbDevice device) {
         String key = autoKey(device);
         return prefConfig.usbAutoForwarding && answers.along(key) || answers.once(key);
+    }
+
+    /** Whether the device would come along by itself, but Android's question about its model got a no and no yes since. */
+    public static boolean refused(UsbManager usbManager, UsbAnswers answers, UsbDevice device) {
+        return answers.refused(autoKey(device)) && !usbManager.hasPermission(device);
     }
 
     /** Whether anything is on the PC, on its way or being asked about. */
@@ -450,19 +462,26 @@ public final class UsbForwarding {
      * unless Android's own question is answered with a no. A game that keeps the others here leaves their answers alone.
      */
     public void use(UsbTable.Row row) {
+        want(row.device, () -> {
+            if (prefConfig.usbAutoForwarding) answers.answer(row.key, row.remembers, true);
+        });
+    }
+
+    /** It goes to the PC now, and {@code answer} counts unless Android's own question is answered with a no. */
+    private void want(UsbDevice device, Runnable answer) {
         if (stopped) return;
-        wanted.put(row.device.getDeviceName(), row);
-        if (isForwarded(row.device)) remember(row.device);
-        else if (!asking.contains(row.device.getDeviceName())) choose(row.device);
+        wanted.put(device.getDeviceName(), answer);
+        if (isForwarded(device)) remember(device);
+        else if (!asking.contains(device.getDeviceName())) choose(device);
         changed.run();
     }
 
     private void remember(UsbDevice device) {
-        UsbTable.Row row = wanted.remove(device.getDeviceName());
-        if (row == null) return;
-        if (prefConfig.usbAutoForwarding) answers.answer(row.key, row.remembers, true);
+        Runnable answer = wanted.remove(device.getDeviceName());
+        if (answer == null) return;
+        answer.run();
         // What goes by hand goes this once.
-        answers.givenBack(row.key);
+        answers.givenBack(autoKey(device));
         listen();
     }
 
@@ -473,11 +492,15 @@ public final class UsbForwarding {
         giveBack(row.device);
     }
 
-    /** "Bring it along by itself": on, it goes to the PC now as well. */
+    /** "Bring it along by itself": on, it goes to the PC now as well, and stays off when Android's own question gets a no. */
     public void bringAlong(UsbTable.Row row, boolean on) {
         if (stopped) return;
-        answers.bringAlong(row.key, row.remembers, on);
-        if (on) attachIfIdle(row.device);
+        if (on) {
+            want(row.device, () -> answers.bringAlong(row.key, row.remembers, true));
+            return;
+        }
+        wanted.remove(row.device.getDeviceName());
+        answers.bringAlong(row.key, row.remembers, false);
         listen();
         changed.run();
     }
@@ -512,11 +535,17 @@ public final class UsbForwarding {
 
     /**
      * The PC takes USB devices: attaches those plugged in now that come along, and those plugged in later until the
-     * stream ends.
+     * stream ends. One whose request before the launch got no answer is asked for once more.
      */
     public void startAuto() {
-        if (stopped || autoActive) return;
-        attachComing();
+        if (stopped) return;
+        boolean first = !streaming;
+        streaming = true;
+        if (!autoActive) {
+            attachComing();
+        } else if (first) {
+            for (UsbDevice device : candidates()) if (unanswered.contains(device.getDeviceName())) bring(device);
+        }
     }
 
     /** Names a launch that devices come along with, before the PC is asked for it: one that is late still finds its stream. */
@@ -541,13 +570,14 @@ public final class UsbForwarding {
         return asking.contains(device.getDeviceName());
     }
 
-    /** What is plugged in here and comes along with a stream. On any thread. */
+    /** What is plugged in here and comes along with a stream. One Android's question got a no about holds up no launch. On any thread. */
     public static List<UsbDevice> comingAlong(Context context, PreferenceConfiguration config) {
         UsbAnswers answers = new UsbAnswers(context);
         if (answers.nobodyComes(config.usbAutoForwarding)) return Collections.emptyList();
         List<UsbDevice> coming = new ArrayList<>();
-        for (UsbDevice device : plugged((UsbManager) context.getSystemService(Context.USB_SERVICE))) {
-            if (reservedForAuto(context, device, config)) coming.add(device);
+        UsbManager usbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
+        for (UsbDevice device : plugged(usbManager)) {
+            if (reservedForAuto(context, device, config) && !refused(usbManager, answers, device)) coming.add(device);
         }
         return coming;
     }
@@ -555,9 +585,13 @@ public final class UsbForwarding {
     private void attachComing() {
         listen();
         if (!autoActive) return;
-        for (UsbDevice device : candidates()) {
-            if (comesAlong(device)) attachIfIdle(device);
-        }
+        for (UsbDevice device : candidates()) bring(device);
+    }
+
+    /** Takes the device along if it comes by itself. After a no Android is not asked again until somebody presses "Use on PC". */
+    private void bring(UsbDevice device) {
+        if (comesAlong(device)) attachIfIdle(device);
+        else if (chosen(device)) failed.put(device.getDeviceName(), context.getString(R.string.usb_android_refused));
     }
 
     private void attachIfIdle(UsbDevice device) {
@@ -625,6 +659,7 @@ public final class UsbForwarding {
         if (!asking.add(device.getDeviceName())) return;
         if (!requestPermission(context, usbManager, device, ACTION_PERMISSION)) {
             asking.remove(device.getDeviceName());
+            wanted.remove(device.getDeviceName());
             returned(device);
             failed.put(device.getDeviceName(), context.getString(R.string.error_usb_prohibited));
             messages.show(context.getText(R.string.error_usb_prohibited));
@@ -727,6 +762,7 @@ public final class UsbForwarding {
     private void open(UsbDevice device) {
         String path = device.getDeviceName();
         String name = name(device);
+        answers.android(autoKey(device), true);
         remember(device);
         if (forwarded.containsKey(path)) return;
         DeviceReleaser releaser = deviceReleaser;
@@ -817,11 +853,19 @@ public final class UsbForwarding {
             // The PC waits for a device that did not open again.
             if (entry.requestId != PENDING) detach(entry.requestId, null);
             end(path, entry);
+            // Before the stream this says that the PC did not answer, and nothing was refused.
+            if (result == MoonBridge.USB_NO_STREAM && launch != 0 && comesAlong(entry.device) && unanswered.add(path) && streaming) {
+                bring(entry.device);
+                changed.run();
+                return;
+            }
             failed(path, R.string.usb_forwarding_failed, entry.name, context.getString(codeReason(result)));
             changed.run();
             return;
         }
         entry.requestId = result;
+        // It did hear: what it says from now on is an answer.
+        unanswered.remove(path);
         // The list may have changed before the request id was known here.
         refresh();
     }
@@ -831,6 +875,7 @@ public final class UsbForwarding {
         asking.remove(path);
         wanted.remove(path);
         failed.remove(path);
+        unanswered.remove(path);
         Forwarded entry = forwarded.get(path);
         if (entry == null) {
             returned(device);

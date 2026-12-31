@@ -285,4 +285,24 @@ public class UsbQuestionsTest {
         assertFalse(answers().along("0781:5581"));
         assertTrue(changed > 0);
     }
+
+    /** "Bring it along by itself" asks Android first, whatever the PC still needs, and a no leaves it off. */
+    @Test
+    public void theSwitchOnItsOwnPageCountsOnceAndroidSaysYes() throws Exception {
+        UsbGear.pcSays("pc", "needs_setup");
+        UsbDevice camera = UsbGear.device("/dev/bus/usb/001/013", "Webcam", 0x046d, 0x082d, new int[] {14, 1, 0});
+        UsbGear.plugIn(context, camera, false);
+        UsbQuestions list = UsbQuestions.under(screen.get(), page, () -> changed++);
+        UsbTable.Row row = UsbTable.rows(Collections.singletonList(camera), answers(), device -> UsbTable.Stand.HERE, false, "needs_setup", false).get(0);
+        list.bringAlong(row, pc);
+        assertFalse(answers().along("046d:082d"));
+        UsbGear.answered(context, PERMISSION, camera, false);
+        assertEquals(Stage.FAILED, list.sheet().stage());
+        assertFalse(answers().along("046d:082d"));
+        idle(UsbTable.CARD_STILL_MS);
+        UsbCards.answer(list.sheet(), true);
+        UsbGear.answered(context, PERMISSION, camera, true);
+        assertFalse(list.isOpen());
+        assertTrue(answers().along("046d:082d"));
+    }
 }

@@ -109,4 +109,18 @@ public class UsbTableTest {
     public void withoutDevicesNothingIsAsked() {
         assertEquals(Collections.emptyList(), rows(Stand.HERE, true, "ready"));
     }
+
+    /** 8.3.0 could mark a network adapter: its row stays until that is taken back. */
+    @Test
+    public void whatStaysIsListedWhileItIsMarked() {
+        UsbDevice network = UsbGear.network("/5");
+        assertTrue(rows(Stand.HERE, true, "ready", network).isEmpty());
+        answers.bringAlong("0bda:8153", false, true);
+        Row row = row(network);
+        assertEquals(Way.STAYS, row.way);
+        assertEquals(Act.KEEP, row.act);
+        assertEquals(Act.KEEP, UsbTable.rows(List.of(network), answers, device -> Stand.HERE, false, "ready", true).get(0).act);
+        answers.answer(row.key, row.remembers, false);
+        assertTrue(rows(Stand.HERE, true, "ready", network).isEmpty());
+    }
 }

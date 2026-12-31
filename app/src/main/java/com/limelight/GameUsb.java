@@ -98,8 +98,13 @@ final class GameUsb {
         return game.usbForwarding;
     }
 
-    /** A stream screen is made, before its controllers are taken. */
+    /** What the stream plays and its settings are known, and its controllers are not taken yet. */
     void streamStarts() {
+        if (!takesDevices()) {
+            // What was chosen for the next game waits for that, and what comes along by itself works here.
+            game.prefConfig.usbAutoForwarding = false;
+            return;
+        }
         UsbAnswers.streamStarts(game.streamRecovery.isReconnect(), game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
     }
 
@@ -148,9 +153,15 @@ final class GameUsb {
         return named;
     }
 
-    /** A game or the desktop on this whole screen: input alone, a second monitor and one side of two bring nothing along. */
+    /** One side of two brings nothing before its launch: both would reach for the same device. It takes them once it runs. */
     private boolean plays() {
-        return game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction() && !(game instanceof GameSplitSide);
+        return takesDevices() && !(game instanceof GameSplitSide);
+    }
+
+    /** A game or the desktop. Input alone, a second monitor and the second screen's stream bring nothing along. */
+    private boolean takesDevices() {
+        return game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction()
+                && !DualScreen.isSecond(game.getIntent());
     }
 
     private static boolean takesAhead(String pc) {
@@ -171,7 +182,7 @@ final class GameUsb {
     /** Once the PC is known to take USB devices: who comes along goes there, and new ones are asked about. */
     void start() {
         if (!game.connected || game.isFinishing() || !game.conn.offersUsbForwarding()) return;
-        forwarding().startAuto();
+        if (takesDevices()) forwarding().startAuto();
         if (listening || !game.getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)) return;
         listening = true;
         IntentFilter filter = new IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED);
@@ -312,6 +323,7 @@ final class GameUsb {
         UsbDeviceList.Listener presses = new UsbDeviceList.Listener() {
             @Override public void press(int index, UsbDeviceList.Press press) {
                 if (press == UsbDeviceList.Press.USE) forwarding.use(shown.get(index));
+                else if (press == UsbDeviceList.Press.KEEP) forwarding.keepHere(shown.get(index));
                 else forwarding.giveBack(shown.get(index).device);
             }
 
@@ -319,7 +331,11 @@ final class GameUsb {
                 UsbTable.Row row = shown.get(index);
                 sheet.showActionPage(list.row(index).more, row.name, () -> new UsbDeviceMore(context, row, forwarding.why(row.device),
                         forwarding.answers().along(row.key), () -> forwarding.use(row),
-                        game.prefConfig.usbAutoForwarding ? on -> forwarding.bringAlong(row, on) : null).fill(sheet));
+                        game.prefConfig.usbAutoForwarding ? on -> {
+                            forwarding.bringAlong(row, on);
+                            // Android asks first, and the switch would say yes before the answer.
+                            if (on && !forwarding.answers().along(row.key)) sheet.dismiss();
+                        } : null).fill(sheet));
             }
         };
         refreshList = () -> {

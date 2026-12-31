@@ -114,8 +114,8 @@ public final class UsbTable {
             if (pc != null) request.put("pc", pc);
             JSONArray told = new JSONArray(NightjarInputJni.usbDevicesCall(request.toString()));
             for (int i = 0; i < told.length(); i++) {
-                Row row = new Row(devices.get(i), told.getJSONObject(i));
-                if (row.way != Way.STAYS) rows.add(row);
+                JSONObject row = told.getJSONObject(i);
+                if (row.getBoolean("listed")) rows.add(new Row(devices.get(i), row));
             }
         } catch (JSONException | IllegalArgumentException | LinkageError e) {
             LimeLog.severe("USB: the devices' kinds could not be read: " + e);

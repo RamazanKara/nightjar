@@ -194,6 +194,36 @@ public class GameUsbTest {
         assertNotNull(game.usbForwarding);
     }
 
+    /** A security key chosen for the next game stays here for a remote's input and a second screen, and goes with the game. */
+    @Test
+    public void whatWasChosenOnceWaitsForTheNextRealStream() {
+        UsbDevice key = UsbGear.device("/dev/bus/usb/001/006", "YubiKey", 0x1050, 0x0407, new int[] {11, 0, 0});
+        UsbGear.plugIn(context, key, true);
+        UsbGear.plugIn(context, UsbGear.wheel("/dev/bus/usb/001/004"), true);
+        UsbAnswers.before(context, "pc").answer("1050:0407", false, true);
+        UsbAnswers.before(context, "pc").answer(WHEEL, true, true);
+        NvApp played = game.app, input = new NvApp("Desktop", 11, false);
+        input.setSmallStreamInputOnly(true);
+        for (boolean second : new boolean[] {false, true}) {
+            game.app = second ? played : input;
+            game.getIntent().putExtra(DualScreen.EXTRA_SECOND_SCREEN, second);
+            game.prefConfig.usbAutoForwarding = true;
+            game.usb.streamStarts();
+            game.usb.start();
+            assertNull(game.usbForwarding);
+            assertFalse("its driver here has the wheel", game.prefConfig.usbAutoForwarding);
+            game.usb.stop();
+            assertTrue(UsbAnswers.before(context, "pc").once("1050:0407"));
+        }
+        game.getIntent().removeExtra(DualScreen.EXTRA_SECOND_SCREEN);
+        game.app = played;
+        game.prefConfig.usbAutoForwarding = true;
+        game.usb.streamStarts();
+        game.usb.start();
+        assertTrue(game.usbForwarding.isForwarded(key));
+        assertTrue(game.usbForwarding.isForwarded(UsbGear.wheel("/dev/bus/usb/001/004")));
+    }
+
     @Test
     public void theLaunchWaitsForAndroidsQuestionAndGoesOnWithTheAnswer() throws Exception {
         UsbGear.pcSays("pc", "ready", 3);

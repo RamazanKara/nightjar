@@ -430,6 +430,35 @@ fn a_press_counts_only_when_it_began_after_the_card_stood_still() {
     assert!(still.takes(2_500));
 }
 
+/// 8.3.0 could mark a network adapter. It goes to the PC until that is taken back, so its row stays.
+#[test]
+fn what_stays_is_listed_while_it_is_marked_or_on_the_pc() {
+    let marked = Answers {
+        along: true,
+        ..Answers::default()
+    };
+    let none = Answers::default();
+    assert!(!listed(Way::Stays, none, Stand::Here));
+    assert!(!listed(Way::Stays, none, Stand::Failed));
+    assert!(!listed(
+        Way::Stays,
+        Answers {
+            keep: true,
+            ..marked
+        },
+        Stand::Here
+    ));
+    assert!(listed(Way::Stays, none, Stand::OnPc));
+    assert!(listed(Way::Behind, none, Stand::Here));
+    for playing in [false, true] {
+        for stand in [Stand::Here, Stand::Failed] {
+            assert!(listed(Way::Stays, marked, stand));
+            let row = row(Way::Stays, marked, stand, playing);
+            assert_eq!(row.act, Some(Act::Keep), "{stand:?} {playing}");
+        }
+    }
+}
+
 #[test]
 fn the_json_call_answers_for_every_device_in_order() {
     let request = r#"{"ask": true, "pc": "needs_setup", "devices": [
@@ -441,6 +470,7 @@ fn the_json_call_answers_for_every_device_in_order() {
     assert_eq!(told[0]["name"], "Logitech G29");
     assert_eq!(told[0]["key"], "046d:c24f");
     assert_eq!(told[0]["asks"], true);
+    assert_eq!(told[0]["listed"], true);
     assert_eq!(told[0]["state"], "stays_here");
     assert_eq!(told[0]["act"], "use");
     assert_eq!(told[1]["state"], "comes_once");

@@ -4,7 +4,7 @@
 use rubylight_native_api::usb::UsbHostState;
 use serde::{Deserialize, Serialize};
 
-use super::{Answers, Device, Facts, Row, Stand, asks, device, key, row, takes};
+use super::{Answers, Device, Facts, Row, Stand, asks, device, key, listed, row, takes};
 
 #[derive(Deserialize)]
 struct Asked {
@@ -34,6 +34,8 @@ struct Told {
     #[serde(flatten)]
     device: Device,
     key: String,
+    /// Whether the list has it.
+    listed: bool,
     #[serde(flatten)]
     row: Row,
     remembers: bool,
@@ -53,6 +55,7 @@ pub fn call(request: &str) -> String {
                     let known = device(&asked.facts);
                     Told {
                         key: key(asked.facts.vid, asked.facts.pid),
+                        listed: listed(known.way, asked.answers, asked.stand),
                         row: row(known.way, asked.answers, asked.stand, call.playing),
                         remembers: known.kind.remembers(),
                         may_come_along: known.kind.may_come_along(),

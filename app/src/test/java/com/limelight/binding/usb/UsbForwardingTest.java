@@ -550,6 +550,109 @@ public class UsbForwardingTest {
         assertEquals(text(R.string.usb_android_refused), forwarding.why(tablet));
     }
 
+    private void answered(UsbDevice device, boolean yes) {
+        UsbGear.answered(context, UsbForwarding.ACTION_PERMISSION, device, yes);
+        worker.runAll();
+    }
+
+    @Test
+    public void theSwitchCountsOnceAndroidSaysYes() {
+        UsbDevice camera = UsbGear.device("/dev/bus/usb/001/011", "Webcam", 0x046d, 0x082d, new int[] {14, 1, 0});
+        shadowUsb().addOrUpdateUsbDevice(camera, false);
+        forwarding.bringAlong(row(camera), true);
+        assertTrue(forwarding.asksAbout(camera));
+        answered(camera, false);
+        assertFalse(UsbForwarding.isAutoForwarded(context, camera));
+        assertTrue("no later start asks", UsbForwarding.comingAlong(context, prefs).isEmpty());
+        forwarding.bringAlong(row(camera), true);
+        answered(camera, true);
+        assertTrue(UsbForwarding.isAutoForwarded(context, camera));
+        assertEquals(1, bridge.attached.size());
+        forwarding.bringAlong(row(camera), false);
+        assertFalse(UsbForwarding.isAutoForwarded(context, camera));
+    }
+
+    /** The model keeps its mark, but after one no neither a launch nor a stream asks by itself. */
+    @Test
+    public void aNoAboutAMarkedModelIsNotAskedAgainUntilSomebodyLendsIt() {
+        UsbDevice tablet = tablet();
+        shadowUsb().addOrUpdateUsbDevice(tablet, false);
+        forwarding.answers().answer(UsbForwarding.autoKey(tablet), true, true);
+        assertEquals(Collections.singletonList(tablet), UsbForwarding.comingAlong(context, prefs));
+        forwarding.startAhead(5);
+        assertTrue(forwarding.asksAbout(tablet));
+        answered(tablet, false);
+        forwarding.startAuto();
+        assertFalse(forwarding.asksAbout(tablet));
+        forwarding.stop();
+
+        assertTrue("the next launch waits for nobody", UsbForwarding.comingAlong(context, prefs).isEmpty());
+        forwarding = new UsbForwarding(context, usbManager, prefs, bridge, device -> new FakeConnection(40), new Worker(),
+                text -> messages.add(text.toString()));
+        forwarding.startAuto();
+        assertFalse(forwarding.asksAbout(tablet));
+        assertTrue(UsbForwarding.isAutoForwarded(context, tablet));
+        assertEquals("and the list says why", UsbTable.State.FAILED, row(tablet).state);
+        assertEquals(text(R.string.usb_android_refused), forwarding.why(tablet));
+
+        forwarding.use(row(tablet));
+        assertTrue(forwarding.asksAbout(tablet));
+        answered(tablet, true);
+        assertTrue(forwarding.isForwarded(tablet));
+        shadowUsb().addOrUpdateUsbDevice(tablet, false);
+        assertEquals("the yes counts from then on", Collections.singletonList(tablet), UsbForwarding.comingAlong(context, prefs));
+    }
+
+    @Test
+    public void whatGotNoAnswerBeforeTheLaunchIsAskedForOnceMoreInTheStream() {
+        UsbDevice tablet = tablet();
+        shadowUsb().addOrUpdateUsbDevice(tablet, true);
+        forwarding.answers().answer(UsbForwarding.autoKey(tablet), true, true);
+        bridge.result = MoonBridge.USB_NO_STREAM;
+        forwarding.startAhead(5);
+        worker.runAll();
+        assertEquals("the launch goes on", UsbTable.Stand.FAILED, forwarding.stand(tablet));
+        forwarding.startAhead(5);
+        worker.runAll();
+        bridge.attached.clear();
+        bridge.result = 7;
+        forwarding.startAuto();
+        worker.runAll();
+        assertEquals(1, bridge.attached.size());
+        assertTrue(forwarding.isForwarded(tablet));
+    }
+
+    /** The request before the launch may still wait for its answer when the stream is there already. */
+    @Test
+    public void aLateSilenceIsAskedForOnceMoreToo() {
+        UsbDevice tablet = tablet();
+        shadowUsb().addOrUpdateUsbDevice(tablet, true);
+        forwarding.answers().answer(UsbForwarding.autoKey(tablet), true, true);
+        bridge.result = MoonBridge.USB_NO_STREAM;
+        forwarding.startAhead(5);
+        forwarding.startAuto();
+        assertTrue(bridge.attached.isEmpty());
+        worker.runAll();
+        worker.runAll();
+        worker.runAll();
+        assertEquals("once, not for ever", 2, bridge.attached.size());
+        assertEquals(UsbTable.Stand.FAILED, forwarding.stand(tablet));
+    }
+
+    @Test
+    public void aRefusalByThePcBeforeTheLaunchIsNotAskedAgain() {
+        UsbDevice tablet = tablet();
+        shadowUsb().addOrUpdateUsbDevice(tablet, true);
+        forwarding.answers().answer(UsbForwarding.autoKey(tablet), true, true);
+        forwarding.startAhead(5);
+        worker.runAll();
+        bridge.changed("[" + entry(7, "ended", "\"state\":\"refused\",\"reason\":\"permission\"") + "]");
+        forwarding.startAuto();
+        worker.runAll();
+        assertEquals(1, bridge.attached.size());
+        assertEquals(UsbTable.Stand.FAILED, forwarding.stand(tablet));
+    }
+
     private void plugIn(UsbDevice device) {
         shadowUsb().addOrUpdateUsbDevice(device, true);
         context.sendBroadcast(new Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).setPackage(context.getPackageName())

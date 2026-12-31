@@ -519,6 +519,37 @@ fn the_page_lists_what_is_plugged_in_with_one_button_each() {
     );
 }
 
+/// A network adapter marked in 8.3.0 is in the list until it is kept here.
+#[test]
+fn the_page_lists_a_marked_device_that_otherwise_stays_out() {
+    let mut f = plugged(UsbHostState::Ready);
+    let facts = nightjar_policy::usb_devices::Facts {
+        vid: 0x0bda,
+        pid: 0x8153,
+        name: "USB LAN".into(),
+        interfaces: vec![(2, 6, 0)],
+        ..Default::default()
+    };
+    f.l.usb.plugged = Some(vec![Plugged {
+        at: "1-9".into(),
+        vid: facts.vid,
+        pid: facts.pid,
+        known: nightjar_policy::usb_devices::device(&facts),
+        needs: Some("One step here.".into()),
+        asks: None,
+    }]);
+    f.l.open(Screen::UsbDevices(f.hosts.list[0].id));
+    f.settle();
+    assert!(rows(&f.ctx).is_empty());
+    f.l.settings.usb_auto = vec!["0bda:8153".into()];
+    f.settle();
+    assert!(shows(&f, "Keep here") && shows(&f, "Comes along by itself"));
+    let keep = rows(&f.ctx)[0].act.expect("Keep here").center();
+    f.click_at(keep, Primary);
+    f.settle();
+    assert!(f.l.settings.usb_auto.is_empty() && !shows(&f, "Keep here"));
+}
+
 /// A PC that is not ready says so first. The devices offer nothing at one that takes none; one that waits
 /// for a step gets it when a device is to be used on it.
 #[test]

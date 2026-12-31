@@ -80,6 +80,8 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
     private UsbSetupFlow setUp;
     /** Android's dialog about {@link #row} is up. */
     private boolean permission;
+    /** The yes is "Bring it along by itself", which needs nothing of the PC. */
+    private boolean always;
 
     private final BroadcastReceiver plugs = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -262,7 +264,8 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
             step(UsbHostState.known(pc.uuid));
         } else {
             // Try again: the PC may have been restarted or set up meanwhile.
-            readAgain();
+            if (always) permit();
+            else readAgain();
         }
     }
 
@@ -274,6 +277,19 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         this.row = row;
         this.pc = pc;
         step(UsbHostState.known(pc.uuid));
+    }
+
+    /** "Bring it along by itself", switched on: it counts once Android lets the app have the device. */
+    public void bringAlong(UsbTable.Row row, ComputerDetails pc) {
+        if (sheet != null || permission) return;
+        if (manager().hasPermission(row.device)) {
+            answers(pc).bringAlong(row.key, row.remembers, true);
+            return;
+        }
+        this.row = row;
+        this.pc = pc;
+        always = true;
+        permit();
     }
 
     /** What the device still needs before it can come along, in this order: the PC's step, then this one's. */
@@ -288,7 +304,13 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
             show(Stage.ADMINISTRATOR, null);
         } else if (state == UsbHostState.OFF || state == UsbHostState.NOT_ALLOWED) {
             show(Stage.FAILED, activity.getString(state.missing));
-        } else if (manager().hasPermission(row.device)) {
+        } else {
+            permit();
+        }
+    }
+
+    private void permit() {
+        if (manager().hasPermission(row.device)) {
             done();
         } else {
             if (sheet != null) sheet.show(Stage.WORKING, null);
@@ -308,7 +330,8 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
     /** Nothing is missing any more: from here on the yes counts. */
     private void done() {
         UsbAnswers answers = answers(pc);
-        answers.answer(row.key, row.remembers, true);
+        if (always) answers.bringAlong(row.key, row.remembers, true);
+        else answers.answer(row.key, row.remembers, true);
         String text = activity.getString(answers.along(row.key) ? R.string.usb_will_come : R.string.usb_will_come_once, row.name);
         drop();
         Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
@@ -383,7 +406,7 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         sheet = null;
         row = null;
         pc = null;
-        permission = false;
+        permission = always = false;
         if (setUp != null) setUp.cancel();
         setUp = null;
         if (!was) return;

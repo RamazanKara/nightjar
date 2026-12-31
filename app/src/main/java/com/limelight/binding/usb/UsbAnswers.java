@@ -20,6 +20,8 @@ public final class UsbAnswers {
     static final String ALONG = "auto";
     /** "Keep here": not asked about again. */
     static final String KEEP = "ignored";
+    /** Comes along by itself, but Android's own question about it got a no: not asked again by itself. */
+    static final String REFUSED = "refused";
 
     /** "Ask about USB devices" in Settings. */
     private static final String ASK_SWITCH = "checkbox_usb_ask";
@@ -33,7 +35,8 @@ public final class UsbAnswers {
     private final String pc;
     /** "Automatic USB forwarding". Without it nothing comes along by itself, and a yes counts once. */
     private final boolean automatic;
-    private final Set<String> along = ConcurrentHashMap.newKeySet(), keep = ConcurrentHashMap.newKeySet();
+    private final Set<String> along = ConcurrentHashMap.newKeySet(), keep = ConcurrentHashMap.newKeySet(),
+            refused = ConcurrentHashMap.newKeySet();
 
     /** For the stream that starts or plays, whose own settings say what comes along by itself. */
     public UsbAnswers(Context context) {
@@ -56,6 +59,7 @@ public final class UsbAnswers {
         keep.addAll(prefs.getStringSet(KEEP, Collections.emptySet()));
         along.addAll(prefs.getStringSet(ALONG, Collections.emptySet()));
         along.removeAll(keep);
+        refused.addAll(prefs.getStringSet(REFUSED, Collections.emptySet()));
     }
 
     /** Whether a wheel, pedals, a stick or a drawing tablet gets the question at all when it is plugged in. */
@@ -92,6 +96,16 @@ public final class UsbAnswers {
         return keep.contains(key);
     }
 
+    boolean refused(String key) {
+        return along(key) && refused.contains(key);
+    }
+
+    /** Android's own question about a device of this model got a yes or a no. What was chosen once does not come after a no. */
+    void android(String key, boolean yes) {
+        if (!yes) givenBack(key);
+        if (yes ? refused.remove(key) : along.contains(key) && refused.add(key)) save();
+    }
+
     /** Whether nothing would come along. */
     boolean nobodyComes(boolean automatic) {
         return (!automatic || along.isEmpty()) && nextStream.stream().noneMatch(chosen -> chosen.startsWith(pc + "|"));
@@ -107,6 +121,7 @@ public final class UsbAnswers {
         if (automatic || !yes) along.remove(key);
         nextStream.remove(pc + "|" + key);
         keep.remove(key);
+        refused.remove(key);
         if (lasts) along.add(key);
         else if (yes) nextStream.add(pc + "|" + key);
         else if (remembers) keep.add(key);
@@ -121,6 +136,7 @@ public final class UsbAnswers {
         }
         nextStream.remove(pc + "|" + key);
         keep.remove(key);
+        refused.remove(key);
         along.add(key);
         save();
     }
@@ -131,7 +147,8 @@ public final class UsbAnswers {
     }
 
     private void save() {
-        prefs(context).edit().putStringSet(ALONG, new HashSet<>(along)).putStringSet(KEEP, new HashSet<>(keep)).apply();
+        prefs(context).edit().putStringSet(ALONG, new HashSet<>(along)).putStringSet(KEEP, new HashSet<>(keep))
+                .putStringSet(REFUSED, new HashSet<>(refused)).apply();
         UsbForwarding.syncPersistentPermission(context);
     }
 

@@ -229,6 +229,11 @@ public class UsbSetupFlowTest {
             actions.setUpUsb(pc());
             assertEquals(screen.getString(R.string.usb_state_needs_restart), message(latestDialog()));
 
+            // It became ready under the finger.
+            read("ready");
+            actions.setUpUsb(pc());
+            assertEquals(screen.getString(R.string.usb_setup_ready, "Couch"), ShadowToast.getTextOfLatestToast());
+
             List<String> pressed = new ArrayList<>();
             actions.confirmUsbSetup(pc(), () -> pressed.add("set up"));
             AlertDialog ask = latestDialog();

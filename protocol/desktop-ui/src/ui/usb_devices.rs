@@ -135,7 +135,7 @@ pub fn line(
         way,
         ref name,
     } = device.known;
-    if way == Way::Stays {
+    if !table::listed(way, answers, stand) {
         return None;
     }
     let row = table::row(way, answers, stand, playing);
@@ -157,7 +157,7 @@ pub fn line(
         && let Some(needs) = &device.needs
     {
         notes.push(needs.clone());
-        if matches!(row.state, State::ComesAlong | State::ComesOnce) {
+        if way != Way::Stays && matches!(row.state, State::ComesAlong | State::ComesOnce) {
             (state, weight) = (tr("Needs one step"), Weight::Warn);
             act = Some(Act::Use);
         }

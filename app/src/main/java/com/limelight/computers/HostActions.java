@@ -685,7 +685,12 @@ public final class HostActions {
     /** Set up USB devices: asks first; a PC that waits for something else says for what. */
     public void setUpUsb(final ComputerDetails computer) {
         UsbHostState state = UsbHostState.known(computer.uuid);
-        if (state != null && state != UsbHostState.NEEDS_SETUP) {
+        if (state == UsbHostState.READY) {
+            // It became ready while the button was still there.
+            Toast.makeText(activity, activity.getString(R.string.usb_setup_ready, computer.displayName()), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (state != null && state != UsbHostState.NEEDS_SETUP && state.missing != 0) {
             showError(R.string.usb_setup, activity.getString(state.missing), null);
             return;
         }

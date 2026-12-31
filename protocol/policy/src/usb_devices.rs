@@ -60,7 +60,7 @@ pub enum Way {
     Stream,
     /// Behind "…" only, because it stops working here.
     Behind,
-    /// Not in the list: this device or the stream needs it here.
+    /// Not in the list unless it was marked before ([`listed`]): this device or the stream needs it here.
     Stays,
 }
 
@@ -326,6 +326,15 @@ pub enum Act {
     Keep,
 }
 
+/// Whether the list has the device: one that stays only while it would come along all the same, as a
+/// model marked in an older version does, or while the PC has it.
+pub fn listed(way: Way, answers: Answers, stand: Stand) -> bool {
+    way != Way::Stays
+        || (answers.along && !answers.keep)
+        || answers.once
+        || matches!(stand, Stand::OnItsWay | Stand::OnPc | Stand::Waiting)
+}
+
 /// How a device's row reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct Row {
@@ -341,8 +350,9 @@ pub fn row(way: Way, answers: Answers, stand: Stand, playing: bool) -> Row {
         Stand::OnPc => (State::OnPc, Weight::Full, Some(Act::GiveBack)),
         Stand::OnItsWay => (State::OnItsWay, Weight::Quiet, Some(Act::GiveBack)),
         Stand::Waiting => (State::Waiting, Weight::Warn, Some(Act::GiveBack)),
+        Stand::Failed if way == Way::Stays => (State::Failed, Weight::Warn, Some(Act::Keep)),
         Stand::Failed => (State::Failed, Weight::Warn, Some(Act::Use)),
-        Stand::Here if playing && (answers.along || answers.once) => {
+        Stand::Here if playing && way != Way::Stays && (answers.along || answers.once) => {
             (State::StaysHere, Weight::Quiet, Some(Act::Use))
         }
         Stand::Here if answers.along && !answers.keep => {

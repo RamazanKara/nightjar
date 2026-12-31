@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.hardware.usb.UsbDevice;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
@@ -221,6 +222,32 @@ public class UsbPlacesTest {
             assertFalse(answers().along(KEY));
             along.performClick();
             assertTrue(answers().along(KEY));
+        }
+    }
+
+    /** The page has Android asked before the switch counts, and says so when a marked device got a no. */
+    @Test public void theSwitchWaitsForAndroidAndANoIsInTheList() {
+        RuntimeEnvironment.setQualifiers(String.format(CLOSED, "night"));
+        UsbDevice stick = UsbGear.stick("/dev/bus/usb/001/002");
+        UsbGear.plugIn(context, stick, false);
+        try (ActivityController<UsbDevicesActivity> controller = page()) {
+            controller.setup().visible();
+            list(controller.get()).row(1).more.performClick();
+            android.app.Dialog sheet = ShadowDialog.getLatestDialog();
+            find(sheet.getWindow().getDecorView()).performClick();
+            assertFalse(answers().along("044f:b10a"));
+            assertFalse("a switch that is not on yet", sheet.isShowing());
+            UsbGear.answered(context, "com.limelight.USB_QUESTION_PERMISSION", stick, true);
+            assertTrue(answers().along("044f:b10a"));
+            assertEquals(context.getString(R.string.usb_comes_along), list(controller.get()).row(1).state.getText().toString());
+        }
+        UsbGear.plugIn(context, stick, false);
+        context.getSharedPreferences("usb_forwarding", Context.MODE_PRIVATE).edit().putStringSet("refused", Collections.singleton("044f:b10a")).commit();
+        try (ActivityController<UsbDevicesActivity> controller = page()) {
+            controller.setup().visible();
+            UsbDeviceList.Row row = list(controller.get()).row(1);
+            assertEquals(context.getString(R.string.usb_android_refused), row.state.getText().toString());
+            assertEquals(context.getString(R.string.usb_use), row.action.getText().toString());
         }
     }
 

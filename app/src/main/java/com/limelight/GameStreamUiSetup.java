@@ -197,6 +197,7 @@ final class GameStreamUiSetup {
         if (SplitScreen.isSide(game.getIntent())) {
             SplitScreen.configureSide(game.prefConfig, game.getIntent());
         }
+        game.usb.streamStarts();
         GameDeviceFrameGeneration.apply(game.prefConfig, game.getIntent());
         game.tombstonePrefs = DualScreen.crashRecord(game);
         CrashAccounting.promoteUncleanStreamExit(game.tombstonePrefs, android.os.Process.myPid());

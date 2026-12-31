@@ -204,15 +204,17 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         UsbAnswers answers = UsbAnswers.before(this, computer.uuid);
         devices.clear();
         if (UsbQuestions.hasUsb(this)) {
-            devices.addAll(UsbTable.rows(UsbForwarding.plugged((UsbManager) getSystemService(Context.USB_SERVICE)), answers,
-                    device -> UsbTable.Stand.HERE, false, state == null ? null : state.id(), false));
+            UsbManager usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
+            devices.addAll(UsbTable.rows(UsbForwarding.plugged(usbManager), answers,
+                    device -> UsbForwarding.refused(usbManager, answers, device) ? UsbTable.Stand.FAILED : UsbTable.Stand.HERE,
+                    false, state == null ? null : state.id(), false));
         }
         List<UsbDeviceList.Line> lines = new ArrayList<>();
         UsbDeviceList.Line pc = UsbDeviceList.pcLine(this, computer.displayName(), state);
         pcRow = pc != null;
         if (pcRow) lines.add(pc);
         for (UsbTable.Row row : devices) {
-            UsbDeviceList.Line line = UsbDeviceList.line(this, row, null);
+            UsbDeviceList.Line line = UsbDeviceList.line(this, row, why(row));
             lines.add(takes || line.press() != UsbDeviceList.Press.USE ? line : line.without());
         }
         if (lines.equals(shown)) return;
@@ -220,6 +222,11 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         list.show(lines, this);
         none.setVisibility(devices.isEmpty() ? View.VISIBLE : View.GONE);
         tell();
+    }
+
+    /** Before a stream only Android's no keeps a device that comes along here. */
+    private String why(UsbTable.Row row) {
+        return row.state == UsbTable.State.FAILED ? getString(R.string.usb_android_refused) : null;
     }
 
     /** The device whose rest stands beside the list: the chosen one, or the first. */
@@ -232,10 +239,15 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         UsbHostState state = UsbHostState.known(computer.uuid);
         boolean takes = state != null && state.takes();
         UsbAnswers answers = UsbAnswers.before(this, computer.uuid);
-        return new UsbDeviceMore(this, row, null, answers.along(row.key), takes ? () -> steps.use(row, computer) : null,
+        return new UsbDeviceMore(this, row, why(row), answers.along(row.key), takes ? () -> steps.use(row, computer) : null,
                 !answers.automatic() ? null : on -> {
-                    UsbAnswers.before(this, computer.uuid).bringAlong(row.key, row.remembers, on);
+                    if (on) steps.bringAlong(row, computer);
+                    else UsbAnswers.before(this, computer.uuid).bringAlong(row.key, row.remembers, false);
                     refresh();
+                    if (!on || UsbAnswers.before(this, computer.uuid).along(row.key)) return;
+                    // Android asks first, and the switch would say yes before the answer.
+                    if (more != null) more.dismiss();
+                    tell();
                 });
     }
 
@@ -247,7 +259,7 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         list.choose(sides.both() && index >= 0 ? index + (pcRow ? 1 : 0) : -1);
         if (index < 0) return;
         UsbTable.Row row = devices.get(index);
-        more(row).fill(new RowPage(about), UsbDeviceList.line(this, row, null).state());
+        more(row).fill(new RowPage(about), UsbDeviceList.line(this, row, why(row)).state());
         if (focused) about.requestFocus();
     }
 
@@ -273,7 +285,7 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
             return;
         }
         more = new ActionSheet(this, row.name);
-        more.setSubtitle(UsbDeviceList.line(this, row, null).state());
+        more.setSubtitle(UsbDeviceList.line(this, row, why(row)).state());
         more(row).fill(more);
         more.show();
     }
