@@ -219,7 +219,10 @@ mod native {
             // SDL must update its output size before a frame can target the new edges.
             WM_WINDOWPOSCHANGED => {
                 crate::sdl::window_moved(hwnd.0, sdl_window);
-                Some(forward())
+                let result = forward();
+                // SDL's renderer may have read the window's light with the move.
+                crate::sdl::draw_at_window_white(sdl_window);
+                Some(result)
             }
             WM_DISPLAYCHANGE => {
                 let before = crate::sdl::window_light(sdl_window);

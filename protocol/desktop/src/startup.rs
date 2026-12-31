@@ -147,7 +147,7 @@ pub(crate) fn follow_headroom(window: *mut SDL_Window, info: &ios_bridge::Displa
     }
     LOOKED.set(Some(std::time::Instant::now()));
     // Use this frame's display sample, including the latest headroom.
-    // SAFETY: live SDL window on the main thread; the event is plain data.
+    // SAFETY: live SDL window on the main thread.
     unsafe {
         let props = SDL_GetWindowProperties(window);
         let drawn = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0);
@@ -158,13 +158,7 @@ pub(crate) fn follow_headroom(window: *mut SDL_Window, info: &ios_bridge::Displa
         };
         SDL_SetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, headroom);
         SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, true);
-        // SDL's renderer reads the property again on this event.
-        let mut event: SDL_Event = std::mem::zeroed();
-        event.window.r#type = SDL_EVENT_WINDOW_HDR_STATE_CHANGED;
-        event.window.windowID = SDL_GetWindowID(window);
-        event.window.data1 = 1;
-        event.window.data2 = HEADROOM_ONLY;
-        SDL_PushEvent(&mut event);
+        sdl::window_hdr_written(window, HEADROOM_ONLY);
         // One line for each clear change: a brightness ramp passes through many small steps.
         thread_local!(static LOGGED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) });
         if !(0.75..1.33).contains(&(headroom / LOGGED.get())) {

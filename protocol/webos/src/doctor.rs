@@ -229,6 +229,8 @@ pub struct Here {
 pub struct Problems {
     pub lines: Vec<String>,
     pub reconnect: bool,
+    /// What the PC says, for the light (`center::Vitals::new`).
+    pub pc: Vec<HostProblem>,
 }
 
 /// What is wrong with the stream: what the TV knows first, then what the PC says.
@@ -248,7 +250,11 @@ pub fn problems(here: Here, pc: &[HostProblem]) -> Problems {
                 .map(str::to_owned),
         )
         .collect();
-    Problems { lines, reconnect }
+    Problems {
+        lines,
+        reconnect,
+        pc: pc.to_vec(),
+    }
 }
 
 #[cfg(test)]
@@ -305,6 +311,7 @@ mod tests {
         let page = problems(Here::default(), &shown);
         assert_eq!(page.lines.len(), 2);
         assert!(page.reconnect);
+        assert_eq!(page.pc, shown, "for the light");
         let without_controller = Uses {
             controller: false,
             ..PLAYER
@@ -337,7 +344,8 @@ mod tests {
             problems(silent, &[]),
             Problems {
                 lines: vec![SOUND_REFUSED.to_owned()],
-                reconnect: true
+                reconnect: true,
+                ..Problems::default()
             }
         );
         let off = Here {

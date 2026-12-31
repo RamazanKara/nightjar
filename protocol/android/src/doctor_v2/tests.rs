@@ -226,9 +226,9 @@ fn the_pcs_problems_keep_to_the_parts_this_device_uses() {
     };
     assert_eq!(
         answer(&snapshot, uses),
-        json!({"problems": ["sound_unavailable"], "reconnect": true, "colour": []})
+        json!({"problems": ["sound_unavailable"], "reconnect": true, "picture_gone": false, "colour": []})
     );
-    let none = json!({"problems": [], "reconnect": false, "colour": []});
+    let none = json!({"problems": [], "reconnect": false, "picture_gone": false, "colour": []});
     let muted = stream_problems::Uses {
         sound: false,
         ..uses
@@ -252,7 +252,7 @@ fn a_colour_line_brings_what_its_button_sends() {
         json!([{"id": "hdr_display", "configurable": true, "display": "Living room TV"}]);
     assert_eq!(
         answer(&snapshot),
-        json!({"problems": [], "reconnect": false, "colour": [{"name": "can_play_on",
+        json!({"problems": [], "reconnect": false, "picture_gone": false, "colour": [{"name": "can_play_on",
             "display": "Living room TV", "remedy": "hdr_display", "undo": false,
             "trial_id": null}]})
     );

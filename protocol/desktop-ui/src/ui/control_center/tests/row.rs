@@ -140,6 +140,26 @@ fn the_help_for_a_struggling_stream_shows_only_where_it_helps() {
 }
 
 #[test]
+fn without_a_picture_the_stream_struggles_and_no_bitrate_is_offered() {
+    use rubylight_native_api::doctor::HostProblem;
+    let ctx = context();
+    for (problem, word) in [
+        (HostProblem::PictureStopped, "Stream struggling"),
+        (HostProblem::DisplayLost, "Stream struggling"),
+        (HostProblem::SoundStopped, "Stream good"),
+    ] {
+        let mut demo = Demo::new();
+        demo.vitals = Vitals::new(Health::Good, &[problem], None, true);
+        let shown = texts(&demo.settle(&ctx));
+        let says = |words: &str| shown.iter().any(|(text, _)| text == words);
+        assert!(says(word), "{problem:?}: {shown:?}");
+        assert!(!says("Use Auto bitrate"), "{problem:?}");
+    }
+    let weak = Vitals::new(Health::Poor, &[HostProblem::SoundStopped], None, true);
+    assert!(weak.can_ease, "a note takes no help away");
+}
+
+#[test]
 fn the_triggers_go_from_group_to_group() {
     let (ctx, mut demo) = (context(), Demo::new());
     demo.available.pc_keyboard = true;

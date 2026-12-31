@@ -187,12 +187,61 @@ pub fn unfollow_screen_hdr(window: *mut SDL_Window) {
         // SAFETY: a live window.
         unsafe { super::renderer::write_window_light(window, light) };
         super::renderer::window_hdr_set_by_sdl();
+        draw_at_window_white(window);
     }
 }
 
 /// Reads the screen again for a window that follows it; without [`follow_screen_hdr`] nothing.
 #[cfg(windows)]
 pub fn refollow_screen_hdr(window: *mut SDL_Window) {
+    take_screen_hdr(window);
+    draw_at_window_white(window);
+}
+
+/// SDL's renderer has the window's light as it was when the renderer was made or when SDL last
+/// reported one itself. All it draws, the menu and the overlay too, it multiplies by that white, so
+/// its colour scale makes up for the white the window has now.
+#[cfg(windows)]
+pub(crate) fn draw_at_window_white(window: *mut SDL_Window) {
+    // SAFETY: a live window and, if it has one, its live renderer, on the main thread.
+    unsafe {
+        let renderer = SDL_GetRenderer(window);
+        if renderer.is_null() {
+            return;
+        }
+        let read = SDL_GetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0);
+        let scale = if super::renderer_linear(renderer) { window_light(window).0 / read } else { 1.0 };
+        let mut now = 1.0;
+        if SDL_GetRenderColorScale(renderer, &mut now) && now != scale {
+            SDL_SetRenderColorScale(renderer, scale);
+        }
+    }
+}
+
+/// Whether SDL's own draws tone map for the headroom the window has now. Not once Nightjar wrote it
+/// on the renderer (as a number, which SDL's next report makes a boolean again): SDL keeps its own.
+#[cfg(windows)]
+pub(crate) fn sdl_has_the_headroom(renderer: *mut SDL_Renderer) -> bool {
+    // SAFETY: a live renderer.
+    unsafe { SDL_GetPropertyType(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN) != SDL_PROPERTY_TYPE_NUMBER }
+}
+
+/// The SDR white `renderer` draws with, in units of 80 nits.
+pub(crate) fn drawn_white(renderer: *mut SDL_Renderer) -> f32 {
+    // SAFETY: a live renderer.
+    unsafe {
+        let read = SDL_GetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0);
+        let mut scale = 1.0;
+        // Elsewhere the scale is the launcher's own white (`launcher_white`).
+        if cfg!(windows) {
+            SDL_GetRenderColorScale(renderer, &mut scale);
+        }
+        read * scale
+    }
+}
+
+#[cfg(windows)]
+fn take_screen_hdr(window: *mut SDL_Window) {
     use crate::handheld::Follow;
     if !FOLLOWING.load(std::sync::atomic::Ordering::Relaxed) {
         return;
@@ -212,15 +261,15 @@ pub fn refollow_screen_hdr(window: *mut SDL_Window) {
     unsafe {
         super::renderer::set_window_hdr(window, hdr);
         // SDL's renderer reads the window's state as it is made and on events SDL itself sends, not
-        // on one pushed here. What Nightjar draws the video by are these properties; SDL's own draw
-        // of a texture follows with the next renderer. The event is for the stream.
+        // on one pushed here. The headroom is what Nightjar draws the video by, the white follows in
+        // `draw_at_window_white`. The event is for the stream.
         let renderer = SDL_GetRenderer(window);
         if !renderer.is_null() && super::renderer_linear(renderer) {
-            let (white, headroom) = hdr.unwrap_or((1.0, 1.0));
+            let (_, headroom) = hdr.unwrap_or((1.0, 1.0));
             let props = SDL_GetRendererProperties(renderer);
-            SDL_SetFloatProperty(props, SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, white);
             SDL_SetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, headroom);
-            SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN, hdr.is_some());
+            // A number is Nightjar's (`sdl_has_the_headroom`), and reads as the boolean.
+            SDL_SetNumberProperty(props, SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN, i64::from(hdr.is_some()));
             let mut event: SDL_Event = std::mem::zeroed();
             event.window.r#type = SDL_EVENT_WINDOW_HDR_STATE_CHANGED;
             event.window.windowID = SDL_GetWindowID(window);
@@ -230,9 +279,25 @@ pub fn refollow_screen_hdr(window: *mut SDL_Window) {
     }
 }
 
+/// Has the renderer of `window` read the HDR properties Nightjar wrote on the window, and tells the
+/// event loop, which knows the event by `mark` (`data2`). SDL's renderer hears only the window
+/// events SDL sends itself: one given to `SDL_PushEvent` never reaches it. SDL is linked in there,
+/// with the function it sends them by. The Linux test runs it on the same SDL.
+#[cfg(any(target_os = "ios", all(test, target_os = "linux")))]
+pub fn window_hdr_written(window: *mut SDL_Window, mark: i32) {
+    unsafe extern "C" {
+        fn SDL_SendWindowEvent(window: *mut SDL_Window, kind: SDL_EventType, data1: i32, data2: i32) -> bool;
+    }
+    // SAFETY: a live window on the main thread.
+    unsafe {
+        let hdr = SDL_GetBooleanProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_HDR_STATE_CHANGED, i32::from(hdr), mark);
+    }
+}
+
 /// `window` (`handle` is its `HWND`) moved, and SDL does not know yet: on another monitor it has
 /// that one's light before SDL's renderer reads it, which is as SDL sees the move. A minimized
-/// window is on no monitor: Windows puts it far to the left, where the nearest one is not its own.
+/// window has not moved to another one, and Windows goes on naming its own.
 #[cfg(windows)]
 pub(crate) fn window_moved(handle: *mut std::ffi::c_void, window: *mut SDL_Window) {
     use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::IsIconic};
@@ -771,7 +836,7 @@ pub fn window_hdr_levels(window: SDL_WindowID) -> String {
         }
         let props = SDL_GetWindowProperties(window);
         let renderer = SDL_GetRenderer(window);
-        let drawn = (!renderer.is_null()).then(|| SDL_GetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0));
+        let drawn = (!renderer.is_null()).then(|| drawn_white(renderer));
         crate::handheld::describe_levels(
             SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0),
             SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0),

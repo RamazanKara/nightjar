@@ -12,6 +12,8 @@
 
 use rubylight_native_api::doctor::{ActiveTrial, DoctorSnapshot, HostProblem, RemedyId};
 
+use crate::overlay::Health;
+
 /// How long an answer counts: older problems may be over, so a page reopened later, or one whose
 /// reads fail, says nothing.
 pub const FRESH_MS: u64 = 10_000;
@@ -356,6 +358,24 @@ pub fn key(problem: HostProblem) -> &'static str {
     }
 }
 
+/// The PC says there is no picture to stream. The other problems leave the picture and the
+/// connection alone.
+pub fn picture_gone(shown: &[HostProblem]) -> bool {
+    shown
+        .iter()
+        .any(|&problem| part(problem) == Some(Part::Picture))
+}
+
+/// The Control Center's light: how the stream is `measured`, but poor without a picture, whatever
+/// was measured. A silent stream or a missing controller is no weak one.
+pub fn light(measured: Health, shown: &[HostProblem]) -> Health {
+    if picture_gone(shown) {
+        Health::Poor
+    } else {
+        measured
+    }
+}
+
 /// Whether the texts end in a reconnect, so the page offers one: all but a PC that is locked or
 /// asks for permission, where the new stream would meet the same screen, a controller that plays as
 /// another type, which it would again, and the picture's colours, which a new stream shows the same.
@@ -401,6 +421,27 @@ mod tests {
             assert_eq!(shown(&[problem], PLAYER), [problem]);
         }
         assert!(!reconnect_helps(&[ControllerAdmin]));
+    }
+
+    #[test]
+    fn only_a_missing_picture_makes_the_light_poor() {
+        for measured in [Health::Unknown, Health::Good, Health::Fair, Health::Poor] {
+            for gone in [PictureStopped, DisplayLost, WindowLost] {
+                assert_eq!(light(measured, &[SoundStopped, gone]), Health::Poor);
+            }
+            for note in [
+                SoundStopped,
+                SoundUnavailable,
+                ControllerAdmin,
+                InputBlocked,
+                GamesOnMonitor,
+                HdrPictureUnlabelled,
+                Unknown,
+            ] {
+                assert_eq!(light(measured, &[note]), measured, "{note:?}");
+            }
+            assert_eq!(light(measured, &[]), measured);
+        }
     }
 
     #[test]

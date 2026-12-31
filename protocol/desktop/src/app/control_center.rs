@@ -383,13 +383,18 @@ fn dock_now(
     .expect("the desktop offers only tiles the model knows")
 }
 
-/// Builds the compact live telemetry line from structured `Measures` fields and optional health dot.
-fn telemetry_header(s: &Streaming, mode_line: &str) -> (String, Option<[u8; 3]>) {
+/// Builds the compact live telemetry line from structured `Measures` fields and optional health dot,
+/// in the colour of `health`.
+fn telemetry_header(
+    s: &Streaming,
+    mode_line: &str,
+    health: nightjar_policy::overlay::Health,
+) -> (String, Option<[u8; 3]>) {
     let compact = s.overlay.compact.text.trim();
     if compact.is_empty() {
         return (mode_line.to_owned(), None);
     }
-    let dot = Some(stream::overlay::health_rgb(s.overlay.compact.health));
+    let dot = Some(stream::overlay::health_rgb(health));
     let m = &s.last_measures;
     let mut parts = vec![compact.to_owned()];
     if let Some(codec) = m.codec {
@@ -514,9 +519,15 @@ pub(crate) fn show(
     }
     let dock = dock_now(s, overlay, pads, shortcuts.data.len());
     let was_party_audio = overlay.menu.page == Page::PartyAudio;
+    let vitals = center::Vitals::new(
+        s.overlay.compact.health,
+        &s.pc_problems(pads).problems,
+        s.battery_percent(),
+        tuning::can_ease(s),
+    );
     let (heading, line, telemetry_dot) = if overlay.menu.page == Page::Grid {
         let (game, mode_line) = s.menu_header();
-        let (telemetry, dot) = telemetry_header(s, &mode_line);
+        let (telemetry, dot) = telemetry_header(s, &mode_line, vitals.health);
         let heading = match overlay.menu.center.view() {
             center::View::More => tr("More").to_owned(),
             center::View::Module => center::tab_label(overlay.menu.center.tab).to_owned(),
@@ -562,11 +573,7 @@ pub(crate) fn show(
         now: now(s),
         // They cannot open over split screen's other side, which plays on.
         app_settings: cfg!(target_os = "ios") && !s.closes_app && overlay.split_card.is_none(),
-        vitals: center::Vitals {
-            health: s.overlay.compact.health,
-            battery: s.battery_percent(),
-            can_ease: tuning::can_ease(s),
-        },
+        vitals,
         notice: notice(ctx, s, pads, overlay.host_update_version.as_deref()),
         settings: &settings,
         can_undo: edits.any_left(s, &overlay.frame_generation),

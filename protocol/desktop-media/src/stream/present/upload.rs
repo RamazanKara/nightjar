@@ -1992,6 +1992,11 @@ impl VideoTexture {
             }
             self.packed_peak = peak;
             self.packed_own_tone |= peak.is_some();
+            // SDL would map for another headroom than the screen's.
+            #[cfg(windows)]
+            {
+                self.packed_own_tone |= !crate::sdl::sdl_has_the_headroom(renderer);
+            }
             let (peak, texture_headroom) = super::super::packed444::tone::plan(
                 self.packed_own_tone && hdr,
                 peak,
