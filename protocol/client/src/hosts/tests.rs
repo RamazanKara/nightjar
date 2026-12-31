@@ -71,7 +71,10 @@ fn host_store_upsert_detects_changes_preserves_extra_and_does_not_resurrect_dele
     );
 
     let loaded = store.get_by_uuid("u1").unwrap();
-    assert_eq!(loaded, entry);
+    assert!(loaded.shared.last_seen_ms > 0, "upsert stamps last_seen_ms");
+    let mut expected = entry.clone();
+    expected.shared.last_seen_ms = loaded.shared.last_seen_ms;
+    assert_eq!(loaded, expected);
     assert_eq!(loaded.remote_endpoint.as_ref().unwrap().port, 48989);
     assert_eq!(loaded.extra.get("custom"), Some(&serde_json::json!(42)));
 
@@ -180,6 +183,36 @@ fn host_store_upsert_preserves_all_desktop_shared_fields_and_pinned_endpoint() {
         Some(&serde_json::json!("kept"))
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// nightjar#513: one PC's streams start where they settled; the others and a fine network do not.
+#[test]
+fn host_meta_store_keeps_what_the_sound_settled_on() {
+    use nightjar_policy::audio_memory::Settled;
+    let dir = temp_dir("sound");
+    let meta = HostMetaStore::open(&dir);
+    let now = 1_800_000_000;
+    assert!(
+        !meta
+            .sound_settled("pc", "wifi-1", Settled::Usual, now)
+            .unwrap()
+    );
+    assert!(!meta.path().exists(), "nothing to keep, nothing written");
+    let long = Settled::Long(75_000);
+    assert!(meta.sound_settled("pc", "wifi-1", long, now).unwrap());
+    assert!(!meta.sound_settled("pc", "wifi-1", long, now + 60).unwrap());
+    assert!(!meta.sound_settled("", "wifi-1", long, now).unwrap());
+
+    let again = HostMetaStore::open(&dir);
+    assert_eq!(again.sound_memory("pc").start_us("wifi-1", now), 75_000);
+    assert!(again.sound_memory("other").is_empty());
+    assert!(
+        again
+            .sound_settled("pc", "wifi-1", Settled::Usual, now)
+            .unwrap()
+    );
+    assert!(again.sound_memory("pc").is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -571,6 +604,71 @@ fn polling_cadence_only_slows_stable_hosts_and_never_speeds_up_the_default() {
     assert_eq!(interval(), 12_000);
     mgr.set_poll_cadence(0, 1);
     assert_eq!(interval(), SERVERINFO_POLL_PERIOD_MS);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_pc_that_brings_a_network_online_has_its_addresses_read_again() {
+    use super::manager::HostManager;
+    use super::manager_ops::PollCommitOutcome;
+    use nightjar_policy::hosts::HostReachState;
+    use std::sync::Arc;
+
+    fn win(epoch: u64) -> super::poll::PollIpSuccess {
+        use crate::http::InfoPath;
+        use nightjar_policy::hosts::{CandidateSlot, ProbeCandidate};
+        super::poll::PollIpSuccess {
+            candidate: ProbeCandidate {
+                slot: CandidateSlot::Local,
+                address: "127.0.0.1".into(),
+                port: 47989,
+                https_port: 47984,
+            },
+            info: ServerInfo::parse(
+                &format!(
+                    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-epoch</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus><PrivateNetworksEpoch>{epoch}</PrivateNetworksEpoch></root>"
+                ),
+                47989,
+            )
+            .unwrap(),
+            path: InfoPath::Pinned,
+            should_clear_cert: false,
+        }
+    }
+    let dir = temp_dir("networks-epoch");
+    let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
+    let mut entry = HostEntry::default();
+    entry.shared.unique_id = "pc-epoch".into();
+    mgr.upsert_tuple(entry);
+    let tuple = mgr.get_tuple("pc-epoch").unwrap();
+    let commit = |t: &mut super::manager::ManagedTuple, epoch: u64, now: u64| {
+        let _ = mgr.commit_poll_outcome(
+            t,
+            "pc-epoch",
+            now,
+            HostReachState::Online,
+            PollCommitOutcome {
+                winner: Some(win(epoch)),
+                resolved_stun_remote: None,
+                needs_vpn_stun: false,
+                internet_play_update: None,
+                another_certificate: false,
+                unreachable_msg: None,
+            },
+        );
+    };
+    let mut t = tuple.lock().unwrap();
+    t.networks_epoch = 0;
+    t.last_internet_read_ms = Some(42);
+    commit(&mut t, 1, 100);
+    assert_eq!(t.networks_epoch, 1);
+    assert_eq!(t.last_internet_read_ms, None);
+    t.last_internet_read_ms = Some(99);
+    commit(&mut t, 1, 200);
+    assert_eq!(t.networks_epoch, 1);
+    assert_eq!(t.last_internet_read_ms, Some(99));
+    drop(t);
+    mgr.stop_polling();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1050,5 +1148,50 @@ fn start_and_stop_polling_join_worker_threads_cleanly() {
     mgr.start_polling();
     mgr.stop_polling();
     mgr.wait_for_polling_stopped();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn prune_stale_unpaired_removes_only_old_never_paired_discoveries() {
+    let dir = temp_dir("prune");
+    let store = HostStore::open(&dir);
+    let day = 24 * 60 * 60 * 1000i64;
+    let now = 100 * day;
+    let mk = |uuid: &str, seen: i64| {
+        let mut e = HostEntry::default();
+        e.shared.unique_id = uuid.into();
+        e.shared.name = uuid.into();
+        e.shared.last_seen_ms = seen;
+        e
+    };
+    // Stale never-paired discovery: removed.
+    store.upsert(mk("ghost", now - 31 * day)).unwrap();
+    // Recently seen discovery: kept.
+    store.upsert(mk("fresh", now - day)).unwrap();
+    // Paired (pinned certificate) however old: kept.
+    let mut paired = mk("paired", now - 90 * day);
+    paired.shared.server_certificate = Some("-----BEGIN CERTIFICATE-----".into());
+    store.upsert(paired).unwrap();
+    // Manually added however old: kept.
+    let mut manual = mk("manual", now - 90 * day);
+    manual.shared.manual = true;
+    store.upsert(manual).unwrap();
+    // Legacy entry with no sighting: clock starts, never deleted on first run.
+    let mut legacy = mk("legacy", 0);
+    legacy.shared.last_seen_ms = 0;
+    store.replace_entry(legacy).unwrap();
+
+    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 1);
+    assert!(store.get_by_uuid("ghost").is_none());
+    for kept in ["fresh", "paired", "manual", "legacy"] {
+        assert!(store.get_by_uuid(kept).is_some(), "{kept} must be kept");
+    }
+    assert_eq!(
+        store.get_by_uuid("legacy").unwrap().shared.last_seen_ms,
+        now,
+        "legacy clock starts at first prune"
+    );
+    // Second run at the same instant removes nothing.
+    assert_eq!(store.prune_stale_unpaired(now, 30 * day).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }

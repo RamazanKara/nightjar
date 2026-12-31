@@ -33,9 +33,10 @@ public final class NightjarHostsJni {
     public static native void hostStoreDestroy(long handle);
     public static native String hostStoreAll(long handle);
     public static native String hostStoreGetByUuid(long handle, String uuid);
-    public static native String hostStoreGetByName(long handle, String name);
     public static native boolean hostStoreUpsert(long handle, String hostJson);
     public static native boolean hostStoreDelete(long handle, String uuid);
+    /** Prunes never-paired, non-manual hosts not seen for maxAgeMs; returns count removed. */
+    public static native int hostStorePruneStaleUnpaired(long handle, long nowMs, long maxAgeMs);
     public static native boolean hostStoreHasMigrated(long handle);
     public static native boolean hostStoreImportLegacy(long handle, String legacyArrayJson);
 
@@ -69,6 +70,13 @@ public final class NightjarHostsJni {
 
     public static native String metaPinnedGet(long handle, String uuid);
     public static native void metaPinnedSet(long handle, String uuid, String address, int port);
+
+    // What a PC's streams settled on for their sound (`host_meta.json`), one handle per stream
+    public static native long soundMemoryOpen(long metaHandle, String uuid, int network, int usualMs);
+    public static native void soundMemoryClose(long handle);
+    public static native int soundMemoryLevelMs(long handle, String output, long nowSeconds);
+    public static native boolean soundMemorySecond(long handle, int levelMs, boolean longPause, long nowSeconds);
+    public static native boolean soundMemorySave(long handle);
 
     // Client pairing identity (`identity.json`)
     public static native String identityLoadOrCreate(
@@ -112,8 +120,9 @@ public final class NightjarHostsJni {
             long handle, String dtoJson, String state, String activeAddress, int activePort);
 
     public static native long applistPollerStart(
-            long hostManagerHandle, String address, int httpPort, int httpsPort, byte[] certDer);
+            long hostManagerHandle, String uuid, String address, int httpPort, int httpsPort, byte[] certDer);
     public static native void applistPollerPollNow(long handle);
+    public static native boolean applistPollerBusy(long handle);
     public static native String applistPollerNextUpdate(long handle);
     public static native void applistPollerStop(long handle);
 

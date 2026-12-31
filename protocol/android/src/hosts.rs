@@ -12,7 +12,7 @@ pub mod hosts_power_flows;
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jlong, jstring};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use nightjar_core::hosts::{EndpointSlot, HostEntry, HostStore};
 use serde::{Deserialize, Serialize};
 
@@ -230,26 +230,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStor
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStoreGetByName(
-    mut env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-    name: JString,
-) -> jstring {
-    let Some(store) = HOST_STORES.get(handle) else {
-        return std::ptr::null_mut();
-    };
-    let Some(name) = jstr(&mut env, &name) else {
-        return std::ptr::null_mut();
-    };
-    let Some(entry) = store.get_by_name(&name) else {
-        return std::ptr::null_mut();
-    };
-    let json = serde_json::to_string(&entry_to_dto(&entry)).unwrap_or_default();
-    new_jstring(&env, &json)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStoreUpsert(
     mut env: JNIEnv,
     _: JClass,
@@ -290,6 +270,20 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStor
     } else {
         JNI_FALSE
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStorePruneStaleUnpaired(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    now_ms: jlong,
+    max_age_ms: jlong,
+) -> jint {
+    let Some(store) = HOST_STORES.get(handle) else {
+        return 0;
+    };
+    store.prune_stale_unpaired(now_ms, max_age_ms).unwrap_or(0) as jint
 }
 
 #[unsafe(no_mangle)]
