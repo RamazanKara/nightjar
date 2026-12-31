@@ -588,6 +588,9 @@ final class MediaCodecCodecSelector {
                 HdrFormatPolicy.DrawnSurface.PQ_ONLY;
     }
 
+    // A PC with a list of HDR formats puts HDR10+ data into its HDR10 streams.
+    boolean hostSendsHdr10Plus;
+
     int pickHdrFormat(int hostHdrFormats, int videoFormats, boolean packed444, boolean frameWarpListed) {
         VulkanRendererBridge.setAppContext(r.context);
         r.vulkanHelper.vulkanHdrLimit = HdrFormatPolicy.DrawnLimit.NONE;
@@ -600,6 +603,7 @@ final class MediaCodecCodecSelector {
         pyroWaveHlgLostSaid.set(false);
         // "HDR format" narrows what is asked for; the DESCRIBE and ANNOUNCE rules stay the host's.
         hostHdrFormats = HdrFormatPolicy.masked(hostHdrFormats, r.prefs.hdrFormat);
+        hostSendsHdr10Plus = hostHdrFormats != 0;
         if (hostHdrFormats == 0) return 0;
         int[] displayTypes = HdrPolicy.displayHdrTypes(r.outputDisplay);
         // With "Full color range" on, Dolby Vision 8.1 stays full range from a PC that offers it

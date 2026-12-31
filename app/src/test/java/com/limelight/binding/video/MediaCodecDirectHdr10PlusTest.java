@@ -244,6 +244,39 @@ public class MediaCodecDirectHdr10PlusTest {
         }
     }
 
+    /** With the output fence a Snapdragon decoder hands pictures out without their HDR10+ data, but sooner. */
+    @Test
+    public void theOutputFenceStaysExceptWhereItWouldCostHdr10Plus() {
+        int[] plus = {Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS};
+        int[] plain = {Display.HdrCapabilities.HDR_TYPE_HDR10};
+        assertFalse("HDR10+ from the PC to the screen", fenceAsked(plus, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, null));
+        assertTrue("a screen without HDR10+", fenceAsked(plain, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, null));
+        assertTrue("HDR10 only", fenceAsked(plus, HdrFormatChoice.HDR10, HdrFormatPolicy.PQ, null));
+        assertTrue("a PC that names no HDR formats", fenceAsked(plus, HdrFormatChoice.AUTO, 0, null));
+        assertTrue("the PC shows SDR", fenceAsked(plus, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, false));
+    }
+
+    private static boolean fenceAsked(int[] screen, HdrFormatChoice choice, int hostFormats, Boolean hdrNow) {
+        FakeCodec.configuredFormats.clear();
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            setDisplayHdrTypes(activity.get(), screen);
+            MediaCodecDecoderRenderer renderer = createRenderer(activity.get(), choice);
+            ReflectionHelpers.setField(renderer, "videoFormat", MoonBridge.VIDEO_FORMAT_H265_MAIN10);
+            ReflectionHelpers.setField(renderer, "initialWidth", 1920);
+            ReflectionHelpers.setField(renderer, "initialHeight", 1080);
+            ReflectionHelpers.setField(renderer, "refreshRate", 120);
+            ReflectionHelpers.setField(renderer, "currentHdrMode", hdrNow);
+            renderer.pickHdrFormat(hostFormats, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false);
+            assertEquals(0, renderer.initializeDecoder(false));
+            MediaFormat format = FakeCodec.configuredFormats.get(0);
+            assertTrue("decode-order output stays", format.containsKey("vendor.qti-ext-dec-picture-order.enable"));
+            boolean fence = format.containsKey("vendor.qti-ext-output-fence.enable");
+            assertEquals(fence, format.containsKey("vendor.qti-ext-output-fence.fence_type"));
+            assertEquals(fence, VendorLowLatencyKeys.asksForOutputFence(format));
+            return fence;
+        }
+    }
+
     @Test
     public void directHdr10PlusForwardsChangedMetadataAndReportsOverlayWithoutVulkan() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {

@@ -191,6 +191,31 @@ final class MediaCodecSession {
         return DecoderSelection.supportsProfile(r.decoderFor(r.videoFormat), mimeType, profile);
     }
 
+    /** The decoder's own output reaches a screen that takes HDR10+. 0 for Dolby Vision's own mime type. */
+    private boolean directHdr10Plus(String mimeType) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                r.vulkanRenderer == null && r.upscaler == null && r.packing == null &&
+                hdr10PlusProfileForMime(mimeType) != 0 &&
+                (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 &&
+                (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) == 0 &&
+                !r.codecSelector.sdr10 &&
+                (r.prefs == null || r.prefs.hdrFormat != HdrFormatChoice.HDR10) &&
+                HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay), r.getStreamTransfer());
+    }
+
+    /**
+     * Newer Snapdragon decoders drop each picture's HDR10+ data once the output fence and decode-order output are both
+     * on, however the data came in. Without the fence it arrives, but a picture takes longer: measured on one such chip,
+     * 13.4 instead of 6.3 ms at 1080p120, 16 instead of 6.5 ms at 60 fps. So the fence goes only where a PC that sends
+     * HDR10+ meets a screen that shows it. "HDR10 only" keeps the shorter delay.
+     */
+    void keepHdr10PlusData(MediaFormat format, String mimeType) {
+        if (r.codecSelector.hostSendsHdr10Plus && !r.wantVulkan && !Boolean.FALSE.equals(r.currentHdrMode) &&
+                directHdr10Plus(mimeType)) {
+            VendorLowLatencyKeys.dropOutputFence(format);
+        }
+    }
+
     private boolean owns(MediaCodec codec) {
         return codec != null && !r.stopping && codec == r.videoDecoder;
     }
@@ -301,15 +326,8 @@ final class MediaCodecSession {
 
         if (!owns(codec)) return false;
         r.configuredFormat = format;
-        boolean directSurface = r.vulkanRenderer == null && r.upscaler == null && r.packing == null;
         int hdr10PlusProfile = hdr10PlusProfileForMime(mimeType);
-        boolean directHdr10Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                directSurface && !dolbyVision && hdr10PlusProfile != 0 &&
-                (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 &&
-                (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) == 0 &&
-                !r.codecSelector.sdr10 &&
-                (r.prefs == null || r.prefs.hdrFormat != HdrFormatChoice.HDR10) &&
-                HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay), r.getStreamTransfer());
+        boolean directHdr10Plus = directHdr10Plus(mimeType);
         r.vulkanHelper.noteHdr10PlusSeen();
         r.directHdr10Plus = directHdr10Plus;
         r.directHdr10PlusProfileSupported = directHdr10Plus &&

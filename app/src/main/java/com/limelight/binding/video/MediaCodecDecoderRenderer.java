@@ -590,6 +590,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean hdr10PlusProfileApplied = MediaCodecSession.isHdr10PlusProfile(mediaFormat);
             boolean newFormat = MediaCodecSession.lowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber, prefs,
                     session.wantsAndroidLowLatency, vendorLowLatency);
+            session.keepHdr10PlusData(mediaFormat, mimeType);
             boolean autoRate = MediaCodecReconfigure.streamRateIsOperatingRate(mediaFormat);
             CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
             boolean customRate = customResult != null && customResult.operatingRateApplied;

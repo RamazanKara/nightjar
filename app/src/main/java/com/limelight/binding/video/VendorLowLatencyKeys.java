@@ -52,6 +52,7 @@ final class VendorLowLatencyKeys {
     // With either of them a Snapdragon decoder may give a picture out before it is written.
     private static final String SOFTWARE_OUTPUT_FENCE = "vendor.qti-ext-output-sw-fence-enable.value";
     private static final String OUTPUT_FENCE = "vendor.qti-ext-output-fence.enable";
+    private static final String OUTPUT_FENCE_TYPE = "vendor.qti-ext-output-fence.fence_type";
     // Even unrelated decoders can list these keys. On the Lenovo Legion Tab Y700,
     // c2.dolby.decoder.hevc declares picture-order and the output-fence pair, but they
     // broke the picture into white line segments (issue 129).
@@ -68,7 +69,7 @@ final class VendorLowLatencyKeys {
         // Snapdragon 8 Gen 2 and newer hold output behind a fence; a software fence releases it sooner.
         known.put(SOFTWARE_OUTPUT_FENCE, 1);
         known.put(OUTPUT_FENCE, 1);
-        known.put("vendor.qti-ext-output-fence.fence_type", 1);
+        known.put(OUTPUT_FENCE_TYPE, 1);
         // Moonlight V+ (qiin2333/moonlight-vplus, GPL-3.0) also asks Snapdragon decoders to skip
         // the per-frame MISR checksum, to decode without output batching and to conceal a lost
         // slice instead of waiting for an IDR. Unlike V+ they go only to decoders that declare
@@ -401,6 +402,15 @@ final class VendorLowLatencyKeys {
     /** Whether a decoder set up with this format was asked for its output fence. */
     static boolean asksForOutputFence(MediaFormat format) {
         return format.containsKey(SOFTWARE_OUTPUT_FENCE) || format.containsKey(OUTPUT_FENCE);
+    }
+
+    /**
+     * Leaves out what makes a Snapdragon decoder give pictures out early, so that their HDR10+ data stays with them.
+     * From Moonlight V+ (qiin2333/moonlight-vplus, GPL-3.0), commit 83e7c81e (#507).
+     */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+    static void dropOutputFence(MediaFormat format) {
+        for (String key : new String[] {SOFTWARE_OUTPUT_FENCE, OUTPUT_FENCE, OUTPUT_FENCE_TYPE}) format.removeKey(key);
     }
 
     /** The Exynos preset for the chip Android names ({@code Build.SOC_MODEL}; null below Android 12). */
