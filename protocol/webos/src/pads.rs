@@ -748,17 +748,6 @@ impl Pads {
         held
     }
 
-    /// Whether a controller has a button down or a stick or trigger held out, which sends nothing new.
-    pub fn any_held(&self) -> bool {
-        self.pads.values().any(|pad| {
-            pad.raw_buttons != 0
-                || pad
-                    .raw_axes
-                    .iter()
-                    .any(|axis| nightjar_policy::screen_rest::axis_in_use(*axis))
-        })
-    }
-
     /// Releases every held button, stick, trigger, mouse button and touchpad contact on
     /// the PC, and ends a turn of the gyro (when opening the Control Center or ending a stream).
     pub fn release(&mut self, queue: &mut InputQueue) {

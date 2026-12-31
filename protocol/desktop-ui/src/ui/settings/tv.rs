@@ -29,6 +29,8 @@ const HIDDEN: &[&str] = &[
     "rtx_hdr",
     "rtx_video",
     // Display & image, which keeps the PC's own display
+    // The TV shows a stream as its own video, and only its remote is sure to wake the screen.
+    "screen_timeout_minutes",
     "window_mode",
     "video_scaling",
     "vrr",

@@ -80,8 +80,6 @@ pub(super) struct StreamShows {
     pub(super) overlay_opacity: u32,
     pub(super) overlay_size: u32,
     pub(super) hide_warnings: bool,
-    /// "Screen during a stream": minutes without input until the TV's screensaver may start.
-    pub(super) screen_timeout_minutes: u32,
 }
 
 impl StreamShows {
@@ -91,7 +89,6 @@ impl StreamShows {
             overlay_opacity: settings.overlay_panel_opacity,
             overlay_size: settings.overlay_size,
             hide_warnings: settings.hide_connection_warnings,
-            screen_timeout_minutes: settings.screen_timeout_minutes,
         }
     }
 }

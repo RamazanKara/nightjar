@@ -2869,11 +2869,7 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
         assert!(
             matches!(
                 key,
-                "host_display"
-                    | "virtual_display_scale"
-                    | "virtual_display_dpi"
-                    | "phase_lock"
-                    | "screen_timeout_minutes"
+                "host_display" | "virtual_display_scale" | "virtual_display_dpi" | "phase_lock"
             ),
             "{key} does nothing on a TV"
         );

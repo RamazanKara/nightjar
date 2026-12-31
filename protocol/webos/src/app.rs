@@ -563,8 +563,6 @@ pub struct App<'a> {
     launcher_awake_until: Option<Instant>,
     /// Tracks stream active transitions so ending a stream extends the launcher awake window.
     was_streaming: bool,
-    /// A stream lets the TV's screensaver start after a time without input (`nightjar#526`).
-    screen_rest: nightjar_policy::screen_rest::ScreenRest,
     /// Last applied screensaver-inhibit state so `SDL_DisableScreenSaver`/`Enable` stays idempotent.
     screen_awake_applied: Option<bool>,
     /// Last applied host-polling pause state, reconciled in `pump` (see `sync_host_polling`).
@@ -719,7 +717,6 @@ impl<'a> App<'a> {
             art_landed: false,
             launcher_awake_until: None,
             was_streaming: false,
-            screen_rest: Default::default(),
             screen_awake_applied: None,
             polling_paused: false,
             hdr_cal: crate::hdr_calibration::Presenter::default(),
