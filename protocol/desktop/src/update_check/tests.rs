@@ -245,6 +245,117 @@ fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
     }
 }
 
+/// Answers each request when told to, the list of releases with a beta.
+struct SlowGitHub {
+    answers: Mutex<Receiver<()>>,
+    asked: AtomicU64,
+}
+
+impl Transport for SlowGitHub {
+    fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.answers
+            .lock()
+            .unwrap()
+            .recv()
+            .map_err(|e| e.to_string())?;
+        let rc = listed(&CopyKind::Installed, "4.1.0-rc.1", true);
+        let body = if url.path.ends_with("/latest") {
+            listed(&CopyKind::Installed, "4.0.0", true)
+        } else {
+            format!("[{rc}]")
+        };
+        Ok(Response {
+            status: 200,
+            location: None,
+            length: None,
+            body: Box::new(std::io::Cursor::new(body.into_bytes())),
+        })
+    }
+}
+
+#[test]
+fn a_beta_switch_turned_back_before_github_answers_offers_nothing() {
+    let (answer, answers) = channel();
+    let net = Arc::new(SlowGitHub {
+        answers: Mutex::new(answers),
+        asked: AtomicU64::new(0),
+    });
+    let answered = Arc::new(AtomicU64::new(0));
+    let woken = answered.clone();
+    let mut updates = Updates::begin(
+        false,
+        CopyKind::Installed,
+        net.clone(),
+        None,
+        "4.0.0",
+        || true,
+        Arc::new(move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    // On asks for betas, off before the answer.
+    assert!(updates.set_beta(true) && updates.check_now());
+    assert!(!updates.set_beta(false));
+    assert_eq!(updates.ui_status(), crate::ui::UpdateCheckStatus::Idle);
+    answer.send(()).unwrap();
+    wait_until("no answer", || answered.load(Ordering::SeqCst) == 1);
+    updates.step();
+    assert!(updates.found.is_none(), "the beta is not offered");
+    assert_eq!(updates.answer(), None);
+    assert_eq!(updates.ui_status(), crate::ui::UpdateCheckStatus::Idle);
+
+    // On again while a check without betas is still out: the switch gets its own answer.
+    assert!(updates.check_now());
+    wait_until("not asked", || net.asked.load(Ordering::SeqCst) == 2);
+    assert!(updates.set_beta(true) && updates.check_now());
+    answer.send(()).unwrap();
+    answer.send(()).unwrap();
+    wait_until("no beta", || {
+        updates.step();
+        !updates.checking()
+    });
+    assert_eq!(updates.answer(), Some(Answer::Found));
+    assert_eq!(updates.found.as_ref().unwrap().version, "4.1.0-rc.1");
+}
+
+#[test]
+fn a_beta_whose_download_stops_after_the_switch_is_off_is_not_offered_again() {
+    for cancelled in [false, true] {
+        let mut updates = Updates {
+            beta: true,
+            found: Some(Release {
+                version: "4.1.0-rc.1".into(),
+                url: "https://github.com/RamazanKara/nightjar/releases/tag/v4.1.0-rc.1".into(),
+                asset: Err(Failure::NoInstaller),
+            }),
+            ..Updates::default()
+        };
+        let (send, done) = channel();
+        updates.job = Some(Job {
+            progress: Arc::new(Progress {
+                cancel: AtomicBool::new(false),
+                received: AtomicU64::new(0),
+                wake: Arc::new(|| {}),
+            }),
+            size: 1,
+            done,
+        });
+        updates.set_beta(false);
+        assert!(updates.found.is_some(), "a running download finishes");
+        if cancelled {
+            updates.cancel();
+        } else {
+            send.send(Err(Failure::Digest)).unwrap();
+            assert!(updates.step().is_none());
+        }
+        assert!(
+            updates.found.is_none() && updates.failure.is_none(),
+            "cancelled: {cancelled}"
+        );
+    }
+}
+
 #[test]
 fn a_beta_that_did_not_install_says_so() {
     let dir = folder("beta-attempt");

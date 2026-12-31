@@ -45,6 +45,27 @@ public final class UpdateFlow {
     private UpdateFlow() {
     }
 
+    private static final class Answer {
+        final ReleaseInfo release;
+        final boolean beta;
+
+        Answer(ReleaseInfo release, boolean beta) {
+            this.release = release;
+            this.beta = beta;
+        }
+    }
+
+    /** The newest release as the Beta releases switch stands: turned while GitHub answers, it is asked again. */
+    private static Answer ask(UpdatePrefs prefs, long now) throws Exception {
+        while (true) {
+            boolean beta = prefs.isBeta();
+            ReleaseInfo release = source.latest(beta);
+            if (beta != prefs.isBeta()) continue;
+            prefs.recordRelease(release, now, beta);
+            return new Answer(release, beta);
+        }
+    }
+
     private static void deliverResult(Activity activity, ReleaseInfo offer, int message) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return;
@@ -85,12 +106,12 @@ public final class UpdateFlow {
         new Thread(() -> {
             ReleaseInfo offer = null;
             int manualMessage = 0;
-            boolean beta = prefs.isBeta();
             try {
                 // Old downloads go once the app is running again, whether or not that install finished.
                 UpdateDownloader.cleanUp(app);
-                ReleaseInfo release = UpdateChecker.fetchLatest(beta);
-                prefs.recordRelease(release, now, beta);
+                Answer answer = ask(prefs, now);
+                ReleaseInfo release = answer.release;
+                boolean beta = answer.beta;
                 if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, beta)
                         : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
                     activity.runOnUiThread(() -> {
@@ -109,7 +130,7 @@ public final class UpdateFlow {
             } catch (UpdateException.RateLimited e) {
                 // Asking again soon would only repeat it.
                 LimeLog.info("Update check failed: " + e);
-                prefs.markChecked(now, beta);
+                prefs.markChecked(now, prefs.isBeta());
                 prefs.clearAwaitedPermission();
                 manualMessage = R.string.update_check_failed;
             } catch (Exception e) {
@@ -167,12 +188,10 @@ public final class UpdateFlow {
             int message = 0;
             ReleaseInfo found = null;
             Activity latest = null;
-            boolean beta = prefs.isBeta();
             try {
-                ReleaseInfo release = source.latest(beta);
-                prefs.recordRelease(release, System.currentTimeMillis(), beta);
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
-                    found = release;
+                Answer answer = ask(prefs, System.currentTimeMillis());
+                if (answer.release.isUpdateFor(BuildConfig.VERSION_NAME, answer.beta)) {
+                    found = answer.release;
                 } else {
                     message = R.string.update_up_to_date;
                 }
