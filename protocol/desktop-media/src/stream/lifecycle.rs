@@ -70,7 +70,8 @@ impl Streaming {
         if facts.text_input
             && connecting.settings.keyboard_follows_text_fields
             && let Err(error) = session.send(ClientMessage::TextInputRequest(text_field::request(
-                cfg!(target_os = "ios"),
+                cfg!(any(target_os = "ios", target_os = "tvos")),
+                cfg!(target_os = "tvos"),
                 &connecting.plan.info.capabilities,
             )))
         {

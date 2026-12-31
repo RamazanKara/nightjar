@@ -1641,6 +1641,16 @@ float nj_ios_keyboard_height(void) {
     return nj_ios_load_float(&g_keyboard_height_bits);
 }
 
+#else
+// tvOS shows its keyboard full screen: nothing is covered, so there is no inset.
+void nj_ios_install_keyboard_observer(void) {
+}
+
+float nj_ios_keyboard_height(void) {
+    return 0.0f;
+}
+#endif // !TARGET_OS_TV
+
 // Whether SDL's text field has the keyboard, wherever that floats. UIKit's hide notification alone
 // does not say: it also comes late for the keyboard before, and for one taken off its dock.
 bool nj_ios_text_field_editing(void *ui_window) {
@@ -1652,16 +1662,6 @@ bool nj_ios_text_field_editing(void *ui_window) {
     }
     return false;
 }
-
-#else
-// tvOS shows its keyboard full screen: nothing is covered, so there is no inset.
-void nj_ios_install_keyboard_observer(void) {
-}
-
-float nj_ios_keyboard_height(void) {
-    return 0.0f;
-}
-#endif // !TARGET_OS_TV
 
 #if !TARGET_OS_TV
 static bool nj_ios_share_item(id item) {
