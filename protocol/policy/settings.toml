@@ -2948,7 +2948,7 @@ kind = "int"
 xml_default = "7"
 scope = "global"
 desktop_key = "deadzone"
-advice = "Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top."
+advice = "Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top. A Look (Stick) touch zone does not use this; it has its own **Skip the game's dead zone**, 0–40%."
 
 [[android_setting]]
 key = "seekbar_stick_outer_deadzone"

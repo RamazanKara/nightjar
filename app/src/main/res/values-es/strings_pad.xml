@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Área personalizada</string>
     <string name="pad_zone_auto_sprint">Esprintar al empujar</string>
     <string name="pad_zone_deadzone">Zona muerta</string>
+    <string name="pad_zone_game_deadzone">Saltar la zona muerta del juego</string>
+    <string name="pad_zone_game_deadzone_hint">Súbelo hasta que un deslizamiento lento apenas gire la cámara.</string>
     <string name="pad_zone_sensitivity">Sensibilidad</string>
     <string name="pad_zone_invert_y">Invertir Y</string>
     <string name="pad_zone_accel_linear">Curva: Lineal</string>

@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">사용자 지정 영역</string>
     <string name="pad_zone_auto_sprint">밀어 자동 달리기</string>
     <string name="pad_zone_deadzone">데드존</string>
+    <string name="pad_zone_game_deadzone">게임의 데드존 건너뛰기</string>
+    <string name="pad_zone_game_deadzone_hint">천천히 밀었을 때 카메라가 막 움직일 때까지 올리세요.</string>
     <string name="pad_zone_sensitivity">감도</string>
     <string name="pad_zone_invert_y">Y축 반전</string>
     <string name="pad_zone_accel_linear">곡선: 선형</string>

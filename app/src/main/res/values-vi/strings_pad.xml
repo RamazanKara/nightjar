@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Vùng tùy chỉnh</string>
     <string name="pad_zone_auto_sprint">Tự chạy nhanh khi đẩy</string>
     <string name="pad_zone_deadzone">Vùng chết</string>
+    <string name="pad_zone_game_deadzone">Bỏ qua vùng chết của trò chơi</string>
+    <string name="pad_zone_game_deadzone_hint">Tăng lên cho đến khi vuốt chậm vừa đủ xoay camera.</string>
     <string name="pad_zone_sensitivity">Độ nhạy</string>
     <string name="pad_zone_invert_y">Đảo ngược Y</string>
     <string name="pad_zone_accel_linear">Đường cong: Tuyến tính</string>

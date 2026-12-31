@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">自定义区域</string>
     <string name="pad_zone_auto_sprint">推满自动冲刺</string>
     <string name="pad_zone_deadzone">死区</string>
+    <string name="pad_zone_game_deadzone">跳过游戏的死区</string>
+    <string name="pad_zone_game_deadzone_hint">逐渐调高，直到缓慢滑动刚好能转动视角。</string>
     <string name="pad_zone_sensitivity">灵敏度</string>
     <string name="pad_zone_invert_y">反转 Y 轴</string>
     <string name="pad_zone_accel_linear">曲线：线性</string>

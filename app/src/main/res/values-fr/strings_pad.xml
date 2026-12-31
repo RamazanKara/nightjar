@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Zone libre</string>
     <string name="pad_zone_auto_sprint">Sprint auto en poussée</string>
     <string name="pad_zone_deadzone">Zone morte</string>
+    <string name="pad_zone_game_deadzone">Passer la zone morte du jeu</string>
+    <string name="pad_zone_game_deadzone_hint">Augmentez jusqu’à ce qu’un glissement lent fasse tout juste tourner la caméra.</string>
     <string name="pad_zone_sensitivity">Sensibilité</string>
     <string name="pad_zone_invert_y">Inverser Y</string>
     <string name="pad_zone_accel_linear">Courbe : Linéaire</string>

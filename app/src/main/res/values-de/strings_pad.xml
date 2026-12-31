@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Eigenes Feld</string>
     <string name="pad_zone_auto_sprint">Auto-Sprint beim Drücken</string>
     <string name="pad_zone_deadzone">Totzone</string>
+    <string name="pad_zone_game_deadzone">Totzone des Spiels überspringen</string>
+    <string name="pad_zone_game_deadzone_hint">Erhöhen, bis langsames Wischen die Kamera gerade so dreht.</string>
     <string name="pad_zone_sensitivity">Empfindlichkeit</string>
     <string name="pad_zone_invert_y">Y invertieren</string>
     <string name="pad_zone_accel_linear">Kurve: Linear</string>
