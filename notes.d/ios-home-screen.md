@@ -1,2 +1,2 @@
 ## desktop
-- On iPhone and iPad, the Control Center has a **Home Screen** button. If you turn on **Home button shows the Home Screen**, a short press of the controller's home button does the same.
+- **To the Home Screen and back (iPhone and iPad):** **More → Quick** in the Control Center has a **Home Screen** button, and **Edit Control Center** puts it in the row. If you turn on **Home button shows the Home Screen**, a short press of the controller's home button does the same. Thanks to **JustAnotherPU** (@JustAnotherPU, [#504](https://github.com/RamazanKara/Rubylight/pull/504)).
