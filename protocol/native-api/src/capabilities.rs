@@ -10,6 +10,10 @@ pub struct Capabilities {
     pub features: Vec<String>,
     /// The calling device's permissions.
     pub permissions: Permissions,
+    /// Whether the PC takes USB devices from the calling device, and what is
+    /// missing. Omitted by hosts that never do and by older ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usb: Option<crate::usb::UsbHost>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,8 +53,9 @@ pub struct Permissions {
     /// Download files (device bit `1 << 19`).
     #[serde(default)]
     pub file_download: bool,
-    /// The device may attach USB devices: its own `allow_usb` flag, never a
-    /// permission bit. Missing from hosts before 3.0, which then reads as not granted.
+    /// The device may attach USB devices: its own `allow_usb` flag, and without one, on the
+    /// owner's own devices, Keyboard together with Mouse. Missing from hosts before 3.0, which
+    /// then reads as not granted.
     #[serde(default)]
     pub usb: bool,
     /// The device has at least one shared folder grant (`shared_folders`).

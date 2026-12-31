@@ -706,6 +706,80 @@ fn a_controller_that_left_does_not_come_back_with_a_repeat() {
     }
 }
 
+/// A host that takes every mask at its word must not lose a controller that joins while another
+/// one's stick moves, whatever of the packets from before is lost, repeated or late.
+#[test]
+fn no_packet_leaves_out_a_controller_that_has_joined() {
+    // Whom the packets leave plugged in, as such a host reads them.
+    fn plugged(inputs: &[Input], mut pads: u16) -> u16 {
+        for input in inputs {
+            match input {
+                Input::Arrival { id, .. } => pads |= 1 << id,
+                Input::Controller { active, .. } => pads &= active,
+                _ => {}
+            }
+        }
+        pads
+    }
+    let joined = || {
+        let (mut q, pc) = pair(21, &caps(vec![INPUT_REPEAT_MESSAGE_TYPE]));
+        let mut before = Vec::new();
+        q.send_controller_arrival(0, 1, 1, 0, 0).unwrap();
+        q.poll(Instant::now(), false, &mut before);
+        // A press and a moving stick the host has not confirmed.
+        send_pad(&mut q, 0x1000, 900);
+        q.poll(Instant::now(), false, &mut before);
+        send_pad(&mut q, 0x1000, 1200);
+        let datagram = pc.next().unwrap();
+        let mut after = Vec::new();
+        q.send_controller_arrival(1, 3, 2, 0, 0).unwrap();
+        q.poll(Instant::now(), false, &mut after);
+        (q, pc, before, datagram, after)
+    };
+
+    // The older datagram comes after the arrival.
+    let (_q, mut pc, before, late, after) = joined();
+    pc.enet(&before);
+    let pads = plugged(&pc.enet(&after), 0b01);
+    assert_eq!(pads, 0b11);
+    let inputs = pc.direct(late);
+    assert_eq!(plugged(&inputs, pads), 0b11, "{inputs:?}");
+
+    // The press is lost, so its channel waits; only the second controller's packets arrive.
+    let (mut q, mut pc, before, _lost, after) = joined();
+    pc.enet(&before[..1]);
+    let second: Vec<_> = after
+        .iter()
+        .filter(|packet| packet.channel == channel::GAMEPAD_BASE + 1)
+        .cloned()
+        .collect();
+    let pads = plugged(&pc.enet(&second), 0b01);
+    assert_eq!(pads, 0b11);
+    first_datagram(&mut q, true);
+    let datagram = pc.next().unwrap();
+    let inputs = pc.direct(datagram);
+    assert_eq!(plugged(&inputs, pads), 0b11, "{inputs:?}");
+    // The stick is still where the player holds it.
+    assert!(matches!(
+        inputs.last(),
+        Some(Input::Controller {
+            id: 0,
+            active: 3,
+            buttons: 0x1000,
+            sticks: [1200, ..],
+            ..
+        })
+    ));
+
+    // It leaves with the next datagram although its message is lost.
+    let mut lost = Vec::new();
+    q.send_controller(1, 1, 0, 0, 0, (0, 0), (0, 0)).unwrap();
+    q.poll(Instant::now(), false, &mut lost);
+    first_datagram(&mut q, true);
+    let datagram = pc.next().unwrap();
+    assert_eq!(plugged(&pc.direct(datagram), pads), 0b01);
+}
+
 #[test]
 fn a_finger_lifts_after_its_last_move_and_never_moves_again() {
     let (mut q, mut pc) = pair(6, &caps(vec![INPUT_REPEAT_MESSAGE_TYPE]));

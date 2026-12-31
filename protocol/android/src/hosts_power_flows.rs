@@ -1,5 +1,6 @@
 //! JNI bridge exports for `NightjarHostsJni` pairing, unpair, invite redemption, Sleep PC,
-//! Restart/Shut down PC, and Host Update flows backed by `nightjar_core::hosts::{pairing, power}`.
+//! Restart/Shut down PC, Host Update and USB setup flows backed by
+//! `nightjar_core::hosts::{pairing, power}` and `nightjar_core::http::usb`.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -16,10 +17,12 @@ use nightjar_core::hosts::power::{
     pc_power_confirmed_at, pc_power_refusal, pc_power_token, sleep_confirmed_at, sleep_token,
     update_target,
 };
+use nightjar_core::http::usb::{SETUP_POLL, SETUP_POLLS, SetupFailure, follow_setup};
 use nightjar_core::http::{
     ClientIdentity, Error, HostClient, HostUpdate, PcPower, PcPowerOffer, PowerError, PowerReply,
     Refusal,
     native_api::error::{ApiError, ErrorCode},
+    native_api::usb::{UsbHostState, UsbSetup},
 };
 use nightjar_policy::hosts::{
     PC_POWER_REFUSAL_POLL_MS, PC_POWER_REFUSAL_READS, PairFailureKind, TokenStamp,
@@ -717,4 +720,49 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlow
         UpdateStepAction::Continue | UpdateStepAction::Waiting { .. } => return,
     };
     bridge.emit_step(&step);
+}
+
+/// Presses Set up for USB devices, then follows the installation it started. Steps: `setting_up`,
+/// then `ended` with the PC's `state`, `failed_on_pc` with its words, `timed_out`, `refused` or
+/// `failed`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlowUsbSetupRun(
+    env: JNIEnv,
+    _: JClass,
+    transport: JObject,
+    sleeper: JObject,
+    listener: JObject,
+) {
+    let bridge = FlowBridge::new(env, &transport, Some(&sleeper), Some(&listener));
+    let ask = |op| -> Result<UsbSetup, Error> {
+        serde_json::from_value(bridge.call_raw(op, "")?)
+            .map_err(|e| Error::Malformed(e.to_string()))
+    };
+    let result = ask("usb_setup.start")
+        .map_err(SetupFailure::Request)
+        .and_then(|pressed| {
+            if pressed.state == UsbHostState::SettingUp {
+                bridge.emit_step(&json!({"outcome": "setting_up"}));
+            }
+            follow_setup(
+                pressed,
+                SETUP_POLLS,
+                || ask("usb_setup"),
+                || {
+                    bridge.sleep_ms(SETUP_POLL.as_millis() as u64);
+                },
+            )
+        });
+    if bridge.aborted.get() {
+        return;
+    }
+    bridge.emit_step(&match result {
+        Ok(state) => json!({"outcome": "ended", "state": state}),
+        Err(SetupFailure::Pc(error)) => json!({"outcome": "failed_on_pc", "error": error}),
+        Err(SetupFailure::TimedOut) => json!({"outcome": "timed_out"}),
+        Err(SetupFailure::Request(Error::Api { ref error, .. })) if !error.message.is_empty() => {
+            json!({"outcome": "refused", "message": error.message})
+        }
+        Err(SetupFailure::Request(error)) => bridge.failed_json(&error),
+    });
 }

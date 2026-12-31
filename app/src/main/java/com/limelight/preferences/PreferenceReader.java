@@ -173,6 +173,7 @@ final class PreferenceReader {
         PreferenceMigrations.migrateLowLatencyReleaseMode(prefs);
         PreferenceMigrations.migrateVulkanFrontBuffer(prefs);
         PreferenceMigrations.migrateAv1LowLatencyOff(prefs);
+        com.limelight.binding.usb.UsbForwarding.foldOldSwitch(context, prefs);
         if (prefs.contains(LEGACY_ENABLE_51_SURROUND_PREF_STRING)) {
             if (prefs.getBoolean(LEGACY_ENABLE_51_SURROUND_PREF_STRING, false)) {
                 prefs.edit()
@@ -357,7 +358,6 @@ final class PreferenceReader {
         config.usbDualSenseHaptics = config.usbDualSense && prefs.getBoolean("checkbox_usb_dualsense_haptics", false);
         config.waveformRumbleFallback = prefs.getBoolean(WAVEFORM_RUMBLE_FALLBACK_PREF_STRING, false);
         config.usbSwitchPro = prefs.getBoolean(USB_SWITCH_PRO_PREF_STRING, false);
-        config.usbForwarding = prefs.getBoolean(USB_FORWARDING_PREF_STRING, false);
         config.usbAutoForwarding = prefs.getBoolean(USB_AUTO_FORWARDING_PREF_STRING, true);
         config.onscreenController = prefs.getBoolean(ONSCREEN_CONTROLLER_PREF_STRING, ONSCREEN_CONTROLLER_DEFAULT);
         config.oscBelow = prefs.getBoolean(OSC_BELOW_PREF_STRING, false);

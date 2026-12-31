@@ -282,6 +282,20 @@ impl Host for Fake {
             }),
         }
     }
+    fn usb_setup(&self) -> Result<UsbSetup, Error> {
+        self.note("usb setup");
+        Ok(serde_json::from_str(r#"{"state":"setting_up","error":null}"#).unwrap())
+    }
+    fn set_up_usb(&self) -> Result<UsbSetup, Error> {
+        self.note("set up usb");
+        Err(Error::Api {
+            status: 409,
+            error: serde_json::from_str(
+                r#"{"code":"host_in_use","message":"Living room TV is streaming from this PC.","setting":null,"retry_after_ms":null}"#,
+            )
+            .unwrap(),
+        })
+    }
     fn pc_power(&self) -> Result<PcPowerOffer, Error> {
         self.note("pc power");
         Ok(serde_json::from_str(&format!(
@@ -861,6 +875,20 @@ fn pairing_requests_reach_the_host_and_a_bad_pin_never_leaves_this_device() {
             "deny a1"
         ]
     );
+}
+
+#[test]
+fn set_up_of_usb_devices_reaches_the_host_and_a_refusal_keeps_its_words() {
+    let fake = Fake::default();
+    let read = parse(&execute(&fake, "usb_setup", ""));
+    assert_eq!(read["ok"]["state"], "setting_up");
+    let refused = parse(&execute(&fake, "usb_setup.start", ""));
+    assert_eq!(refused["error"]["code"], "host_in_use");
+    assert_eq!(
+        refused["error"]["message"],
+        "Living room TV is streaming from this PC."
+    );
+    assert_eq!(*fake.calls.lock().unwrap(), ["usb setup", "set up usb"]);
 }
 
 #[test]

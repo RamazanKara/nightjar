@@ -172,4 +172,6 @@ public final class NightjarHostsJni {
             FlowStepListener listener);
     public static native void hostFlowUpdateRun(
             FlowTransport transport, FlowSleeper sleeper, FlowStepListener listener);
+    public static native void hostFlowUsbSetupRun(
+            FlowTransport transport, FlowSleeper sleeper, FlowStepListener listener);
 }

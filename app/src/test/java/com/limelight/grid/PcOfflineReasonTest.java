@@ -33,7 +33,7 @@ public class PcOfflineReasonTest {
         details.anotherCertificate = true;
         String another = context.getString(R.string.pc_another_answers);
         assertEquals(another, PcGridAdapter.offlineReason(context, details, "Offline"));
-        assertEquals("Another PC or program answers at this PC’s address. If this PC was set up again, remove it and add it again.", another);
+        assertEquals("Another PC or program answers at this PC’s address. If this PC was set up again, pair it again.", another);
 
         // A poll that reaches the PC again clears it, and a copy carries it.
         ComputerDetails copy = new ComputerDetails(details);

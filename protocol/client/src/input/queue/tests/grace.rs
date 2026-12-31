@@ -109,8 +109,8 @@ fn a_controller_that_joined_while_the_pc_was_silent_stays_connected() {
     );
 }
 
-/// A controller that came and went in the silence leaves nothing behind, and one that only went
-/// is unplugged. What is about to arrive keeps its identity.
+/// Of a controller that came and went in the silence only its goodbye is left, as the PC may
+/// still have it from before. What is about to arrive keeps its identity.
 #[test]
 fn a_controller_that_left_while_the_pc_was_silent_is_not_announced() {
     let mut q = queue(&sunshine());
@@ -128,13 +128,45 @@ fn a_controller_that_left_while_the_pc_was_silent_is_not_announced() {
     q.poll(t0, true, &mut Vec::new());
     let mut out = Vec::new();
     q.poll(t0, false, &mut out);
-    assert_eq!(out.len(), 2, "{out:?}");
+    assert_eq!(out.len(), 3, "{out:?}");
     // Byte 8 of an identity is the controller's number.
     let identity = rubylight_protocol::controller_identity::CONTROLLER_IDENTITY_MAGIC;
     assert_eq!(out[0].data[4..8], identity.to_le_bytes());
     assert_eq!(out[0].data[8], 2);
-    let state = decode(&out[1].data).unwrap();
-    assert_eq!(masks(&[state]), [(0, 0b01)]);
+    let states = [&out[1], &out[2]].map(|packet| decode(&packet.data).unwrap());
+    assert_eq!(masks(&states), [(0, 0b01), (1, 0b01)]);
+}
+
+/// Controllers that leave in the silence each say so themselves, in whatever order they went.
+#[test]
+fn every_controller_that_left_while_the_pc_was_silent_says_goodbye() {
+    for order in [[0u16, 1], [1, 0]] {
+        let mut q = queue(&sunshine());
+        let t0 = Instant::now();
+        q.send_controller_arrival(0, 0b01, 1, 0xFFFF, 0).unwrap();
+        q.send_controller_arrival(1, 0b11, 1, 0xFFFF, 0).unwrap();
+        take(&mut q, t0);
+        q.send_controller(0, 0b11, button::A, 0, 0, (900, 0), (0, 0))
+            .unwrap();
+        q.poll(t0, true, &mut Vec::new());
+        let mut mask = 0b11;
+        for number in order {
+            mask &= !(1 << number);
+            q.send_controller(number, mask, 0, 0, 0, (0, 0), (0, 0))
+                .unwrap();
+            q.poll(t0, true, &mut Vec::new());
+        }
+        let sent = take(&mut q, t0);
+        assert_eq!(masks(&sent), [(0, 0), (1, 0)], "{sent:?}");
+        assert!(sent.iter().all(|state| matches!(
+            state,
+            Input::Controller {
+                buttons: 0,
+                sticks: [0, 0, 0, 0],
+                ..
+            }
+        )));
+    }
 }
 
 #[test]

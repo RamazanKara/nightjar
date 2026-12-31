@@ -211,7 +211,7 @@ public final class StreamMenu {
         public boolean nativeRestorePc;
         /** The host's native API offers its own menu in the stream ({@code session.couch_menu}). */
         public boolean hostMenu;
-        /** The host offers USB forwarding and it is on here (Rust engine only). */
+        /** The host takes USB devices or says what is missing, and this device has USB ports (Rust engine only). */
         public boolean usbForwarding;
         /** The host lets other devices join this game as guests and this device manages them ({@code session.guests}). */
         public boolean sessionGuests;

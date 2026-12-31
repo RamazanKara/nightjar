@@ -1039,6 +1039,92 @@ fn update_the_pcs_host_is_offered_with_host_control_and_confirmed_with_cancel_fo
 }
 
 #[test]
+fn a_pc_one_step_away_from_usb_devices_offers_set_up() {
+    let frames = |state| {
+        let mut f = every_state()
+            .into_iter()
+            .find(|s| s.name == "usb setup")
+            .unwrap()
+            .frames();
+        f.hosts.list[0].native.capabilities = Some(usb_native(state));
+        f
+    };
+    let row = |f: &Frames| {
+        let host = &f.hosts.list[0];
+        f.l.menu_options(HostMenuPage::Manage, host)
+            .contains(&HostOption::SetUpUsb)
+            .then(|| HostOption::SetUpUsb.blocked(host))
+    };
+    use UsbHostState::*;
+    assert_eq!(row(&frames(NeedsSetup)), Some(None));
+    // What the PC waits for is said, and cannot be pressed.
+    for state in [SettingUp, NeedsRestart, NeedsAdministrator] {
+        assert!(matches!(row(&frames(state)), Some(Some(_))), "{state:?}");
+    }
+    // Nothing is missing, or nothing Nightjar could do about it.
+    for state in [Ready, Off, NotAllowed, Unknown] {
+        assert_eq!(row(&frames(state)), None, "{state:?}");
+    }
+    // A PC from before it says nothing; one that is off cannot be set up.
+    let mut old = frames(NeedsSetup);
+    let native = old.hosts.list[0].native.capabilities.as_mut().unwrap();
+    native.capabilities.usb = None;
+    assert_eq!(row(&old), None);
+    let mut off = frames(NeedsSetup);
+    off.hosts.list[0].reach = Reach::Offline;
+    assert_eq!(row(&off), None);
+    // A TV app hands over no USB devices.
+    let mut tv = frames(NeedsSetup);
+    tv.l.tv = true;
+    assert_eq!(row(&tv), None);
+
+    let mut f = frames(NeedsSetup);
+    let id = f.hosts.list[0].id;
+    let ask = || Dialog::ConfirmUsbSetup {
+        host: id,
+        name: "PC".into(),
+    };
+    f.l.dialog = ask();
+    f.l.focus_dialog = true;
+    f.settle();
+    let commands = f.press(Key::Enter);
+    assert!(
+        !commands
+            .iter()
+            .any(|c| matches!(c, Command::SetUpUsb { .. }))
+            && f.no_dialog(),
+        "Enter on the focused Cancel"
+    );
+    f.l.dialog = ask();
+    f.settle();
+    let button = f
+        .placed
+        .iter()
+        .find(|(t, ..)| t == "Set up")
+        .map(|p| p.1)
+        .expect("Set up");
+    let commands = f.click_at(button.center(), egui::PointerButton::Primary);
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, Command::SetUpUsb { host } if *host == id))
+    );
+    // Under way and ready are notices; a restart or a failure stays until it is read.
+    for state in [SettingUp, Ready] {
+        f.l.usb_setup_answered(id, "PC", Ok(state));
+        assert!(f.no_dialog() && f.l.toast.is_some());
+    }
+    for result in [
+        Ok(NeedsRestart),
+        Err("The driver did not start.".to_owned()),
+    ] {
+        f.l.dialog = Dialog::None;
+        f.l.usb_setup_answered(id, "PC", result);
+        assert!(matches!(f.l.dialog, Dialog::Message { .. }));
+    }
+}
+
+#[test]
 fn pc_card_update_pill_opens_confirmation_directly_and_hides_without_permission() {
     let mut f = every_state()
         .into_iter()

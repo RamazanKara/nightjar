@@ -544,9 +544,6 @@ final class SettingRules {
                 "checkbox_usb_bind_all");
         rule((c, p) -> p.getBoolean("checkbox_usb_dualsense", false) ? null : needs("checkbox_usb_dualsense", R.string.title_usb_dualsense),
                 "checkbox_usb_dualsense_haptics");
-        rule((c, p) -> p.getBoolean(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, false) ? null
-                : needs(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, R.string.title_usb_forwarding),
-                PreferenceConfiguration.USB_AUTO_FORWARDING_PREF_STRING);
         rule((c, p) -> micOn(p) ? null : needs(PreferenceConfiguration.ENABLE_MIC_PREF_STRING, R.string.title_checkbox_enable_mic),
                 "checkbox_mic_button", PreferenceConfiguration.MIC_ECHO_PREF_STRING, PreferenceConfiguration.MIC_NOISE_PREF_STRING,
                 PreferenceConfiguration.MIC_AUTO_GAIN_PREF_STRING, "seekbar_mic_gain", PreferenceConfiguration.MIC_ALLOW_BLUETOOTH_PREF_STRING);

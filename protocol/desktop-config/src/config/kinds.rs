@@ -360,7 +360,7 @@ fn tidy_hosts(hosts: &mut Value) {
 }
 
 /// Every PC's and every game's own settings.
-fn each_hosts_settings(hosts: &mut Value, change: fn(&mut Value)) {
+pub(super) fn each_hosts_settings(hosts: &mut Value, change: fn(&mut Value)) {
     for host in hosts.as_array_mut().into_iter().flatten() {
         if let Some(settings) = host.get_mut("settings") {
             change(settings);

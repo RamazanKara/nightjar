@@ -2,7 +2,9 @@
 <resources>
     <string name="library_computers">ПК</string>
     <string name="pc_offline">Не в мережі</string>
-    <string name="pc_another_answers">За адресою цього ПК відповідає інший ПК або інша програма. Якщо цей ПК налаштували заново, приберіть його й додайте знову.</string>
+    <string name="pc_another_answers">За адресою цього ПК відповідає інший ПК або інша програма. Якщо цей ПК налаштували заново, сполучіть його ще раз.</string>
+    <string name="pair_again">Сполучити знову</string>
+    <string name="pair_again_other_pc">За цією адресою відповідає %1$s, а не %2$s. Тепер він має власну картку, а %2$s лишається без змін.</string>
     <string name="pc_checking">Перевірка…</string>
     <string name="app_running">Запущено</string>
     <string name="app_hidden">Приховано</string>

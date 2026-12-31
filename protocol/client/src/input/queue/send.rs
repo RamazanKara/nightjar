@@ -266,7 +266,13 @@ impl InputQueue {
                     self.held.clear_speaker_binding(slot);
                     self.held.clear_steam_attributes(slot);
                     self.controller_direct_state[usize::from(slot)] = None;
+                    self.last_controllers[usize::from(slot)] = None;
                     self.repeat_forget(slot);
+                }
+            }
+            for last in self.last_controllers.iter_mut().flatten() {
+                if let InputEvent::Controller { active_mask, .. } = last {
+                    *active_mask &= !left;
                 }
             }
         }
@@ -299,6 +305,7 @@ impl InputQueue {
             right_stick,
         };
         let slot = usize::from(number);
+        self.last_controllers[slot] = (active_mask & (1 << slot) != 0).then(|| event.clone());
         let axes_mask = u8::from(left_trigger != 0)
             | (u8::from(right_trigger != 0) << 1)
             | (u8::from(left_stick != (0, 0)) << 2)
@@ -478,6 +485,7 @@ impl InputQueue {
             capabilities |= capability::TOUCHPAD;
         }
         if self.sunshine {
+            self.tell_of_joining(number);
             capabilities = self.bind_speaker(number, kind, capabilities);
             self.offer_event(InputEvent::ControllerArrival {
                 number,
@@ -487,6 +495,60 @@ impl InputQueue {
             })?;
         }
         Ok(())
+    }
+
+    /// Names the controller `joining` in the others' states before its arrival leaves. A host
+    /// unplugs whom a state leaves out, and one from before may still be on its way to it: the
+    /// reliable state here goes ahead of the arrival and makes that one count for nothing.
+    fn tell_of_joining(&mut self, joining: u8) {
+        let bit = 1 << joining;
+        if self.speaker_slots & bit != 0 {
+            return;
+        }
+        for at in 0..self.entries.len() {
+            if let Some(Entry::Controller { state, .. }) = self.entries.get_mut(at)
+                && let InputEvent::Controller {
+                    number,
+                    active_mask,
+                    ..
+                } = &mut state.event
+                && *number != u16::from(joining)
+            {
+                *active_mask |= bit;
+            }
+        }
+        for slot in 0..usize::from(MAX_CONTROLLERS) {
+            if slot == usize::from(joining) {
+                continue;
+            }
+            let Some(InputEvent::Controller { active_mask, .. }) = &mut self.last_controllers[slot]
+            else {
+                continue;
+            };
+            if *active_mask & bit != 0 {
+                continue;
+            }
+            *active_mask |= bit;
+            if self.controller_batch[slot].is_none() {
+                let Some(event) = self.last_controllers[slot].clone() else {
+                    continue;
+                };
+                let id = self.next_id;
+                self.next_id += 1;
+                let entry = Entry::Controller {
+                    id,
+                    state: Pending::new(event),
+                    by_player: false,
+                };
+                if self.offer(entry).is_err() {
+                    continue;
+                }
+                self.controller_batch[slot] = Some(id);
+            }
+            if let Some((mask, ..)) = &mut self.controller_direct_state[slot] {
+                *mask |= bit;
+            }
+        }
     }
 
     /// A PlayStation arrival asking for speaker PCM (0x4000) keeps it only on a stream that

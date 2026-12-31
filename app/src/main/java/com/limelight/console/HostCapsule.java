@@ -270,6 +270,9 @@ final class HostCapsule {
             case HostMenu.LIBRARY:
                 openLibrary(activity, details.uuid, details.displayName());
                 break;
+            case HostMenu.PAIR:
+                actions.pair(details);
+                break;
             case HostMenu.WAKE:
                 actions.wake(details);
                 break;
@@ -287,6 +290,9 @@ final class HostCapsule {
                 break;
             case HostMenu.UPDATE_HOST:
                 actions.updateHost(details);
+                break;
+            case HostMenu.SET_UP_USB:
+                actions.setUpUsb(details);
                 break;
             case HostMenu.PAIR_ANOTHER:
                 actions.pairAnother(details);

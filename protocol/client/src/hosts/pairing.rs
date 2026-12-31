@@ -106,6 +106,7 @@ pub fn execute_pair_checked(
         in_game,
         known_otherwise,
         None,
+        false,
     )
 }
 
@@ -131,6 +132,7 @@ pub fn execute_pair_for_entry(
         in_game,
         &[],
         Some(entry.server_id()),
+        entry.shared.pairs_by_pake,
     )
 }
 
@@ -141,6 +143,7 @@ fn pair_selected(
     in_game: bool,
     known_otherwise: &[String],
     expected_id: Option<&str>,
+    pairs_by_pake: bool,
 ) -> Result<Vec<u8>, PairFailureKind> {
     let from_link = matches!(secret, PairSecret::Link(_));
     let one_time = !matches!(secret, PairSecret::Pin(_));
@@ -171,6 +174,9 @@ fn pair_selected(
         return Err(PairFailureKind::LinkCertMismatch);
     }
 
+    // A link names the certificate itself, so it may pair in either way.
+    let only_pake = pairs_by_pake && !from_link;
+    client.pair_only_by_pake(only_pake);
     let res = match secret {
         PairSecret::Pin(pin) => client.pair(&info, pin),
         PairSecret::OneTime { pin, passphrase } => {
@@ -178,7 +184,10 @@ fn pair_selected(
         }
         PairSecret::Link(link) => client.pair_with_link(&info, link),
     }
-    .map_err(map_err)?;
+    .map_err(|e| match e {
+        Error::NotFound(_) if only_pake => PairFailureKind::OlderWay,
+        e => map_err(e),
+    })?;
 
     match res {
         PairResult::Paired {

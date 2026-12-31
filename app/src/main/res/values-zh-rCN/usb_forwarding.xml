@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">USB 转发</string>
-    <string name="summary_usb_forwarding">通过控制中心将已插入的 USB 设备（如数位板或安全密钥）转发至电脑。需要电脑支持。</string>
     <string name="stream_usb_devices">USB 设备</string>
     <string name="usb_forwarding_pick_title">转发 USB 设备</string>
     <string name="usb_forwarding_auto_button">自动</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">没有使用 %1$s 的权限</string>
     <string name="usb_forwarding_list_failed">无法读取 USB 设备状态</string>
     <string name="usb_forwarding_reason_permission">请在电脑上打开“设备”，允许此客户端转发 USB。</string>
-    <string name="usb_forwarding_reason_disabled">请在电脑的设置中启用 USB 转发。</string>
     <string name="usb_forwarding_reason_limit">电脑连接的 USB 设备已达上限</string>
     <string name="usb_forwarding_reason_driver">请在电脑上打开“故障排除”，安装或修复 USB/IP 驱动程序。</string>
     <string name="usb_forwarding_reason_timeout">设备连接超时</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">所有已插入的 USB 设备均已隐藏。打开“已隐藏的设备”可重新显示。</string>
     <string name="title_usb_auto_forwarding">自动 USB 转发</string>
     <string name="summary_usb_auto_forwarding">开始串流或插入设备时，连接标记为“自动”的设备。关闭此选项可将设备保留在本机，手动连接。</string>
+    <string name="usb_state_needs_setup">此电脑还差一步才能使用 USB 设备。串流结束后，在 Nightjar 的电脑菜单中选择“设置 USB 设备”，或在电脑网页界面的“设备”中点按“设置”。</string>
+    <string name="usb_state_setting_up">电脑正在为 USB 设备进行设置。</string>
+    <string name="usb_state_needs_restart">请将电脑重启一次，以便在上面使用 USB 设备。</string>
+    <string name="usb_state_needs_administrator">需要先由电脑管理员安装 USB 驱动程序。电脑网页界面的“设备”中有说明。</string>
+    <string name="usb_state_off">此电脑上的 USB 设备已关闭。请在电脑网页界面的“设备”中打开。</string>
+    <string name="usb_forwarding_waiting">%1$s 正在等待有人登录电脑</string>
+    <string name="usb_forwarding_reason_locked">电脑已锁定。请先登录电脑，再重新连接设备。</string>
+    <string name="usb_forwarding_reason_network_adapter">网络适配器会留在这里。只有在电脑的设置中打开“允许 USB 网络适配器”后，电脑才会接受。</string>
+    <string name="usb_forwarding_reason_too_many">尝试次数过多。请等一分钟，再重新连接设备。</string>
+    <string name="usb_setup_note_setting_up">正在电脑上设置…</string>
+    <string name="usb_setup_note_restart">请将电脑重启一次</string>
+    <string name="usb_setup_note_administrator">电脑网页界面的“设备”中有说明</string>
+    <string name="usb_setup">设置 USB 设备</string>
+    <string name="usb_setup_started">正在 %1$s 上设置 USB 设备</string>
+    <string name="usb_setup_restart_title">请将 %1$s 重启一次</string>
+    <string name="usb_setup_restart">之后即可在上面使用 USB 设备。</string>
+    <string name="usb_setup_ready">%1$s 已可使用 USB 设备</string>
+    <string name="usb_setup_failed_title">无法在 %1$s 上设置 USB 设备</string>
+    <string name="usb_setup_title">在 %1$s 上设置 USB 设备？</string>
+    <string name="usb_setup_message">只需设置一次。仅在没有人从此电脑串流时才能进行，插在电脑上的 USB 设备可能会短暂停止工作。</string>
+    <string name="usb_setup_timeout">电脑未能按时完成。更多信息请查看电脑网页界面的“设备”。</string>
+    <string name="usb_setup_action">设置</string>
 </resources>
