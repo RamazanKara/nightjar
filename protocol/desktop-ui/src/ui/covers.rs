@@ -31,6 +31,12 @@ pub(super) fn cover_height(width: f32) -> f32 {
     }
 }
 
+/// Whether a look's cards are wide: they show a game's wide art, where it has some.
+pub(super) fn wide_cards() -> bool {
+    use nightjar_policy::plugin::Covers;
+    crate::theme::plugin::active().is_some_and(|p| p.covers == Covers::Wide)
+}
+
 /// Between two covers beside each other. A look has one distance for its shelves and its grids.
 pub(super) fn cover_gap(form: Form) -> f32 {
     match crate::theme::plugin::active() {

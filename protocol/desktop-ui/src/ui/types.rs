@@ -380,6 +380,12 @@ pub enum Command {
         app: i32,
         version: String,
     },
+    /// As [`Command::RequestHeroArt`], for the small copy of it in a wide card.
+    RequestCardArt {
+        host: u64,
+        app: i32,
+        version: String,
+    },
     /// Close the running game through the PC's native API.
     CloseGame(u64),
     /// Ask the game's store on the PC to update it, without starting a stream.

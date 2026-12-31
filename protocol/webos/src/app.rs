@@ -192,6 +192,15 @@ pub enum Event {
         uuid: String,
         app_id: i32,
         version: String,
+        /// It was asked for as the small copy in a card.
+        card: bool,
+    },
+    /// The small copy of a game's wide art for a wide card; None when the PC has none.
+    CardArt {
+        uuid: String,
+        app_id: i32,
+        version: String,
+        image: Option<egui::ColorImage>,
     },
     /// A host's native API read (Rubylight): its capabilities, library, session and more.
     Native {
@@ -322,7 +331,9 @@ pub enum Event {
         kind: u8,
         rate_hz: u16,
     },
-    GuestsChanged { session_id: u64 },
+    GuestsChanged {
+        session_id: u64,
+    },
     /// The PC's guests on this game, read or changed.
     Guests {
         session_id: u64,

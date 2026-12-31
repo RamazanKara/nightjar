@@ -214,6 +214,14 @@ pub struct NativeRead {
     pub pairing_requests: Vec<nightjar_core::http::PairingRequest>,
 }
 
+/// What a picture is for: a cover, a stage's wide art, or the small copy of that in a wide card.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Cover,
+    Wide,
+    Card,
+}
+
 /// One cover, or a game's wide art, the interface asked for.
 struct CoverJob {
     /// The interface's frame that asked.
@@ -222,6 +230,8 @@ struct CoverJob {
     app_id: i32,
     version: String,
     wide: bool,
+    /// Only the small copy of the wide art that a card shows.
+    card: bool,
     /// An entry of the PC that is no game (`nightjar_policy::game_info::names::is_no_game`).
     no_game: bool,
     client: Result<HostClient, String>,
@@ -581,12 +591,17 @@ impl Hosts {
     /// Asks for one game's cover in the interface's frame number `frame`; it arrives as `Event::Cover`, `Event::CoverMissing`, or
     /// `Event::CoverFailed`. `no_game` says that the entry is the PC's desktop or the like.
     pub fn load_cover(&self, frame: u64, uuid: &str, app_id: i32, version: &str, no_game: bool) {
-        self.load_picture(frame, uuid, app_id, version, false, no_game);
+        self.load_picture(frame, uuid, app_id, version, Shape::Cover, no_game);
     }
 
     /// As [`Self::load_cover`] for one game's wide art; it arrives as `Event::WideArt` or `Event::WideArtFailed`.
     pub fn load_wide_art(&self, frame: u64, uuid: &str, app_id: i32, version: &str) {
-        self.load_picture(frame, uuid, app_id, version, true, false);
+        self.load_picture(frame, uuid, app_id, version, Shape::Wide, false);
+    }
+
+    /// As [`Self::load_wide_art`] for the small copy of it in a wide card.
+    pub fn load_card_art(&self, frame: u64, uuid: &str, app_id: i32, version: &str) {
+        self.load_picture(frame, uuid, app_id, version, Shape::Card, false);
     }
 
     fn load_picture(
@@ -595,7 +610,7 @@ impl Hosts {
         uuid: &str,
         app_id: i32,
         version: &str,
-        wide: bool,
+        shape: Shape,
         no_game: bool,
     ) {
         let _ = self.covers.send(CoverJob {
@@ -603,7 +618,8 @@ impl Hosts {
             uuid: uuid.to_owned(),
             app_id,
             version: version.to_owned(),
-            wide,
+            wide: shape != Shape::Cover,
+            card: shape == Shape::Card,
             no_game,
             client: self.client(uuid),
         });
@@ -1100,6 +1116,16 @@ fn start_cover_worker(events: Sender<Event>) -> Sender<CoverJob> {
                         uuid: job.uuid,
                         app_id: job.app_id,
                         version: job.version,
+                        card: job.card,
+                    },
+                    outcome if job.card => Event::CardArt {
+                        uuid: job.uuid,
+                        app_id: job.app_id,
+                        version: job.version,
+                        image: match outcome {
+                            CoverOutcome::Ready(art) => Some(colour(&card_sized(&art))),
+                            _ => None,
+                        },
                     },
                     outcome if job.wide => {
                         let art = match outcome {
@@ -1232,6 +1258,18 @@ fn prune_cover_disk_cache(root: &Path, budget: u64) -> u64 {
         }
     }
     total
+}
+
+/// The part of wide art that a wide card shows, at a little over the size it has there.
+fn card_sized(art: &image::RgbaImage) -> image::RgbaImage {
+    const MOST: (u32, u32) = (480, 270);
+    let [left, top, wide, high] =
+        nightjar_desktop_ui::hosts_model::card_part([art.width(), art.height()]);
+    let part = image::imageops::crop_imm(art, left, top, wide, high).to_image();
+    if wide <= MOST.0 {
+        return part;
+    }
+    image::imageops::thumbnail(&part, MOST.0, MOST.1)
 }
 
 /// A picture from the PC (PNG or JPEG) at a little over the size it is drawn, `most` wide and high. One that
@@ -1818,6 +1856,7 @@ mod tests {
                 app_id,
                 version: "v".into(),
                 wide: false,
+                card: false,
                 no_game: false,
                 client: Err("not asked".into()),
             });
@@ -1954,6 +1993,14 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_card_gets_the_middle_of_wide_art_no_larger_than_it_shows() {
+        let art = |w, h| card_sized(&image::RgbaImage::new(w, h)).dimensions();
+        assert_eq!(art(1280, 413), (480, 270));
+        assert_eq!(art(320, 180), (320, 180));
+        assert_eq!(art(1, 1), (1, 1));
+    }
+
+    #[test]
     fn a_desktops_picture_from_before_is_not_taken_for_its_cover() {
         let dir = std::env::temp_dir().join(format!(
             "nightjar-webos-no-game-covers-{}",
@@ -1967,6 +2014,7 @@ mod tests {
             app_id: 42,
             version: version.into(),
             wide,
+            card: false,
             no_game,
             client: Err("not asked".into()),
         };

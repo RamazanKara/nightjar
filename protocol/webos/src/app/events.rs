@@ -519,10 +519,46 @@ impl<'a> App<'a> {
                     self.dirty = true;
                 }
             }
+            Event::CardArt {
+                uuid,
+                app_id,
+                version,
+                image,
+            } => {
+                let egui = self.egui.clone();
+                if let Some(id) = self.id_of(&uuid)
+                    && let Some(host) = self.model.get_mut(id)
+                    && host.card_art.awaits(app_id, &version)
+                    && !matches!(host.card_art.art.get(&app_id), Some(Art::Dropped))
+                {
+                    let texture = image.map(|image| {
+                        let linear = egui::TextureOptions::LINEAR;
+                        egui.load_texture(format!("card-{id}-{app_id}"), image, linear)
+                    });
+                    self.art_landed |= texture.is_some();
+                    host.card_art.land(app_id, texture, None);
+                    self.dirty = true;
+                }
+            }
             Event::WideArtFailed {
                 uuid,
                 app_id,
                 version,
+                card: true,
+            } => {
+                if let Some(id) = self.id_of(&uuid)
+                    && let Some(host) = self.model.get_mut(id)
+                {
+                    let again = Instant::now() + ART_RETRY_INTERVAL;
+                    host.card_art.fail(app_id, &version, again);
+                    self.dirty = true;
+                }
+            }
+            Event::WideArtFailed {
+                uuid,
+                app_id,
+                version,
+                card: false,
             } => {
                 if let Some(id) = self.id_of(&uuid)
                     && let Some(host) = self.model.get_mut(id)
@@ -653,7 +689,9 @@ impl<'a> App<'a> {
                     ..Overlay::default()
                 };
                 self.overlay.guests.reader = nightjar_core::http::GuestReader::new(
-                    running.media.offers(rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
+                    running
+                        .media
+                        .offers(rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
                 );
                 self.overlay.suspend.offered = running
                     .media
@@ -1261,9 +1299,8 @@ impl<'a> App<'a> {
         let Some(running) = &self.running else {
             return;
         };
-        let enabled = self.stream_shows.overlay
-            && !self.background
-            && running.role != AppRole::InputOnly;
+        let enabled =
+            self.stream_shows.overlay && !self.background && running.role != AppRole::InputOnly;
         running.media.telemetry.sync(
             &mut self.overlay.telemetry,
             enabled,

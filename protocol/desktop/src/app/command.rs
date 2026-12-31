@@ -1167,6 +1167,10 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 self.hosts
                     .request_hero_art(host, app, &version, &self.store)
             }
+            Command::RequestCardArt { host, app, version } => {
+                self.hosts
+                    .request_card_art(host, app, &version, &self.store)
+            }
             Command::RequestAutomaticArt { host, app, version } => self
                 .hosts
                 .request_automatic_art(host, app, &version, &self.store),
