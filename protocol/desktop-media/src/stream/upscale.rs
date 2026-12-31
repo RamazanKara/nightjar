@@ -263,7 +263,8 @@ pub(crate) fn is_high_bit_depth_format(format: SDL_PixelFormat) -> bool {
 /// On linear (`SDL_COLORSPACE_SRGB_LINEAR` / scRGB) renderers, SDL's Direct3D 11 backend samples
 /// `ABGR2101010` via plain `R10G10B10A2_UNORM` with `INPUTTYPE_UNSPECIFIED` (no sRGB-to-linear
 /// decode), which washes out midtones; prefer linear FP16 (`RGBA64_FLOAT`, `INPUTTYPE_SCRGB`)
-/// there instead.
+/// there instead. 8-bit pictures too: SDL backs `RGBA32` with an sRGB format there, which encodes the
+/// already encoded colours SDL draws into it once more.
 pub(crate) fn target_formats(
     high_bit_depth: bool,
     output_linear: bool,
@@ -273,13 +274,12 @@ pub(crate) fn target_formats(
         SDL_PIXELFORMAT_RGBA64_FLOAT,
         SDL_PIXELFORMAT_RGBA32,
     ];
-    const HIGH_BIT_LINEAR: &[SDL_PixelFormat] =
-        &[SDL_PIXELFORMAT_RGBA64_FLOAT, SDL_PIXELFORMAT_RGBA32];
+    const LINEAR: &[SDL_PixelFormat] = &[SDL_PIXELFORMAT_RGBA64_FLOAT, SDL_PIXELFORMAT_RGBA32];
     const EIGHT_BIT: &[SDL_PixelFormat] = &[SDL_PIXELFORMAT_RGBA32];
     match (high_bit_depth, output_linear) {
-        (true, true) => HIGH_BIT_LINEAR,
+        (_, true) => LINEAR,
         (true, false) => HIGH_BIT_SRGB,
-        (false, _) => EIGHT_BIT,
+        (false, false) => EIGHT_BIT,
     }
 }
 
@@ -1041,6 +1041,14 @@ mod tests {
         })
     }
 
+    /// An 8-bit picture on an HDR renderer was encoded twice on its way in, and came out too bright.
+    #[cfg(windows)]
+    #[test]
+    fn an_upscaled_8_bit_picture_keeps_its_grey_on_an_hdr_renderer() {
+        let (_, made) = upscaled_grey(false);
+        assert!((made - 0.54).abs() < 0.05, "{made}");
+    }
+
     /// The copy in was drawn at the colour scale, and the finished picture once more.
     #[cfg(windows)]
     #[test]
@@ -1078,7 +1086,7 @@ mod tests {
             "linear (scRGB) renderers must skip ABGR2101010 to avoid SDL D3D11 INPUTTYPE_UNSPECIFIED midtone washout"
         );
         assert!(target_formats(false, false) == [SDL_PIXELFORMAT_RGBA32]);
-        assert!(target_formats(false, true) == [SDL_PIXELFORMAT_RGBA32]);
+        assert!(target_formats(false, true) == target_formats(true, true));
         assert_eq!(
             target_colorspace_for(SDL_PIXELFORMAT_ABGR2101010).0,
             SDL_COLORSPACE_SRGB.0,
