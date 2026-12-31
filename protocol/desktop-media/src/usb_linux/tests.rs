@@ -593,6 +593,30 @@ fn the_next_start_gives_back_what_a_killed_nightjar_had_taken() {
     assert!(next_start(&fake, &system, &records).is_empty(), "given back once; what happens to it later is not Nightjar's");
 }
 
+/// A stream that starts while the start's own giving back is under way.
+#[test]
+fn a_device_taken_while_its_drivers_come_back_is_on_record_with_them() {
+    let (fake, system, records) = wheel("overlap");
+    drop({
+        let taken = system.note_taken(&records, "1-2").unwrap();
+        drivers(&fake, &[0, 2], None);
+        taken
+    });
+    std::thread::scope(|scope| {
+        let mut again = None;
+        system.give_back_left(&records, |_, left| {
+            again = Some(scope.spawn(|| system.note_taken(&records, "1-2").unwrap()));
+            // Long enough for the other to be at the lock, and well within its wait for it.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drivers(&fake, &left.interfaces, Some("usbhid"));
+        });
+        let taken = again.expect("given back").join().unwrap();
+        drivers(&fake, &[0, 2], None);
+        drop(taken);
+    });
+    assert_eq!(next_start(&fake, &system, &records), [0, 2]);
+}
+
 #[test]
 fn a_start_leaves_every_other_device_alone() {
     let (fake, system, records) = wheel("others");

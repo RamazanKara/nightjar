@@ -100,7 +100,7 @@ impl System {
     /// Puts the device at `busid` on record in `dir`, before libusb takes it. None when it can't
     /// be, which is no reason not to use the device.
     pub(super) fn note_taken(&self, dir: &Path, busid: &str) -> Option<Taken> {
-        let mut record = self.record_of(busid)?;
+        self.describe(busid)?;
         let noted = (|| {
             std::fs::create_dir_all(dir)?;
             let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join(busid))?;
@@ -111,6 +111,8 @@ impl System {
                     e => return Err(e.into()),
                 }
             }
+            // Read only now: whoever had the lock was giving the drivers back.
+            let mut record = self.record_of(busid).ok_or(std::io::ErrorKind::NotFound)?;
             // Left by a Nightjar that was killed, and taken again before a start gave it back.
             if let Some(left) = read(&mut file).filter(|left| left.same_device(&record)) {
                 record.interfaces.extend(left.interfaces);
@@ -118,10 +120,10 @@ impl System {
                 record.interfaces.dedup();
             }
             write(&mut file, &record)?;
-            Ok::<_, std::io::Error>(file)
+            Ok::<_, std::io::Error>((file, record))
         })();
         match noted {
-            Ok(file) => Some(Taken { sysfs: self.sysfs.clone(), busid: busid.to_owned(), file, record }),
+            Ok((file, record)) => Some(Taken { sysfs: self.sysfs.clone(), busid: busid.to_owned(), file, record }),
             Err(e) => {
                 eprintln!("nightjar: USB {busid}: could not be put on record, so a crash would leave it without its driver: {e}");
                 None
