@@ -95,6 +95,9 @@ either (libsdl-org/SDL issue 10876; pull request 14157 adds no Vulkan path).
 - `patches/tvos-remote-keys.patch` follows the Back patch. It keeps physical keyboard keys
   separate from Siri Remote presses and sends clickpad contacts and clicks to Nightjar while
   the optional pointer is active. Back and Play/Pause stay on the local route.
+- `patches/tvos-remote-swipe.patch` (cliwen21, #479) follows the remote-keys patch. It marks the
+  arrows a swipe makes, so that TV remote mode can tell them from a press on the clickpad's edge,
+  and keeps the touch of a finger that swiped.
 - `patches/metal-command-queue.patch` (Metal renderer and Metal GPU backend; macOS, iOS and tvOS)
   puts the renderer's `MTLCommandQueue` in its property `SDL.renderer.metal.command_queue`, for
   MetalFX and a connected monitor. Changed 2026-12-22: it also calls the function in the global
