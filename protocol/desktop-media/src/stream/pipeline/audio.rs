@@ -986,7 +986,7 @@ impl Audio {
         self.opened_device_id = SDL_AudioDeviceID(0);
         let spec = SDL_AudioSpec {
             format: SDL_AUDIO_F32,
-            channels: self.channels as i32,
+            channels: sdl_channels(self.channels) as i32,
             freq: self.sample_rate as i32,
         };
         let own_channels = sdl_device_channels(device_id);
@@ -1283,6 +1283,7 @@ impl Audio {
         } else {
             Sink::Sdl {
                 stream: self.stream,
+                channels: self.channels,
                 _locked: StreamLock::new(self.stream),
             }
         }
@@ -1358,9 +1359,9 @@ impl Audio {
     /// Plays `self.playout` through CoreAudio directly. False leaves it to SDL.
     #[cfg(target_vendor = "apple")]
     fn open_core_audio(&mut self) -> bool {
-        use super::super::coreaudio::{CHANNELS, Output, PLACED_CHANNELS, RATE};
+        use super::super::coreaudio::{CHANNELS, Output, RATE, places};
         self.shared.sound_placed.store(false, Ordering::Release);
-        let place = self.place && self.channels == PLACED_CHANNELS;
+        let place = self.place && places(self.channels);
         let Some(playout) = self.playout.clone() else {
             return false;
         };
@@ -1374,7 +1375,7 @@ impl Audio {
         // The old one first: it stops its callback before the playout starts over.
         self.core_audio = None;
         let opened = if place {
-            Output::open_placed()
+            Output::open_placed(self.channels)
         } else {
             Output::open()
         };
@@ -1396,7 +1397,10 @@ impl Audio {
                 match output.placed() {
                     None => eprintln!("nightjar: audio: stereo through CoreAudio, {RATE} Hz"),
                     Some(placed) => {
-                        eprintln!("nightjar: audio: 7.1 through Apple's spatial mixer, {placed}");
+                        eprintln!(
+                            "nightjar: audio: {} channels through Apple's spatial mixer, {placed}",
+                            self.channels
+                        );
                         self.shared
                             .sound_placed
                             .store(placed.around_the_player(), Ordering::Release);
@@ -1658,6 +1662,8 @@ enum Sink<'a> {
     None,
     Sdl {
         stream: *mut SDL_AudioStream,
+        /// The playout's; SDL's own are [`sdl_channels`].
+        channels: usize,
         _locked: StreamLock,
     },
     #[cfg(any(windows, target_vendor = "apple"))]
@@ -1675,11 +1681,17 @@ impl Sink<'_> {
         matches!(self, Self::None)
     }
 
-    /// Bytes waiting for the device.
+    /// Bytes waiting for the device, counted in the playout's channels.
     fn queued(&self) -> i32 {
         match self {
-            // SAFETY: the stream is open until cleanup, which runs on this thread.
-            Self::Sdl { stream, .. } => unsafe { SDL_GetAudioStreamQueued(*stream) }.max(0),
+            Self::Sdl {
+                stream, channels, ..
+            } => {
+                // SAFETY: the stream is open until cleanup, which runs on this thread.
+                let bytes = unsafe { SDL_GetAudioStreamQueued(*stream) }.max(0);
+                let channels = (*channels).max(1);
+                bytes / sdl_channels(channels) as i32 * channels as i32
+            }
             #[cfg(any(windows, target_vendor = "apple"))]
             Self::Pulled(queue) => (queue.pcm.len() * 4) as i32,
             _ => 0,
@@ -1701,7 +1713,10 @@ impl Sink<'_> {
     fn put(&mut self, pcm: &[f32]) {
         match self {
             // SAFETY: as above; pcm is valid for the call.
-            Self::Sdl { stream, .. } => {
+            Self::Sdl {
+                stream, channels, ..
+            } => {
+                let pcm = for_sdl(pcm, *channels);
                 unsafe {
                     SDL_PutAudioStreamData(
                         *stream,
@@ -1715,6 +1730,26 @@ impl Sink<'_> {
             _ => {}
         }
     }
+}
+
+/// The channels SDL plays of a stream's: it has no more than 7.1.
+fn sdl_channels(channels: usize) -> usize {
+    channels.min(8)
+}
+
+/// `pcm` as SDL takes it: 7.1.4, which only another output than Apple's mixer or WASAPI gets, with
+/// each height channel mixed into the one below it at -3 dB.
+fn for_sdl(pcm: &[f32], channels: usize) -> std::borrow::Cow<'_, [f32]> {
+    if channels != 12 {
+        return pcm.into();
+    }
+    let mut folded = Vec::with_capacity(pcm.len() / 12 * 8);
+    for frame in pcm.as_chunks::<12>().0 {
+        let [fl, fr, fc, lfe, bl, br, sl, sr, above @ ..] = *frame;
+        let [tfl, tfr, tbl, tbr] = above.map(|s| s * std::f32::consts::FRAC_1_SQRT_2);
+        folded.extend([fl + tfl, fr + tfr, fc, lfe, bl + tbl, br + tbr, sl, sr]);
+    }
+    folded.into()
 }
 
 /// Holds an audio stream's lock (none for a null stream) until dropped.
@@ -1754,8 +1789,10 @@ unsafe extern "C" fn conceal(
     if additional <= 0 {
         return;
     }
-    let frame_bytes = 4 * playout.channels();
+    let channels = playout.channels();
+    let frame_bytes = 4 * sdl_channels(channels);
     let pcm = playout.starve(additional as usize / frame_bytes, now);
+    let pcm = for_sdl(pcm, channels);
     if !pcm.is_empty() {
         // SAFETY: the stream is the one this callback was set on; pcm is valid for the call.
         unsafe {
@@ -2265,6 +2302,43 @@ mod drop_tests {
         *lock(&shared.audio_output_picked) = Some(String::new());
         audio.follow_picked_output();
         assert_eq!(audio.output_device, "", "back to the system's default");
+    }
+
+    /// 7.1.4 made for headphones still plays when the player picks another output, which is SDL's.
+    #[test]
+    fn height_channels_play_through_sdl_below() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            let dummy = c"dummy".as_ptr();
+            assert!(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, dummy, SDL_HINT_OVERRIDE));
+            assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+        }
+        let mut audio = Audio::new(Shared::new(Arc::new(|| {}), 4), 0, "Speakers".into());
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 12 }, 5, 0);
+        (audio.channels, audio.playout) = (12, Some(Arc::new(Mutex::new(playout))));
+        audio.open_sdl();
+        assert!(!audio.stream.is_null() && !audio.no_output_noted);
+        // SAFETY: the stream is open; paused, the device takes nothing of what is counted.
+        unsafe { SDL_PauseAudioStreamDevice(audio.stream) };
+        let mut sink = audio.sink();
+        sink.clear();
+        sink.put(&[0.0; 240 * 12]);
+        assert_eq!(sink.queued(), 240 * 12 * 4, "counted as the playout's own");
+        drop(sink);
+        drop(audio);
+        // SAFETY: serialized under `sdl::TEST_LOCK`; the stream is closed.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        }
+
+        let mut frame = [0.0; 12];
+        (frame[2], frame[10]) = (0.5, 1.0);
+        let back_left = std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(*for_sdl(&frame, 12), [0.0, 0.0, 0.5, 0.0, back_left, 0.0, 0.0, 0.0]);
+        assert_eq!(*for_sdl(&frame[..8], 8), frame[..8], "anything else as it comes");
     }
 
     /// A headset connected to two devices plays the other one only while nothing here holds it.
