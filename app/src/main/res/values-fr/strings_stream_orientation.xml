@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">Le décodeur de cet appareil ne prend pas en charge la taille pivotée : le stream garde donc son format et l’image est ajustée.</string>
     <string name="stream_flip_screen">Retourner l’écran de 180°</string>
     <string name="stream_flip_unavailable">Le retournement de l’écran n’est pas disponible en fenêtre ni sur un écran externe.</string>
+    <string name="title_screen_timeout">Écran pendant un stream</string>
+    <string name="summary_screen_timeout">« Toujours allumé » garde l\'écran allumé pendant tout le stream. Avec une durée, la mise en veille ou l\'économiseur d\'écran de votre appareil reprend la main après ce temps sans touche, contact, souris ni manette, et toute action garde de nouveau l\'écran allumé. Les mouvements du gyroscope d\'une manette ne comptent pas.</string>
+    <string name="screen_timeout_never">Toujours allumé</string>
+    <string name="screen_timeout_5">Éteindre après 5 minutes sans action</string>
+    <string name="screen_timeout_10">Éteindre après 10 minutes sans action</string>
+    <string name="screen_timeout_20">Éteindre après 20 minutes sans action</string>
+    <string name="screen_timeout_30">Éteindre après 30 minutes sans action</string>
 </resources>

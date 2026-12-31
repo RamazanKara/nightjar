@@ -108,6 +108,37 @@ public class ControllerUsbHotPathTest {
         }
     }
 
+    /** The stream keeps the screen on for these (nightjar#526): Android sees nothing of a controller Nightjar reads. */
+    @Test
+    public void playingCountsAsInputAndNeitherAGyroNorAStickAtRestDoes() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            int[] inputs = {0};
+            com.limelight.ui.GameGestures game = new com.limelight.ui.GameGestures() {
+                @Override public void toggleKeyboard() { }
+                @Override public void onControllerMouseMove(int dx, int dy) { }
+                @Override public int controllerMouseLines() { return 0; }
+                @Override public void onControllerInput() { inputs[0]++; }
+            };
+            ControllerHandler handler = new ControllerHandler(activity.get(), new Connection(), game, new PreferenceConfiguration());
+            try {
+                handler.deviceAdded(new Pad());
+                handler.reportControllerState(42, 0, 0.1f, -0.1f, 0.05f, 0f, 0.02f, 0f);
+                handler.reportControllerMotion(42, MoonBridge.LI_MOTION_TYPE_GYRO, 300f, 200f, 100f);
+                assertEquals(0, inputs[0]);
+                handler.reportControllerState(42, ControllerPacket.A_FLAG, 0f, 0f, 0f, 0f, 0f, 0f);
+                assertEquals("a button", 1, inputs[0]);
+                handler.reportControllerState(42, 0, 0f, 0f, 0f, -0.8f, 0f, 0f);
+                assertEquals("a stick", 2, inputs[0]);
+                handler.reportControllerState(42, 0, 0f, 0f, 0f, 0f, 0f, 0.5f);
+                assertEquals("a trigger", 3, inputs[0]);
+                handler.reportControllerTouch(42, MoonBridge.LI_TOUCH_EVENT_DOWN, 0, 0.5f, 0.5f, 1f);
+                assertEquals("the touchpad", 4, inputs[0]);
+            } finally {
+                handler.destroy();
+            }
+        }
+    }
+
     @Test
     public void applyStickDeadzoneReusesThreadLocalBufferWithoutAllocation() {
         ThreadLocal<float[]> scratch = ReflectionHelpers.getStaticField(ControllerHandler.class, "STICK_DEADZONE_OUT");

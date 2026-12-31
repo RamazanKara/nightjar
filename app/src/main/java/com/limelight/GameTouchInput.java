@@ -700,6 +700,7 @@ final class GameTouchInput {
     // NB: View is only present if called from a view callback
     boolean handleMotionEvent(View view, MotionEvent event) {
         com.limelight.binding.input.InputArrival.note(game.conn, event);
+        game.screenHold.noteInput(event);
         if (game.streamView != null && game.prefConfig != null) {
             game.keyboardInput.noteStreamPress(view, event);
         }

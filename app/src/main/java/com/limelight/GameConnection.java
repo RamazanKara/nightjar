@@ -20,7 +20,6 @@ import android.os.SystemClock;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -471,7 +470,7 @@ final class GameConnection {
         if (game.gameTouchControls != null) game.gameTouchControls.releaseInput();
         game.overlays.stopHardwareMetricsPolling();
         game.audioRenderer = null;
-        game.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        game.screenHold.stop();
         if (game.lowLatencyWifiLock != null && game.lowLatencyWifiLock.isHeld()) game.lowLatencyWifiLock.release();
         if (game.highPerfWifiLock != null && game.highPerfWifiLock.isHeld()) game.highPerfWifiLock.release();
         game.streamMenuAction = null;
@@ -825,7 +824,7 @@ final class GameConnection {
                     game.touchInput.setInputGrabState(true);
                 }
             }, 500);
-            game.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            game.screenHold.start();
             UiHelper.notifyStreamConnected(game);
             game.videoOutput.hideSystemUi(1000);
             game.callNotice.refresh();

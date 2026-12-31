@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 242;
+pub const ANDROID_SETTING_COUNT: usize = 243;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 210;
 
@@ -1061,6 +1061,10 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"],
     ),
     ("stream_orientation", &["portrait", "landscape", "rotate screen"]),
+    (
+        "screen_timeout_minutes",
+        &["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"],
+    ),
     ("checkbox_vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     (
         "frame_pacing",

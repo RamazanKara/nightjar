@@ -232,6 +232,12 @@ With a virtual display requested for this stream, Nightjar briefly reconnects to
 
 For other hosts or fixed sizes without in-place resizing, the picture is placed in the turned screen by [Video scaling](#video-scaling), with bars or cropping as chosen, and Nightjar says so once per stream. The same notice appears if the device's decoder cannot switch to the turned size. A stream on an external display ignores the phone's orientation, and the setting is hidden on TVs.
 
+### Screen during a stream
+
+On Android, a stream keeps the screen on for as long as it runs. **Settings → Display & image → Screen during a stream** can end that after 5, 10, 20 or 30 minutes without input, for when you fall asleep or walk away. From then on your device's own screen timeout applies, or on a TV its screensaver, so the screen goes off that much later. A key, a touch, a mouse, a remote or a controller keeps the screen on again. The gyro of a controller does not count, nor does the small drift of a stick at rest.
+
+When the screen goes off, the same happens as when you turn it off yourself: the stream is kept for a while or ends, and it comes back when you return ([Leaving and returning](recovery-and-quality.md#leaving-and-returning)).
+
 ## Foldables
 
 On supported Android foldables, [Cover controls](controls.md#cover-controls) turns the screen behind the game into four buttons. This leaves the video on the inner screen.
