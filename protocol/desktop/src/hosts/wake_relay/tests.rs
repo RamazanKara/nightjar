@@ -134,7 +134,7 @@ fn request_through_relays_picks_most_telling_miss_and_respects_cancel() {
     let mut seen = Vec::new();
     let target = RelayTarget {
         pc: "Gaming PC",
-        bind: BIND,
+        bind: rubylight_traverse::node::any_dual_stack(),
         stun: &[],
         bootstrap: &[],
     };
