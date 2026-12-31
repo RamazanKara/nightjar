@@ -563,6 +563,9 @@ pub struct Streaming {
     /// Unified capture restoration state across nested overlays (Control Center, PC virtual
     /// keyboard, and MCP agent banner cursor release).
     overlay_capture: OverlayCaptureState,
+    /// A menu has the mouse and the PC was not told that the stream gave it up: it leaves its
+    /// cursor out of the video until the menu closes ([`mouse_mode::keeps_cursor_out`]).
+    cursor_kept_out: bool,
     /// The pictures on a display plane when Nightjar draws straight to the display.
     #[cfg(target_os = "linux")]
     pub kms: Option<kms_scanout::Scanout>,

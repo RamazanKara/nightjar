@@ -81,6 +81,19 @@ pub(super) fn cursor_mode_asked(ask: CursorAsk) -> CursorMode {
     }
 }
 
+/// Whether the PC goes on leaving its cursor out of the video although the stream gave up the
+/// mouse: a menu has it for now, and this device's own pointer over that menu would be a second
+/// one beside the PC's. `left_out`: the PC leaves it out so far. Where the system shows no pointer
+/// the PC's cursor goes back into the video, as it does for every other release.
+pub(super) fn keeps_cursor_out(ask: CursorAsk, left_out: bool, menu_has_mouse: bool) -> bool {
+    left_out
+        && menu_has_mouse
+        && !ask.captured
+        && ask.setting
+        && ask.sdl_cursor_shows
+        && !ask.overlay_only
+}
+
 /// Why automatic mouse mode does not run, while its setting is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Blocked {
