@@ -2,8 +2,6 @@
 
 use super::*;
 
-/// A poll can change both games while the player reads a replacement question.
-/// Keep only a local fingerprint of what was on screen when the prompt opened.
 /// The question that ends a session which only shows the PC's desktop: title, body, button and the
 /// title when it fails. No game closes, so no progress is lost.
 fn end_session_words() -> (String, String, &'static str, &'static str) {
@@ -15,6 +13,8 @@ fn end_session_words() -> (String, String, &'static str, &'static str) {
     )
 }
 
+/// A poll can change both games while the player reads a replacement question.
+/// Keep only a local fingerprint of what was on screen when the prompt opened.
 fn quit_target<'a>(
     ui: &Ui,
     view: &'a View<'_>,
@@ -659,10 +659,7 @@ impl Launcher {
                             });
                             match checked {
                                 Ok(()) => commands.push(Command::CloseGame(host)),
-                                Err(why) => {
-                                    flow.next =
-                                        Some(action_failed(failed, why))
-                                }
+                                Err(why) => flow.next = Some(action_failed(failed, why)),
                             }
                             close = true;
                         }
@@ -727,10 +724,7 @@ impl Launcher {
                                     Some((app, _)) => Command::QuitAndLaunch { host, app, named },
                                     None => Command::QuitApp { host, named },
                                 }),
-                                Err(why) => {
-                                    flow.next =
-                                        Some(action_failed(failed, why))
-                                }
+                                Err(why) => flow.next = Some(action_failed(failed, why)),
                             }
                             close = true;
                         }

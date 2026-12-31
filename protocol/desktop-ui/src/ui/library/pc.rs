@@ -515,7 +515,7 @@ fn standing(host: &Host, app: &App, running: bool, hidden: bool) -> (Badge, &'st
     }
     match app.control {
         AppControl::DisconnectMonitor | AppControl::DisconnectInput => says(tr("Leave")),
-        AppControl::Terminate => says(tr("Quit game")),
+        AppControl::Terminate => says(tr(host.quit_label())),
         _ if app.role(false) == AppRole::RemoteMonitor => says(tr("View only")),
         AppControl::Input => says(tr("Input-only")),
         AppControl::Resume | AppControl::RunningGame => (Badge::Says(tr("Resume")), en("Resume")),
