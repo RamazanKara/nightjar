@@ -1,6 +1,7 @@
 package com.limelight;
 
 import android.app.Application;
+import android.content.ComponentName;
 import android.hardware.display.DisplayManager;
 import android.hardware.usb.UsbConfiguration;
 import android.hardware.usb.UsbDevice;
@@ -194,6 +195,9 @@ public class GameScreenHoldTest {
 
     @Test public void aStickHeldAtItsEndHoldsTheScreenUntilItIsLetGo() {
         stream(10);
+        // Robolectric answers a binding without a binder, which Android never does: no SHIELD service runs here.
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).declareComponentUnbindable(
+                new ComponentName("com.nvidia.blakepairing", "com.nvidia.blakepairing.AccessoryService"));
         game.controllerHandler = new ControllerHandler(game, new Pc(), null, game.prefConfig);
         try {
             game.controllerHandler.reportOscState(0, Short.MAX_VALUE, (short) 0, (short) 0, (short) 0, (byte) 0, (byte) 0);
