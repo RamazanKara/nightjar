@@ -367,8 +367,10 @@ public class SplitSideStateTest {
         assertEquals("in a window", 2, side.startedAgain);
     }
 
-    /** Opening, closing and half opening a foldable while both play: one new start for a turned screen, none for the rest. */
-    @Test public void aFoldableStartsTheSideAgainOnlyWhereItsScreenTurned() {
+    /** A size picked in the setup, while a foldable opens, closes and half opens: one new start for a turned screen, none for the rest. */
+    @Test public void aFoldableStartsAPickedSizeAgainOnlyWhereItsScreenTurned() {
+        shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE, true);
         side.countStarts = true;
         side.getIntent().putExtra(SplitScreen.EXTRA_FULL_SIZE, new int[] {1080, 2520});
         turnTo("w1080dp-h2520dp-port-mdpi");
@@ -397,6 +399,45 @@ public class SplitSideStateTest {
         }
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
         assertEquals("opened to a wide screen", 1, side.startedAgain);
+    }
+
+    private void startedIn(int width, int height) {
+        Intent retry = retry();
+        drop();
+        side.streamRecovery.handOff(retry);
+        org.junit.Assert.assertArrayEquals(new int[] {width, height},
+                side.getIntent().getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE));
+        assertFalse("its size before", side.getIntent().hasExtra(GameRecovery.EXTRA_RECOVERY_QUALITY_STEP));
+        side.connected = true;
+    }
+
+    /** The screen's own size, while a foldable opens and closes: each side starts again once at the panel in use. */
+    @Test @Config(sdk = 33) public void aFoldableStartsTheSideAgainAtThePanelInUse() {
+        shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE, true);
+        side.countStarts = true;
+        side.getIntent().putExtra(SplitScreen.EXTRA_FULL_SIZE, new int[] {1080, 2520}).putExtra(SplitScreen.EXTRA_OWN_SIZE, true);
+        turnTo("w1080dp-h2520dp-port-mdpi");
+        assertEquals("the cover screen as it was", 0, side.startedAgain);
+        turnTo("w1968dp-h2184dp-port-mdpi");
+        assertEquals("opened, still upright", 1, side.startedAgain);
+        startedIn(1968, 2184);
+        turnTo("w1968dp-h2184dp-port-mdpi");
+        assertEquals("half open: the same screen", 1, side.startedAgain);
+        turnTo("w1080dp-h2520dp-port-mdpi");
+        assertEquals("closed", 2, side.startedAgain);
+        startedIn(1080, 2520);
+        turnTo("w2184dp-h1968dp-land-mdpi");
+        assertEquals("opened and turned at once", 3, side.startedAgain);
+        startedIn(2184, 1968);
+    }
+
+    /** A TV or tablet whose screen takes another size is no foldable: the stream itself may have picked that mode. */
+    @Test @Config(sdk = 33) public void aScreenThatDoesNotFoldKeepsTheSizeItStartedWith() {
+        side.countStarts = true;
+        side.getIntent().putExtra(SplitScreen.EXTRA_OWN_SIZE, true);
+        turnTo("w3840dp-h2160dp-land-mdpi");
+        assertEquals(0, side.startedAgain);
     }
 
     /** The Orientation setting turns a whole stream, never the half split screen gave a side. */
