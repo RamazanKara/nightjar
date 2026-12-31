@@ -32,6 +32,12 @@ impl WakeRelayPeer {
             .map(|(tag, _)| *tag)
             .collect();
         let mut devices = self.shared.devices.lock().unwrap();
+        // A device looks in this window and the last one. Without a record there it cannot find
+        // this relay, so that comes before any look for a device; a renewal can wait for those.
+        let first = devices.iter().any(|state| {
+            let published = state.published.as_ref();
+            published.is_none_or(|(at_window, ..)| at_window + 1 < window)
+        });
         let publish: Vec<([u8; 8], Keys)> = devices
             .iter()
             .filter(|state| {
@@ -71,7 +77,7 @@ impl WakeRelayPeer {
             if poll.len() + busy >= MAX_POLLS {
                 break;
             }
-            let queries = self.lookups_allowed(&devices[index].keys, unix);
+            let queries = self.lookups_allowed(&devices[index].keys, unix, first);
             if queries.is_empty() {
                 continue;
             }
@@ -106,7 +112,7 @@ impl WakeRelayPeer {
             let spawned = thread::Builder::new()
                 .name("wake relay publish".into())
                 .spawn(move || {
-                    publishing.publish(publish);
+                    publishing.publish(publish, first);
                     publishing.shared.publishing.store(false, Ordering::Release);
                 });
             if spawned.is_err() {
@@ -124,21 +130,23 @@ impl WakeRelayPeer {
 
     /// Where a device's request may be now, as far as the DHT may be asked for it: the current
     /// window, and the previous one while a request in it is still fresh.
-    fn lookups_allowed(&self, keys: &Keys, unix: u64) -> Vec<(u64, crate::dht::Id)> {
+    fn lookups_allowed(&self, keys: &Keys, unix: u64, first: bool) -> Vec<(u64, crate::dht::Id)> {
         let mut queries = keys.lookup_targets(Role::WakeRequester, unix, true);
         let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
-        if !self.shared.node.may_ask(&targets, 0) {
-            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], 0));
+        let spare = if first { SPARE } else { 0 };
+        if !self.shared.node.may_ask(&targets, spare) {
+            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], spare));
         }
         queries
     }
 
-    fn publish(&self, due: Vec<([u8; 8], Keys)>) {
+    fn publish(&self, due: Vec<([u8; 8], Keys)>, first: bool) {
+        let spare = if first { 0 } else { SPARE };
         let mut failed = false;
         for (tag, keys) in due {
             let node = &self.shared.node;
             let target = |unix| keys.target(Role::WakeRelay, record::window(unix));
-            while !self.stopped() && !node.may_ask(&[target(node.unix())], SPARE) {
+            while !self.stopped() && !node.may_ask(&[target(node.unix())], spare) {
                 thread::sleep(node.wait(200));
             }
             let (public, nat) = {

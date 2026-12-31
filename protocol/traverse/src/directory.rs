@@ -30,12 +30,14 @@ const FAMILIAR_FOR: Millis = 2 * 60_000;
 /// About how many new addresses the first lookup of a key asks. What it did ask counts once it
 /// ends.
 const LOOKUP_COST: u64 = 16;
-/// How many new addresses may come at once,
-const BURST: u64 = 8 * LOOKUP_COST;
+/// How many new addresses may come at once: enough for the first lookups of ten devices, whose
+/// addresses the router has to hold in the end anyway,
+const BURST: u64 = 16 * LOOKUP_COST;
 /// and how many a second after that. However many keys there are, a router that keeps each for
-/// two minutes never holds much more than half of a thousand ports for them.
+/// two minutes never holds more than some seven hundred ports for them.
 const PER_SECOND: u64 = 4;
-/// What a publication leaves for the look for a device that may be waiting.
+/// What a look for a device leaves for a publication, or the other way round, whichever has to
+/// wait.
 pub(crate) const SPARE: u64 = LOOKUP_COST;
 /// While nobody answers, lookups wait this long at first, then twice as long each time,
 const QUIET_MIN: Millis = 5_000;
@@ -321,7 +323,7 @@ mod tests {
         assert_eq!(started, BURST / LOOKUP_COST);
         assert!(directory.may_ask(&[[0; 20]], 0, now));
         assert!(!directory.may_ask(&[[0; 20], [99; 20]], 0, now));
-        // A publication leaves room for a look, which needs none.
+        // The one that waits leaves room for the other.
         let later = now + LOOKUP_COST * 1_000 / PER_SECOND;
         assert!(!directory.may_ask(&[[99; 20]], SPARE, later));
         assert!(directory.may_ask(&[[99; 20]], 0, later));

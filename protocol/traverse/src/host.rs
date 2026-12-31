@@ -140,6 +140,8 @@ const POLL_IDLE: Millis = punch::HOST_POLL_IDLE;
 /// How long a device counts as active after its record last answered this host, or while it
 /// has a path open.
 const ACTIVE_FOR: Millis = 10 * 60_000;
+/// How long after its start the host counts every device as trying to connect.
+const JUST_STARTED: Millis = 2 * 60_000;
 // A record published just after a slow poll began is found within the device's punch budget:
 // the interval from that poll's start, the loop's lateness, one lookup (both windows run at
 // once), and the punches.
@@ -235,7 +237,8 @@ struct DeviceState {
 }
 
 /// How often a device's record is looked for: more often while it is trying to connect, or was
-/// lately (its record answered this host, or it has a path in `open`), never while its path is
+/// lately (its record answered this host, or it has a path in `open`), and while this host has
+/// only just started, which a device may have waited for, never while its path is
 /// connected and heard from (`healthy`): a record can add nothing to that path, and a device
 /// that starts again punches through at once ([`HostService::receive`]) or, once its old path
 /// goes quiet, is found here again.
@@ -251,11 +254,13 @@ fn poll_interval(
     let heard = state
         .heard
         .is_some_and(|at| now.saturating_sub(at) < ACTIVE_FOR);
-    Some(if heard || open.contains(&state.tag) {
-        POLL_EVERY
-    } else {
-        POLL_IDLE
-    })
+    Some(
+        if heard || now < JUST_STARTED || open.contains(&state.tag) {
+            POLL_EVERY
+        } else {
+            POLL_IDLE
+        },
+    )
 }
 
 /// What starting a device's path needs, copied out of its state so no lock is held meanwhile.
