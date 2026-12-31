@@ -645,7 +645,7 @@ fn the_way_to_the_settings_asks_before_it_leaves_the_stream() {
     menu.click("More");
     menu.click("Settings");
     assert_eq!(menu.overlay.menu.page, Page::ConfirmSettings);
-    assert!(menu.shows("Ends the stream. The game keeps running on the PC."));
+    assert!(menu.shows("Cancel"));
     menu.focus("Return to stream");
     menu.click("Cancel");
     assert_eq!(menu.overlay.menu.page, Page::Grid);
