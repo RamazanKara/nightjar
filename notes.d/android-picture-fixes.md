@@ -4,3 +4,4 @@
 - Split screen keeps running when the screen’s color mode, the font weight or the system’s form of address changes.
 - If **4:4:4 full color** stops working while you are in another app, the stream carries on in 4:2:0 when you come back.
 - A picture that stalls while you are in another app no longer costs you **Direct to screen** or the decoder’s low-latency mode afterwards.
+- An imported **GPU driver** stays selected when Android or a task manager ends Nightjar in the middle of a stream.
