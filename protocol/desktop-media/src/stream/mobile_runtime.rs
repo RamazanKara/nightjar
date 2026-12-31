@@ -195,6 +195,10 @@ pub struct MobileRuntime {
     /// Fitted picture in window points, with logical points per millimetre for both thumbs.
     pub above_pad: Option<(nightjar_policy::panel_follow::Rect, f32)>,
     pub(super) outside_picture: Vec<u64>,
+    /// See [`TouchConfig::scroll_run_on`].
+    pub(super) scroll_run_on: Option<f32>,
+    /// The clicks, wheel turns, keys and controller events counted so far.
+    presses: u64,
     pub last_pad_state: VirtualGamepadState,
     pub last_pad_sent: bool,
     /// The PC knows the on-screen controller as player one's with a gyro.
@@ -276,6 +280,8 @@ impl MobileRuntime {
             pad_layout_below: std::array::from_fn(|_| PadLayout::default_below()),
             above_pad: None,
             outside_picture: Vec::new(),
+            scroll_run_on: None,
+            presses: 0,
             last_pad_state: VirtualGamepadState::default(),
             last_pad_sent: false,
             onscreen_motion_announced: false,
@@ -566,7 +572,21 @@ impl MobileRuntime {
             three_finger_tap: settings.three_finger_tap,
             four_finger_tap: settings.four_finger_tap,
             host_supports_multi_touch,
+            scroll_run_on: self.scroll_run_on,
         }
+    }
+
+    /// A scroll that runs on ends with any other input, and when the stream is no longer in front.
+    pub(super) fn heed_other_input(&mut self, presses: u64, focused: bool) {
+        if std::mem::replace(&mut self.presses, presses) != presses || !focused {
+            self.touch_sm.stop_scroll();
+        }
+    }
+
+    /// A finger on the black beside the picture: it only stops a scroll that runs on.
+    pub(super) fn touch_beside_picture(&mut self, finger: u64) {
+        self.touch_sm.stop_scroll();
+        self.outside_picture.push(finger);
     }
 
     /// Direct mode in the shared gesture engine inverts zoom assuming a plain
@@ -1420,6 +1440,41 @@ mod tests {
         assert!(moves_sent(&mut mobile, &mut q, &[(0.75, 0.75)]).is_empty());
         mobile.reset_touch(&mut Vec::new());
         assert!(moves_sent(&mut mobile, &mut q, &[(0.5, 0.5)]).is_empty());
+    }
+
+    #[test]
+    fn a_click_a_lost_focus_and_a_touch_beside_the_picture_end_a_scroll() {
+        let (vp, settings) = (VideoViewport::default(), Settings::default());
+        type Way = fn(&mut MobileRuntime);
+        let ways: [(&str, Way); 4] = [
+            ("a tick", |m| m.heed_other_input(7, true)),
+            ("a click", |m| m.heed_other_input(8, true)),
+            ("the focus", |m| m.heed_other_input(7, false)),
+            ("beside", |m| m.touch_beside_picture(9)),
+        ];
+        for (name, way) in ways {
+            let mut mobile = MobileRuntime::new();
+            mobile.heed_other_input(7, true);
+            mobile.scroll_run_on = Some(30.0);
+            let cfg = mobile.touch_config(&settings, false);
+            let (sm, mut out) = (&mut mobile.touch_sm, Vec::new());
+            for finger in [1, 2] {
+                sm.finger_down(finger, 0.5, 0.8, 90, &cfg, vp, &mut out);
+            }
+            for step in 1..=20 {
+                let (y, now) = (0.8 - 0.01 * step as f32, 90 + 8 * step);
+                for finger in [1, 2] {
+                    sm.finger_move(finger, 0.5, y, now, &cfg, vp, &mut out);
+                }
+            }
+            for finger in [1, 2] {
+                sm.finger_up(finger, 0.5, 0.6, 252, false, &cfg, &mut out);
+            }
+            way(&mut mobile);
+            out.clear();
+            mobile.touch_sm.tick(268, 16, &cfg, vp, &mut out);
+            assert_eq!(out.is_empty(), name != "a tick", "{name}: {out:?}");
+        }
     }
 
     /// Two fingers that move slowly scroll as far as ones that move the same way fast.

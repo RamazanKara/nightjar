@@ -1,0 +1,39 @@
+name: Release build
+
+# The commit that sets a release's version gets release.yml's dry run on main, whose files the tag then publishes
+# unchanged. Rubylight's nightjar-mirror.yml sends the event `release` with this repository's commit once Nightjar's
+# checks passed there, and again with each check that ends later: the build starts only once. To repeat one that failed:
+# gh workflow run release.yml --ref main -f dry_run=true
+
+on:
+  repository_dispatch:
+    types: [release]
+
+permissions: {}
+
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # starts release.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.client_payload.sha }}
+    steps:
+      - run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad event: $SHA"; exit 1; }
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" != "$SHA" ]; then
+            echo "::notice::main moved on to $newest"
+            exit 0
+          fi
+          built=$(gh run list -R "$GITHUB_REPOSITORY" --workflow release.yml --event workflow_dispatch --commit "$SHA" --limit 20 \
+            --json displayTitle,status,conclusion --jq '[.[] | select(.displayTitle == "Release dry run" and (.status != "completed" or .conclusion == "success"))] | length')
+          if [ "$built" = 0 ]; then gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref main -f dry_run=true; fi
+          echo "::notice::release.yml builds the release from $SHA; the tag publishes that build"

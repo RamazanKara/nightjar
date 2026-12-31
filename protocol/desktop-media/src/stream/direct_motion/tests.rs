@@ -185,6 +185,7 @@ const PRESENTING: Rules = Rules {
     clicks: Some(ClickRules {
         nav_buttons: true,
         shift_wheel_vertical: false,
+        scroll_speed: 100,
         pointer: None,
     }),
     pads: true,
@@ -1260,6 +1261,7 @@ fn pointing() -> Rules {
         clicks: Some(ClickRules {
             nav_buttons: true,
             shift_wheel_vertical: false,
+            scroll_speed: 100,
             pointer: Some(PointerMap {
                 rect: (0.0, 0.0, 1920.0, 1080.0),
                 flipped: false,
@@ -1334,6 +1336,82 @@ fn a_desktop_pointers_moves_and_clicks_leave_in_their_order() {
         [norm(10, 20), norm(100, 50), norm(300, 60), norm(500, 70)],
         "automatic mouse mode knows every one as its own"
     );
+}
+
+/// Scroll speed scales a wheel turn or a trackpad's swipe on its way to the PC, and a value outside
+/// the slider's range counts as its nearest end.
+#[test]
+fn scroll_speed_scales_what_the_pc_is_sent() {
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    // Every turn comes to whole clicks: the test's PC takes no smaller ones.
+    for (speed, y, turned) in [
+        (100, -20.0, -20.0),
+        (25, -20.0, -5.0),
+        (300, -20.0, -60.0),
+        (1, -200.0, -2.0),
+        (0, -200.0, -2.0),
+    ] {
+        let shared = test_shared(true);
+        lock(&shared.frozen).rules = Some(Rules {
+            clicks: PRESENTING.clicks.map(|clicks| ClickRules {
+                scroll_speed: speed,
+                ..clicks
+            }),
+            ..PRESENTING
+        });
+        let mut turn = SDL_Event {
+            wheel: SDL_MouseWheelEvent {
+                r#type: SDL_EVENT_MOUSE_WHEEL,
+                which: SDL_MouseID(7),
+                y,
+                ..Default::default()
+            },
+        };
+        assert!(through(&shared, &mut turn) != 0 && sent(&turn));
+        let expected = TestInput::new();
+        expected.with_input(|q| {
+            let _ = q.send_wheel_turn(0.0, turned);
+        });
+        let packets = shared.input.drain_packets(late);
+        assert!(!packets.is_empty(), "{speed} %");
+        assert_eq!(packets, expected.drain_packets(late), "{speed} %");
+    }
+}
+
+/// At 1 % a trackpad's swipe is a tiny part of a click each time. Nothing of it is lost, up or down: the
+/// parts add up to the click they are.
+#[test]
+fn a_slow_scroll_speed_loses_nothing_of_a_swipe() {
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    for y in [0.25, -0.25] {
+        let shared = test_shared(true);
+        lock(&shared.frozen).rules = Some(Rules {
+            clicks: PRESENTING.clicks.map(|clicks| ClickRules {
+                scroll_speed: 1,
+                ..clicks
+            }),
+            ..PRESENTING
+        });
+        // 101 notches of swipe, one hundredth of which is a little more than one click.
+        for _ in 0..404 {
+            let mut turn = SDL_Event {
+                wheel: SDL_MouseWheelEvent {
+                    r#type: SDL_EVENT_MOUSE_WHEEL,
+                    which: SDL_MouseID(7),
+                    y,
+                    ..Default::default()
+                },
+            };
+            assert!(through(&shared, &mut turn) != 0 && sent(&turn));
+        }
+        let expected = TestInput::new();
+        expected.with_input(|q| {
+            let _ = q.send_wheel_turn(0.0, f64::from(y.signum()));
+        });
+        let packets = shared.input.drain_packets(late);
+        assert!(!packets.is_empty(), "{y}");
+        assert_eq!(packets, expected.drain_packets(late), "{y}");
+    }
 }
 
 /// A move the main loop has not sent holds every later position and click back: sent first, the
@@ -1702,6 +1780,7 @@ fn remote_test_rules(shared: &Shared<TestInput>, pointer: Option<PointerMap>) {
         clicks: Some(ClickRules {
             nav_buttons: true,
             shift_wheel_vertical: false,
+            scroll_speed: 100,
             pointer,
         }),
         keys: Some(KeyRules {

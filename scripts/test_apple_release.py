@@ -41,9 +41,9 @@ class TextTest(unittest.TestCase):
         self.assertTrue(body.endswith("Added by hand.\n"))
 
 
-    def test_a_candidates_text_promises_no_package_that_a_newer_one_replaces(self):
-        body = apple.with_text("Notes", "8.3.1-rc.4", [])
-        self.assertIn("the 8.3.1-rc.4 download follows here once its tests have passed, unless a newer beta comes first.", body)
+    def test_a_betas_text_promises_no_package_that_a_newer_one_replaces(self):
+        body = apple.with_text("Notes", "8.3.2-beta.4", [])
+        self.assertIn("the 8.3.2-beta.4 download follows here once its tests have passed, unless a newer beta comes first.", body)
         # plan compares this text with what published releases say.
         self.assertIn("follows here as soon as it is built and tested.", apple.with_text("Notes", VERSION, []))
 
@@ -104,9 +104,9 @@ class PlanTest(unittest.TestCase):
         # A release from before this workflow keeps its text.
         self.assertEqual(self.plan(DMG, IPA, TV, body="Notes")["repair"], "false")
 
-    def test_candidates_and_drafts_never_reach_homebrew(self):
-        self.assertEqual(self.plan(tag="v8.0.3-rc.4")["cask"], "false")
-        self.assertEqual(self.tested.args, ("v8.0.3-rc.4", True, ""))
+    def test_betas_and_drafts_never_reach_homebrew(self):
+        self.assertEqual(self.plan(tag="v8.0.3-beta.4")["cask"], "false")
+        self.assertEqual(self.tested.args, ("v8.0.3-beta.4", True, ""))
         self.assertEqual(self.plan(draft=True)["cask"], "false")
 
     def test_nothing_is_built_before_the_mac_tests_passed(self):
@@ -116,17 +116,17 @@ class PlanTest(unittest.TestCase):
             self.plan(results=("passed", "waiting"))
         self.assertEqual(self.plan(results=("passed", "waiting"), wait=True)["ios"], "false")
 
-    def test_failed_tests_leave_a_candidate_without_packages_and_nothing_red(self):
+    def test_failed_tests_leave_a_beta_without_packages_and_nothing_red(self):
         for results in (("failed", "passed"), ("waiting", "failed")):
-            self.assertEqual(self.plan(tag="v8.0.3-rc.4", results=results, wait=True)["mac"], "false")
+            self.assertEqual(self.plan(tag="v8.0.3-beta.4", results=results, wait=True)["mac"], "false")
         # Whoever starts it by hand is told.
         with self.assertRaisesRegex(SystemExit, "did not pass"):
-            self.plan(tag="v8.0.3-rc.4", results=("failed", "passed"))
+            self.plan(tag="v8.0.3-beta.4", results=("failed", "passed"))
 
-    def test_a_candidate_gets_one_try_without_a_person(self):
-        self.assertEqual(self.plan(tag="v8.0.3-rc.4", wait=True)["mac"], "true")
-        self.assertEqual(self.plan(tag="v8.0.3-rc.4", wait=True, tried="https://example.org/run")["mac"], "false")
-        self.assertEqual(self.plan(tag="v8.0.3-rc.4", tried="https://example.org/run")["mac"], "true")
+    def test_a_beta_gets_one_try_without_a_person(self):
+        self.assertEqual(self.plan(tag="v8.0.3-beta.4", wait=True)["mac"], "true")
+        self.assertEqual(self.plan(tag="v8.0.3-beta.4", wait=True, tried="https://example.org/run")["mac"], "false")
+        self.assertEqual(self.plan(tag="v8.0.3-beta.4", tried="https://example.org/run")["mac"], "true")
         self.assertEqual(self.plan(wait=True, tried="https://example.org/run")["mac"], "true")
 
     def test_a_foreign_tag_is_refused(self):
@@ -179,7 +179,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(calls[0], ["release", "delete-asset", "v8.0.3", DMG, "--yes"])
         self.assertEqual(calls[1], ["release", "upload", "v8.0.3", DMG])
 
-    def test_a_candidate_leaves_the_altstore_source_alone(self):
+    def test_a_beta_leaves_the_altstore_source_alone(self):
         calls, _, _ = self.publish([IPA, apple.IOS_SOURCE], prerelease=True)
         self.assertEqual(calls[1], ["release", "upload", "v8.0.3", "--clobber", SUMS])
 
@@ -192,8 +192,8 @@ class PublishTest(unittest.TestCase):
         self.assertIn(f"{'a' * 64}  {DMG}\n", sums)
 
 
-class CandidateTest(unittest.TestCase):
-    TAG = "v8.3.1-rc.4"
+class BetaTest(unittest.TestCase):
+    TAG = "v8.3.2-beta.4"
 
     def tried(self, title=f"Apple packages for {TAG}", number=2, attempt=1, conclusion="failure", mac="failure"):
         def api(path):
@@ -214,7 +214,7 @@ class CandidateTest(unittest.TestCase):
         self.assertIsNone(self.tried(mac="skipped"))
         self.assertIsNone(self.tried(conclusion="success"))
         self.assertIsNone(self.tried(conclusion=None, mac=None))
-        self.assertIsNone(self.tried(title="Apple packages for v8.3.1-rc.40"))
+        self.assertIsNone(self.tried(title="Apple packages for v8.3.2-beta.40"))
         self.assertIsNone(self.tried(number=1))
 
     def main(self, tag, answer, failing="release not found"):
@@ -231,11 +231,11 @@ class CandidateTest(unittest.TestCase):
             apple.main()
             return out.getvalue()
 
-    def test_a_candidate_that_a_full_release_deleted_ends_quietly(self):
+    def test_a_beta_that_a_full_release_deleted_ends_quietly(self):
         there = json.dumps(dict(tagName=self.TAG, isPrerelease=True, body="Notes", assets=[]))
         self.assertIn("is gone", self.main(self.TAG, []))
         self.assertIn("is gone", self.main(self.TAG, [there]))
-        for tag, answer, failing in (("v8.3.1", [], "release not found"), (self.TAG, [], "HTTP 502"), (self.TAG, [there, there], "HTTP 502")):
+        for tag, answer, failing in (("v8.3.2", [], "release not found"), (self.TAG, [], "HTTP 502"), (self.TAG, [there, there], "HTTP 502")):
             with self.assertRaises(subprocess.CalledProcessError):
                 self.main(tag, answer, failing)
 
@@ -245,7 +245,7 @@ class TestedCommitTest(unittest.TestCase):
 
     TREES = {"1": "old", "2": "T", "3": "T", "4": "new"}
 
-    def check(self, tag="v8.0.3", rc=False, tree="T", runs=(), tested="", files=()):
+    def check(self, tag="v8.0.3", beta=False, tree="T", runs=(), tested="", files=()):
         self.asked = []
 
         def gh(*args):
@@ -265,12 +265,12 @@ class TestedCommitTest(unittest.TestCase):
             if "/runs?" in path:
                 page = int(path.rsplit("=", 1)[1])
                 return json.dumps(dict(workflow_runs=list(runs)[(page - 1) * 100:page * 100]))
-            commit = "RC" if rc and "commits/v" in path else tree
+            commit = "BETA" if beta and "commits/v" in path else tree
             return json.dumps(dict(commit=dict(tree=dict(sha=commit)), parents=[dict(sha="parent")]))
 
         with mock.patch.object(apple, "gh", side_effect=gh), contextlib.redirect_stdout(io.StringIO()), \
              mock.patch.dict(os.environ, GITHUB_REPOSITORY="RamazanKara/nightjar"):
-            results = set(apple.tests(tag, rc, tested).values())
+            results = set(apple.tests(tag, beta, tested).values())
         self.assertEqual(len(results), 1)
         return results.pop()
 
@@ -296,8 +296,8 @@ class TestedCommitTest(unittest.TestCase):
     def test_a_release_that_waited_behind_many_commits_and_runs_is_found(self):
         self.assertEqual(self.check(tree="old", runs=[run("4", "failure")] * 230 + [run("1")]), "passed")
 
-    def test_a_candidate_is_judged_by_the_commit_below_its_own(self):
-        self.assertEqual(self.check("v8.0.3-rc.4", True, runs=[run("2")]), "passed")
+    def test_a_beta_is_judged_by_the_commit_below_its_own(self):
+        self.assertEqual(self.check("v8.0.3-beta.4", True, runs=[run("2")]), "passed")
         self.assertIn("repos/RamazanKara/nightjar/commits/parent", self.asked)
         with self.assertRaisesRegex(SystemExit, "no commit on"):
             self.check(tree="other")
