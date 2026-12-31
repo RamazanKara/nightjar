@@ -157,13 +157,6 @@ impl HostMetaStore {
         })
     }
 
-    pub fn reset_notice_everywhere(&self, notice: &str) -> io::Result<bool> {
-        self.with_notices_mut(|s| {
-            let changed = s.reset_everywhere(notice);
-            (changed, changed)
-        })
-    }
-
     pub fn forget_notices(&self, uuid: &str) -> io::Result<bool> {
         if uuid.is_empty() {
             return Ok(false);

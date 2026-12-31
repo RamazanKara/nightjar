@@ -1,6 +1,8 @@
 package com.limelight.ui;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -47,6 +49,8 @@ public final class StreamMessages {
     public interface NoticeSuppressor {
         boolean suppress();
     }
+
+    private static final String FULL_COLOR_LOST_TOLD = "rubylight.fullColorLostTold";
 
     private final Context context;
     private final NoticeSuppressor suppressNotices;
@@ -197,6 +201,21 @@ public final class StreamMessages {
     public void follow(String text, Runnable onShown) {
         follow(text);
         whenShown(text, onShown);
+    }
+
+    /**
+     * The stream runs without the 4:4:4 the player chose: said whatever "Hide connection warnings"
+     * says, once per stream. Its start, which a reconnect copies, remembers that.
+     */
+    public void fullColorLost(String text) {
+        Intent launch = context instanceof Activity activity ? activity.getIntent() : null;
+        if (launch != null && launch.getBooleanExtra(FULL_COLOR_LOST_TOLD, false)) {
+            note(text);
+            return;
+        }
+        follow(text, () -> {
+            if (launch != null) launch.putExtra(FULL_COLOR_LOST_TOLD, true);
+        });
     }
 
     private void whenShown(String text, Runnable onShown) {

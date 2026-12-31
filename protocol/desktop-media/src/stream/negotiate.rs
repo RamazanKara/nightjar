@@ -589,6 +589,7 @@ pub fn hdr_lost_notice(
 /// Per-PC keys for the lines of [`color_notice`], one per kind, in Android `HostNotices` style.
 const COLOR_YUV444_GRANTED: &str = "COLOR_YUV444_GRANTED";
 const COLOR_SDR10_GRANTED: &str = "COLOR_SDR10_GRANTED";
+/// Only names the line: a stream without the 4:4:4 the player chose always says so ([`yuv444_lost`]).
 const COLOR_YUV444_UNAVAILABLE: &str = "COLOR_YUV444_UNAVAILABLE";
 const COLOR_SDR10_UNAVAILABLE: &str = "COLOR_SDR10_UNAVAILABLE";
 const COLOR_SDR10_NOT_ACCEPTED: &str = "COLOR_SDR10_NOT_ACCEPTED";
@@ -620,29 +621,27 @@ fn color_line_kind(line: &str) -> Option<&'static str> {
 /// The color notice once per PC per kind: each line of the joined
 /// `color_notice` text is told the first time a stream from this PC says it, then not again
 /// until the opposite happens (a grant clears its refusal and a refusal clears its grant, so
-/// losing the feature later is told again). `notice` is `Facts::color_notice`; `negotiated` is
-/// the stream format. Returns the lines still to tell and whether `record` changed.
+/// losing the feature later is told again). A lost 4:4:4 is left to [`yuv444_lost`].
+/// `notice` is `Facts::color_notice`. Returns the lines still to tell and whether `record` changed.
 pub fn claimed_color_notice(
     record: &mut HostRecord,
     notice: Option<&str>,
-    negotiated: u32,
 ) -> (Option<String>, bool) {
     let mut told = Vec::new();
     let mut changed = false;
-    let mut granted = [false, false]; // YUV 4:4:4, 10-bit SDR
-    let mut refused = [false, false];
+    let mut sdr10_granted = false;
+    let mut refused = [false, false]; // YUV 4:4:4, 10-bit SDR
     if let Some(notice) = notice {
         for line in notice.lines() {
             let kind = color_line_kind(line);
             let key = kind.unwrap_or(line);
             match kind {
-                Some(COLOR_YUV444_GRANTED) => granted[0] = true,
-                Some(COLOR_SDR10_GRANTED) => granted[1] = true,
+                Some(COLOR_SDR10_GRANTED) => sdr10_granted = true,
                 Some(COLOR_YUV444_UNAVAILABLE) => refused[0] = true,
                 Some(COLOR_SDR10_UNAVAILABLE) | Some(COLOR_SDR10_NOT_ACCEPTED) => refused[1] = true,
                 _ => {}
             }
-            if record.claim_notice(key) {
+            if kind != Some(COLOR_YUV444_UNAVAILABLE) && record.claim_notice(key) {
                 told.push(line.to_owned());
                 changed = true;
             }
@@ -650,13 +649,10 @@ pub fn claimed_color_notice(
     }
     // The opposite outcome since: what was refused is granted now (or warned-off again), so the
     // other kind may be told again when it next happens.
-    if granted[0] || negotiated & VIDEO_FORMAT_MASK_YUV444 != 0 {
-        changed |= record.reset_notice(COLOR_YUV444_UNAVAILABLE);
-    }
     if refused[0] {
         changed |= record.reset_notice(COLOR_YUV444_GRANTED);
     }
-    if granted[1] {
+    if sdr10_granted {
         changed |= record.reset_notice(COLOR_SDR10_UNAVAILABLE)
             | record.reset_notice(COLOR_SDR10_NOT_ACCEPTED);
     }
@@ -666,6 +662,14 @@ pub fn claimed_color_notice(
     (!told.is_empty())
         .then(|| told.join("\n"))
         .map_or((None, changed), |text| (Some(text), changed))
+}
+
+/// The line of `notice` (`Facts::color_notice`) that says the stream runs without the 4:4:4 the
+/// player chose.
+pub fn yuv444_lost(notice: Option<&str>) -> Option<&str> {
+    notice?
+        .lines()
+        .find(|line| color_line_kind(line) == Some(COLOR_YUV444_UNAVAILABLE))
 }
 
 /// When PyroWave was chosen and the stream runs another codec: the log line saying why, and
@@ -720,69 +724,48 @@ mod claimed_color_tests {
 
     #[test]
     fn each_color_line_is_told_once_per_pc_until_the_opposite_happens() {
-        let refused = "4:4:4 full color is not available for this stream: the PC doesn’t encode it for this codec.\n10-bit SDR isn’t used, so the stream is 8-bit: the PC doesn’t encode it for this codec.";
+        let refused = "10-bit SDR isn’t used, so the stream is 8-bit: the PC doesn’t encode it for this codec.";
         let mut pc = HostRecord::default();
         let mut other = HostRecord::default();
-        // The first stream from this PC says both refusals; a reconnect says neither again.
-        // (The negotiated formats here are only bit-checked: no 4:4:4 and no 10-bit bits.)
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(refused), 0),
-            (Some(refused.to_owned()), true)
-        );
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(refused), 0),
-            (None, false)
-        );
+        // The first stream from this PC says it; a reconnect does not say it again.
+        let told = (Some(refused.to_owned()), true);
+        assert_eq!(claimed_color_notice(&mut pc, Some(refused)), told);
+        assert_eq!(claimed_color_notice(&mut pc, Some(refused)), (None, false));
         // Another PC is told.
-        assert_eq!(
-            claimed_color_notice(&mut other, Some(refused), 0)
-                .0
-                .as_deref(),
-            Some(refused)
-        );
+        assert_eq!(claimed_color_notice(&mut other, Some(refused)), told);
         // The 10-bit refusal is per kind: a grant line alone is still told once.
         let granted = "Streaming 10-bit color (SDR).";
         assert_eq!(
-            claimed_color_notice(&mut pc, Some(granted), VIDEO_FORMAT_MASK_10BIT),
+            claimed_color_notice(&mut pc, Some(granted)),
             (Some(granted.to_owned()), true)
         );
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(granted), VIDEO_FORMAT_MASK_10BIT),
-            (None, false)
-        );
+        assert_eq!(claimed_color_notice(&mut pc, Some(granted)), (None, false));
         // Granting cleared the refusal: losing 10-bit SDR is told again.
         let lost = "This PC didn’t accept 10-bit, so the stream is 8-bit.";
         assert_eq!(
-            claimed_color_notice(&mut pc, Some(lost), 0).0.as_deref(),
+            claimed_color_notice(&mut pc, Some(lost)).0.as_deref(),
             Some(lost)
         );
-        // A 4:4:4 grant clears its refusal: losing it later is told again.
-        let yuv_granted = "Streaming in YUV 4:4:4.";
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(yuv_granted), VIDEO_FORMAT_MASK_YUV444)
-                .0
-                .as_deref(),
-            Some(yuv_granted)
-        );
-        let yuv_refused = "4:4:4 full color is not available for this stream: the PC doesn’t encode it for this codec.";
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(yuv_refused), 0)
-                .0
-                .as_deref(),
-            Some(yuv_refused)
-        );
-        // No color notice: nothing to tell, nothing claimed, but a 4:4:4 format clears its refusal.
-        assert_eq!(
-            claimed_color_notice(&mut pc, None, VIDEO_FORMAT_MASK_YUV444),
-            (None, true),
-            "the 4:4:4 refusal is forgotten"
-        );
-        assert_eq!(
-            claimed_color_notice(&mut pc, Some(yuv_refused), 0)
-                .0
-                .as_deref(),
-            Some(yuv_refused)
-        );
+    }
+
+    #[test]
+    fn a_lost_4_4_4_is_no_line_of_the_once_per_pc_kind() {
+        let lost = "4:4:4 full color is not available for this stream: the PC doesn’t encode it for this codec.";
+        let sdr10 = "10-bit SDR isn’t used, so the stream is 8-bit: the PC doesn’t encode it for this codec.";
+        let both = format!("{lost}\n{sdr10}");
+        let mut pc = HostRecord::default();
+        for told in [Some(sdr10.to_owned()), None] {
+            assert_eq!(claimed_color_notice(&mut pc, Some(&both)).0, told);
+            assert_eq!(yuv444_lost(Some(&both)), Some(lost), "every stream");
+        }
+        // A grant is told once, and again after 4:4:4 was lost.
+        let granted = "Streaming in YUV 4:4:4.";
+        assert_eq!(yuv444_lost(Some(granted)), None);
+        assert_eq!(yuv444_lost(None), None);
+        assert!(claimed_color_notice(&mut pc, Some(granted)).1);
+        assert!(!claimed_color_notice(&mut pc, Some(granted)).1);
+        claimed_color_notice(&mut pc, Some(lost));
+        assert!(claimed_color_notice(&mut pc, Some(granted)).1);
     }
 
     #[test]

@@ -455,7 +455,7 @@
     <string name="scut_unreadable">이 바로가기를 읽을 수 없습니다. 대신 PC 목록에서 게임을 시작하세요.</string>
     <string name="scut_which_pc">어떤 PC인가요?</string>
     <string name="pair_unverified">PC가 ID 확인에 실패해 페어링되지 않았습니다. 이 네트워크의 다른 기기가 PC로 위장하고 있을 수 있으니 신뢰할 수 있는 네트워크에서만 페어링하세요.</string>
-    <string name="pair_older_way">이 PC는 더 이상 안전한 페어링 방식을 제공하지 않습니다. PC에서 Rubylight를 업데이트하세요.</string>
+    <string name="pair_older_way">이 PC에서 Rubylight를 업데이트하세요. 더 이상 안전한 페어링 방식을 제공하지 않습니다.</string>
     <string name="conn_stage_finding">PC 찾는 중</string>
     <string name="conn_stage_setup">스트림 설정 중</string>
     <string name="conn_stage_stream">스트림 시작 중</string>
@@ -1188,7 +1188,7 @@
     <string name="frame_generation_reconnects">%1$s(스트림 다시 연결)</string>
     <string name="frame_generation_both">PC에서도 프레임을 생성하고 있습니다. 작은 오류가 쌓이므로 보통 둘 중 하나면 충분합니다.</string>
     <string name="stream_auto_smoother">게임을 더 부드럽게 하려고 비트 전송률을 %1$.1f Mbps로 낮췄습니다.</string>
-    <string name="stream_video_safe">동영상이 멈춰 Nightjar가 더 단순한 화면 설정으로 다시 연결했습니다.</string>
+    <string name="stream_video_safe">동영상이 멈춰 이번 스트림은 더 단순한 화면을 사용합니다. 다음 스트림에서는 원래 설정을 다시 사용합니다.</string>
     <string name="stream_video_restored">동영상이 멈춰 Nightjar가 마지막 자동 변경을 취소했습니다.</string>
     <string name="ws_device_access">기기 액세스 · %1$s</string>
     <string name="ws_access_view">보기</string>
@@ -1218,4 +1218,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">사용자 지정 디코더 플래그: 건너뜀(디코더에서 거부됨)</string>
     <string name="title_hdr_window_color_mode">HDR 창 색상 모드</string>
     <string name="summary_hdr_window_color_mode">HDR 스트리밍 중 Android 14 이상에 HDR 창을 요청합니다. GPU 합성 부하가 늘거나 오버레이 밝기에 영향을 줄 수 있습니다. HDR가 물 빠진 듯 보이거나 어둡지 않으면 꺼 두세요.</string>
+    <string name="stream_video_safe_after_crash">지난번에 동영상이 멈춰 이번 스트림은 더 단순한 화면을 사용합니다. 다음 스트림에서는 원래 설정을 다시 사용합니다.</string>
 </resources>

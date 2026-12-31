@@ -216,14 +216,8 @@ final class NvConnectionPreflight {
                     break;
                 case "packed_unavailable_from_host":
                 case "packed_unavailable_from_device":
-                    if (HostNotices.claim(appContext, details.uuid, HostNotices.Notice.PACKED_UNAVAILABLE)) {
-                        context.connListener.displayTransientMessage(appContext.getString(
-                                "packed_unavailable_from_host".equals(tag)
-                                        ? R.string.sharp_color_unavailable_pc : R.string.sharp_color_unavailable_device));
-                    }
-                    break;
-                case "packed_available":
-                    HostNotices.reset(appContext, details.uuid, HostNotices.Notice.PACKED_UNAVAILABLE);
+                    context.connListener.fullColorLost(appContext.getString("packed_unavailable_from_host".equals(tag)
+                            ? R.string.sharp_color_unavailable_pc : R.string.sharp_color_unavailable_device));
                     break;
                 case "pyrowave_hdr_lost":
                     int reason = renderer.pyroWaveHdrFailureReason();
@@ -789,7 +783,6 @@ final class NvConnectionPreflight {
                         return;
                     }
                     if (context.streamConfig.isPacked444()) {
-                        HostNotices.reset(appContext, conn.hostDetails.uuid, HostNotices.Notice.PACKED_UNAVAILABLE);
                         NvConnection.noticePackedAfterStart(appContext, conn.hostDetails.uuid, context.connListener,
                                 context.negotiatedHdr, conn.packedHdrDropAtLaunch, videoDecoderRenderer.packedHdrDropReason());
                     }
