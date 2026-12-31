@@ -25,4 +25,12 @@
     <string name="pc_colour_button_play_on">下次在 %1$s 上玩</string>
     <string name="pc_problem_controller_admin">若要使用控制器，請在電腦上以系統管理員身分啟動 Rubylight，或使用已安裝的服務。</string>
     <string name="pc_problem_controller_unavailable">電腦暫時無法使用你的控制器。請重新連線後再試。</string>
+    <string name="pc_problem_controller_unseen">電腦上的 Windows 沒有向遊戲顯示你的虛擬控制器。請重新連線。如果仍然不行，請重新啟動電腦。</string>
+    <string name="pc_problem_xbox_controller_unseen">遊戲看不到你的控制器，因為電腦上的 Windows 沒有 Xbox One 和 Xbox Series 控制器的驅動程式，或者沒有載入它。Windows Server 未隨附此驅動程式。請在電腦上開啟串流應用程式的網頁 UI，在「裝置」中選取此裝置，並將「虛擬控制器類型」設為「Xbox 360（可在背景使用）」。然後重新連線。</string>
+    <string name="pc_problem_xbox_stand_in">你的控制器作為「Xbox 360（可在背景使用）」運作，因為電腦上的 Windows 沒有 Xbox One 和 Xbox Series 控制器的驅動程式。所有讀取 Xbox 控制器的已開啟遊戲都會收到它的輸入，而不只是最前面的那個。</string>
+    <string name="pc_pad_unseen">遊戲看不到你的控制器，因為電腦上的 Windows 沒有 Xbox One 和 Xbox Series 控制器的驅動程式，或者沒有載入它。Windows Server 未隨附此驅動程式。「Xbox 360（可在背景使用）」類型不需要驅動程式。</string>
+    <string name="pc_pad_instead">在此串流中，你的控制器作為「Xbox 360（可在背景使用）」運作。要保持這樣，請在電腦上為此裝置設定這個控制器類型。</string>
+    <string name="pc_pad_needs_setup">遊戲看不到你的控制器，因為電腦上的 Windows 沒有 Xbox One 和 Xbox Series 控制器的驅動程式，或者沒有載入它。電腦上的控制器驅動程式太舊，沒有不需要該驅動程式的類型。請在電腦上再次執行串流應用程式的安裝程式，並選取控制器驅動程式。</string>
+    <string name="pc_pads_full">遊戲看不到你的一個控制器。Windows 最多只向遊戲顯示四個 Xbox 控制器，而現在已有四個在使用。請先中斷其中一個的連線。</string>
+    <string name="pc_pad_button">使用 Xbox 360（可在背景使用）</string>
 </resources>

@@ -155,7 +155,7 @@ fn verdicts() -> Vec<UpscalerVerdict> {
     verdicts
 }
 
-const PROBLEMS: [HostProblem; 17] = [
+const PROBLEMS: [HostProblem; 19] = [
     HostProblem::PictureStopped,
     HostProblem::DisplayLost,
     HostProblem::WindowLost,
@@ -166,6 +166,8 @@ const PROBLEMS: [HostProblem; 17] = [
     HostProblem::ControllerDriver,
     HostProblem::ControllerAdmin,
     HostProblem::ControllerRepair,
+    HostProblem::ControllerUnseen,
+    HostProblem::XboxStandIn,
     HostProblem::InputNotReady,
     HostProblem::InputBlocked,
     HostProblem::InputNotAllowed,
@@ -175,7 +177,7 @@ const PROBLEMS: [HostProblem; 17] = [
     HostProblem::HdrNeedsRealDisplay,
 ];
 
-fn colours() -> [Colour; 6] {
+fn colours() -> [Colour; 11] {
     let tv = || "Living room TV".to_owned();
     [
         Colour::LooksLikeHdr10,
@@ -184,6 +186,11 @@ fn colours() -> [Colour; 6] {
         Colour::PlayOnNeedsHostControl(tv()),
         Colour::PlayOnIsTheOwners(tv()),
         Colour::PlaysOnHdrDisplay,
+        Colour::PadUnseen,
+        Colour::PadInstead,
+        Colour::PadNeedsSetup,
+        Colour::PadsFull,
+        Colour::Plain(HostProblem::XboxControllerUnseen),
     ]
 }
 
@@ -197,7 +204,9 @@ fn a_colour_line_has_a_button_exactly_where_a_press_does_something() {
                 "{line:?}"
             );
             let text = copy::colour(&line);
-            assert!(!text.to_lowercase().contains("reconnect"), "{text}");
+            // Only the setting on the PC counts from the next stream on.
+            let later = matches!(line, Colour::Plain(HostProblem::XboxControllerUnseen));
+            assert_eq!(text.to_lowercase().contains("reconnect"), later, "{text}");
             if let Some(display) = line.display() {
                 assert!(text.contains(display), "{text}");
             }

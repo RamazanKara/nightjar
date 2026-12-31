@@ -172,7 +172,7 @@ impl System {
             )
         };
         (0..described.interfaces).any(media)
-            && !crate::usb::is_known_controller_vendor(described.vendor)
+            && !crate::usb_arbitration::is_known_controller_vendor(described.vendor)
     }
 
     fn is_installed(&self) -> bool {

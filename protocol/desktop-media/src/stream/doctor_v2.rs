@@ -475,7 +475,10 @@ impl Streaming {
                             });
                         }
                         // The line at the problem says what is in force now.
-                        RemedyId::Hdr10Picture | RemedyId::HdrDisplay | RemedyId::Unknown => {
+                        RemedyId::Hdr10Picture
+                        | RemedyId::HdrDisplay
+                        | RemedyId::XinputPad
+                        | RemedyId::Unknown => {
                             self.doctor_v2.hear(snapshot, Instant::now());
                             self.needs_redraw = true;
                         }
