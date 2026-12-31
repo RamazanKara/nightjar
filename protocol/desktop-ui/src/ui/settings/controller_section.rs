@@ -541,9 +541,11 @@ fn controller_rows(
         let chosen = s.stream_menu_buttons.get(&hotkey);
         let differs = chosen != under.as_ref();
         rows.held = chosen != defaults.get(&hotkey);
-        rows.under = main
-            .is_some()
-            .then(|| super::rows::stream_menu_button_name(under.as_deref()));
+        rows.under = main.as_ref().map(|main| super::rows::Under {
+            value: super::rows::stream_menu_button_name(under.as_deref()),
+            // All four hold the main settings' button: any Reset takes the setting out of the profile.
+            release: *main == s.stream_menu_buttons,
+        });
         rows.defer_reset();
         rows.custom_reset(en("Default"), differs);
         // All four buttons share a setting, but each has its own focus and Reset.

@@ -34,6 +34,72 @@ fn next_stream(settings: &Settings, display: Display) -> String {
     )
 }
 
+/// Which smoothness was picked last, as two of them can be the same settings (Auto and Balanced on a
+/// Windows PC without variable refresh rate).
+fn smoothness_picked() -> Id {
+    Id::unique("smoothness picked last")
+}
+
+/// The settings with the choice of the Quick settings row `row` as the profile in use makes it, None where
+/// the row is not the profile's. A profile holds what a choice writes, not the choice's name, so the row
+/// says the one its values are. Its Reset goes back to what the main settings say.
+fn quick_of_profile(
+    ui: &Ui,
+    rows: &mut Rows<'_>,
+    s: &Settings,
+    row: SimpleRow,
+    display: &Display,
+    caps: &simple::Capabilities,
+    vrr: bool,
+) -> Option<Settings> {
+    let id = match row {
+        SimpleRow::Smoothness => "simple_smoothness",
+        SimpleRow::Picture => "simple_picture",
+        SimpleRow::Hdr => "simple_hdr",
+    };
+    if !rows.quick_of_profile(id) {
+        return None;
+    }
+    let main = &rows.profile.as_ref()?.main;
+    let of_main = simple_state(main, display, caps, vrr).0;
+    let under = if simple_row_custom(main, display, caps, vrr, row) {
+        en("Custom")
+    } else {
+        match row {
+            SimpleRow::Smoothness => simple_smoothness_name(of_main.smoothness),
+            SimpleRow::Picture => simple_picture_name(of_main.picture),
+            SimpleRow::Hdr => simple_hdr_name(of_main.hdr),
+        }
+    };
+    rows.releases(tr(under).to_owned());
+    let mut seen = s.clone();
+    let is = |seen: &Settings| !simple_row_custom(seen, display, caps, vrr, row);
+    match row {
+        SimpleRow::Smoothness => {
+            let picked = ui.data(|d| d.get_temp(smoothness_picked()));
+            let named = picked.into_iter().chain([s.simple_smoothness]);
+            for value in named.chain(simple::Smoothness::ALL) {
+                seen.simple_smoothness = value;
+                if is(&seen) {
+                    return Some(seen);
+                }
+            }
+            seen.simple_smoothness = s.simple_smoothness;
+        }
+        SimpleRow::Picture => {
+            for value in [s.simple_picture].into_iter().chain(simple::Picture::ALL) {
+                seen.simple_picture = value;
+                if is(&seen) {
+                    return Some(seen);
+                }
+            }
+            seen.simple_picture = s.simple_picture;
+        }
+        SimpleRow::Hdr => seen.simple_hdr = simple_effective_hdr(s),
+    }
+    Some(seen)
+}
+
 pub(super) fn draw_video_sections(
     ui: &mut Ui,
     view: &View<'_>,
@@ -65,9 +131,19 @@ pub(super) fn draw_video_sections(
         let caps = simple_caps(&display, ctx.hdr_display, vrr_capable);
         let windowed = crate::platform_hooks::hooks().windowed_stream(s.window_mode);
         // Stream smoothness (with contextual Pacing diagram on deliberate interaction)
-        let (mut choices, _) = simple_state(s, &display, &caps, vrr_capable);
+        let own = quick_of_profile(
+            ui,
+            rows,
+            s,
+            SimpleRow::Smoothness,
+            &display,
+            &caps,
+            vrr_capable,
+        );
+        let seen = own.as_ref().unwrap_or(s);
+        let (mut choices, _) = simple_state(seen, &display, &caps, vrr_capable);
         let smoothness_custom =
-            simple_row_custom(s, &display, &caps, vrr_capable, SimpleRow::Smoothness);
+            simple_row_custom(seen, &display, &caps, vrr_capable, SimpleRow::Smoothness);
         let smoothness_text = if smoothness_custom {
             tr("Custom")
         } else {
@@ -109,19 +185,30 @@ pub(super) fn draw_video_sections(
                 .show(ui);
                 if let Some(at) = picked {
                     choices.smoothness = SMOOTHNESS[at];
+                    ui.data_mut(|d| d.insert_temp(smoothness_picked(), choices.smoothness));
                     simple_apply_row(s, &display, &caps, choices, SimpleRow::Smoothness);
                 }
                 response
             },
         );
-        if rows.take_reset() {
+        if rows.take_reset() && !rows.release("simple_smoothness", s) {
             choices.smoothness = simple::Smoothness::Auto;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Smoothness);
         }
-        rows.keep_in_profile("simple_smoothness", s);
         // Picture quality
-        let (mut choices, _) = simple_state(s, &display, &caps, vrr_capable);
-        let picture_custom = simple_row_custom(s, &display, &caps, vrr_capable, SimpleRow::Picture);
+        let own = quick_of_profile(
+            ui,
+            rows,
+            s,
+            SimpleRow::Picture,
+            &display,
+            &caps,
+            vrr_capable,
+        );
+        let seen = own.as_ref().unwrap_or(s);
+        let (mut choices, _) = simple_state(seen, &display, &caps, vrr_capable);
+        let picture_custom =
+            simple_row_custom(seen, &display, &caps, vrr_capable, SimpleRow::Picture);
         let picture_text = if picture_custom {
             tr("Custom")
         } else {
@@ -154,11 +241,10 @@ pub(super) fn draw_video_sections(
                 response
             },
         );
-        if rows.take_reset() {
+        if rows.take_reset() && !rows.release("simple_picture", s) {
             choices.picture = simple::Picture::Auto;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Picture);
         }
-        rows.keep_in_profile("simple_picture", s);
         // The size and rate the next stream asks for, with a direct jump to Video, where they change.
         const SCREEN: &str = "simple_screen";
         rows.action(SCREEN);
@@ -182,12 +268,20 @@ pub(super) fn draw_video_sections(
             ctx.jump_section = Some((en("Video"), Some(SCREEN)));
         }
         // HDR (with contextual HDR tone ramp on deliberate interaction)
-        let (mut choices, _) = simple_state(s, &display, &caps, vrr_capable);
-        let hdr_custom = simple_row_custom(s, &display, &caps, vrr_capable, SimpleRow::Hdr);
+        let own = quick_of_profile(ui, rows, s, SimpleRow::Hdr, &display, &caps, vrr_capable);
+        let of_profile = own.is_some();
+        let seen = own.as_ref().unwrap_or(s);
+        let (mut choices, _) = simple_state(seen, &display, &caps, vrr_capable);
+        let hdr_custom = simple_row_custom(seen, &display, &caps, vrr_capable, SimpleRow::Hdr);
+        // A profile holds the switch alone, which is no Auto (`app_types::hdr_is_auto`).
+        let hdr_name = |value| match value {
+            simple::Hdr::Auto if of_profile => tr("On"),
+            value => tr(simple_hdr_name(value)),
+        };
         let hdr_text = if hdr_custom {
             tr("Custom")
         } else {
-            tr(simple_hdr_name(choices.hdr))
+            hdr_name(choices.hdr)
         };
         let hdr_pic =
             settings_previews::recommended_hdr_picture(s, hdr_custom, choices.hdr, ctx.hdr_display);
@@ -207,19 +301,20 @@ pub(super) fn draw_video_sections(
                     hdr_text,
                     &mut choices.hdr,
                     simple::Hdr::ALL,
-                    |value| tr(simple_hdr_name(value)),
+                    hdr_name,
                 );
-                if picked {
+                if picked && of_profile {
+                    s.hdr = choices.hdr == simple::Hdr::Auto;
+                } else if picked {
                     simple_apply_row(s, &display, &caps, choices, SimpleRow::Hdr);
                 }
                 response
             },
         );
-        if rows.take_reset() {
+        if rows.take_reset() && !rows.release("simple_hdr", s) {
             choices.hdr = simple::Hdr::Off;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Hdr);
         }
-        rows.keep_in_profile("simple_hdr", s);
         // This resets settings outside this section too, so explain the scope before applying it.
         rows.action("simple_back");
         setting_row(

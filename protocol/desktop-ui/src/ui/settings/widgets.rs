@@ -511,6 +511,24 @@ impl Launcher {
     }
 }
 
+/// A row as it was drawn, for the tests that try them all.
+#[cfg(test)]
+#[derive(Clone)]
+pub(in crate::ui) struct DrawnRow {
+    pub(in crate::ui) id: &'static str,
+    pub(in crate::ui) label: String,
+    /// It says that it is the profile's.
+    pub(in crate::ui) of_profile: bool,
+    pub(in crate::ui) control: Id,
+}
+
+#[cfg(test)]
+impl DrawnRow {
+    pub(in crate::ui) fn store() -> Id {
+        Id::unique("rows drawn, for tests")
+    }
+}
+
 /// A setting's row, or None while it is not shown (another section, a closed fold, a setting it
 /// depends on, or the search passes it). `keys` empty: an action row (`Rows::action`), with no
 /// default and no scope state.
@@ -523,6 +541,7 @@ pub(in crate::ui) fn setting_row(
     description: &str,
     control: impl FnOnce(&mut Ui, &mut Settings) -> Response,
 ) -> Option<Response> {
+    rows.settle(settings);
     let (action, mut note, room) = (
         rows.action.take(),
         rows.note.take(),
@@ -631,6 +650,7 @@ pub(in crate::ui) fn setting_row(
         }
         return None;
     }
+    rows.of_profile = from_profile;
     let guide = id == "simple_smoothness" && preview.is_some();
     let was_preview_open =
         preview.is_some() && (rows.open_previews.contains(&id) || preview_matched);
@@ -876,9 +896,12 @@ pub(in crate::ui) fn setting_row(
                 }
             };
             let mut reset = false;
-            let otherwise = under.as_ref().map(|main| trf("Otherwise {}", &[main]));
+            let otherwise = under
+                .as_ref()
+                .map(|main| trf("Otherwise {}", &[&main.value]));
+            let differs = differs || under.as_ref().is_some_and(|main| main.release);
             let (default, tip) = match (under, &otherwise) {
-                (Some(main), Some(otherwise)) => (main, otherwise.clone()),
+                (Some(main), Some(otherwise)) => (main.value, otherwise.clone()),
                 _ => (default.clone(), trf("Default: {}", &[&default])),
             };
             let response = settings_row(
@@ -957,6 +980,16 @@ pub(in crate::ui) fn setting_row(
         rows.focus_first = false;
         response.request_focus();
     }
+    #[cfg(test)]
+    ui.ctx().data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<DrawnRow>>(DrawnRow::store())
+            .push(DrawnRow {
+                id,
+                label: label.to_owned(),
+                of_profile: from_profile,
+                control: response.id,
+            })
+    });
     let line = line.filter(|_| parent.is_none());
     let upright = line.and_then(|line| line.upright(ui));
     rows.walk(

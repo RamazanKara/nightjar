@@ -75,7 +75,7 @@ pub(in crate::ui) struct SettingsView {
     pub(in crate::ui) drawn: Vec<(&'static str, bool)>,
     /// The Reset and Keep buttons of those rows, each with its row's control, and the control that Up or
     /// Down just left (`keep_to_values`).
-    pub(super) actions: Vec<(Id, Id)>,
+    pub(in crate::ui) actions: Vec<(Id, Id)>,
     pub(super) vertical_from: Option<Id>,
     /// The PC chosen for the main settings' Connection test and PyroWave frame pace, until
     /// Nightjar closes.

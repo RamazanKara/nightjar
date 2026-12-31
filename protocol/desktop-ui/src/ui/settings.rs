@@ -437,6 +437,10 @@ pub(crate) use view::{
     simple_row_custom, simple_state,
 };
 pub(super) use widgets::setting_row;
+#[cfg(test)]
+pub(super) use profile_values::written_by;
+#[cfg(test)]
+pub(super) use widgets::DrawnRow;
 
 use choices::{
     EMULATED_CONTROLLER_BASE, EMULATED_CONTROLLER_EXTENDED, NoResults, back_button_name,
@@ -1462,6 +1466,7 @@ impl Launcher {
             defer_reset: false,
             reset_clicked: false,
             under: None,
+            of_profile: false,
             custom_reset: None,
             preview: None,
             preview_override: None,
@@ -1652,6 +1657,7 @@ impl Launcher {
                 advanced_sections::draw_advanced_sections(ui, commands, s, &mut rows, &mut ctx);
                 rows.finish(ui);
             }
+            rows.settle(s);
             mobile_limit = ctx.mobile_limit;
             reset_all = ctx.reset_all;
             reset_stream = ctx.reset_stream;
@@ -1731,8 +1737,8 @@ impl Launcher {
         if listing && found != self.settings_view.found {
             ui.ctx().request_repaint();
         }
-        if let (Some(profile), Some(shown)) = (profile, &shown) {
-            self.keep_profile_values(profile, shown);
+        if let Some(profile) = profile {
+            self.keep_profile_values(profile);
         }
         self.settings_view.found = found;
         self.settings_view.drawn = drawn;

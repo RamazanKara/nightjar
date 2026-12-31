@@ -863,7 +863,9 @@ pub(in crate::ui) struct Rows<'a> {
     pub(super) defer_reset: bool,
     pub(super) reset_clicked: bool,
     /// The main settings' value under the profile's, for a row of its own Reset (`defer_reset`).
-    pub(super) under: Option<String>,
+    pub(super) under: Option<Under>,
+    /// The row drawn last says that it is the profile's (`settle`).
+    pub(super) of_profile: bool,
     /// Per-row default label and changed flag for rows that share one underlying map/setting key.
     pub(super) custom_reset: Option<(&'static str, bool)>,
     /// The next row's preview card, shown on deliberate interaction; search indexes its words too.
@@ -877,6 +879,13 @@ pub(in crate::ui) struct Rows<'a> {
     /// While "Customized only" is on, the rows it has listed so far
     /// ([`SettingsView::customized_kept`]).
     pub(super) customized: Option<&'a mut Vec<&'static str>>,
+}
+
+/// The main settings' value under a profile's.
+pub(super) struct Under {
+    pub(super) value: String,
+    /// Reset takes the setting out of the profile, so it shows for an equal value too.
+    pub(super) release: bool,
 }
 
 /// The fold row of the open section, drawn before its first folded row; its words come once the
@@ -1118,11 +1127,35 @@ impl Rows<'_> {
         std::mem::take(&mut self.reset_clicked)
     }
 
-    /// Saves all the Quick settings row `id` just changed in the profile it says it belongs to.
-    pub(super) fn keep_in_profile(&mut self, id: &'static str, s: &Settings) {
+    /// Saves what the row drawn last changed where that row says: in the profile or the main settings.
+    pub(super) fn settle(&mut self, s: &mut Settings) {
+        let of_profile = std::mem::take(&mut self.of_profile);
         if let Some(profile) = self.profile.as_deref_mut() {
-            profile.keep_row(id, s);
+            profile.settle(of_profile, s);
         }
+    }
+
+    /// Whether the Quick settings row `id` is the profile's.
+    pub(super) fn quick_of_profile(&self, id: &str) -> bool {
+        self.profile.as_ref().is_some_and(|p| p.sets_quick(id))
+    }
+
+    /// Reset on the Quick settings row `id`: where it is the profile's, the main settings' values show
+    /// again. False where it is not.
+    pub(super) fn release(&mut self, id: &str, s: &mut Settings) -> bool {
+        let own = self.quick_of_profile(id);
+        if let Some(profile) = self.profile.as_deref_mut().filter(|_| own) {
+            profile.release(id, s);
+        }
+        own
+    }
+
+    /// The next row's Reset lets go of what the profile sets there, for the main settings' `value`.
+    pub(super) fn releases(&mut self, value: String) {
+        self.under = Some(Under {
+            value,
+            release: true,
+        });
     }
 
     /// Overrides the Reset button's default tooltip text and differs flag on the next row.
@@ -1678,6 +1711,7 @@ mod tests {
                 reset_clicked: false,
                 custom_reset: None,
                 under: None,
+                of_profile: false,
                 preview: None,
                 preview_override: None,
                 preview_matched: false,

@@ -16,6 +16,8 @@ pub(in crate::ui) struct ProfileValues {
     /// What the profile sets, changed by the rows as they are drawn.
     pub(super) own: Overrides,
     before: Overrides,
+    /// What the rows were last given to show.
+    last: Settings,
 }
 
 impl ProfileValues {
@@ -26,6 +28,7 @@ impl ProfileValues {
             main: main.clone(),
             own: profile.settings.clone(),
             before: profile.settings.clone(),
+            last: profile.settings.apply(main),
         }
     }
 
@@ -39,46 +42,50 @@ impl ProfileValues {
         self.own.has(keys) || self.own.has(written_by(id))
     }
 
-    /// The Quick settings row `id` writes several settings at once. Where it says that it is the profile's,
-    /// all it changed in `shown` goes there, also what the profile left to the main settings before.
-    pub(super) fn keep_row(&mut self, id: &'static str, shown: &Settings) {
-        if !self.sets(id, &[id]) {
+    /// Whether the profile sets anything of the Quick settings row `id`.
+    pub(super) fn sets_quick(&self, id: &str) -> bool {
+        self.sets(id, &[id])
+    }
+
+    /// A row that writes several settings gives them all back to the main settings.
+    pub(super) fn release(&mut self, id: &str, shown: &mut Settings) {
+        self.own.clear(written_by(id));
+        *shown = self.shown();
+    }
+
+    /// Takes over all a row changed in `shown`: into the profile where the row says that it is the
+    /// profile's (`of_profile`), else into the main settings, also where the profile sets the same. What
+    /// the profile's own page has no row for stays out of it, such as the names of the quick choices.
+    pub(super) fn settle(&mut self, of_profile: bool, shown: &mut Settings) {
+        if *shown == self.last {
             return;
         }
         let before = self.shown();
-        for key in written_by(id).iter().chain([&id]) {
-            if before.field_differs(shown, key) {
-                self.own.capture(shown, &[key]);
+        let changed = |key: &str| before.field_differs(shown, key);
+        if of_profile {
+            for key in crate::config::DESKTOP_OVERRIDE_KEYS {
+                if changed(key) && super::rows::page_offers(Screen::ProfileSettings(self.id), key) {
+                    self.own.capture(shown, &[key]);
+                }
             }
+        } else {
+            let mut under: Vec<&str> = self.own.keys().collect();
+            // A size without a scale of its own is meant whole (`Overrides::apply`).
+            if self.own.has(&["width", "height"]) {
+                under.push("native_scale");
+            }
+            under.retain(|key| !changed(key));
+            let mut kept = Overrides::default();
+            kept.capture(&self.main, &under);
+            self.main = kept.apply(shown);
         }
-    }
-
-    /// Takes what the rows left in `shown` apart again: what the profile sets goes into it, all else into
-    /// the main settings, whose own values under the profile stay.
-    fn split(&mut self, shown: &Settings) -> Settings {
-        let applied = self.shown();
-        let changed: Vec<String> = self
-            .own
-            .keys()
-            .filter(|key| applied.field_differs(shown, key))
-            .map(str::to_owned)
-            .collect();
-        for key in &changed {
-            self.own.capture(shown, &[key.as_str()]);
-        }
-        let mut under: Vec<&str> = self.own.keys().chain(self.before.keys()).collect();
-        // A size without a scale of its own is meant whole (`Overrides::apply`).
-        if under.iter().any(|key| matches!(*key, "width" | "height")) {
-            under.push("native_scale");
-        }
-        let mut kept = Overrides::default();
-        kept.capture(&self.main, &under);
-        kept.apply(shown)
+        *shown = self.shown();
+        self.last = shown.clone();
     }
 }
 
 /// The settings a row without a setting of its own shows or writes.
-pub(super) fn written_by(id: &str) -> &'static [&'static str] {
+pub(in crate::ui) fn written_by(id: &str) -> &'static [&'static str] {
     match id {
         "simple_smoothness" => &[
             "frame_pacing",
@@ -103,9 +110,9 @@ impl Launcher {
             .map(|profile| ProfileValues::new(profile, &self.settings))
     }
 
-    /// Saves what the rows left: `shown` is the settings they were drawn on.
-    pub(super) fn keep_profile_values(&mut self, mut values: ProfileValues, shown: &Settings) {
-        self.settings = values.split(shown);
+    /// Saves what the rows changed.
+    pub(super) fn keep_profile_values(&mut self, values: ProfileValues) {
+        self.settings = values.main;
         if values.own != values.before
             && let Some(profile) = self.profiles.entries.iter_mut().find(|p| p.id == values.id)
         {
