@@ -20,6 +20,7 @@ const HIDDEN: &[&str] = &[
     // Controller: USB forwarding, wired DualSense HID audio, and background window input are desktop-only.
     "background_controllers",
     "local_steam_buttons",
+    "steam_game_layout",
     "steam_controller_direct",
     "controller_audio",
     "usb_forwarding",

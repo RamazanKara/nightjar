@@ -3823,3 +3823,7 @@
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "一次中斷的串流讓電視停留在遊戲模式。「還原」會恢復仍處於變更狀態的畫面與聲音設定。「保留目前設定」會讓電視維持現狀。"]
 ["L3+R3 for the floating button", "用 L3+R3 控制浮動按鈕"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "串流時同時按下兩個搖桿，可隱藏或顯示浮動控制中心按鈕。如果你的遊戲會用到同時按下兩個搖桿，請保持關閉：遊戲仍會收到按鍵，長按還可能開啟電腦的沙發選單。"]
+["Use the game's Steam controller layout", "使用遊戲的 Steam 控制器版面配置"]
+["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "串流時，此裝置上的 Steam 會使用你為該遊戲設定的版面配置，而不是 Nightjar 的。版面配置需要包含手把按鍵：為遊戲本身動作製作的版面配置無法傳到電腦。"]
+["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "此遊戲的 Steam 版面配置沒有手把按鍵，因此繼續使用 Nightjar 的版面配置。若要在這裡使用，請在 Steam 中為該遊戲選擇手把版面配置。"]
+["Steam didn't load this game's controller layout, so Nightjar's layout stays on.", "Steam 沒有載入此遊戲的控制器版面配置，因此繼續使用 Nightjar 的版面配置。"]

@@ -363,6 +363,7 @@ settings_fields!(
     bool gamepad_touchpad_as_mouse,
     bool background_controllers,
     bool local_steam_buttons,
+    bool steam_game_layout,
     bool microphone,
     bool mic_noise_suppression,
     bool mic_auto_gain,

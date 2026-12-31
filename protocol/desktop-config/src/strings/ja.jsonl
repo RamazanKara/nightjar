@@ -3823,3 +3823,7 @@
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "中断されたストリームにより、テレビがゲームモードのままになっています。「復元」は、変更されたままの映像と音声の設定を元に戻します。「現在のままにする」は今の状態を保ちます。"]
 ["L3+R3 for the floating button", "L3+R3 でフローティングボタン"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "ストリーム中に両方のスティックを同時に押すと、フローティングコントロールセンターボタンの表示と非表示を切り替えます。両スティックの同時押しを使うゲームではオフのままにしてください。押した操作はゲームにも届き、長押しすると PC のソファメニューが開くことがあります。"]
+["Use the game's Steam controller layout", "ゲームの Steam コントローラーレイアウトを使う"]
+["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "ストリーミング中、このデバイスの Steam は Nightjar 用ではなく、そのゲーム用のレイアウトを使います。ゲームパッドのボタンが必要です。ゲーム独自のアクション用のレイアウトは PC に届きません。"]
+["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "このゲームの Steam レイアウトにはゲームパッドのボタンがないため、Nightjar のレイアウトのままです。ここで使うには、Steam でゲーム用のゲームパッドレイアウトを選んでください。"]
+["Steam didn't load this game's controller layout, so Nightjar's layout stays on.", "Steam がこのゲームのコントローラーレイアウトを読み込まなかったため、Nightjar のレイアウトのままです。"]

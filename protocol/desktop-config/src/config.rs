@@ -263,6 +263,9 @@ pub struct Settings {
     /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
     /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
     pub local_steam_buttons: bool,
+    /// Started through Steam: Steam uses the streamed game's controller layout instead of
+    /// Nightjar's (`nightjar_policy::steam_layout`).
+    pub steam_game_layout: bool,
     /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
     /// whole app. `NIGHTJAR_SC26_HID` wins over it.
     pub steam_controller_direct: SteamControllerDirect,

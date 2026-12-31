@@ -710,6 +710,11 @@ impl ControlSession {
             {
                 rubylight_protocol::guests_changed::decode(p).then_some(ControlEvent::GuestsChanged)
             }
+            ptype::RUNNING_GAME
+                if extensions && self.caps.supports_control_message(ptype::RUNNING_GAME) =>
+            {
+                rubylight_protocol::running_game::decode(p).map(ControlEvent::RunningGame)
+            }
             ptype::LAUNCH_CURTAIN
                 if extensions && self.caps.supports_control_message(ptype::LAUNCH_CURTAIN) =>
             {

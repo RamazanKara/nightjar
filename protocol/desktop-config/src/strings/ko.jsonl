@@ -3823,3 +3823,7 @@
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "중단된 스트리밍 때문에 TV가 게임 모드로 남아 있습니다. 복원은 아직 바뀐 상태인 화면과 사운드 설정을 원래대로 되돌립니다. 현재 설정 유지는 TV를 지금 그대로 둡니다."]
 ["L3+R3 for the floating button", "L3+R3으로 플로팅 버튼"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "스트림 중에 두 스틱을 함께 누르면 플로팅 제어 센터 버튼을 숨기거나 표시합니다. 게임에서 두 스틱을 동시에 누르는 조작을 쓴다면 꺼 두세요. 누른 입력은 게임에도 전달되며, 길게 누르면 PC의 소파 메뉴가 열릴 수 있습니다."]
+["Use the game's Steam controller layout", "게임의 Steam 컨트롤러 레이아웃 사용"]
+["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "스트리밍하는 동안 이 기기의 Steam이 Nightjar용 대신 해당 게임용 레이아웃을 사용합니다. 게임패드 버튼이 필요합니다. 게임 고유 동작용으로 만든 레이아웃은 PC에 전달되지 않습니다."]
+["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "이 게임의 Steam 레이아웃에는 게임패드 버튼이 없어 Nightjar 레이아웃이 유지됩니다. 여기서 사용하려면 Steam에서 이 게임의 게임패드 레이아웃을 선택하세요."]
+["Steam didn't load this game's controller layout, so Nightjar's layout stays on.", "Steam이 이 게임의 컨트롤러 레이아웃을 불러오지 않아 Nightjar 레이아웃이 유지됩니다."]

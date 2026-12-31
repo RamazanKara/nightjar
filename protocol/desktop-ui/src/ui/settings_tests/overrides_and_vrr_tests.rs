@@ -93,6 +93,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "renderer" | "display_output" => cfg!(target_os = "linux"),
         "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
+        "steam_game_layout" => (crate::platform_hooks::hooks().launched_in_steam)(),
         "sound_period" => (crate::platform_hooks::hooks().sound_period)(),
         "steam_controller_direct" => {
             cfg!(any(target_os = "linux", windows, target_os = "macos"))
@@ -1034,6 +1035,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "gamepad_touchpad_as_mouse",
             "background_controllers",
             "local_steam_buttons",
+            "steam_game_layout",
             "steam_controller_direct",
             "disable_ui_gamepad",
             "control_center_favorites",
@@ -1935,6 +1937,36 @@ fn steam_button_and_amd_rows_show_only_where_they_work() {
     for (key, value) in saved.as_object().unwrap() {
         assert_eq!(&back[key], value, "{key}");
     }
+}
+
+/// "Use the game's Steam controller layout" needs a Nightjar that Steam started, is off until the
+/// player turns it on, and may differ for a PC or a game.
+#[test]
+fn the_games_steam_layout_is_offered_only_under_steam() {
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (screen, tv, in_steam) in [
+        (Screen::Settings, false, true),
+        (Screen::Settings, false, false),
+        (Screen::HostSettings(id), false, true),
+        (Screen::Settings, true, true),
+    ] {
+        crate::platform_hooks::start_in_steam_for_test(in_steam);
+        f.l.tv = tv;
+        f.l.go(screen);
+        f.l.settings_view.section = "Controller";
+        f.settle();
+        assert_eq!(
+            setting_keys(&f).contains(&"steam_game_layout"),
+            in_steam && !tv,
+            "{screen:?}, TV {tv}, under Steam {in_steam}"
+        );
+    }
+    assert!(!Settings::default().steam_game_layout);
+    let saved: Settings =
+        serde_json::from_value(serde_json::json!({"steam_game_layout": true})).unwrap();
+    assert!(saved.steam_game_layout);
 }
 
 /// "Sound output delay" is offered where the sound system takes it, on a computer only, and is saved

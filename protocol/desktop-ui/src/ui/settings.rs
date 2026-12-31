@@ -188,6 +188,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["gamepad_touchpad_as_mouse"],
         &["background_controllers"],
         &["local_steam_buttons"],
+        &["steam_game_layout"],
         &["steam_controller_direct"],
         &["disable_ui_gamepad"],
         &["control_center_favorites"],

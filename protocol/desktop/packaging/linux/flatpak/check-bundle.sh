@@ -80,6 +80,9 @@ for name in org.freedesktop.login1 org.freedesktop.NetworkManager org.freedeskto
 done
 flatpak info --show-permissions "$app_id" | grep -q 'xdg-run/gamescope-0' || { echo "error: the bundle cannot reach gamescope's socket (xdg-run/gamescope-0)" >&2; exit 1; }
 flatpak info --show-permissions "$app_id" | grep -q 'xdg-data/Steam/config/virtualgamepadinfo.txt:ro' || { echo "error: the bundle lacks read-only Steam Input controller identity permission" >&2; exit 1; }
+for path in '~/.steam:ro' xdg-data/Steam/logs:ro xdg-data/Steam/controller_base:ro 'xdg-data/Steam/steamapps/common/Steam Controller Configs:ro' xdg-data/Steam/steamapps/workshop/content/241100:ro; do
+	flatpak info --show-permissions "$app_id" | grep -qF "$path" || { echo "error: the bundle cannot tell Steam whose controller layout to use ($path)" >&2; exit 1; }
+done
 flatpak info --show-permissions "$app_id" | grep -q 'xdg-run/nightjar-gr10-vrr:create' || { echo "error: the bundle lacks the BenQ GR10 recovery state directory permission" >&2; exit 1; }
 flatpak info --show-permissions "$app_id" | grep -q 'host-os:ro' || { echo "error: the bundle lacks host-os:ro for host Gamescope WSI probing" >&2; exit 1; }
 if flatpak info --show-permissions "$app_id" | grep -q 'xdg-run/gamescope-stats'; then

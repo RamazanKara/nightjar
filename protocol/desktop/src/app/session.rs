@@ -1152,6 +1152,7 @@ impl App {
         // only run again once the stream has ended.
         self.second_screen_step();
         self.follow_steam_overlay();
+        self.follow_steam_layout();
         // Split screen: the other side runs on, and the keyboard's side presents.
         self.split_step();
         let window = self.window;

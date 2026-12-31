@@ -267,7 +267,8 @@ pub(crate) fn launched_in_steam_for(
     active(steam_app_id) || active(steam_game_id) || active(enable_steam_input)
 }
 
-pub(crate) fn launched_in_steam() -> bool {
+/// Whether Steam started Nightjar, which then gets Steam's virtual controller.
+pub fn launched_in_steam() -> bool {
     launched_in_steam_for(
         std::env::var("SteamAppId").ok().as_deref(),
         std::env::var("SteamGameId").ok().as_deref(),
@@ -731,6 +732,11 @@ impl Gamepads {
             names.push(name);
         }
         names
+    }
+
+    /// Whether one of them is Steam Input's virtual gamepad.
+    pub fn has_steam_virtual(&self) -> bool {
+        self.pads.iter().any(Pad::is_steam_virtual)
     }
 
     /// Total number of connected controllers (SDL gamepads and linked physical SC26).

@@ -1,0 +1,730 @@
+//! Steam on this device uses the controller layout of the streamed game. The rules are
+//! `nightjar_policy::steam_layout`. Here Steam is told and its log read, on a thread of its own, as
+//! both may take a moment.
+//!
+//! Only for a Nightjar that Steam started: no other one gets Steam's virtual controller. Steam is
+//! never started and nothing is opened: without a running Steam the link goes nowhere.
+//!
+//! In Game Mode Steam's own menus don't take a controller with a game's layout. So while Steam has
+//! one, a second Nightjar waits for the end of this one and gives it back if this one could not
+//! ([`guard_requested`]). Where Steam or the player ends that one too, the next start does ([`mend`]).
+
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use nightjar_policy::steam_layout::{
+    Layout, Line, Now, Outcome, Place, Record, own_app, read_line, sends_input, still_forced,
+};
+
+use crate::App;
+use crate::handheld::{gamescope, overlay};
+use crate::strings::{en, tr};
+
+/// What Nightjar remembers beyond its own end, beside the settings. A lock on it says which window
+/// Steam listens to, and goes with that window however it ends.
+const RECORD: &str = "steam-layout.json";
+/// How often the worker looks at Steam's log and the clock while something is due.
+const TICK: Duration = Duration::from_millis(100);
+/// How often it looks after that: the player may choose another layout, another program may name a
+/// game, and another window of Nightjar may end.
+const WATCH: Duration = Duration::from_millis(500);
+/// The end of Steam's log that says what holds now.
+const TAIL: u64 = 64 * 1024;
+const MAX_LAYOUT: u64 = 4 * 1024 * 1024;
+/// `nightjar --give-steam-back <record>`: the second Nightjar. The first one writes [`DONE`] to it
+/// when nothing is left to do.
+const GUARD: &str = "--give-steam-back";
+const DONE: &[u8] = b"done";
+
+/// Nightjar's number in the Steam that started it.
+fn own() -> Option<u32> {
+    let value = |name| std::env::var(name).ok();
+    own_app(
+        value("SteamAppId").as_deref(),
+        value("SteamGameId").as_deref(),
+    )
+}
+
+enum Message {
+    Now(Now),
+    Stream,
+    End(Place),
+}
+
+/// The app's side: what is in front goes to the worker, and its words for the player come back.
+#[derive(Default)]
+pub(crate) struct SteamLayout {
+    worker: Option<(Sender<Message>, Receiver<&'static str>)>,
+    told: Option<Now>,
+    streaming: bool,
+}
+
+impl SteamLayout {
+    /// Follows the state of this pass. Returns what the player should read.
+    pub(crate) fn follow(&mut self, now: Now, streaming: bool, dir: &Path) -> Option<&'static str> {
+        if self.worker.is_none() {
+            if !now.on || now.game.is_none() || !crate::gamepad::launched_in_steam() {
+                return None;
+            }
+            self.worker = start(dir);
+        }
+        let (tell, notices) = self.worker.as_ref()?;
+        if streaming != std::mem::replace(&mut self.streaming, streaming) && streaming {
+            let _ = tell.send(Message::Stream);
+        }
+        if self.told.replace(now) != Some(now) {
+            let _ = tell.send(Message::Now(now));
+        }
+        notices.try_recv().ok()
+    }
+
+    /// Nightjar quits. What comes to the front then is `place`. Quitting doesn't wait: what is not
+    /// done by then is left to the second Nightjar.
+    pub(crate) fn end(&mut self, place: Place) {
+        if let Some((tell, _)) = self.worker.take() {
+            let _ = tell.send(Message::End(place));
+        }
+    }
+}
+
+fn start(dir: &Path) -> Option<(Sender<Message>, Receiver<&'static str>)> {
+    let (tell, messages) = channel();
+    let (say, notices) = channel();
+    let record = dir.join(RECORD);
+    std::thread::Builder::new()
+        .name("steam-layout".into())
+        .spawn(move || Worker::new(Steam::here(), record, own(), start_guard).run(&messages, &say))
+        .inspect_err(|e| eprintln!("nightjar: Steam's layouts stay as they are: {e}"))
+        .ok()?;
+    Some((tell, notices))
+}
+
+/// Gives back what an earlier Nightjar left behind.
+pub(crate) fn mend(dir: &Path) {
+    let record = dir.join(RECORD);
+    // As good as always there is nothing.
+    if !record.exists() {
+        return;
+    }
+    let mending = move || {
+        let mut steam = Steam::here();
+        let forced = steam.forced_now();
+        let own = own();
+        let place = own.map_or_else(behind, |_| Place::Nightjar);
+        if let Some(kept) = Kept::take(&record) {
+            kept.clear(&mut steam, forced, place, own);
+        }
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("steam-layout".into())
+        .spawn(mending)
+    {
+        eprintln!("nightjar: Steam may still use the last game's controller layout: {e}");
+    }
+}
+
+/// Runs the second Nightjar, if this is one. True when it is, and it has done its work.
+pub(crate) fn guard_requested() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(OsStr::new(GUARD)) {
+        return false;
+    }
+    // Linux and macOS: Steam ends a game with all it started, and this has to outlive the first
+    // Nightjar.
+    #[cfg(unix)]
+    for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+        // SAFETY: before any other thread, and no handler of ours runs.
+        unsafe { libc::signal(signal, libc::SIG_IGN) };
+    }
+    if let Some(record) = args.next() {
+        guard(io::stdin().lock(), Path::new(&record), &mut Steam::here());
+    }
+    true
+}
+
+/// Waits until `first`, the other Nightjar's end of the pipe, closes, however that one ended.
+fn guard(mut first: impl Read, record: &Path, steam: &mut Steam) {
+    let mut said = Vec::new();
+    let _ = first.read_to_end(&mut said);
+    if said == DONE {
+        return;
+    }
+    // Its lock may go a moment after the pipe.
+    for _ in 0..20 {
+        if let Some(kept) = Kept::take(record) {
+            // The other one read Steam's log until its end, so there is nothing to add.
+            return kept.clear(steam, None, behind(), None);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn start_guard(record: &Path) -> io::Result<Child> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .arg(GUARD)
+        .arg(record)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    }
+    command.spawn()
+}
+
+/// What the controller is for without Nightjar.
+fn behind() -> Place {
+    if gamescope() {
+        Place::SteamMenu
+    } else {
+        Place::Desktop
+    }
+}
+
+impl App {
+    /// Tells Steam whose layout to use, on every pass.
+    pub(crate) fn follow_steam_layout(&mut self) {
+        let streaming = self.streaming.as_ref().map(|(streaming, _)| streaming);
+        let now = Now {
+            // Between two streams nobody turned it off.
+            on: streaming.is_none_or(|s| s.settings.steam_game_layout),
+            place: if overlay::has_controllers() {
+                Place::SteamMenu
+            } else if !self.controllers_focused() {
+                behind()
+            } else if streaming.is_some() {
+                Place::Stream
+            } else {
+                Place::Nightjar
+            },
+            // Two games at once have no layout in common.
+            game: streaming
+                .filter(|_| self.split.is_none())
+                .and_then(crate::stream::Streaming::steam_game),
+            steam_pad: self.pads.has_steam_virtual(),
+        };
+        let notice = self
+            .steam_layout
+            .follow(now, streaming.is_some(), self.store.dir());
+        if let Some((notice, (streaming, _))) = notice.zip(self.streaming.as_mut()) {
+            streaming.show_toast(notice.to_owned());
+        }
+    }
+
+    /// Nightjar quits: Steam chooses again before the window goes.
+    pub(crate) fn end_steam_layout(&mut self) {
+        self.steam_layout.end(behind());
+    }
+}
+
+/// The [`Record`] on the disk, while this window has it.
+struct Kept {
+    file: File,
+    record: Record,
+}
+
+impl Kept {
+    /// None while another window of Nightjar has it, or without a place to write.
+    fn take(path: &Path) -> Option<Self> {
+        let mut file = File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+            .ok()?;
+        file.try_lock().ok()?;
+        let mut text = String::new();
+        let _ = file.read_to_string(&mut text);
+        let record = serde_json::from_str(&text).unwrap_or_default();
+        Some(Self { file, record })
+    }
+
+    fn save(&mut self) {
+        let written = serde_json::to_vec(&self.record)
+            .map_err(io::Error::from)
+            .and_then(|text| {
+                self.file.seek(SeekFrom::Start(0))?;
+                self.file.set_len(0)?;
+                self.file.write_all(&text)
+            });
+        if let Err(e) = written {
+            eprintln!("nightjar: Steam's controller layout is not noted: {e}");
+        }
+    }
+
+    /// Gives back what the Nightjar before held. `forced` is what Steam's log says.
+    fn clear(
+        mut self,
+        steam: &mut Steam,
+        forced: Option<Option<u32>>,
+        place: Place,
+        own: Option<u32>,
+    ) {
+        let left = self.record.left_over(forced, place, own);
+        if !left.is_empty() {
+            eprintln!("nightjar: Steam chooses the controller layout again after an earlier run");
+        }
+        for app in left {
+            steam.name(app);
+        }
+        if self.record.held.take().is_some() {
+            self.save();
+        }
+    }
+}
+
+struct Worker {
+    steam: Steam,
+    path: PathBuf,
+    start_guard: fn(&Path) -> io::Result<Child>,
+    guard: Option<Child>,
+    kept: Option<Kept>,
+    layout: Layout,
+    now: Now,
+}
+
+impl Worker {
+    fn new(
+        steam: Steam,
+        path: PathBuf,
+        own: Option<u32>,
+        start_guard: fn(&Path) -> io::Result<Child>,
+    ) -> Self {
+        Self {
+            steam,
+            path,
+            start_guard,
+            guard: None,
+            kept: None,
+            layout: Layout::new(own),
+            now: Now::default(),
+        }
+    }
+
+    fn run(mut self, messages: &Receiver<Message>, say: &Sender<&'static str>) {
+        loop {
+            let message = if self.layout.waits() {
+                messages.recv_timeout(TICK)
+            } else if self.layout.held().is_some() || self.wants() {
+                messages.recv_timeout(WATCH)
+            } else {
+                messages.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            match message {
+                Ok(Message::Now(now)) => self.now = now,
+                Ok(Message::Stream) => self.layout.new_stream(),
+                Ok(Message::End(place)) => return self.leave(place),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    let place = self.now.place;
+                    return self.leave(place);
+                }
+            }
+            for outcome in self.pass(Instant::now()) {
+                let _ = say.send(tr(notice(outcome)));
+            }
+        }
+    }
+
+    /// A game's layout may be of use right now.
+    fn wants(&self) -> bool {
+        let Now {
+            on,
+            place,
+            game,
+            steam_pad,
+        } = self.now;
+        on && steam_pad && place == Place::Stream && game.is_some()
+    }
+
+    fn pass(&mut self, at: Instant) -> Vec<Outcome> {
+        if self.wants() {
+            self.take_record();
+        }
+        let mut now = self.now;
+        // Another window of Nightjar has Steam's ear.
+        now.on &= self.kept.is_some();
+        let links = self.layout.update(now, at);
+        self.name(&links);
+        let mut outcomes = Vec::new();
+        for line in self.steam.new_lines() {
+            match read_line(&line) {
+                Some(Line::Forced(app)) => self.layout.forced(app),
+                Some(Line::Loaded { app, file }) if self.layout.held() == Some(app) => {
+                    let sends = self.steam.sends_input(file);
+                    let (links, outcome) = self.layout.loaded(app, sends);
+                    if let Some(sends) = sends {
+                        self.remember(app, file, sends);
+                    }
+                    self.name(&links);
+                    outcomes.extend(outcome);
+                }
+                _ => {}
+            }
+        }
+        let (links, outcome) = self.layout.overdue(at);
+        self.name(&links);
+        outcomes.extend(outcome);
+        self.note_held();
+        if !self.wants() && self.layout.held().is_none() {
+            self.kept = None;
+        }
+        outcomes
+    }
+
+    /// Takes the record for this window, with what it knows of the game.
+    fn take_record(&mut self) {
+        if self.kept.is_none() {
+            self.kept = Kept::take(&self.path);
+            // What Steam wrote before is not about this game.
+            self.steam.skip_log();
+            if let Some(kept) = &self.kept
+                && let Some(app) = self.steam.forced_now().flatten()
+                && kept.record.held != Some(app)
+            {
+                self.layout.forced(app);
+            }
+        }
+        if let (Some(kept), Some(app)) = (&self.kept, self.now.game)
+            && kept.record.refuses(app, |file| self.steam.state(file))
+        {
+            self.layout.refuse(app);
+        }
+    }
+
+    fn name(&mut self, links: &[u32]) {
+        if links.is_empty() {
+            return;
+        }
+        // Before Steam has it. Its end is noted once Steam chooses again.
+        if self.layout.held().is_some() {
+            self.note_held();
+            if self.guard.is_none() {
+                self.guard = (self.start_guard)(&self.path)
+                    .inspect_err(|e| eprintln!("nightjar: nobody watches Steam's layout: {e}"))
+                    .ok();
+            }
+        }
+        self.steam.skip_log();
+        for app in links {
+            self.steam.name(*app);
+        }
+        // On Windows a link takes a second.
+        self.layout.asked(Instant::now());
+    }
+
+    fn note_held(&mut self) {
+        let held = self.layout.held();
+        if let Some(kept) = self.kept.as_mut().filter(|kept| kept.record.held != held) {
+            kept.record.held = held;
+            kept.save();
+        }
+    }
+
+    /// Keeps a game's layout without buttons in mind until the player chooses another one.
+    fn remember(&mut self, app: u32, file: &str, sends: bool) {
+        let Some(kept) = &mut self.kept else {
+            return;
+        };
+        let known = &mut kept.record.no_buttons;
+        let new = (!sends).then(|| (file.to_owned(), self.steam.state(file)));
+        let old = match new.clone() {
+            Some(found) => known.insert(app, found),
+            None => known.remove(&app),
+        };
+        if old != new {
+            kept.save();
+        }
+    }
+
+    fn leave(mut self, place: Place) {
+        let links = self.layout.leave(place);
+        self.name(&links);
+        self.note_held();
+        if let Some(mut guard) = self.guard.take() {
+            let _ = guard.stdin.take().map(|mut pipe| pipe.write_all(DONE));
+            let _ = wait_a_little(guard);
+        }
+    }
+}
+
+fn notice(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::NoButtons(_) => en(
+            "This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.",
+        ),
+        Outcome::Unknown(_) => {
+            en("Steam didn't load this game's controller layout, so Nightjar's layout stays on.")
+        }
+    }
+}
+
+/// The Steam of this device.
+struct Steam {
+    root: Option<PathBuf>,
+    link: Box<dyn FnMut(u32) -> io::Result<()> + Send>,
+    /// Where the unread part of its log begins, and a line it has not finished.
+    read_to: u64,
+    rest: Vec<u8>,
+    failed: bool,
+}
+
+impl Steam {
+    fn here() -> Self {
+        Self::at(root(), Box::new(follow_link))
+    }
+
+    fn at(root: Option<PathBuf>, link: Box<dyn FnMut(u32) -> io::Result<()> + Send>) -> Self {
+        Self {
+            root,
+            link,
+            read_to: 0,
+            rest: Vec::new(),
+            failed: false,
+        }
+    }
+
+    fn name(&mut self, app: u32) {
+        if let Err(e) = (self.link)(app)
+            && !std::mem::replace(&mut self.failed, true)
+        {
+            eprintln!("nightjar: Steam was not told whose controller layout to use: {e}");
+        }
+    }
+
+    fn log(&self) -> Option<File> {
+        File::open(self.root.as_ref()?.join("logs").join("controller_ui.txt")).ok()
+    }
+
+    /// [`still_forced`], or None without a log.
+    fn forced_now(&self) -> Option<Option<u32>> {
+        let mut log = self.log()?;
+        let length = log.metadata().ok()?.len();
+        log.seek(SeekFrom::Start(length.saturating_sub(TAIL)))
+            .ok()?;
+        let mut text = Vec::new();
+        log.take(TAIL).read_to_end(&mut text).ok()?;
+        Some(still_forced(&String::from_utf8_lossy(&text)))
+    }
+
+    /// Only what Steam writes from here on counts.
+    fn skip_log(&mut self) {
+        let length = self.log().and_then(|log| log.metadata().ok());
+        self.read_to = length.map_or(0, |meta| meta.len());
+        self.rest.clear();
+    }
+
+    /// The whole lines that Steam wrote since the last look.
+    fn new_lines(&mut self) -> VecDeque<String> {
+        let mut lines = VecDeque::new();
+        let Some(mut log) = self.log() else {
+            return lines;
+        };
+        let length = log.metadata().map_or(0, |meta| meta.len());
+        if length < self.read_to {
+            // Steam began a new log.
+            self.read_to = 0;
+            self.rest.clear();
+        }
+        if length == self.read_to || log.seek(SeekFrom::Start(self.read_to)).is_err() {
+            return lines;
+        }
+        let read = log
+            .take(MAX_LAYOUT)
+            .read_to_end(&mut self.rest)
+            .unwrap_or_default();
+        self.read_to += read as u64;
+        while let Some(end) = self.rest.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.rest.drain(..=end).collect();
+            lines.push_back(String::from_utf8_lossy(&line).trim_end().to_owned());
+        }
+        lines
+    }
+
+    /// A file from the log. Steam names its own by their place in its folder.
+    fn file(&self, name: &str) -> Option<PathBuf> {
+        Some(self.root.as_ref()?.join(name))
+    }
+
+    /// [`sends_input`] of a layout file, None for one that can't be read.
+    fn sends_input(&self, name: &str) -> Option<bool> {
+        let mut text = Vec::new();
+        let file = File::open(self.file(name)?).ok()?;
+        file.take(MAX_LAYOUT).read_to_end(&mut text).ok()?;
+        sends_input(&String::from_utf8_lossy(&text))
+    }
+
+    /// When this layout and the players' choices of layouts were last written: another state is
+    /// worth another try.
+    fn state(&self, name: &str) -> String {
+        let choices = self.root.iter().flat_map(|root| {
+            let users = root.join("steamapps/common/Steam Controller Configs");
+            let users = std::fs::read_dir(users).into_iter().flatten().flatten();
+            users.flat_map(|user| {
+                let files = std::fs::read_dir(user.path().join("config"));
+                files.into_iter().flatten().flatten().filter_map(|file| {
+                    let name = file.file_name();
+                    name.to_string_lossy()
+                        .starts_with("configset_")
+                        .then(|| file.path())
+                })
+            })
+        });
+        let written = |path: PathBuf| {
+            let meta = std::fs::metadata(path).ok()?;
+            let at = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            Some(format!("{}.{}", at.as_millis(), meta.len()))
+        };
+        let mut state: Vec<String> = self
+            .file(name)
+            .into_iter()
+            .chain(choices)
+            .filter_map(written)
+            .collect();
+        state.sort_unstable();
+        state.join(" ")
+    }
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+const LINK: &str = "steam://forceinputappid/";
+
+/// Steam's folder, whose log says which layout it loaded.
+#[cfg(target_os = "linux")]
+fn root() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [".local/share/Steam", ".steam/steam", ".steam/root"]
+        .into_iter()
+        .map(|dir| home.join(dir))
+        .find(|dir| dir.join("logs").is_dir())
+}
+
+/// What Steam's own command writes for a link while Steam runs. That command would start a Steam
+/// that doesn't.
+#[cfg(target_os = "linux")]
+fn follow_link(app: u32) -> io::Result<()> {
+    let home = std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?;
+    write_link(&Path::new(&home).join(".steam/steam.pipe"), app)
+}
+
+#[cfg(target_os = "linux")]
+fn write_link(pipe: &Path, app: u32) -> io::Result<()> {
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    // Fails at once when no Steam reads.
+    let mut pipe = File::options()
+        .write(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(pipe)?;
+    if !pipe.metadata()?.file_type().is_fifo() {
+        return Err(io::Error::other("Steam's pipe is an ordinary file"));
+    }
+    pipe.write_all(format!("'steam' '{LINK}{app}'\n").as_bytes())?;
+    // One command for each time Steam reads.
+    std::thread::sleep(Duration::from_millis(50));
+    Ok(())
+}
+
+#[cfg(windows)]
+fn root() -> Option<PathBuf> {
+    steam_value(windows::core::w!("SteamPath"))
+}
+
+/// Asks Steam's own program, which hands the link to the Steam that runs.
+#[cfg(windows)]
+fn follow_link(app: u32) -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    if !crate::gamepad::local_steam_running() {
+        return Err(io::Error::other("Steam does not run"));
+    }
+    let steam = steam_value(windows::core::w!("SteamExe")).ok_or(io::ErrorKind::NotFound)?;
+    Command::new(steam)
+        .args(["-ifrunning", &format!("{LINK}{app}")])
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .spawn()
+        .and_then(wait_a_little)
+}
+
+/// A path that Steam notes for the player's own account.
+#[cfg(windows)]
+fn steam_value(name: windows::core::PCWSTR) -> Option<PathBuf> {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+
+    let mut text = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&text) as u32;
+    // SAFETY: NUL-terminated names, and a buffer of the size that is passed with it.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::w!(r"Software\Valve\Steam"),
+            name,
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    let end = text.iter().position(|unit| *unit == 0)?;
+    let path = String::from_utf16(&text[..end]).ok()?;
+    (status == ERROR_SUCCESS && !path.is_empty()).then(|| PathBuf::from(path))
+}
+
+#[cfg(target_os = "macos")]
+fn root() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(home.join("Library/Application Support/Steam"))
+}
+
+/// `open` hands the link to the Steam that runs, and `-g` leaves Nightjar in front.
+#[cfg(target_os = "macos")]
+fn follow_link(app: u32) -> io::Result<()> {
+    let runs = Command::new("/usr/bin/pgrep")
+        .args(["-x", "steam_osx"])
+        .stdout(Stdio::null())
+        .status()?;
+    if !runs.success() {
+        return Err(io::Error::other("Steam does not run"));
+    }
+    Command::new("/usr/bin/open")
+        .args(["-g", &format!("{LINK}{app}")])
+        .spawn()
+        .and_then(wait_a_little)
+}
+
+/// For programs that end in about a second unless something is wrong.
+fn wait_a_little(mut child: Child) -> io::Result<()> {
+    let until = Instant::now() + Duration::from_secs(3);
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= until {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+/// The iPhone, iPad and Apple TV have no Steam that could start Nightjar.
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+fn root() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+fn follow_link(_app: u32) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(test)]
+mod tests;

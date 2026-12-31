@@ -256,6 +256,7 @@ pub(crate) fn connect(
         launch_curtain: plan.audio_only.is_none() && !crate::second_screen::this_process(),
         party_audio: role == AppRole::Stream && plan.info.capabilities.party_audio_control(),
         motion_cover: settings.motion_cover,
+        running_game: settings.steam_game_layout && crate::gamepad::launched_in_steam(),
         headphone_surround: spatial_sound.plan.headphone_surround,
         ..Default::default()
     };
@@ -879,6 +880,9 @@ pub(crate) fn connect(
         guests_changed: outcome
             .host_control_messages
             .contains(&rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
+        running_game: outcome
+            .host_control_messages
+            .contains(&rubylight_protocol::running_game::RUNNING_GAME_MESSAGE_TYPE),
         launch_curtain: outcome
             .host_control_messages
             .contains(&rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE),

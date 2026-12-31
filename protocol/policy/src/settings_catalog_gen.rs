@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 218;
+pub const DESKTOP_SETTING_COUNT: usize = 219;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -1294,6 +1294,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("rumble_feel", &["rumble", "haptics", "force feedback"]),
     ("background_controllers", &["alt tab", "unfocused window"]),
     ("local_steam_buttons", &["steam button", "quick access", "steam menu", "guide button"]),
+    (
+        "steam_game_layout",
+        &["steam input", "controller layout", "controller profile", "remote play", "back buttons"],
+    ),
     ("steam_controller_direct", &["steam input", "back grips", "trackpads", "double input"]),
     ("decoder", &["hardware decoding", "software decoding", "gpu decoding"]),
     ("renderer", &["vulkan", "directx", "d3d11", "metal"]),

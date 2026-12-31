@@ -888,6 +888,18 @@ fn controller_rows(
             |ui, s| toggle(ui, &mut s.local_steam_buttons),
         );
     }
+    // Steam gives its virtual controller, which its layouts drive, only to what it started.
+    if (crate::platform_hooks::hooks().launched_in_steam)() {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["steam_game_layout"],
+            "Use the game's Steam controller layout",
+            "While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.",
+            |ui, s| toggle(ui, &mut s.steam_game_layout),
+        );
+    }
     if cfg!(any(target_os = "linux", windows, target_os = "macos")) && !layered {
         setting_row(
             ui,
