@@ -337,6 +337,18 @@ public class GameBackgroundTest {
         service.onDestroy();
     }
 
+    /** A presentation on another screen stays there at Home while the stream waits to resume. */
+    @Test public void theModePinnedForHdrGoesWithTheStreamAtHome() {
+        android.view.WindowManager.LayoutParams window = game.getWindow().getAttributes();
+        window.preferredDisplayModeId = 2;
+        ReflectionHelpers.setField(game.videoOutput.refresh, "hdrPin", com.limelight.binding.video.RefreshSwitchMonitorTest.mode(2, 60f));
+        shadowOf(game.getSystemService(KeyguardManager.class)).setKeyguardLocked(true);
+        game.onPause();
+        game.onStop();
+        assertFalse(game.isFinishing());
+        assertEquals(0, game.getWindow().getAttributes().preferredDisplayModeId);
+    }
+
     @Test public void lockedDevicesKeepTheirOrdinaryStopPath() {
         shadowOf(game.getSystemService(KeyguardManager.class)).setKeyguardLocked(true);
         game.onPause();

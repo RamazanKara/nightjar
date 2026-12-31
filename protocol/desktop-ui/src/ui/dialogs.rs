@@ -586,6 +586,9 @@ impl Launcher {
             return;
         }
         let settings_row = match self.dialog {
+            Dialog::ConfirmStreamReset if self.settings_view.presets.lands_on_undo() => {
+                Some("preset-undo")
+            }
             Dialog::ConfirmStreamReset => Some(settings::STREAM_RESET_LINK),
             Dialog::ConfirmPreset(preset) => Some(settings::preset_key(preset)),
             Dialog::ColorLut => Some(settings::COLOR_LUT_LINK),

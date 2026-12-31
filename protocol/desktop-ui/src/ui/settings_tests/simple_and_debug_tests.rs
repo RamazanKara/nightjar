@@ -859,7 +859,7 @@ fn custom_recommended_rows_reset_independently_even_when_auto_was_last_chosen() 
     f.l.settings_view.section = "Quick settings";
     f.settle();
     let customs = f.drawn.iter().filter(|t| *t == "Custom").count();
-    assert_eq!(customs, 2, "each row says it: {:?}", f.drawn);
+    assert_eq!(customs, 3, "the presets and each row say it: {:?}", f.drawn);
     assert_eq!(marked_stop(&mut f, "Stream smoothness"), None);
     assert!(row_words(&f, "Picture quality").contains(&"Reset"));
     click_value(&mut f, "Picture quality", "Reset");
@@ -1157,13 +1157,14 @@ fn row_counts_at_defaults() {
 /// renderer, display output and the Steam buttons (two more with AMD graphics), Windows the updates, and macOS rows for
 /// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
-/// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center" and "Plugins" show on all of them.
+/// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
+/// "Screen during a stream" show on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    138
+    139
 } else if cfg!(windows) {
-    140
-} else {
     141
+} else {
+    142
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

@@ -1,5 +1,6 @@
 package com.limelight.binding.audio;
 
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 
@@ -40,6 +41,51 @@ public class AudioPassthroughTest {
         assertFalse(AudioPassthrough.supportsOutput(AudioPassthrough.CODEC_AC3, 6, ac3, any, new int[] {2}));
         assertTrue(AudioPassthrough.supportsOutput(AudioPassthrough.CODEC_AC3, 6, ac3, any, any));
         assertTrue(AudioPassthrough.supportsOutput(AudioPassthrough.CODEC_AC3, 6, ac3, new int[] {48000}, new int[] {2, 6}));
+    }
+
+    /** Compared with FFmpeg: -c:a ac3 -b:a 448k, then the same frame through -f spdif. */
+    @Test public void anOpticalBurstIsWhatFfmpegWrites() throws Exception {
+        byte[] frame = resource("dolby-5.1.ac3"), expected = resource("dolby-5.1.spdif");
+        short[] burst = new short[Spdif.BURST_WORDS];
+        java.util.Arrays.fill(burst, (short) 0x5555);
+        assertTrue(Spdif.pack(frame, frame.length, burst));
+        java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocate(Spdif.BURST_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        bytes.asShortBuffer().put(burst);
+        org.junit.Assert.assertArrayEquals(expected, bytes.array());
+
+        assertFalse("half a frame", Spdif.pack(frame, frame.length / 2, burst));
+        assertFalse("nothing", Spdif.pack(frame, 0, burst));
+        byte[] eac3 = frame.clone();
+        eac3[5] = (byte) (16 << 3);
+        assertFalse("E-AC3 has other bursts", Spdif.pack(eac3, eac3.length, burst));
+        frame[0] = 0;
+        assertFalse("no sync word", Spdif.pack(frame, frame.length, burst));
+    }
+
+    private static byte[] resource(String name) throws java.io.IOException {
+        try (java.io.InputStream in = AudioPassthroughTest.class.getResourceAsStream("/audio/" + name)) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test public void opticalAsksForAc3AndOnlyWhereTheOutputTakesItsBursts() {
+        assertEquals(AudioPassthrough.CODEC_AC3, AudioPassthrough.selectedCodec("ac3_spdif"));
+        assertTrue(AudioPassthrough.takesSpdif((encoding, mask) ->
+                encoding == AudioFormat.ENCODING_IEC61937 && mask == AudioFormat.CHANNEL_OUT_STEREO));
+        assertFalse(AudioPassthrough.takesSpdif((encoding, mask) -> encoding == AudioFormat.ENCODING_AC3));
+        int[] any = {}, spdif = {AudioFormat.ENCODING_IEC61937};
+        assertTrue(AudioPassthrough.supportsSpdif(spdif, new int[] {48000}, new int[] {2}));
+        assertFalse(AudioPassthrough.supportsSpdif(new int[] {AudioFormat.ENCODING_AC3}, any, any));
+        int[] pcm = {AudioFormat.ENCODING_PCM_16BIT};
+        for (boolean direct : new boolean[] {true, false}) {
+            assertTrue(AudioPassthrough.routeTakesSpdif(AudioDeviceInfo.TYPE_USB_DEVICE, spdif, any, any, () -> direct));
+            assertEquals("optical that doesn't name it", direct,
+                    AudioPassthrough.routeTakesSpdif(AudioDeviceInfo.TYPE_LINE_DIGITAL, pcm, any, any, () -> direct));
+            for (int type : new int[] {AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    AudioDeviceInfo.TYPE_USB_DEVICE}) {
+                assertFalse("noise on " + type, AudioPassthrough.routeTakesSpdif(type, any, any, any, () -> direct));
+            }
+        }
     }
 
     @Test public void aSoundbarThatDecodesDolbyButNotSurroundPcmGetsOnlyDolby() {

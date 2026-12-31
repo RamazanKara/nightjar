@@ -1058,9 +1058,7 @@ impl Streaming {
         }
         statistics.extend(extra(en("This device"), device));
         let now_ms = self.started.elapsed().as_millis() as u64;
-        let wanted = self.overlay_visible
-            && !self.overlay_mode.one_line()
-            && self.facts.role != AppRole::InputOnly;
+        let wanted = self.shows_hardware() && self.facts.role != AppRole::InputOnly;
         if let Some(generation) = self.hardware_poll.due(now_ms, wanted) {
             self.request_hardware(generation);
         }

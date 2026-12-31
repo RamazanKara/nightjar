@@ -128,4 +128,5 @@
     <string name="layers_part_profile_screen">profile %1$s, kept for this screen</string>
     <string name="profiles_external">External display profile (HDMI)</string>
     <string name="profiles_external_summary">New streams use this profile while connected. Unplug to return to your previous profile.</string>
+    <string name="profiles_row_uses">Profile %1$s uses %2$s instead. Change it under Profiles.</string>
 </resources>

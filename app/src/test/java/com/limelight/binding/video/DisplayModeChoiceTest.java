@@ -64,4 +64,20 @@ public class DisplayModeChoiceTest {
         DisplayModeChoice.Mode[] modes = at(1920, 1080, 60f, 144f, 120f);
         assertEquals(1, DisplayModeChoice.choose(now, modes, 1920, 1080, 60, true, false, false));
     }
+
+    /** The refresh of the mode for HDR turned on; 0 for none. {@code hdr}: which of the modes show it. */
+    private static float hdrRefresh(DisplayModeChoice.Mode expected, int fps, DisplayModeChoice.Mode[] modes, boolean... hdr) {
+        int chosen = DisplayModeChoice.chooseHdr(expected, modes, hdr, 3840, 2160, fps, false, false);
+        return chosen < 0 ? 0f : modes[chosen].refreshHz;
+    }
+
+    @Test
+    public void hdrTurnedOnTakesTheBestModeThatShowsIt() {
+        DisplayModeChoice.Mode sdr120 = mode(3840, 2160, 120f);
+        DisplayModeChoice.Mode[] modes = at(3840, 2160, 120f, 24f, 50f, 60f);
+        assertEquals("at 120 fps", 60f, hdrRefresh(sdr120, 120, modes, false, true, true, true), 0f);
+        assertEquals("at 60 fps", 60f, hdrRefresh(sdr120, 60, modes, false, true, true, true), 0f);
+        assertEquals("only at 24 Hz: no game wants that", 0f, hdrRefresh(sdr120, 60, modes, false, true, false, false), 0f);
+        assertEquals("only at another size", 0f, hdrRefresh(sdr120, 60, at(1920, 1080, 120f, 60f), true, true), 0f);
+    }
 }

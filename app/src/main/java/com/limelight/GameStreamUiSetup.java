@@ -344,11 +344,7 @@ final class GameStreamUiSetup {
 
         boolean willStreamHdr = false;
         if (mediaStream && game.prefConfig.enableHdr) {
-            HdrPolicy.Refusal refusal = HdrPolicy.displayRefusal(
-                    game.videoOutput.getVideoDisplay(), true,
-                    // Masked as the pick is: HLG cannot stand in under "HDR10 only".
-                    HdrFormatPolicy.masked(cachedCaps == null ? 0 : cachedCaps.hdrFormats(), game.prefConfig.hdrFormat),
-                    MediaCodecDecoderRenderer.vulkanSurface(game.prefConfig, false));
+            HdrPolicy.Refusal refusal = hdrRefusal(game, cachedCaps == null ? 0 : cachedCaps.hdrFormats());
             willStreamHdr = refusal == HdrPolicy.Refusal.NONE;
             if (!willStreamHdr) game.overlays.refuseHdr(refusal);
         }
@@ -377,7 +373,8 @@ final class GameStreamUiSetup {
                     }
                 },
                 game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
-                willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay());
+                willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay(),
+                willStreamHdr ? game.videoOutput.refresh.modeHdrTypes(game.videoOutput.getVideoDisplay()) : null);
         game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
         if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
         game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {
@@ -743,6 +740,19 @@ final class GameStreamUiSetup {
                 }
             });
         }, "Connecting cover").start();
+    }
+
+    /** Why the screen gets no HDR, in the mode the stream will use; NONE where it does. */
+    static HdrPolicy.Refusal hdrRefusal(Game game, int hostHdrFormats) {
+        Display display = game.videoOutput.getVideoDisplay();
+        HdrPolicy.Refusal refusal = HdrPolicy.displayRefusal(Build.VERSION.SDK_INT, true,
+                game.videoOutput.refresh.streamHdrTypes(display), HdrPolicy.anyModeHdrTypes(display),
+                // Masked as the pick is: HLG cannot stand in under "HDR10 only".
+                HdrFormatPolicy.masked(hostHdrFormats, game.prefConfig.hdrFormat),
+                MediaCodecDecoderRenderer.vulkanSurface(game.prefConfig, false));
+        // prepareDisplayForRendering switches to the mode with HDR.
+        return refusal == HdrPolicy.Refusal.MODE_WITHOUT_HDR10 && game.videoOutput.refresh.pinHdrMode(display)
+                ? HdrPolicy.Refusal.NONE : refusal;
     }
 
     private static HdrBrightness launchLuminanceWithCalibration(Game game, Display display) {

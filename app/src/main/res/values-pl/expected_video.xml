@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">Ekran pozostaje przy %2$s Hz zamiast żądanych %1$s Hz. Android nie podaje powodu (tryby: %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">Ekran pokazuje tylko %1$d z %2$d fps: Android ogranicza go do połowy częstotliwości strumienia.</string>
     <string name="stream_hdr_mode_unsupported">Ten tryb ekranu nie pokazuje HDR, więc strumień jest w SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Ten ekran pokazuje HDR tylko przy %1$s Hz, więc strumień działa przy %1$s Hz zamiast %2$s Hz. Wyłącz HDR, aby uzyskać wyższą częstotliwość.</string>
     <string name="stream_hdr_not_negotiated">Poproszono o HDR, ale komputer nie wysłał obrazu HDR, więc strumień jest w SDR.</string>
     <string name="stream_hdr_host_sdr">Poproszono o HDR, ale komputer zgłasza SDR. Włącz w Windows HDR dla strumieniowanego ekranu.</string>
     <string name="stream_hdr_no_metadata">HDR jest włączony, ale komputer nie wysłał danych masteringu, więc jasność może wyglądać źle.</string>

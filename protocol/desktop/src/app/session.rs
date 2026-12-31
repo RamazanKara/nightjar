@@ -1013,8 +1013,11 @@ impl App {
                 nightjar_policy::touch_modes::StreamOrientation::Rotate,
             );
         }
-        // A player who just left a stream, maybe with a controller, is still there.
-        self.screen_awake.active(Instant::now());
+        // A player who just left a stream, maybe with a controller, is still there, unless the
+        // screen went off for want of input.
+        if !self.stream_screen.ended() {
+            self.screen_awake.active(Instant::now());
+        }
         // The ones that reached their PC are done with; another PC's stays beside this one.
         self.abr_stops.retain(|(_, stop)| !stop.finished());
         self.abr_stops.extend(stop.map(|stop| (stopped_host, stop)));
@@ -1517,6 +1520,11 @@ impl App {
             self.overlay.osc_editor.active
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
+        );
+        self.stream_screen.step(
+            streaming.settings.screen_timeout_minutes,
+            Instant::now(),
+            || self.pads.in_hand() || self.split.as_ref().is_some_and(|s| s.others_in_hand()),
         );
         let direct_pad_us = streaming.direct_motion.last_pad_activity_us();
         // The launch curtain's ring turns as the menu animates; PC keyboard, radial wheel, and MCP

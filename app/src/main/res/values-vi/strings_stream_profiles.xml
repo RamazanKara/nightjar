@@ -126,4 +126,5 @@
     <string name="layers_part_profile_screen">hồ sơ %1$s, dành cho màn hình này</string>
     <string name="profiles_external">Hồ sơ màn hình ngoài (HDMI)</string>
     <string name="profiles_external_summary">Các phiên phát mới dùng hồ sơ này khi màn hình được kết nối. Ngắt kết nối màn hình để trở về hồ sơ trước đó.</string>
+    <string name="profiles_row_uses">Hồ sơ %1$s dùng %2$s thay thế. Bạn có thể đổi trong mục Hồ sơ.</string>
 </resources>
