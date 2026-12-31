@@ -211,7 +211,7 @@ public class GameScreenHoldTest {
         stream(10);
         minutes(10);
         assertFalse(held(game.getWindow()));
-        UsbForwarding usb = game.hostActions.usbForwarding();
+        UsbForwarding usb = game.menuActions.usbForwarding();
         UsbDevice mouse = Shadow.newInstanceOf(UsbDevice.class);
         ReflectionHelpers.setField(mouse, "mName", "/dev/bus/usb/001/004");
         ReflectionHelpers.setField(mouse, "mProductName", "Mouse");
