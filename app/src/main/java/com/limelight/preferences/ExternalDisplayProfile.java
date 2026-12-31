@@ -14,7 +14,7 @@ import java.util.Locale;
 final class ExternalDisplayProfile {
     private static boolean wired(Display display) {
         if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY || !display.isValid()
-                || (display.getFlags() & Display.FLAG_PRIVATE) != 0) return false;
+                || (display.getFlags() & Display.FLAG_PRIVATE) != 0 || StreamScreen.ownPanel(display)) return false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             DeviceProductInfo product = display.getDeviceProductInfo();
             return product != null && product.getConnectionToSinkType() != DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN;

@@ -3,6 +3,7 @@ package com.limelight.preferences;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.display.DeviceProductInfo;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.view.Display;
@@ -119,6 +120,30 @@ public final class StreamScreen {
     }
 
     /**
+     * Whether Android calls the display a panel of the device itself. A handheld's lower screen can carry
+     * {@code FLAG_PRESENTATION} as a TV does (nightjar#539), so the flag alone doesn't tell them apart; HDMI, Miracast,
+     * overlay and virtual displays each have another type. {@code Display.getType()} is not in the SDK, but on the list
+     * of calls any app may make by reflection ("unsupported" in Google's hiddenapi-flags.csv, Android 11 to 16). False
+     * where Android doesn't say.
+     */
+    public static boolean ownPanel(Display display) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            DeviceProductInfo product = display.getDeviceProductInfo();
+            int sink = product == null ? DeviceProductInfo.CONNECTION_TO_SINK_UNKNOWN : product.getConnectionToSinkType();
+            // What HDMI's own address says is connected is no panel, whatever the type.
+            if (sink == DeviceProductInfo.CONNECTION_TO_SINK_DIRECT || sink == DeviceProductInfo.CONNECTION_TO_SINK_TRANSITIVE) return false;
+        }
+        try {
+            return Integer.valueOf(TYPE_INTERNAL).equals(display.getClass().getMethod("getType").invoke(display));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** {@code Display.TYPE_INTERNAL}, {@code TYPE_BUILT_IN} up to Android 10. */
+    private static final int TYPE_INTERNAL = 1;
+
+    /**
      * The screen a stream started now shows on: the connected display the app is on, else a connected display
      * (one that mirrors this screen, as a handheld's or phone's HDMI or USB-C output does), else the device's own
      * (with panel resolution on hinge-sensor foldables so cover and inner displays can keep separate profiles).
@@ -143,8 +168,9 @@ public final class StreamScreen {
                 boolean sawUnnamedExternal = false;
                 for (Display display : manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
                     // As DualScreen.secondDisplay: a display the app can't show on is not where a stream goes.
+                    // Neither is a second panel of the device: the stream stays on the first.
                     if (display.getDisplayId() == Display.DEFAULT_DISPLAY || !display.isValid()
-                            || (display.getFlags() & Display.FLAG_PRIVATE) != 0) continue;
+                            || (display.getFlags() & Display.FLAG_PRIVATE) != 0 || ownPanel(display)) continue;
                     StreamScreen screen = external(display.getName());
                     if (screen != null) return screen;
                     sawUnnamedExternal = true;
