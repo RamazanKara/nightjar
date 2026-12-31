@@ -21,8 +21,9 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import static com.limelight.ui.ControlCenterTest.everything;
+import static com.limelight.ui.ControlCenterTest.forgetDevice;
+import static com.limelight.ui.ControlCenterTest.quietDevice;
 import static com.limelight.ui.StreamMenu.Item.*;
-import static com.limelight.ui.StreamMenuTestSupport.*;
 import static org.junit.Assert.*;
 
 /**

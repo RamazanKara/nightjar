@@ -158,12 +158,6 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         if (button != null && button.getParent() instanceof View stream) stream.addOnLayoutChangeListener(streamLaidOut);
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        if (button != null && button.getParent() instanceof View stream) stream.removeOnLayoutChangeListener(streamLaidOut);
-        super.onDetachedFromWindow();
-    }
-
     // The button is in the stream's window. Switched off from the menu, it leaves the panel where it is.
     private void findButton() {
         if (!button.isShown() || button.getWidth() == 0) return;
@@ -493,6 +487,7 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
 
     @Override
     protected void onDetachedFromWindow() {
+        if (button != null && button.getParent() instanceof View stream) stream.removeOnLayoutChangeListener(streamLaidOut);
         cancelSettle();
         if (velocity != null) {
             velocity.recycle();
