@@ -56,6 +56,7 @@
     <string name="pair_incorrect_pin">PIN rejected. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_fail">The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_unverified">The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.</string>
+    <string name="pair_older_way">This PC no longer offers the safe way to pair. Update Rubylight there.</string>
     <string name="pair_already_in_progress">Another pairing request is pending. Finish it on the PC or wait for it to expire, then try again.</string>
 
     <!-- WOL messages -->

@@ -74,10 +74,11 @@ pub use nightjar_desktop_ui::hosts_model::{ADDRESS_INVALID, PORT_INVALID};
 pub use nightjar_desktop_ui::hosts_model::{
     ANOTHER_PC_ANSWERS, Apps, Art, CAMERA_NOT_ALLOWED, CLIPBOARD_NO_LINK, Entry, INVITE_INVALID,
     INVITE_KNOWN_PC, LINK_INVALID, NO_CAMERA, Native, PAIR_DECLINED, PAIR_IN_GAME,
-    PAIR_IN_PROGRESS, PAIR_LINK_MISMATCH, PAIR_NETWORK, PAIR_OFFLINE, PAIR_OTP_PIN_WRONG,
-    PAIR_PIN_WRONG, PAIR_UNVERIFIED, PC_POWER_BUSY, QUIT_OTHER_DEVICE, Reach, SLEEP_BUSY,
-    SLEEP_NOT_ALLOWED, SLEEP_UNSUPPORTED, UNPAIR_FAILED, UNPAIR_HERE_ONLY, UNPAIR_NOT_PAIRED,
-    chosen_art, invite_error, pair_failure_text, parse_entry, quit_failure, scanned_code_refusal,
+    PAIR_IN_PROGRESS, PAIR_LINK_MISMATCH, PAIR_NETWORK, PAIR_OFFLINE, PAIR_OLDER_WAY,
+    PAIR_OTP_PIN_WRONG, PAIR_PIN_WRONG, PAIR_UNVERIFIED, PC_POWER_BUSY, QUIT_OTHER_DEVICE, Reach,
+    SLEEP_BUSY, SLEEP_NOT_ALLOWED, SLEEP_UNSUPPORTED, UNPAIR_FAILED, UNPAIR_HERE_ONLY,
+    UNPAIR_NOT_PAIRED, chosen_art, invite_error, pair_failure_text, parse_entry, quit_failure,
+    scanned_code_refusal,
 };
 
 /// A request a PC's own worker runs; what it returns is queued for the UI thread.

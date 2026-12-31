@@ -1451,6 +1451,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "{}을(를) 종료하지 못했습니다. PC가 켜져 있고 이 네트워크에 연결되어 있는지 확인한 다음 다시 시도하세요."]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "PIN을 제시간에 입력하지 않는 등의 이유로 PC가 페어링을 끝냈습니다. 페어링을 다시 시작하고 새 PIN을 PC에 입력하세요."]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "PC가 ID 확인에 실패해 페어링되지 않았습니다. 이 네트워크의 다른 기기가 PC로 위장하고 있을 수 있으니 신뢰할 수 있는 네트워크에서만 페어링하세요."]
+["This PC no longer offers the safe way to pair. Update Rubylight there.", "이 PC는 더 이상 안전한 페어링 방식을 제공하지 않습니다. PC에서 Rubylight를 업데이트하세요."]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "다른 기기에서 시작한 게임이므로 그 기기나 PC에서만 종료할 수 있습니다."]
 ["Skip this version", "이 버전 건너뛰기"]
 ["Can’t connect to this PC", "이 PC에 연결할 수 없습니다"]

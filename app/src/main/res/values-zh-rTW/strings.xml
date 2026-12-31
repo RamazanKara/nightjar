@@ -455,6 +455,7 @@
     <string name="scut_unreadable">無法讀取這個捷徑。請改從電腦清單啟動遊戲。</string>
     <string name="scut_which_pc">哪台電腦？</string>
     <string name="pair_unverified">電腦未通過身分驗證，因此沒有進行配對。這個網路上的另一台裝置可能在冒充你的電腦：請只在可信任的網路中配對。</string>
+    <string name="pair_older_way">這台電腦不再提供安全的配對方式。請在電腦上更新 Rubylight。</string>
     <string name="conn_stage_finding">正在尋找電腦</string>
     <string name="conn_stage_setup">正在設定串流</string>
     <string name="conn_stage_stream">正在啟動串流</string>

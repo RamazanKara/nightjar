@@ -47,6 +47,7 @@ fn format_pair_failure(kind: PairFailureKind) -> String {
         PairFailureKind::AlreadyInProgress => PAIR_IN_PROGRESS.into(),
         PairFailureKind::ServerUnverified => PAIR_UNVERIFIED.into(),
         PairFailureKind::Declined => PAIR_DECLINED.into(),
+        PairFailureKind::OlderWay => PAIR_OLDER_WAY.into(),
         PairFailureKind::LinkCertMismatch => PAIR_LINK_MISMATCH.into(),
         PairFailureKind::Network => PAIR_NETWORK.into(),
         PairFailureKind::InGame => PAIR_IN_GAME.into(),
@@ -246,6 +247,7 @@ impl Hosts {
         let mut entry = nightjar_core::hosts::HostEntry::default();
         entry.shared.unique_id = record.server_id().to_owned();
         entry.shared.server_certificate = record.server_certificate.clone();
+        entry.shared.pairs_by_pake = record.pairs_by_pake;
         let client = match client_for(&identity, &record, &record.address) {
             Ok(client) => Arc::new(client),
             Err(e) => {

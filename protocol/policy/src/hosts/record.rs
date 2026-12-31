@@ -106,6 +106,10 @@ pub struct SharedHostFields {
     pub quit_on_leave: BTreeSet<String>,
     pub notices: BTreeSet<String>,
     pub full_chroma: full_chroma::Memory,
+    /// The paired PC once offered to pair by PAKE over its own pinned connection: from then on
+    /// it is paired again in no older way.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pairs_by_pake: bool,
     pub internet_play: Option<String>,
 }
 

@@ -1328,6 +1328,7 @@ impl Hosts {
                         forget_uid = Some(host.record.unique_id.clone());
                         clear_hub_id = Some(host.record.unique_id.clone());
                         host.record.notices.clear();
+                        host.record.pairs_by_pake = false;
                         host.record.last_home_work = false;
                         host.record.launch_monitor = None;
                         host.record.other_http_ports.clear();
@@ -1355,6 +1356,12 @@ impl Hosts {
                 if host.record.https_port != info.https_port {
                     host.record.https_port = info.https_port;
                     changed = true;
+                }
+                if path == InfoPath::Pinned
+                    && info.paired
+                    && info.capabilities.has(Feature::PakePairing)
+                {
+                    changed |= !std::mem::replace(&mut host.record.pairs_by_pake, true);
                 }
                 changed |= nightjar_policy::wol::remember_mac(
                     &mut host.record.mac,

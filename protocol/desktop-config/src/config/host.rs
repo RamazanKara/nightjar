@@ -75,6 +75,9 @@ pub struct HostRecord {
     /// What this PC's answers to full chroma left: its last offered modes and whether it refused
     /// the last stream that asked (Android's `HostPackedModes`).
     pub full_chroma: nightjar_policy::full_chroma::Memory,
+    /// The paired PC once offered the newer way to pair: it is paired again in no older one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pairs_by_pake: bool,
     /// What "Sound buffer: Automatic" settled on in this PC's streams, for the next one.
     #[serde(skip_serializing_if = "nightjar_policy::audio_memory::Memory::is_empty")]
     pub sound_memory: nightjar_policy::audio_memory::Memory,
@@ -322,6 +325,7 @@ impl HostRecord {
             quit_on_leave: self.quit_on_leave.clone(),
             notices: self.notices.clone(),
             full_chroma: self.full_chroma.clone(),
+            pairs_by_pake: self.pairs_by_pake,
             internet_play: self.internet_play.clone(),
         }
     }
@@ -347,6 +351,7 @@ impl HostRecord {
         self.quit_on_leave = shared.quit_on_leave.clone();
         self.notices = shared.notices.clone();
         self.full_chroma = shared.full_chroma.clone();
+        self.pairs_by_pake = shared.pairs_by_pake;
         self.internet_play = shared.internet_play.clone();
     }
 

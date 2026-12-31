@@ -1339,6 +1339,7 @@ fn pair_failure_advice(kind: PairFailureKind) -> &'static str {
         PairFailureKind::AlreadyInProgress => words::PAIR_IN_PROGRESS,
         PairFailureKind::InGame => words::PAIR_IN_GAME,
         PairFailureKind::Network => words::PAIR_NETWORK,
+        PairFailureKind::OlderWay => words::PAIR_OLDER_WAY,
         PairFailureKind::ServerUnverified | PairFailureKind::LinkCertMismatch => {
             words::PAIR_UNVERIFIED
         }

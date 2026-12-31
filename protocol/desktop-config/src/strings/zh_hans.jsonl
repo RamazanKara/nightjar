@@ -1451,6 +1451,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "无法退出 {}。请确认电脑已开机并连接到此网络，然后重试。"]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "电脑结束了配对，例如因为没有及时输入 PIN 码。请重新开始配对，并在电脑上输入新的 PIN 码。"]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "电脑未通过身份验证，因此没有进行配对。此网络上的另一台设备可能在冒充你的电脑：请只在可信的网络中配对。"]
+["This PC no longer offers the safe way to pair. Update Rubylight there.", "这台电脑不再提供安全的配对方式。请在电脑上更新 Rubylight。"]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "这款游戏由另一台设备启动，因此只能在那台设备或电脑上退出。"]
 ["Skip this version", "跳过此版本"]
 ["Can’t connect to this PC", "无法连接到这台电脑"]

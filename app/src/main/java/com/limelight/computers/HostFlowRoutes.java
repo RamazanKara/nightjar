@@ -114,6 +114,7 @@ final class HostFlowRoutes {
             case 5: return R.string.pair_pc_ingame;
             case 7: return R.string.pair_qr_cert_mismatch;
             case 8: return R.string.pair_connection_fix;
+            case 11: return R.string.pair_older_way;
             default: return R.string.pair_fail;
         }
     }

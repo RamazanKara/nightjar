@@ -773,3 +773,65 @@ fn a_link_local_answer_never_replaces_the_saved_address() {
     answer(&mut hosts, id, HERE, InfoPath::Pinned);
     assert_eq!(hosts.get(id).unwrap().record.address, HERE);
 }
+
+/// A paired PC that offered the newer way to pair is asked for a PIN in no older one, and its card
+/// stays as it was.
+#[test]
+fn pair_again_takes_no_older_way_from_a_pc_that_offered_the_newer_one() {
+    let (mut hosts, ready, id, asked_for) = desk_with_a_new_certificate();
+    hosts.list[0].record.pairs_by_pake = true;
+    let before = hosts.list[0].record.clone();
+    let added = hosts.add_typed(&before.address, Some(before.http_port));
+    drain_until(&mut hosts, &ready, |hosts| {
+        hosts.canonical_id(added) == id && hosts.polling_seq(id).is_none()
+    });
+    hosts.pair(id, "1234".into(), None);
+    let mut said = None;
+    while said.is_none() {
+        ready.recv_timeout(Duration::from_secs(20)).expect("an end");
+        said = hosts
+            .drain(&egui::Context::default())
+            .into_iter()
+            .find_map(|event| match event {
+                Event::Paired { result, .. } => Some(result),
+                _ => None,
+            });
+    }
+    assert_eq!(said, Some(Err(PAIR_OLDER_WAY.into())));
+    assert!(
+        !asked_for
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("/pair")),
+        "no PIN is asked for: {asked_for:?}"
+    );
+    assert_eq!(
+        hosts.list[0].record.server_certificate,
+        before.server_certificate
+    );
+}
+
+/// Only the paired PC itself says how it pairs.
+#[test]
+fn a_paired_pc_is_remembered_to_offer_the_newer_way_to_pair() {
+    let offers = |paired: bool| {
+        let xml = format!(
+            "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><PairStatus>{}</PairStatus><PairingPakeVersion>1</PairingPakeVersion><state>SUNSHINE_SERVER_FREE</state></root>",
+            u8::from(paired)
+        );
+        ServerInfo::parse(&xml, 47989).unwrap()
+    };
+    let (mut hosts, _ready) = asked(vec![paired_record("uid")]);
+    let id = hosts.list[0].id;
+    info_lands(&mut hosts, id, native_info());
+    assert!(!hosts.list[0].record.pairs_by_pake, "it offers none");
+    info_lands(&mut hosts, id, offers(true));
+    assert!(hosts.list[0].record.pairs_by_pake);
+    assert!(hosts.list[0].record.to_shared_fields().pairs_by_pake);
+    // Its answers without it change nothing, another PC at the address does.
+    info_lands(&mut hosts, id, native_info());
+    assert!(hosts.list[0].record.pairs_by_pake);
+    info_lands(&mut hosts, id, native_info_of("other", false));
+    assert!(!hosts.list[0].record.pairs_by_pake);
+}

@@ -310,6 +310,8 @@ impl HostManager {
                 } else {
                     t.snapshot.paired = win.paired();
                 }
+                t.snapshot.entry.shared.pairs_by_pake |=
+                    win.paired() && win.info.capabilities.has(crate::http::Feature::PakePairing);
                 if let Some(caps_json) = win.info.capabilities.to_versioned_json() {
                     let _ = self.inner.meta.save_capabilities(&uuid, &caps_json);
                     t.snapshot.capabilities_json = Some(caps_json);
@@ -1082,6 +1084,8 @@ impl HostManager {
                     });
                     t.last_internet_read_ms = Some(now_ms);
                 }
+                t.snapshot.entry.shared.pairs_by_pake |=
+                    win.paired() && win.info.capabilities.has(crate::http::Feature::PakePairing);
                 if let Some(caps_json) = win.info.capabilities.to_versioned_json() {
                     let _ = self.inner.meta.save_capabilities(uuid, &caps_json);
                     t.snapshot.capabilities_json = Some(caps_json);
