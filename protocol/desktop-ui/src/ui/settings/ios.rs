@@ -124,6 +124,7 @@ pub(super) fn finger_tap_name(action: FingerTapAction) -> &'static str {
         FingerTapAction::Keyboard => en("Keyboard"),
         FingerTapAction::PcKeyboard => en("PC keyboard"),
         FingerTapAction::OnScreenControls => en("On-screen controls"),
+        FingerTapAction::FloatingButton => en("Floating Control Center button"),
         FingerTapAction::RightClick => en("Right-click"),
         FingerTapAction::Escape => en("Escape"),
     }

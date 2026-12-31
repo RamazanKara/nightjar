@@ -934,6 +934,7 @@ impl Gamepads {
             has_touchpad_click,
             clickpad_swallowed: 0,
             back_waiting: false,
+            sticks_clicked: false,
             guide: Guide::Up,
             guide_bit: 1 << SDL_GAMEPAD_BUTTON_GUIDE.0,
             shortcut_gate: None,
@@ -1444,6 +1445,8 @@ impl Gamepads {
                         send_state(pad, peers, mask, queue);
                         return Some(action);
                     }
+                    // Only noted: both clicks still go to the PC, whose own menu may open on them.
+                    pad.sticks_clicked |= local_actions && b.down && held == pad::STICK_CLICKS;
                     let (fired, before) =
                         pad.step_shortcuts(pad.raw_buttons, rules, std::time::Instant::now());
                     if let Some(before) = before {
