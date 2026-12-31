@@ -282,10 +282,11 @@ pub(super) fn help(ui: &mut Ui, first: bool) -> (Response, Option<Response>) {
     let stack = crate::device::HAS_BROWSER && stacked(ui, done, guide);
     body(ui, if stack { 2 } else { 1 }, first, |ui| {
         dialog_title(ui, tr("Connect to your PC"));
+        let [app, pair, _] = PAIRING_STEPS;
         for ((title, words), icon) in
-            PAIRING_STEPS
+            [app, pair, PC_MISSING]
                 .into_iter()
-                .zip([Icon::Monitor, Icon::Key, Icon::Gamepad])
+                .zip([Icon::Monitor, Icon::Key, Icon::Network])
         {
             ui.add_space(gaps(ui).0);
             step(ui, icon, tr(title), tr(words));

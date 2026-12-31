@@ -16,4 +16,10 @@
     <string name="pair_success_named">已與 %1$s 配對</string>
     <string name="discovery_start">在電腦上啟動串流應用程式，並將兩部裝置連上同一個網路。</string>
     <string name="pair_guide_enter_named">選取 %1$s，輸入上方的 PIN 碼。</string>
+    <string name="guide_app">安裝電腦端應用程式</string>
+    <string name="guide_pair">選擇你的電腦，再選擇「配對」。Nightjar 會顯示 PIN 碼，請在電腦上輸入。</string>
+    <string name="guide_missing">沒有看到電腦？</string>
+    <string name="guide_missing_text">不要使用訪客 Wi-Fi，並暫停 VPN。也可以選擇「新增電腦」，輸入電腦上 Rubylight 顯示的位址。</string>
+    <string name="addpc_either">電腦上的 Rubylight 會顯示 QR 碼和位址，用哪一個都可以。</string>
+    <string name="addpc_type_address">輸入電腦的位址</string>
 </resources>

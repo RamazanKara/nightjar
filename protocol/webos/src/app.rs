@@ -472,6 +472,8 @@ pub struct App<'a> {
     sdl: &'a Sdl,
     egui: egui::Context,
     hosts: Hosts,
+    /// Whether the TV is on a network at all, while no PC is known.
+    network: nightjar_core::hosts::on_network::NetworkWatch,
     store: Store,
     launcher: Launcher,
     model: UiHosts,
@@ -668,6 +670,7 @@ impl<'a> App<'a> {
             sdl,
             egui,
             hosts,
+            network: Default::default(),
             store,
             launcher,
             model: UiHosts::without_discovery(Vec::new(), waker),

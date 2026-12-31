@@ -201,10 +201,14 @@ impl<'a> App<'a> {
 
     /// Keeps looking for a first PC, and tells the pages whether a search runs.
     fn sync_search(&mut self, now: Instant) {
-        self.hosts.keep_searching(self.model.list.is_empty(), now);
-        let searching = self.hosts.searching();
-        if self.model.discovering != searching {
-            self.model.discovering = searching;
+        let empty = self.model.list.is_empty();
+        if self.network.look(empty, now) {
+            self.hosts.search_again();
+        }
+        self.hosts.keep_searching(empty, now);
+        let (searching, offline) = (self.hosts.searching(), self.network.offline());
+        if (self.model.discovering, self.model.offline) != (searching, offline) {
+            (self.model.discovering, self.model.offline) = (searching, offline);
             self.dirty = true;
         }
     }

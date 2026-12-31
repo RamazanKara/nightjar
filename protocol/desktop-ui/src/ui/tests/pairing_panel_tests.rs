@@ -87,7 +87,7 @@ fn controller_can_read_the_last_help_step_and_reopening_starts_at_the_first() {
     for _ in 0..3 {
         pad_press(&mut f, Key::ArrowDown);
     }
-    let last = at(&f, tr(PAIRING_STEPS[2].1));
+    let last = at(&f, tr(PC_MISSING.1));
     let done = at(&f, tr("Got it"));
     assert!(
         last.top() > title.top() && last.bottom() < done.top(),

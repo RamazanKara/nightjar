@@ -11,4 +11,16 @@
     <string name="discovery_still_looking">아직 PC를 찾지 못했습니다. PC에는 Apollo, Rubylight, Sunshine, Vibepollo 같은 무료 스트리밍 앱이 필요합니다. 앱이 실행 중이고 두 기기가 같은 네트워크에 있는지 확인하세요.</string>
     <string name="pc_settings_wake_needs_mac">PC가 켜져 있을 때 연결한 후 PC의 Wake-on-LAN 설정을 확인하세요.</string>
     <string name="host_wake_needs_mac">PC가 켜져 있을 때 연결하면 Nightjar가 깨우기에 필요한 주소를 가져올 수 있습니다.</string>
+    <string name="first_run_none">아직 PC를 찾지 못했습니다</string>
+    <string name="first_run_step_app">게임이 있는 PC에서 rubylight.de를 열고 Rubylight를 설치하세요. 무료입니다. Apollo, Sunshine, Vibepollo도 사용할 수 있습니다.</string>
+    <string name="first_run_step_router">PC와 이 기기를 케이블이나 Wi-Fi로 같은 공유기에 연결하세요.</string>
+    <string name="first_run_step_appears">PC가 여기에 자동으로 나타납니다.</string>
+    <string name="first_run_step_scan">PC가 여기에 자동으로 나타납니다. PC에 표시된 QR 코드를 스캔해도 됩니다.</string>
+    <string name="first_run_choose">PC 선택</string>
+    <string name="first_run_pair">‘페어링’을 선택한 다음 PC에서 PIN을 입력하세요. 한 번만 하면 됩니다.</string>
+    <string name="first_run_offline">이 기기가 네트워크에 연결되어 있지 않습니다. 케이블이나 Wi-Fi로 PC와 같은 공유기에 연결하세요.</string>
+    <string name="first_run_mobile_data">이 기기는 모바일 데이터만 사용하고 있습니다. PC가 사용하는 공유기의 Wi-Fi에 연결하세요.</string>
+    <string name="first_run_vpn">VPN이 켜져 있어 PC가 보이지 않을 수 있습니다. PC가 나타날 때까지 일시 중지하세요.</string>
+    <string name="first_run_wifi_settings">Wi-Fi 설정</string>
+    <string name="first_run_vpn_settings">VPN 설정</string>
 </resources>

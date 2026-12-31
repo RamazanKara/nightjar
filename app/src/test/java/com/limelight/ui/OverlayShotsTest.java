@@ -60,11 +60,14 @@ import java.util.concurrent.TimeUnit;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34, application = Application.class)
 public class OverlayShotsTest {
-    private static final Map<String, String> DEVICES = Map.of(
-            "phone", "w412dp-h915dp-port-%s-xhdpi", "phone393", "w393dp-h852dp-port-%s-xhdpi", "small", "w360dp-h640dp-port-%s-xhdpi",
-            "phoneland", "w915dp-h412dp-land-%s-xhdpi", "handheld", "w853dp-h480dp-land-%s-xhdpi", "low", "w640dp-h360dp-land-%s-xhdpi",
-            "tablet", "w1280dp-h800dp-land-%s-xhdpi", "tabletport", "w800dp-h1280dp-port-%s-xhdpi",
-            "tabletwide", "w960dp-h540dp-land-%s-xhdpi", "tv", "w960dp-h540dp-land-television-%s-xhdpi");
+    private static final Map<String, String> DEVICES = Map.ofEntries(
+            Map.entry("phone", "w412dp-h915dp-port-%s-xhdpi"), Map.entry("phone393", "w393dp-h852dp-port-%s-xhdpi"),
+            Map.entry("small", "w360dp-h640dp-port-%s-xhdpi"), Map.entry("phoneland", "w915dp-h412dp-land-%s-xhdpi"),
+            Map.entry("handheld", "w853dp-h480dp-land-%s-xhdpi"), Map.entry("low", "w640dp-h360dp-land-%s-xhdpi"),
+            // A Galaxy Z Fold 7 opened, as in DesignShotsTest.
+            Map.entry("foldopen", "w750dp-h832dp-port-%s-420dpi"), Map.entry("foldopenland", "w832dp-h750dp-land-%s-420dpi"),
+            Map.entry("tablet", "w1280dp-h800dp-land-%s-xhdpi"), Map.entry("tabletport", "w800dp-h1280dp-port-%s-xhdpi"),
+            Map.entry("tabletwide", "w960dp-h540dp-land-%s-xhdpi"), Map.entry("tv", "w960dp-h540dp-land-television-%s-xhdpi"));
 
     private File directory;
     private String art;
@@ -179,7 +182,7 @@ public class OverlayShotsTest {
         String pc = "Studio PC", game = name.contains("-de-") ? "Landwirtschafts-Simulator 25" : "Redline";
         ConnectingScreen screen;
         switch (state) {
-            case "start": case "ended": case "blocked": case "pairing": case "resolution":
+            case "start": case "ended": case "blocked": case "novideo": case "pairing": case "resolution":
                 screen = failure(activity, state, game, pc);
                 screen.showFailure();
                 break;
@@ -213,6 +216,8 @@ public class OverlayShotsTest {
             case "ended" -> activity.getString(R.string.lost_connection) + "\n\n" + activity.getString(R.string.stream_recovery_stopped);
             case "blocked" -> activity.getString(R.string.startup_stream_blocked) + "\n\n" + activity.getString(R.string.check_ports_msg)
                     + "\nTCP 48010\nUDP 47998\nUDP 47999\nUDP 48000";
+            case "novideo" -> activity.getString(R.string.no_video_received_error) + "\n\n" + activity.getString(R.string.check_ports_msg)
+                    + "\nUDP 47998\nUDP 48000";
             case "pairing" -> activity.getString(R.string.startup_not_paired);
             case "resolution" -> activity.getString(R.string.startup_device_resolution_unsupported);
             default -> activity.getString(R.string.startup_audio_failed);

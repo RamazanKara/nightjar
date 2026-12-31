@@ -2,6 +2,7 @@
 <!-- PCs in the frame: the title with Add PC and the list, or on the first run the words over the scan, with the PCs it has found under
      them. PcViewChrome gives each its place: title and words leave with the list as it scrolls. -->
 <com.limelight.ui.ShellFrame xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/glass_host" android:layout_width="match_parent" android:layout_height="match_parent" app:shellOverStage="true">
     <FrameLayout android:id="@+id/pc_content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:clipChildren="false" android:clipToPadding="false">
@@ -43,27 +44,53 @@
                 <LinearLayout android:id="@+id/first_run_words" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical" android:clipChildren="false" android:clipToPadding="false">
                     <TextView android:id="@+id/discovery_message" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:includeFontPadding="false" android:text="@string/guide_title" android:accessibilityLiveRegion="polite"
+                        android:includeFontPadding="false" android:text="@string/searching_pc" android:accessibilityLiveRegion="polite"
                         android:accessibilityHeading="true"
                         android:textAppearance="@style/TextAppearance.Nightjar.PageTitle" android:textColor="?attr/colorOnSurface" />
+                    <!-- With PCs found: how to pair with one. Until then the three steps to a first one (FirstRunWords). -->
                     <TextView android:id="@+id/discovery_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/nj_space_s" android:text="@string/discovery_start" android:accessibilityLiveRegion="polite"
+                        android:layout_marginTop="@dimen/nj_space_s" android:text="@string/first_run_pair" android:visibility="gone" android:breakStrategy="balanced"
                         android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
-                    <com.limelight.ui.WrapRow android:id="@+id/first_run_actions" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/first_run_actions_top" android:clipChildren="false" android:clipToPadding="false"
-                        app:linksOnEdge="true">
-                        <com.limelight.ui.GlassButton android:id="@+id/discovery_add"
-                            style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:nextFocusDown="@+id/discovery_help" android:text="@string/title_add_pc" app:icon="@drawable/ic_glass_plus" />
-                        <com.limelight.ui.GlassButton android:id="@id/discovery_help"
-                            style="@style/Widget.Nightjar.Glass.Link" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:minHeight="@dimen/stage_action" android:layout_marginStart="@dimen/nj_space_s"
-                            android:nextFocusUp="@id/discovery_add" android:accessibilityTraversalAfter="@id/discovery_add" android:text="@string/discovery_connect_help" />
-                        <com.limelight.ui.GlassButton android:id="@+id/discovery_reveal" style="@style/Widget.Nightjar.Glass.Control"
-                            android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
-                            android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help" />
-                    </com.limelight.ui.WrapRow>
+                    <LinearLayout android:id="@+id/first_run_steps" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:layout_marginTop="@dimen/first_run_steps_top" tools:ignore="HardcodedText">
+                        <LinearLayout style="@style/Widget.Nightjar.Step">
+                            <TextView style="@style/Widget.Nightjar.Step.Number" android:text="1" />
+                            <TextView android:id="@+id/first_run_app" style="@style/Widget.Nightjar.Step.Words" android:text="@string/first_run_step_app" />
+                        </LinearLayout>
+                        <LinearLayout style="@style/Widget.Nightjar.Step" android:layout_marginTop="@dimen/first_run_steps_gap">
+                            <TextView style="@style/Widget.Nightjar.Step.Number" android:text="2" />
+                            <TextView android:id="@+id/first_run_router" style="@style/Widget.Nightjar.Step.Words"
+                                android:text="@string/first_run_step_router" android:accessibilityLiveRegion="polite" />
+                        </LinearLayout>
+                        <LinearLayout style="@style/Widget.Nightjar.Step" android:layout_marginTop="@dimen/first_run_steps_gap">
+                            <TextView style="@style/Widget.Nightjar.Step.Number" android:text="3" />
+                            <TextView android:id="@+id/first_run_appears" style="@style/Widget.Nightjar.Step.Words" android:text="@string/first_run_step_appears" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
+                <!-- They may run past the words, up to the scan's bird. The first one that shows is the page's ruby one. -->
+                <com.limelight.ui.WrapRow android:id="@+id/first_run_actions" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/first_run_actions_top" android:clipChildren="false" android:clipToPadding="false"
+                    app:linksOnEdge="true">
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_settings"
+                        style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/first_run_wifi_settings" android:visibility="gone" app:icon="@drawable/ic_glass_settings" />
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_scan"
+                        style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/nj_space_m" android:text="@string/addpc_scan_qr" android:visibility="gone"
+                        app:icon="@drawable/ic_camera" />
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_add"
+                        style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/nj_space_m" android:nextFocusDown="@+id/discovery_help"
+                        android:text="@string/title_add_pc" app:icon="@drawable/ic_glass_plus" />
+                    <com.limelight.ui.GlassButton android:id="@id/discovery_help"
+                        style="@style/Widget.Nightjar.Glass.Link" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:minHeight="@dimen/stage_action" android:layout_marginStart="@dimen/nj_space_s"
+                        android:nextFocusUp="@id/discovery_add" android:accessibilityTraversalAfter="@id/discovery_add" android:text="@string/discovery_connect_help" />
+                    <com.limelight.ui.GlassButton android:id="@+id/discovery_reveal" style="@style/Widget.Nightjar.Glass.Control"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
+                        android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help" />
+                </com.limelight.ui.WrapRow>
                 <!-- Over the PCs found: what they are, and that the search goes on. -->
                 <com.limelight.ui.WrapRow android:id="@+id/first_run_found" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/first_run_found_top" android:visibility="gone">

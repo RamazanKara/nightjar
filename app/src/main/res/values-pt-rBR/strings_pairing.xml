@@ -16,4 +16,10 @@
     <string name="pair_success_named">Pareado com %1$s</string>
     <string name="discovery_start">Abra o app de transmissão no PC e conecte os dois dispositivos à mesma rede.</string>
     <string name="pair_guide_enter_named">Escolha %1$s e digite o PIN acima.</string>
+    <string name="guide_app">Instale o app do PC</string>
+    <string name="guide_pair">Escolha seu PC e depois “Parear”. O Nightjar mostra um PIN; digite-o no PC.</string>
+    <string name="guide_missing">Seu PC não aparece?</string>
+    <string name="guide_missing_text">Não use o Wi-Fi de convidados e pause qualquer VPN. Ou escolha “Adicionar PC” e digite o endereço do PC, que o Rubylight mostra no PC.</string>
+    <string name="addpc_either">O Rubylight mostra no PC um código QR e o endereço. Qualquer um dos dois serve.</string>
+    <string name="addpc_type_address">Digitar o endereço do PC</string>
 </resources>

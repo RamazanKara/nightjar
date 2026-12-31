@@ -11,4 +11,16 @@
     <string name="discovery_still_looking">Chưa tìm thấy PC nào. PC cần một ứng dụng stream miễn phí, chẳng hạn Apollo, Rubylight, Sunshine hoặc Vibepollo. Hãy kiểm tra xem ứng dụng có đang chạy và hai thiết bị có cùng mạng hay không.</string>
     <string name="pc_settings_wake_needs_mac">Kết nối khi PC đang bật, sau đó kiểm tra Wake-on-LAN trên PC.</string>
     <string name="host_wake_needs_mac">Kết nối khi PC đang bật để Nightjar có thể lấy địa chỉ đánh thức máy.</string>
+    <string name="first_run_none">Chưa tìm thấy PC nào</string>
+    <string name="first_run_step_app">Trên PC có trò chơi của bạn, hãy mở rubylight.de và cài đặt Rubylight. Miễn phí. Apollo, Sunshine và Vibepollo cũng dùng được.</string>
+    <string name="first_run_step_router">Kết nối PC và thiết bị này với cùng một router, bằng cáp hoặc Wi-Fi.</string>
+    <string name="first_run_step_appears">PC của bạn sẽ tự xuất hiện ở đây.</string>
+    <string name="first_run_step_scan">PC của bạn sẽ tự xuất hiện ở đây. Hoặc quét mã QR hiển thị trên PC.</string>
+    <string name="first_run_choose">Chọn PC của bạn</string>
+    <string name="first_run_pair">Chọn “Ghép đôi”. Sau đó nhập mã PIN trên PC, chỉ một lần này.</string>
+    <string name="first_run_offline">Thiết bị này chưa vào mạng nào. Hãy kết nối nó với cùng router với PC, bằng cáp hoặc Wi-Fi.</string>
+    <string name="first_run_mobile_data">Thiết bị này chỉ dùng dữ liệu di động. Hãy kết nối nó với Wi-Fi của router mà PC của bạn dùng.</string>
+    <string name="first_run_vpn">VPN đang bật và có thể che mất PC của bạn. Hãy tạm dừng VPN cho đến khi PC xuất hiện.</string>
+    <string name="first_run_wifi_settings">Cài đặt Wi-Fi</string>
+    <string name="first_run_vpn_settings">Cài đặt VPN</string>
 </resources>

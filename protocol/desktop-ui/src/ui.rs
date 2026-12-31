@@ -938,7 +938,9 @@ impl Launcher {
             self.go(Screen::Hosts);
         }
         self.sync_destination(ui, &view, &mut commands);
-        frame::keep_hints(&ctx, self.wants_hints());
+        // Nothing has options before a PC is there, and the first steps need the room.
+        let first_steps = self.screen == Screen::Hosts && view.hosts.list.is_empty();
+        frame::keep_hints(&ctx, self.wants_hints() && !first_steps);
         frame::let_bar_slide(&ctx, self.lets_bar_slide());
         ui.painter().rect_filled(full, 0.0, frame::canvas(&ctx));
         if matches!(self.screen, Screen::Home | Screen::Game { .. })

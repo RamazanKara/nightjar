@@ -15,14 +15,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** The pairing guide and the Wake-on-LAN help: plain sentences for any device and any Moonlight-compatible host. */
+/** The way to a first PC and the Wake-on-LAN help: plain sentences for any device, and the app a PC needs by its name and address. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, application = Application.class)
 public class GuideTextTest {
     private final Application app = RuntimeEnvironment.getApplication();
 
     private static void plain(String name, String text) {
-        // A TV, a handheld or a Shield is "this device"; Nightjar asks for no particular host.
+        // A TV, a handheld or a Shield is "this device"; pairing is the same with every host.
         for (String word : new String[] {"Android", "Rubylight", "Apollo", "Sunshine", "Vibepollo"}) {
             assertFalse(name + " names " + word, text.contains(word));
         }
@@ -32,19 +32,20 @@ public class GuideTextTest {
     }
 
     @Test
-    public void thePairingGuideIsNoInstructionListAndNamesNoPlatformOrHost() {
-        plain("guide_text", app.getString(R.string.guide_text));
+    public void pairingIsSaidForEveryPlatformAndHost() {
+        plain("guide_pair", app.getString(R.string.guide_pair));
+        plain("first_run_pair", app.getString(R.string.first_run_pair));
     }
 
-    /** The first screen, once no PC turned up: Nightjar alone shows nothing, so it says what the PC needs and names several. */
+    /** Whoever has nothing on the PC yet: where to get the app for it, and that others work too. */
     @Test
-    public void whoeverFindsNoPcLearnsWhatThePcNeedsInEveryLanguage() {
+    public void theFirstStepSaysWhereToGetThePcsAppInEveryLanguage() {
         for (String language : new String[] {"en", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-BR", "ru", "tr", "uk", "vi",
                 "zh-CN", "zh-TW"}) {
             Configuration config = new Configuration(app.getResources().getConfiguration());
             config.setLocale(Locale.forLanguageTag(language));
-            String hint = app.createConfigurationContext(config).getString(R.string.discovery_still_looking);
-            for (String name : new String[] {"Apollo", "Rubylight", "Sunshine", "Vibepollo"}) {
+            String hint = app.createConfigurationContext(config).getString(R.string.first_run_step_app);
+            for (String name : new String[] {"rubylight.de", "Apollo", "Rubylight", "Sunshine", "Vibepollo"}) {
                 assertTrue(language + ": " + hint, hint.contains(name));
             }
         }

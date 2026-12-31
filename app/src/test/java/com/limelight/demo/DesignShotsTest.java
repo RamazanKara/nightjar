@@ -13,6 +13,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.preference.PreferenceManager;
 import android.view.KeyEvent;
@@ -24,6 +25,8 @@ import android.widget.TextView;
 
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
+import com.limelight.TestCamera;
+import com.limelight.TestNetwork;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.InputSource;
@@ -56,7 +59,7 @@ import java.util.concurrent.TimeUnit;
  * directory with a scenes.txt, one picture per line: {@code name device key=value ...}. The keys are the demo launcher's extras
  * and look, font, lang, keys (D-pad presses), click (a view's id), press (words on the screen, _ for a space), scroll (id:px),
  * wait (ms) and settle (ms after the last press, for a sheet that loads). open=preferences.RadialWheelActivity draws a page the
- * launcher doesn't know.
+ * launcher doesn't know. camera=true gives the device one, and net=none, mobile or vpn is what it is on instead of Wi-Fi.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -178,15 +181,25 @@ public class DesignShotsTest {
         RuntimeEnvironment.setQualifiers((lang == null ? "en-rUS" : lang) + "-" + qualifiers);
         RuntimeEnvironment.setFontScale(Float.parseFloat(keys.getOrDefault("font", "1")));
         boolean tv = "tv".equals(device);
+        if ("true".equals(keys.get("camera"))) TestCamera.plugInAgain();
+        else TestCamera.unplug();
+        switch (keys.getOrDefault("net", "wifi")) {
+            case "none" -> TestNetwork.only();
+            case "mobile" -> TestNetwork.only(NetworkCapabilities.TRANSPORT_CELLULAR);
+            case "vpn" -> TestNetwork.only(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_VPN);
+            default -> TestNetwork.only(NetworkCapabilities.TRANSPORT_WIFI);
+        }
         InputSource.remember(keys.containsKey("input") ? inputOf(keys.get("input")) : tv ? InputSource.REMOTE : InputSource.NONE);
         Application app = RuntimeEnvironment.getApplication();
+        // The bar names no PC of the scene before.
+        ReflectionHelpers.callStaticMethod(com.limelight.console.ShellPc.class, "forget");
+        app.getSharedPreferences("shell_pc", 0).edit().clear().commit();
         Context demo = new DemoContext(app);
         PreferenceManager.getDefaultSharedPreferences(demo).edit().clear().commit();
         GlPreferences gl = GlPreferences.readPreferences(demo);
         gl.savedFingerprint = Build.FINGERPRINT;
         gl.glRenderer = "Demo";
         gl.writePreferences();
-        bindDemoService(app);
 
         Intent launch = new Intent(app, DemoLauncherActivity.class);
         for (Map.Entry<String, String> entry : keys.entrySet()) {
@@ -202,6 +215,8 @@ public class DesignShotsTest {
             launcher.create();
             target = shadowOf(app).getNextStartedActivity();
         }
+        // Its PCs are the ones the launcher was just asked for.
+        bindDemoService(app);
         @SuppressWarnings("unchecked")
         Class<? extends Activity> type = (Class<? extends Activity>) Class.forName(keys.containsKey("open")
                 ? "com.limelight." + keys.get("open") : target.getComponent().getClassName());

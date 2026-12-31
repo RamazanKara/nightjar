@@ -12,6 +12,36 @@
         <item name="android:visibility">gone</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
+    <!-- One step of a few: its number in a circle, on the line its words begin with. -->
+    <style name="Widget.Nightjar.Step" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:baselineAligned">false</item>
+    </style>
+    <!-- The circle grows with the type in it. -->
+    <style name="Widget.Nightjar.Step.Number" parent="">
+        <item name="android:layout_width">28sp</item>
+        <item name="android:layout_height">28sp</item>
+        <item name="android:layout_marginEnd">@dimen/nj_space_m</item>
+        <item name="android:layout_marginRight">@dimen/nj_space_m</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:background">@drawable/step_number</item>
+        <item name="android:textAppearance">@style/TextAppearance.Nightjar.Label</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="Widget.Nightjar.Step.Words" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingTop">@dimen/first_run_words_down</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:breakStrategy">balanced</item>
+        <item name="android:textAppearance">@style/TextAppearance.Nightjar.Step</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
     <!-- Something on the page is being read: a thin line at the window's top, over whatever is there. -->
     <style name="Widget.Nightjar.LoadingLine" parent="android:Widget.Material.ProgressBar.Horizontal">
         <item name="android:indeterminate">true</item>

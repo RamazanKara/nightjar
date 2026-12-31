@@ -16,4 +16,10 @@
     <string name="pair_success_named">Выполнено сопряжение с %1$s</string>
     <string name="discovery_start">Запустите приложение для трансляции на ПК и подключите оба устройства к одной сети.</string>
     <string name="pair_guide_enter_named">Выберите %1$s и введите PIN-код выше.</string>
+    <string name="guide_app">Установите приложение на ПК</string>
+    <string name="guide_pair">Выберите ПК и нажмите «Выполнить сопряжение». Nightjar покажет PIN-код; введите его на ПК.</string>
+    <string name="guide_missing">ПК не появился?</string>
+    <string name="guide_missing_text">Не используйте гостевой Wi-Fi и приостановите VPN. Или нажмите «Добавить ПК» и введите адрес ПК: Rubylight показывает его на ПК.</string>
+    <string name="addpc_either">Rubylight показывает на ПК QR-код и адрес. Подойдёт любой из них.</string>
+    <string name="addpc_type_address">Ввести адрес ПК</string>
 </resources>

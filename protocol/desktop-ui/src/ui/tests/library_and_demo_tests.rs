@@ -234,10 +234,7 @@ fn add_and_rename_say_what_a_field_takes_in_its_placeholder() {
         f.drawn
     );
     assert!(
-        shows(
-            &f,
-            "Start the streaming app on your PC and connect both devices to the same network."
-        ),
+        shows(&f, "Type the PC’s address. Rubylight shows it on the PC."),
         "{:?}",
         f.drawn
     );

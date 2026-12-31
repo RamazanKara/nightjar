@@ -12,6 +12,7 @@ mod manager_ops;
 mod manager_poll;
 pub mod meta;
 pub mod moonlight;
+pub mod on_network;
 pub mod pairing;
 pub mod poll;
 pub mod power;

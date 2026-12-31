@@ -16,4 +16,10 @@
     <string name="pair_success_named">Vinculado con %1$s</string>
     <string name="discovery_start">Abre la aplicación de transmisión en el PC y conecta ambos dispositivos a la misma red.</string>
     <string name="pair_guide_enter_named">Elige %1$s e introduce el PIN de arriba.</string>
+    <string name="guide_app">Instala la aplicación del PC</string>
+    <string name="guide_pair">Elige tu PC y luego «Vincular». Nightjar muestra un PIN; introdúcelo en el PC.</string>
+    <string name="guide_missing">¿No aparece tu PC?</string>
+    <string name="guide_missing_text">No uses la red Wi-Fi de invitados y pausa cualquier VPN. O elige «Añadir PC» y escribe la dirección del PC, que Rubylight muestra en el PC.</string>
+    <string name="addpc_either">Rubylight muestra en el PC un código QR y la dirección. Cualquiera de los dos sirve.</string>
+    <string name="addpc_type_address">Escribir la dirección del PC</string>
 </resources>

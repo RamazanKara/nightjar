@@ -11,4 +11,16 @@
     <string name="discovery_still_looking">Nie znaleziono jeszcze komputera. Komputer potrzebuje bezpłatnej aplikacji do strumieniowania, np. Apollo, Rubylight, Sunshine lub Vibepollo. Sprawdź, czy jest uruchomiona i czy oba urządzenia są w tej samej sieci.</string>
     <string name="pc_settings_wake_needs_mac">Połącz się z włączonym komputerem i sprawdź na nim ustawienia Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Połącz się z włączonym komputerem, aby Nightjar mógł zapisać jego adres do wybudzania.</string>
+    <string name="first_run_none">Nie znaleziono jeszcze komputera</string>
+    <string name="first_run_step_app">Na komputerze z grami otwórz rubylight.de i zainstaluj Rubylight. Jest darmowy. Apollo, Sunshine i Vibepollo też działają.</string>
+    <string name="first_run_step_router">Połącz komputer i to urządzenie z tym samym routerem, kablem lub przez Wi-Fi.</string>
+    <string name="first_run_step_appears">Twój komputer sam pojawi się tutaj.</string>
+    <string name="first_run_step_scan">Twój komputer sam pojawi się tutaj. Możesz też zeskanować kod QR, który pokazuje.</string>
+    <string name="first_run_choose">Wybierz swój komputer</string>
+    <string name="first_run_pair">Wybierz „Sparuj”. Potem wpisz na komputerze PIN, tylko ten jeden raz.</string>
+    <string name="first_run_offline">To urządzenie nie jest połączone z siecią. Połącz je z tym samym routerem co komputer, kablem lub przez Wi-Fi.</string>
+    <string name="first_run_mobile_data">To urządzenie korzysta tylko z danych komórkowych. Połącz je z Wi-Fi routera, którego używa komputer.</string>
+    <string name="first_run_vpn">Włączony VPN może ukrywać komputer. Wstrzymaj go, aż komputer się pojawi.</string>
+    <string name="first_run_wifi_settings">Ustawienia Wi-Fi</string>
+    <string name="first_run_vpn_settings">Ustawienia VPN</string>
 </resources>

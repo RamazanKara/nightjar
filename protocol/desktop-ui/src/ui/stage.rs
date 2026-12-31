@@ -313,7 +313,7 @@ struct Widths {
 /// The words that `set` lays out in so many rows and so wide, at most `rows` and `width`, with their rows
 /// about as long as each other: no last word stands on a row of its own. The width that takes is kept under
 /// `what` they are, so words that stay lay out once a frame and not once for every width tried.
-fn balanced(
+pub(super) fn balanced(
     ui: &Ui,
     what: impl std::hash::Hash,
     rows: usize,
@@ -549,6 +549,16 @@ fn cover_place(ctx: &egui::Context, rect: Rect, cover: CoverAt) -> Rect {
 /// A title set as every stage sets one on this screen, `width` wide.
 pub(super) fn title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
     title_galley(ui, words, plan(ui.ctx()).title, width)
+}
+
+/// The same in the smallest size a stage has, for a window without the height for more.
+pub(super) fn small_title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    let small = Title {
+        sizes: &[LARGE],
+        wraps: 1,
+        rows: 2,
+    };
+    title_galley(ui, words, small, width)
 }
 
 /// The lowest Home's stage gets on a low screen: the bar, the air under it, the words with their gaps, the

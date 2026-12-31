@@ -73,19 +73,42 @@ const SCANNING: usize = STANDING + 1;
 
 /// How many found PCs the scan shows: green dots on its rings.
 fn dots(f: &Frames) -> usize {
+    fn walk(shape: &egui::Shape, out: &mut Vec<Pos2>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Circle(c) if c.fill == *crate::theme::OK => out.push(c.center),
+            _ => {}
+        }
+    }
     let rings = rings(f);
-    let on_a_ring = |at: Pos2| {
+    let on_a_ring = |at: &&Pos2| {
         let (center, step) = (rings[0].0, rings[0].1);
-        let out = (at - center).length() / step;
+        let out = (**at - center).length() / step;
         out > 0.5 && (out - out.round()).abs() < 0.01
     };
-    f.shapes
-        .iter()
-        .filter(|clipped| {
-            matches!(&clipped.shape, egui::Shape::Circle(c)
-                if c.fill == *crate::theme::OK && on_a_ring(c.center))
-        })
-        .count()
+    let mut greens = Vec::new();
+    for clipped in &f.shapes {
+        walk(&clipped.shape, &mut greens);
+    }
+    greens.iter().filter(on_a_ring).count()
+}
+
+/// The last row of every sentence that takes several, in the languages that part their words by spaces.
+fn last_rows(f: &Frames) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Text(t) => {
+                let spaces = t.galley.text().matches(' ').count();
+                let last = t.galley.rows.iter().skip(1).last().filter(|_| spaces > 4);
+                out.extend(last.map(|row| row.text()));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    f.shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+    out
 }
 
 fn at(f: &Frames, text: &str) -> Rect {
@@ -265,6 +288,122 @@ fn the_scan_and_its_words_fit_every_window() {
         assert!(
             !ring.expand(12.0).intersects(link),
             "{size:?}: {link:?} beside a ring that ends at {ring:?}"
+        );
+    }
+}
+
+/// The way to a first PC is whole in sight: its steps and actions stand clear of the scan's bird with nothing
+/// to scroll for, on phones and TVs, with large text (a smaller window here) and in long words too.
+#[test]
+fn the_steps_and_their_actions_fit_every_window() {
+    use super::super::safe_area::{MobileContext, SafeAreaInsets, set_mobile_context};
+    use crate::config::Language;
+    let (computer, phone, tv) = ((false, false), (true, false), (false, true));
+    // What the phone's own bars take at the top and the bottom.
+    let whole = (0.0, 0.0);
+    let mut wrong = Vec::new();
+    for (size, (top, bottom), (ios, tv)) in [
+        (vec2(1440.0, 900.0), whole, computer),
+        (vec2(960.0, 600.0), whole, computer),
+        (vec2(720.0, 480.0), whole, computer),
+        (vec2(393.0, 852.0), (47.0, 34.0), phone),
+        (vec2(375.0, 667.0), (20.0, 0.0), phone),
+        (vec2(844.0, 390.0), (0.0, 21.0), phone),
+        (vec2(667.0, 375.0), whole, phone),
+        (vec2(832.0, 750.0), (30.0, 20.0), phone),
+        (vec2(750.0, 832.0), (30.0, 20.0), phone),
+        (vec2(960.0, 540.0), whole, tv),
+        (vec2(768.0, 432.0), whole, tv),
+        (vec2(640.0, 360.0), whole, tv),
+    ] {
+        for language in Language::ALL {
+            for searching in [true, false] {
+                let mut f = first_run_frames(Vec::new());
+                f.l.settings.reduce_motion = ReduceMotion::Reduce;
+                f.l.settings.language = language;
+                (f.l.ios, f.l.tv) = (ios, tv);
+                if tv {
+                    f.l.input_source = crate::input_source::InputSource::Remote;
+                }
+                f.hosts.offline = !searching;
+                let mobile = MobileContext {
+                    safe: SafeAreaInsets {
+                        top,
+                        bottom,
+                        ..SafeAreaInsets::ZERO
+                    },
+                    touch_device: ios,
+                    ..Default::default()
+                };
+                set_mobile_context(&f.ctx, mobile);
+                f.size = size;
+                f.l.go(Screen::Hosts);
+                rest(&mut f);
+                let what = format!("{size:?} {language:?} searching {searching}");
+                let (center, step, ..) = rings(&f)[0];
+                let bird = Rect::from_center_size(center, Vec2::splat(1.6 * step));
+                let page = frame::page_top(&f.ctx);
+                let seen: Vec<_> = f.placed.iter().filter(|p| p.1.top() > page).collect();
+                assert!(seen.len() >= 5, "{what}: {:?}", f.drawn);
+                for (text, rect, _) in seen {
+                    if bird.intersects(*rect) || rect.bottom() > size.y || rect.right() > size.x {
+                        wrong.push(format!("{what}: {text} at {rect:?}, the bird at {bird:?}"));
+                    }
+                }
+                for row in last_rows(&f) {
+                    if !row.trim().contains(' ') {
+                        wrong.push(format!("{what}: {row} stands alone"));
+                    }
+                }
+                let last = f.ctx.read_response(Id::unique("first-run-help"));
+                // With the ring around it, which a finger never shows.
+                let ring = if ios {
+                    0.0
+                } else {
+                    design_tokens::FOCUS_GAP_TV + design_tokens::FOCUS_RING_WIDTH_TV
+                };
+                let last = last.expect("the last action").rect.bottom() + ring;
+                let end = size.y - frame::foot(&f.ctx).max(bottom);
+                if last > end || f.l.page_scrolled >= 0.5 {
+                    let scrolled = f.l.page_scrolled;
+                    wrong.push(format!(
+                        "{what}: {} past the end, scrolled by {scrolled}",
+                        last - end
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A heading that takes two rows starts both at the page's edge.
+#[test]
+fn a_wrapped_headings_rows_start_at_one_edge() {
+    fn starts(shape: &egui::Shape, out: &mut Vec<(char, f32)>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| starts(s, out)),
+            egui::Shape::Text(t) if t.galley.text() == "Searching for PCs\u{2026}" => {
+                let first = |row: &egui::epaint::text::PlacedRow| {
+                    let glyph = row.glyphs.first().expect("a row has letters");
+                    (glyph.chr, row.pos.x + glyph.pos.x)
+                };
+                out.extend(t.galley.rows.iter().map(first));
+            }
+            _ => {}
+        }
+    }
+    for width in [860.0, 900.0, 960.0, 1000.0] {
+        let mut f = first_run_frames(Vec::new());
+        f.size = vec2(width, 600.0);
+        f.l.go(Screen::Hosts);
+        rest(&mut f);
+        let mut rows = Vec::new();
+        f.shapes.iter().for_each(|s| starts(&s.shape, &mut rows));
+        assert!(!rows.is_empty(), "{width}: {:?}", f.drawn);
+        assert!(
+            rows.iter().all(|row| row.0 != ' ' && row.1.abs() < 0.5),
+            "{width}: {rows:?}"
         );
     }
 }

@@ -45,11 +45,13 @@ pub(super) const LOCAL_NETWORK_IOS: &str = en(
     "Can’t find a PC. Allow Nightjar in Settings › Privacy & Security › Local Network, and check that this device and the PC are on the same network.",
 );
 
+const NOT_FOUND: &str = en("PCs are not found");
+
 /// The common problems on Windows and Linux and their one-line fixes (`docs/TROUBLESHOOTING.md`).
 /// Only Windows asks about private networks.
 const PROBLEMS: [(&str, &str); 8] = [
     (
-        en("PCs are not found"),
+        NOT_FOUND,
         if cfg!(windows) {
             en(
                 "Allow Nightjar on private networks when Windows asks, or add the PC by its address with Add PC.",
@@ -724,7 +726,7 @@ impl Launcher {
                     crate::theme::plugin_metrics::inset_u8(radius::SMALL),
                 );
                 self.focus_item(&response, &format!("help-problem-{n}"), false);
-                if crate::device::HAS_APP_SETTINGS && *fix == LOCAL_NETWORK_IOS {
+                if crate::device::HAS_APP_SETTINGS && *symptom == NOT_FOUND {
                     let open = link_button(ui, first_run::OPEN_APP_SETTINGS);
                     self.focus_item(&open, "help-app-settings", false);
                     if open.clicked() {
@@ -910,7 +912,14 @@ fn card_title(ui: &mut Ui, icon: Icon, title: &str) {
 
 /// The number of a getting-started step on a filled disc.
 fn step_badge(ui: &mut Ui, n: usize) {
-    let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(NUMBER), Sense::hover());
+    number(ui, rect, n);
+}
+
+/// A step's number in its circle, here and on the first run.
+pub(super) const NUMBER: f32 = 28.0;
+
+pub(super) fn number(ui: &Ui, rect: Rect, n: usize) {
     let mut shapes = Vec::new();
     glass::control(&mut shapes, ui.ctx(), rect, rect.height() / 2.0);
     ui.painter().extend(shapes);

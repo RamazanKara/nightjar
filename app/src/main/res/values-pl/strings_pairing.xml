@@ -16,4 +16,10 @@
     <string name="pair_success_named">Sparowano z %1$s</string>
     <string name="discovery_start">Uruchom aplikację do strumieniowania na komputerze i połącz oba urządzenia z tą samą siecią.</string>
     <string name="pair_guide_enter_named">Wybierz %1$s i wpisz widoczny powyżej PIN.</string>
+    <string name="guide_app">Zainstaluj aplikację na komputerze</string>
+    <string name="guide_pair">Wybierz swój komputer, a potem „Sparuj”. Nightjar pokaże PIN; wpisz go na komputerze.</string>
+    <string name="guide_missing">Nie widać komputera?</string>
+    <string name="guide_missing_text">Nie używaj sieci Wi-Fi dla gości i wstrzymaj VPN. Albo wybierz „Dodaj komputer” i wpisz adres komputera, który Rubylight pokazuje na komputerze.</string>
+    <string name="addpc_either">Rubylight pokazuje na komputerze kod QR i adres. Wystarczy jedno z nich.</string>
+    <string name="addpc_type_address">Wpisz adres komputera</string>
 </resources>

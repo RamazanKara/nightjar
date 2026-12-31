@@ -200,6 +200,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
 
         viewChrome.bindViews();
         findViewById(R.id.discovery_add).setOnClickListener(v -> viewActions.offerAddPc());
+        findViewById(R.id.discovery_scan).setOnClickListener(v -> viewActions.scanCode());
         findViewById(R.id.discovery_help).setOnClickListener(v -> viewActions.showPairingGuide());
         findViewById(R.id.pc_list_help).setOnClickListener(v -> viewActions.showPairingGuide());
         viewChrome.updateEmptyState();

@@ -582,8 +582,8 @@ public class PcViewHostActionsTest {
             assertNotNull(sheet);
             assertTrue(sheet.isShowing());
             android.view.View choices = sheet.findViewById(android.R.id.content);
-            assertNotNull(button(choices, screen.getString(R.string.ip_hint)));
-            assertTrue(button(choices, screen.getString(R.string.addpc_scan_code)).performClick());
+            assertNotNull(button(choices, screen.getString(R.string.addpc_type_address)));
+            assertTrue(button(choices, screen.getString(R.string.addpc_scan_qr)).performClick());
             Intent scan = Shadows.shadowOf(screen).getNextStartedActivity();
             assertTrue(scan.getBooleanExtra(com.limelight.preferences.AddComputerManually.EXTRA_SCAN, false));
         } finally {

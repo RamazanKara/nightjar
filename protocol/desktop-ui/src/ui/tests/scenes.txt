@@ -143,4 +143,9 @@ b-pc-menu-day 1280x800@1 day | go pcs; click 388 280
 b-pc-menu-tv 960x540@2 night tv input=remote | go pcs; key F2
 b-pin 1280x800@1 night input=pad | go pin-choose
 b-first-run-phone-de 390x844@2 night touch safe=47,34 lang=German | go first-run
+b-first-run-settled 1280x800@1 night settled | go first-run
+b-first-run-offline-phone 390x844@2 night touch safe=47,34 offline | go first-run
+b-connecting 1280x800@1 night | ask connecting
+b-no-picture 1280x800@1 night | ask no-picture
+b-no-picture-phone-de 390x844@2 night touch safe=47,34 lang=German | ask no-picture
 b-add-day 1280x800@1 day | go dialog-add

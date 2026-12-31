@@ -16,4 +16,10 @@
     <string name="pair_success_named">Paired with %1$s</string>
     <string name="discovery_start">Start the streaming app on your PC and connect both devices to the same network.</string>
     <string name="pair_guide_enter_named">Choose %1$s and enter the PIN above.</string>
+    <string name="guide_app">Get the PC app</string>
+    <string name="guide_pair">Choose your PC and select Pair. Nightjar shows a PIN; enter it on the PC.</string>
+    <string name="guide_missing">PC not here?</string>
+    <string name="guide_missing_text">Stay off guest Wi-Fi and pause any VPN. Or choose Add PC and type the PC’s address, which Rubylight shows on the PC.</string>
+    <string name="addpc_either">Rubylight on the PC shows a QR code and the address. Either one works.</string>
+    <string name="addpc_type_address">Type the PC’s address</string>
 </resources>

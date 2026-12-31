@@ -425,7 +425,7 @@ impl Launcher {
                     dialog_title(ui, tr("Add a PC"));
                     // Keep the address and all buttons in reach above a controller keyboard.
                     if !keys_on_screen && ui.ctx().content_rect().height() >= 400.0 {
-                        ui.label(RichText::new(tr("Start the streaming app on your PC and connect both devices to the same network."))
+                        ui.label(RichText::new(tr("Type the PC’s address. Rubylight shows it on the PC."))
                             .font(regular(text::BODY)).color(ON_SURFACE_VARIANT));
                     }
                     ui.add_space(space::M);
