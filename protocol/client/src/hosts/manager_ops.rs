@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use nightjar_policy::hosts::{
-    CandidateSlot, EndpointSlot, HostReachState, filter_probe_plan_for_vpn, has_non_wan_candidate,
-    is_tunnel_address, is_wan_candidate, path_plan, poll::is_wan_address, probe_plan_with_extras,
+    CandidateSlot, EndpointSlot, HostReachState, Whereabouts, filter_probe_plan_for_vpn,
+    has_non_wan_candidate, is_tunnel_address, is_wan_candidate, path_plan, poll::is_wan_address,
+    probe_plan_with_extras,
 };
 
 use crate::http::{ServerInfo, certificate_sha256_der};
@@ -972,6 +973,14 @@ pub(super) fn apply_server_info(
         snap.entry.remote_endpoint = EndpointSlot::new(external_ip, ext_port);
     }
     snap.server_info = Some(info.clone());
+    snap.entry.shared.answered();
+}
+
+/// Days since 1970, 0 with a clock before that.
+fn today() -> u32 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| (since.as_secs() / 86_400) as u32)
 }
 
 fn replace_slot_keeping_other(
@@ -1114,6 +1123,21 @@ impl HostManager {
                 let prev_vpn_stun = t.snapshot.needs_vpn_stun;
                 if offline_now {
                     t.snapshot.state = HostReachState::Offline;
+                    // Once a day, only where the PC could have answered, and not for a PC that is
+                    // paired or has settings. The list does not show it.
+                    let today = today();
+                    let counts = t.snapshot.entry.shared.server_certificate.is_none()
+                        && t.snapshot.entry.shared.missed_day != today
+                        && self.whereabouts(&t.snapshot.entry) == Whereabouts::MaybeHome
+                        && !self.has_own_settings(uuid);
+                    let shared = &mut t.snapshot.entry.shared;
+                    if counts
+                        && shared.miss(today)
+                        && let Ok(Some((days, day))) = self.inner.store.note_missed(uuid, today)
+                    {
+                        shared.missed_days = days;
+                        shared.missed_day = day;
+                    }
                 }
                 t.snapshot.server_info = None;
                 t.snapshot.another_certificate = outcome.another_certificate;

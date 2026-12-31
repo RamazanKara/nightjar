@@ -24,6 +24,7 @@
     <string-array name="settings_tier_display" translatable="false">
         <item>video_scaling</item>
         <item>stream_orientation</item>
+        <item>screen_timeout_minutes</item>
         <item>checkbox_vrr</item>
         <item>frame_pacing</item>
     </string-array>

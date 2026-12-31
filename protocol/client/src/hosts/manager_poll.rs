@@ -80,7 +80,7 @@ impl HostManager {
         gives_details_at(host)
     }
 
-    fn whereabouts(&self, entry: &HostEntry) -> Whereabouts {
+    pub(super) fn whereabouts(&self, entry: &HostEntry) -> Whereabouts {
         #[cfg(test)]
         if let Some(set) = *self.inner.whereabouts.lock().unwrap() {
             return set;

@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">이 기기의 디코더가 회전된 크기를 지원하지 않아 스트림의 화면 비율을 유지하고 화면에 맞춰 크기를 조절합니다.</string>
     <string name="stream_flip_screen">화면 180° 뒤집기</string>
     <string name="stream_flip_unavailable">창 모드나 외부 디스플레이에서는 화면을 뒤집을 수 없습니다.</string>
+    <string name="title_screen_timeout">스트리밍 중 화면</string>
+    <string name="summary_screen_timeout">항상 켜짐은 스트리밍하는 동안 화면을 계속 켜 둡니다. 시간을 선택하면 그 시간 동안 키, 터치, 마우스, 컨트롤러 입력이 없을 때 기기 자체의 화면 꺼짐 시간이나 화면 보호기가 적용되고, 입력이 있으면 다시 화면을 켜 둡니다. 컨트롤러 자이로의 움직임은 입력으로 치지 않습니다.</string>
+    <string name="screen_timeout_never">항상 켜짐</string>
+    <string name="screen_timeout_5">5분 동안 입력이 없으면 끄기</string>
+    <string name="screen_timeout_10">10분 동안 입력이 없으면 끄기</string>
+    <string name="screen_timeout_20">20분 동안 입력이 없으면 끄기</string>
+    <string name="screen_timeout_30">30분 동안 입력이 없으면 끄기</string>
 </resources>

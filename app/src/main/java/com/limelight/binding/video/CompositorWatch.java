@@ -62,13 +62,17 @@ public final class CompositorWatch implements AutoCloseable {
 
     /** Polls once per second for keepalive action ({@link #ACTION_NONE}..{@link #ACTION_STOP}). */
     public synchronized int poll(long nowNs, boolean overlayVisible, boolean manualKeepaliveOn) {
-        return poll(nowNs, overlayVisible, manualKeepaliveOn, false);
+        return poll(nowNs, overlayVisible, manualKeepaliveOn, 0);
     }
 
-    synchronized int poll(long nowNs, boolean overlayVisible, boolean manualKeepaliveOn, boolean aboveRefresh) {
+    /** {@code exceededIntervalNs}: the display's refresh interval while the stream is above that rate, else 0. */
+    synchronized int poll(long nowNs, boolean overlayVisible, boolean manualKeepaliveOn, long exceededIntervalNs) {
         if (closed) return ACTION_NONE;
-        return (int) NightjarPolicyJni.compositorWatchOp(
-                aboveRefresh ? 8 : 3, handle, nowNs, manualKeepaliveOn ? 1L : 0L, overlayVisible);
+        if (exceededIntervalNs > 0) {
+            return (int) NightjarPolicyJni.compositorWatchOp(
+                    8, handle, nowNs, manualKeepaliveOn ? -exceededIntervalNs : exceededIntervalNs, overlayVisible);
+        }
+        return (int) NightjarPolicyJni.compositorWatchOp(3, handle, nowNs, manualKeepaliveOn ? 1L : 0L, overlayVisible);
     }
 
     /** True once automatic keepalive has proven recovery and locked on for this stream. */
@@ -80,6 +84,11 @@ public final class CompositorWatch implements AutoCloseable {
     /** True only when the keepalive locked on after render callbacks recovered. */
     public synchronized boolean isCallbackRecoveryLocked() {
         return !closed && NightjarPolicyJni.compositorWatchOp(6, handle, 0, 0, false) != 0;
+    }
+
+    /** True when the remembered probe ran to its end without callbacks, not when something cut it short. */
+    public synchronized boolean rememberedProbeFailed() {
+        return !closed && NightjarPolicyJni.compositorWatchOp(9, handle, 0, 0, false) != 0;
     }
 
     /** Drains one human-readable transition message for logging, or {@code null}. */

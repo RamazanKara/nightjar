@@ -327,6 +327,8 @@ impl HostRecord {
             full_chroma: self.full_chroma.clone(),
             pairs_by_pake: self.pairs_by_pake,
             internet_play: self.internet_play.clone(),
+            // What only the shared host manager keeps: this app polls and saves a list of its own.
+            ..Default::default()
         }
     }
 

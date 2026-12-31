@@ -157,6 +157,20 @@
         <item>chip</item>
     </string-array>
 
+    <string-array name="screen_timeout_names" translatable="false">
+        <item>@string/screen_timeout_never</item>
+        <item>@string/screen_timeout_5</item>
+        <item>@string/screen_timeout_10</item>
+        <item>@string/screen_timeout_20</item>
+        <item>@string/screen_timeout_30</item>
+    </string-array>
+    <string-array name="screen_timeout_values" translatable="false">
+        <item>0</item>
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>30</item>
+    </string-array>
     <string-array name="mobile_bitrate_names" translatable="false">
         <item>@string/mobile_bitrate_off</item>
         <item>3 Mbps</item>

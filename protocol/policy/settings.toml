@@ -723,6 +723,12 @@ type = "String"
 value = "list_mobile_bitrate_kbps"
 
 [[android_const]]
+name = "SCREEN_TIMEOUT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "screen_timeout_minutes"
+
+[[android_const]]
 name = "PREFS_VERSION_PREF_STRING"
 vis = "package"
 type = "String"
@@ -2634,6 +2640,17 @@ kind = "list"
 xml_default = "auto"
 scope = "global"
 advice = "Automatic uses landscape on phones and any orientation on tablets, squarish screens, windows and external displays. Landscape, Reverse landscape and Portrait lock the screen; Landscape (either side) turns over with the phone even when rotation is locked, but never to portrait; Rotate with device follows it within the system rotation lock. A host streaming from its virtual display starts the stream in the screen's shape, and with Rotate with device asks for the turned size while the stream runs where the host takes in-stream reconfigure. Other hosts keep the stream's size and Video scaling fits it into the turned screen. Hidden on TVs. See [orientation](video-and-latency.md#orientation)."
+
+[[android_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "0"
+scope = "global"
+desktop_key = "screen_timeout_minutes"
+advice = "Minutes without input after which a stream stops keeping the screen on; 0, the default, keeps it on for the whole stream. The device's own screen timeout, or the screensaver of a TV, then counts from that moment, so the screen goes off a little later than the chosen time. Keys, touches, a mouse, a remote and a controller's buttons, sticks and triggers keep it on again; a gyro and the small drift of a stick at rest do not. When the screen goes off, the stream is kept or ended as when you leave Nightjar. Read at stream start. See [Screen during a stream](video-and-latency.md#screen-during-a-stream)."
 
 [[android_setting]]
 key = "checkbox_vrr"
@@ -4974,11 +4991,11 @@ android_key = "video_scaling"
 
 [[desktop_setting]]
 key = "screen_timeout_minutes"
-search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
 rust_type = "u32"
 default_expr = "0"
 scope = "layer"
 override_allowed = true
+android_key = "screen_timeout_minutes"
 
 [[desktop_setting]]
 key = "align_video_top"

@@ -275,7 +275,7 @@ On a host that offers them and allows them for this device, the PC's options can
 
 ### Speakers only
 
-Choose **Speakers only** in the PC menu to hear the PC without starting a game or sharing your microphone or controls. On Android you can turn the screen off. To stop, use **Stop** in the notification or **Stop playback** in the PC menu.
+Choose **Speakers only** in the PC menu to hear the PC without starting a game or sharing your microphone or controls. On Android you can turn the screen off. To stop, use **Stop** in the notification or **Stop playback** in the PC menu. On Android 13 and later, Nightjar asks once whether it may show that notification. If you say no, the sound plays all the same and **Stop playback** ends it.
 
 The PC must allow this device to view streams and launch apps. Turn on audio streaming and choose **System audio** as the source on the PC. Its own speakers stay on.
 

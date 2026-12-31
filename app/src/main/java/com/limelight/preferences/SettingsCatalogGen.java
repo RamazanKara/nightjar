@@ -14,6 +14,7 @@ public class SettingsCatalogGen {
     static final String BITRATE_PREF_STRING = "seekbar_bitrate_kbps";
     static final String BITRATE_USER_SET_PREF_STRING = "bitrate_user_set";
     static final String MOBILE_BITRATE_PREF_STRING = "list_mobile_bitrate_kbps";
+    static final String SCREEN_TIMEOUT_PREF_STRING = "screen_timeout_minutes";
     static final String PREFS_VERSION_PREF_STRING = "prefs_version";
     static final int NATIVE_DEFAULTS_VERSION = 2;
     static final int FOLLOW_SCREEN_VERSION = 3;
@@ -408,6 +409,7 @@ public class SettingsCatalogGen {
             {"checkbox_thermal_protection", "overheating", "hot phone", "throttling"},
             {"video_scaling", "black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"},
             {"stream_orientation", "portrait", "landscape", "rotate screen"},
+            {"screen_timeout_minutes", "screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"},
             {"checkbox_vrr", "gsync", "freesync", "screen tearing", "adaptive sync"},
             {"frame_pacing", "vsync", "input lag", "stutter", "screen tearing", "judder", "lowest latency"},
             {"checkbox_reduce_refresh_rate", "battery life", "power saving", "60 hz"},
