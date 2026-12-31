@@ -533,6 +533,7 @@
     <string name="hdr_format_auto">自動</string>
     <string name="hdr_format_no_dolby_vision">不使用 Dolby Vision</string>
     <string name="hdr_format_hdr10">僅 HDR10</string>
+    <string name="hdr_format_hdr10_plus">HDR10+ (延遲較高)</string>
     <string name="host_error_next_step">解決方法：%1$s</string>
     <string name="host_error_technical_detail">技術詳細資料：%1$s</string>
     <string name="stream_dvr_title">即時重播</string>

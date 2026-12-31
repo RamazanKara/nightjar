@@ -1159,11 +1159,11 @@ fn row_counts_at_defaults() {
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center" and "Plugins" show on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    137
+    138
 } else if cfg!(windows) {
-    139
-} else {
     140
+} else {
+    141
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
@@ -1676,6 +1676,28 @@ fn inactive_video_choices_follow_the_effective_display_and_codec() {
 }
 
 #[test]
+fn the_screens_hdr_switch_shows_only_where_windows_can_switch_it() {
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (switchable, screen, shown) in [
+        (false, Screen::Settings, false),
+        (true, Screen::Settings, true),
+        (true, Screen::HostSettings(id), false),
+    ] {
+        f.l.hdr_switchable = switchable;
+        f.l.go(screen);
+        in_section(&mut f, "Video");
+        assert_eq!(
+            setting_keys(&f).contains(&"hdr_screen_switch"),
+            shown,
+            "{switchable} {screen:?}"
+        );
+    }
+    assert!(f.l.settings.hdr_screen_switch, "on by itself");
+}
+
+#[test]
 fn inactive_search_obeys_device_eligibility_even_with_overrides() {
     let mut f = settings_with(Settings {
         hdr_max_brightness: true,
@@ -1698,6 +1720,16 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         for (query, key, eligible) in [
             ("Max brightness in HDR", "hdr_max_brightness", ios),
             ("HDR white level", "hdr_white_nits", ios),
+            (
+                "Home button shows the Home Screen",
+                "home_button_home_screen",
+                ios,
+            ),
+            (
+                "L3+R3 for the floating button",
+                "floating_button_stick_clicks",
+                ios,
+            ),
             (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",

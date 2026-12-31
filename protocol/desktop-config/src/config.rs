@@ -43,6 +43,13 @@ pub use start_bitrate::*;
 use store::HOTKEYS_FILE;
 pub use store::*;
 
+/// A build for Apple's App Store (`package-ios.py --app-store`), which refuses undocumented
+/// interfaces: it has no way to an iPhone's Home Screen.
+pub const APP_STORE: bool = match option_env!("NIGHTJAR_APP_STORE") {
+    Some(value) => matches!(value.as_bytes(), b"1"),
+    None => false,
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -74,6 +81,10 @@ pub struct Settings {
     pub quality_min_fps: u32,
     pub codec: CodecPreference,
     pub hdr: bool,
+    /// "Turn on this screen's HDR for HDR streams" (Windows, `hdr_switch`): a screen that can show
+    /// HDR and has it off in Windows is switched on for a stream with HDR turned on by hand, and
+    /// back afterwards. For this computer's screens, not a PC's or a profile's.
+    pub hdr_screen_switch: bool,
     /// "HDR brightness follows the desktop" (Linux): an HDR stream on a Wayland desktop scales
     /// with the desktop's brightness instead of showing at the brightness the PC sends
     /// (`stream::wl_scanout::Brightness`). Off: the PC's absolute brightness, which HDR10 means
@@ -156,6 +167,8 @@ pub struct Settings {
     /// In Automatic mouse mode, capture the mouse while dragging with the right button.
     pub right_drag_camera: bool,
     pub mouse_speed: u32,
+    /// How far the PC scrolls for a wheel turn or a trackpad's swipe, in percent (1 to 300).
+    pub scroll_speed: u32,
     pub mouse_nav_buttons: bool,
     /// A touchpad's fingers go to a PC that takes touchpad contacts (Foundation Sunshine,
     /// Rubylight) instead of the pointer the system makes of them: Raw Input on Windows, evdev
@@ -200,6 +213,9 @@ pub struct Settings {
     /// Holding the controller's Guide (Home) button this long opens the stream menu; a shorter
     /// press still goes to the PC. 0 is off (one of [`GUIDE_HOLD_MS`], Android's stored values).
     pub guide_hold_ms: u32,
+    /// iPhone and iPad: a short press of the controller's home button shows the Home Screen instead
+    /// of going to the PC. Only with [`Self::guide_hold_ms`], which tells a short press from a hold.
+    pub home_button_home_screen: bool,
     pub gamepad_quit_combo: GamepadQuitCombo,
     /// Buttons held together that open the Control Center, and close it again: Start+Select unless
     /// another is chosen, none when Unset; never the quit combo ([`crate::gamepad_types::menu_combo_mask`]).
@@ -495,6 +511,9 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
+    /// iPhone and iPad: L3 and R3 pressed together hide or show that button during a stream. Off by
+    /// default: games use both stick clicks too.
+    pub floating_button_stick_clicks: bool,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).

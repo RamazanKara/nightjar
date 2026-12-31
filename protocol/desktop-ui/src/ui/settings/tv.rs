@@ -26,6 +26,7 @@ const HIDDEN: &[&str] = &[
     "adaptive_quality",
     "quality_min_short_edge",
     "quality_min_fps",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     "rtx_hdr",
     "rtx_video",
@@ -45,6 +46,7 @@ const HIDDEN: &[&str] = &[
     // webOS TVs too)
     "right_drag_camera",
     "pointer_region_lock",
+    "scroll_speed",
     "clipboard_sync",
     "native_touchpad",
     "stream_hotkeys",
@@ -159,6 +161,7 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     "disable_ui_gamepad",
     "mouse_mode",
     "mouse_speed",
+    "scroll_speed",
     "clipboard_sync",
     "capture_system_keys",
     "system_keys_fullscreen_only",

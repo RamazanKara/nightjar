@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Otomatik</string>
     <string name="audio_passthrough_ac3">Yalnızca Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Yalnızca Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Optik veya ARC için Dolby Digital (AC3)</string>
     <string name="audio_passthrough_output_fallback">Bu çıkış veya hoparlör düzeni %1$s biçimini desteklemiyor. Opus kullanılıyor.</string>
     <string name="audio_passthrough_host_fallback">Bilgisayar %1$s biçimini onaylamadı. Opus kullanılıyor.</string>
     <string name="audio_output_stereo_only">Bu çıkış yalnızca stereo çalıyor; bu yüzden çevresel ses iki kanala indiriliyor.</string>

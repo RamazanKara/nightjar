@@ -1,6 +1,7 @@
 package com.limelight.binding.audio;
 
 import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.os.Build;
 
@@ -13,6 +14,8 @@ import com.limelight.utils.ProblemReport;
 /**
  * Compressed AC3/E-AC3 passthrough {@link AudioTrack} output for {@link AndroidAudioRenderer}.
  * Handles format validation, route-change rebuilds, late-frame dropping, and diagnostics on Android 10+.
+ *
+ * <p>The way through {@link Spdif} bursts comes from Moonlight V+ (ghjkllasdf-fake, GPL-3.0), commit 0ff7da58 (#617).
  */
 final class AudioEncodedOutput {
     /** Each AC3/E-AC3 frame is 1536 samples at 48 kHz (32 ms). */
@@ -31,6 +34,20 @@ final class AudioEncodedOutput {
     private int writesInFlight;
     private boolean flushBeforeResume;
     private int codec, bufferBytes;
+    volatile boolean spdif;
+    private final short[] burst = new short[Spdif.BURST_WORDS];
+    // An output that takes no bursts plays them as loud noise. After so many tries in a row without one that does, a
+    // few seconds with a screen that switches its mode, the stream goes on with Opus.
+    private static final int SPDIF_TRIES = 4;
+    // How long a new track waits, silent, for Android to say where it plays.
+    private static final int ROUTE_WAIT_MS = 500;
+    private long routeWaitUntil;
+    private int spdifFailures;
+    volatile boolean spdifRefused;
+    private boolean spdifRefusalTold;
+    volatile Runnable onSpdifRefused;
+    // A burst cut short: the rest of it must not start the next one. The audio thread's own.
+    private boolean brokenBurst;
     // A passthrough output that cannot be rebuilt says so once per stream, not once a second.
     private boolean failureShown;
     private long nextRecreateAt, nextWriteWarningAt;
@@ -45,6 +62,8 @@ final class AudioEncodedOutput {
 
     int setup(MoonBridge.AudioConfiguration audioConfiguration, int codec) {
         failureShown = false;
+        spdifFailures = 0;
+        spdifRefusalTold = false;
         active = false;
         synchronized (muteLock) {
             mutedPaused = false;
@@ -68,12 +87,16 @@ final class AudioEncodedOutput {
     private int buildTrack() {
         // setup checked already; this keeps the route-change rebuild on Android 10 too.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return failed("needs Android 10 or later");
-        int encoding = AudioPassthrough.encoding(codec);
-        int mask = AudioPassthrough.channelMask(renderer.channels);
+        if (spdif && !renderer.outputTakesSpdif()) return spdifFailed("the output takes no IEC 61937");
+        int encoding = spdif ? AudioFormat.ENCODING_IEC61937 : AudioPassthrough.encoding(codec);
+        int mask = spdif ? AudioFormat.CHANNEL_OUT_STEREO : AudioPassthrough.channelMask(renderer.channels);
         AudioTrack created;
         try {
-            bufferBytes = Math.max(AudioTrack.getMinBufferSize(renderer.sampleRate, mask, encoding),
-                    2 * AudioPassthrough.MAX_FRAME_BYTES);
+            int least = renderer.minEncodedBuffer(mask, encoding);
+            if (spdif && least <= 0) return spdifFailed("no buffer for IEC 61937: " + least);
+            // Whole bursts, and four of them: a receiver that runs dry goes silent until it finds the format again.
+            bufferBytes = spdif ? Math.max(4, (least + Spdif.BURST_BYTES - 1) / Spdif.BURST_BYTES) * Spdif.BURST_BYTES
+                    : Math.max(least, 2 * AudioPassthrough.MAX_FRAME_BYTES);
             created = renderer.createEncodedTrack(encoding, mask, bufferBytes);
         } catch (RuntimeException e) {
             synchronized (muteLock) {
@@ -82,6 +105,7 @@ final class AudioEncodedOutput {
                 flushBeforeResume = false;
                 muteGeneration++;
             }
+            if (spdif) return spdifFailed(String.valueOf(e.getMessage()));
             return failed("the audio output refused " + AudioPassthrough.names(codec) + ": " + e.getMessage());
         }
         synchronized (muteLock) {
@@ -95,8 +119,16 @@ final class AudioEncodedOutput {
                 mutedPaused = false;
             }
         }
-        LimeLog.info("Audio output: " + AudioPassthrough.names(codec) + " passthrough, " + renderer.channels + " channels");
+        routeWaitUntil = renderer.uptimeMillis() + ROUTE_WAIT_MS;
+        LimeLog.info("Audio output: " + AudioPassthrough.names(codec) + (spdif ? " passthrough in IEC 61937, " : " passthrough, ") + renderer.channels + " channels");
         report();
+        return 0;
+    }
+
+    // The stream starts all the same, silent: play() tries again, and then has it start over with Opus.
+    private int spdifFailed(String reason) {
+        LimeLog.warning("Audio passthrough: no IEC 61937 track: " + reason);
+        if (++spdifFailures >= SPDIF_TRIES) spdifRefused = true;
         return 0;
     }
 
@@ -114,6 +146,12 @@ final class AudioEncodedOutput {
 
     /** Moves the playing track to {@code device}; one that does not take the format ends it, and it is made again. */
     void moveTo(AudioDeviceInfo device) {
+        if (spdif && !renderer.outputTakesSpdif()) {
+            LimeLog.warning("Audio passthrough: the output picked takes no IEC 61937");
+            releaseTrackOnly();
+            spdifRefused = true;
+            return;
+        }
         AudioOutputSupport.moveTrack(track, device);
     }
 
@@ -127,7 +165,7 @@ final class AudioEncodedOutput {
             } catch (RuntimeException ignored) {}
         }
         ProblemReport.setAudioDiagnostics("AudioTrack passthrough: codec=" + AudioPassthrough.names(codec) +
-                ", channels=" + renderer.channels + ", bufferBytes=" + bufferBytes +
+                ", channels=" + renderer.channels + (spdif ? " in IEC 61937" : "") + ", bufferBytes=" + bufferBytes +
                 ", route=" + AudioDiagnostics.route(routed, new int[0]) + ", " +
                 AudioDiagnostics.drops(renderer.lateDropped, renderer.droppedWrites));
     }
@@ -179,6 +217,23 @@ final class AudioEncodedOutput {
 
     // A lost frame never reaches here: the sink hears a gap, never a broken frame.
     void play(byte[] frame, int length) {
+        if (spdif && !spdifRefused) {
+            Boolean takes = track == null ? null : renderer.routeTakesSpdif(track);
+            if (Boolean.TRUE.equals(takes)) {
+                spdifFailures = 0;
+            } else if (takes == null) {
+                if (track != null && renderer.uptimeMillis() < routeWaitUntil) return;
+            } else {
+                // Android moved the track on its own.
+                releaseTrackOnly();
+                spdifFailed("the sound went to an output without it");
+            }
+        }
+        if (spdifRefused) {
+            if (!spdifRefusalTold && onSpdifRefused != null) onSpdifRefused.run();
+            spdifRefusalTold = true;
+            return;
+        }
         final long gen;
         final AudioTrack targetTrack;
         synchronized (muteLock) {
@@ -218,7 +273,7 @@ final class AudioEncodedOutput {
                     mutedDuringWrite = true;
                     AudioTrack current = track;
                     if (current == targetTrack && (current != null || active)) {
-                        if (written > 0 || !mutedPaused) {
+                        if (written > 0 || brokenBurst || !mutedPaused) {
                             mutedPaused = true;
                             muteGeneration++;
                             renderer.pauseAndFlushEncodedTrack(current);
@@ -231,7 +286,11 @@ final class AudioEncodedOutput {
                     } else if (writesInFlight == 0) {
                         flushBeforeResume = false;
                     }
+                } else if (brokenBurst && track == targetTrack) {
+                    renderer.pauseAndFlushEncodedTrack(targetTrack);
+                    if (!renderer.playbackStopping()) renderer.resumeEncodedTrack(targetTrack);
                 }
+                brokenBurst = false;
             }
         }
         if (written == length) return;
@@ -269,6 +328,18 @@ final class AudioEncodedOutput {
     int write(byte[] frame, int length) {
         AudioTrack current = track;
         if (current == null) return AudioTrack.ERROR_DEAD_OBJECT;
+        if (spdif) {
+            if (!Spdif.pack(frame, length, burst)) return 0;
+            int offset = 0, written = 0;
+            while (offset < burst.length) {
+                written = current.write(burst, offset, burst.length - offset, AudioTrack.WRITE_BLOCKING);
+                if (written <= 0) break;
+                offset += written;
+            }
+            if (offset == burst.length) return length;
+            brokenBurst = offset > 0;
+            return written;
+        }
         return current.write(frame, 0, length, AudioTrack.WRITE_BLOCKING);
     }
 

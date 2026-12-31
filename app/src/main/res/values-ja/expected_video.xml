@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">画面は要求された%1$s Hzではなく%2$s Hzのままです。Androidは理由を示していません（モード：%3$s Hz）。</string>
     <string name="stream_vrr_arr_half_rate">画面には %2$d fps のうち %1$d fps しか表示されていません。Android がストリームの半分のレートに制限しています。</string>
     <string name="stream_hdr_mode_unsupported">この画面モードはHDRを表示できないため、ストリームはSDRです。</string>
+    <string name="stream_hdr_lowers_refresh">この画面でHDRを表示できるのは%1$s Hzのみのため、ストリームは%2$s Hzではなく%1$s Hzで動作します。高いレートにするにはHDRをオフにしてください。</string>
     <string name="stream_hdr_not_negotiated">HDRを要求しましたが、PCがHDR映像を送らなかったため、ストリームはSDRです。</string>
     <string name="stream_hdr_host_sdr">HDRを要求しましたが、PCはSDRと報告しています。Windowsでストリーミング中のディスプレイのHDRをオンにしてください。</string>
     <string name="stream_hdr_no_metadata">HDRはオンですが、PCがマスタリングデータを送らなかったため、明るさが正しく見えない場合があります。</string>

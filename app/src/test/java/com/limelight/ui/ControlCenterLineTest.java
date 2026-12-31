@@ -559,11 +559,21 @@ public class ControlCenterLineTest {
 
     // --- What the stream says
 
+    // Asking the battery driver itself can hold up the UI thread for seconds, so its answer must not show.
+    private static void batteryAt76() {
+        Context app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf((android.os.BatteryManager) app.getSystemService(Context.BATTERY_SERVICE))
+                .setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 11);
+        app.sendStickyBroadcast(new android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED)
+                .putExtra(android.os.BatteryManager.EXTRA_PRESENT, true)
+                .putExtra(android.os.BatteryManager.EXTRA_LEVEL, 76)
+                .putExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+    }
+
     @Test
     public void theLineSaysHowTheStreamIsDoingAndOpensItsDiagnostics() throws Exception {
         try (Stream stream = new Stream()) {
-            Shadows.shadowOf((android.os.BatteryManager) stream.activity.getSystemService(Context.BATTERY_SERVICE))
-                    .setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 76);
+            batteryAt76();
             byKeys(stream.dock().panel());
             stream.menu.refresh();
             stream.layOut();
@@ -1637,8 +1647,7 @@ public class ControlCenterLineTest {
 
     @Test
     public void previews() throws Exception {
-        Shadows.shadowOf((android.os.BatteryManager) RuntimeEnvironment.getApplication().getSystemService(Context.BATTERY_SERVICE))
-                .setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 76);
+        batteryAt76();
         File directory = ScreenShots.directory("center-line");
         String[][] screens = {{"phone", PHONE}, {"phone-small", PHONE_SMALL}, {"handheld", HANDHELD}, {"phone-side", PHONE_SIDE}, {"tv", TELEVISION}, {"tablet", TABLET}};
         for (String language : new String[] {"en", "de", "ja"}) {

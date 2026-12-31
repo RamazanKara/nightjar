@@ -1219,6 +1219,13 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launch(host, app, resume, kind, LaunchFrom::Retry);
                 }
             }
+            Command::RetryLaunchInSdr => {
+                if let Some((host, app, resume, kind)) = self.failed_launch.take() {
+                    self.sdr_once = true;
+                    let host = self.hosts.canonical_id(host);
+                    self.launch(host, app, resume, kind, LaunchFrom::Retry);
+                }
+            }
             Command::TestConnection => self.launcher.test_connection(self.waker.clone()),
             Command::SearchAgain => {
                 if !self.hosts.search_again() {

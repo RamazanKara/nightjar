@@ -109,8 +109,8 @@ public enum GlassTier {
         return null;
     }
 
-    /** A saved verdict applies only to the same app version and OS build. */
+    /** A saved verdict applies only to the same app version and OS build. Betas share one version code, so by name. */
     static String versionKey() {
-        return "v" + BuildConfig.VERSION_CODE + "-" + Build.FINGERPRINT;
+        return "v" + BuildConfig.VERSION_NAME + "-" + Build.FINGERPRINT;
     }
 }

@@ -1,5 +1,7 @@
 package com.limelight.binding.video;
 
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.media.MediaCodecInfo.CodecProfileLevel;
 import android.media.MediaFormat;
 import android.os.Build;
@@ -101,7 +103,7 @@ public final class HdrPolicy {
     }
 
     /** The screen's types as the policy sees them: HLG alone for an HDR screen under debug_hdr_hlg_only. */
-    static int[] effectiveHdrTypes(int[] types) {
+    public static int[] effectiveHdrTypes(int[] types) {
         if (!NightjarPolicyJni.hdrShouldForceHlgOnly(debugHlgOnly, displayTypesMask(types))) {
             return types;
         }
@@ -129,10 +131,25 @@ public final class HdrPolicy {
         return effectiveHdrTypes(all);
     }
 
-    public static Refusal displayRefusal(Display display, boolean enabled, int hostHdrFormats,
-                                         HdrFormatPolicy.DrawnSurface surface) {
-        return displayRefusal(Build.VERSION.SDK_INT, enabled, displayHdrTypes(display), anyModeHdrTypes(display),
-                hostHdrFormats, surface);
+    /**
+     * The kinds of HDR the settings go by: the screen's own, or on a TV (Android 14 and later) those of its other modes
+     * where the menu runs in one without HDR10. Not where the current mode has it and the TV's own settings keep HDR off.
+     * From Moonlight V+ (qiin2333, GPL-3.0), commit ff50acee (#502).
+     */
+    public static int[] offeredHdrTypes(Context context, Display display) {
+        int[] now = displayHdrTypes(display);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || hasHdr10(now)
+                || !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                || hasHdr10(display.getMode().getSupportedHdrTypes())) {
+            return now;
+        }
+        int[] any = anyModeHdrTypes(display);
+        return hasHdr10(any) ? any : now;
+    }
+
+    /** Whether the settings offer HDR. */
+    public static boolean offersHdr10(Context context, Display display) {
+        return hasHdr10(offeredHdrTypes(context, display));
     }
 
     /** HDR10 PQ is what the PC encodes; HLG and Dolby Vision on the panel do not stand in for it. */

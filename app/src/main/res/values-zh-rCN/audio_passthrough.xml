@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">自动</string>
     <string name="audio_passthrough_ac3">仅限 Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">仅限 Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">用于光纤或 ARC 的 Dolby Digital (AC3)</string>
     <string name="audio_passthrough_output_fallback">此音频输出或扬声器布局不支持 %1$s，已改用 Opus。</string>
     <string name="audio_passthrough_host_fallback">电脑未确认 %1$s，已改用 Opus。</string>
     <string name="audio_output_stereo_only">此输出仅支持立体声，因此环绕声会混合为两个声道播放。</string>

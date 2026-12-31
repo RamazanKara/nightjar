@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Automático</string>
     <string name="audio_passthrough_ac3">Solo Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Solo Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) para óptico o ARC</string>
     <string name="audio_passthrough_output_fallback">Esta salida o configuración de altavoces no admite %1$s. Se usará Opus.</string>
     <string name="audio_passthrough_host_fallback">El PC no ha confirmado %1$s. Se usará Opus.</string>
     <string name="audio_output_stereo_only">Esta salida solo reproduce estéreo, así que el sonido envolvente se mezcla en dos canales.</string>

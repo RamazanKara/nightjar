@@ -18,6 +18,8 @@ import com.limelight.utils.ProblemReport;
 public class SwitchProController extends AbstractController {
     private static final int REPLY_WAIT_MS = 100;
     private static final int ATTEMPTS = 5;
+    // For each stick read, long or in parts: a pad that answers neither starts no later than with one read.
+    private static final int STICK_ATTEMPTS = 2;
     private static final long RUMBLE_REPEAT_MS = 50;
 
     private final UsbDevice device;
@@ -143,7 +145,11 @@ public class SwitchProController extends AbstractController {
 
     // Returns the offset of the data in buffer, or -1.
     private int spiRead(byte[] buffer, int address, int size) {
-        for (int attempt = 0; attempt < ATTEMPTS && !stopped; attempt++) {
+        return spiRead(buffer, address, size, ATTEMPTS);
+    }
+
+    private int spiRead(byte[] buffer, int address, int size, int attempts) {
+        for (int attempt = 0; attempt < attempts && !stopped; attempt++) {
             if (write(output.spiRead(address, size)) &&
                     awaitReply(buffer, (r, n) -> SwitchProReport.spiReadData(r, n, address, size) >= 0) > 0) {
                 return SwitchProReport.spiReadData(buffer, buffer.length, address, size);
@@ -152,20 +158,35 @@ public class SwitchProController extends AbstractController {
         return -1;
     }
 
-    private void loadStickCalibration(byte[] buffer) {
-        byte[] user = null;
-        int offset = spiRead(buffer, SwitchProReport.SPI_STICK_USER, SwitchProReport.SPI_STICK_USER_SIZE);
+    /**
+     * Reads a block whole, and where the pad ignores the long read, part by part: some answer short reads only, others
+     * hold real values only in the long one. From Moonlight V+ (qiin2333, GPL-3.0), commit db92ba6c (#814).
+     */
+    private byte[] readSticks(byte[] buffer, int address, int size, int... parts) {
+        byte[] block = new byte[size];
+        int offset = spiRead(buffer, address, size, STICK_ATTEMPTS);
         if (offset >= 0) {
-            user = new byte[SwitchProReport.SPI_STICK_USER_SIZE];
-            System.arraycopy(buffer, offset, user, 0, user.length);
+            System.arraycopy(buffer, offset, block, 0, size);
+            return block;
         }
+        int at = 0;
+        for (int part : parts) {
+            offset = spiRead(buffer, address + at, part, STICK_ATTEMPTS);
+            if (offset < 0) {
+                return null;
+            }
+            System.arraycopy(buffer, offset, block, at, part);
+            at += part;
+        }
+        return block;
+    }
+
+    private void loadStickCalibration(byte[] buffer) {
+        // Magic and stick, left then right.
+        byte[] user = readSticks(buffer, SwitchProReport.SPI_STICK_USER, SwitchProReport.SPI_STICK_USER_SIZE, 2, 9, 2, 9);
         byte[] factory = null;
         if (!SwitchProReport.StickCalibration.hasUserLeft(user) || !SwitchProReport.StickCalibration.hasUserRight(user)) {
-            offset = spiRead(buffer, SwitchProReport.SPI_STICK_FACTORY, SwitchProReport.SPI_STICK_FACTORY_SIZE);
-            if (offset >= 0) {
-                factory = new byte[SwitchProReport.SPI_STICK_FACTORY_SIZE];
-                System.arraycopy(buffer, offset, factory, 0, factory.length);
-            }
+            factory = readSticks(buffer, SwitchProReport.SPI_STICK_FACTORY, SwitchProReport.SPI_STICK_FACTORY_SIZE, 9, 9);
         }
         if (!sticks.load(user, factory)) {
             LimeLog.warning("Switch Pro stick calibration unreadable; using defaults");
