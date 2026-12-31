@@ -53,6 +53,15 @@ impl Timeline {
         }))
     }
 
+    /// How long ago the launch request arrived.
+    pub fn elapsed(&self) -> Duration {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .began
+            .elapsed()
+    }
+
     /// The step's place in the list, if it was taken.
     fn add(&self, name: &'static str, began: Instant, took: Took) -> Option<usize> {
         let mut inner = self.0.lock().unwrap_or_else(PoisonError::into_inner);
