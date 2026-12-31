@@ -554,6 +554,8 @@ pub(crate) fn show(
                 )
             }),
         now: now(s),
+        // They cannot open over split screen's other side, which plays on.
+        app_settings: cfg!(target_os = "ios") && !s.closes_app && overlay.split_card.is_none(),
         vitals: center::Vitals {
             health: s.overlay.compact.health,
             battery: s.battery_percent(),
@@ -742,6 +744,8 @@ struct Around<'a> {
     curtain: Option<(stream_menu::AppTile<'static>, Option<String>)>,
     now: stream_menu::Now,
     vitals: center::Vitals,
+    /// More offers Nightjar's settings.
+    app_settings: bool,
     notice: Option<String>,
     /// What the tuning line can set.
     settings: &'a [(&'static str, &'static str)],
@@ -896,7 +900,7 @@ fn drawer(
         center::View::More if on_module => {
             let mut opened = None;
             let shown = center::page(ctx, &mut menu.center, dock, frame, back, |ui, _| {
-                opened = center::grid(ui, dock, |module| match module {
+                opened = center::grid(ui, dock, around.app_settings, |module| match module {
                     Module::Picture => around.now.picture.as_deref().map(Into::into),
                     Module::Audio => {
                         let sound = around.now.sound.as_ref();
@@ -905,8 +909,12 @@ fn drawer(
                     _ => None,
                 });
             });
-            if let Some(module) = opened {
-                menu.select(ctx, module);
+            match opened {
+                Some(center::Opened::Module(module)) => menu.select(ctx, module),
+                Some(center::Opened::Settings) => {
+                    done.act = Some(Act::Card(Chosen::Tile(center::SETTINGS)));
+                }
+                None => {}
             }
             shown
         }

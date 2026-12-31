@@ -117,6 +117,7 @@ impl Menu {
                 curtain: None,
                 now: stream_menu::Now::default(),
                 vitals: center::Vitals::default(),
+                app_settings: false,
                 notice: None,
                 settings,
                 can_undo: self.scaling != 0,

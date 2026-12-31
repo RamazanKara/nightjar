@@ -117,6 +117,10 @@ pub(crate) fn run_action(
         "onscreen_controls" => s.toggle_onscreen_controls(pads),
         "controls_below" => s.settings.osc_below = !s.settings.osc_below,
         "video_output" => s.settings.external_display = !s.on_monitor(),
+        ui::control_center::SETTINGS => {
+            s.settings_after = Some(strings::en("Quick settings"));
+            s.exit = Some(Exit::User);
+        }
         "clipboard_send" => s.clipboard(true),
         "clipboard_receive" => s.clipboard(false),
         SCREENSHOT => {
