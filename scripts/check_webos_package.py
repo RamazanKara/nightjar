@@ -9,6 +9,10 @@ Nightjar can say anything. A bundled library that lacks a function Nightjar look
 same way. A program that exports functions hands them to LG's libraries in place of the TV's own.
 This reads the packed files themselves, so it also catches a wrong library or a stale
 file that got into the package after the build.
+
+There are two apps for LG TVs, and only Nightjar Root does anything as root, through Homebrew
+Channel's service. The app for every TV must not name that service at all, and Nightjar Root must
+name its root command: so neither package can hold the other one's program.
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ SDL = "lib/backports/libSDL2-2.0.so.0"
 OPUS = "lib/libopus.so.0"
 NETWORKS = ("lib/librltsnet.so", "lib/libzt.so")
 LOADER = "/lib/ld-linux.so.3"
+HOMEBREW_SERVICE = b"org.webosbrew."
+ROOT_COMMAND = b"luna://org.webosbrew.hbchannel.service/exec"
 # The C library's own parts. Everything else Nightjar uses on a TV (SDL, NDL, Opus, OpenGL ES) it
 # opens itself when it runs, so another name here means something was linked by accident.
 C_LIBRARY = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "ld-linux.so.3"}
@@ -118,11 +124,31 @@ def package_problems(files: dict[str, bytes], *, inspect=readelf, networks=False
     return problems
 
 
+def app_problems(ipk: Path, appinfo: dict, files: dict[str, bytes]) -> list[str]:
+    """Whether the package is the app its name says, and holds that app's program."""
+    app_id, packed = appinfo.get("id"), appinfo.get("version")
+    try:
+        name = gen_webos_repo.package_name(app_id, packed)
+    except ValueError as error:
+        return [str(error)]
+    problems = [] if ipk.name == name else [f"it holds {app_id} {packed}, whose package is called {name}"]
+    if app_id == gen_webos_repo.ROOT_APP:
+        if ROOT_COMMAND not in files.get(PROGRAM, b""):
+            problems.append(f"{PROGRAM} has no root command, so it is not the program of Nightjar Root")
+    else:
+        # Every file, not only the program: a script or a page could make the call as well.
+        problems += [f"{name} names Homebrew Channel's service, which only Nightjar Root may use"
+                     for name, data in sorted(files.items()) if HOMEBREW_SERVICE in data]
+    return problems
+
+
 def check(ipk: Path, max_glibc: str, version: str | None = None, *, networks=False, sysroot=None) -> None:
     """Raises ValueError with everything that is wrong with the package."""
     files = app_files(ipk)
     problems = package_problems(files, networks=networks)
-    packed = gen_webos_repo.read_ipk_metadata(ipk)[0].get("version")
+    appinfo = gen_webos_repo.read_ipk_metadata(ipk)[0]
+    problems += app_problems(ipk, appinfo, files)
+    packed = appinfo.get("version")
     if version is not None and packed != version:
         problems.append(f"it says version {packed}, not {version}")
     try:

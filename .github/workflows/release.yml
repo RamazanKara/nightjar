@@ -201,6 +201,7 @@ jobs:
               },
               "webos-release": {
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
+                  f"com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
               },
           }
           optional_files = {
@@ -1079,7 +1080,8 @@ jobs:
     # 32-bit ARM soft-float userland (armv7-unknown-linux-gnueabi, linked with zig against glibc
     # 2.24), downloads webosbrew's SDL-webOS 2.30.12 (verified by SHA-256), builds Opus and packs
     # com.butterpollo.nightjar_<version>_arm.ipk, the one package for every TV, with
-    # scripts/package-webos.py.
+    # scripts/package-webos.py; and Nightjar Root, the app for rooted TVs, from the same sources as
+    # com.butterpollo.nightjar.root_<version>_arm-rooted.ipk.
     needs: preflight
     if: needs.preflight.outputs.promote_run == ''
     runs-on: ubuntu-latest
@@ -1122,7 +1124,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: webos-release
-          path: protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
+          # The action has checked that both are there.
+          path: |
+            protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
+            protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk
           if-no-files-found: error
 
   decky:
@@ -1392,7 +1397,9 @@ jobs:
           PY
       - name: Verify final network packages and source, including promoted builds
         run: |
-          python3 scripts/check_webos_package.py "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" --max-glibc 2.24 --version "$VERSION" --networks
+          for ipk in "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" "webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk"; do
+            python3 scripts/check_webos_package.py "$ipk" --max-glibc 2.24 --version "$VERSION" --networks
+          done
           python3 protocol/traverse/test_network_sources.py android/nightjar-network-sdk-sources.tar.gz
           python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-x86_64.tar.gz" --linux-arch amd64
           python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-aarch64.tar.gz" --linux-arch arm64
@@ -1449,7 +1456,10 @@ jobs:
               (
                   "LG webOS",
                   "required",
-                  [f"webos/com.butterpollo.nightjar_{version}_arm.ipk"],
+                  [
+                      f"webos/com.butterpollo.nightjar_{version}_arm.ipk",
+                      f"webos/com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
+                  ],
               ),
               (
                   "Decky plugin",
@@ -1550,6 +1560,7 @@ jobs:
               ], True),
               ("webos-release", "webos", [
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
+                  f"com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
               ], True),
               ("decky-release", "decky-plugin", [
                   "nightjar-decky.zip",
@@ -1609,18 +1620,23 @@ jobs:
           overwrite: true
           retention-days: 7
           if-no-files-found: error
-      # What webosbrew's app catalog reads: always there in a stable release, under this name.
-      - name: Generate the webOS release manifest
+      # What webosbrew's app catalog reads, one for each app: always there in a stable release, under these names.
+      - name: Generate the webOS release manifests
         if: ${{ !contains(env.VERSION, '-') }}
         run: |
-          ipk="webos/com.butterpollo.nightjar_${VERSION}_arm.ipk"
           release="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}"
-          python3 scripts/gen_webos_repo.py --ipk "$ipk" --version "$VERSION" --max-glibc 2.24 \
-            --ipk-url "$release/$(basename "$ipk")" \
+          python3 scripts/gen_webos_repo.py --version "$VERSION" --max-glibc 2.24 --out-dir webos-meta \
+            --ipk "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" \
+            --ipk-url "$release/com.butterpollo.nightjar_${VERSION}_arm.ipk" \
             --icon-url "https://ramazankara.github.io/nightjar/webos/icon.png" \
             --manifest-url "$release/com.butterpollo.nightjar.manifest.json" \
-            --out-dir webos-meta
-          jq -e '.id == "com.butterpollo.nightjar"' webos-meta/manifest.json
+            --ipk "webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk" \
+            --ipk-url "$release/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk" \
+            --icon-url "https://ramazankara.github.io/nightjar/webos/icon-root.png" \
+            --manifest-url "$release/com.butterpollo.nightjar.root.manifest.json"
+          for id in com.butterpollo.nightjar com.butterpollo.nightjar.root; do
+            jq -e --arg id "$id" '.id == $id' "webos-meta/$id.manifest.json"
+          done
       - name: Generate nightjar.flatpakref
         env:
           PAGES_BASE_URL: https://ramazankara.github.io/nightjar
@@ -1660,7 +1676,7 @@ jobs:
           cp desktop/nightjar-desktop-* android/* webos/*.ipk flatpak-meta/nightjar.flatpakref out/
           if [[ -s decky-plugin/nightjar-decky.zip ]]; then cp decky-plugin/nightjar-decky.zip out/; fi
           if [[ $VERSION != *-* ]]; then
-            cp webos-meta/manifest.json out/com.butterpollo.nightjar.manifest.json
+            cp webos-meta/com.butterpollo.nightjar.manifest.json webos-meta/com.butterpollo.nightjar.root.manifest.json out/
           fi
           # Name only what this release has: its optional packages can be missing.
           others=("Linux .deb, .rpm, AppImage, Flatpak and tar.gz")
@@ -1777,8 +1793,9 @@ jobs:
     secrets: inherit
 
   pages-repos:
-    # Generates the LG webOS Homebrew Channel repository (webos/repo.json + manifest.json, and the
-    # same package under webos44/, the address TVs with webOS 4 were given until 8.1),
+    # Generates the LG webOS Homebrew Channel repository (webos/repo.json with Nightjar and Nightjar
+    # Root, a manifest for each, and the same under webos44/, the address TVs with webOS 4 were given
+    # until 8.1),
     # the GitHub Pages Flatpak OSTree repository (flatpak/repo/ + nightjar.flatpakref/.flatpakrepo)
     # for SteamOS Discover / `flatpak update` auto-updates. Runs on dry runs too so packaging scripts
     # stay verified. Homebrew follows the disk image in release-apple.yml. Manual recovery on main
@@ -1849,9 +1866,12 @@ jobs:
               skipped+="${skipped:+ }${feed%% *}"
             fi
           done
-          # A manual feed refresh may target a historical release without an ARM bundle.
-          target="linux/nightjar-desktop-$version-aarch64.flatpak"
-          if has "${target##*/}"; then fetch "$target"; fi
+          # A manual feed refresh may target a historical release without an ARM bundle, or one from before
+          # Nightjar Root.
+          for target in "linux/nightjar-desktop-$version-aarch64.flatpak" \
+            "webos/com.butterpollo.nightjar.root_${version}_arm-rooted.ipk"; do
+            if has "${target##*/}"; then fetch "$target"; fi
+          done
           echo "SKIPPED_FEEDS=$skipped" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Fetch the webOS package
@@ -1969,18 +1989,27 @@ jobs:
           REFRESH: ${{ inputs.refresh_repositories }}
         run: |
           ipk="webos/com.butterpollo.nightjar_${VERSION}_arm.ipk"
+          root="webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk"
           if [[ ! -s "$ipk" && "$REFRESH" == true ]]; then echo "The LG feeds stay as they are"; exit 0; fi
           test -s "$ipk" || { echo "::error::$ipk is missing"; exit 1; }
-          # The same package at both addresses: TVs with webOS 4 keep the one they have.
+          # The entry for every TV comes first; "-root" after each name is the app for rooted TVs.
+          apps=("$ipk:")
+          if [[ -s "$root" ]]; then
+            apps+=("$root:-root")
+          elif [[ "$REFRESH" != true ]]; then
+            echo "::error::$root is missing"
+            exit 1
+          fi
+          # The same packages at both addresses: TVs with webOS 4 keep the one they have.
           for feed in webos webos44; do
-            python3 scripts/gen_webos_repo.py \
-              --ipk "$ipk" \
-              --version "$VERSION" \
-              --max-glibc 2.24 \
-              --ipk-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/$(basename "$ipk")" \
-              --icon-url "${PAGES_BASE_URL}/$feed/icon.png" \
-              --manifest-url "${PAGES_BASE_URL}/$feed/manifest.json" \
-              --out-dir "pages-out/$feed"
+            args=()
+            for app in "${apps[@]}"; do
+              args+=(--ipk "${app%:*}"
+                --ipk-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/$(basename "${app%:*}")"
+                --icon-url "${PAGES_BASE_URL}/$feed/icon${app##*:}.png"
+                --manifest-url "${PAGES_BASE_URL}/$feed/manifest${app##*:}.json")
+            done
+            python3 scripts/gen_webos_repo.py --version "$VERSION" --max-glibc 2.24 --out-dir "pages-out/$feed" "${args[@]}"
             for file in repo.json manifest.json icon.png; do test -s "pages-out/$feed/$file"; done
           done
       - name: Build the Flatpak OSTree repository and .flatpakref
