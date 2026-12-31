@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">USB yönlendirme</string>
-    <string name="summary_usb_forwarding">Takılı USB aygıtlarını (çizim tabletleri veya güvenlik anahtarları gibi) Kontrol Merkezinden bilgisayara yönlendirir. Bilgisayar desteği gerekir.</string>
     <string name="stream_usb_devices">USB aygıtları</string>
     <string name="usb_forwarding_pick_title">Bir USB aygıtını yönlendir</string>
     <string name="usb_forwarding_auto_button">Otomatik</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">%1$s için izin yok</string>
     <string name="usb_forwarding_list_failed">USB aygıtlarının durumu okunamadı</string>
     <string name="usb_forwarding_reason_permission">Bilgisayarda Cihazlar bölümünü açın ve bu istemciye USB yönlendirme izni verin.</string>
-    <string name="usb_forwarding_reason_disabled">Bilgisayarın ayarlarında USB yönlendirmeyi açın.</string>
     <string name="usb_forwarding_reason_limit">bilgisayara izin verdiği kadar USB aygıtı bağlı</string>
     <string name="usb_forwarding_reason_driver">USB/IP sürücüsünü yüklemek veya onarmak için bilgisayarda Sorun giderme bölümünü açın.</string>
     <string name="usb_forwarding_reason_timeout">aygıtın bağlantısı zaman aşımına uğradı</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Takılı tüm USB aygıtları gizlendi. Yeniden göstermek için “Gizlenen aygıtlar”ı açın.</string>
     <string name="title_usb_auto_forwarding">Otomatik USB yönlendirme</string>
     <string name="summary_usb_auto_forwarding">Otomatik olarak işaretlenen cihazları yayın başladığında veya taktığınızda bağlar. Cihazları burada tutup elle bağlamak için bu seçeneği kapatın.</string>
+    <string name="usb_state_needs_setup">Bu bilgisayarda USB aygıtları için bir adım kaldı. Yayından sonra Nightjar’da bilgisayarın menüsünden “USB aygıtlarını kur”u seçin veya bilgisayarın web arayüzünde Cihazlar altında Kur’a basın.</string>
+    <string name="usb_state_setting_up">Bilgisayar USB aygıtları için hazırlanıyor.</string>
+    <string name="usb_state_needs_restart">USB aygıtlarını kullanmak için bilgisayarı bir kez yeniden başlatın.</string>
+    <string name="usb_state_needs_administrator">Önce bilgisayarın yöneticisinin USB sürücüsünü yüklemesi gerekir. Nasıl yapılacağı bilgisayarın web arayüzünde Cihazlar altında yazar.</string>
+    <string name="usb_state_off">USB aygıtları bu bilgisayarda kapalı. Bilgisayarın web arayüzünde Cihazlar altından açın.</string>
+    <string name="usb_forwarding_waiting">%1$s, bilgisayarda biri oturum açana kadar bekliyor</string>
+    <string name="usb_forwarding_reason_locked">Bilgisayar kilitli. Orada oturum açın, ardından aygıtı yeniden bağlayın.</string>
+    <string name="usb_forwarding_reason_network_adapter">Ağ bağdaştırıcıları burada kalır. Bilgisayar bunları yalnızca ayarlarında “USB ağ bağdaştırıcılarına izin ver” açıkken kabul eder.</string>
+    <string name="usb_forwarding_reason_too_many">Çok fazla deneme yapıldı. Bir dakika bekleyin, ardından aygıtı yeniden bağlayın.</string>
+    <string name="usb_setup_note_setting_up">Bilgisayarda kuruluyor…</string>
+    <string name="usb_setup_note_restart">Bilgisayarı bir kez yeniden başlatın</string>
+    <string name="usb_setup_note_administrator">Nasıl yapılacağı bilgisayarın web arayüzünde Cihazlar altında yazar</string>
+    <string name="usb_setup">USB aygıtlarını kur</string>
+    <string name="usb_setup_started">USB aygıtları kuruluyor: %1$s</string>
+    <string name="usb_setup_restart_title">%1$s bir kez yeniden başlatılmalı</string>
+    <string name="usb_setup_restart">Ardından USB aygıtları orada çalışır.</string>
+    <string name="usb_setup_ready">%1$s USB aygıtları için hazır</string>
+    <string name="usb_setup_failed_title">USB aygıtları kurulamadı: %1$s</string>
+    <string name="usb_setup_title">%1$s üzerinde USB aygıtları kurulsun mu?</string>
+    <string name="usb_setup_message">Bu yalnızca bir kez gerekir. Yalnızca bilgisayardan kimse yayın yapmazken çalışır ve bilgisayara takılı USB aygıtları kısa süre durabilir.</string>
+    <string name="usb_setup_timeout">Bilgisayar zamanında bitiremedi. Web arayüzünde Cihazlar altında daha fazlası yazar.</string>
+    <string name="usb_setup_action">Kur</string>
 </resources>

@@ -702,7 +702,8 @@ pub(crate) fn connect(
     };
     let watch = roam_watch(settings, &host.address, &shared);
     let roam_shared = shared.clone();
-    let usb_ask_started = settings.usb_forwarding && plan.info.capabilities.has(Feature::NativeApi);
+    let usb_ask_started =
+        !settings.no_usb_devices && plan.info.capabilities.has(Feature::NativeApi);
     if usb_ask_started {
         let usb_client = client.clone();
         let usb_shared = shared.clone();
@@ -940,18 +941,16 @@ pub(crate) fn connect(
         party_audio_control: outcome
             .host_control_messages
             .contains(&rubylight_protocol::party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE),
-        usb: if !settings.usb_forwarding {
-            Availability::Unknown
-        } else if !usb_ask_started {
-            crate::usb::availability(&plan.info.capabilities, None)
+        usb: if !usb_ask_started {
+            crate::usb::Offer::NONE
         } else if let Some(native) = lock(&shared.usb_native).take() {
-            crate::usb::availability(&plan.info.capabilities, Some(native))
+            crate::usb::offer(&plan.info.capabilities, Some(native))
         } else {
             // Defer waiting on slow/stalled hosts to Streaming::pump so connect readiness never blocks on USB metadata.
             shared
                 .usb_pending
                 .store(true, std::sync::atomic::Ordering::Release);
-            Availability::Unknown
+            crate::usb::Offer::NONE
         },
         touch: outcome.sunshine_feature_flags
             & nightjar_core::control::negotiation::feature::PEN_TOUCH_EVENTS

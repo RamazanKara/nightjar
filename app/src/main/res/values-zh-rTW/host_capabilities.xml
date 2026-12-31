@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">游標形狀</string>
     <string name="host_feature_automatic_mouse">自動滑鼠模式</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">電腦還差一步才能使用 USB 裝置</string>
 </resources>

@@ -76,7 +76,6 @@ public class SettingsCatalogGen {
     static final String USB_SWITCH_PRO_PREF_STRING = "checkbox_usb_switch_pro";
     static final String SPATIAL_SOUND_PREF_STRING = "checkbox_spatial_sound";
     static final String SOUND_AS_MEDIA_PREF_STRING = "checkbox_sound_as_media";
-    static final String USB_FORWARDING_PREF_STRING = "checkbox_usb_forwarding";
     static final String USB_AUTO_FORWARDING_PREF_STRING = "checkbox_usb_auto_forwarding";
     static final String VIDEO_FORMAT_PREF_STRING = "video_format";
     static final String ONSCREEN_CONTROLLER_PREF_STRING = "checkbox_show_onscreen_controls";
@@ -343,6 +342,7 @@ public class SettingsCatalogGen {
             "receive_decode_priority_default_on",
             "submit_hint_default_on",
             "codec_low_latency_corruption_off",
+            "checkbox_usb_forwarding",
     };
     /** Words a settings search ignores as long as another word is left. */
     static final String[] SEARCH_FILLER = {
@@ -449,8 +449,7 @@ public class SettingsCatalogGen {
             {"list_work_shortcut_mode", "alt tab", "ctrl c"},
             {"checkbox_usb_dualsense", "ps5 controller", "adaptive triggers", "wired controller"},
             {"checkbox_usb_dualsense_haptics", "ps5 controller", "adaptive triggers", "controller speaker"},
-            {"checkbox_usb_forwarding", "steering wheel", "racing wheel", "flight stick", "usb passthrough"},
-            {"checkbox_usb_auto_forwarding", "auto attach"},
+            {"checkbox_usb_auto_forwarding", "steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"},
             {"list_audio_config", "surround sound", "5.1", "7.1", "stereo", "home theater"},
             {"checkbox_spatial_sound", "3d sound", "3d audio", "head tracking", "virtual surround", "airpods", "galaxy buds"},
             {"checkbox_host_audio", "no sound on pc", "mute pc", "pc speakers", "sound on both"},

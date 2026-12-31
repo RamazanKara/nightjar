@@ -169,6 +169,16 @@ pub(super) fn after_who_plays(host: &UiHost, spec: LaunchSpec, read: &StreamMove
 }
 
 impl<'a> App<'a> {
+    /// Puts a new PIN on the screen, which the player types into the PC.
+    pub(super) fn show_pin(&mut self, host: u64) -> String {
+        let pin = nightjar_core::hosts::pairing::random_pin();
+        self.launcher.dialog = Dialog::Pairing {
+            host,
+            pin: pin.clone(),
+        };
+        pin
+    }
+
     pub(super) fn toast(&mut self, text: String) {
         if self.streaming() {
             self.overlay.toast = Some((text, Instant::now()));
@@ -367,12 +377,14 @@ impl<'a> App<'a> {
             }
             Command::Pair(host) => {
                 if let Some(uuid) = self.uuid_of(host) {
-                    let pin = nightjar_core::hosts::pairing::random_pin();
-                    self.launcher.dialog = Dialog::Pairing {
-                        host,
-                        pin: pin.clone(),
-                    };
+                    let pin = self.show_pin(host);
                     self.hosts.pair(&uuid, PairSecret::Pin(pin));
+                }
+            }
+            // The PC's answer opens the pairing (`Event::PairAgain`).
+            Command::PairAgain(host) => {
+                if let Some(uuid) = self.uuid_of(host) {
+                    self.hosts.pair_again(&uuid);
                 }
             }
             Command::PairOtp {

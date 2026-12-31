@@ -316,7 +316,7 @@ impl App {
                 let Some(pc) = self.hosts.get(host) else {
                     return;
                 };
-                if pc.paired() {
+                if pc.paired() && !self.hosts.renewed(host) {
                     // A start was refused as not paired before the next poll could notice: the PC is
                     // asked again, and its answer opens the pairing (`pair_added_step`).
                     self.pair_when_answered(host);
@@ -480,6 +480,7 @@ impl App {
                 self.hosts.pc_power(host, ask, action, token, at);
             }
             Command::InstallUpdate { host } => self.hosts.install_update(host),
+            Command::SetUpUsb { host } => self.hosts.set_up_usb(host),
             Command::GiveUsbDevicesBack => {
                 #[cfg(windows)]
                 nightjar_desktop_media::usb_windows::give_back_in_background();

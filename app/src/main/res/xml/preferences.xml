@@ -877,12 +877,6 @@
             android:title="@string/title_usb_switch_pro"
             android:dialogMessage="@string/summary_usb_switch_pro"
             android:defaultValue="false" />
-        <!-- The stream menu offers it when the PC does. -->
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_usb_forwarding"
-            android:title="@string/title_usb_forwarding"
-            android:dialogMessage="@string/summary_usb_forwarding"
-            android:defaultValue="false" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_usb_auto_forwarding"
             android:title="@string/title_usb_auto_forwarding"

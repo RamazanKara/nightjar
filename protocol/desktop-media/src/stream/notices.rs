@@ -718,7 +718,15 @@ impl Streaming {
                 }
             }
             ControlEvent::Usb(message) => match &self.usb {
-                Some(usb) => usb.on_message(message),
+                Some(usb) => {
+                    if let Some(waited) = usb.on_message(message) {
+                        // It worked here until now: a key held on it would stay down on the PC.
+                        self.raise_all_keys();
+                        if let Some(usb) = &self.usb {
+                            usb.open_again(waited);
+                        }
+                    }
+                }
                 None => eprintln!("nightjar: USB: ignored {message:?}: USB forwarding is off here"),
             },
             ControlEvent::FrameWarpModel(model) => {

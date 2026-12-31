@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">Formes du curseur</string>
     <string name="host_feature_automatic_mouse">Mode de souris automatique</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">Il manque une étape au PC pour les périphériques USB</string>
 </resources>

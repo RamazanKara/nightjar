@@ -322,7 +322,6 @@ fn speakers_only_plays_in_the_background_without_microphone_input_or_display_cha
         mute_on_focus_loss: true,
         controllers: true,
         clipboard_sync: true,
-        usb_forwarding: true,
         virtual_display: true,
         vrr: true,
         host_display: config::HostDisplay::Exclusive,
@@ -331,7 +330,7 @@ fn speakers_only_plays_in_the_background_without_microphone_input_or_display_cha
     };
     super::audio_only_settings(&mut settings, direction);
     assert!(!settings.microphone && !settings.mute_audio && !settings.mute_on_focus_loss);
-    assert!(!settings.controllers && !settings.clipboard_sync && !settings.usb_forwarding);
+    assert!(!settings.controllers && !settings.clipboard_sync && settings.no_usb_devices);
     assert!(!settings.virtual_display && !settings.vrr);
     assert_eq!(settings.host_display, config::HostDisplay::HostDefault);
     assert!(settings.play_audio_on_host);
@@ -358,7 +357,7 @@ fn microphone_only_sends_the_microphone_and_names_no_app() {
         settings.microphone,
         "the microphone goes, whatever the stream setting says"
     );
-    assert!(!settings.controllers && !settings.clipboard_sync && !settings.usb_forwarding);
+    assert!(!settings.controllers && !settings.clipboard_sync && settings.no_usb_devices);
     assert!(settings.play_audio_on_host, "the PC keeps its sound");
     let app = super::audio_only_app(super::stream::AudioOnly::Microphone);
     assert_eq!(app.id, super::AUDIO_ONLY_APP_ID);

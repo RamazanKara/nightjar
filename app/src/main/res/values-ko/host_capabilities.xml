@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">커서 모양</string>
     <string name="host_feature_automatic_mouse">자동 마우스 모드</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">PC에서 USB 장치를 쓰려면 한 단계가 더 필요합니다</string>
 </resources>

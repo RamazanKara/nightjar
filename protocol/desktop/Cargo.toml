@@ -80,6 +80,9 @@ nightjar-desktop-config = { path = "../desktop-config", features = ["test-lang",
 nightjar-desktop-ui = { path = "../desktop-ui", features = ["test-support"] }
 nightjar-desktop-media = { path = "../desktop-media", features = ["test-support"] }
 
+# A PC with a new certificate in the pairing tests, on the version nightjar-core builds with.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
 [build-dependencies]
 # The Windows icon resource (build.rs); unused elsewhere.
 embed-resource = "3.0.12"
