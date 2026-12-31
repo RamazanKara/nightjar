@@ -239,7 +239,7 @@ impl Host for Fake {
     fn wake(&self) -> Result<Wake, Error> {
         self.note("wake");
         Ok(serde_json::from_str(
-            r#"{"revision":1,"primary":"02:7c:16:b4:13:4f","targets":[{"mac":"02:7c:16:b4:13:4f","kind":"ethernet","connected":true,"route":true,"broadcasts":["192.168.4.255"],"state":"ready","checks":[]}],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
+            r#"{"revision":1,"primary":"02:3c:5a:b7:2d:6e","targets":[{"mac":"02:3c:5a:b7:2d:6e","kind":"ethernet","connected":true,"route":true,"broadcasts":["192.168.6.255"],"state":"ready","checks":[]}],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
         )
         .unwrap())
     }
@@ -329,7 +329,7 @@ impl Host for Fake {
             requests: vec![PairingRequest {
                 id: "a1".into(),
                 name: "TV".into(),
-                address: "192.168.4.116".into(),
+                address: "192.168.6.116".into(),
                 age_seconds: 12,
             }],
         })
@@ -992,8 +992,8 @@ fn the_couch_menu_parses_strictly_and_keeps_api_errors() {
 fn wake_answers_with_the_targets() {
     let fake = Fake::default();
     let reply = parse(&execute(&fake, "wake", ""));
-    assert_eq!(reply["ok"]["primary"], "02:7c:16:b4:13:4f");
-    assert_eq!(reply["ok"]["targets"][0]["broadcasts"][0], "192.168.4.255");
+    assert_eq!(reply["ok"]["primary"], "02:3c:5a:b7:2d:6e");
+    assert_eq!(reply["ok"]["targets"][0]["broadcasts"][0], "192.168.6.255");
     assert_eq!(fake.calls.lock().unwrap().last().unwrap(), "wake");
 }
 

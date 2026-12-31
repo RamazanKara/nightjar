@@ -57,7 +57,7 @@ public class HostSettingsWakeTest {
         computer.name = "Tower";
         computer.state = ComputerDetails.State.OFFLINE;
         computer.pairState = PairingManager.PairState.PAIRED;
-        computer.macAddress = "02:7c:16:b4:13:4f";
+        computer.macAddress = "02:3c:5a:b7:2d:6e";
         return computer;
     }
 

@@ -118,7 +118,7 @@ pub fn parse_macs(text: &str) -> Option<Vec<String>> {
 }
 
 /// Parses a strict 4-part dotted decimal IPv4 literal (`1..=3` ASCII digits `<= 255` per octet),
-/// allowing leading zeros such as `"192.168.004.255"` -> `[192, 168, 4, 255]`, and rejecting
+/// allowing leading zeros such as `"192.168.006.255"` -> `[192, 168, 6, 255]`, and rejecting
 /// hostnames, whitespace, and non-ASCII text.
 pub fn parse_ipv4_literal(literal: &str) -> Option<[u8; 4]> {
     let mut octets = [0u8; 4];

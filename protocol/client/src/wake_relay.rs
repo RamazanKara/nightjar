@@ -96,8 +96,8 @@ mod tests {
                 "01:00:5E:00:00:01".into(),
                 "nonsense".into(),
             ],
-            broadcasts: vec!["192.168.4.255".into(), "8.8.8.255".into(), "x".into()],
-            address: Some("192.168.4.20".into()),
+            broadcasts: vec!["192.168.6.255".into(), "8.8.8.255".into(), "x".into()],
+            address: Some("192.168.6.20".into()),
             http_port: 47989,
             devices: vec![hex(&device_id("phone"))],
             refresh_seconds: 300,
@@ -108,10 +108,10 @@ mod tests {
     fn a_relay_keeps_only_unicast_macs_and_private_addresses() {
         let enrollment = enrollment(&assignment()).unwrap();
         assert_eq!(enrollment.macs, [[0x10, 0x7b, 0x44, 0, 0, 1]]);
-        assert_eq!(enrollment.broadcasts, [Ipv4Addr::new(192, 168, 4, 255)]);
+        assert_eq!(enrollment.broadcasts, [Ipv4Addr::new(192, 168, 6, 255)]);
         assert_eq!(
             enrollment.address,
-            Some(Ipv4Addr::new(192, 168, 4, 20).into())
+            Some(Ipv4Addr::new(192, 168, 6, 20).into())
         );
         assert_eq!(enrollment.devices, [device_id("phone")]);
         let mut public = assignment();

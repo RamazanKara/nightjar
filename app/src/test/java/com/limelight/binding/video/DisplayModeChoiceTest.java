@@ -69,11 +69,11 @@ public class DisplayModeChoiceTest {
             BROADCAST_TV = {59.94f, 50, 29.97f, 23.976f}, FAST_BROADCAST_TV = {119.88f, 100, 59.94f, 50},
             FILM = {47.952f, 48, 60, 59.94f, 71.928f, 72};
 
-    /** What each screen chose up to 8.3.1 and what it chooses now: only a rate that is no match may change. */
+    /** What each screen chose up to 8.3.0 and what it chooses now: only a rate that is no match may change. */
     @Test
     public void screensThatChoseAWholeMultipleKeepIt() {
         Object[][] rows = {
-                // modes, now, fps, Lower refresh rate, up to 8.3.1, now
+                // modes, now, fps, Lower refresh rate, up to 8.3.0, now
                 {PHONE, 90f, 60, false, 120f, 120f}, {PHONE, 120f, 60, true, 60f, 60f}, {PHONE, 120f, 90, false, 90f, 90f},
                 {MONITOR, 165f, 60, false, 120f, 120f}, {MONITOR, 60f, 144, false, 144f, 144f}, {MONITOR, 144f, 165, false, 165f, 165f},
                 {MONITOR, 144f, 165, true, 165f, 165f}, {MONITOR, 165f, 90, false, 90f, 90f},

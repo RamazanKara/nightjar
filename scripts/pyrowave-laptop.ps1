@@ -13,11 +13,11 @@
 # unless the laptop's C:\tests\LAP-LOCK is free. Exit codes: 0 done, 2 a leg failed, 3 AMD encoder
 # hang suspected (stop and investigate, never retry), 4 not idle.
 param(
-    [string]$Remote = 'ramaz@192.168.4.12',
+    [string]$Remote = 'you@192.168.6.12',
     [string]$RemoteDir = 'C:\tests\njac',
     [string]$PairedCfg = 'C:\tests\njhg\cfg',
     [string]$Zip,
-    [string]$HostIp = '192.168.4.69',
+    [string]$HostIp = '192.168.6.69',
     [int[]]$Bitrates = @(133000),
     [int]$Seconds = 60,
     [int]$Width = 1920,

@@ -231,7 +231,7 @@ pub(super) fn fold_earlier_keys(values: &mut serde_json::Map<String, serde_json:
     drop_retired_keys(values);
 }
 
-/// `usb_forwarding` went with 8.3.2: the PC's Set up decides. Where it was off, the devices marked
+/// `usb_forwarding` went with 8.3.1: the PC's Set up decides. Where it was off, the devices marked
 /// Automatic go on staying here; a PC or game that turned it on goes on taking them.
 fn fold_usb_forwarding(values: &mut serde_json::Map<String, serde_json::Value>) {
     match values

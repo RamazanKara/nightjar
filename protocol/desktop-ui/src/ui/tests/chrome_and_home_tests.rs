@@ -1154,7 +1154,7 @@ fn only_an_iphone_offers_to_scan_a_code_and_add_pc_stays_behind_the_camera() {
     for ios in [false, true] {
         f.l.ios = ios;
         f.l.ask(Dialog::AddHost {
-            text: "192.168.4".into(),
+            text: "192.168.6".into(),
             error: None,
         });
         f.settle();
@@ -1166,7 +1166,7 @@ fn only_an_iphone_offers_to_scan_a_code_and_add_pc_stays_behind_the_camera() {
             f.settle();
             assert!(shows(&f, crate::hosts::NOT_A_PAIRING_CODE));
             assert!(
-                matches!(&f.l.dialog, Dialog::AddHost { text, .. } if text == "192.168.4"),
+                matches!(&f.l.dialog, Dialog::AddHost { text, .. } if text == "192.168.6"),
                 "what was typed stays"
             );
         }

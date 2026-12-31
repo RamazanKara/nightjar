@@ -108,7 +108,7 @@ public class WakeTargetsPollTest {
     public void aPcThatAnswersIsAskedOnceAndAgainAfterTheInterval() {
         ComputerDetails pc = NativeApiFixtures.nativeHost("pc", "PC", true);
         poll.polled(pc);
-        assertEquals(Arrays.asList("02:7c:16:b4:13:4f", "02:e0:4c:68:00:01"), targets.load("pc").macs);
+        assertEquals(Arrays.asList("02:3c:5a:b7:2d:6e", "02:e0:4c:68:00:01"), targets.load("pc").macs);
         assertEquals(1, asks());
 
         now += WakeTargetsPoll.INTERVAL_MS - 1;

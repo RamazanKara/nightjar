@@ -115,7 +115,7 @@ public class AddComputerInputTest {
         }
     }
 
-    private static final String LINK = "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=4821&pass=hunter2&fp="
+    private static final String LINK = "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=4821&pass=hunter2&fp="
             + "00".repeat(32) + "&name=Wohnzimmer";
 
     private static Intent fromLink() {
@@ -619,7 +619,7 @@ public class AddComputerInputTest {
     @Test @Config(shadows = OpenNetwork.class)
     public void aPcThatDoesNotAnswerSaysWhatToCheck() throws Exception {
         com.limelight.computers.ComputerManagerService manager = new com.limelight.computers.ComputerManagerService();
-        String scanned = LINK.replace("192.168.4.2", "203.0.113.7");
+        String scanned = LINK.replace("192.168.6.2", "203.0.113.7");
         for (String entered : new String[]{"203.0.113.7", scanned}) {
             LinkGate.reset();
             try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
