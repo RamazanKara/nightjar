@@ -1849,10 +1849,10 @@ fn wake_relay_status_note(status: &WakeRelayView) -> Option<(String, bool)> {
         if let Some(last) = &status.last_wake {
             parts.push(trf("Last wake: {}.", &[&last]));
         }
-        if status.symmetric_nat {
+        if status.hard_to_reach {
             warn = true;
             parts.push(
-                tr("Symmetric NAT: only devices behind a cone NAT can reach this relay.")
+                tr("Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.")
                     .to_owned(),
             );
         }

@@ -68,7 +68,7 @@ fn view_from(status: &WorkerStatus) -> WakeRelayView {
             .last_wake
             .as_ref()
             .map(|(pc, _, status)| format!("{pc}: {}", wake_summary(*status))),
-        symmetric_nat: status.symmetric_nat,
+        hard_to_reach: status.hard_to_reach,
         error: status.problem.as_ref().map(format_problem),
         has_saved: status.has_saved,
         busy: status.busy,

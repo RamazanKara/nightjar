@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "尚未註冊：{} 台電腦拒絕了此中繼。"]
 ["Waiting for a paired PC on this network to allow away wake relays.", "正在等待此網路上已配對的電腦允許遠端喚醒中繼。"]
 ["Last wake: {}.", "上次喚醒：{}。"]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "對稱型 NAT：只有位於錐型 NAT 後的裝置才能連線到此中繼。"]
 ["Off (enrollments kept for next start).", "關閉（保留註冊資訊供下次啟動使用）。"]
 ["magic packets sent", "已傳送喚醒封包"]
 ["waiting for the PC", "正在等待電腦"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "電腦的位址或名稱"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "請在電腦的防火牆中允許串流應用程式，然後再試一次。如果還是不行，請嘗試 720p 的 H.264，並關閉 HDR 和升頻，然後一次只調高一項設定。"]
 ["Switch display", "切換顯示器"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "從這個網路無法開啟通往喚醒中繼裝置（{}）的直接路徑。如果電信業者提供 IPv6，請在家中開啟，或換一個網路再試一次。"]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "使用行動數據的裝置可能無法穿過你的路由器連線到這個中繼裝置。在路由器中開啟 IPv6 可能會有幫助。"]

@@ -150,6 +150,28 @@ fn a_device_wakes_the_pc_through_a_relay_that_only_ipv6_reaches() {
 }
 
 #[test]
+fn a_network_that_hides_its_ports_is_named_unless_ipv6_leads_around_it() {
+    use requester::no_path;
+    for (relay, own, failure) in [
+        (Nat::Symmetric, Nat::Cone, Failure::NoDirectPath),
+        (Nat::Cone, Nat::Symmetric, Failure::NoDirectPath),
+        (Nat::Cone, Nat::Unknown, Failure::RelayUnreachable),
+    ] {
+        assert_eq!(no_path(relay, own), failure, "{relay:?} {own:?}");
+    }
+    let mut status = RelayStatus {
+        nat: Nat::Symmetric,
+        public: vec!["203.0.113.7:4000".parse().unwrap()],
+        ..RelayStatus::default()
+    };
+    assert!(status.hard_to_reach());
+    status.public.push("[2001:4860::1]:4000".parse().unwrap());
+    assert!(!status.hard_to_reach());
+    status = RelayStatus::default();
+    assert!(!status.hard_to_reach());
+}
+
+#[test]
 fn a_second_wake_right_after_is_rate_limited_without_a_burst() {
     let lan = Arc::new(FakeLan::default());
     let peer = relay(lan.clone());

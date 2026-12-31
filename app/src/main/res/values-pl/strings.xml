@@ -1222,4 +1222,6 @@
     <string name="title_hdr_window_color_mode">Tryb kolorów HDR okna</string>
     <string name="summary_hdr_window_color_mode">Prosi Androida 14+ o okno HDR podczas strumieniowania HDR; może zwiększyć obciążenie kompozycji GPU lub wpłynąć na jasność nakładek. Pozostaw wyłączone, chyba że HDR wygląda na wyblakły lub ciemny.</string>
     <string name="stream_video_safe_after_crash">Ostatnio obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
+    <string name="wake_relay_no_path">Z tej sieci nie otwiera się bezpośrednia ścieżka do przekaźnika wybudzania (%1$s). Włącz w domu IPv6, jeśli dostawca je oferuje, albo spróbuj ponownie z innej sieci.</string>
+    <string name="wake_relay_host_hard_to_reach">Urządzenia korzystające z danych komórkowych mogą nie połączyć się z tym przekaźnikiem przez Twój router. Może pomóc włączenie IPv6 w routerze.</string>
 </resources>

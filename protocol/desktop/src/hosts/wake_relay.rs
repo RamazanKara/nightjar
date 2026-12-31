@@ -339,6 +339,7 @@ pub enum Outcome {
     NotOnPcNetwork,
     RelayOffline,
     RelayUnreachable,
+    RelayNoPath,
     Cancelled,
     Network(String),
     NoRelay,
@@ -365,6 +366,7 @@ impl Outcome {
                 | Self::TimedOut
                 | Self::RelayOffline
                 | Self::RelayUnreachable
+                | Self::RelayNoPath
                 | Self::Network(_)
         )
     }
@@ -459,6 +461,10 @@ pub fn outcome_message(outcome: &Outcome, pc: &str, relays: &[String]) -> Option
             "Nightjar could not reach your wake relay ({}). Check that it is on and online, then try again.",
             &[&relay_names],
         ),
+        Outcome::RelayNoPath => trf(
+            "No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.",
+            &[&relay_names],
+        ),
         Outcome::Network(_) => tr(
             "Nightjar could not open a connection on this network. Check your internet connection and try again.",
         )
@@ -515,6 +521,7 @@ pub fn request_through_relays(
         Err(outcome) => return (outcome, Vec::new()),
     };
     let (mut offline, mut unreachable, mut elsewhere) = (Vec::new(), Vec::new(), Vec::new());
+    let mut no_path = Vec::new();
     for (name, cfg) in relays {
         if cancel.load(Ordering::Acquire) {
             return (Outcome::Cancelled, Vec::new());
@@ -531,6 +538,7 @@ pub fn request_through_relays(
             },
             Err(Failure::RelayOffline) => offline.push(name),
             Err(Failure::RelayUnreachable) => unreachable.push(name),
+            Err(Failure::NoDirectPath) => no_path.push(name),
             Err(Failure::Cancelled) => return (Outcome::Cancelled, Vec::new()),
             Err(Failure::Network(detail)) => return (Outcome::Network(detail), vec![name]),
         }
@@ -539,6 +547,8 @@ pub fn request_through_relays(
         (Outcome::NotOnPcNetwork, elsewhere)
     } else if !unreachable.is_empty() {
         (Outcome::RelayUnreachable, unreachable)
+    } else if !no_path.is_empty() {
+        (Outcome::RelayNoPath, no_path)
     } else {
         (Outcome::RelayOffline, offline)
     }

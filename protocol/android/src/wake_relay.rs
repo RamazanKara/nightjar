@@ -89,6 +89,8 @@ pub enum Outcome {
     RelayOffline,
     /// No path to a relay opened, or it never answered.
     RelayUnreachable,
+    /// No path to a relay opens between its network and this one.
+    RelayNoPath,
     Cancelled,
     /// This device could not open its socket.
     Network(String),
@@ -109,6 +111,7 @@ impl Outcome {
             Outcome::NotOnPcNetwork => "not_on_pc_network",
             Outcome::RelayOffline => "relay_offline",
             Outcome::RelayUnreachable => "relay_unreachable",
+            Outcome::RelayNoPath => "relay_no_path",
             Outcome::Cancelled => "cancelled",
             Outcome::Network(_) => "network",
             Outcome::NoRelay => "no_relay",
@@ -180,6 +183,7 @@ pub fn wake(
         return Outcome::NoRelay.json(&[]);
     }
     let (mut offline, mut unreachable, mut elsewhere) = (Vec::new(), Vec::new(), Vec::new());
+    let mut no_path = Vec::new();
     for relay in relays {
         if cancel.load(Ordering::Acquire) {
             return Outcome::Cancelled.json(&[]);
@@ -195,6 +199,7 @@ pub fn wake(
             },
             Err(Failure::RelayOffline) => offline.push(name),
             Err(Failure::RelayUnreachable) => unreachable.push(name),
+            Err(Failure::NoDirectPath) => no_path.push(name),
             Err(Failure::Cancelled) => return Outcome::Cancelled.json(&[]),
             Err(Failure::Network(detail)) => return Outcome::Network(detail).json(&[name]),
         }
@@ -204,6 +209,8 @@ pub fn wake(
         Outcome::NotOnPcNetwork.json(&elsewhere)
     } else if !unreachable.is_empty() {
         Outcome::RelayUnreachable.json(&unreachable)
+    } else if !no_path.is_empty() {
+        Outcome::RelayNoPath.json(&no_path)
     } else {
         Outcome::RelayOffline.json(&offline)
     }
@@ -353,7 +360,7 @@ fn status_json(status: &WorkerStatus) -> String {
         "targets": status.targets,
         "devices": status.devices,
         "refused": status.refused,
-        "symmetric_nat": status.symmetric_nat,
+        "hard_to_reach": status.hard_to_reach,
         "has_saved": status.has_saved,
         "busy": status.busy,
         "problem": problem,

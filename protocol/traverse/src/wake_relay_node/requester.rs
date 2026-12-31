@@ -61,6 +61,9 @@ pub enum Failure {
     RelayOffline,
     /// No path to the relay opened, or it never answered.
     RelayUnreachable,
+    /// No path to the relay opened, and its network or this one gives each destination another
+    /// port (symmetric NAT): trying again from here seldom helps.
+    NoDirectPath,
     Cancelled,
     /// This device could not open its socket.
     Network(String),
@@ -141,6 +144,15 @@ pub(super) fn look_up(node: &Node, keys: &Keys, cancel: &AtomicBool) -> Option<R
     .into_iter()
     .flatten()
     .next()
+}
+
+/// Why no punch got through between a relay's network and this one.
+pub(super) fn no_path(relay: Nat, own: Nat) -> Failure {
+    if [relay, own].contains(&Nat::Symmetric) {
+        Failure::NoDirectPath
+    } else {
+        Failure::RelayUnreachable
+    }
 }
 
 fn run(
@@ -257,7 +269,7 @@ fn run(
             );
         }
         if puncher.state() == punch::State::Failed {
-            return Err(Failure::RelayUnreachable);
+            return Err(no_path(relay.nat, nat));
         }
         while let Ok((kind, payload, from)) = opened.try_recv() {
             match kind {

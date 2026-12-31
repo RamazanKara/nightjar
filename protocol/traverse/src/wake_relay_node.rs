@@ -232,6 +232,14 @@ pub struct RelayStatus {
     pub last_wake: Option<(String, u64, Status)>,
 }
 
+impl RelayStatus {
+    /// Whether devices on many other networks, mobile data above all, cannot reach this relay:
+    /// its router gives each destination another port, and it has no IPv6 address either.
+    pub fn hard_to_reach(&self) -> bool {
+        self.nat == Nat::Symmetric && !self.public.iter().any(SocketAddr::is_ipv6)
+    }
+}
+
 struct DeviceState {
     target: String,
     device: DeviceId,

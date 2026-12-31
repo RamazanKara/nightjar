@@ -180,6 +180,9 @@ fn when_no_relay_answers_the_most_telling_miss_is_the_outcome() {
     ]);
     assert_eq!(unreachable["outcome"], "relay_unreachable");
     assert_eq!(unreachable["relays"], json!(["Relay 1"]));
+    let (no_path, _) = wake_with(vec![Err(Failure::RelayOffline), Err(Failure::NoDirectPath)]);
+    assert_eq!(no_path["outcome"], "relay_no_path");
+    assert_eq!(no_path["relays"], json!(["Relay 1"]));
     let (elsewhere, _) = wake_with(vec![
         Ok(status(Status::TargetNotOnLan)),
         Err(Failure::RelayUnreachable),

@@ -25,7 +25,7 @@ fn worker_status_maps_to_view_fields_and_last_wake() {
         devices: 2,
         refused: 3,
         last_wake: Some(("Gaming PC".into(), 100, Status::HostAwake)),
-        symmetric_nat: true,
+        hard_to_reach: true,
         problem: Some(Problem::Text("stun failed".into())),
         has_saved: true,
         busy: false,
@@ -37,7 +37,7 @@ fn worker_status_maps_to_view_fields_and_last_wake() {
     assert_eq!(view.devices, 2);
     assert_eq!(view.refused, 3);
     assert!(view.has_saved);
-    assert!(view.symmetric_nat);
+    assert!(view.hard_to_reach);
     assert_eq!(view.error.as_deref(), Some("stun failed"));
     assert_eq!(
         view.last_wake,

@@ -1218,4 +1218,6 @@
     <string name="title_hdr_window_color_mode">Modo de cor HDR da janela</string>
     <string name="summary_hdr_window_color_mode">Solicita ao Android 14+ uma janela HDR ao transmitir em HDR; pode aumentar a carga de composição da GPU ou afetar o brilho das sobreposições. Deixe desativado, a menos que o HDR pareça lavado ou escuro.</string>
     <string name="stream_video_safe_after_crash">O vídeo parou da última vez, então esta transmissão usa uma imagem mais simples. A próxima voltará a usar suas configurações.</string>
+    <string name="wake_relay_no_path">Nenhum caminho direto até seu retransmissor de despertar (%1$s) se abre a partir desta rede. Ative o IPv6 em casa, se seu provedor oferecer, ou tente de novo de outra rede.</string>
+    <string name="wake_relay_host_hard_to_reach">Dispositivos usando dados móveis podem não alcançar este retransmissor através do seu roteador. Ativar o IPv6 no roteador pode ajudar.</string>
 </resources>

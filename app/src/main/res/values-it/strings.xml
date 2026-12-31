@@ -1218,4 +1218,6 @@
     <string name="title_hdr_window_color_mode">Modalità colore HDR della finestra</string>
     <string name="summary_hdr_window_color_mode">Richiede ad Android 14+ una finestra HDR durante lo streaming HDR; può aumentare il carico di composizione GPU o influire sulla luminosità degli overlay. Lascia disattivato a meno che l’HDR non appaia slavato o spento.</string>
     <string name="stream_video_safe_after_crash">L’ultima volta il video si è interrotto, quindi questo stream usa un’immagine più semplice. Il prossimo userà di nuovo le tue impostazioni.</string>
+    <string name="wake_relay_no_path">Da questa rete non si apre un percorso diretto verso il tuo relay di riattivazione (%1$s). Attiva IPv6 a casa se il tuo provider lo offre, oppure riprova da un’altra rete.</string>
+    <string name="wake_relay_host_hard_to_reach">I dispositivi con dati mobili potrebbero non raggiungere questo relay attraverso il tuo router. Attivare IPv6 nel router può aiutare.</string>
 </resources>

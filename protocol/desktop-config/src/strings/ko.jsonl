@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "아직 등록되지 않음: PC {}대가 이 릴레이를 거부했습니다."]
 ["Waiting for a paired PC on this network to allow away wake relays.", "이 네트워크의 페어링된 PC가 외부 깨우기 릴레이를 허용하기를 기다리는 중입니다."]
 ["Last wake: {}.", "마지막 깨우기: {}."]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "대칭형 NAT: 콘 NAT 뒤에 있는 기기만 이 릴레이에 연결할 수 있습니다."]
 ["Off (enrollments kept for next start).", "꺼짐(다음 시작을 위해 등록이 유지됩니다)."]
 ["magic packets sent", "매직 패킷을 보냈습니다"]
 ["waiting for the PC", "PC를 기다리는 중"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "PC의 주소 또는 이름"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "PC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요. 그래도 안 되면 HDR과 업스케일링을 끄고 720p H.264를 시도한 다음 설정을 하나씩 올리세요."]
 ["Switch display", "디스플레이 전환"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "이 네트워크에서는 깨우기 릴레이({})로 가는 직접 경로가 열리지 않습니다. 통신사가 지원하면 집에서 IPv6를 켜거나 다른 네트워크에서 다시 시도하세요."]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "모바일 데이터를 쓰는 기기는 공유기를 거쳐 이 릴레이에 연결하지 못할 수 있습니다. 공유기에서 IPv6를 켜면 도움이 될 수 있습니다."]

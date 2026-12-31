@@ -126,7 +126,9 @@ fn nat_text(nat: Nat) -> &'static str {
         Nat::Unknown => "NAT unknown",
         Nat::None => "no NAT",
         Nat::Cone => "cone NAT",
-        Nat::Symmetric => "symmetric NAT: only devices behind a cone NAT can reach this relay",
+        Nat::Symmetric => {
+            "symmetric NAT: devices on mobile data may not reach this relay without IPv6 at both ends"
+        }
     }
 }
 

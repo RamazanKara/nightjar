@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "未登録: {} 台の PC がこのリレーを拒否しました。"]
 ["Waiting for a paired PC on this network to allow away wake relays.", "このネットワーク上のペアリング済み PC がウェイクリレーを許可するのを待っています。"]
 ["Last wake: {}.", "前回のウェイク: {}。"]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "対称型 NAT: コーン型 NAT の背後にあるデバイスのみがこのリレーに到達できます。"]
 ["Off (enrollments kept for next start).", "オフ（登録情報は次回の起動用に保持されます）。"]
 ["magic packets sent", "マジックパケットを送信しました"]
 ["waiting for the PC", "PC を待っています"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "PC のアドレスまたは名前"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "PC のファイアウォールで配信アプリを許可してから、もう一度お試しください。それでも直らない場合は、HDRとアップスケーリングをオフにして720pのH.264を試し、それから設定を1つずつ上げてください。"]
 ["Switch display", "ディスプレイを切り替え"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "このネットワークからはウェイクリレー ({}) への直接の経路が開きません。プロバイダーが対応していれば自宅で IPv6 をオンにするか、別のネットワークからもう一度お試しください。"]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "モバイルデータ通信中のデバイスは、お使いのルーター越しにこのリレーへ接続できない場合があります。ルーターで IPv6 をオンにすると改善することがあります。"]

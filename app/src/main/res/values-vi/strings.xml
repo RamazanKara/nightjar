@@ -1216,4 +1216,6 @@
     <string name="title_hdr_window_color_mode">Chế độ màu HDR cửa sổ</string>
     <string name="summary_hdr_window_color_mode">Yêu cầu Android 14+ dùng cửa sổ HDR khi phát HDR; có thể tăng tải ghép hình GPU hoặc ảnh hưởng độ sáng lớp phủ. Hãy để tắt trừ khi HDR bị nhợt nhạt hoặc tối.</string>
     <string name="stream_video_safe_after_crash">Lần trước video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
+    <string name="wake_relay_no_path">Không mở được đường trực tiếp tới thiết bị chuyển tiếp đánh thức (%1$s) từ mạng này. Hãy bật IPv6 ở nhà nếu nhà mạng có hỗ trợ, hoặc thử lại từ mạng khác.</string>
+    <string name="wake_relay_host_hard_to_reach">Các thiết bị dùng dữ liệu di động có thể không tới được thiết bị chuyển tiếp này qua router của bạn. Bật IPv6 trong router có thể giúp ích.</string>
 </resources>

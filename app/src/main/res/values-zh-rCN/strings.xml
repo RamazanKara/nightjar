@@ -1216,4 +1216,6 @@
     <string name="title_hdr_window_color_mode">HDR 窗口色彩模式</string>
     <string name="summary_hdr_window_color_mode">在 Android 14 及更高版本上串流 HDR 时请求 HDR 窗口；可能增加 GPU 合成负载或影响叠加层亮度。除非 HDR 画面发灰或偏暗，否则请保持关闭。</string>
     <string name="stream_video_safe_after_crash">上次视频停止了，因此本次串流使用较简单的画面。下次串流将恢复使用你的设置。</string>
+    <string name="wake_relay_no_path">从此网络无法打开通往唤醒中继（%1$s）的直接路径。如果运营商提供 IPv6，请在家中开启，或换一个网络重试。</string>
+    <string name="wake_relay_host_hard_to_reach">使用移动数据的设备可能无法穿过你的路由器连接到此中继。在路由器中开启 IPv6 可能会有帮助。</string>
 </resources>

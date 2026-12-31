@@ -114,6 +114,7 @@ fn progress_and_outcome_messages_and_retry_flags_match_design() {
     assert!(Outcome::TimedOut.offers_retry());
     assert!(Outcome::RelayOffline.offers_retry());
     assert!(Outcome::RelayUnreachable.offers_retry());
+    assert!(Outcome::RelayNoPath.offers_retry());
     assert!(Outcome::Network("err".into()).offers_retry());
     assert!(!Outcome::Awake.offers_retry());
     assert!(!Outcome::Refused.offers_retry());

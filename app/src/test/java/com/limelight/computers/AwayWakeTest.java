@@ -255,6 +255,7 @@ public class AwayWakeTest {
                 "NUC, Server", "Office");
         assertOutcome("{\"outcome\":\"relay_unreachable\",\"relays\":[\"NUC\"]}", R.string.wake_relay_unreachable,
                 "NUC");
+        assertOutcome("{\"outcome\":\"relay_no_path\",\"relays\":[\"NUC\"]}", R.string.wake_relay_no_path, "NUC");
         assertOutcome("{\"outcome\":\"not_on_pc_network\",\"relays\":[\"NUC\"]}", R.string.wake_relay_elsewhere,
                 "NUC", "Office");
         assertOutcome("{\"outcome\":\"network\",\"detail\":\"no route\"}", R.string.wake_relay_network);
@@ -264,7 +265,7 @@ public class AwayWakeTest {
         assertNull("a cancelled wake says nothing", AwayWake.outcome("{\"outcome\":\"cancelled\"}", "Office"));
 
         for (String retry : new String[] {"sent_no_answer", "timed_out", "relay_offline", "relay_unreachable",
-                "network"}) {
+                "relay_no_path", "network"}) {
             assertTrue(retry, AwayWake.offersRetry(retry));
         }
         for (String final_ : new String[] {"awake", "refused", "rate_limited", "no_relay", "not_on_pc_network",
@@ -278,7 +279,7 @@ public class AwayWakeTest {
         int[] all = {R.string.wake_relay_contacting, R.string.wake_relay_asking, R.string.wake_relay_sent,
                 R.string.wake_relay_awake, R.string.wake_relay_sent_no_answer, R.string.wake_relay_timed_out,
                 R.string.wake_relay_rate_limited, R.string.wake_relay_refused, R.string.wake_relay_offline,
-                R.string.wake_relay_unreachable, R.string.wake_relay_elsewhere, R.string.wake_relay_network,
+                R.string.wake_relay_unreachable, R.string.wake_relay_no_path, R.string.wake_relay_elsewhere, R.string.wake_relay_network,
                 R.string.wake_relay_none};
         for (int id : all) {
             String words = controller.get().getString(id).toLowerCase(java.util.Locale.ROOT);

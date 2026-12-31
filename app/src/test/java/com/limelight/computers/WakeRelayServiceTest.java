@@ -62,6 +62,9 @@ public class WakeRelayServiceTest {
                 "{\"running\":true,\"problem\":\"text\"}"));
         assertEquals(R.string.wake_relay_host_paused, WakeRelayService.workerMessage(
                 "{\"running\":true,\"paused_for_stream\":true}"));
+        assertEquals(R.string.wake_relay_host_hard_to_reach, WakeRelayService.workerMessage(
+                "{\"running\":true,\"hard_to_reach\":true}"));
+        assertEquals(0, WakeRelayService.workerMessage("{\"running\":false,\"hard_to_reach\":true}"));
         assertEquals(R.string.pcview_menu_header_offline, WakeRelayService.workerMessage(null));
     }
 
@@ -91,6 +94,12 @@ public class WakeRelayServiceTest {
             ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
             await(() -> running.equals(text(service)));
             assertEquals(1, shadowOf(manager).getActiveLockCount());
+
+            paired.status = "{\"running\":true,\"hard_to_reach\":true}";
+            String hard = app.getString(R.string.wake_relay_host_hard_to_reach);
+            ShadowLooper.idleMainLooper(WakeRelayService.CHECK_MS, TimeUnit.MILLISECONDS);
+            await(() -> hard.equals(text(service)));
+            assertEquals("it still serves", 1, shadowOf(manager).getActiveLockCount());
 
             paired.status = "{\"running\":false,\"problem\":\"no_lan\"}";
             ShadowLooper.idleMainLooper(WakeRelayService.CHECK_MS, TimeUnit.MILLISECONDS);

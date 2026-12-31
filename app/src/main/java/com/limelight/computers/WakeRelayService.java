@@ -187,10 +187,16 @@ public final class WakeRelayService extends Service {
             Json.Obj state = Json.parseObject(raw);
             if (!state.isNull("problem") || state.optBoolean("conflict")) return R.string.pcview_menu_header_offline;
             if (state.optBoolean("paused_for_stream")) return R.string.wake_relay_host_paused;
-            return state.getBoolean("running") ? R.string.wake_relay_host_running : 0;
+            if (!state.getBoolean("running")) return 0;
+            return state.optBoolean("hard_to_reach") ? R.string.wake_relay_host_hard_to_reach : R.string.wake_relay_host_running;
         } catch (Json.SyntaxException e) {
             return R.string.pcview_menu_header_offline;
         }
+    }
+
+    /** Whether the relay runs, however far away it can be reached from. */
+    private static boolean serves(int message) {
+        return message == R.string.wake_relay_host_running || message == R.string.wake_relay_host_hard_to_reach;
     }
 
     private int readWorkerMessage() {
@@ -225,7 +231,7 @@ public final class WakeRelayService extends Service {
         if (closed || !running || latestStart != startId) return;
         this.eligible = eligible;
         showStatus(startId, message);
-        if (eligible && !streaming && message != R.string.wake_relay_host_running) scheduleStatus();
+        if (eligible && !streaming && !serves(message)) scheduleStatus();
     }
 
     private void showStatus(int startId, int message) {
@@ -324,6 +330,7 @@ public final class WakeRelayService extends Service {
                 .setSmallIcon(R.drawable.ic_gamepad)
                 .setContentTitle(getString(R.string.title_checkbox_wake_relay))
                 .setContentText(state)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(state))
                 .setContentIntent(open)
                 .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -344,7 +351,7 @@ public final class WakeRelayService extends Service {
     /** One Wi-Fi lock only while Wi-Fi is the active transport and the relay actually serves. */
     private void updateWifiLock() {
         if (closed) return;
-        boolean hold = running && workerMessage == R.string.wake_relay_host_running && !streaming && wifiActive();
+        boolean hold = running && serves(workerMessage) && !streaming && wifiActive();
         if (hold) {
             if (wifiLock == null) {
                 WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);

@@ -1218,4 +1218,6 @@
     <string name="title_hdr_window_color_mode">HDR-Fensterfarbmodus</string>
     <string name="summary_hdr_window_color_mode">Wenn HDR blass oder zu dunkel wirkt, kannst du ab Android 14 ein HDR-Fenster anfordern. Das kann die GPU stärker belasten oder die Helligkeit der Einblendungen ändern.</string>
     <string name="stream_video_safe_after_crash">Beim letzten Mal blieb das Bild stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
+    <string name="wake_relay_no_path">Von diesem Netzwerk aus öffnet sich kein direkter Weg zu deinem Aufweck-Relay (%1$s). Schalte zu Hause IPv6 ein, falls dein Anbieter es hat, oder versuche es aus einem anderen Netzwerk erneut.</string>
+    <string name="wake_relay_host_hard_to_reach">Geräte mit mobilen Daten erreichen dieses Relay durch deinen Router womöglich nicht. IPv6 im Router einzuschalten kann helfen.</string>
 </resources>

@@ -269,6 +269,8 @@ final class AwayWake {
                 return new Words(R.string.wake_relay_none, pc);
             case "network":
                 return new Words(R.string.wake_relay_network);
+            case "relay_no_path":
+                return new Words(R.string.wake_relay_no_path, relays);
             case "relay_unreachable":
             default:
                 return new Words(R.string.wake_relay_unreachable, relays);
@@ -282,6 +284,7 @@ final class AwayWake {
             case "timed_out":
             case "relay_offline":
             case "relay_unreachable":
+            case "relay_no_path":
             case "network":
                 return true;
             default:

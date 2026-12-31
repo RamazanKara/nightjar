@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "尚未注册：{} 台电脑拒绝了此中继。"]
 ["Waiting for a paired PC on this network to allow away wake relays.", "正在等待此网络上已配对的电脑允许远程唤醒中继。"]
 ["Last wake: {}.", "上次唤醒：{}。"]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "对称型 NAT：只有位于锥型 NAT 后的设备才能连接此中继。"]
 ["Off (enrollments kept for next start).", "关闭（保留注册信息供下次启动使用）。"]
 ["magic packets sent", "已发送幻数据包"]
 ["waiting for the PC", "正在等待电脑"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "电脑的地址或名称"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "请在电脑的防火墙中允许串流应用，然后重试。如果仍然不行，请尝试 720p 的 H.264，并关闭 HDR 和画面放大，然后一次只调高一项设置。"]
 ["Switch display", "切换显示器"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "从此网络无法打开通往唤醒中继（{}）的直接路径。如果运营商提供 IPv6，请在家中开启，或换一个网络重试。"]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "使用移动数据的设备可能无法穿过你的路由器连接到此中继。在路由器中开启 IPv6 可能会有帮助。"]

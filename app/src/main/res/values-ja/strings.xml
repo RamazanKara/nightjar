@@ -1216,4 +1216,6 @@
     <string name="title_hdr_window_color_mode">HDR ウィンドウカラーモード</string>
     <string name="summary_hdr_window_color_mode">HDR ストリーミング中に Android 14 以降へ HDR ウィンドウを要求します。GPU コンポジションの負荷が増えたり、オーバーレイの明るさが変わったりする場合があります。HDR が白っぽく見える・暗い場合以外はオフのままにしてください。</string>
     <string name="stream_video_safe_after_crash">前回映像が止まったため、このストリームは簡素な画質で表示しています。次回は元の設定に戻ります。</string>
+    <string name="wake_relay_no_path">このネットワークからはウェイクリレー (%1$s) への直接の経路が開きません。プロバイダーが対応していれば自宅で IPv6 をオンにするか、別のネットワークからもう一度お試しください。</string>
+    <string name="wake_relay_host_hard_to_reach">モバイルデータ通信中のデバイスは、お使いのルーター越しにこのリレーへ接続できない場合があります。ルーターで IPv6 をオンにすると改善することがあります。</string>
 </resources>

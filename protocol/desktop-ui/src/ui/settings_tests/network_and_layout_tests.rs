@@ -934,7 +934,7 @@ fn act_as_a_lan_wake_relay_shows_live_status_and_actions_in_streaming() {
         targets: 2,
         devices: 3,
         last_wake: Some("Gaming PC: magic packets sent".into()),
-        symmetric_nat: true,
+        hard_to_reach: true,
         has_saved: true,
         ..WakeRelayView::default()
     };
@@ -951,7 +951,7 @@ fn act_as_a_lan_wake_relay_shows_live_status_and_actions_in_streaming() {
         f.drawn
     );
     assert!(
-        note_shown("Symmetric NAT: only devices behind a cone NAT can reach this relay."),
+        note_shown("Devices on mobile data may not reach this relay through your router."),
         "{:?}",
         f.drawn
     );

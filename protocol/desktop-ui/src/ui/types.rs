@@ -961,7 +961,7 @@ pub struct WakeRelayView {
     pub devices: usize,
     pub refused: usize,
     pub last_wake: Option<String>,
-    pub symmetric_nat: bool,
+    pub hard_to_reach: bool,
     pub error: Option<String>,
     pub has_saved: bool,
     pub busy: bool,

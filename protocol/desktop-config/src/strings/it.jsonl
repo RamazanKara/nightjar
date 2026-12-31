@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "Non ancora registrato: {} PC hanno rifiutato questo relay."]
 ["Waiting for a paired PC on this network to allow away wake relays.", "In attesa di un PC accoppiato su questa rete che consenta i relay di riattivazione da fuori casa."]
 ["Last wake: {}.", "Ultima riattivazione: {}."]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "NAT simmetrico: solo i dispositivi dietro un NAT a cono possono raggiungere questo relay."]
 ["Off (enrollments kept for next start).", "Disattivato (registrazioni conservate per il prossimo avvio)."]
 ["magic packets sent", "pacchetti magici inviati"]
 ["waiting for the PC", "in attesa del PC"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "Indirizzo o nome del PC"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Consenti l’app di streaming nel firewall del PC, poi riprova. Se non basta, prova H.264 a 720p con HDR e upscaling disattivati, poi alza un’impostazione alla volta."]
 ["Switch display", "Cambia schermo"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "Da questa rete non si apre un percorso diretto verso il tuo relay di riattivazione ({}). Attiva IPv6 a casa se il tuo provider lo offre, oppure riprova da un’altra rete."]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "I dispositivi con dati mobili potrebbero non raggiungere questo relay attraverso il tuo router. Attivare IPv6 nel router può aiutare."]

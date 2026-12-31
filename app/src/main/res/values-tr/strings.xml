@@ -1218,4 +1218,6 @@
     <string name="title_hdr_window_color_mode">HDR pencere renk modu</string>
     <string name="summary_hdr_window_color_mode">HDR akışı sırasında Android 14+ için HDR penceresi ister; GPU birleştirme yükünü artırabilir veya katman parlaklığını etkileyebilir. HDR soluk veya karanlık görünmüyorsa kapalı bırakın.</string>
     <string name="stream_video_safe_after_crash">Geçen sefer görüntü durduğu için bu yayın daha basit bir görüntü kullanıyor. Sonraki yayın yine sizin ayarlarınızı kullanacak.</string>
+    <string name="wake_relay_no_path">Bu ağdan uyandırma rölenize (%1$s) doğrudan bir yol açılmıyor. Sağlayıcınız sunuyorsa evde IPv6’yı açın veya başka bir ağdan yeniden deneyin.</string>
+    <string name="wake_relay_host_hard_to_reach">Mobil veri kullanan cihazlar yönlendiriciniz üzerinden bu röleye ulaşamayabilir. Yönlendiricide IPv6’yı açmak yardımcı olabilir.</string>
 </resources>

@@ -1747,7 +1747,6 @@
 ["Not enrolled yet: {} PCs refused this relay.", "Pas encore inscrit : {} PC ont refusé ce relais."]
 ["Waiting for a paired PC on this network to allow away wake relays.", "En attente d’un PC associé sur ce réseau qui autorise les relais de réveil à distance."]
 ["Last wake: {}.", "Dernier réveil : {}."]
-["Symmetric NAT: only devices behind a cone NAT can reach this relay.", "NAT symétrique : seuls les appareils derrière un NAT conique peuvent joindre ce relais."]
 ["Off (enrollments kept for next start).", "Désactivé (inscriptions conservées pour le prochain démarrage)."]
 ["magic packets sent", "paquets magiques envoyés"]
 ["waiting for the PC", "en attente du PC"]
@@ -3888,3 +3887,5 @@
 ["The PC’s address or name", "Adresse ou nom du PC"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Autorisez l’application de diffusion dans le pare-feu du PC, puis réessayez. Si cela ne suffit pas, essayez H.264 en 720p avec le HDR et la mise à l’échelle désactivés, puis augmentez un paramètre à la fois."]
 ["Switch display", "Changer d’écran"]
+["No direct path to your wake relay ({}) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.", "Aucun chemin direct vers votre relais de réveil ({}) ne s’ouvre depuis ce réseau. Activez l’IPv6 chez vous si votre fournisseur le propose, ou réessayez depuis un autre réseau."]
+["Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.", "Les appareils en données mobiles risquent de ne pas pouvoir joindre ce relais à travers votre routeur. Activer l’IPv6 dans le routeur peut aider."]

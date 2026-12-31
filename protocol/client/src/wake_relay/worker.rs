@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::driver::{self, Ask, Driver, Nat, Outcome, RelayStatus, Status, UdpLan, WakeRelayPeer};
+use super::driver::{self, Ask, Driver, Outcome, RelayStatus, Status, UdpLan, WakeRelayPeer};
 use super::relay::{self, LeaveReport, LeaveStep};
 use super::saved::{self, Saved};
 use crate::hosts::HostEntry;
@@ -57,7 +57,8 @@ pub struct WorkerStatus {
     pub devices: usize,
     pub refused: usize,
     pub last_wake: Option<(String, u64, Status)>,
-    pub symmetric_nat: bool,
+    /// Devices on many other networks cannot reach it ([`RelayStatus::hard_to_reach`]).
+    pub hard_to_reach: bool,
     pub problem: Option<Problem>,
     pub has_saved: bool,
     pub busy: bool,
@@ -483,7 +484,7 @@ fn build_active_status(
         devices: peer_status.devices,
         refused,
         last_wake: peer_status.last_wake.clone(),
-        symmetric_nat: peer_status.nat == Nat::Symmetric,
+        hard_to_reach: peer_status.hard_to_reach(),
         problem,
         has_saved,
         busy: false,

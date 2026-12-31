@@ -1281,4 +1281,6 @@
     <string name="title_hdr_window_color_mode">HDR window color mode</string>
     <string name="summary_hdr_window_color_mode">Ask Android 14+ to use an HDR window if the picture looks washed out or dim. This may increase GPU load or change overlay brightness.</string>
     <string name="stream_video_safe_after_crash">Video stopped last time, so this stream uses a simpler picture. The next one uses your settings again.</string>
+    <string name="wake_relay_no_path">No direct path to your wake relay (%1$s) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.</string>
+    <string name="wake_relay_host_hard_to_reach">Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.</string>
 </resources>
