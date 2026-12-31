@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないため、コントローラーは「Xbox 360（フォーカスなしで動作）」として動作します。手前のゲームだけでなく、Xbox コントローラーを読み取るすべての起動中のゲームに入力が届きます。</string>
     <string name="pc_pad_unseen">ゲームからコントローラーが見えません。PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないか、読み込まれていないためです。Windows Server には含まれていません。「Xbox 360（フォーカスなしで動作）」ならドライバーは不要です。</string>
     <string name="pc_pad_instead">このストリームでは、コントローラーは「Xbox 360（フォーカスなしで動作）」として動作します。今後も使うには、PC でこのデバイスのコントローラーの種類をこれに設定してください。</string>
+    <string name="pc_pad_needs_setup">ゲームからコントローラーが見えません。PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないか、読み込まれていないためです。PC のゲームパッドドライバーは古く、ドライバー不要の種類に対応していません。PCでストリーミングアプリのセットアップをもう一度実行し、ゲームパッドドライバーを選択してください。</string>
+    <string name="pc_pads_full">ゲームから見えないコントローラーが1台あります。Windowsがゲームに見せるXboxコントローラーは最大4台で、すでに4台が使われています。先にそのうち1台を切断してください。</string>
     <string name="pc_pad_button">Xbox 360（フォーカスなしで動作）を使う</string>
 </resources>

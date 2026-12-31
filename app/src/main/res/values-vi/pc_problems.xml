@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Tay cầm của bạn hoạt động như Xbox 360 (hoạt động trong nền) vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series. Mọi trò chơi đang mở có đọc tay cầm Xbox đều nhận thao tác, không chỉ trò chơi ở phía trước.</string>
     <string name="pc_pad_unseen">Trò chơi không thấy tay cầm của bạn vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series hoặc chưa nạp nó. Windows Server không có sẵn trình điều khiển này. Loại Xbox 360 (hoạt động trong nền) không cần trình điều khiển đó.</string>
     <string name="pc_pad_instead">Trong stream này, tay cầm của bạn hoạt động như Xbox 360 (hoạt động trong nền). Để giữ nguyên, hãy đặt loại tay cầm này cho thiết bị này trên PC.</string>
+    <string name="pc_pad_needs_setup">Trò chơi không thấy tay cầm của bạn vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series hoặc chưa nạp nó. Trình điều khiển tay cầm trên PC quá cũ, chưa có loại không cần trình điều khiển đó. Hãy chạy lại trình cài đặt ứng dụng stream trên PC và chọn trình điều khiển tay cầm.</string>
+    <string name="pc_pads_full">Trò chơi không thấy một tay cầm của bạn. Windows chỉ cho trò chơi thấy tối đa bốn tay cầm Xbox, và bốn tay cầm đã được dùng. Trước tiên, hãy ngắt kết nối một trong số đó.</string>
     <string name="pc_pad_button">Dùng Xbox 360 (hoạt động trong nền)</string>
 </resources>

@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없어서 컨트롤러가 Xbox 360(포커스 없이 작동) 유형으로 작동합니다. 맨 앞의 게임뿐 아니라 Xbox 컨트롤러를 읽는 모든 열린 게임이 입력을 받습니다.</string>
     <string name="pc_pad_unseen">게임이 컨트롤러를 인식하지 못합니다. PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없거나 로드되지 않았기 때문입니다. Windows Server에는 포함되어 있지 않습니다. Xbox 360(포커스 없이 작동) 유형에는 드라이버가 필요 없습니다.</string>
     <string name="pc_pad_instead">이 스트림에서는 컨트롤러가 Xbox 360(포커스 없이 작동) 유형으로 작동합니다. 계속 사용하려면 PC에서 이 기기의 컨트롤러 유형을 이것으로 설정하세요.</string>
+    <string name="pc_pad_needs_setup">게임이 컨트롤러를 인식하지 못합니다. PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없거나 로드되지 않았기 때문입니다. PC의 게임패드 드라이버가 너무 오래되어 드라이버가 필요 없는 유형을 지원하지 않습니다. PC에서 스트리밍 앱 설치 프로그램을 다시 실행하고 게임패드 드라이버를 선택하세요.</string>
+    <string name="pc_pads_full">게임이 내 컨트롤러 중 하나를 인식하지 못합니다. Windows는 게임에 Xbox 컨트롤러를 최대 4개까지만 보여 주며, 이미 4개가 사용 중입니다. 먼저 그중 하나의 연결을 끊으세요.</string>
     <string name="pc_pad_button">Xbox 360(포커스 없이 작동) 사용</string>
 </resources>

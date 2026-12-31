@@ -107,6 +107,11 @@ public class StreamProblemsTest {
         assertEquals(NativeStreamDoctor.XINPUT_PAD, line.remedy);
         assertTrue("nobody plays with a controller here",
                 StreamProblems.of(pc, true, true, true, false).colours.isEmpty());
+        StreamProblems refused = StreamProblems.parse("{\"problems\":[],\"reconnect\":false,\"colour\":["
+                + "{\"name\":\"pads_full\"},{\"name\":\"pad_needs_setup\"}]}");
+        assertEquals(resources.getString(R.string.pc_pads_full), refused.colours.get(0).text(resources));
+        assertEquals(resources.getString(R.string.pc_pad_needs_setup), refused.colours.get(1).text(resources));
+        assertNull("nothing to press", refused.colours.get(0).button(resources));
         for (String name : new String[] {"controller_unseen", "xbox_stand_in"}) {
             assertEquals(List.of(name), StreamProblems.parse("{\"problems\":[\"" + name + "\"],\"reconnect\":false}").names);
         }

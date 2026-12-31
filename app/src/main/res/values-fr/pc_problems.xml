@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Votre manette joue comme Xbox 360 (fonctionne en arrière-plan), car Windows n’a pas de pilote pour les manettes Xbox One et Xbox Series sur le PC. Tous les jeux ouverts qui lisent les manettes Xbox reçoivent ses commandes, pas seulement celui au premier plan.</string>
     <string name="pc_pad_unseen">Les jeux ne voient pas votre manette, car Windows n’a pas de pilote pour les manettes Xbox One et Xbox Series sur le PC ou ne l’a pas chargé. Windows Server n’en contient pas. Le type Xbox 360 (fonctionne en arrière-plan) n’en a pas besoin.</string>
     <string name="pc_pad_instead">Dans ce stream, votre manette joue comme Xbox 360 (fonctionne en arrière-plan). Pour garder ce réglage, choisissez ce type de manette pour cet appareil sur le PC.</string>
+    <string name="pc_pad_needs_setup">Les jeux ne voient pas votre manette, car Windows n’a pas de pilote pour les manettes Xbox One et Xbox Series sur le PC ou ne l’a pas chargé. Le pilote de manette du PC est trop ancien pour le type qui n’en a pas besoin. Relancez sur le PC l’installation de l’application de streaming et sélectionnez le pilote de manette.</string>
+    <string name="pc_pads_full">Les jeux ne voient pas l’une de vos manettes. Windows montre aux jeux quatre manettes Xbox au maximum, et quatre sont déjà utilisées. Déconnectez d’abord l’une d’elles.</string>
     <string name="pc_pad_button">Utiliser Xbox 360 (fonctionne en arrière-plan)</string>
 </resources>

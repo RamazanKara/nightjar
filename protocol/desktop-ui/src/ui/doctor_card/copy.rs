@@ -310,6 +310,14 @@ pub fn colour(line: &Colour) -> String {
             "Games can’t see your controller, because Windows on the PC has no driver for Xbox One and Xbox Series controllers or didn’t load it. Windows Server comes without one. The type Xbox 360 (works without focus) needs none.",
         )
         .to_owned(),
+        Colour::PadNeedsSetup => tr(
+            "Games can’t see your controller, because Windows on the PC has no driver for Xbox One and Xbox Series controllers or didn’t load it. The gamepad driver on the PC is too old for the type that needs none. Run the setup of the streaming app on the PC again and select the gamepad driver.",
+        )
+        .to_owned(),
+        Colour::PadsFull => tr(
+            "Games can’t see a controller of yours. Windows shows them at most four Xbox controllers, and four are already in use. Disconnect one of them first.",
+        )
+        .to_owned(),
         Colour::PadInstead => tr(
             "In this stream, your controller plays as Xbox 360 (works without focus). To keep that, set this controller type for this device on the PC.",
         )
@@ -326,9 +334,11 @@ pub fn colour_button(line: &Colour) -> Option<String> {
         Colour::ReadAsHdr10 | Colour::PlaysOnHdrDisplay | Colour::PadInstead => {
             tr("Undo").to_owned()
         }
-        Colour::Plain(_) | Colour::PlayOnNeedsHostControl(_) | Colour::PlayOnIsTheOwners(_) => {
-            return None;
-        }
+        Colour::Plain(_)
+        | Colour::PlayOnNeedsHostControl(_)
+        | Colour::PlayOnIsTheOwners(_)
+        | Colour::PadNeedsSetup
+        | Colour::PadsFull => return None,
     })
 }
 

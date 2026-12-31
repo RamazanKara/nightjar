@@ -177,7 +177,7 @@ const PROBLEMS: [HostProblem; 19] = [
     HostProblem::HdrNeedsRealDisplay,
 ];
 
-fn colours() -> [Colour; 9] {
+fn colours() -> [Colour; 11] {
     let tv = || "Living room TV".to_owned();
     [
         Colour::LooksLikeHdr10,
@@ -188,6 +188,8 @@ fn colours() -> [Colour; 9] {
         Colour::PlaysOnHdrDisplay,
         Colour::PadUnseen,
         Colour::PadInstead,
+        Colour::PadNeedsSetup,
+        Colour::PadsFull,
         Colour::Plain(HostProblem::XboxControllerUnseen),
     ]
 }

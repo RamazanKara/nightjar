@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Dein Controller spielt als Xbox 360 (funktioniert ohne Fokus), weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat. Jedes offene Spiel, das Xbox-Controller liest, bekommt seine Eingaben, nicht nur das im Vordergrund.</string>
     <string name="pc_pad_unseen">Spiele sehen deinen Controller nicht, weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat oder ihn nicht geladen hat. Windows Server bringt keinen mit. Der Typ Xbox 360 (funktioniert ohne Fokus) braucht keinen.</string>
     <string name="pc_pad_instead">In diesem Stream spielt dein Controller als Xbox 360 (funktioniert ohne Fokus). Soll das so bleiben, stelle am PC diesen Controllertyp für dieses Gerät ein.</string>
+    <string name="pc_pad_needs_setup">Spiele sehen deinen Controller nicht, weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat oder ihn nicht geladen hat. Der Gamepad-Treiber auf dem PC ist zu alt für den Typ, der keinen braucht. Starte am PC das Setup der Streaming-App noch einmal und wähle den Gamepad-Treiber aus.</string>
+    <string name="pc_pads_full">Spiele sehen einen deiner Controller nicht. Windows zeigt Spielen höchstens vier Xbox-Controller, und vier sind schon in Benutzung. Trenne zuerst einen davon.</string>
     <string name="pc_pad_button">Xbox 360 (funktioniert ohne Fokus) verwenden</string>
 </resources>

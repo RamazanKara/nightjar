@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Seu controle joga como Xbox 360 (funciona em segundo plano) porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series. Todos os jogos abertos que leem controles Xbox recebem os comandos, não só o que está em primeiro plano.</string>
     <string name="pc_pad_unseen">Os jogos não veem seu controle porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series ou não o carregou. O Windows Server não inclui esse driver. O tipo Xbox 360 (funciona em segundo plano) não precisa dele.</string>
     <string name="pc_pad_instead">Nesta transmissão, seu controle joga como Xbox 360 (funciona em segundo plano). Para manter assim, escolha no PC esse tipo de controle para este dispositivo.</string>
+    <string name="pc_pad_needs_setup">Os jogos não veem seu controle porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series ou não o carregou. O driver de controle do PC é antigo demais para o tipo que não precisa dele. Execute de novo no PC a instalação do app de transmissão e selecione o driver de controle.</string>
+    <string name="pc_pads_full">Os jogos não veem um dos seus controles. O Windows mostra aos jogos no máximo quatro controles Xbox, e quatro já estão em uso. Desconecte um deles primeiro.</string>
     <string name="pc_pad_button">Usar Xbox 360 (funciona em segundo plano)</string>
 </resources>

@@ -3812,3 +3812,5 @@
 ["Use Xbox 360 (works without focus)", "使用 Xbox 360（可在后台使用）"]
 ["L3+R3 for the floating button", "用 L3+R3 控制悬浮按钮"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "串流时同时按下两个摇杆，可隐藏或显示悬浮控制中心按钮。如果你的游戏会用到同时按下两个摇杆，请保持关闭：游戏仍会收到按键，长按还可能打开电脑的沙发菜单。"]
+["Games can’t see your controller, because Windows on the PC has no driver for Xbox One and Xbox Series controllers or didn’t load it. The gamepad driver on the PC is too old for the type that needs none. Run the setup of the streaming app on the PC again and select the gamepad driver.", "游戏看不到你的手柄，因为电脑上的 Windows 没有 Xbox One 和 Xbox Series 手柄的驱动程序，或者没有加载它。电脑上的手柄驱动程序太旧，没有不需要该驱动程序的类型。请在电脑上再次运行串流应用的安装程序，并选择手柄驱动程序。"]
+["Games can’t see a controller of yours. Windows shows them at most four Xbox controllers, and four are already in use. Disconnect one of them first.", "游戏看不到你的一个手柄。Windows 最多只向游戏显示四个 Xbox 手柄，而现在已有四个在使用。请先断开其中一个。"]

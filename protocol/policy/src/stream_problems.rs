@@ -143,6 +143,10 @@ pub enum Colour {
     PadUnseen,
     /// It has that type for this stream.
     PadInstead,
+    /// The PC's gamepad driver is too old for the type games see.
+    PadNeedsSetup,
+    /// All of Windows' places for such controllers are taken.
+    PadsFull,
 }
 
 impl Colour {
@@ -158,6 +162,8 @@ impl Colour {
             Self::PlaysOnHdrDisplay => "plays_on_hdr_display",
             Self::PadUnseen => "pad_unseen",
             Self::PadInstead => "pad_instead",
+            Self::PadNeedsSetup => "pad_needs_setup",
+            Self::PadsFull => "pads_full",
         }
     }
 
@@ -172,7 +178,9 @@ impl Colour {
             | Self::ReadAsHdr10
             | Self::PlaysOnHdrDisplay
             | Self::PadUnseen
-            | Self::PadInstead => None,
+            | Self::PadInstead
+            | Self::PadNeedsSetup
+            | Self::PadsFull => None,
         }
     }
 
@@ -185,7 +193,11 @@ impl Colour {
             Self::PlaysOnHdrDisplay => (RemedyId::HdrDisplay, true),
             Self::PadUnseen => (RemedyId::XinputPad, false),
             Self::PadInstead => (RemedyId::XinputPad, true),
-            Self::Plain(_) | Self::PlayOnNeedsHostControl(_) | Self::PlayOnIsTheOwners(_) => {
+            Self::Plain(_)
+            | Self::PlayOnNeedsHostControl(_)
+            | Self::PlayOnIsTheOwners(_)
+            | Self::PadNeedsSetup
+            | Self::PadsFull => {
                 return None;
             }
         };
@@ -241,18 +253,28 @@ pub fn colour(snapshot: &DoctorSnapshot) -> Vec<Colour> {
     lines
 }
 
-/// The line about an Xbox controller games can't see, or about the type it has instead.
-fn pad(snapshot: &DoctorSnapshot) -> Option<Colour> {
+/// The line about an Xbox controller games can't see, or about the type it has instead. Beside
+/// that one, a further controller may have found no place for it.
+fn pad(snapshot: &DoctorSnapshot) -> Vec<Colour> {
     let problem = HostProblem::XboxControllerUnseen;
-    if snapshot.caller_is_owner && undoable(snapshot, RemedyId::XinputPad).is_some() {
-        Some(Colour::PadInstead)
-    } else if !snapshot.problems.contains(&problem) {
-        None
-    } else if applies(snapshot, RemedyId::XinputPad) {
-        Some(Colour::PadUnseen)
-    } else {
-        Some(Colour::Plain(problem))
-    }
+    let unseen = snapshot.problems.contains(&problem);
+    let instead = snapshot.caller_is_owner && undoable(snapshot, RemedyId::XinputPad).is_some();
+    let refused = (snapshot.eligible_remedies.iter())
+        .find(|eligible| eligible.id == RemedyId::XinputPad)
+        .and_then(|eligible| eligible.reason.as_deref());
+    let open = match refused {
+        _ if !unseen => None,
+        Some("xbox_controllers_full") => Some(Colour::PadsFull),
+        _ if instead => None,
+        Some("gamepad_driver_outdated") => Some(Colour::PadNeedsSetup),
+        _ if applies(snapshot, RemedyId::XinputPad) => Some(Colour::PadUnseen),
+        _ => Some(Colour::Plain(problem)),
+    };
+    instead
+        .then_some(Colour::PadInstead)
+        .into_iter()
+        .chain(open)
+        .collect()
 }
 
 /// The line for a game that offers HDR only on a real display.
@@ -604,6 +626,18 @@ mod tests {
             lines(&locked, PLAYER),
             [Colour::Plain(XboxControllerUnseen)]
         );
+        // What the PC can't do now has no button, and its own way out.
+        let refused = |reason, trials| {
+            let remedies = vec![remedy(id, false, Some(reason))];
+            snapshot(&[XboxControllerUnseen], remedies, trials)
+        };
+        let full = refused("xbox_controllers_full", vec![]);
+        assert_eq!(lines(&full, PLAYER), [Colour::PadsFull]);
+        let some = refused("xbox_controllers_full", vec![trial(id, true)]);
+        assert_eq!(lines(&some, PLAYER), [Colour::PadInstead, Colour::PadsFull]);
+        let older = refused("gamepad_driver_outdated", vec![]);
+        assert_eq!(lines(&older, PLAYER), [Colour::PadNeedsSetup]);
+        assert!(Colour::PadsFull.press().is_none() && Colour::PadNeedsSetup.press().is_none());
     }
 
     #[test]

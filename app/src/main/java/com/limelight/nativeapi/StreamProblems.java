@@ -71,6 +71,8 @@ public final class StreamProblems {
                 case "xbox_controller_unseen": return R.string.pc_problem_xbox_controller_unseen;
                 case "pad_unseen": return R.string.pc_pad_unseen;
                 case "pad_instead": return R.string.pc_pad_instead;
+                case "pad_needs_setup": return R.string.pc_pad_needs_setup;
+                case "pads_full": return R.string.pc_pads_full;
                 default: return 0;
             }
         }

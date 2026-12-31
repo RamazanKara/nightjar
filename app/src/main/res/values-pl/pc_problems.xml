@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Twój kontroler działa jako Xbox 360 (działa w tle), bo Windows na komputerze nie ma sterownika kontrolerów Xbox One i Xbox Series. Jego sygnały dostaje każda otwarta gra, która odczytuje kontrolery Xbox, nie tylko ta na wierzchu.</string>
     <string name="pc_pad_unseen">Gry nie widzą twojego kontrolera, bo Windows na komputerze nie ma sterownika kontrolerów Xbox One i Xbox Series albo go nie wczytał. Windows Server go nie zawiera. Typ Xbox 360 (działa w tle) go nie potrzebuje.</string>
     <string name="pc_pad_instead">W tym strumieniu twój kontroler działa jako Xbox 360 (działa w tle). Aby tak zostało, ustaw na komputerze ten typ kontrolera dla tego urządzenia.</string>
+    <string name="pc_pad_needs_setup">Gry nie widzą twojego kontrolera, bo Windows na komputerze nie ma sterownika kontrolerów Xbox One i Xbox Series albo go nie wczytał. Sterownik gamepada na komputerze jest za stary dla typu, który go nie potrzebuje. Uruchom na komputerze ponownie instalator aplikacji do strumieniowania i wybierz sterownik gamepada.</string>
+    <string name="pc_pads_full">Gry nie widzą jednego z twoich kontrolerów. Windows pokazuje grom najwyżej cztery kontrolery Xbox, a cztery są już używane. Najpierw odłącz jeden z nich.</string>
     <string name="pc_pad_button">Użyj Xbox 360 (działa w tle)</string>
 </resources>

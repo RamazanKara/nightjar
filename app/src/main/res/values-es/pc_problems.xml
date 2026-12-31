@@ -30,5 +30,7 @@
     <string name="pc_problem_xbox_stand_in">Tu mando juega como Xbox 360 (funciona en segundo plano) porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series. Todos los juegos abiertos que leen mandos de Xbox reciben sus entradas, no solo el que está en primer plano.</string>
     <string name="pc_pad_unseen">Los juegos no ven tu mando porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series o no lo ha cargado. Windows Server no lo incluye. El tipo Xbox 360 (funciona en segundo plano) no lo necesita.</string>
     <string name="pc_pad_instead">En esta transmisión, tu mando juega como Xbox 360 (funciona en segundo plano). Para mantenerlo, elige en el PC este tipo de mando para este dispositivo.</string>
+    <string name="pc_pad_needs_setup">Los juegos no ven tu mando porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series o no lo ha cargado. El controlador de mandos del PC es demasiado antiguo para el tipo que no lo necesita. Ejecuta de nuevo en el PC el instalador de la aplicación de transmisión y selecciona el controlador de mandos.</string>
+    <string name="pc_pads_full">Los juegos no ven uno de tus mandos. Windows muestra a los juegos cuatro mandos de Xbox como máximo, y ya hay cuatro en uso. Desconecta antes uno de ellos.</string>
     <string name="pc_pad_button">Usar Xbox 360 (funciona en segundo plano)</string>
 </resources>
