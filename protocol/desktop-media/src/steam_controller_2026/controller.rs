@@ -11,6 +11,7 @@ use rubylight_protocol::steam_controller::{
 };
 use sdl3_sys::everything::*;
 
+use crate::gamepad::pad::TriggerElsewhere;
 use crate::gamepad_types::{BUTTON_MAP, MAX_PADS, Mapping, PadSettings, invert};
 use crate::usb_arbitration::PadIdentity;
 
@@ -58,9 +59,8 @@ pub(crate) struct Sc26Controller {
     /// window), trackpad clicks from a local menu and buttons held when leaving the wheel.
     /// Full HID reports repeat them until physically released.
     pub(super) suppressed_buttons: u32,
-    /// The same for the left and right trigger, held while Steam's menu or another window had
-    /// the controller.
-    pub(super) suppressed_triggers: [bool; 2],
+    /// The left and right trigger as Steam's menu, another window or Nightjar's menu left them.
+    pub(super) suppressed_triggers: [TriggerElsewhere; 2],
     pub(crate) chord: Sc26ChordState,
     /// How long the controller has sent no state report (synchronous mode; the worker counts for
     /// its own handles).
@@ -70,9 +70,6 @@ pub(crate) struct Sc26Controller {
     /// The handle was set up and its attributes read as it opened, a moment ago.
     pub(super) fresh_probe: bool,
 }
-
-/// A trigger pulled no further counts as let go, as XInput's own dead zone has it.
-const TRIGGER_UP: u8 = 30;
 
 impl Drop for Sc26Controller {
     fn drop(&mut self) {
@@ -527,7 +524,7 @@ impl Sc26Controller {
     pub(super) fn release_local_pointer(&mut self, local_pointer: &mut Vec<Sc26PointerEvent>) {
         self.local_pad_contacts = [None; 2];
         self.suppressed_buttons = 0;
-        self.suppressed_triggers = [false; 2];
+        self.suppressed_triggers = Default::default();
         if self.prev_local_pad_clicks != 0 {
             self.prev_local_pad_clicks = 0;
             if local_pointer.last() != Some(&Sc26PointerEvent::Cancel) {
@@ -563,29 +560,36 @@ impl Sc26Controller {
         }
     }
 
-    /// The PC gets the reports again: what is held now was not pressed for it, and counts as up
+    /// The PC gets the reports again: a button held now was not pressed for it, and counts as up
     /// until it is let go. Fingers resting on a grip or stick are no press.
-    pub(super) fn leave_out_held(&mut self, triggers: bool) {
+    pub(super) fn leave_out_held(&mut self) {
         self.suppressed_buttons |= self.last_input.buttons & !sc26_hid::TOUCH_ONLY_FLAGS;
         self.last_input.buttons &= !self.suppressed_buttons;
-        if triggers {
-            self.suppressed_triggers = [
-                self.last_input.left_trigger > TRIGGER_UP,
-                self.last_input.right_trigger > TRIGGER_UP,
-            ];
-            self.leave_out_triggers();
+    }
+
+    /// The same for the triggers. One that still counts as up stays so.
+    pub(super) fn leave_out_held_triggers(&mut self) {
+        let input = &mut self.last_input;
+        for (elsewhere, value) in self
+            .suppressed_triggers
+            .iter_mut()
+            .zip([&mut input.left_trigger, &mut input.right_trigger])
+        {
+            if !elsewhere.is_held() {
+                *elsewhere = TriggerElsewhere::left_at(*value);
+            }
+            *value = 0;
         }
     }
 
     fn leave_out_triggers(&mut self) {
         let input = &mut self.last_input;
-        for (held, value) in self
+        for (elsewhere, value) in self
             .suppressed_triggers
             .iter_mut()
             .zip([&mut input.left_trigger, &mut input.right_trigger])
         {
-            *held &= *value > TRIGGER_UP;
-            if *held {
+            if !elsewhere.passes(*value) {
                 *value = 0;
             }
         }

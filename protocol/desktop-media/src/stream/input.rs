@@ -1225,6 +1225,7 @@ impl Streaming {
                         self.settings.background_controllers,
                     );
                     if acted.is_none() && !stream {
+                        pads.went_elsewhere(event);
                         return;
                     }
                     if launch_curtain::pad_input(kind) && self.curtain_down() && !self.menu_visible

@@ -170,7 +170,7 @@ On desktop, Nightjar waits for the first state report before assigning a player 
 
 To try native controls, quit Nightjar and open it in Desktop Mode with Steam closed. To request direct access even under Steam or Gamescope, set **Settings → Controller → Read Steam Controller (2026) directly** to **On**. **Off** always leaves the controller to the system or Steam Input. The choice works without a restart and is on Linux, Windows and macOS. Leave **Controllers** on and USB forwarding off for this controller. The option requires an accessible, supported device and grants no permissions.
 
-While Steam's menu or Quick Access menu has the controllers, nothing they do reaches the PC. A button or trigger still held as the menu closes, such as the **B** that closed it, counts as released until you let go of it. Sticks count from where they stand. This also applies after another window had the focus, unless **Background controller input** is on.
+While Steam's menu or Quick Access menu has the controllers, nothing they do reaches the PC. A button or trigger still held as the menu closes, such as the **B** that closed it, counts as released until you let go of it. Sticks count from where they stand. This also applies after Nightjar's own menu, and after another window had the focus unless **Background controller input** is on.
 
 If Steam Input is also active, presses can register twice or reach the game while a Steam menu is open. Other Steam virtual gamepads can disappear from Nightjar while the direct controller is active. Go back to **Automatic** to undo it.
 

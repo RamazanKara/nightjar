@@ -25,9 +25,8 @@ pub struct Pad {
     pub mapping: Mapping,
     pub(super) raw_buttons: u32,
     pub(super) raw_axes: [i16; 6],
-    /// Triggers (left, right) held while Steam's menu or another window had the controllers. They
-    /// count as up until they are let go once, like a button whose press went there.
-    pub(super) triggers_elsewhere: [bool; 2],
+    /// The left and right trigger as Steam's menu, another window or Nightjar's menu left them.
+    pub(super) triggers_elsewhere: [TriggerElsewhere; 2],
     /// USB vendor and product SDL reports (0 when it has none), sent as the controller's
     /// identity before its arrival. On SteamOS with `virtualgamepadinfo.txt`, Steam Virtual
     /// Gamepad reports the physical device's VID/PID here rather than `28de:11ff`.
@@ -134,8 +133,41 @@ const TRIGGERS: [SDL_GamepadAxis; 2] = [
     SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
 ];
 
-fn trigger_held(value: i16) -> bool {
-    i32::from(value) > TRIGGER_HELD
+/// SDL's trigger position in the PC's steps.
+fn trigger_step(value: i16) -> u8 {
+    (value.max(0) >> 7) as u8
+}
+
+/// A trigger pulled while the controllers were not the PC's: up for the PC until it is let go, like
+/// a button whose press went elsewhere. Holds the lowest it has stood since.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TriggerElsewhere(Option<u8>);
+
+impl TriggerElsewhere {
+    /// Pulled no further, it is let go: XInput's own dead zone.
+    const UP: u8 = 30;
+    /// Pulled this much further than it stood, it is pulled anew. A worn trigger may rest beyond
+    /// [`Self::UP`] and would never be let go.
+    const PULL: u16 = 64;
+
+    /// The controllers are the PC's again, or `value` went elsewhere.
+    pub(crate) fn left_at(value: u8) -> Self {
+        Self((value > Self::UP).then_some(value))
+    }
+
+    pub(crate) fn is_held(self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Whether the trigger's next `value` is the PC's.
+    pub(crate) fn passes(&mut self, value: u8) -> bool {
+        let Some(low) = self.0 else {
+            return true;
+        };
+        let passes = value <= Self::UP || u16::from(value) >= u16::from(low) + Self::PULL;
+        self.0 = (!passes).then_some(low.min(value));
+        passes
+    }
 }
 
 /// Whether a controller in this physical state is in use though it sends nothing new: a button down,
@@ -148,24 +180,39 @@ fn held(any_button: bool, axes: [i16; 6]) -> bool {
 }
 
 impl super::Gamepads {
-    /// Once per pass, before the controllers are read: whether they are the stream's window's
-    /// (`here`), or a Steam overlay or another window has them. What is held there is not the
-    /// PC's: B that closes Steam's menu is still down a moment later (`nightjar#471`). SDL's
-    /// button presses went to nobody then, but a trigger tells its position again with every
-    /// change, and a Steam Controller read directly everything with every report. Sticks count
-    /// from where they stand.
-    pub fn follow_input_focus(&mut self, here: bool) {
-        self.sc26_away |= !here;
+    /// The triggers held now were not pulled for the PC: Steam's menu or another window takes the
+    /// controllers, or Nightjar's menu gives them back (`nightjar#471`). Letting a button go sends
+    /// nothing then, but a trigger tells its position with every change.
+    pub fn leave_out_triggers(&mut self) {
         for pad in &mut self.pads {
-            if here && pad.triggers_elsewhere == [false; 2] {
-                continue;
-            }
-            for (held, axis) in pad.triggers_elsewhere.iter_mut().zip(TRIGGERS) {
+            pad.triggers_elsewhere = TRIGGERS.map(|axis| {
                 // SAFETY: an open gamepad handle on the UI thread; a null one reads as 0.
                 let value = unsafe { SDL_GetGamepadAxis(pad.handle, axis) };
-                *held = (*held || !here) && trigger_held(value);
-            }
+                TriggerElsewhere::left_at(trigger_step(value))
+            });
         }
+    }
+
+    /// `event` went to Steam's menu or another window, and with it how far a trigger is pulled.
+    pub fn went_elsewhere(&mut self, event: &SDL_Event) {
+        // SAFETY: union members read by event type.
+        let axis = unsafe {
+            if SDL_EventType(event.r#type) != SDL_EVENT_GAMEPAD_AXIS_MOTION {
+                return;
+            }
+            event.gaxis
+        };
+        if let Some(trigger) = trigger_index(axis.axis)
+            && let Some(pad) = self.find(axis.which)
+        {
+            pad.triggers_elsewhere[trigger] = TriggerElsewhere::left_at(trigger_step(axis.value));
+        }
+    }
+
+    /// Once per pass, before [`Self::poll_sc26_with_local_actions`]: whether Steam, another window
+    /// or Nightjar's menu has the controllers. Sticks count from where they stand afterwards.
+    pub fn note_sc26_away(&mut self, away: bool) {
+        self.sc26_away |= away;
     }
 
     /// Whether any controller is held as it is ([`held`]), so its next change is read at the pace of
@@ -187,25 +234,21 @@ impl super::Gamepads {
 
 /// Whether `axis` is a trigger and was pulled between two of its values, for a waiting Select.
 pub(super) fn pulls_trigger(axis: u8, before: i16, now: i16) -> bool {
-    let pull = |value: i16| (value.max(0) >> 7) as u8;
-    [
-        SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
-        SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
-    ]
-    .iter()
-    .any(|trigger| trigger.0 == i32::from(axis))
-        && trigger_pulled(pull(before), pull(now))
+    trigger_index(axis).is_some() && trigger_pulled(trigger_step(before), trigger_step(now))
+}
+
+/// The place of `axis` in [`TRIGGERS`].
+fn trigger_index(axis: u8) -> Option<usize> {
+    TRIGGERS.iter().position(|t| t.0 == i32::from(axis))
 }
 
 impl Pad {
     /// `value` of `axis` as the stream takes it ([`Self::triggers_elsewhere`]).
     pub(super) fn trigger_here(&mut self, axis: u8, value: i16) -> i16 {
-        let Some(trigger) = TRIGGERS.iter().position(|t| t.0 == i32::from(axis)) else {
-            return value;
-        };
-        let elsewhere = &mut self.triggers_elsewhere[trigger];
-        *elsewhere &= trigger_held(value);
-        if *elsewhere { 0 } else { value }
+        match trigger_index(axis) {
+            Some(i) if !self.triggers_elsewhere[i].passes(trigger_step(value)) => 0,
+            _ => value,
+        }
     }
 
     /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread).

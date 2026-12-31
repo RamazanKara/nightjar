@@ -419,11 +419,12 @@ impl Gamepads {
         local_actions: bool,
         mut with_queue: impl FnMut(&mut dyn FnMut(&mut InputQueue)),
     ) -> Option<Action> {
-        if send_live && !std::mem::replace(&mut self.sc26_live, send_live) {
-            let triggers = std::mem::take(&mut self.sc26_away);
-            self.sc26.leave_out_held(triggers);
-        }
+        let back = send_live && !self.sc26_live;
         self.sc26_live = send_live;
+        let was_away = back && std::mem::take(&mut self.sc26_away);
+        if back && !was_away {
+            self.sc26.leave_out_held();
+        }
         #[cfg(target_os = "macos")]
         self.return_apple_pucks(send_live, &mut with_queue);
         if self.sc26_disabled && self.sc26.is_empty() {
@@ -489,6 +490,10 @@ impl Gamepads {
                 Default::default()
             },
         );
+        if was_away {
+            // These reports may still be from before Steam's menu closed.
+            self.sc26.leave_out_all(&mut drained);
+        }
         let after_drain = self.sc26.count();
         let drain_removed_any = after_drain < before_drain || !drained.removed_slots.is_empty();
         #[cfg(target_os = "macos")]
@@ -1410,6 +1415,7 @@ impl Gamepads {
                 rate.set(0);
             }
             pad.announced = false;
+            pad.triggers_elsewhere = Default::default();
             pad.buttons = 0;
             pad.lt = 0;
             pad.rt = 0;
@@ -1429,6 +1435,7 @@ impl Gamepads {
             sp.reset_stream_state();
         }
         self.sc26.reset();
+        (self.sc26_live, self.sc26_away) = (false, false);
         self.assign_slots();
     }
 
@@ -2492,7 +2499,7 @@ mod tests {
             packet[8..10].copy_from_slice(&trigger.to_le_bytes());
             packet[10..12].copy_from_slice(&i16::MAX.to_le_bytes());
             st.lock().unwrap().reports.push_back(packet);
-            pads.follow_input_focus(here);
+            pads.note_sc26_away(!here);
             pads.poll_sc26_with_local_actions(Some(&mut queue), here, here);
             let mut out = Vec::new();
             queue.drain(std::time::Instant::now(), false, &mut out);
@@ -2532,6 +2539,26 @@ mod tests {
         let (buttons, rt, _) = poll(&mut pads, true, sc26_btn::B | sc26_btn::L4, half).unwrap();
         assert_eq!(buttons, button::B | button::PADDLE2);
         assert!(rt > 30, "{rt}");
+
+        // B and the trigger go down after the last look, just before Steam's menu closes.
+        assert_eq!(poll(&mut pads, false, 0, 0), None);
+        for _ in 0..2 {
+            let (buttons, rt, _) = poll(&mut pads, true, sc26_btn::B, full).unwrap();
+            assert_eq!((buttons, rt), (0, 0));
+        }
+        // The trigger is still held through a second menu.
+        assert_eq!(poll(&mut pads, false, 0, full), None);
+        for trigger in [full, half] {
+            assert_eq!(poll(&mut pads, true, 0, trigger).unwrap().1, 0);
+        }
+        // It is worn and never gets back to its rest: the next pull counts all the same.
+        assert_eq!(poll(&mut pads, true, 0, 6_000).unwrap().1, 0);
+        assert_eq!(poll(&mut pads, true, 0, full).unwrap().1, 255);
+
+        // A stream that ends in Steam's menu leaves nothing of it to the next one.
+        assert_eq!(poll(&mut pads, false, 0, full), None);
+        pads.reset();
+        assert_eq!((pads.sc26_live, pads.sc26_away), (false, false));
     }
 
     #[test]
