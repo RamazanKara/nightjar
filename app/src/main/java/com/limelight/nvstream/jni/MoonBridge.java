@@ -717,6 +717,14 @@ public class MoonBridge implements MoonBridgeConstants {
                 host.clientPrivateKeyPkcs8);
     }
 
+    /**
+     * Goes on with an attachment in its phase "ready": the PC takes the device now, which was given back while it was
+     * locked and is open on fd again. The request id, whatever became of it (usbList says), or USB_*.
+     */
+    public static int usbResume(int requestId, int fd, String path) {
+        return NightjarJni.isAvailable() ? NightjarJni.usbResume(requestId, fd, path) : USB_NO_STREAM;
+    }
+
     /** Detaches an attachment of this stream; false when it is not attached. */
     public static boolean usbDetach(int requestId) {
         return NightjarJni.isAvailable() && NightjarJni.usbDetach(requestId);

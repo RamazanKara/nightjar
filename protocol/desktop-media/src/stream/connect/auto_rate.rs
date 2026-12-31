@@ -110,7 +110,7 @@ pub fn idle_auto_rate(
         || settings.lower_bitrate.keeps()
         || settings.codec.is_pyrowave()
         || network.unmetered_path.is_none()
-        || record.address.parse::<std::net::IpAddr>().is_err()
+        || nightjar_policy::hosts::literal_ip(&record.address).is_none()
     {
         return None;
     }

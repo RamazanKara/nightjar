@@ -174,6 +174,10 @@ pub enum Command {
     InstallUpdate {
         host: u64,
     },
+    /// Press Set up for USB devices on the PC and wait until it is ready.
+    SetUpUsb {
+        host: u64,
+    },
     /// Give back the USB devices Nightjar left shared in usbipd-win when it stopped (Windows).
     GiveUsbDevicesBack,
     /// Restore saved webOS TV Game Mode settings after an interruption (explicit user choice).
@@ -813,6 +817,11 @@ pub enum Dialog {
         host: u64,
         name: String,
         version: String,
+    },
+    /// Set up USB devices on the PC.
+    ConfirmUsbSetup {
+        host: u64,
+        name: String,
     },
     /// Devices waiting to pair: on one PC from its menu, on all from Home's banner.
     PairRequests {

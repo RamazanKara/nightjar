@@ -5,6 +5,7 @@ use super::types::{
     Availability, Evidence, Family, Feature, PERMISSION_CLIPBOARD_READ, PERMISSION_CLIPBOARD_SET,
     PERMISSION_SERVER_COMMAND, PYROWAVE_BANDWIDTH_PROBE_BYTES, Reason,
 };
+use rubylight_native_api::usb::UsbHostState;
 
 impl Evidence {
     pub(super) fn availability(&self, feature: Feature) -> Availability {
@@ -373,10 +374,24 @@ impl Evidence {
             Feature::PipelineRates => self.serverinfo_version(self.pipeline_rates_version),
             Feature::SecondScreen => self.serverinfo_version(self.second_screen_version),
             Feature::InternetPlay => self.serverinfo_version(self.internet_play_version),
-            Feature::UsbForwarding => {
-                let refused = (!self.usb_permission).then_some(Reason::UsbPermission);
-                self.native_feature(self.usb_offered, refused)
-            }
+            // The host lists the feature only once it works, and says itself what is missing.
+            Feature::UsbForwarding => match self.usb_state {
+                Some(
+                    UsbHostState::NeedsSetup
+                    | UsbHostState::SettingUp
+                    | UsbHostState::NeedsRestart
+                    | UsbHostState::NeedsAdministrator
+                    | UsbHostState::Off,
+                ) => self.native_feature(true, Some(Reason::UsbSetup)),
+                Some(UsbHostState::NotAllowed) => {
+                    self.native_feature(true, Some(Reason::UsbPermission))
+                }
+                // Ready, a state from a newer host, or a host that tells none.
+                Some(UsbHostState::Ready | UsbHostState::Unknown) | None => {
+                    let refused = (!self.usb_permission).then_some(Reason::UsbPermission);
+                    self.native_feature(self.usb_offered, refused)
+                }
+            },
             Feature::ImageClipboard => {
                 let native = self.native_feature(self.image_clipboard_offered, None);
                 if native.is_supported() {

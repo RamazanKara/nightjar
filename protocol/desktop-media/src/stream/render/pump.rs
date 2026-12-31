@@ -261,20 +261,16 @@ pub(super) fn exclusive_fullscreen(renderer: *mut SDL_Renderer) -> bool {
 
 impl Streaming {
     pub(in crate::stream) fn init_usb(
-        avail: nightjar_core::http::Availability,
+        offer: crate::usb::Offer,
         settings: &Settings,
         shared: &pipeline::Shared,
         session: &mut Session,
     ) -> (Option<crate::usb::Panel>, Option<&'static str>) {
-        let usb_refused = if settings.usb_forwarding {
-            crate::usb::refusal(avail)
-        } else {
-            None
-        };
+        let usb_refused = crate::usb::refusal(offer);
         if let Some(why) = usb_refused {
-            eprintln!("nightjar: USB forwarding is on, but no USB devices are offered: {why}");
+            eprintln!("nightjar: no USB devices are offered: {why}");
         }
-        let usb = if settings.usb_forwarding && usb_refused.is_none() {
+        let usb = if offer.availability.is_supported() {
             lock(&shared.host_client).clone()
         } else {
             None
@@ -321,10 +317,10 @@ impl Streaming {
             self.shared
                 .usb_pending
                 .store(false, std::sync::atomic::Ordering::Release);
-            let avail = crate::usb::availability(&self.plan.info.capabilities, Some(native));
-            self.facts.usb = avail;
+            let offer = crate::usb::offer(&self.plan.info.capabilities, Some(native));
+            self.facts.usb = offer;
             let (usb, usb_refused) =
-                Self::init_usb(avail, &self.settings, &self.shared, &mut self.session);
+                Self::init_usb(offer, &self.settings, &self.shared, &mut self.session);
             self.usb = usb;
             self.usb_refused = usb_refused;
             self.needs_redraw = true;

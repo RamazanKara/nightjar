@@ -60,7 +60,6 @@ fn the_section_key_table_is_what_the_page_draws() {
         virtual_display: true,
         controller_mouse: true,
         gamepad_radial_wheel: true,
-        usb_forwarding: true,
         microphone: true,
         overlay: true,
         overlay_mode: crate::config::OverlayMode::Compact,
@@ -1039,7 +1038,6 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "control_center_favorites",
             "control_center_scale",
             "controller_audio",
-            "usb_forwarding",
             "usb_auto_forwarding"
         ]
     );
@@ -1071,7 +1069,6 @@ fn the_controller_editor_keeps_every_key_and_default() {
             && !d.back_opens_menu
             && !d.back_as_guide
             && !d.controller_audio
-            && !d.usb_forwarding
             && d.usb_auto_forwarding
     );
     assert_eq!(d.rumble_feel, nightjar_policy::rumble::RumbleFeel::Standard);
@@ -1570,19 +1567,14 @@ fn desktop_menu_and_quit_combo_pickers_exclude_each_other() {
 }
 
 #[test]
-fn the_game_controller_section_offers_automatic_usb_only_with_forwarding() {
-    for enabled in [false, true] {
-        let mut f = settings_with(Settings {
-            usb_forwarding: enabled,
-            ..Settings::default()
-        });
-        let host = &f.hosts.list[0];
-        f.l.open_app_settings(host.id, host, game(1000));
-        open_folds(&mut f);
-        in_section(&mut f, "Controller");
-        assert!(shows(&f, "USB forwarding"));
-        assert_eq!(shows(&f, "Automatic USB forwarding"), enabled);
-    }
+fn a_game_may_keep_its_marked_usb_devices_here_and_nightjar_has_no_usb_switch() {
+    let mut f = settings_with(Settings::default());
+    let host = &f.hosts.list[0];
+    f.l.open_app_settings(host.id, host, game(1000));
+    open_folds(&mut f);
+    in_section(&mut f, "Controller");
+    assert!(shows(&f, "Automatic USB forwarding"));
+    assert!(!shows(&f, "USB forwarding"));
 }
 
 #[test]
@@ -1776,7 +1768,6 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
         mouse_fixed_step: true,
         gamepad_radial_wheel_button: nightjar_policy::radial_wheel::HoldButton::Guide,
         radial_wheel_slots: "keyboard".into(),
-        usb_auto_forwarding: false,
         ..Settings::default()
     };
     let mut f = settings_with(saved.clone());
@@ -1795,7 +1786,6 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
         ),
         ("Radial wheel button", "Guide", "Turn on the radial wheel."),
         ("Places on the wheel", "Custom", "Turn on the radial wheel."),
-        ("Automatic USB forwarding", "Off", "Turn on USB forwarding."),
     ] {
         assert!(shows(&f, reason), "{row}: {:?}", f.drawn);
         assert!(row_words(&f, row).contains(&"Reset"));
@@ -1808,14 +1798,11 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
     for on in [true, false, true] {
         f.l.settings.controller_mouse = on;
         f.l.settings.gamepad_radial_wheel = on;
-        f.l.settings.usb_forwarding = on;
         f.settle();
         assert_eq!(shows(&f, "Mouse-mode scroll stick"), on);
         assert_eq!(shows(&f, "Turn on Controller mouse."), !on);
-        assert_eq!(shows(&f, "Turn on USB forwarding."), !on);
         assert_eq!(shows(&f, "Turn on the radial wheel."), !on);
         assert_eq!(f.l.settings.mouse_emulation_sensitivity, 135);
-        assert!(!f.l.settings.usb_auto_forwarding);
         assert_eq!(f.l.settings.radial_wheel_slots, saved.radial_wheel_slots);
     }
     f.l.settings.controllers = false;
@@ -1833,41 +1820,44 @@ fn disabled_controller_children_are_read_only_until_enabled_and_reset_individual
 fn inactive_scope_override_at_default_can_be_inherited_but_not_created() {
     let mut f = settings_with(Settings::default());
     f.hosts.list[0].record.settings =
-        Some(serde_json::from_str(r#"{"usb_auto_forwarding":true}"#).unwrap());
+        Some(serde_json::from_str(r#"{"gamepad_radial_wheel_button":"start"}"#).unwrap());
     let host = &f.hosts.list[0];
     f.l.open_host_settings(host.id, host);
     in_section(&mut f, "Controller");
-    let row = "Automatic USB forwarding";
+    let row = "Radial wheel button";
     assert!(row_words(&f, row).contains(&"Use default"));
-    click_value(&mut f, row, "On");
-    assert!(f.l.edit_overrides.has(&["usb_auto_forwarding"]));
+    click_value(&mut f, row, "Start");
+    assert!(f.l.edit_overrides.has(&["gamepad_radial_wheel_button"]));
     click_value(&mut f, row, "Use default");
     assert!(f.l.edit_overrides.is_empty());
     f.l.settings_view.query = row.into();
     f.settle();
-    assert!(shows(&f, "Turn on USB forwarding."));
+    assert!(shows(&f, "Turn on the radial wheel."));
     assert!(!row_words(&f, row).contains(&"Keep this value"));
 }
 
 #[test]
 fn inactive_reset_returns_focus_to_the_link_then_navigation_leaves_the_row() {
     let mut f = settings_with(Settings {
-        usb_auto_forwarding: false,
+        controller_mouse: false,
+        mouse_fixed_step: true,
         ..Settings::default()
     });
     f.l.input_source = crate::input_source::InputSource::Keyboard;
     f.press_with(Key::F, egui::Modifiers::COMMAND);
-    f.frame(vec![egui::Event::Text("Automatic USB forwarding".into())]);
+    f.frame(vec![egui::Event::Text(
+        "Step-based controller mouse".into(),
+    )]);
     f.settle();
     f.press(Key::Escape);
-    assert!(focus_shows(&f, "USB forwarding"));
+    assert!(focus_shows(&f, "Controller mouse mode"));
     f.press(Key::ArrowLeft);
     assert!(focus_shows(&f, "Reset"));
     f.press(Key::Enter);
-    assert!(f.l.settings.usb_auto_forwarding && !f.l.settings.usb_forwarding);
-    assert!(focus_shows(&f, "USB forwarding"));
+    assert!(!f.l.settings.mouse_fixed_step && !f.l.settings.controller_mouse);
+    assert!(focus_shows(&f, "Controller mouse mode"));
     f.press(Key::ArrowUp);
-    assert!(!focus_shows(&f, "USB forwarding"));
+    assert!(!focus_shows(&f, "Controller mouse mode"));
     assert!(f.ctx.memory(|m| m.focused()).is_some());
 }
 

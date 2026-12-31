@@ -1,7 +1,9 @@
 <resources>
     <string name="library_computers">PCs</string>
     <string name="pc_offline">Offline</string>
-    <string name="pc_another_answers">Another PC or program answers at this PC’s address. If this PC was set up again, remove it and add it again.</string>
+    <string name="pc_another_answers">Another PC or program answers at this PC’s address. If this PC was set up again, pair it again.</string>
+    <string name="pair_again">Pair again</string>
+    <string name="pair_again_other_pc">%1$s answers at this address, not %2$s. It has its own entry now, and %2$s stays as it was.</string>
     <string name="pc_checking">Checking…</string>
     <string name="app_running">Running</string>
     <string name="app_hidden">Hidden</string>

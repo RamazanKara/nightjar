@@ -647,8 +647,7 @@ final class GameStreamUiSetup {
                     new Intent(game, UsbDriverService.class), game.usbDriverServiceConnection, Service.BIND_AUTO_CREATE);
             game.controllerHandler.usbDriverBound = game.usbDriverServiceBound;
             java.util.function.Predicate<android.hardware.usb.UsbDevice> isDeviceForwarded =
-                    dev -> (game.usbForwarding != null && game.usbForwarding.isForwarded(dev))
-                            || com.limelight.binding.usb.UsbForwarding.isForwardingDevice(dev);
+                    com.limelight.binding.usb.UsbForwarding::isForwardingDevice;
             game.usbWaveformCompanion = new com.limelight.binding.input.haptics.UsbWaveformCompanion(
                     game,
                     game.controllerHandler,

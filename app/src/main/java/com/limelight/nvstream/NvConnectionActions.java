@@ -327,6 +327,7 @@ final class NvConnectionActions {
                                 conn.nativeCouchMenu =
                                         capabilities.has(NativeCapabilities.COUCH_MENU);
                                 conn.nativeUsbForwarding = capabilities.offersUsbForwarding();
+                                conn.nativeUsbMissing = capabilities.usbMissing();
                                 conn.nativeImageClipboard =
                                         capabilities.has(NativeCapabilities.CLIPBOARD_IMAGE);
                                 conn.nativeMayInvite = capabilities.mayInvite();

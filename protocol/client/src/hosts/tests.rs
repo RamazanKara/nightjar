@@ -623,7 +623,7 @@ fn a_pc_that_brings_a_network_online_has_its_addresses_read_again() {
             },
             info: ServerInfo::parse(
                 &format!(
-                    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-epoch</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus><PrivateNetworksEpoch>{epoch}</PrivateNetworksEpoch></root>"
+                    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-epoch</uniqueid><state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus><PairingPakeVersion>1</PairingPakeVersion><PrivateNetworksEpoch>{epoch}</PrivateNetworksEpoch></root>"
                 ),
                 47989,
             )
@@ -657,7 +657,10 @@ fn a_pc_that_brings_a_network_online_has_its_addresses_read_again() {
     let mut t = tuple.lock().unwrap();
     t.networks_epoch = 0;
     t.last_internet_read_ms = Some(42);
+    assert!(!t.snapshot.entry.shared.pairs_by_pake);
     commit(&mut t, 1, 100);
+    // Learned on the way: how this PC pairs from now on.
+    assert!(t.snapshot.entry.shared.pairs_by_pake);
     assert_eq!(t.networks_epoch, 1);
     assert_eq!(t.last_internet_read_ms, None);
     t.last_internet_read_ms = Some(99);

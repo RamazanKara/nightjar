@@ -227,7 +227,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
             case WAKING:
                 return wakes(context, computer) ? R.string.pcview_menu_send_wol : R.string.pc_accessibility_actions;
             case OFFLINE:
-                return wakes(context, computer) ? R.string.pcview_menu_send_wol : R.string.files_refresh;
+                return computer.details.anotherCertificate ? R.string.pair_again
+                        : wakes(context, computer) ? R.string.pcview_menu_send_wol : R.string.files_refresh;
             default:
                 return R.string.pc_accessibility_actions;
         }
@@ -258,8 +259,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
     }
 
     /**
-     * Why an away PC is away, or {@code otherwise}. Another certificate at its address comes first: its fix (remove
-     * the PC and add it again, if it was set up again) is the user's to make. From another network, what to do about
+     * Why an away PC is away, or {@code otherwise}. Another certificate at its address comes first: its fix (pair
+     * again, if the PC was set up again) is the user's to make. From another network, what to do about
      * it comes next; else a PC that gave this device internet play details says which paths failed and why.
      */
     public static String offlineReason(Context context, ComputerDetails details, String otherwise) {
@@ -303,7 +304,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
             case NOT_PAIRED:
                 return R.string.pcview_menu_pair_pc;
             case OFFLINE:
-                return wakes(context, computer) ? R.string.pc_action_wake : R.string.files_refresh;
+                return computer.details.anotherCertificate ? R.string.pair_again
+                        : wakes(context, computer) ? R.string.pc_action_wake : R.string.files_refresh;
             default:
                 return 0;
         }

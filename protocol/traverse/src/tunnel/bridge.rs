@@ -56,7 +56,7 @@ impl Tunnel {
     /// Runs a TCP connection's two directions: a thread reads it into the stream, this one
     /// writes what the stream brings.
     /// `mark`, on the host side, registers the connection as tunnelled; both directions hold
-    /// it, so it stays registered while either still uses the socket. The device side has
+    /// it, so it stays registered while either still uses the socket and a little longer. The device side has
     /// nothing to register: its connections come from the device's own programs.
     pub(super) fn bridge_connection(
         &self,
@@ -434,6 +434,17 @@ impl Tunnel {
         self.shared.role
     }
 }
+
+/// Registers the source of a tunnelled connection. The system can hand out a port between its
+/// reservation for a tailnet device and that device's connection: refused, as the host would take
+/// this device for that one.
+pub(super) fn register_source(source: SocketAddr, device: &str) -> io::Result<peers::Mark> {
+    if crate::host::reserved(source) {
+        return Err(io::ErrorKind::AddrInUse.into());
+    }
+    Ok(peers::register(source, device).kept_after_close())
+}
+
 /// A TCP connection to `to` from `source`, any port, registered as `device`'s tunnelled peer
 /// before it connects, so the host's server finds the registration from its first byte. A source
 /// that can't be bound exactly (unspecified, or another family) is refused: the host would see a
@@ -456,7 +467,7 @@ pub(super) fn connect_from(
         .local_addr()?
         .as_socket()
         .ok_or_else(|| io::Error::other("no local address"))?;
-    let mark = peers::register(bound, device);
+    let mark = register_source(bound, device)?;
     socket.connect_timeout(&SockAddr::from(to), Duration::from_secs(3))?;
     Ok((socket.into(), mark))
 }
