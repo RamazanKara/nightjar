@@ -41,7 +41,7 @@ mod session_guests;
 pub mod transfers;
 pub(crate) mod transport;
 mod upgrade;
-mod usb;
+pub mod usb;
 pub(crate) mod wire;
 
 #[cfg(test)]

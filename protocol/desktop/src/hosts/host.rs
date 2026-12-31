@@ -163,7 +163,7 @@ impl Host {
     }
 
     /// Whether requests go to the PC's remote address, not to one in this network.
-    pub(super) fn from_afar(&self) -> bool {
+    pub(super) fn is_afar(&self) -> bool {
         let via = self.via_remote.as_deref();
         via.is_some_and(|a| !nightjar_policy::hosts::is_link_local(a))
     }
@@ -197,7 +197,7 @@ impl Host {
             info.as_ref(),
         );
         // An address that is neither the PC's own nor from its reply is the remote one.
-        if self.from_afar() && path == nightjar_core::internet::InternetPath::Lan {
+        if self.is_afar() && path == nightjar_core::internet::InternetPath::Lan {
             return Some(nightjar_core::internet::InternetPath::MappedIpv4);
         }
         Some(path)

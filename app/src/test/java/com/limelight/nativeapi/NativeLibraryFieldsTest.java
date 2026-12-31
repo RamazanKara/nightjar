@@ -275,6 +275,23 @@ public class NativeLibraryFieldsTest {
     }
 
     @Test
+    public void thePcItselfSaysWhatIsMissingForUsbDevices() {
+        String[][] states = {{"ready", "true"}, {"needs_setup", "false"}, {"setting_up", "false"},
+                {"needs_restart", "false"}, {"needs_administrator", "false"}, {"off", "false"}, {"not_allowed", "false"},
+                {"next_year", "true"}};
+        for (String[] state : states) {
+            NativeCapabilities caps = NativeCapabilities.parse(Json.parseObject("{\"api_version\":1,"
+                    + "\"permissions\":{\"usb\":true},\"features\":[\"usb\"],"
+                    + "\"usb\":{\"version\":2,\"state\":\"" + state[0] + "\"}}"));
+            assertEquals(state[0], Boolean.parseBoolean(state[1]), caps.offersUsbForwarding());
+            assertEquals(state[0], caps.offersUsbForwarding(), caps.usbMissing() == 0);
+        }
+        NativeCapabilities old = NativeCapabilities.parse(Json.parseObject("{\"api_version\":1,\"permissions\":{}}"));
+        assertEquals("a PC that never takes any says nothing", 0, old.usbMissing());
+        assertFalse(old.offersUsbForwarding());
+    }
+
+    @Test
     public void nullsAndNonsenseReadAsUntold() throws Exception {
         ConsoleSnapshot.Source game = parseViaRepo("{\"install_id\":\"i1\",\"app_id\":5,\"title\":\"Portal\","
                 + "\"added\":null,\"last_played\":null,\"playtime_minutes\":null,\"launchable\":null,\"store\":null,"

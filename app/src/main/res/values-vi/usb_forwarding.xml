@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Chuyển tiếp USB</string>
-    <string name="summary_usb_forwarding">Chuyển tiếp thiết bị USB đang cắm (như bảng vẽ hoặc khóa bảo mật) tới PC từ Trung tâm điều khiển. Cần PC hỗ trợ.</string>
     <string name="stream_usb_devices">Thiết bị USB</string>
     <string name="usb_forwarding_pick_title">Chuyển tiếp thiết bị USB</string>
     <string name="usb_forwarding_auto_button">Tự động</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Không có quyền dùng %1$s</string>
     <string name="usb_forwarding_list_failed">Không đọc được trạng thái thiết bị USB</string>
     <string name="usb_forwarding_reason_permission">Trên PC, mở mục Thiết bị và cho phép máy khách này chuyển tiếp USB.</string>
-    <string name="usb_forwarding_reason_disabled">Bật chuyển tiếp USB trong phần Cài đặt trên PC.</string>
     <string name="usb_forwarding_reason_limit">PC đã kết nối số thiết bị USB tối đa cho phép</string>
     <string name="usb_forwarding_reason_driver">Trên PC, mở mục Khắc phục sự cố để cài đặt hoặc sửa trình điều khiển USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">kết nối cho thiết bị đã hết thời gian chờ</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Tất cả thiết bị USB đang cắm đều đã bị ẩn. Mở Thiết bị đã ẩn để hiện lại.</string>
     <string name="title_usb_auto_forwarding">Tự động chuyển tiếp USB</string>
     <string name="summary_usb_auto_forwarding">Kết nối các thiết bị được đánh dấu Tự động khi bắt đầu phát hoặc khi bạn cắm thiết bị. Tắt tùy chọn này để giữ thiết bị ở đây và kết nối thủ công.</string>
+    <string name="usb_state_needs_setup">PC này còn thiếu một bước để dùng thiết bị USB. Sau khi stream xong, hãy chọn “Thiết lập thiết bị USB” trong menu của PC trong Nightjar, hoặc nhấn Thiết lập trong giao diện web của PC, ở mục Thiết bị.</string>
+    <string name="usb_state_setting_up">PC đang được thiết lập cho thiết bị USB.</string>
+    <string name="usb_state_needs_restart">Khởi động lại PC một lần để dùng thiết bị USB trên đó.</string>
+    <string name="usb_state_needs_administrator">Quản trị viên của PC phải cài trình điều khiển USB trước. Giao diện web của PC có hướng dẫn, ở mục Thiết bị.</string>
+    <string name="usb_state_off">Thiết bị USB đang tắt trên PC này. Hãy bật trong giao diện web của PC, ở mục Thiết bị.</string>
+    <string name="usb_forwarding_waiting">%1$s đang chờ có người đăng nhập vào PC</string>
+    <string name="usb_forwarding_reason_locked">PC đang khóa. Hãy đăng nhập vào PC rồi kết nối lại thiết bị.</string>
+    <string name="usb_forwarding_reason_network_adapter">Bộ điều hợp mạng ở lại đây. PC chỉ nhận chúng khi “Cho phép bộ điều hợp mạng USB” đang bật trong Cài đặt của PC.</string>
+    <string name="usb_forwarding_reason_too_many">Quá nhiều lần thử. Hãy chờ một phút rồi kết nối lại thiết bị.</string>
+    <string name="usb_setup_note_setting_up">Đang thiết lập trên PC…</string>
+    <string name="usb_setup_note_restart">Khởi động lại PC một lần</string>
+    <string name="usb_setup_note_administrator">Giao diện web của PC có hướng dẫn, ở mục Thiết bị</string>
+    <string name="usb_setup">Thiết lập thiết bị USB</string>
+    <string name="usb_setup_started">Đang thiết lập thiết bị USB trên %1$s</string>
+    <string name="usb_setup_restart_title">Khởi động lại %1$s một lần</string>
+    <string name="usb_setup_restart">Sau đó thiết bị USB sẽ hoạt động trên PC.</string>
+    <string name="usb_setup_ready">%1$s đã sẵn sàng cho thiết bị USB</string>
+    <string name="usb_setup_failed_title">Không thể thiết lập thiết bị USB trên %1$s</string>
+    <string name="usb_setup_title">Thiết lập thiết bị USB trên %1$s?</string>
+    <string name="usb_setup_message">Chỉ cần làm một lần. Việc này chỉ chạy khi không ai stream từ PC, và thiết bị USB cắm ở PC có thể ngừng trong giây lát.</string>
+    <string name="usb_setup_timeout">PC không hoàn tất kịp. Giao diện web của PC có thêm thông tin, ở mục Thiết bị.</string>
+    <string name="usb_setup_action">Thiết lập</string>
 </resources>

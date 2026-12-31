@@ -1970,6 +1970,9 @@ impl App {
                 HostEvent::HostUpdate { id, name, result } => {
                     self.launcher.update_answered(id, &name, result)
                 }
+                HostEvent::UsbSetup { id, name, result } => {
+                    self.launcher.usb_setup_answered(id, &name, result)
+                }
                 HostEvent::PairingAnswer {
                     id,
                     request,

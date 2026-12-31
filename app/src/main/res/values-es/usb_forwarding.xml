@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Reenvío USB</string>
-    <string name="summary_usb_forwarding">Reenvía dispositivos USB conectados (como tabletas gráficas o llaves de seguridad) al PC desde el Centro de control. Requiere soporte en el PC.</string>
     <string name="stream_usb_devices">Dispositivos USB</string>
     <string name="usb_forwarding_pick_title">Reenviar un dispositivo USB</string>
     <string name="usb_forwarding_auto_button">Automático</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Sin permiso para usar %1$s</string>
     <string name="usb_forwarding_list_failed">No se pudo leer el estado de los dispositivos USB</string>
     <string name="usb_forwarding_reason_permission">Abre Dispositivos en el PC y permite el reenvío USB para este cliente.</string>
-    <string name="usb_forwarding_reason_disabled">Activa el reenvío USB en los ajustes del PC.</string>
     <string name="usb_forwarding_reason_limit">el PC ya tiene conectados todos los dispositivos USB que permite</string>
     <string name="usb_forwarding_reason_driver">Abre Solución de problemas en el PC para instalar o reparar el controlador USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">se agotó el tiempo de la conexión del dispositivo</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Todos los dispositivos USB conectados están ocultos. Abre Dispositivos ocultos para volver a mostrarlos.</string>
     <string name="title_usb_auto_forwarding">Reenvío USB automático</string>
     <string name="summary_usb_auto_forwarding">Conecta los dispositivos marcados como automáticos al iniciar la transmisión o al enchufarlos. Desactiva esta opción para mantenerlos aquí y conectarlos manualmente.</string>
+    <string name="usb_state_needs_setup">A este PC le falta un paso para los dispositivos USB. Después de la transmisión, elige «Configurar dispositivos USB» en el menú del PC en Nightjar o pulsa Configurar en su interfaz web, en Dispositivos.</string>
+    <string name="usb_state_setting_up">El PC se está configurando para dispositivos USB.</string>
+    <string name="usb_state_needs_restart">Reinicia el PC una vez para usar dispositivos USB en él.</string>
+    <string name="usb_state_needs_administrator">El administrador del PC tiene que instalar antes su controlador USB. La interfaz web del PC muestra cómo, en Dispositivos.</string>
+    <string name="usb_state_off">Los dispositivos USB están desactivados en este PC. Actívalos en su interfaz web, en Dispositivos.</string>
+    <string name="usb_forwarding_waiting">%1$s espera a que alguien inicie sesión en el PC</string>
+    <string name="usb_forwarding_reason_locked">El PC está bloqueado. Inicia sesión en él y vuelve a conectar el dispositivo.</string>
+    <string name="usb_forwarding_reason_network_adapter">Los adaptadores de red se quedan aquí. El PC solo los acepta con «Permitir adaptadores de red USB» activado en sus ajustes.</string>
+    <string name="usb_forwarding_reason_too_many">Demasiados intentos. Espera un minuto y vuelve a conectar el dispositivo.</string>
+    <string name="usb_setup_note_setting_up">Se está configurando en el PC…</string>
+    <string name="usb_setup_note_restart">Reinicia el PC una vez</string>
+    <string name="usb_setup_note_administrator">La interfaz web del PC muestra cómo, en Dispositivos</string>
+    <string name="usb_setup">Configurar dispositivos USB</string>
+    <string name="usb_setup_started">Configurando dispositivos USB en %1$s</string>
+    <string name="usb_setup_restart_title">Reinicia %1$s una vez</string>
+    <string name="usb_setup_restart">Después funcionarán los dispositivos USB en él.</string>
+    <string name="usb_setup_ready">%1$s está listo para dispositivos USB</string>
+    <string name="usb_setup_failed_title">No se pudieron configurar los dispositivos USB en %1$s</string>
+    <string name="usb_setup_title">¿Configurar dispositivos USB en %1$s?</string>
+    <string name="usb_setup_message">Solo hace falta una vez. Únicamente funciona mientras nadie transmite desde el PC, y los dispositivos USB conectados a él pueden detenerse un momento.</string>
+    <string name="usb_setup_timeout">El PC no terminó a tiempo. Su interfaz web muestra más en Dispositivos.</string>
+    <string name="usb_setup_action">Configurar</string>
 </resources>

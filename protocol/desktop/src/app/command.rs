@@ -480,6 +480,7 @@ impl App {
                 self.hosts.pc_power(host, ask, action, token, at);
             }
             Command::InstallUpdate { host } => self.hosts.install_update(host),
+            Command::SetUpUsb { host } => self.hosts.set_up_usb(host),
             Command::GiveUsbDevicesBack => {
                 #[cfg(windows)]
                 nightjar_desktop_media::usb_windows::give_back_in_background();

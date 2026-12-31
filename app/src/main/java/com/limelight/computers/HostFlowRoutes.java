@@ -23,6 +23,7 @@ import com.limelight.nativeapi.HubSyncController;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativePcPower;
+import com.limelight.nativeapi.UsbHostState;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.LimelightCryptoProvider;
@@ -358,12 +359,12 @@ final class HostFlowRoutes {
         final String failedTitle = app.getString(R.string.host_update_failed_title, name);
         return new HostUpdateFlow.Ui() {
             @Override public void started(String version) {
-                route.deliver("start " + version, screen -> screen.showUpdateDialog(
+                route.deliver("start " + version, screen -> screen.showProgress(
                         app.getString(R.string.host_update_started_title, name),
                         app.getString(R.string.host_update_started, version)), null);
             }
             @Override public void waiting(String reason) {
-                route.deliver("waiting: " + reason, screen -> screen.showUpdateDialog(
+                route.deliver("waiting: " + reason, screen -> screen.showProgress(
                         app.getString(R.string.host_update_started_title, name),
                         app.getString(R.string.host_update_waiting, reason)), null);
             }
@@ -372,37 +373,71 @@ final class HostFlowRoutes {
                 String title = app.getString(R.string.host_update_back_title, name);
                 String text = app.getString(R.string.host_update_back, version);
                 route.deliver("back on " + version, screen -> {
-                    screen.dismissUpdateDialog();
+                    screen.dismissProgress();
                     screen.showError(title, text, null);
                 }, title);
             }
             @Override public void timedOut(String version) {
-                endUpdateAndShow(route, failedTitle, app.getString(R.string.host_update_timeout, version), "timeout");
+                endAndShow(route, failedTitle, app.getString(R.string.host_update_timeout, version), "timeout");
             }
             @Override public void nothingToInstall() {
-                endUpdateAndShow(route, failedTitle, app.getString(R.string.host_update_none), "nothing to install");
+                endAndShow(route, failedTitle, app.getString(R.string.host_update_none), "nothing to install");
             }
             @Override public void updateFailed(String error) {
-                endUpdateAndShow(route, failedTitle, error != null ? error : app.getString(R.string.host_update_failed),
+                endAndShow(route, failedTitle, error != null ? error : app.getString(R.string.host_update_failed),
                         "failed on the PC: " + error);
             }
             @Override public void cameBackOn(String version, String error) {
                 String back = app.getString(R.string.host_update_old_version, version);
-                endUpdateAndShow(route, failedTitle, error != null ? back + " " + error : back, "back on old " + version);
+                endAndShow(route, failedTitle, error != null ? back + " " + error : back, "back on old " + version);
             }
             @Override public void refused(String message) {
-                endUpdateAndShow(route, failedTitle, message, "refusal: " + message);
+                endAndShow(route, failedTitle, message, "refusal: " + message);
             }
             @Override public void failed(NativeApiException error) {
-                endUpdateAndShow(route, failedTitle, sleepFailedText(app, error),
+                endAndShow(route, failedTitle, sleepFailedText(app, error),
                         "failure: " + error.getKind() + " " + error.getMessage());
             }
         };
     }
 
-    private static void endUpdateAndShow(Route route, String title, String text, String outcome) {
+    static UsbSetupFlow.Ui usbSetupUi(final ComputerDetails computer, final Route route) {
+        final Context app = route.app;
+        final String name = computer.displayName();
+        final String failedTitle = app.getString(R.string.usb_setup_failed_title, name);
+        return new UsbSetupFlow.Ui() {
+            @Override public void settingUp() {
+                route.deliver("installs", screen -> screen.showProgress(app.getString(R.string.usb_setup),
+                        app.getString(R.string.usb_setup_started, name)), null);
+            }
+            @Override public void ended(UsbHostState state) {
+                if (state == UsbHostState.NEEDS_RESTART) {
+                    String title = app.getString(R.string.usb_setup_restart_title, name);
+                    endAndShow(route, title, app.getString(R.string.usb_setup_restart), "needs a restart");
+                    return;
+                }
+                String text = app.getString(R.string.usb_setup_ready, name);
+                route.deliver("ended " + state, screen -> {
+                    screen.dismissProgress();
+                    if (!screen.gone()) Toast.makeText(screen.activity(), text, Toast.LENGTH_LONG).show();
+                }, text);
+            }
+            @Override public void timedOut() {
+                endAndShow(route, failedTitle, app.getString(R.string.usb_setup_timeout), "timeout");
+            }
+            @Override public void refused(String message) {
+                endAndShow(route, failedTitle, message, "refusal: " + message);
+            }
+            @Override public void failed(NativeApiException error) {
+                endAndShow(route, failedTitle, sleepFailedText(app, error),
+                        "failure: " + error.getKind() + " " + error.getMessage());
+            }
+        };
+    }
+
+    private static void endAndShow(Route route, String title, String text, String outcome) {
         route.deliver(outcome, screen -> {
-            screen.dismissUpdateDialog();
+            screen.dismissProgress();
             screen.showError(title, text, null);
         }, text);
     }

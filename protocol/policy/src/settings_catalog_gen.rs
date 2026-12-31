@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 242;
+pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 218;
 
@@ -136,6 +136,7 @@ pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "receive_decode_priority_default_on", replacement: "" },
     RetiredKey { key: "submit_hint_default_on", replacement: "" },
     RetiredKey { key: "codec_low_latency_corruption_off", replacement: "" },
+    RetiredKey { key: "checkbox_usb_forwarding", replacement: "checkbox_usb_auto_forwarding" },
 ];
 
 /// Retired Desktop JSON setting keys.
@@ -177,6 +178,7 @@ pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "kept_settings_checked", replacement: "" },
     RetiredKey { key: "ui_zoom_auto_migrated", replacement: "settings_version" },
     RetiredKey { key: "overlay_opacity", replacement: "overlay_panel_opacity" },
+    RetiredKey { key: "usb_forwarding", replacement: "usb_auto_forwarding" },
 ];
 
 /// Renamed Android preference keys `(old, new)`.
@@ -682,12 +684,6 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         scope: "global",
     },
     SharedSetting {
-        android_key: "checkbox_usb_forwarding",
-        desktop_key: "usb_forwarding",
-        tier: "more",
-        scope: "global",
-    },
-    SharedSetting {
         android_key: "checkbox_usb_auto_forwarding",
         desktop_key: "usb_auto_forwarding",
         tier: "more",
@@ -1156,10 +1152,9 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["ps5 controller", "adaptive triggers", "controller speaker"],
     ),
     (
-        "checkbox_usb_forwarding",
-        &["steering wheel", "racing wheel", "flight stick", "usb passthrough"],
+        "checkbox_usb_auto_forwarding",
+        &["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"],
     ),
-    ("checkbox_usb_auto_forwarding", &["auto attach"]),
     ("list_audio_config", &["surround sound", "5.1", "7.1", "stereo", "home theater"]),
     (
         "checkbox_spatial_sound",
@@ -1326,8 +1321,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["away from home", "remote access", "vpn", "port forwarding", "outside network"],
     ),
     ("wake_on_lan", &["wake up pc", "turn on pc", "magic packet", "start computer", "sleeping pc"]),
-    ("usb_forwarding", &["steering wheel", "racing wheel", "flight stick", "usb passthrough"]),
-    ("usb_auto_forwarding", &["auto attach"]),
+    (
+        "usb_auto_forwarding",
+        &["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"],
+    ),
     ("clipboard_sync", &["copy paste", "shared clipboard", "ctrl v"]),
     ("keyboard_follows_text_fields", &["soft keyboard", "virtual keyboard", "typing"]),
     ("dual_screen", &["second monitor", "multi monitor", "two displays", "extended desktop"]),

@@ -9,6 +9,8 @@ pub const HAS_FILES: bool = !cfg!(target_os = "tvos");
 pub const HAS_CLIPBOARD: bool = !cfg!(target_os = "tvos");
 /// A microphone to forward to the PC.
 pub const HAS_MICROPHONE: bool = !cfg!(target_os = "tvos");
+/// USB devices plugged in here can be handed to a PC.
+pub const HAS_USB_DEVICES: bool = !cfg!(any(target_os = "ios", target_os = "tvos"));
 /// Whether a web page can open here: an Apple TV has no browser, so its guides are the Help page
 /// and a PC's web UI is an address to open elsewhere.
 pub const HAS_BROWSER: bool = !cfg!(target_os = "tvos");

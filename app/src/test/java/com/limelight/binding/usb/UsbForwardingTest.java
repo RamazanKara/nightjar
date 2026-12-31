@@ -51,12 +51,17 @@ public class UsbForwardingTest {
         Runnable listener;
         final List<Integer> detached = Collections.synchronizedList(new ArrayList<>());
         final List<String> attached = new ArrayList<>();
+        final List<String> resumed = new ArrayList<>();
         // How long a detach takes, as the engine waits for the device's transfers.
         volatile long detachMs;
 
         @Override public int attach(int fd, String path, String name) {
             attached.add(fd + " " + path + " " + name);
             return result;
+        }
+        @Override public int resume(int requestId, int fd, String path) {
+            resumed.add(requestId + " " + fd + " " + path);
+            return requestId;
         }
         @Override public boolean detach(int requestId) {
             if (detachMs > 0) {
@@ -261,20 +266,15 @@ public class UsbForwardingTest {
         assertFalse(UsbForwarding.isAutoForwarded(context, pad));
         forwarding.setAuto(Collections.singletonList(pad), new boolean[] {true});
         assertTrue(UsbForwarding.isAutoForwarded(context, pad));
-        // When USB forwarding is enabled, UsbDriverService must not claim an auto-forwarded
-        // device even before UsbForwarding.startAuto() runs at stream connect (nightjar#242).
+        // UsbDriverService must not claim an auto-forwarded device even before UsbForwarding.startAuto() runs at stream connect (nightjar#242).
         forwarding.stop();
         assertFalse(UsbForwarding.isForwardingDevice(pad));
-        prefs.usbForwarding = true;
         assertFalse(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
         prefs.usbAutoForwarding = false;
         assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
         prefs.usbAutoForwarding = true;
-        prefs.usbForwarding = false;
-        assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
         context.getSharedPreferences(UsbForwarding.AUTO_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
         assertFalse(UsbForwarding.isAutoForwarded(context, pad));
-        prefs.usbForwarding = true;
         assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
     }
 
@@ -444,7 +444,6 @@ public class UsbForwardingTest {
         shadowUsb().addOrUpdateUsbDevice(tablet, true);
         context.getSharedPreferences(UsbForwarding.AUTO_PREFS, Context.MODE_PRIVATE).edit()
                 .putStringSet(UsbForwarding.AUTO_KEY, Collections.singleton(UsbForwarding.autoKey(tablet))).commit();
-        prefs.usbForwarding = true;
         prefs.usbAutoForwarding = false;
         forwarding = new UsbForwarding(context, usbManager, prefs, bridge, device -> new FakeConnection(40),
                 worker, text -> messages.add(text.toString()));
@@ -591,21 +590,123 @@ public class UsbForwardingTest {
 
     /**
      * nightjar#7: Android offered no "Always allow" and asked again after every restart, since no activity was declared
-     * for the device. The catch-all declaration follows forwarding: off by default, on once forwarding is.
+     * for the device. The catch-all declaration is off until a device was handed over by hand; turning Automatic USB
+     * forwarding off ends the questions again.
      */
     @Test
-    public void theAlwaysAllowFilterFollowsForwarding() {
-        assertFalse("off while forwarding is", filterEnabled());
-        prefs.usbForwarding = true;
+    public void theAlwaysAllowFilterStaysOnOnceADeviceWasHandedOver() {
+        assertFalse("off for somebody who never hands one over", filterEnabled());
+        UsbDevice tablet = tablet();
+        shadowUsb().addOrUpdateUsbDevice(tablet, false);
+        forwarding.choose(tablet);
         new UsbForwarding(context, usbManager, prefs, bridge, null, worker, text -> { });
-        assertTrue("on with the setting", filterEnabled());
-        prefs.usbForwarding = false;
-        new UsbForwarding(context, usbManager, prefs, bridge, null, worker, text -> { });
-        assertFalse(filterEnabled());
-        UsbForwarding.syncPersistentPermission(context, true);
-        assertTrue(filterEnabled());
+        assertTrue("on in the next stream too", filterEnabled());
         UsbForwarding.syncPersistentPermission(context);
-        assertFalse("the stored setting and an empty list turn it off", filterEnabled());
+        assertTrue("and between streams", filterEnabled());
+        android.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putBoolean("checkbox_usb_auto_forwarding", false).commit();
+        UsbForwarding.syncPersistentPermission(context);
+        assertFalse("Automatic off and nothing marked: no more questions", filterEnabled());
+    }
+
+    /** The switch before 8.4, as an update finds it: the PC's Set up decides now. */
+    @Test
+    public void theOldSwitchKeepsWhatItSaidAboutTheMarkedDevices() {
+        android.content.SharedPreferences settings =
+                android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        android.content.SharedPreferences marked =
+                context.getSharedPreferences(UsbForwarding.AUTO_PREFS, Context.MODE_PRIVATE);
+
+        settings.edit().putBoolean(UsbForwarding.OLD_SWITCH, false).commit();
+        UsbForwarding.foldOldSwitch(context, settings);
+        assertFalse(settings.contains(UsbForwarding.OLD_SWITCH));
+        assertFalse("only the old default", settings.contains("checkbox_usb_auto_forwarding"));
+
+        settings.edit().putBoolean(UsbForwarding.OLD_SWITCH, true).commit();
+        UsbForwarding.foldOldSwitch(context, settings);
+        assertFalse(settings.contains("checkbox_usb_auto_forwarding"));
+        assertTrue("Android goes on remembering its answers", UsbForwarding.remembersAnswers(context, true));
+
+        marked.edit().putStringSet(UsbForwarding.AUTO_KEY, Collections.singleton("056a:0374")).commit();
+        settings.edit().putBoolean(UsbForwarding.OLD_SWITCH, false).commit();
+        assertFalse("what was marked and then turned off stays here",
+                PreferenceConfiguration.readPreferences(context).usbAutoForwarding);
+        assertFalse(settings.contains(UsbForwarding.OLD_SWITCH));
+    }
+
+    /** Asked a locked PC for {@code device}, which takes it once somebody signed in there. */
+    private void waitsForTheSignIn(UsbDevice device) {
+        shadowUsb().addOrUpdateUsbDevice(device, true);
+        forwarding.choose(device);
+        worker.runAll();
+        bridge.changed("[" + entry(7, "waiting", "\"reason\":\"locked\"") + "]");
+        assertEquals(text(R.string.usb_forwarding_waiting, UsbForwarding.name(device)), messages.get(messages.size() - 1));
+    }
+
+    @Test
+    public void aDeviceWorksHereWhileThePcIsLockedAndThePcTakesItAfterTheSignIn() {
+        prefs.usbDualSense = true;
+        UsbDevice pad = com.limelight.binding.input.driver.UsbPads.dualSense("/dev/bus/usb/001/003");
+        forwarding.setAuto(Collections.singletonList(pad), new boolean[] {true});
+        List<String> order = new ArrayList<>();
+        forwarding.setHeldInputReleaser(() -> order.add("keys up"));
+        forwarding.setDeviceReleaser(d -> order.add("released, " + connections.size() + " opened"));
+        waitsForTheSignIn(pad);
+        order.clear();
+        assertFalse("Android sees what is done with it (nightjar#526)", forwarding.takesInput());
+        int[] taken = {0};
+        forwarding.setOnInputTaken(() -> taken[0]++);
+        assertEquals("Android and our drivers may have it", 1, connections.get(0).closes);
+        assertFalse(UsbForwarding.isForwardingDevice(pad));
+        assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
+        assertTrue("choosing it again takes it back", forwarding.isForwarded(pad));
+
+        // Signed in: what is held on it goes up before anything takes it away here.
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        assertEquals(java.util.Arrays.asList("keys up", "released, 1 opened"), order);
+        assertTrue(UsbForwarding.isForwardingDevice(pad));
+        assertTrue(forwarding.takesInput());
+        assertEquals("somebody is there", 1, taken[0]);
+        assertFalse(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
+        worker.runAll();
+        assertEquals(Collections.singletonList("7 41 /dev/bus/usb/001/003"), bridge.resumed);
+        assertEquals("asked once", 1, bridge.attached.size());
+        bridge.changed("[" + entry(7, "attached", null) + "]");
+        assertEquals(text(R.string.usb_forwarding_attached, UsbForwarding.name(pad)), messages.get(messages.size() - 1));
+        assertEquals(0, connections.get(1).closes);
+        assertTrue(bridge.detached.isEmpty());
+    }
+
+    @Test
+    public void aDeviceThatDoesNotOpenAgainSaysSoAndThePcWaitsForNothing() {
+        boolean[] opens = {true};
+        forwarding = new UsbForwarding(context, usbManager, prefs, bridge,
+                device -> opens[0] ? new FakeConnection(40) : null, worker, text -> messages.add(text.toString()));
+        UsbDevice tablet = tablet();
+        waitsForTheSignIn(tablet);
+        opens[0] = false;
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        worker.runAll();
+        assertEquals(text(R.string.usb_forwarding_failed, "Drawing Tablet", text(R.string.usb_forwarding_code_device)),
+                messages.get(messages.size() - 1));
+        assertEquals(Collections.singletonList(7), bridge.detached);
+        assertFalse(forwarding.isForwarded(tablet));
+        assertTrue(bridge.resumed.isEmpty());
+    }
+
+    @Test
+    public void aDeviceUnpluggedWhileThePcIsLockedIsForgotten() {
+        UsbDevice tablet = tablet();
+        waitsForTheSignIn(tablet);
+        context.sendBroadcast(new Intent(UsbManager.ACTION_USB_DEVICE_DETACHED).setPackage(context.getPackageName())
+                .putExtra(UsbManager.EXTRA_DEVICE, tablet));
+        shadowOf(Looper.getMainLooper()).idle();
+        worker.runAll();
+        assertEquals(Collections.singletonList(7), bridge.detached);
+        assertFalse(forwarding.isForwarded(tablet));
+        bridge.changed("[" + entry(7, "ready", null) + "]");
+        worker.runAll();
+        assertTrue(bridge.resumed.isEmpty());
     }
 
     @Test
@@ -663,7 +764,7 @@ public class UsbForwardingTest {
     /**
      * nightjar#369: On Android TV / Leanback, enabling the catch-all USB_DEVICE_ATTACHED
      * component makes Android pop up a USB permission dialog for built-in TV devices (e.g. USB
-     * webcams) on every cold boot, even when USB forwarding is turned on. Keep it disabled on TV.
+     * webcams) on every cold boot, even once a device was handed over. Keep it disabled on TV.
      */
     @Test
     public void leanbackNeverEnablesTheCatchAllUsbAttachedFilter() {
@@ -672,9 +773,8 @@ public class UsbForwardingTest {
         UsbForwarding.syncPersistentPermission(context, true);
         assertFalse("Leanback must keep UsbAttachedActivity.Forwarding disabled", filterEnabled());
 
-        prefs.usbForwarding = true;
         new UsbForwarding(context, usbManager, prefs, bridge, null, worker, text -> { });
-        assertFalse("enabling USB forwarding on TV must not re-enable the catch-all filter", filterEnabled());
+        assertFalse("a stream on TV must not re-enable the catch-all filter", filterEnabled());
 
         UsbDevice webcam = device("/dev/bus/usb/001/010", "Built-in Camera", 0, 0x046d, 0x0825);
         shadowUsb().addOrUpdateUsbDevice(webcam, false);

@@ -147,6 +147,7 @@ public class HostCapabilitiesContractTest {
             case PAIRING_APPROVE_PERMISSION: return "pairing_approve_permission";
             case FILE_PERMISSION: return "file_permission";
             case USB_PERMISSION: return "usb_permission";
+            case USB_SETUP: return "usb_setup";
             case FOLDER_PERMISSION: return "folder_permission";
             default: throw new AssertionError("Reason " + reason + " has no contract name");
         }

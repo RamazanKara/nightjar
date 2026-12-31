@@ -617,6 +617,12 @@ pub enum Event {
         name: String,
         result: Result<UpdateStep, String>,
     },
+    /// Set up for USB devices: `SettingUp` while the PC installs its driver, then how it ended.
+    UsbSetup {
+        id: u64,
+        name: String,
+        result: Result<nightjar_core::http::native_api::usb::UsbHostState, String>,
+    },
     /// The PC answered (or not) to being asked to drop this device. The pin is gone either way.
     Unpaired {
         id: u64,

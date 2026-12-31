@@ -158,6 +158,7 @@ public final class HostCapabilities {
         PAIRING_APPROVE_PERMISSION(R.string.host_feature_reason_pairing_approve_permission),
         FILE_PERMISSION(R.string.host_feature_reason_file_permission),
         USB_PERMISSION(R.string.host_feature_reason_usb_permission),
+        USB_SETUP(R.string.host_feature_reason_usb_setup),
         FOLDER_PERMISSION(R.string.host_feature_reason_folder_permission);
 
         @StringRes public final int text;

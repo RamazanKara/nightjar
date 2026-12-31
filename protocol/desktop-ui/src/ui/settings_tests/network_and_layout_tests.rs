@@ -1073,7 +1073,6 @@ fn down_reaches_each_inactive_parent_link_in_order() {
                     "mouse_emulation_sensitivity",
                     "gamepad_radial_wheel_button",
                     "radial_wheel_slots",
-                    "usb_auto_forwarding",
                 ],
                 "Display & image" => &["frame_pacing", "align_video_top", "virtual_display_scale"],
                 _ => &[
@@ -1088,7 +1087,6 @@ fn down_reaches_each_inactive_parent_link_in_order() {
                 .copied()
                 .filter(|key| match *key {
                     "radial_wheel_slots" => !host,
-                    "usb_auto_forwarding" => !tv,
                     _ if key.starts_with("mcp_") => !host && !tv,
                     _ => true,
                 })
