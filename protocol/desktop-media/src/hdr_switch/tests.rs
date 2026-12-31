@@ -123,12 +123,12 @@ fn started(switch: &mut HdrSwitch, screens: &dyn Screens, screen: &str, now: &mu
 
 fn asks(switch: &mut HdrSwitch, screens: &dyn Screens, screen: &str, now: Instant) -> Start {
     let state = screens.state(screen).unwrap().unwrap();
-    switch.start(|| Some((screen.to_owned(), state)), || state.on, now)
+    switch.start(|| Some((screen.to_owned(), state)), || if state.on { Seen::Lit } else { Seen::Sdr }, now)
 }
 
-/// A start whose window never shows the screen's HDR, or always says it does.
-fn asks_with(switch: &mut HdrSwitch, screens: &dyn Screens, lit: bool, now: Instant) -> Start {
-    switch.start(|| Some((SCREEN.to_owned(), screens.state(SCREEN).unwrap().unwrap())), || lit, now)
+/// A start whose window says the same of the screen's HDR all along.
+fn asks_with(switch: &mut HdrSwitch, screens: &dyn Screens, shown: Seen, now: Instant) -> Start {
+    switch.start(|| Some((SCREEN.to_owned(), screens.state(SCREEN).unwrap().unwrap())), || shown, now)
 }
 
 /// Frames of the launcher with nothing going on, until the switch has nothing left to do.
@@ -166,8 +166,8 @@ fn the_players_own_hdr_is_never_touched() {
     let mut switch = dir.switch(&screens);
     let mut now = Instant::now();
     // The same frame, whatever the window's own report says, and no word of turning anything on.
-    for lit in [true, false] {
-        assert_eq!(asks_with(&mut switch, &*screens, lit, now), Start::Go);
+    for shown in [Seen::Sdr, Seen::Lit] {
+        assert_eq!(asks_with(&mut switch, &*screens, shown, now), Start::Go);
         assert!(!switch.turning_on() && !switch.busy());
     }
     idle(&mut switch, false, &mut now);
@@ -185,7 +185,7 @@ fn starting_again_from_the_card_of_a_dropped_stream_switches_once() {
         now += Duration::from_secs(1);
         switch.step(true, true, now);
     }
-    assert_eq!(asks_with(&mut switch, &*screens, true, now), Start::Go);
+    assert_eq!(asks_with(&mut switch, &*screens, Seen::Lit, now), Start::Go);
     assert_eq!(screens.sets(), [true]);
     // Nobody starts again: it does not stay for ever.
     switch.step(true, true, now);
@@ -199,7 +199,7 @@ fn a_cancelled_start_is_put_back() {
     let (dir, screens) = (Dir::new("cancel"), Arc::new(Fake::with(OFF)));
     let mut switch = dir.switch(&screens);
     let mut now = Instant::now();
-    assert_eq!(asks_with(&mut switch, &*screens, false, now), Start::Wait { reread: false });
+    assert_eq!(asks_with(&mut switch, &*screens, Seen::Sdr, now), Start::Wait { reread: false });
     assert!(switch.turning_on() && switch.busy());
     idle(&mut switch, false, &mut now);
     assert_eq!(screens.now(), OFF);
@@ -292,7 +292,7 @@ fn a_window_that_opened_on_an_hdr_screen_still_has_this_one_switched() {
     // SDL says HDR all along: the window was dragged here from a screen that shows it.
     loop {
         now += Duration::from_millis(16);
-        match asks_with(&mut switch, &*screens, true, now) {
+        match asks_with(&mut switch, &*screens, Seen::Lit, now) {
             Start::Wait { reread } => rereads += usize::from(reread),
             done => break assert_eq!(done, Start::Go),
         }
@@ -322,30 +322,51 @@ fn a_refusal_names_its_reason_and_leaves_nothing_behind() {
         let mut now = Instant::now();
         assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Refused(refusal.clone()));
         // The same start comes back here until its card is up; the next one tries again.
-        assert_eq!(asks_with(&mut switch, &*screens, false, now), Start::Refused(refusal.clone()));
+        assert_eq!(asks_with(&mut switch, &*screens, Seen::Sdr, now), Start::Refused(refusal.clone()));
         assert_eq!(screens.sets(), sets, "{refusal:?}");
         assert!(dir.notes().all().is_empty(), "{refusal:?}");
         switch.new_start();
-        assert!(matches!(asks_with(&mut switch, &*screens, false, now), Start::Wait { .. }));
+        assert!(matches!(asks_with(&mut switch, &*screens, Seen::Sdr, now), Start::Wait { .. }));
     }
 }
 
+/// The end of a start whose window says `shown` all along, and how often SDL was to look again.
+fn ends_with(switch: &mut HdrSwitch, screens: &dyn Screens, shown: Seen, now: &mut Instant) -> (Start, u32) {
+    let mut reread = 0;
+    for _ in 0..2000 {
+        *now += Duration::from_millis(16);
+        match asks_with(switch, screens, shown, *now) {
+            Start::Wait { reread: asked } => reread += u32::from(asked),
+            done => return (done, reread),
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the start never ended");
+}
+
 #[test]
-fn a_screen_sdl_finds_no_hdr_on_is_put_back_and_said() {
+fn a_screen_whose_picture_stays_in_sdr_is_put_back_and_said() {
     let (dir, screens) = (Dir::new("unseen"), Arc::new(Fake::with(OFF)));
     let mut switch = dir.switch(&screens);
     let mut now = Instant::now();
-    let mut reread = 0;
-    let refused = loop {
-        now += Duration::from_millis(16);
-        match asks_with(&mut switch, &*screens, false, now) {
-            Start::Wait { reread: asked } => reread += u32::from(asked),
-            done => break done,
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    assert_eq!(refused, Start::Refused(Refusal::NoHeadroom));
+    let (refused, reread) = ends_with(&mut switch, &*screens, Seen::Sdr, &mut now);
+    assert!(matches!(refused, Start::Refused(Refusal::NotChanged(_))), "{refused:?}");
     assert!((10..=20).contains(&reread), "SDL is told to look again, not with every frame: {reread}");
+    idle(&mut switch, false, &mut now);
+    assert_eq!(screens.now(), OFF);
+}
+
+// nightjar#534: such a screen was switched on, refused and switched off again.
+#[test]
+fn a_screen_in_hdr_that_names_no_brightness_for_it_starts_all_the_same() {
+    let (dir, screens) = (Dir::new("no-peak"), Arc::new(Fake::with(OFF)));
+    let mut switch = dir.switch(&screens);
+    let mut now = Instant::now();
+    let (started, reread) = ends_with(&mut switch, &*screens, Seen::Hdr, &mut now);
+    assert_eq!(started, Start::Go);
+    assert!(reread >= 10, "a better value had its time to come: {reread}");
+    assert!(screens.now().on && !switch.busy());
+    assert_eq!(asks_with(&mut switch, &*screens, Seen::Hdr, now), Start::Go, "the next one waits no more");
     idle(&mut switch, false, &mut now);
     assert_eq!(screens.now(), OFF);
 }
