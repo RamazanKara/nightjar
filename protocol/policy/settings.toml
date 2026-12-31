@@ -5083,6 +5083,14 @@ override_allowed = true
 android_key = "seekbar_mouse_speed"
 
 [[desktop_setting]]
+key = "scroll_speed"
+search = ["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "mouse_nav_buttons"
 rust_type = "bool"
 default_expr = "true"

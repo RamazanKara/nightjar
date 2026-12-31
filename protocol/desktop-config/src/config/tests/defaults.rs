@@ -1466,6 +1466,18 @@ fn swap_macos_modifiers_defaults_off_and_overrides() {
 }
 
 #[test]
+fn scroll_speed_defaults_to_unchanged_and_overrides() {
+    assert_eq!(Settings::default().scroll_speed, 100);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.scroll_speed, 100, "an older file scrolls as before");
+    let slow: Settings = serde_json::from_str(r#"{"scroll_speed": 30}"#).unwrap();
+    assert_eq!(slow.scroll_speed, 30);
+    let mut ov = Overrides::default();
+    ov.capture(&slow, &["scroll_speed"]);
+    assert_eq!(ov.apply(&Settings::default()).scroll_speed, 30);
+}
+
+#[test]
 fn shift_wheel_vertical_defaults_off_and_overrides() {
     assert!(!Settings::default().shift_wheel_vertical);
     let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();

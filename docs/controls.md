@@ -310,7 +310,7 @@ The panel follows **Local cursor** and **Mouse mode**, using its own pointer-spe
 
 The gear opens customization: key and panel size, background opacity, pointer speed, scrolling direction, tap-to-click, mouse buttons (including optional middle/Back/Forward), trackpad side, visible banks, and modifiers that stay selected for several keys. **Edit keyboard shortcuts** adds, edits, deletes or reorders saved chords inside the stream. Apply saves panel settings for this device; Reset panel restores defaults while keeping saved shortcuts. Closing the panel, changing modes, losing focus or disconnecting releases held mouse buttons and clears modifiers. The host's input permissions still apply.
 
-On macOS, and on Linux under Wayland, scrolling follows the system's natural scrolling setting, in Nightjar's menus and in a stream.
+On macOS, and on Linux under Wayland, scrolling follows the system's natural scrolling setting, in Nightjar's menus and in a stream. **Settings → Mouse & keyboard → Scroll speed** (1–300%, default 100%) sets how far the PC scrolls for a mouse wheel or a trackpad on computers, iPhone and iPad. An iPad's trackpad scrolls much further than a wheel, so try 2–5% there.
 
 ### Mouse modes
 

@@ -244,6 +244,7 @@ settings_fields!(
     plain overlay_panel_opacity,
     plain mouse_mode,
     plain mouse_speed,
+    plain scroll_speed,
     plain emulated_controller,
     plain guide_hold_ms,
     plain gamepad_quit_combo,

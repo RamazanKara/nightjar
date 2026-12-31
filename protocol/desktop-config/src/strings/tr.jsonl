@@ -1257,6 +1257,8 @@
 ["How long to hold the Guide button to open the Control Center (short presses go to the PC). Set to Off if games use long Guide presses.", "Kontrol Merkezini açmak için Guide düğmesinin ne kadar basılı tutulacağını ayarlar (kısa basışlar bilgisayara gider). Oyunlar uzun Guide basışlarını kullanıyorsa Kapalı yapın."]
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Kontrol Merkezinde tek dokunuşlu kutucuklar olarak kullanılabilen özel tuş kombinasyonları (Alt+F4 gibi)."]
 ["Mouse sensitivity when using Captured mouse mode.", "Yakalanmış fare modunu kullanırken fare hassasiyeti."]
+["Scroll speed", "Kaydırma hızı"]
+["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "Fare tekerleğini çevirdiğinizde veya trackpad'de iki parmağınızı kaydırdığınızda PC'nin ne kadar kaydıracağı. Kaydırma çok hızlıysa düşürün."]
 ["Mouse back/forward buttons", "Fare geri/ileri düğmeleri"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Farenin yan Geri ve İleri düğmelerini bilgisayara yönlendirir."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Yayın sırasında yerel Nightjar kısayolları (Kontrol Merkezini açma gibi). Bir oyunla çakışan kısayolları değiştirin."]
