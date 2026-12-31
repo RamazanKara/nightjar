@@ -13,9 +13,10 @@ before using it. Sign-in URLs go to the local UI. Startup rejects inherited
 Tailscale authentication variables and builds with log uploads enabled.
 The node waits for sign-in and any device approval before binding its tailnet
 IPv4 address. The host chooses the tunnel port and clients request port zero.
-The host also exposes its GameStream HTTP and HTTPS TCP ports to the
-tailnet for pairing. The client matches full and short MagicDNS names and
-Tailscale IP literals against its authenticated peer map. TLS and pairing
+The host also exposes its GameStream ports to the tailnet: HTTP and HTTPS
+for pairing (`pairing.go`), RTSP and the UDP media ports for devices with the
+ordinary Tailscale app (`streaming.go`). The client matches full and short
+MagicDNS names and Tailscale IP literals against its authenticated peer map. TLS and pairing
 run end to end. Accepting advertised subnets applies only to the embedded stack.
 A separate worker checks the local node's authorization and assigned address
 with a 200 ms deadline. A lost address or logout invalidates that socket on
@@ -40,7 +41,10 @@ python3 notices.py "$OUT/librltsnet.so" > "$OUT/tsnet-notices.txt"
 
 The test uses Tailscale's local test control, DERP and STUN servers with
 temporary identities. It checks login, reuse after restart, isolation, port
-selection, timeout and UDP exchange in both directions. It needs no account.
+selection, timeout and UDP exchange in both directions. `TestOrdinaryClientStreams`
+opens every GameStream port as an ordinary client does, over IPv4 and IPv6.
+`TestDevicesShareThePorts` streams next to busy devices. Both run on Linux only,
+where their sockets stay on loopback. No test needs an account.
 The port mapper is omitted in tests to avoid contacting a gateway.
 Android leaves out more features. Test its build with
 `-tags "$TAGS,ts_omit_portmapper"` and `TAGS` as set in the Android build below.
@@ -108,6 +112,7 @@ test executable with `RUBYLIGHT_NETWORK_SDKS=1`, copy it beside the shared
 library and set `TSNET_PAIRING_TEST` to its absolute path in place of
 `TSNET_TRAVERSE_TEST`. The two fresh profiles meet by short MagicDNS name
 without any cached host records and complete the pinned HTTPS challenge.
+The client then opens the host's RTSP port without the tunnel.
 
 In each paired tunnel round the host sends 120 synthetic frames in four UDP packets each.
 The client verifies their contents and returns one input update per frame

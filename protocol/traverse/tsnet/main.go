@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime/cgo"
 	"slices"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -36,9 +37,15 @@ type node struct {
 	socket          net.PacketConn
 	retryingStartup bool
 	loginStarted    bool
+	media           []*mediaPort
+	shared          atomic.Pointer[mediaPort] // the media port on the tunnel's own socket
 }
 
 func (n *node) close() {
+	for _, m := range n.media {
+		m.close()
+		m.socket.Close()
+	}
 	if n.socket != nil {
 		n.socket.Close()
 	}
@@ -285,21 +292,29 @@ func rlts_send(handle uintptr, data *byte, size int32, ip uint32, port uint16) i
 
 //export rlts_recv
 func rlts_recv(handle uintptr, data *byte, size int32, ip *uint32, port *uint16) int32 {
-	socket := cgo.Handle(handle).Value().(*node).socket
+	node := cgo.Handle(handle).Value().(*node)
+	socket := node.socket
 	if socket.SetReadDeadline(time.Now().Add(200*time.Millisecond)) != nil {
 		return -1
 	}
-	n, peer, err := socket.ReadFrom(unsafe.Slice(data, size))
-	if err != nil {
-		var e net.Error
-		if errors.As(err, &e) && e.Timeout() {
-			return -2
+	buf := unsafe.Slice(data, size)
+	for {
+		n, peer, err := socket.ReadFrom(buf)
+		if err != nil {
+			var e net.Error
+			if errors.As(err, &e) && e.Timeout() {
+				return -2
+			}
+			return -1
 		}
-		return -1
+		addr := peer.(*net.UDPAddr)
+		if m := node.shared.Load(); m != nil && !tunnelDatagram(buf[:n]) {
+			m.receive(buf[:n], addr.AddrPort())
+			continue
+		}
+		*ip, *port = binary.BigEndian.Uint32(addr.IP.To4()), uint16(addr.Port)
+		return int32(n)
 	}
-	addr := peer.(*net.UDPAddr)
-	*ip, *port = binary.BigEndian.Uint32(addr.IP.To4()), uint16(addr.Port)
-	return int32(n)
 }
 
 func peerPath(p *ipnstate.PeerStatus) int32 {

@@ -93,6 +93,36 @@ pub extern "C" fn pairing_source(bind: u32, alias: u32, port: u16) -> u16 {
     u16::from(sources.remove(&source).is_some_and(|s| s.accepted))
 }
 
+type MediaSources = HashMap<SocketAddr, (IpAddr, crate::peers::Mark)>;
+static MEDIA_SOURCES: std::sync::LazyLock<RwLock<MediaSources>> =
+    std::sync::LazyLock::new(RwLock::default);
+
+/// The device a media datagram came from. On a host that listens on one address, those of the
+/// built-in Tailscale's devices all come from that one, so compare this and answer `source`.
+pub fn media_peer(source: SocketAddr) -> SocketAddr {
+    let at = SocketAddr::new(source.ip().to_canonical(), source.port());
+    MEDIA_SOURCES
+        .read()
+        .unwrap()
+        .get(&at)
+        .map_or(source, |(alias, _)| SocketAddr::new(*alias, source.port()))
+}
+
+/// Called by tsnet/streaming.go on a host that listens on one address: names the device a UDP
+/// socket on it stands for before it sends its first byte, and none (0) once it is closed.
+#[doc(hidden)]
+pub extern "C" fn media_source(bind: u32, alias: u32, port: u16) {
+    use std::net::Ipv4Addr;
+    let source = SocketAddr::from((Ipv4Addr::from(bind), port));
+    let mut sources = MEDIA_SOURCES.write().unwrap();
+    if alias == 0 {
+        sources.remove(&source);
+    } else {
+        let mark = crate::peers::register(source, crate::peers::TAILNET);
+        sources.insert(source, (Ipv4Addr::from(alias).into(), mark));
+    }
+}
+
 /// STUN again this often: a router's public address can change.
 const STUN_EVERY: Millis = 5 * 60_000;
 /// Republish a record this often, well inside OpenDHT's 10-minute `USER_DATA` expiration.

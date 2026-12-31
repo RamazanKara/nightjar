@@ -28,7 +28,7 @@ mod zerotier;
 pub use keychain::register_keychain;
 pub use routing::{Destination, is_virtual, provider, route};
 pub(crate) use routing::{LOST, Probes, RETRY, Receiver, answer, listen, send, watch};
-pub use tailscale::{pairing_ports, tailscale_connect, tailscale_peer};
+pub use tailscale::{host_ports, tailscale_connect, tailscale_peer};
 
 const PORT: u16 = 47998;
 const LIMIT: usize = 8;
