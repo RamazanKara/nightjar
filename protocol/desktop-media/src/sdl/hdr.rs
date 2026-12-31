@@ -237,6 +237,25 @@ pub unsafe fn set_render_target(renderer: *mut SDL_Renderer, texture: *mut SDL_T
     }
 }
 
+/// Tells SDL the light the back buffer in `surface` was drawn with: SDL marks what it reads back with
+/// the white and headroom it read itself, and converts by them.
+///
+/// # Safety
+/// `surface` is a live one from `SDL_RenderReadPixels` of the live `renderer`.
+#[cfg(windows)]
+pub(crate) unsafe fn mark_drawn_light(renderer: *mut SDL_Renderer, surface: *mut SDL_Surface) {
+    if !super::renderer_linear(renderer) {
+        return;
+    }
+    // SAFETY: the caller's.
+    unsafe {
+        let headroom = SDL_GetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 1.0);
+        let props = SDL_GetSurfaceProperties(surface);
+        SDL_SetFloatProperty(props, SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, drawn_white(renderer));
+        SDL_SetFloatProperty(props, SDL_PROP_SURFACE_HDR_HEADROOM_FLOAT, headroom);
+    }
+}
+
 /// Whether SDL's own draws tone map for the headroom the window has now. Not once Nightjar wrote it
 /// on the renderer (as a number, which SDL's next report makes a boolean again): SDL keeps its own.
 #[cfg(windows)]

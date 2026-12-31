@@ -425,6 +425,19 @@ pub(crate) fn middle(renderer: *mut SDL_Renderer) -> f32 {
     }
 }
 
+// SDL marks what it reads back with the white it read itself, so a screenshot came out too dark.
+#[cfg(windows)]
+#[test]
+fn a_screenshot_is_as_bright_as_the_screen_the_window_is_on_now() {
+    let (moved, made) = on_a_darker_screen(|renderer| {
+        // SAFETY: a live renderer.
+        unsafe { assert!(SDL_SetRenderDrawColor(renderer, 128, 128, 128, 255) && SDL_RenderClear(renderer)) };
+        capture_frame_rgba(renderer).unwrap().2[0]
+    });
+    assert!(made > 90, "{made}");
+    assert!(moved.abs_diff(made) <= 1, "{moved} for {made}");
+}
+
 // nightjar#132: SDL kept the screen awake from the first window until Nightjar quit.
 #[test]
 fn the_screen_is_kept_awake_only_while_streaming() {
