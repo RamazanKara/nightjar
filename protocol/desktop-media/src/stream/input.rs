@@ -694,7 +694,7 @@ impl Streaming {
                             let map = self.pointer_map(window, renderer);
                             self.text_field.mouse(kind, b.which, b.x, b.y, &map);
                             if b.down
-                                && text_field::request(true, &self.plan.info.capabilities)
+                                && text_field::request(true, false, &self.plan.info.capabilities)
                                     .field_rect
                             {
                                 // The picture can pan under a stationary pointer.
