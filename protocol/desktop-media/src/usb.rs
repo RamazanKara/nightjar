@@ -1,4 +1,4 @@
-//! USB forwarding (Experimental): the devices plugged into this PC, which the user attaches to
+//! USB forwarding: the devices plugged into this PC, which the user attaches to
 //! the host from the stream controls. On Windows non-isochronous devices go through libusb and
 //! WinUSB isochronous devices go directly through Microsoft's inbox `winusb.dll` ([`winusb`]),
 //! requiring no driver beyond WinUSB ([`usb_winusb`](crate::usb_winusb) names any other driver so
@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nightjar_core::control::SendError;
+use nightjar_core::http::native_api::usb::UsbHostState;
 use nightjar_core::http::{Availability, Feature, HostCapabilities, NativeCapabilities, Reason};
 use nightjar_core::usb::{AttachError, Attachment, Forwarder, Phase, UsbDevice, UsbReason, UsbState};
 #[cfg(any(windows, target_os = "linux"))]
@@ -583,6 +584,11 @@ impl UsbDevice for PreSharedUsbDevice {
         self.inner.close();
         self.release_share();
     }
+    /// The share stays, or Windows would ask the administrator to end it now and to make it
+    /// again once the PC takes the device.
+    fn give_back(&self) -> bool {
+        self.inner.give_back()
+    }
     fn relay(&self) -> Option<std::io::Result<Arc<dyn nightjar_core::usb::Tunnel>>> { self.inner.relay() }
 }
 
@@ -1034,35 +1040,145 @@ impl Panel {
         if !self.forwarder.detach(request_id) { self.error = Some(tr("The device was no longer attached.").to_owned()); }
     }
 
-    pub fn on_message(&self, message: nightjar_core::usb::UsbMessage) {
+    /// Handles a USB message from the PC. Returns the device the PC takes now after it waited
+    /// for its sign-in: it works in the stream again until [`Panel::open_again`], so what is
+    /// held on it goes up first.
+    #[must_use]
+    pub fn on_message(&self, message: nightjar_core::usb::UsbMessage) -> Option<Attachment> {
+        let request_id = message.request_id();
+        let ready = || {
+            self.attachments()
+                .into_iter()
+                .find(|a| a.request_id == request_id && a.phase == Phase::Ready)
+        };
+        let before = ready();
         self.forwarder.on_message(message);
+        // Once: a PC that says it again must not have the device opened twice.
+        if before.is_some() { None } else { ready() }
     }
-}
 
-/// Whether the PC forwards USB devices and lets this device attach them. `native` is the PC's
-/// native capabilities, None when there was nothing to ask (a host without the native API).
-pub fn availability(caps: &HostCapabilities, native: Option<Result<NativeCapabilities, String>>) -> Availability {
-    match native {
-        None => caps.availability(Feature::UsbForwarding),
-        Some(Ok(native)) => caps.with_native(&native).availability(Feature::UsbForwarding),
-        Some(Err(e)) => {
-            eprintln!("nightjar: USB: the PC's capabilities could not be read: {e}");
-            Availability::Unknown
+    /// Opens the device of `waited` for the PC again, on a thread. One that can't be opened
+    /// ends with what the user can do about it: nothing asks for a password here, minutes after
+    /// the click.
+    pub fn open_again(&self, waited: Attachment) {
+        let (forwarder, opening, owner) =
+            (self.forwarder.clone(), self.opening.clone(), self.owner);
+        let request_id = waited.request_id;
+        let failed = {
+            let (forwarder, opening) = (forwarder.clone(), opening.clone());
+            move |why: String| {
+                if forwarder.detach(request_id) {
+                    opening
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .failed = Some(why);
+                }
+            }
+        };
+        let on_thread = failed.clone();
+        let spawned = std::thread::Builder::new()
+            .name("usb-open".into())
+            .spawn(move || {
+                let wanted = || {
+                    forwarder
+                        .list()
+                        .iter()
+                        .any(|a| a.request_id == request_id && a.phase == Phase::Ready)
+                };
+                let open = || {
+                    let here = list()?.into_iter().find(|l| {
+                        (l.vid, l.pid) == (waited.vid, waited.pid) && l.busid == waited.busid
+                    });
+                    let local = here.ok_or_else(|| tr("The device was unplugged.").to_owned())?;
+                    open_for_pc(
+                        &forwarder,
+                        owner,
+                        auto::auto_route(&local).unwrap_or(Route::Direct),
+                        false,
+                        &local,
+                    )
+                };
+                match tried_again(REOPEN_PAUSE, wanted, open) {
+                    Some(Ok(device)) => {
+                        forwarder.resume(request_id, device);
+                    }
+                    Some(Err(why)) => on_thread(why),
+                    None => {}
+                }
+            });
+        if let Err(e) = spawned {
+            failed(trf("The device could not be opened: {}", &[&e]));
         }
     }
 }
 
-/// Why the stream controls offer no USB devices although the setting is on, or None when the
-/// PC forwards them and lets this device attach them.
-pub fn refusal(availability: Availability) -> Option<&'static str> {
-    match availability {
-        Availability::Supported => None,
-        Availability::Unsupported(Some(Reason::UsbPermission)) => Some(en(
+/// How long a device given back a moment ago has to come up here again between two tries to
+/// open it: macOS and usbipd-win plug it in anew.
+const REOPEN_PAUSE: Duration = Duration::from_secs(1);
+
+/// Runs `open` up to three times, `pause` apart, while it is `wanted`; None when it no longer is.
+fn tried_again<T>(
+    pause: Duration,
+    wanted: impl Fn() -> bool,
+    open: impl Fn() -> Result<T, String>,
+) -> Option<Result<T, String>> {
+    for _ in 0..2 {
+        if !wanted() {
+            return None;
+        }
+        if let Ok(opened) = open() {
+            return Some(Ok(opened));
+        }
+        std::thread::sleep(pause);
+    }
+    wanted().then(open)
+}
+
+/// What the PC says about USB devices from here: whether it takes them now and, from a PC that
+/// tells, what is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub availability: Availability,
+    pub state: Option<UsbHostState>,
+}
+
+impl Offer {
+    /// Not asked, or nothing to ask.
+    pub const NONE: Self = Self { availability: Availability::Unsupported(None), state: None };
+}
+
+/// `native` is the PC's native capabilities, None when there was nothing to ask (a host without
+/// the native API).
+pub fn offer(caps: &HostCapabilities, native: Option<Result<NativeCapabilities, String>>) -> Offer {
+    match native {
+        None => Offer::NONE,
+        Some(Ok(native)) => {
+            let caps = caps.with_native(&native);
+            Offer { availability: caps.availability(Feature::UsbForwarding), state: caps.usb_state() }
+        }
+        Some(Err(e)) => {
+            eprintln!("nightjar: USB: the PC's capabilities could not be read: {e}");
+            Offer { availability: Availability::Unknown, state: None }
+        }
+    }
+}
+
+/// Why the stream controls offer no USB devices, or None when the PC takes them or never does:
+/// a PC without the feature is no news to somebody who did not ask for it.
+pub fn refusal(offer: Offer) -> Option<&'static str> {
+    match (offer.availability, offer.state) {
+        (Availability::Unsupported(Some(Reason::UsbPermission)), _) => Some(en(
             "This PC has not allowed USB devices for this device. On the PC, open the web UI’s Devices page and allow USB devices for it.",
         )),
-        // A host without the native API is a 2.6.x one or another family: it doesn't offer it.
-        Availability::Unsupported(_) => Some(en("The PC does not forward USB devices.")),
-        Availability::Unknown => Some(en("Could not ask the PC whether it forwards USB devices.")),
+        (Availability::Unsupported(Some(Reason::UsbSetup)), Some(state)) => Some(match state {
+            UsbHostState::SettingUp => en("The PC is being set up for USB devices."),
+            UsbHostState::NeedsRestart => en("Restart the PC once to use USB devices on it."),
+            UsbHostState::NeedsAdministrator => en("The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices."),
+            UsbHostState::Off => en("USB devices are turned off on this PC. Turn them on in its web UI, under Devices."),
+            _ => en("This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices."),
+        }),
+        (Availability::Unknown, _) => Some(en("Could not ask the PC whether it forwards USB devices.")),
+        _ => None,
     }
 }
 
@@ -1078,29 +1194,48 @@ impl Drop for Panel {
 /// How long opening a device waits for the gamepads to let go of it, should it be one.
 const ARBITRATION_WAIT: Duration = Duration::from_millis(1000);
 
-/// Opens `local` and asks the PC to attach it; what failed, for the user. A controller among
-/// them is paused here from now until the attachment ends ([`crate::usb_arbitration`]).
+/// Opens `local` and asks the PC to attach it; what failed, for the user.
 fn attach_now(forwarder: &Forwarder, owner: u64, route: Route, by_hand: bool, local: &Local) -> Result<u32, String> {
+    let request_id = open_for_pc(forwarder, owner, route, by_hand, local)
+        .and_then(|device| {
+            forwarder
+                .attach(device, sent_name(&local.name))
+                .map_err(|e| attach_error(&e))
+        })
+        .inspect_err(|e| {
+            eprintln!(
+                "nightjar: USB {}: attaching {} failed: {e}",
+                local.busid, local.name
+            )
+        })?;
+    eprintln!(
+        "nightjar: USB {}: asked the PC to attach {} ({:04x}:{:04x}), request {request_id}",
+        local.busid, local.name, local.vid, local.pid
+    );
+    Ok(request_id)
+}
+
+/// Opens `local`; what failed, for the user. A controller is paused here from now until the
+/// device is closed or given back ([`crate::usb_arbitration`]).
+fn open_for_pc(
+    forwarder: &Forwarder,
+    owner: u64,
+    route: Route,
+    by_hand: bool,
+    local: &Local,
+) -> Result<Arc<dyn UsbDevice>, String> {
     if forwarder.is_ended() {
         return Err(attach_error(&AttachError::Ended));
     }
     // An unshared usbipd-win device needs Windows' administrator prompt, so automatic attach
     // refuses it before claiming controller arbitration (avoiding a needless gamepad drop).
     if route == Route::Usbipd && !by_hand && !local.usbipd.is_shared() {
-        let why = usbipd_unattended_refusal();
-        eprintln!("nightjar: USB {}: attaching {} failed: {why}", local.busid, local.name);
-        return Err(why);
+        return Err(usbipd_unattended_refusal());
     }
     use crate::usb_arbitration::{Arbitrated, Forwarded, Registry};
     #[cfg(windows)]
     let pre_shared = if route == Route::Usbipd && by_hand && !local.usbipd.is_shared() {
-        match pre_share_usbipd(local, by_hand) {
-            Ok(shared) => shared,
-            Err(why) => {
-                eprintln!("nightjar: USB {}: attaching {} failed: {why}", local.busid, local.name);
-                return Err(why);
-            }
-        }
+        pre_share_usbipd(local, by_hand)?
     } else {
         None
     };
@@ -1144,12 +1279,7 @@ fn attach_now(forwarder: &Forwarder, owner: u64, route: Route, by_hand: bool, lo
         }
         (Err(e), None) => Err(e),
     };
-    let attached = opened.and_then(|device| forwarder.attach(Arbitrated::wrap(device, claim), sent_name(&local.name)).map_err(|e| attach_error(&e)));
-    match &attached {
-        Ok(request_id) => eprintln!("nightjar: USB {}: asked the PC to attach {} ({:04x}:{:04x}), request {request_id}", local.busid, local.name, local.vid, local.pid),
-        Err(e) => eprintln!("nightjar: USB {}: attaching {} failed: {e}", local.busid, local.name),
-    }
-    attached
+    opened.map(|device| Arbitrated::wrap(device, claim))
 }
 
 fn attach_error(e: &AttachError) -> String {
@@ -1166,17 +1296,21 @@ fn attach_error(e: &AttachError) -> String {
 pub fn phase_label(phase: &Phase) -> String {
     match phase {
         Phase::Asking => tr("Asking the PC").to_owned(),
-        Phase::Opening => tr("Connecting").to_owned(),
+        Phase::Waiting { .. } => tr("Waits until somebody signs in at the PC").to_owned(),
+        Phase::Ready | Phase::Opening => tr("Connecting").to_owned(),
         Phase::Attached => tr("Attached").to_owned(),
         Phase::Ended { error: Some(error), .. } => trf("Failed: {}", &[error]),
         Phase::Ended { state, reason, error: None } => match (state, reason) {
             (_, UsbReason::Permission) => tr("On the PC, open Devices and allow USB forwarding for this client.").to_owned(),
-            (_, UsbReason::Disabled) => tr("On the PC, enable USB forwarding in Settings.").to_owned(),
+            (_, UsbReason::Disabled) => tr("USB devices are turned off on this PC. Turn them on in its web UI, under Devices.").to_owned(),
             (_, UsbReason::Limit) => tr("The PC has as many USB devices attached as it allows.").to_owned(),
             (_, UsbReason::Driver) => tr("On the PC, open Troubleshoot to install or repair the USB/IP driver.").to_owned(),
             (_, UsbReason::TunnelTimeout) => tr("The connection to the PC timed out.").to_owned(),
             (_, UsbReason::DeviceError) => tr("The device stopped answering.").to_owned(),
             (_, UsbReason::SessionEnd) => tr("Detached when the stream ended.").to_owned(),
+            (_, UsbReason::Locked) => tr("The PC is locked. Sign in there, then attach the device again.").to_owned(),
+            (_, UsbReason::NetworkAdapter) => tr("Network adapters stay here. The PC takes them only with “Allow USB network adapters” on in its Settings.").to_owned(),
+            (_, UsbReason::TooMany) => tr("Too many tries. Wait a minute, then attach the device again.").to_owned(),
             (UsbState::Refused, _) => tr("The PC refused the device.").to_owned(),
             (UsbState::Failed, _) => tr("Attaching failed on the PC.").to_owned(),
             _ => tr("Detached").to_owned(),

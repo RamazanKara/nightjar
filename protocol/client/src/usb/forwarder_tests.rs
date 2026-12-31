@@ -136,6 +136,160 @@ fn wait_closed(device: &FakeDevice) {
     }
 }
 
+impl Rig {
+    fn status(&self, request_id: u32, state: UsbState, reason: UsbReason) {
+        self.forwarder.on_message(UsbMessage::Status {
+            request_id,
+            state,
+            reason,
+        });
+    }
+
+    fn ready(&self, request_id: u32) {
+        self.forwarder.on_message(UsbMessage::TunnelReady {
+            request_id,
+            token: TOKEN,
+        });
+    }
+
+    /// Asks a locked PC for `device`, which it takes later.
+    fn waiting(&self, device: Arc<dyn UsbDevice>) -> u32 {
+        let id = self.forwarder.attach(device, "Fake").unwrap();
+        self.status(id, UsbState::Waiting, UsbReason::Locked);
+        let reason = UsbReason::Locked;
+        assert_eq!(self.phase(id), Phase::Waiting { reason });
+        id
+    }
+}
+
+fn blocking(device: &FakeDevice) -> Arc<dyn UsbDevice> {
+    Arc::new(Blocking::new(device.clone()))
+}
+
+#[test]
+fn a_device_works_here_until_somebody_signs_in_at_the_pc() {
+    let rig = rig(None, false);
+    let device = FakeDevice::new("1-4");
+    let id = rig.waiting(blocking(&device));
+    assert_eq!(device.closes(), 1, "a keyboard goes back at once");
+    assert!(rig.forwarder.list()[0].is_active(), "the request stays");
+    // The device's own row stays taken: the automatic attach doesn't ask a second time.
+    assert_eq!(
+        rig.forwarder.attach(blocking(&device), "Fake"),
+        Err(AttachError::Busy)
+    );
+
+    // Signed in: the host answers the same request, and nothing opens before the app did.
+    rig.ready(id);
+    assert_eq!(rig.phase(id), Phase::Ready);
+    assert!(rig.drivers.try_recv().is_err());
+    let again = FakeDevice::new("1-4");
+    assert!(rig.forwarder.resume(id, blocking(&again)));
+    let mut driver = rig.drivers.recv_timeout(Duration::from_secs(10)).unwrap();
+    driver.import(&again.describe_busid()).unwrap();
+    rig.status(id, UsbState::Attached, UsbReason::None);
+    assert_eq!(rig.phase(id), Phase::Attached);
+    assert_eq!(again.closes(), 0);
+    // Late, out of order: an attached device waits for nothing.
+    rig.status(id, UsbState::Waiting, UsbReason::Locked);
+    assert_eq!(rig.phase(id), Phase::Attached);
+    assert_eq!(again.closes(), 0);
+
+    assert!(rig.forwarder.detach(id));
+    wait_closed(&again);
+}
+
+#[test]
+fn a_device_opened_again_too_late_is_closed_and_serves_nothing() {
+    let rig = rig(None, false);
+    let id = rig.waiting(blocking(&FakeDevice::new("1-4")));
+    let early = FakeDevice::new("1-4");
+    assert!(!rig.forwarder.resume(id, blocking(&early)));
+    assert_eq!(early.closes(), 1, "the PC is still locked");
+
+    rig.ready(id);
+    let other = FakeDevice::new("1-5");
+    assert!(!rig.forwarder.resume(id, blocking(&other)));
+    assert_eq!(other.closes(), 1, "another device");
+    assert_eq!(rig.phase(id), Phase::Ready);
+
+    // The host gave up meanwhile, and says so as ever.
+    rig.status(id, UsbState::Failed, UsbReason::TunnelTimeout);
+    let late = FakeDevice::new("1-4");
+    assert!(!rig.forwarder.resume(id, blocking(&late)));
+    assert_eq!(late.closes(), 1);
+    assert!(rig.drivers.try_recv().is_err());
+
+    // Not opened again: the user reads why and the host hears that it ended.
+    let id = rig.waiting(blocking(&FakeDevice::new("1-4")));
+    rig.ready(id);
+    rig.sent();
+    assert!(rig.forwarder.detach(id));
+    assert_eq!(rig.sent(), [UsbMessage::Detach { request_id: id }]);
+    assert!(!rig.forwarder.resume(id, blocking(&FakeDevice::new("1-4"))));
+}
+
+/// A device that keeps something, or everything, when it is given back.
+struct Kept {
+    device: Blocking<FakeDevice>,
+    stays: bool,
+    closed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl UsbDevice for Kept {
+    fn describe(&self) -> wire::Device {
+        self.device.describe()
+    }
+    fn submit(&self, transfer: crate::usb::Transfer, done: crate::usb::Completion) {
+        self.device.submit(transfer, done);
+    }
+    fn unlink(&self, seqnum: u32) {
+        self.device.unlink(seqnum);
+    }
+    fn close(&self) {
+        self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.device.close();
+    }
+    fn give_back(&self) -> bool {
+        !self.stays
+    }
+}
+
+#[test]
+fn what_a_device_needs_once_lasts_until_the_attachment_ends() {
+    let rig = rig(None, false);
+    let closed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let is_closed = || closed.load(std::sync::atomic::Ordering::SeqCst);
+    let kept = |busid: &str, stays| {
+        Arc::new(Kept {
+            device: Blocking::new(FakeDevice::new(busid)),
+            stays,
+            closed: closed.clone(),
+        })
+    };
+    // Given back, but its share stays for when it is opened again.
+    let id = rig.waiting(kept("1-4", false));
+    rig.ready(id);
+    assert!(rig.forwarder.resume(id, blocking(&FakeDevice::new("1-4"))));
+    rig.wait_for(id, |phase| *phase == Phase::Opening);
+    assert!(!is_closed());
+    rig.forwarder.detach(id);
+    assert!(is_closed(), "the share ends with the attachment");
+
+    // One nobody misses here meanwhile stays open: the PC takes it without a second opening.
+    closed.store(false, std::sync::atomic::Ordering::SeqCst);
+    let id = rig.waiting(kept("1-5", true));
+    assert!(!is_closed());
+    rig.ready(id);
+    assert_eq!(rig.phase(id), Phase::Opening);
+    rig.forwarder.detach(id);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !is_closed() {
+        assert!(Instant::now() < deadline, "the device stays open");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn an_attach_asks_once_per_device_and_follows_the_host() {
     let rig = rig(None, false);

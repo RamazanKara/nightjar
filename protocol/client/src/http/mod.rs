@@ -41,7 +41,7 @@ mod session_guests;
 pub mod transfers;
 pub(crate) mod transport;
 mod upgrade;
-mod usb;
+pub mod usb;
 pub(crate) mod wire;
 
 #[cfg(test)]
@@ -223,6 +223,8 @@ struct State {
     tls: Option<Arc<rustls::ClientConfig>>,
     /// [`HostClient::take_pairing_refusal`].
     pairing_refusal: Option<String>,
+    /// [`HostClient::pair_only_by_pake`].
+    only_pake: bool,
     /// The library this PC sent last, for a request that only asks whether it changed.
     library: Option<native::KeptLibrary>,
 }
@@ -387,6 +389,7 @@ impl HostClient {
                 server_certificate: state.server_certificate.clone(),
                 tls: state.tls.clone(),
                 pairing_refusal: None,
+                only_pake: false,
                 library: None,
             }),
             kept: Kept::default(),

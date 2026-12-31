@@ -491,7 +491,7 @@ final class GameMenuActions {
         options.nativeHostControl = game.conn.hasNativeHostControl();
         options.nativeRestorePc = game.conn.offersRestorePc();
         options.hostMenu = game.conn.hasNativeCouchMenu();
-        options.usbForwarding = game.prefConfig.usbForwarding && game.conn.offersUsbForwarding();
+        options.usbForwarding = hostActions.showsUsbDevices();
         options.imageClipboard = game.conn.hasImageClipboard();
         options.sessionGuests = game.streamGuests != null && game.streamGuests.manages();
         options.microphoneOffered = game.conn.getMicrophoneStatus().canMute();

@@ -118,6 +118,7 @@ public class SettingsKeysTest {
             com.limelight.console.HomeSettings.PREF_KEY));
     // Keys of settings that were removed. They must not come back as a setting of another meaning.
     static final Set<String> RETIRED = new HashSet<>(Arrays.asList(
+            "checkbox_usb_forwarding",
             "checkbox_gl_render",
             "performance_overlay_opacity",
             "checkbox_auto_bitrate",
@@ -367,7 +368,6 @@ public class SettingsKeysTest {
         reads.put("checkbox_usb_dualsense_haptics", new Read(false, true, c -> c.usbDualSenseHaptics));
         reads.put("checkbox_waveform_rumble_fallback", new Read(false, true, c -> c.waveformRumbleFallback));
         reads.put("checkbox_usb_switch_pro", new Read(false, true, c -> c.usbSwitchPro));
-        reads.put("checkbox_usb_forwarding", new Read(false, true, c -> c.usbForwarding));
         reads.put("checkbox_usb_auto_forwarding", new Read(true, false, c -> c.usbAutoForwarding));
         reads.put("checkbox_touchscreen_trackpad", new Read(true, false, c -> c.touchscreenTrackpad));
         reads.put(com.limelight.binding.input.touch.TouchMode.PREF, new Read("trackpad", "local_cursor", c -> c.touchMode));

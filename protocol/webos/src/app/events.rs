@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nightjar_core::control::ClientMessage;
+use nightjar_core::hosts::pairing::PairSecret;
 use nightjar_core::http::NativeLibrary;
 use nightjar_core::http::bitrate_trial::TrialError;
 use nightjar_desktop_config::config::ClassicApps;
@@ -87,7 +88,8 @@ impl<'a> App<'a> {
         }
         self.repeat_navigation();
         if self.running.is_some() {
-            self.pads.keep_rumbling(self.sdl, Instant::now());
+            let still = self.overlay.open || self.background;
+            self.pads.keep_rumbling(self.sdl, Instant::now(), still);
             if self.overlay.telemetry.is_some() {
                 self.poll_clock_probe();
             }
@@ -245,13 +247,17 @@ impl<'a> App<'a> {
         let unpaired = self
             .id_of(&pc.uuid)
             .filter(|id| self.model.get(*id).is_some_and(|host| !host.paired()));
-        let idle = matches!(self.launcher.dialog, Dialog::None)
-            && self.connecting.is_none()
-            && self.running.is_none();
         match unpaired {
-            Some(host) if idle => self.command(Command::Pair(host)),
+            Some(host) if self.may_ask_to_pair() => self.command(Command::Pair(host)),
             _ => self.launcher.toast(trf("{} was added.", &[&pc.name])),
         }
+    }
+
+    /// Nothing else is open that a PIN would cover.
+    fn may_ask_to_pair(&self) -> bool {
+        matches!(self.launcher.dialog, Dialog::None)
+            && self.connecting.is_none()
+            && self.running.is_none()
     }
 
     fn on_event(&mut self, event: Event) {
@@ -296,6 +302,13 @@ impl<'a> App<'a> {
                         text: address,
                         error: Some(e),
                     }),
+                }
+                self.dirty = true;
+            }
+            Event::PairAgain { uuid } => {
+                if let Some(host) = self.id_of(&uuid).filter(|_| self.may_ask_to_pair()) {
+                    let pin = self.show_pin(host);
+                    self.hosts.pair_renewed(&uuid, PairSecret::Pin(pin));
                 }
                 self.dirty = true;
             }

@@ -66,6 +66,11 @@ impl Default for Held {
     }
 }
 
+/// Whether this is a controller's last state, whose mask leaves out itself.
+fn is_goodbye(state: &Pending) -> bool {
+    matches!(state.event, InputEvent::Controller { number, active_mask, .. } if active_mask & (1 << number) == 0)
+}
+
 impl Held {
     pub(super) fn clear_speaker_binding(&mut self, slot: u8) {
         if let Some(entry) = self.speaker_bindings.get_mut(usize::from(slot)) {
@@ -81,7 +86,8 @@ impl Held {
 
     /// Takes over the newest mask of connected controllers. The host unplugs whom a mask leaves
     /// out, so a state from before another controller joined must not bring its old one. What was
-    /// held for controllers that are gone goes too.
+    /// held for controllers that are gone goes too, except their own goodbyes: the host may not
+    /// unplug one for another's packet, as that can be from before it joined.
     fn set_active(&mut self, mask: u16) {
         for slot in (0..usize::from(MAX_CONTROLLERS)).filter(|slot| mask & (1 << slot) == 0) {
             // An identity alone is a controller's that is about to arrive.
@@ -90,7 +96,9 @@ impl Held {
             }
             self.speaker_bindings[slot] = None;
             self.steam_attributes[slot] = None;
-            self.controllers[slot] = None;
+            if !self.controllers[slot].as_ref().is_some_and(is_goodbye) {
+                self.controllers[slot] = None;
+            }
             self.motion[slot] = Default::default();
             self.batteries[slot] = None;
         }

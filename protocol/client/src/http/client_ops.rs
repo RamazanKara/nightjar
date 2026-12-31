@@ -157,6 +157,12 @@ impl HostClient {
         self.pair_checked(server_info, pin, passphrase, None)
     }
 
+    /// Whether pairing may use PAKE only, for a PC that offered it before; else a PC without it
+    /// is paired by the classic handshake.
+    pub fn pair_only_by_pake(&self, only: bool) {
+        self.state.lock().unwrap().only_pake = only;
+    }
+
     pub fn pair_checked(
         &self,
         server_info: &ServerInfo,
@@ -172,12 +178,12 @@ impl HostClient {
                 "Unsupported server generation {major} (GeForce Experience 3.x or later required)"
             )));
         }
-        let previous = {
+        let (previous, only_pake) = {
             let mut state = self.state.lock().unwrap();
             if state.https_port == 0 {
                 state.https_port = server_info.https_port;
             }
-            state.server_certificate.clone()
+            (state.server_certificate.clone(), state.only_pake)
         };
         let identity = self
             .identity
@@ -194,7 +200,7 @@ impl HostClient {
                     }
                     return Ok(result);
                 }
-                Err(Error::NotFound(_)) => {
+                Err(Error::NotFound(_)) if !only_pake => {
                     // Host advertised PakeVersion but did not mount `/access/v1/pake/*`; fall back.
                     self.pin(previous.clone());
                 }
@@ -203,6 +209,11 @@ impl HostClient {
                     return Err(err);
                 }
             }
+        }
+        if only_pake {
+            return Err(Error::NotFound(
+                rubylight_protocol::session_cipher::PAKE_START_PATH.into(),
+            ));
         }
         // A failed attempt keeps the previous pin (the Java client left the new one set).
         let mut transport = PairingClient {

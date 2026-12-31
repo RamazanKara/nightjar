@@ -215,11 +215,7 @@ pub fn sync_slots_from_shared(shared: &SharedHostFields, slots: &mut HostSlots) 
         let primary = EndpointSlot::new(&shared.address, default_port);
         if shared.manual {
             slots.manual = primary;
-        } else if shared
-            .address
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.is_ipv6())
-        {
+        } else if literal_ip(&shared.address).is_some_and(|ip| ip.is_ipv6()) {
             slots.ipv6 = primary;
         } else {
             slots.local = primary;
@@ -259,6 +255,53 @@ pub fn is_overlay_ip(ip: IpAddr) -> bool {
             s[0] == 0xfd7a && s[1] == 0x115c && s[2] == 0xa1e0
         }
     }
+}
+
+/// The IP of an address that is one, also with the `%zone` a link-local IPv6 address needs.
+pub fn literal_ip(address: &str) -> Option<IpAddr> {
+    match address.split_once('%') {
+        Some((v6, _)) => v6.parse().ok().map(IpAddr::V6),
+        None => address.parse().ok(),
+    }
+}
+
+/// Whether `address` is a link-local IPv6 one: it holds on one network card of this device alone, so
+/// it never stands in for an address that reaches the PC from others too.
+pub fn is_link_local(address: &str) -> bool {
+    matches!(literal_ip(address), Some(IpAddr::V6(v6)) if v6.is_unicast_link_local())
+}
+
+/// The addresses a PC announced, in the order they are tried and without loopback ones: IPv4 of a
+/// home network, other IPv4, IPv6, and last those that hold on one link alone. An mDNS answer lists
+/// them in any order. Only a link-local IPv6 address keeps its `%zone`, without which none connects.
+pub fn announced_addresses(addresses: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut found: Vec<(u8, IpAddr, String)> = addresses
+        .into_iter()
+        .filter_map(|text| {
+            let (literal, zone) = match text.split_once('%') {
+                Some((literal, zone)) => (literal, Some(zone).filter(|z| !z.is_empty())?),
+                None => (text.as_str(), ""),
+            };
+            let ip: IpAddr = literal.parse().ok()?;
+            let link_local = matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local());
+            let rank = match ip {
+                IpAddr::V4(_) if !zone.is_empty() => return None,
+                IpAddr::V4(v4) if v4.is_link_local() => 3,
+                IpAddr::V4(v4) => u8::from(!is_site_local_ipv4(v4)),
+                IpAddr::V6(_) if link_local => 4,
+                IpAddr::V6(_) => 2,
+            };
+            let text = if link_local && !zone.is_empty() {
+                format!("{ip}%{zone}")
+            } else {
+                ip.to_string()
+            };
+            (!ip.is_loopback()).then_some((rank, ip, text))
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found.into_iter().map(|(.., text)| text).collect()
 }
 
 /// Whether an IPv4 address is site-local (RFC 1918 private: `10/8`, `172.16/12`, `192.168/16`),

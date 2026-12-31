@@ -38,7 +38,7 @@ pub enum ErrorCode {
     NoConsoleUser,
     /// The device already has an upload running.
     TransferBusy,
-    /// USB forwarding is off on the host, or the device has no `allow_usb`.
+    /// USB devices are off on the host, or this device may not use them there.
     UsbDisabled,
     /// The host already forwards `usb_max_devices` devices, or a tunnel token
     /// was used twice.

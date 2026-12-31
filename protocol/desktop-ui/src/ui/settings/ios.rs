@@ -23,7 +23,6 @@ const HIDDEN: &[&str] = &[
     "steam_game_layout",
     "steam_controller_direct",
     "controller_audio",
-    "usb_forwarding",
     "usb_auto_forwarding",
     // Mouse & keyboard: desktop window confinement, side mouse buttons, desktop hotkeys.
     "right_drag_camera",
@@ -177,7 +176,7 @@ mod tests {
     #[test]
     fn ios_hides_desktop_only_and_marks_mobile_rows() {
         assert!(hides("window_mode"));
-        assert!(hides("usb_forwarding"));
+        assert!(hides("usb_auto_forwarding"));
         assert!(hides("minimize_to_tray"));
         assert!(hides("native_decoding"));
         assert!(!hides("hdr"));

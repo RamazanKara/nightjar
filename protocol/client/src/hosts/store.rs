@@ -185,6 +185,7 @@ fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> Ho
     if incoming.shared.full_chroma == Default::default() {
         incoming.shared.full_chroma = existing.shared.full_chroma.clone();
     }
+    incoming.shared.pairs_by_pake |= existing.shared.pairs_by_pake;
     if incoming.shared.internet_play.is_none() {
         incoming.shared.internet_play = existing.shared.internet_play.clone();
     }

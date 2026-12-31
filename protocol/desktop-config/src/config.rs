@@ -349,9 +349,10 @@ pub struct Settings {
     /// Wake-on-LAN (Android's `checkbox_wake_on_lan`): allow Nightjar to send Wake-on-LAN
     /// magic packets when waking a sleeping PC. On by default.
     pub wake_on_lan: bool,
-    /// USB forwarding (Experimental): attach USB devices plugged in here to the PC from the
-    /// stream controls (src/usb.rs). Off by default.
-    pub usb_forwarding: bool,
+    /// This stream offers no USB devices: a second screen's and an audio-only one. The PC decides
+    /// for all others (`Feature::UsbForwarding`). Never saved.
+    #[serde(skip)]
+    pub no_usb_devices: bool,
     /// Attach the saved Automatic list during this stream. Turning it off leaves manual USB available.
     pub usb_auto_forwarding: bool,
     /// The USB devices (vendor:product, `usb::auto_key`) attached to the PC whenever they are

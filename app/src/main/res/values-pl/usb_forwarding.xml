@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Przekierowanie USB</string>
-    <string name="summary_usb_forwarding">Przekazuj podłączone urządzenia USB (np. tablety graficzne lub klucze zabezpieczeń) do komputera z poziomu Centrum sterowania. Wymaga obsługi przez komputer.</string>
     <string name="stream_usb_devices">Urządzenia USB</string>
     <string name="usb_forwarding_pick_title">Przekaż urządzenie USB</string>
     <string name="usb_forwarding_auto_button">Automatycznie</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Brak uprawnień do użycia %1$s</string>
     <string name="usb_forwarding_list_failed">Nie udało się odczytać stanu urządzeń USB</string>
     <string name="usb_forwarding_reason_permission">Na komputerze otwórz Urządzenia i zezwól temu klientowi na przekazywanie USB.</string>
-    <string name="usb_forwarding_reason_disabled">Włącz przekazywanie USB w ustawieniach komputera.</string>
     <string name="usb_forwarding_reason_limit">PC ma podłączonych tyle urządzeń USB, ile pozwala</string>
     <string name="usb_forwarding_reason_driver">Na komputerze otwórz Rozwiązywanie problemów, aby zainstalować lub naprawić sterownik USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">upłynął limit czasu połączenia urządzenia</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Wszystkie podłączone urządzenia USB są ukryte. Otwórz Ukryte urządzenia, aby je ponownie wyświetlić.</string>
     <string name="title_usb_auto_forwarding">Automatyczne przekazywanie USB</string>
     <string name="summary_usb_auto_forwarding">Łączy urządzenia oznaczone jako automatyczne po rozpoczęciu transmisji lub po ich podłączeniu. Wyłącz tę opcję, aby pozostawić je tutaj i łączyć ręcznie.</string>
+    <string name="usb_state_needs_setup">Ten komputer potrzebuje jeszcze jednego kroku do urządzeń USB. Po zakończeniu strumienia wybierz „Skonfiguruj urządzenia USB” w menu komputera w Nightjar albo naciśnij Skonfiguruj w jego interfejsie WWW, w sekcji Urządzenia.</string>
+    <string name="usb_state_setting_up">Komputer jest przygotowywany do urządzeń USB.</string>
+    <string name="usb_state_needs_restart">Uruchom komputer ponownie jeden raz, aby używać na nim urządzeń USB.</string>
+    <string name="usb_state_needs_administrator">Najpierw administrator komputera musi zainstalować sterownik USB. Interfejs WWW komputera pokazuje, jak to zrobić, w sekcji Urządzenia.</string>
+    <string name="usb_state_off">Urządzenia USB są na tym komputerze wyłączone. Włącz je w jego interfejsie WWW, w sekcji Urządzenia.</string>
+    <string name="usb_forwarding_waiting">%1$s czeka, aż ktoś zaloguje się na komputerze</string>
+    <string name="usb_forwarding_reason_locked">Komputer jest zablokowany. Zaloguj się na nim, a potem podłącz urządzenie jeszcze raz.</string>
+    <string name="usb_forwarding_reason_network_adapter">Karty sieciowe zostają tutaj. Komputer przyjmuje je tylko z włączoną opcją „Zezwalaj na karty sieciowe USB” w jego ustawieniach.</string>
+    <string name="usb_forwarding_reason_too_many">Zbyt wiele prób. Poczekaj minutę, a potem podłącz urządzenie jeszcze raz.</string>
+    <string name="usb_setup_note_setting_up">Trwa konfiguracja na komputerze…</string>
+    <string name="usb_setup_note_restart">Uruchom komputer ponownie jeden raz</string>
+    <string name="usb_setup_note_administrator">Interfejs WWW komputera pokazuje, jak to zrobić, w sekcji Urządzenia</string>
+    <string name="usb_setup">Skonfiguruj urządzenia USB</string>
+    <string name="usb_setup_started">Konfigurowanie urządzeń USB na %1$s</string>
+    <string name="usb_setup_restart_title">Uruchom %1$s ponownie jeden raz</string>
+    <string name="usb_setup_restart">Potem urządzenia USB będą na nim działać.</string>
+    <string name="usb_setup_ready">%1$s: gotowe na urządzenia USB</string>
+    <string name="usb_setup_failed_title">Nie udało się skonfigurować urządzeń USB na %1$s</string>
+    <string name="usb_setup_title">Skonfigurować urządzenia USB na %1$s?</string>
+    <string name="usb_setup_message">Wystarczy raz. Działa tylko wtedy, gdy nikt nie strumieniuje z komputera, a podłączone do niego urządzenia USB mogą na chwilę przestać działać.</string>
+    <string name="usb_setup_timeout">Komputer nie skończył na czas. Więcej pokazuje jego interfejs WWW w sekcji Urządzenia.</string>
+    <string name="usb_setup_action">Skonfiguruj</string>
 </resources>

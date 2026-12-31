@@ -5,9 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use nightjar_core::http::{
-    App, AppRole, Availability, ClientIdentity, NativeCapabilities, ServerInfo,
-};
+use nightjar_core::http::{App, AppRole, ClientIdentity, NativeCapabilities, ServerInfo};
 use nightjar_core::session::Session;
 use rubylight_protocol::control::Reconfigure;
 
@@ -371,9 +369,8 @@ pub struct Facts {
     pub party_audio_control: bool,
     /// Who places this stream's sound around the player (Spatial sound).
     pub spatial_sound: super::spatial_sound::Start,
-    /// Whether the PC forwards USB devices and lets this device attach them; asked only while
-    /// the setting is on.
-    pub usb: Availability,
+    /// Whether the PC takes USB devices from this device, and what it is waiting for if not.
+    pub usb: crate::usb::Offer,
     pub touch: bool,
     pub phase_lock: bool,
     /// PyroWave decodes blocks while a frame arrives (`Settings::early_decode`, or the

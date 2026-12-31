@@ -273,6 +273,8 @@ pub struct InputQueue {
     /// analog updates bypass ENet while button/mask transitions and any single stick or trigger
     /// returning to neutral stay on reliable ENet.
     controller_direct_state: [Option<(u16, u32, u8)>; MAX_CONTROLLERS as usize],
+    /// The last state sent for each controller, to say it again when another one joins.
+    last_controllers: [Option<InputEvent>; MAX_CONTROLLERS as usize],
     /// The slots whose last state had a button, stick or trigger in use.
     controllers_in_use: u16,
     /// The player's "Gyro button": which gyro samples leave.
@@ -318,6 +320,7 @@ impl InputQueue {
             direct_scratch: Vec::with_capacity(64),
             repeat: caps.repeats_input().then(|| Box::new(Repeat::new())),
             controller_direct_state: [None; MAX_CONTROLLERS as usize],
+            last_controllers: Default::default(),
             controllers_in_use: 0,
             gyro: GyroGate::default(),
             play: Play::default(),

@@ -852,6 +852,29 @@ fn a_refused_pairing_keeps_the_pcs_own_words() {
     );
 }
 
+/// A PC that offered PAKE while paired is asked for a PIN in no older way, whatever it says now.
+/// Removed and added again, it pairs like any new PC.
+#[test]
+fn a_pc_that_paired_by_pake_is_paired_again_in_no_older_way() {
+    use crate::hosts::{HostEntry, pairing::PairSecret, pairing::execute_pair_for_entry};
+    use nightjar_policy::hosts::PairFailureKind::{Failed, OlderWay};
+    let pin = PairSecret::Pin("1234".into());
+    for pake in [None, Some("404 Not Found")] {
+        let port = refusing_pc(identity::tests::fixture_other(), pake, PAIRING_OFF, "");
+        let client =
+            HostClient::new("127.0.0.1", port, Arc::new(identity::tests::fixture())).unwrap();
+        let mut entry = HostEntry::default();
+        entry.shared.unique_id = "0123-ABCD".into();
+        for (before, expected) in [(true, OlderWay), (false, Failed)] {
+            entry.shared.pairs_by_pake = before;
+            let kind = execute_pair_for_entry(&client, &pin, &entry, false).unwrap_err();
+            assert_eq!(kind, expected, "PAKE {pake:?}");
+            // Only the older way was refused by the PC itself.
+            assert_eq!(client.take_pairing_refusal().is_some(), !before);
+        }
+    }
+}
+
 /// Refused before anyone looked at the PIN, so the PIN is not called wrong.
 #[test]
 fn a_pc_that_takes_no_more_attempts_does_not_call_the_pin_wrong() {

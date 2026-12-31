@@ -277,7 +277,6 @@ public class GameSirHidControllerTest {
         app.getSharedPreferences("usb_forwarding", Context.MODE_PRIVATE).edit()
                 .putStringSet("auto", Collections.singleton("3537:10b8")).commit();
         try {
-            config.usbForwarding = true;
             assertFalse("auto-forwarded yellow pad must not be claimed",
                     UsbDriverService.shouldClaimDevice(app, pad, config));
         } finally {
@@ -791,7 +790,6 @@ public class GameSirHidControllerTest {
         PreferenceManager.getDefaultSharedPreferences(app).edit()
                 .putBoolean("checkbox_usb_driver", true)
                 .putBoolean("checkbox_usb_bind_all", true)
-                .putBoolean("checkbox_usb_forwarding", true)
                 .commit();
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             UsbDevice padA = UsbPads.gameSirYellow(usbName());

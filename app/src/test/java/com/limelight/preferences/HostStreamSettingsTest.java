@@ -202,9 +202,7 @@ public class HostStreamSettingsTest {
 
     @Test
     public void gameCanKeepAutomaticUsbDevicesLocalAndStillAllowManualForwarding() {
-        android.content.SharedPreferences main = android.preference.PreferenceManager.getDefaultSharedPreferences(app);
         Shadows.shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST, true);
-        main.edit().putBoolean("checkbox_usb_forwarding", true).commit();
         Intent intent = HostStreamSettings.intentForGame(app, "pc", "PC", "split", 7, "Split");
         try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class, intent).setup()) {
             HostStreamSettings screen = controller.get();
@@ -217,12 +215,9 @@ public class HostStreamSettingsTest {
             screen.findViewById(R.id.host_profile_save).performClick();
             PreferenceConfiguration split = PreferenceConfiguration.readPreferences(
                     app, "pc", HostCapabilities.UNKNOWN, "split", 7, StreamLayers.Network.OTHER);
-            assertTrue(split.usbForwarding);
             assertFalse(split.usbAutoForwarding);
             assertTrue(PreferenceConfiguration.readPreferences(
                     app, "pc", HostCapabilities.UNKNOWN, "solo", 8, StreamLayers.Network.OTHER).usbAutoForwarding);
-        } finally {
-            main.edit().remove("checkbox_usb_forwarding").commit();
         }
     }
 

@@ -898,6 +898,11 @@ fn wake_rechecks_stay_on_the_lan_and_respect_the_pin() {
         poll::lan_check_addresses(&record, &partial),
         ["::1", "desk.local", "127.0.0.2"]
     );
+    // What one network card alone reaches is asked last, however it was announced.
+    assert_eq!(
+        poll::lan_check_addresses(&record, &["fe80::7%en0".into(), "127.0.0.3".into()]),
+        ["127.0.0.3", "127.0.0.2", "desk.local", "fe80::7%en0"]
+    );
     record.pinned_address = Some("desk.local".into());
     assert_eq!(poll::lan_check_addresses(&record, &new), ["desk.local"]);
     record.pinned_address = Some("pc.example".into());

@@ -52,4 +52,5 @@
     <string name="host_feature_cursor_shape">Mauszeigerformen</string>
     <string name="host_feature_automatic_mouse">Automatischer Mausmodus</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">Der PC braucht noch einen Schritt für USB-Geräte</string>
 </resources>
