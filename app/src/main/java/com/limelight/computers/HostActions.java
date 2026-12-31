@@ -167,6 +167,26 @@ public final class HostActions {
     // Pairing
 
     public void pair(ComputerDetails computer) { pair(computer, null, null, null); }
+    /** Says why this PC is away; one that was set up again is paired again from here. */
+    public void offerPairAgain(ComputerDetails computer) {
+        if (gone()) return;
+        AlertDialog shown = new NavigationDialogBuilder(activity)
+                .setMessage(R.string.pc_another_answers)
+                .setTitle(computer.displayName())
+                .setPositiveButton(R.string.pair_again, (dialog, which) -> pair(current(computer)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        keepError(shown);
+        UiHelper.showDialog(activity, shown, ignored -> { if (errorDialog == shown) errorDialog = null; });
+    }
+
+    /** The PC as it is now: it may have moved while a dialog about it was on screen. */
+    private ComputerDetails current(ComputerDetails computer) {
+        ComputerManagerService.ComputerManagerBinder binder = callbacks.binder();
+        ComputerDetails live = binder == null ? null : binder.getComputer(computer.uuid);
+        return live == null ? computer : live;
+    }
+
     public void pairWithLink(ComputerDetails computer, PairingLink link) { pair(computer, link.otp, link.passphrase, link); }
 
     public void pairWithOneTimePin(final ComputerDetails computer) {
@@ -191,7 +211,9 @@ public final class HostActions {
     private void pair(final ComputerDetails computer, final String oneTimePin, final String passphrase,
                       final PairingLink link) {
         if (gone() || hasPairingPanel()) return;
-        if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
+        // One that answers with another certificate counts as away. The worker asks who it is.
+        boolean again = HostFlowRoutes.pairsAgain(computer, link, oneTimePin != null);
+        if (!again && (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null)) {
             showPairingFailure(activity.getString(R.string.pair_pc_offline), null);
             return;
         }
@@ -271,10 +293,8 @@ public final class HostActions {
             int failedAttempt = pairingGeneration;
             showPairingFailure(failure, fromLink ? null : () -> {
                 if (!currentPairing(failedAttempt) || !callbacks.isForeground()) return;
-                // The PC may have moved while the failure was on screen. Its pairing is saved only for a current route.
-                ComputerManagerService.ComputerManagerBinder binder = callbacks.binder();
-                ComputerDetails live = binder == null ? null : binder.getComputer(computer.uuid);
-                ComputerDetails now = live == null ? computer : live;
+                // A pairing is saved only for a current route.
+                ComputerDetails now = current(computer);
                 if (oneTimePin) pairWithOneTimePin(now); else pair(now);
             });
         }

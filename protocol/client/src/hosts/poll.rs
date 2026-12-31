@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use nightjar_policy::hosts::{
     CandidateSlot, PollErrorKind, ProbeCandidate, SharedHostFields, Whereabouts, is_overlay_ip,
-    is_site_local_ip, is_tunnel_address, should_clear_cert_on_unpair,
+    is_site_local_ip, is_tunnel_address, literal_ip, should_clear_cert_on_unpair,
 };
 
 use crate::http::{
@@ -899,11 +899,11 @@ pub fn compute_internet_path(
     manual: Option<&nightjar_policy::hosts::EndpointSlot>,
     reply: Option<&InternetPlay>,
 ) -> Option<String> {
-    let active_addr = active?.address.parse::<IpAddr>().ok()?;
+    let active_addr = literal_ip(&active?.address)?;
     let lan: Vec<IpAddr> = local
         .into_iter()
         .chain(manual)
-        .filter_map(|ep| ep.address.parse::<IpAddr>().ok())
+        .filter_map(|ep| literal_ip(&ep.address))
         .collect();
     Some(
         internet::path_for_host(Some(host_id), active_addr, &lan, reply)

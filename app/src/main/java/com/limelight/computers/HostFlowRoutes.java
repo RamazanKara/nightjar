@@ -19,6 +19,7 @@ import com.limelight.binding.PlatformBinding;
 import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.KnownUpdates;
 import com.limelight.nativeapi.HostErrorText;
+import com.limelight.nativeapi.HubSyncController;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativePcPower;
@@ -27,6 +28,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.LimelightCryptoProvider;
 import com.limelight.nvstream.http.NvApp;
+import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingLink;
 import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.jni.NightjarHostsJni;
@@ -38,6 +40,7 @@ import com.limelight.utils.ServerHelper;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.xmlpull.v1.XmlPullParserException;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -112,6 +115,7 @@ final class HostFlowRoutes {
             case 5: return R.string.pair_pc_ingame;
             case 7: return R.string.pair_qr_cert_mismatch;
             case 8: return R.string.pair_connection_fix;
+            case 11: return R.string.pair_older_way;
             default: return R.string.pair_fail;
         }
     }
@@ -594,6 +598,59 @@ final class HostFlowRoutes {
         });
     }
 
+    /** Whether pairing starts over with a PC whose certificate is not the saved one any more. */
+    static boolean pairsAgain(ComputerDetails computer, PairingLink link, boolean oneTimePin) {
+        return computer.anotherCertificate && link == null && !oneTimePin;
+    }
+
+    /**
+     * Who answers at the addresses of a PC whose certificate changed: the PC itself, else the first other one, else
+     * null. This is only what it says of itself. The PIN decides whether it is trusted.
+     */
+    private static ComputerDetails whoAnswers(
+            Activity activity, ComputerManagerService.ComputerManagerBinder binder, ComputerDetails computer) {
+        ComputerDetails other = null;
+        for (ComputerDetails.AddressTuple address : computer.pollAddresses()) {
+            try (NvHTTP http = new NvHTTP(address, 0, binder.getUniqueId(), null,
+                    PlatformBinding.getCryptoProvider(activity.getApplicationContext()))) {
+                ComputerDetails found = http.getComputerDetails(true);
+                found.activeAddress = address;
+                if (computer.serverId().equals(found.uuid)) return found;
+                if (other == null) other = found;
+            } catch (IOException | XmlPullParserException e) {
+                LimeLog.info("Pair again: no answer at one address: " + e.getMessage());
+            }
+        }
+        return other;
+    }
+
+    /**
+     * Finds the PC itself and takes over where it answers now: null then, else what to tell the player. Another PC at
+     * its address gets a card of its own and the saved PC stays as it is.
+     */
+    private static String meetAgain(
+            Activity activity, ComputerManagerService.ComputerManagerBinder binder, ComputerDetails computer) {
+        ComputerDetails found = whoAnswers(activity, binder, computer);
+        if (found == null) return activity.getString(R.string.pair_pc_offline);
+        if (computer.serverId().equals(found.uuid)) {
+            computer.activeAddress = found.activeAddress;
+            computer.runningGameId = found.runningGameId;
+            // It may listen elsewhere now; its answer to the pairing says where.
+            computer.httpsPort = 0;
+            return null;
+        }
+        ComputerDetails beside = new ComputerDetails();
+        beside.manualAddress = found.activeAddress;
+        try {
+            if (binder.addTypedComputer(beside) == ComputerManagerService.LinkAdd.ADDED) {
+                return activity.getString(R.string.pair_again_other_pc, beside.displayName(), computer.displayName());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // cancelled
+        }
+        return activity.getString(R.string.pair_connection_fix);
+    }
+
     static void runPairWorker(
             Activity activity, HostActions actions, ComputerManagerService.ComputerManagerBinder binder,
             ComputerDetails selected, PairingLink link, String pin, boolean oneTimePin,
@@ -601,14 +658,20 @@ final class HostFlowRoutes {
         ComputerDetails computer = new ComputerDetails(selected);
         String message = null;
         boolean success = false;
+        boolean again = pairsAgain(computer, link, oneTimePin);
         long httpHandle = 0;
         try {
             binder.waitForPollingStopped();
             if (!actions.currentPairing(generation)) return;
+            if (again) {
+                message = meetAgain(activity, binder, computer);
+                if (!actions.currentPairing(generation)) return;
+            }
+            // Names the saved certificate too: that one stays until the PIN was right.
             String selection = binder.pairingSelection(computer);
-            ComputerDetails.AddressTuple addr = ServerHelper.getCurrentAddressFromComputer(computer);
+            ComputerDetails.AddressTuple addr = message != null ? null : ServerHelper.getCurrentAddressFromComputer(computer);
             if (addr == null) {
-                message = activity.getString(R.string.pair_connection_fix);
+                if (message == null) message = activity.getString(R.string.pair_connection_fix);
             } else {
                 LimelightCryptoProvider crypto = PlatformBinding.getCryptoProvider(activity.getApplicationContext());
                 byte[] clientCert = crypto == null ? new byte[0] : encodeCert(crypto.getClientCertificate());
@@ -616,7 +679,8 @@ final class HostFlowRoutes {
                         ? new byte[0] : crypto.getClientPrivateKey().getEncoded();
                 String deviceName = pairingDeviceName();
                 httpHandle = NightjarHttpJni.clientCreate(addr.address, addr.port, computer.httpsPort,
-                        binder.getUniqueId(), clientCert, clientKey, encodeCert(computer.serverCert), deviceName);
+                        binder.getUniqueId(), clientCert, clientKey,
+                        encodeCert(again ? null : computer.serverCert), deviceName);
                 if (httpHandle <= 0) {
                     message = activity.getString(R.string.pair_connection_fix);
                 } else if (!actions.acceptPairingRequest(generation, Long.valueOf(httpHandle))) {
@@ -638,6 +702,13 @@ final class HostFlowRoutes {
                             // The HTTP call can return while a cancellation or a replacement request is in flight.
                             if (!actions.currentPairing(generation)) return;
                             if (binder.savePairing(selection, der)) {
+                                if (again) {
+                                    // What the old pairing brought does not hold for the new certificate.
+                                    InternetPlay.forget(activity.getApplicationContext(), computer.uuid);
+                                    HubSyncController.forget(activity.getApplicationContext(), computer.uuid);
+                                    computer.state = ComputerDetails.State.ONLINE;
+                                    computer.anotherCertificate = false;
+                                }
                                 stored.serverCert = certificate;
                                 binder.invalidateStateForComputer(computer.uuid);
                                 success = true;

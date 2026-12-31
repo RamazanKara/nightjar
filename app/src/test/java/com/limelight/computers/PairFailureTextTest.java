@@ -64,6 +64,12 @@ public class PairFailureTextTest {
     }
 
     @Test
+    public void aPcWithoutTheNewerWayToPairIsToBeUpdated() throws Exception {
+        assertEquals(context.getString(R.string.pair_older_way),
+                HostFlowRoutes.pairFailureText(context, new JSONObject("{\"ok\":false,\"kind\":11}")));
+    }
+
+    @Test
     public void anotherHostsShortTextFollowsTheAdvice() throws Exception {
         assertEquals(context.getString(R.string.pair_fail) + "\n\nThe PC says: “pairing is disabled”",
                 refused("pairing is disabled", false));

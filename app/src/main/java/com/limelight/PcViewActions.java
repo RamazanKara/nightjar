@@ -77,10 +77,14 @@ final class PcViewActions {
     }
 
     void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames) {
+        if (computer.state == ComputerDetails.State.OFFLINE && computer.anotherCertificate) {
+            view.hostActions.offerPairAgain(computer);
+            return;
+        }
         if (computer.state == ComputerDetails.State.OFFLINE) {
             String reason = PcGridAdapter.offlineReason(view, computer, view.getString(R.string.error_pc_offline));
             // Below what to do, the paths that were tried: for whoever looks for the cause.
-            if (computer.unreachable != null && !computer.anotherCertificate && !reason.equals(computer.unreachable)) {
+            if (computer.unreachable != null && !reason.equals(computer.unreachable)) {
                 reason += "\n\n" + computer.unreachable;
             }
             view.hostActions.showError(computer.displayName(), reason, null);
@@ -251,7 +255,9 @@ final class PcViewActions {
                 break;
             case WAKING:
             case OFFLINE:
-                if (PcGridAdapter.wakes(view, computer)) {
+                if (state == PcGridAdapter.RowState.OFFLINE && computer.details.anotherCertificate) {
+                    view.hostActions.offerPairAgain(computer.details);
+                } else if (PcGridAdapter.wakes(view, computer)) {
                     view.doWakeOnLan(computer.details);
                 } else if (state == PcGridAdapter.RowState.OFFLINE) {
                     checkAgain(computer);

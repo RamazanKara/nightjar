@@ -174,9 +174,12 @@ public final class HostMenu {
         } else {
             sheet.setSubtitle(activity.getString(state == PcGridAdapter.RowState.WAKING ? R.string.pc_status_waking
                     : state == PcGridAdapter.RowState.OFFLINE ? Away.offlineText(details) : Away.checkingText(details)));
+            boolean again = state == PcGridAdapter.RowState.OFFLINE && details.anotherCertificate;
+            if (again) primary(PAIR, R.drawable.ic_lock, activity.getString(R.string.pair_again));
             if (WakeOnLanSender.isEnabled(activity)) {
                 if (details.state != ComputerDetails.State.ONLINE && WakeTargets.hasMac(activity, details)) {
-                    primary(WAKE, R.drawable.ic_power, activity.getString(R.string.pcview_menu_send_wol));
+                    if (again) action(WAKE, R.drawable.ic_power, R.string.pcview_menu_send_wol);
+                    else primary(WAKE, R.drawable.ic_power, activity.getString(R.string.pcview_menu_send_wol));
                 } else if (state == PcGridAdapter.RowState.OFFLINE) {
                     boolean paired = details.pairState == PairState.PAIRED || details.serverCert != null;
                     sheet.addNote(sheet.addGroup(), activity.getString(

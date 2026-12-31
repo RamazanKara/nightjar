@@ -196,6 +196,7 @@ pub(super) fn pair_failure_code(kind: PairFailureKind) -> jint {
         PairFailureKind::Network => 8,
         PairFailureKind::Refused => 9,
         PairFailureKind::Failed => 10,
+        PairFailureKind::OlderWay => 11,
     }
 }
 
