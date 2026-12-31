@@ -241,6 +241,7 @@ pub trait Configure {
     fn claim_interface(&self, interface: u8) -> rusb::Result<()>;
     fn release_interface(&self, interface: u8) -> rusb::Result<()>;
     fn set_auto_detach_kernel_driver(&self, on: bool) -> rusb::Result<()>;
+    fn attach_kernel_driver(&self, interface: u8) -> rusb::Result<()>;
     fn set_active_configuration(&self, value: u8) -> rusb::Result<()>;
     fn reset(&self) -> rusb::Result<()>;
 }
@@ -254,6 +255,9 @@ impl Configure for rusb::DeviceHandle<rusb::Context> {
     }
     fn set_auto_detach_kernel_driver(&self, on: bool) -> rusb::Result<()> {
         rusb::DeviceHandle::set_auto_detach_kernel_driver(self, on)
+    }
+    fn attach_kernel_driver(&self, interface: u8) -> rusb::Result<()> {
+        rusb::DeviceHandle::attach_kernel_driver(self, interface)
     }
     fn set_active_configuration(&self, value: u8) -> rusb::Result<()> {
         rusb::DeviceHandle::set_active_configuration(self, value)
@@ -424,9 +428,22 @@ fn set_interface(handle: &impl SetInterface, state: &mut DeviceState, interface:
 }
 
 /// Marks the device closed and releases all claimed interfaces once (idempotent across `close` and `Drop`).
+///
+/// On Linux the drivers come back only once every interface is free. libusb would put each one
+/// back as its interface is let go, but a driver that works with several (sound, a webcam, a
+/// serial port) fails on the first while the others are still claimed, and stays off.
 fn close_state(handle: &impl Configure, state: &mut State, busid: &str) {
     state.closed = true;
+    let taken = if cfg!(target_os = "linux") { state.claimed.clone() } else { Vec::new() };
+    if !taken.is_empty() { auto_detach(handle, false, busid); }
     release(handle, state, busid);
+    for interface in taken {
+        match handle.attach_kernel_driver(interface) {
+            // No driver wants it, or one that came back before has it already.
+            Ok(()) | Err(rusb::Error::NotFound | rusb::Error::Busy | rusb::Error::NoDevice) => {}
+            Err(e) => eprintln!("nightjar: USB {busid}: interface {interface} could not be given back to its driver: {e}"),
+        }
+    }
 }
 
 fn should_add_zero_packet(transfer_flags: u32, data_len: usize, max_packet: u16) -> bool {
@@ -1883,12 +1900,13 @@ mod unit_tests {
     }
 
     #[derive(Default)]
-    struct ReleaseLog(std::cell::RefCell<Vec<u8>>);
+    struct ReleaseLog(std::cell::RefCell<Vec<u8>>, std::cell::RefCell<Vec<(u8, usize)>>);
 
     impl Configure for ReleaseLog {
         fn claim_interface(&self, _interface: u8) -> rusb::Result<()> { Ok(()) }
         fn release_interface(&self, interface: u8) -> rusb::Result<()> { self.0.borrow_mut().push(interface); Ok(()) }
         fn set_auto_detach_kernel_driver(&self, _on: bool) -> rusb::Result<()> { Ok(()) }
+        fn attach_kernel_driver(&self, interface: u8) -> rusb::Result<()> { self.1.borrow_mut().push((interface, self.0.borrow().len())); Err(rusb::Error::Busy) }
         fn set_active_configuration(&self, _value: u8) -> rusb::Result<()> { Ok(()) }
         fn reset(&self) -> rusb::Result<()> { Ok(()) }
     }
@@ -2115,6 +2133,9 @@ mod unit_tests {
         // Second call (e.g. Drop after close()) must be a no-op.
         close_state(&log, &mut state, "1-2");
         assert_eq!(*log.0.borrow(), [0, 1, 2]);
+        // A driver that works with several interfaces finds all three free.
+        #[cfg(target_os = "linux")]
+        assert_eq!(*log.1.borrow(), [(0, 3), (1, 3), (2, 3)]);
     }
 
     #[test]

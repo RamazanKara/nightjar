@@ -435,6 +435,7 @@ impl Configure for Fake {
     fn claim_interface(&self, interface: u8) -> rusb::Result<()> { self.note(format!("claim {interface}"), self.claim.take()) }
     fn release_interface(&self, interface: u8) -> rusb::Result<()> { self.note(format!("release {interface}"), None) }
     fn set_auto_detach_kernel_driver(&self, on: bool) -> rusb::Result<()> { self.note(format!("detach {on}"), None) }
+    fn attach_kernel_driver(&self, interface: u8) -> rusb::Result<()> { self.note(format!("attach {interface}"), None) }
     fn set_active_configuration(&self, value: u8) -> rusb::Result<()> { self.note(format!("set {value}"), self.set) }
     fn reset(&self) -> rusb::Result<()> { self.note("reset".into(), self.reset) }
 }
