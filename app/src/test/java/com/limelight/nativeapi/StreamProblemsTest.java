@@ -32,6 +32,14 @@ public class StreamProblemsTest {
     }
 
     @Test
+    public void aGameWindowThatIsGoneSaysSo() {
+        var resources = RuntimeEnvironment.getApplication().getResources();
+        StreamProblems gone = StreamProblems.parse("{\"problems\":[\"window_lost\"],\"reconnect\":true}");
+        assertEquals(resources.getString(R.string.pc_problem_window_lost), gone.text(resources));
+        assertTrue(gone.reconnect);
+    }
+
+    @Test
     public void controllerAdviceRequiresAnExplicitCause() {
         var resources = RuntimeEnvironment.getApplication().getResources();
         String report = "{\"problems\":[\"controller_driver\"],\"reconnect\":false}";
@@ -118,14 +126,14 @@ public class StreamProblemsTest {
     }
 
     @Test
-    public void onlyAPictureThatStoppedOrLostItsDisplayIsAStrugglingStream() {
+    public void onlyAPictureThatStoppedOrLostItsDisplayOrWindowIsAStrugglingStream() {
         String answer = "{\"schema_version\":1,\"session_active\":true,\"caller_is_owner\":true,\"window_seconds\":30,"
                 + "\"encoder\":null,\"host_stages\":null,\"active_trials\":[],\"eligible_remedies\":[],\"problems\":[\"%s\"]}";
-        for (String name : List.of("picture_stopped", "display_lost", "sound_stopped", "controller_admin", "input_blocked", "games_on_monitor")) {
+        for (String name : List.of("picture_stopped", "display_lost", "window_lost", "sound_stopped", "controller_admin", "input_blocked", "games_on_monitor")) {
             StreamProblems page = StreamProblems.of(NativeStreamDoctor.parse(com.limelight.nvstream.jni.Json.parseObject(
                     String.format(answer, name))), true, true, true, true);
             assertEquals(List.of(name), page.names);
-            assertEquals(name, name.equals("picture_stopped") || name.equals("display_lost"), page.pictureGone());
+            assertEquals(name, name.equals("picture_stopped") || name.equals("display_lost") || name.equals("window_lost"), page.pictureGone());
         }
         assertFalse(StreamProblems.NONE.pictureGone());
     }

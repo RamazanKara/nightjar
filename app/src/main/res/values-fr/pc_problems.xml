@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">L’image s’est arrêtée sur le PC, qui la relance. Si elle reste figée une demi-minute, reconnectez-vous.</string>
     <string name="pc_problem_display_lost">L’écran que montre ce stream a disparu sur le PC. Le PC attend son retour. S’il ne revient pas, reconnectez-vous.</string>
+    <string name="pc_problem_window_lost">La fenêtre du jeu que montre ce stream a disparu sur le PC. Le PC attend son retour. Si elle ne revient pas, relancez le jeu sur le PC et reconnectez-vous.</string>
     <string name="pc_problem_sound_stopped">Le PC n’envoie plus de son. Reconnectez-vous pour le retrouver.</string>
     <string name="pc_problem_sound_unavailable">Le PC n’arrive pas à capter son propre son pour le moment, le stream est donc muet. Il continue d’essayer. Si le son ne revient pas, vérifiez la sortie audio du PC et reconnectez-vous.</string>
     <string name="pc_problem_sound_not_connected">La connexion audio de cet appareil n’a pas atteint le PC. Reconnectez-vous. S’il n’y a toujours pas de son, un pare-feu ou un VPN la bloque peut-être.</string>

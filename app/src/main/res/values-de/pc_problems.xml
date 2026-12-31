@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">Das Bild ist auf dem PC stehen geblieben, und der PC startet es neu. Bewegt es sich nach einer halben Minute nicht, verbinde dich neu.</string>
     <string name="pc_problem_display_lost">Der Bildschirm, den dieser Stream zeigt, ist auf dem PC verschwunden. Der PC wartet, bis er wieder da ist. Kommt er nicht zurück, verbinde dich neu.</string>
+    <string name="pc_problem_window_lost">Das Spielfenster, das dieser Stream zeigt, ist auf dem PC verschwunden. Der PC wartet, bis es wieder da ist. Kommt es nicht zurück, starte das Spiel auf dem PC neu und verbinde dich neu.</string>
     <string name="pc_problem_sound_stopped">Der PC sendet keinen Ton mehr. Verbinde dich neu, um ihn zurückzuholen.</string>
     <string name="pc_problem_sound_unavailable">Der PC kann seinen Ton gerade nicht aufnehmen, deshalb ist der Stream stumm. Er versucht es weiter. Bleibt der Ton weg, prüfe die Tonausgabe am PC und verbinde dich neu.</string>
     <string name="pc_problem_sound_not_connected">Die Tonverbindung dieses Geräts hat den PC nicht erreicht. Verbinde dich neu. Bleibt es stumm, blockiert sie vielleicht eine Firewall oder ein VPN.</string>

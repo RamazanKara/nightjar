@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">Hình ảnh đã dừng trên PC và PC đang khởi động lại hình. Nếu hình vẫn đứng yên sau nửa phút, hãy kết nối lại.</string>
     <string name="pc_problem_display_lost">Màn hình mà stream này hiển thị đã biến mất trên PC. PC đang chờ màn hình trở lại. Nếu không thấy, hãy kết nối lại.</string>
+    <string name="pc_problem_window_lost">Cửa sổ trò chơi mà luồng này hiển thị đã biến mất trên PC. PC đang chờ cửa sổ trở lại. Nếu không thấy, hãy khởi động lại trò chơi trên PC rồi kết nối lại.</string>
     <string name="pc_problem_sound_stopped">PC đã ngừng gửi âm thanh. Hãy kết nối lại để có lại âm thanh.</string>
     <string name="pc_problem_sound_unavailable">Hiện PC không thu được âm thanh của mình nên stream không có tiếng. PC vẫn đang thử lại. Nếu vẫn không có tiếng, hãy kiểm tra đầu ra âm thanh của PC rồi kết nối lại.</string>
     <string name="pc_problem_sound_not_connected">Kết nối âm thanh của thiết bị này không tới được PC. Hãy kết nối lại. Nếu vẫn không có tiếng, có thể tường lửa hoặc VPN đang chặn.</string>

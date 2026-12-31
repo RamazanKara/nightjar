@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">PC에서 화면이 멈춰 PC가 다시 시작하고 있습니다. 30초가 지나도 움직이지 않으면 다시 연결하세요.</string>
     <string name="pc_problem_display_lost">이 스트림이 보여 주는 화면이 PC에서 사라졌습니다. PC가 화면이 돌아오기를 기다리고 있습니다. 돌아오지 않으면 다시 연결하세요.</string>
+    <string name="pc_problem_window_lost">이 스트림이 보여 주는 게임 창이 PC에서 사라졌습니다. PC가 창이 돌아오기를 기다리고 있습니다. 돌아오지 않으면 PC에서 게임을 다시 시작하고 다시 연결하세요.</string>
     <string name="pc_problem_sound_stopped">PC가 소리 전송을 멈췄습니다. 다시 연결하면 소리가 돌아옵니다.</string>
     <string name="pc_problem_sound_unavailable">PC가 지금 자체 소리를 가져올 수 없어 스트림에서 소리가 나지 않습니다. PC가 계속 다시 시도합니다. 소리가 돌아오지 않으면 PC의 오디오 출력을 확인하고 다시 연결하세요.</string>
     <string name="pc_problem_sound_not_connected">이 기기의 소리 연결이 PC에 닿지 않았습니다. 다시 연결하세요. 그래도 소리가 나지 않으면 방화벽이나 VPN이 막고 있을 수 있습니다.</string>

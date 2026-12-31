@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">La imagen se detuvo en el PC y el PC la está reiniciando. Si sigue quieta medio minuto, vuelve a conectar.</string>
     <string name="pc_problem_display_lost">La pantalla que muestra esta transmisión desapareció en el PC. El PC espera a que vuelva. Si no vuelve, conecta de nuevo.</string>
+    <string name="pc_problem_window_lost">La ventana del juego que muestra esta transmisión desapareció en el PC. El PC espera a que vuelva. Si no vuelve, inicia el juego de nuevo en el PC y vuelve a conectarte.</string>
     <string name="pc_problem_sound_stopped">El PC dejó de enviar sonido. Vuelve a conectar para recuperarlo.</string>
     <string name="pc_problem_sound_unavailable">El PC no puede captar su sonido ahora mismo, por eso la transmisión no suena. Sigue intentándolo. Si el sonido no vuelve, revisa la salida de sonido del PC y vuelve a conectar.</string>
     <string name="pc_problem_sound_not_connected">La conexión de sonido de este dispositivo no llegó al PC. Vuelve a conectar. Si sigue sin sonido, puede que la bloquee un cortafuegos o una VPN.</string>

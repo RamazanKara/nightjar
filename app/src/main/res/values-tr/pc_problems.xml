@@ -2,6 +2,7 @@
 <resources>
     <string name="pc_problem_picture_stopped">Görüntü bilgisayarda durdu ve bilgisayar onu yeniden başlatıyor. Yarım dakika boyunca hareket etmezse yeniden bağlanın.</string>
     <string name="pc_problem_display_lost">Bu yayının gösterdiği ekran bilgisayarda kayboldu. Bilgisayar geri gelmesini bekliyor. Gelmezse yeniden bağlanın.</string>
+    <string name="pc_problem_window_lost">Bu yayının gösterdiği oyun penceresi bilgisayarda kayboldu. Bilgisayar geri gelmesini bekliyor. Gelmezse oyunu bilgisayarda yeniden başlatın ve tekrar bağlanın.</string>
     <string name="pc_problem_sound_stopped">Bilgisayar ses göndermeyi bıraktı. Sesi geri getirmek için yeniden bağlanın.</string>
     <string name="pc_problem_sound_unavailable">Bilgisayar şu anda kendi sesini alamıyor, bu yüzden yayın sessiz. Denemeye devam ediyor. Ses gelmezse bilgisayarın ses çıkışını denetleyip yeniden bağlanın.</string>
     <string name="pc_problem_sound_not_connected">Bu cihazın ses bağlantısı bilgisayara ulaşmadı. Yeniden bağlanın. Hâlâ ses yoksa bir güvenlik duvarı veya VPN engelliyor olabilir.</string>
