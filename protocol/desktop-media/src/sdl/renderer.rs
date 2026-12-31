@@ -324,8 +324,15 @@ pub(super) fn window_hdr_set_by_nightjar() -> bool {
     WINDOW_HDR_SET.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// SDL wrote its own report over what Nightjar had set.
+#[cfg(windows)]
+pub(super) fn window_hdr_set_by_sdl() {
+    WINDOW_HDR_SET.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Sets the window's HDR state SDL's renderer draws for: under gamescope SDL has none to read
-/// (`handheld::gamescope_hdr_properties`), and an SDR fallback puts it back.
+/// (`handheld::gamescope_hdr_properties`), and an SDR fallback puts it back. On Windows for a
+/// screen whose HDR SDL does not report (`super::hdr::follow_screen_hdr`).
 ///
 /// # Safety
 /// `window` is live.
@@ -333,7 +340,7 @@ pub(super) fn window_hdr_set_by_nightjar() -> bool {
     not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
     test
 ))]
-unsafe fn set_window_hdr(window: *mut SDL_Window, hdr: Option<(f32, f32)>) {
+pub(super) unsafe fn set_window_hdr(window: *mut SDL_Window, hdr: Option<(f32, f32)>) {
     let (white, headroom) = hdr.unwrap_or((1.0, 1.0));
     // SAFETY: caller guarantees `window` is live.
     unsafe {

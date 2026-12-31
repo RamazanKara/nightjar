@@ -71,8 +71,6 @@ pub enum Refusal {
     Battery,
     /// Windows did not follow; with what it said, for the log.
     NotChanged(String),
-    /// Windows shows HDR, and no brightness above its SDR white: SDL finds no HDR there.
-    NoHeadroom,
 }
 
 impl Refusal {
@@ -84,7 +82,6 @@ impl Refusal {
             Self::RemoteDesktop => "a Remote Desktop session has no HDR".to_owned(),
             Self::Battery => "Windows did not switch HDR on, and this PC runs on battery".to_owned(),
             Self::NotChanged(why) => format!("Windows did not switch HDR on: {why}"),
-            Self::NoHeadroom => "Windows switched HDR on, and SDL finds no HDR brightness there".to_owned(),
         }
     }
 }
@@ -325,6 +322,18 @@ fn put_all_back(screens: &dyn Screens, notes: &Notes, again: bool) -> Undone {
     undone
 }
 
+/// What the window shows of its screen's HDR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// DXGI has the screen in SDR.
+    Sdr,
+    /// In HDR, and SDL does not say so, or the peak is not above the SDR white. The values can still
+    /// be coming; some screens never have better ones (`handheld::ScreenLevels`).
+    Hdr,
+    /// In HDR, with SDL's report and brightness above the SDR white.
+    Lit,
+}
+
 /// What a stream's start does now.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Start {
@@ -466,10 +475,10 @@ impl HdrSwitch {
     }
 
     /// An HDR stream starts on the screen `look` finds, with what Windows says of it. Asked again
-    /// with each frame until it no longer says to wait. `lit`: the window itself shows that
-    /// screen's HDR now. SDL's report alone does not say so: a window keeps the HDR of the screen
-    /// it opened on.
-    pub fn start(&mut self, look: impl FnOnce() -> Option<(String, ScreenHdr)>, lit: impl FnOnce() -> bool, now: Instant) -> Start {
+    /// with each frame until it no longer says to wait. `shown`: what the window itself shows of
+    /// that screen's HDR now. SDL's report alone does not say so: a window keeps the HDR of the
+    /// screen it opened on.
+    pub fn start(&mut self, look: impl FnOnce() -> Option<(String, ScreenHdr)>, shown: impl FnOnce() -> Seen, now: Instant) -> Start {
         self.poll(now);
         self.put_back_at = None;
         if let Some(refusal) = &self.refused {
@@ -486,7 +495,8 @@ impl HdrSwitch {
                 return Start::Wait { reread: false };
             }
             if state.on {
-                *lit_since = if lit() { lit_since.or(Some(now)) } else { None };
+                let shown = shown();
+                *lit_since = if shown == Seen::Lit { lit_since.or(Some(now)) } else { None };
                 if *seen && lit_since.is_some() || lit_since.is_some_and(|at| now.duration_since(at) >= SETTLE) {
                     *seen = true;
                     return Start::Go;
@@ -498,9 +508,15 @@ impl HdrSwitch {
                     }
                     return Start::Wait { reread };
                 }
+                if shown == Seen::Hdr {
+                    // It names no better brightness: the stream starts with what there is.
+                    *seen = true;
+                    return Start::Go;
+                }
+                let refusal = Refusal::NotChanged("its picture stayed in SDR".to_owned());
                 self.begin_put_back(false);
-                self.refused = Some(Refusal::NoHeadroom);
-                return Start::Refused(Refusal::NoHeadroom);
+                self.refused = Some(refusal.clone());
+                return Start::Refused(refusal);
             }
             // Switched off since the last stream: on again for this one.
             self.phase = Phase::Idle;

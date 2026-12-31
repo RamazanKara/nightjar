@@ -30,8 +30,8 @@ pub(crate) fn windows_sdr10_uses_scrgb(
     display_hdr && !hybrid_without_desktop_hdr
 }
 
-/// Whether the window's display shows HDR now, for 10-bit SDR, AI enhancement and the HDR
-/// calibration page: scRGB helps them only with SDL's HDR report for the window (`window_hdr`),
+/// Whether the window's display shows HDR now, for 10-bit SDR and AI enhancement: scRGB helps
+/// them only with SDL's HDR report for the window (`window_hdr`),
 /// which gives the renderer the display's SDR white and headroom, and that report stays behind when
 /// the window moves to another display, so the monitor is asked too (`sdl::window_monitor_hdr`).
 #[cfg(any(windows, test))]
@@ -41,8 +41,8 @@ pub(crate) fn windows_display_hdr(window_hdr: bool, monitor_hdr: impl FnOnce() -
 
 /// Whether a Windows D3D11 stream needs a 16-bit floating-point scRGB swapchain
 /// (`SDL_COLORSPACE_SRGB_LINEAR`) rather than an 8-bit sRGB (`BGRA8`) swapchain. HDR streams do when
-/// SDL reports HDR for the window (`window_hdr`), the report `sdl::hdr_available` depends on: without
-/// it the stream is refused whatever the swapchain (`handheld::hdr_stream`). 10-bit SDR streams do
+/// the window can show HDR (`window_hdr`): without it the stream is refused whatever the swapchain
+/// (`handheld::hdr_stream`). 10-bit SDR streams do
 /// only when [`windows_sdr10_uses_scrgb`] allows it, and AI enhancement does when the window's
 /// display is in HDR (`display_hdr`). Plain 8-bit SDR, dithered 10-bit SDR on SDR or hybrid Optimus
 /// displays, shader upscaling, 4:4:4 and PyroWave SDR render on the lightweight 8-bit swapchain.
@@ -88,9 +88,6 @@ pub(crate) fn screen_hdr_advice(
         Refusal::NotChanged(_) => tr(
             "Windows didn’t turn HDR on for this display. Turn on Use HDR in the Windows display settings, then start the stream again.",
         ),
-        Refusal::NoHeadroom => {
-            tr("Windows turned HDR on, but this display reports no extra brightness for it.")
-        }
     }
 }
 
@@ -125,7 +122,7 @@ impl App {
         let window = self.window;
         let start = self.hdr_switch.start(
             || sdl::window_screen(window),
-            || sdl::window_screen_lit(window),
+            || sdl::window_screen_seen(window),
             Instant::now(),
         );
         match start {
@@ -198,7 +195,11 @@ impl App {
     /// requires it (`windows_needs_linear_with`), so SDR and 10-bit SDR streams on SDR/Optimus
     /// displays avoid DWM scRGB composition overhead and desktop washout.
     pub(crate) fn switch_for_stream(&mut self, settings: &config::Settings) {
-        let window_hdr = self.start_shows_hdr();
+        let window_hdr = self.start_shows_hdr(settings.hdr);
+        if settings.hdr && window_hdr {
+            sdl::follow_screen_hdr(self.window);
+            self.log_screen_light();
+        }
         let display_hdr = !settings.hdr && window_hdr;
         let (caps, sdr10_scrgb) = if settings.sdr_10bit && !settings.hdr {
             let device =
@@ -252,9 +253,27 @@ impl App {
         })
     }
 
-    /// [`Self::window_shows_hdr`], for the stream that starts.
-    pub(crate) fn start_shows_hdr(&self) -> bool {
-        start_takes_hdr(self.hdr_switch.refusal().is_some(), self.window_shows_hdr())
+    /// Whether the stream that starts finds HDR here. An `hdr` stream needs only Windows to show it:
+    /// what SDL does not see of it, `sdl::follow_screen_hdr` adds.
+    pub(crate) fn start_shows_hdr(&self, hdr: bool) -> bool {
+        let shows = if hdr {
+            sdl::window_monitor_hdr(self.window)
+        } else {
+            self.window_shows_hdr()
+        };
+        start_takes_hdr(self.hdr_switch.refusal().is_some(), shows)
+    }
+
+    /// The values an HDR stream is drawn by, said again only when they are others: a start comes
+    /// by here more than once.
+    fn log_screen_light(&self) {
+        static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        let light = sdl::window_screen_light(self.window);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if *last != light {
+            eprintln!("nightjar: HDR stream on this screen: {light}");
+            *last = light;
+        }
     }
 
     /// Switches the Windows D3D11 swapchain into 16-bit float scRGB while the interactive HDR
@@ -263,6 +282,9 @@ impl App {
     pub(crate) fn sync_hdr_calibration_swapchain(&mut self) -> bool {
         let wants_linear =
             self.launcher.screen == Screen::HdrCalibration && self.calibration_display_hdr;
+        if wants_linear && !sdl::renderer_linear(self.renderer) {
+            sdl::follow_screen_hdr(self.window);
+        }
         self.switch_swapchain_linear(wants_linear, "HDR calibration")
     }
 

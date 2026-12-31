@@ -434,7 +434,7 @@ impl App {
         }
         #[cfg(windows)]
         {
-            self.calibration_display_hdr = self.window_shows_hdr();
+            self.calibration_display_hdr = sdl::window_monitor_hdr(self.window);
             let switchable = sdl::screen_hdr_switchable(self.window);
             if self.launcher.hdr_switchable != switchable {
                 self.launcher.hdr_switchable = switchable;
@@ -1043,6 +1043,8 @@ impl App {
         {
             self.launcher.display = stream_display_of(self.window);
         }
+        #[cfg(windows)]
+        sdl::screen_hdr_event(self.window, event, false);
         #[cfg(windows)]
         if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
             self.hdr_switch.screen_changed();

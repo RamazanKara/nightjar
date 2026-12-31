@@ -258,21 +258,6 @@ fn a_window_has_the_hdr_of_its_display_from_its_creation_on() {
     }
 }
 
-#[test]
-fn on_windows_hdr_is_offered_only_where_a_stream_can_start() {
-    for (window_hdr, own, another, offered, case) in [
-        (false, false, false, false, "HDR off everywhere"),
-        (true, true, false, true, "HDR on here"),
-        (false, true, false, false, "HDR on here, no brighter than Windows' SDR white"),
-        (false, false, true, true, "HDR on another monitor: move the window"),
-        (false, true, true, true, "no headroom here, HDR on another monitor"),
-        (true, false, false, false, "moved off a monitor whose HDR is off since"),
-        (true, false, true, true, "moved off a monitor with HDR on"),
-    ] {
-        assert_eq!(windows_display_hdr_for(window_hdr, (own, another)), offered, "{case}");
-    }
-}
-
 // nightjar#132: SDL kept the screen awake from the first window until Nightjar quit.
 #[test]
 fn the_screen_is_kept_awake_only_while_streaming() {

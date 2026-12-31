@@ -173,22 +173,17 @@ pub fn look(window: *mut c_void) -> Option<(String, ScreenHdr)> {
     Some((device_path(target)?, query(target).ok()?.0))
 }
 
-/// Whether `peak` (cd/m2) is above the white Windows shows SDR with on `window`'s screen: SDL finds
-/// HDR only there. Yes where Windows does not say.
-pub fn above_sdr_white(window: *mut c_void, peak: f32) -> bool {
-    let Some(target) = target_under(window) else { return true };
+/// The white Windows shows SDR with on `window`'s screen, in scRGB units (80 cd/m2 each). 1, as SDL
+/// has it, where Windows does not say.
+pub fn sdr_white(window: *mut c_void) -> f32 {
+    let Some(target) = target_under(window) else { return 1.0 };
     let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL {
         header: header::<DISPLAYCONFIG_SDR_WHITE_LEVEL>(DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, target),
         ..Default::default()
     };
     // SAFETY: the structure's type and size are in its header, and it outlives the call.
     let code = unsafe { DisplayConfigGetDeviceInfo(&mut white.header) };
-    code != 0 || above_white(peak, white.SDRWhiteLevel)
-}
-
-/// Windows counts the white in thousandths of 80 cd/m2.
-fn above_white(peak: f32, level: u32) -> bool {
-    peak > level as f32 * 80.0 / 1000.0
+    if code == 0 && white.SDRWhiteLevel > 0 { white.SDRWhiteLevel as f32 / 1000.0 } else { 1.0 }
 }
 
 /// Windows' own answers.
@@ -281,12 +276,6 @@ mod tests {
             assert!(can_switch(state, true) && !can_switch(state, false));
         }
         assert!(!can_switch(modern(1 | 8, 0), true), "a screen without HDR");
-    }
-
-    #[test]
-    fn a_screen_no_brighter_than_sdr_white_has_no_hdr_to_show() {
-        assert!(above_white(400.0, 3000));
-        assert!(!above_white(240.0, 3000) && !above_white(200.0, 3000));
     }
 
     #[test]
@@ -392,7 +381,7 @@ mod tests {
                 let done = loop {
                     assert!(begun.elapsed() < Duration::from_secs(20), "the start never ended");
                     let asked = Instant::now();
-                    let start = switch.start(|| sdl::window_screen(window), || sdl::window_screen_lit(window), asked);
+                    let start = switch.start(|| sdl::window_screen(window), || sdl::window_screen_seen(window), asked);
                     if start == (Start::Wait { reread: true }) {
                         rereads += 1;
                         sdl::reread_displays(window);
