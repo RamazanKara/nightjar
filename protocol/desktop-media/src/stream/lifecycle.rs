@@ -263,6 +263,14 @@ impl Streaming {
             session.input_handle(),
             facts.touch || cfg!(target_os = "ios"),
             cfg!(target_os = "macos") && settings.raw_mouse,
+            crate::sdl::ScrollAxisLock::for_host(
+                connecting
+                    .plan
+                    .info
+                    .capabilities
+                    .evidence()
+                    .map_or(-1, |e| e.scroll_points_per_notch),
+            ),
         );
         let warp_presenter = facts.frame_warp.clone().map(|warp| {
             if facts.fps > 0 {
@@ -863,8 +871,7 @@ impl Streaming {
         }
         #[cfg(target_os = "ios")]
         self.shared.microphone_route_forwarded();
-        if route_gen != self.mobile.last_mic_route_gen
-            && !crate::ios_bridge::audio_is_interrupted()
+        if route_gen != self.mobile.last_mic_route_gen && !crate::ios_bridge::audio_is_interrupted()
         {
             self.mobile.last_mic_route_gen = route_gen;
             if let Some(mic) = &mut self.microphone {

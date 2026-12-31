@@ -221,6 +221,15 @@ const MOMENTUM_DECAY_PER_SEC: f32 = 8.0;
 const MOMENTUM_STOP_SPEED: f32 = 0.04;
 /// Maximum age of the latest pointer move on lift before flick momentum is treated as stale.
 const FLICK_FRESHNESS_MS: u64 = 80;
+/// Notches a two-finger scroll turns for one point of finger travel.
+const SCROLL_NOTCHES_PER_PT: f32 = 0.04;
+/// How a flicked scroll slows down: what a list on iPhone and iPad keeps of its speed each
+/// millisecond (`UIScrollView.DecelerationRate.normal`).
+const SCROLL_KEPT_PER_MS: f32 = 0.998;
+/// Shortest time a scroll's speed is measured over.
+const SCROLL_SAMPLE_MS: u64 = 4;
+/// Slowest scroll that runs on, in points of finger travel per ms.
+const SCROLL_STOP_SPEED: f32 = 0.02;
 
 /// Stateful mobile touch processor emitting [`TouchAction`] values for each finger event.
 #[derive(Clone, Debug)]
@@ -249,6 +258,12 @@ pub struct TouchStateMachine {
     vel_x: f32,
     vel_y: f32,
     last_move_ms: u64,
+    // Two-finger scroll's speed, and what it runs on with after a flick (points per ms).
+    scroll_x: f32,
+    scroll_y: f32,
+    // Travel since `last_scroll_ms`: both fingers report on their own, often at the same time.
+    scroll_travel: (f32, f32),
+    last_scroll_ms: u64,
     // Pending delayed click releases.
     pending_release: Option<(TouchMouseButton, u64)>,
 }
@@ -281,6 +296,10 @@ impl TouchStateMachine {
             vel_x: 0.0,
             vel_y: 0.0,
             last_move_ms: 0,
+            scroll_x: 0.0,
+            scroll_y: 0.0,
+            scroll_travel: (0.0, 0.0),
+            last_scroll_ms: 0,
             pending_release: None,
         }
     }
@@ -346,6 +365,8 @@ impl TouchStateMachine {
         self.pinch_engaged = false;
         self.vel_x = 0.0;
         self.vel_y = 0.0;
+        self.scroll_x = 0.0;
+        self.scroll_y = 0.0;
     }
 
     /// Advances flick momentum and releases pending click pulses.
@@ -377,6 +398,7 @@ impl TouchStateMachine {
         if dt_ms == 0 {
             return;
         }
+        self.tick_scroll(dt_ms, config, out);
         let speed = (self.vel_x * self.vel_x + self.vel_y * self.vel_y).sqrt();
         if speed < MOMENTUM_STOP_SPEED {
             self.vel_x = 0.0;
@@ -399,6 +421,51 @@ impl TouchStateMachine {
         let decay = (-MOMENTUM_DECAY_PER_SEC * dt_s).exp();
         self.vel_x *= decay;
         self.vel_y *= decay;
+    }
+
+    /// Follows the speed of a two-finger scroll, smoothed.
+    fn track_scroll(&mut self, dx_pt: f32, dy_pt: f32, now_ms: u64) {
+        let dt_ms = now_ms.saturating_sub(self.last_scroll_ms);
+        if dt_ms > FLICK_FRESHNESS_MS {
+            // The first move after a rest has no time to measure its speed over.
+            self.scroll_x = 0.0;
+            self.scroll_y = 0.0;
+            self.scroll_travel = (0.0, 0.0);
+            self.last_scroll_ms = now_ms;
+            return;
+        }
+        self.scroll_travel.0 += dx_pt;
+        self.scroll_travel.1 += dy_pt;
+        if dt_ms < SCROLL_SAMPLE_MS {
+            return;
+        }
+        let (x, y) = std::mem::take(&mut self.scroll_travel);
+        self.scroll_x = self.scroll_x * 0.6 + x / dt_ms as f32 * 0.4;
+        self.scroll_y = self.scroll_y * 0.6 + y / dt_ms as f32 * 0.4;
+        self.last_scroll_ms = now_ms;
+    }
+
+    /// A flicked two-finger scroll runs on, and slows down like a list on this device.
+    fn tick_scroll(&mut self, dt_ms: u64, config: &TouchConfig, out: &mut Vec<TouchAction>) {
+        if self.scroll_x.hypot(self.scroll_y) < SCROLL_STOP_SPEED
+            || matches!(
+                Self::effective_mode(config),
+                TouchMode::Off | TouchMode::MultiTouch
+            )
+        {
+            self.scroll_x = 0.0;
+            self.scroll_y = 0.0;
+            return;
+        }
+        let kept = SCROLL_KEPT_PER_MS.powf(dt_ms as f32);
+        // The way gone while slowing down, whatever the time between two ticks.
+        let ms = (kept - 1.0) / SCROLL_KEPT_PER_MS.ln();
+        out.push(TouchAction::Scroll {
+            dx: -self.scroll_x * ms * SCROLL_NOTCHES_PER_PT,
+            dy: self.scroll_y * ms * SCROLL_NOTCHES_PER_PT,
+        });
+        self.scroll_x *= kept;
+        self.scroll_y *= kept;
     }
 
     /// Handles a finger-down event (`wx`, `wy` normalized `[0.0, 1.0]` in the window).
@@ -426,10 +493,13 @@ impl TouchStateMachine {
         if self.fingers.is_empty() {
             self.peak_fingers = 0;
             self.gesture_start_ms = now_ms;
-            self.gesture_moved = false;
+            // A touch that stops a scroll running on is no tap.
+            self.gesture_moved = self.scroll_x != 0.0 || self.scroll_y != 0.0;
             self.pinch_initial_dist_pt = None;
             self.pinch_engaged = false;
         }
+        self.scroll_x = 0.0;
+        self.scroll_y = 0.0;
 
         // Remove stale contact with same id if OS dropped an up event.
         self.fingers.retain(|f| f.id != id);
@@ -570,6 +640,8 @@ impl TouchStateMachine {
                     self.gesture_moved = true;
                 }
                 if self.pinch_engaged {
+                    self.scroll_x = 0.0;
+                    self.scroll_y = 0.0;
                     let next_scale = (self.pinch_initial_scale * (cur_dist / init_dist))
                         .clamp(MIN_ZOOM, MAX_ZOOM);
                     self.zoom_scale = next_scale;
@@ -593,9 +665,10 @@ impl TouchStateMachine {
             // Two-finger smooth scroll when not pinching.
             if self.gesture_moved {
                 out.push(TouchAction::Scroll {
-                    dx: -dx_pt * 0.04,
-                    dy: dy_pt * 0.04,
+                    dx: -dx_pt * SCROLL_NOTCHES_PER_PT,
+                    dy: dy_pt * SCROLL_NOTCHES_PER_PT,
                 });
+                self.track_scroll(dx_pt, dy_pt, now_ms);
             }
         }
     }
@@ -626,6 +699,12 @@ impl TouchStateMachine {
         if self.fingers.len() < 2 {
             self.pinch_initial_dist_pt = None;
             self.pinch_engaged = false;
+        }
+
+        // Either finger may lift first; the scroll runs on once both are up (`tick`).
+        if canceled || now_ms.saturating_sub(self.last_scroll_ms) > FLICK_FRESHNESS_MS {
+            self.scroll_x = 0.0;
+            self.scroll_y = 0.0;
         }
 
         if self.fingers.is_empty() {
@@ -1105,6 +1184,85 @@ mod tests {
                 )),
                 "{mode:?}: quick flick must emit momentum"
             );
+        }
+    }
+
+    /// Two fingers go up the screen by `steps` of 1/100 of its height, one every 8 ms from 100 ms.
+    fn two_finger_flick(cfg: &TouchConfig, vp: VideoViewport, steps: u64) -> TouchStateMachine {
+        let mut sm = TouchStateMachine::new();
+        let mut out = Vec::new();
+        sm.finger_down(1, 0.4, 0.8, 90, cfg, vp, &mut out);
+        sm.finger_down(2, 0.6, 0.8, 92, cfg, vp, &mut out);
+        for step in 1..=steps {
+            let (y, now) = (0.8 - 0.01 * step as f32, 92 + 8 * step);
+            sm.finger_move(1, 0.4, y, now, cfg, vp, &mut out);
+            sm.finger_move(2, 0.6, y, now, cfg, vp, &mut out);
+        }
+        sm
+    }
+
+    fn scrolled(actions: &[TouchAction]) -> f32 {
+        actions
+            .iter()
+            .map(|a| match a {
+                TouchAction::Scroll { dy, .. } => *dy,
+                _ => 0.0,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_flicked_two_finger_scroll_runs_on_and_slows_down_alike_at_any_frame_rate() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig {
+            mode: TouchMode::Trackpad,
+            ..TouchConfig::default()
+        };
+        let run = |tick_ms: u64| {
+            let mut sm = two_finger_flick(&cfg, vp, 30);
+            let mut out = Vec::new();
+            sm.finger_up(2, 0.6, 0.5, 340, false, &cfg, &mut out);
+            sm.finger_up(1, 0.4, 0.5, 348, false, &cfg, &mut out);
+            out.clear();
+            let mut ticks = Vec::new();
+            for tick in 1..=(5000 / tick_ms) {
+                sm.tick(348 + tick * tick_ms, tick_ms, &cfg, vp, &mut out);
+                ticks.push(scrolled(&out));
+                out.clear();
+            }
+            ticks
+        };
+        let (at_60, at_120) = (run(16), run(8));
+        assert!(at_60[0] < 0.0, "it goes on the way the fingers went");
+        assert!(at_60.windows(2).all(|w| w[0] <= w[1]), "it only slows down");
+        assert_eq!(at_60.last(), Some(&0.0), "it ends");
+        let (far_60, far_120) = (at_60.iter().sum::<f32>(), at_120.iter().sum::<f32>());
+        assert!((far_60 / far_120 - 1.0).abs() < 0.02, "{far_60} {far_120}");
+    }
+
+    #[test]
+    fn a_rest_a_cancel_or_a_touch_ends_a_two_finger_scroll() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig {
+            mode: TouchMode::Trackpad,
+            ..TouchConfig::default()
+        };
+        // (when the fingers lift, canceled, a finger comes down again)
+        for (lift, canceled, touch) in [(600, false, false), (340, true, false), (340, false, true)]
+        {
+            let mut sm = two_finger_flick(&cfg, vp, 30);
+            let mut out = Vec::new();
+            sm.finger_up(1, 0.4, 0.5, lift, canceled, &cfg, &mut out);
+            sm.finger_up(2, 0.6, 0.5, lift, canceled, &cfg, &mut out);
+            if touch {
+                sm.tick(lift + 16, 16, &cfg, vp, &mut out);
+                assert!(scrolled(&out) < 0.0);
+                sm.finger_down(3, 0.5, 0.5, lift + 20, &cfg, vp, &mut out);
+                out.clear();
+                assert!(!sm.finger_up(3, 0.5, 0.5, lift + 60, false, &cfg, &mut out));
+            }
+            sm.tick(lift + 100, 16, &cfg, vp, &mut out);
+            assert!(out.is_empty(), "{lift} {canceled} {touch}: {out:?}");
         }
     }
 }
