@@ -156,6 +156,8 @@ pub struct Settings {
     /// In Automatic mouse mode, capture the mouse while dragging with the right button.
     pub right_drag_camera: bool,
     pub mouse_speed: u32,
+    /// How far the PC scrolls for a wheel turn or a trackpad's swipe, in percent (1 to 300).
+    pub scroll_speed: u32,
     pub mouse_nav_buttons: bool,
     /// A touchpad's fingers go to a PC that takes touchpad contacts (Foundation Sunshine,
     /// Rubylight) instead of the pointer the system makes of them: Raw Input on Windows, evdev
