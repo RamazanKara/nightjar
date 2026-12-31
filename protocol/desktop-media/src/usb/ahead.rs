@@ -149,10 +149,11 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     fn native(usb: &str) -> NativeCapabilities {
         serde_json::from_str(&format!(
-            "{{\"api_version\":1,\"host\":{{\"name\":\"PC\",\"version\":\"8.4.0\",\"unique_id\":\"uid\"}},\"features\":[\"usb\"],\
+            "{{\"api_version\":1,\"host\":{{\"name\":\"PC\",\"version\":\"8.3.2\",\"unique_id\":\"uid\"}},\"features\":[\"usb\"],\
              \"permissions\":{{\"list\":true,\"view\":true,\"launch\":true,\"host_control\":false,\"usb\":true}}{usb}}}"
         ))
         .expect("the answer parses")
@@ -203,37 +204,70 @@ mod tests {
         assert!(took < 200, "neither is coming: {took} ms");
     }
 
-    /// The first one's password prompt is up while the second waits for its turn.
+    fn gave_up(panel: &Panel, busid: &str, why: &str) {
+        let mut opening = panel.opening();
+        opening.finish(busid);
+        opening.failed.insert(busid.into(), why.into());
+    }
+
+    /// The first one's password prompt is up while the second waits for its turn, which has one too.
     #[test]
     fn a_prompt_holds_the_launch_for_the_devices_behind_it_too() {
         let panel = Arc::new(panel());
-        {
+        let turn = |panel: &Panel, busid: &str| {
             let mut opening = panel.opening();
-            opening.busids.push("1-2".into());
-            opening.due = Some(vec!["1-3".into()]);
-        }
+            opening.is_next(busid);
+            opening.busids.push(busid.into());
+        };
+        panel.opening().due = Some(vec!["1-2".into(), "1-3".into()]);
+        turn(&panel, "1-2");
         let answered = panel.clone();
         let person = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
-            let mut opening = answered.opening();
-            opening.finish("1-2");
-            opening.failed.insert("1-2".into(), "Cancelled.".into());
-            opening.is_next("1-3");
-            opening
-                .failed
-                .insert("1-3".into(), "Another program has it.".into());
+            let pause = || std::thread::sleep(Duration::from_millis(150));
+            pause();
+            gave_up(&answered, "1-2", "Cancelled.");
+            pause();
+            turn(&answered, "1-3");
+            pause();
+            gave_up(&answered, "1-3", "Cancelled too.");
         });
-        let both = [coming("1-2", true), coming("1-3", false)];
-        let (missing, took) = settle(&panel, &both, 100, 5_000);
-        person.join().unwrap();
+        let both = [coming("1-2", true), coming("1-3", true)];
+        let before = Instant::now().checked_sub(Duration::from_secs(2)).unwrap();
+        let limits = (Duration::from_secs(5), Duration::from_secs(5));
+        let missing = panel.settle_within(&both, before, limits, &|| false);
         assert_eq!(
             missing,
-            [
-                "Wheel 1-2: Cancelled.",
-                "Wheel 1-3: Another program has it."
-            ]
+            ["Wheel 1-2: Cancelled.", "Wheel 1-3: Cancelled too."]
         );
-        assert!(took >= 400, "{took} ms");
+        person.join().unwrap();
+    }
+
+    /// The launch is about to go out in the very moment in which a password prompt comes up.
+    #[test]
+    fn a_prompt_at_the_last_moment_holds_the_launch() {
+        let panel = Arc::new(panel());
+        let person = Mutex::new(None);
+        let goes_out = || {
+            let mut person = person.lock().unwrap();
+            let first = person.is_none();
+            if first {
+                panel.opening().busids.push("1-2".into());
+                let answered = panel.clone();
+                *person = Some(std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(200));
+                    gave_up(&answered, "1-2", "Cancelled.");
+                }));
+            }
+            first
+        };
+        let limits = (Duration::from_secs(5), Duration::from_secs(5));
+        let wheel = [coming("1-2", true)];
+        let missing = panel.settle_within(&wheel, Instant::now(), limits, &goes_out);
+        assert_eq!(missing, ["Wheel 1-2: Cancelled."]);
+        assert!(
+            !panel.prompts.load(Ordering::Acquire),
+            "nothing asks from here on"
+        );
     }
 
     #[test]
