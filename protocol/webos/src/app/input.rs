@@ -174,7 +174,7 @@ impl<'a> App<'a> {
     /// The TV sees nothing of this mouse any more, so its pointer stays away once it is hidden.
     pub(super) fn usb_mouse_taken(&mut self) {
         if self.stream_input.mode.takes_usb_mouse() {
-            self.overlay.pointer.hide(self.sdl, "USB mouse taken");
+            self.overlay.pointer.hide(self.sdl, "usb mouse taken");
         }
     }
 
