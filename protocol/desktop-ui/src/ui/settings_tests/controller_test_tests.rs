@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::pads_view::{PadBrand, PadEntry};
+use crate::platform_hooks::TvRoot;
 use std::sync::Mutex;
 
 type Raw = Arc<Mutex<(u32, [i16; 6])>>;
@@ -242,144 +243,91 @@ fn only_apple_tv_offers_top_shelf_sharing_on_a_tv() {
     }
 }
 
-/// "Larger TV receive buffer" is only on a webOS TV, hidden while default when Homebrew Channel
-/// root is absent, toggled on a rooted webOS TV, and never shown on desktop, Apple TV or per-PC
-/// pages.
-#[test]
-fn only_a_rooted_webos_tv_shows_webos_root_tune_row() {
-    let row = "webos_root_tune";
-    crate::platform_hooks::set_webos_root_tune_for_test(true);
+const ROOTED: [(&str, &str); 2] = [
+    (
+        "webos_root_tune",
+        "Larger receive buffer and memory protection",
+    ),
+    ("webos_game_mode", "TV game mode"),
+];
 
-    for (tv, apple_tv) in [(false, false), (true, true)] {
-        let mut f = settings_read_with(Settings::default());
-        f.l.tv = tv;
-        f.l.apple_tv = apple_tv;
-        in_section(&mut f, "Streaming");
-        open_folds(&mut f);
-        assert!(
-            !setting_keys(&f).contains(&row),
-            "tv={tv} apple_tv={apple_tv}"
-        );
-    }
-
-    crate::platform_hooks::set_webos_root_tune_for_test(false);
-    {
-        let mut f = settings_read_with(Settings::default());
-        f.l.tv = true;
-        f.l.apple_tv = false;
-        in_section(&mut f, "Streaming");
-        open_folds(&mut f);
-        assert!(
-            !setting_keys(&f).contains(&row),
-            "hidden on unrooted webOS TV while off"
-        );
-    }
-
-    crate::platform_hooks::set_webos_root_tune_for_test(true);
+/// The settings of a TV app whose access to root is `root`, with every row of `section` listed.
+fn tv_section(root: TvRoot, section: &'static str) -> Frames {
+    crate::platform_hooks::set_tv_root_for_test(root);
     let mut f = settings_read_with(Settings::default());
     f.l.tv = true;
-    f.l.apple_tv = false;
-    in_section(&mut f, "Streaming");
-    open_folds(&mut f);
-    assert!(
-        setting_keys(&f).contains(&row),
-        "shown on rooted webOS TV: {:?}",
-        setting_keys(&f)
-    );
-    let bounds = f
-        .access
-        .as_ref()
-        .expect("AccessKit is on")
-        .nodes
-        .iter()
-        .find(|(_, n)| {
-            n.role() == egui::Role::Switch && n.label() == Some("Larger TV receive buffer")
-        })
-        .map(|(_, n)| n.bounds().expect("laid out"))
-        .expect("the row's switch");
-    let at = egui::pos2(
-        ((bounds.x0 + bounds.x1) / 2.0) as f32,
-        ((bounds.y0 + bounds.y1) / 2.0) as f32,
-    );
-    f.click_at(at, egui::PointerButton::Primary);
-    assert!(
-        f.l.settings.webos_root_tune,
-        "the row saves the global switch"
-    );
-
-    f.l.go(Screen::HostSettings(0));
-    f.settle();
-    assert!(!setting_keys(&f).contains(&row), "a global setting");
-    crate::platform_hooks::set_webos_root_tune_for_test(false);
+    in_section(&mut f, section);
+    f
 }
 
-/// "TV game mode" is only on a webOS TV, hidden while default when Homebrew Channel root is
-/// absent, toggled on a rooted webOS TV, and never shown on desktop, Apple TV or per-PC pages.
+/// The two switches for rooted TVs belong to Nightjar Root. The ordinary TV app, computers and an
+/// Apple TV have no row for them, not even when one was changed in a file or is searched for.
 #[test]
-fn only_a_rooted_webos_tv_shows_tv_game_mode_row() {
-    let row = "webos_game_mode";
-    crate::platform_hooks::set_webos_game_mode_for_test(true);
-
-    // Desktop and Apple TV never draw the row, even if the platform hook reports true.
-    for (tv, apple_tv) in [(false, false), (true, true)] {
-        let mut f = settings_read_with(Settings::default());
-        f.l.tv = tv;
-        f.l.apple_tv = apple_tv;
-        in_section(&mut f, "Display & image");
+fn only_nightjar_root_has_the_rows_for_a_rooted_tv() {
+    let shown = |f: &Frames| ROOTED.map(|(row, _)| setting_keys(f).contains(&row));
+    for (tv, apple_tv) in [(false, false), (true, false), (true, true)] {
+        let mut f = settings_read_with(Settings {
+            webos_root_tune: false,
+            webos_game_mode: true,
+            ..Settings::default()
+        });
+        (f.l.tv, f.l.apple_tv) = (tv, apple_tv);
+        in_section(&mut f, "Streaming");
         open_folds(&mut f);
-        assert!(
-            !setting_keys(&f).contains(&row),
-            "tv={tv} apple_tv={apple_tv}"
+        assert_eq!(shown(&f), [false; 2], "tv={tv} apple_tv={apple_tv}");
+        f.l.settings_view.query = "TV game mode".into();
+        f.settle();
+        assert_eq!(
+            shown(&f),
+            [false; 2],
+            "searched, tv={tv} apple_tv={apple_tv}"
         );
     }
-
-    // Unrooted webOS TV hides the row while it holds its default.
-    crate::platform_hooks::set_webos_game_mode_for_test(false);
-    {
-        let mut f = settings_read_with(Settings::default());
-        f.l.tv = true;
-        f.l.apple_tv = false;
-        in_section(&mut f, "Display & image");
-        open_folds(&mut f);
-        assert!(
-            !setting_keys(&f).contains(&row),
-            "hidden on unrooted webOS TV while off"
+    // They wait behind no "More" there, and turn the two settings on and off.
+    let mut f = tv_section(TvRoot::Granted, "Streaming");
+    assert_eq!(shown(&f), [true; 2], "{:?}", setting_keys(&f));
+    for (_, label) in ROOTED {
+        let bounds = f
+            .access
+            .as_ref()
+            .expect("AccessKit is on")
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some(label))
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .expect("the row's switch");
+        let at = egui::pos2(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
         );
+        f.click_at(at, egui::PointerButton::Primary);
     }
-
-    // Rooted webOS TV draws the row and toggles the global setting.
-    crate::platform_hooks::set_webos_game_mode_for_test(true);
-    let mut f = settings_read_with(Settings::default());
-    f.l.tv = true;
-    f.l.apple_tv = false;
-    in_section(&mut f, "Display & image");
-    open_folds(&mut f);
-    assert!(
-        setting_keys(&f).contains(&row),
-        "shown on rooted webOS TV: {:?}",
-        setting_keys(&f)
-    );
-    let bounds = f
-        .access
-        .as_ref()
-        .expect("AccessKit is on")
-        .nodes
-        .iter()
-        .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some("TV game mode"))
-        .map(|(_, n)| n.bounds().expect("laid out"))
-        .expect("the row's switch");
-    let at = egui::pos2(
-        ((bounds.x0 + bounds.x1) / 2.0) as f32,
-        ((bounds.y0 + bounds.y1) / 2.0) as f32,
-    );
-    f.click_at(at, egui::PointerButton::Primary);
-    assert!(
-        f.l.settings.webos_game_mode,
-        "the row saves the global switch"
-    );
-
+    assert!(!f.l.settings.webos_root_tune, "on by default, now off");
+    assert!(f.l.settings.webos_game_mode, "off by default, now on");
+    // One TV, one answer: a PC's own page has none of it.
     f.l.go(Screen::HostSettings(0));
     f.settle();
-    assert!(!setting_keys(&f).contains(&row), "a global setting");
-    crate::platform_hooks::set_webos_game_mode_for_test(false);
+    assert_eq!(shown(&f), [false; 2]);
+}
+
+/// Without root the two switches stay where they are, and what is missing is said once.
+#[test]
+fn a_tv_without_root_says_so_once_beside_the_switches() {
+    let said = |f: &Frames| {
+        f.placed
+            .iter()
+            .filter(|(text, ..)| text.contains("Homebrew Channel"))
+            .count()
+    };
+    for (root, times) in [
+        (TvRoot::Asking, 0),
+        (TvRoot::Granted, 0),
+        (TvRoot::Refused, 1),
+    ] {
+        let f = tv_section(root, "Streaming");
+        assert_eq!(said(&f), times, "{root:?}");
+        assert!(setting_keys(&f).contains(&"webos_game_mode"), "{root:?}");
+    }
+    let f = tv_section(TvRoot::Refused, "Audio");
+    assert_eq!(said(&f), 0, "only where the switches are");
 }

@@ -371,8 +371,6 @@ impl<'a> App<'a> {
             return;
         }
         self.release_stream_inputs();
-        self.game_mode.restore_before_unload();
-        self.game_mode_hdr_applied = false;
         let Some(running) = self.running.take() else {
             return;
         };
@@ -419,7 +417,6 @@ impl<'a> App<'a> {
         };
         let quitting = quit.is_some();
         stream::stop(running, quit);
-        self.game_mode.restore_remaining_after_unload();
         if let Some(message) = message {
             self.show_stream_end(app_name, mode, message);
         }

@@ -1,696 +1,207 @@
-//! Opt-in UDP receive-buffer and OOM-score tuning on rooted LG webOS TVs.
+//! A larger receive buffer and protection from the TV's memory killer, for Nightjar Root.
 //!
-//! Unprivileged webOS apps lack `CAP_NET_ADMIN` for `SO_RCVBUFFORCE` and cannot write
-//! `/proc/sys/net/core/rmem_max` or lower `/proc/self/oom_score_adj`. Stock webOS caps
-//! `net.core.rmem_max` at 512 KiB, clamping Nightjar's ~5.5 MiB 4K120 video receive buffer, and
-//! webOS releases where native apps do not inherit a negative `oom_score_adj` from `sam` can leave
-//! long high-bitrate streams exposed to the kernel OOM killer.
+//! webOS lets a socket have at most 512 KiB (`net.core.rmem_max`), a tenth of what Nightjar asks for
+//! at 4K and 120 fps, and only root may raise it (`SO_RCVBUFFORCE` needs `CAP_NET_ADMIN`). On some
+//! webOS releases an app also starts without the protection webOS's own media services have from the
+//! kernel ending them when memory runs low.
 //!
-//! Availability is detected locally from the filesystem (checking Homebrew Channel's app directory
-//! `/media/developer/apps/usr/palm/applications/org.webosbrew.hbchannel`, plus `/var/lib/webosbrew`
-//! as a fallback) with zero Luna IPC while the **Larger TV receive buffer** (`webos_root_tune`)
-//! switch is off. On webOS 6's app jail, the Homebrew Channel app folder is visible while
-//! `/var/lib/webosbrew` is masked out. Only when the user turns the switch on does Nightjar check
-//! `/proc` and, if either limit is still below target (`rmem_max < 8 MiB` or `oom_score_adj > -500`),
-//! verify `"root": true` via Homebrew Channel and apply the raise-only / lower-only change on a
-//! background thread at app startup or when the switch is enabled. Stream startup never waits on it.
+//! Both only ever go one way: the limit up, the score down. The limit lasts until the TV restarts;
+//! the protection is this process's own and ends with it.
 
-use std::io::ErrorKind;
-use std::path::Path;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::homebrew::{Tv, run};
+use crate::logf;
 
-use serde_json::{Value, json};
+/// Room for `nightjar_core::video::recv_buffer_size` (about 5.5 MiB at 4K and 120 fps). It is a
+/// limit: no socket takes more than it asks for.
+const RECEIVE_LIMIT: u64 = 8 * 1024 * 1024;
 
-use crate::{locale, logf};
+/// What webOS gives its own media services. Not -1000, which would keep the kernel from ending
+/// Nightjar even when Nightjar is what fills the memory.
+const OOM_SCORE: i32 = -500;
 
-const HBCHANNEL_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/org.webosbrew.hbchannel";
-const WEBOSBREW_VAR_DIR: &str = "/var/lib/webosbrew";
-const HBCHANNEL_CONFIG_URI: &str = "luna://org.webosbrew.hbchannel.service/getConfiguration";
-const HBCHANNEL_EXEC_URI: &str = "luna://org.webosbrew.hbchannel.service/exec";
-const RMEM_MAX_PATH: &str = "/proc/sys/net/core/rmem_max";
-const SELF_OOM_SCORE_ADJ_PATH: &str = "/proc/self/oom_score_adj";
+/// Where the kernel keeps both; a test has a folder of its own.
+pub struct Proc<'a>(pub &'a str);
 
-/// 8 MiB receive-buffer ceiling: covers `nightjar_core::video::recv_buffer_size` (~5.5 MiB at
-/// 1392 B packets) up to ~559 Mbps without forcing sockets to allocate memory they do not ask for.
-pub const RMEM_MAX_TARGET: u64 = 8 * 1024 * 1024;
-
-/// Matches webOS's own media daemons (`umediaserver`, `videooutputd`, `audiooutputd`, `pulseaudio`)
-/// while staying above `-1000` so a runaway memory leak can never hard-lock the TV. Applied
-/// lower-only so TVs whose `sam` already grants `-1000` are never weakened.
-pub const OOM_SCORE_ADJ_TARGET: i32 = -500;
-
-static SANDBOX_PROBE: OnceLock<SandboxProbe> = OnceLock::new();
-static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+pub const PROC: Proc<'static> = Proc("/proc");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PathAccess {
-    Present,
-    NotFound,
-    Denied,
-    Other,
+struct Limits {
+    receive: Option<u64>,
+    oom_score: Option<i32>,
 }
 
-impl PathAccess {
-    fn check(path: &Path) -> Self {
-        match std::fs::metadata(path) {
-            Ok(_) => Self::Present,
-            Err(e) if e.kind() == ErrorKind::NotFound => Self::NotFound,
-            Err(e) if e.kind() == ErrorKind::PermissionDenied => Self::Denied,
-            Err(_) => Self::Other,
+impl Proc<'_> {
+    fn read(&self, file: &str) -> Option<String> {
+        std::fs::read_to_string(format!("{}/{file}", self.0)).ok()
+    }
+
+    fn limits(&self, process: u32) -> Limits {
+        let number = |file: &str| Some(self.read(file)?.trim().to_owned());
+        Limits {
+            receive: number("sys/net/core/rmem_max").and_then(|n| n.parse().ok()),
+            oom_score: number(&format!("{process}/oom_score_adj")).and_then(|n| n.parse().ok()),
         }
     }
 
-    fn label(self) -> &'static str {
-        match self {
-            Self::Present => "present",
-            Self::NotFound => "not found",
-            Self::Denied => "permission denied",
-            Self::Other => "error",
+    /// When the process started, in the kernel's ticks: the 20th word after its name, which is in
+    /// brackets and may hold anything.
+    fn started(&self, process: u32) -> Option<u64> {
+        let stat = self.read(&format!("{process}/stat"))?;
+        let (_, after) = stat.rsplit_once(") ")?;
+        after.split(' ').nth(19)?.parse().ok()
+    }
+
+    /// The command that changes what is not yet as wanted, or `None`. It holds nothing but the
+    /// numbers above and this process's own.
+    ///
+    /// Root may count processes from another start than an app in its jail does. The command
+    /// therefore writes the score only where the process of that number also started at the same
+    /// tick; anything else is not Nightjar.
+    fn command(&self, process: u32, now: Limits) -> Option<String> {
+        let proc = self.0;
+        let mut steps = Vec::new();
+        if now.receive.is_some_and(|limit| limit < RECEIVE_LIMIT) {
+            let file = format!("{proc}/sys/net/core/rmem_max");
+            steps.push(format!(
+                "[ \"$(cat {file})\" -lt {RECEIVE_LIMIT} ] && echo {RECEIVE_LIMIT} > {file}"
+            ));
         }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct SandboxProbe {
-    hbchannel_app: PathAccess,
-    webosbrew_var: PathAccess,
-}
-
-impl SandboxProbe {
-    fn detect(hbchannel_app: &Path, webosbrew_var: &Path) -> Self {
-        Self {
-            hbchannel_app: PathAccess::check(hbchannel_app),
-            webosbrew_var: PathAccess::check(webosbrew_var),
+        if now.oom_score.is_some_and(|score| score > OOM_SCORE)
+            && let Some(started) = self.started(process)
+        {
+            let of = format!("{proc}/{process}");
+            steps.push(format!(
+                "s=$(cat {of}/stat 2>/dev/null); set -- ${{s##*) }}; \
+                 [ \"${{20}}\" = {started} ] && echo {OOM_SCORE} > {of}/oom_score_adj"
+            ));
         }
-    }
-
-    /// Offers the switch whenever Homebrew Channel's app directory (visible inside webOS's app
-    /// sandbox) or `/var/lib/webosbrew` is present. Stock TVs have neither, so the switch stays
-    /// hidden with zero Luna IPC; unrooted Homebrew Channel installs still fail closed when
-    /// `getConfiguration` reports `"root": false` after the user opts in.
-    fn can_offer_switch(self) -> bool {
-        self.hbchannel_app == PathAccess::Present || self.webosbrew_var == PathAccess::Present
+        (!steps.is_empty()).then(|| steps.join("; "))
     }
 }
 
-fn sandbox_probe() -> SandboxProbe {
-    *SANDBOX_PROBE.get_or_init(|| {
-        let probe = SandboxProbe::detect(Path::new(HBCHANNEL_APP_DIR), Path::new(WEBOSBREW_VAR_DIR));
-        logf!(
-            "rooted tune: sandbox probe {HBCHANNEL_APP_DIR}={}, {WEBOSBREW_VAR_DIR}={}",
-            probe.hbchannel_app.label(),
-            probe.webosbrew_var.label()
-        );
-        probe
-    })
-}
-
-/// Checks local Homebrew Channel / webosbrew directory visibility from inside Nightjar's sandbox
-/// and logs the result once. Makes zero Luna calls.
-pub fn init() {
-    let _ = sandbox_probe();
-}
-
-/// Whether the TV appears to have Homebrew Channel with root setup visible to Nightjar so the
-/// opt-in switch can be shown in Settings. Makes zero Luna calls.
-pub fn available() -> bool {
-    sandbox_probe().can_offer_switch()
-}
-
-struct InFlightGuard;
-
-impl Drop for InFlightGuard {
-    fn drop(&mut self) {
-        IN_FLIGHT.store(false, Ordering::Release);
-    }
-}
-
-/// Applies the opt-in receive-buffer and OOM-score tuning on a background thread.
-/// Does nothing when [`available`] is false or another run is already in flight.
-pub fn apply_async() {
-    if !available() {
+/// Raises the limit and protects this process, where either is still to be done. For a thread that
+/// may wait: it asks Homebrew Channel.
+pub fn apply(tv: &dyn Tv, proc: &Proc) {
+    let me = std::process::id();
+    let before = proc.limits(me);
+    let Some(command) = proc.command(me, before) else {
+        logf!("root: nothing to change for the receive buffer and memory: {before:?}");
         return;
-    }
-    if IN_FLIGHT
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("root-tune".into())
-        .spawn(move || {
-            let _guard = InFlightGuard;
-            run_once();
-        });
-    if spawned.is_err() {
-        IN_FLIGHT.store(false, Ordering::Release);
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct TuneState {
-    rmem_max: Option<u64>,
-    oom_score_adj: Option<i32>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct TunePlan {
-    raise_rmem_max: bool,
-    lower_oom_score_adj: Option<u32>,
-}
-
-impl TunePlan {
-    fn from_state(state: TuneState, pid: u32) -> Self {
-        let raise_rmem_max = state.rmem_max.is_some_and(|cur| cur < RMEM_MAX_TARGET);
-        let lower_oom_score_adj = (pid > 0
-            && state
-                .oom_score_adj
-                .is_some_and(|cur| cur > OOM_SCORE_ADJ_TARGET))
-        .then_some(pid);
-        Self {
-            raise_rmem_max,
-            lower_oom_score_adj,
-        }
-    }
-
-    fn is_empty(&self) -> bool {
-        !self.raise_rmem_max && self.lower_oom_score_adj.is_none()
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TuneOutcome {
-    AlreadySatisfied(TuneState),
-    NotRooted,
-    ExecFailed,
-    Applied { before: TuneState, after: TuneState },
-}
-
-trait ProcFs {
-    fn read_rmem_max(&self) -> Option<u64>;
-    fn read_oom_score_adj(&self) -> Option<i32>;
-    fn pid(&self) -> u32;
-}
-
-trait LunaBackend {
-    fn ask_public(&self, uri: &str, request: &str) -> Option<Vec<u8>>;
-}
-
-struct WebosProcFs;
-
-impl ProcFs for WebosProcFs {
-    fn read_rmem_max(&self) -> Option<u64> {
-        let raw = std::fs::read_to_string(RMEM_MAX_PATH).ok()?;
-        parse_rmem_max(&raw)
-    }
-
-    fn read_oom_score_adj(&self) -> Option<i32> {
-        let raw = std::fs::read_to_string(SELF_OOM_SCORE_ADJ_PATH).ok()?;
-        parse_oom_score_adj(&raw)
-    }
-
-    fn pid(&self) -> u32 {
-        std::process::id()
-    }
-}
-
-struct WebosLuna;
-
-impl LunaBackend for WebosLuna {
-    fn ask_public(&self, uri: &str, request: &str) -> Option<Vec<u8>> {
-        locale::ask_webos(uri, request)
-    }
-}
-
-fn parse_rmem_max(raw: &str) -> Option<u64> {
-    raw.trim().parse::<u64>().ok()
-}
-
-fn parse_oom_score_adj(raw: &str) -> Option<i32> {
-    let val = raw.trim().parse::<i32>().ok()?;
-    (-1000..=1000).contains(&val).then_some(val)
-}
-
-/// Parses `luna://org.webosbrew.hbchannel.service/getConfiguration`.
-fn parse_hbchannel_root(answer: &[u8]) -> bool {
-    let Ok(val) = serde_json::from_slice::<Value>(answer) else {
-        return false;
     };
-    val.get("returnValue").and_then(Value::as_bool) == Some(true)
-        && val.get("root").and_then(Value::as_bool) == Some(true)
-}
-
-/// Parses `luna://org.webosbrew.hbchannel.service/exec`'s outer status.
-fn parse_exec_ok(answer: &[u8]) -> bool {
-    let Ok(val) = serde_json::from_slice::<Value>(answer) else {
-        return false;
-    };
-    val.get("returnValue").and_then(Value::as_bool) == Some(true)
-}
-
-/// Builds the validated shell command for `hbchannel.service/exec`.
-/// Only embeds compile-time constants and a positive decimal PID; re-checks raise-only /
-/// lower-only guards right before writing to `/proc`.
-fn build_exec_command(plan: &TunePlan) -> Option<String> {
-    let mut parts = Vec::with_capacity(2);
-    if plan.raise_rmem_max {
-        parts.push(format!(
-            "cur=$(cat {RMEM_MAX_PATH} 2>/dev/null); \
-             case \"$cur\" in ''|*[!0-9]*) ;; *) \
-             [ \"$cur\" -lt {RMEM_MAX_TARGET} ] && \
-             printf '%s\\n' {RMEM_MAX_TARGET} > {RMEM_MAX_PATH} ;; esac"
-        ));
+    if run(tv, &command).is_none() {
+        logf!("root: Homebrew Channel did not confirm the receive buffer and memory protection");
     }
-    if let Some(pid) = plan.lower_oom_score_adj.filter(|&p| p > 0) {
-        parts.push(format!(
-            "cur=$(cat /proc/{pid}/oom_score_adj 2>/dev/null); \
-             case \"$cur\" in ''|-|*[!0-9-]*|?*-*) ;; *) \
-             [ \"$cur\" -gt {OOM_SCORE_ADJ_TARGET} ] && \
-             printf '%s\\n' {OOM_SCORE_ADJ_TARGET} > /proc/{pid}/oom_score_adj ;; esac"
-        ));
-    }
-    (!parts.is_empty()).then(|| parts.join("; "))
-}
-
-fn build_exec_request(plan: &TunePlan) -> Option<String> {
-    let command = build_exec_command(plan)?;
-    serde_json::to_string(&json!({ "command": command })).ok()
-}
-
-fn read_state(procfs: &dyn ProcFs) -> TuneState {
-    TuneState {
-        rmem_max: procfs.read_rmem_max(),
-        oom_score_adj: procfs.read_oom_score_adj(),
-    }
-}
-
-fn run_with(procfs: &dyn ProcFs, luna: &dyn LunaBackend) -> TuneOutcome {
-    let before = read_state(procfs);
-    let plan = TunePlan::from_state(before, procfs.pid());
-    if plan.is_empty() {
-        return TuneOutcome::AlreadySatisfied(before);
-    }
-
-    let rooted = luna
-        .ask_public(HBCHANNEL_CONFIG_URI, "{}")
-        .is_some_and(|answer| parse_hbchannel_root(&answer));
-    if !rooted {
-        return TuneOutcome::NotRooted;
-    }
-
-    let Some(req) = build_exec_request(&plan) else {
-        return TuneOutcome::AlreadySatisfied(before);
-    };
-    let ok = luna
-        .ask_public(HBCHANNEL_EXEC_URI, &req)
-        .is_some_and(|answer| parse_exec_ok(&answer));
-    if !ok {
-        return TuneOutcome::ExecFailed;
-    }
-
-    let after = read_state(procfs);
-    TuneOutcome::Applied { before, after }
-}
-
-fn run_once() {
-    match run_with(&WebosProcFs, &WebosLuna) {
-        TuneOutcome::AlreadySatisfied(state) => {
-            if let (Some(rmem), Some(oom)) = (state.rmem_max, state.oom_score_adj) {
-                logf!("rooted tune: limits already met (rmem_max={rmem} B, oom_score_adj={oom})");
-            }
-        }
-        TuneOutcome::NotRooted => {
-            logf!("rooted tune: Homebrew Channel did not report root access");
-        }
-        TuneOutcome::ExecFailed => {
-            logf!("rooted tune: Homebrew Channel exec did not succeed");
-        }
-        TuneOutcome::Applied { before, after } => {
-            if let (Some(b), Some(a)) = (before.rmem_max, after.rmem_max)
-                && b < RMEM_MAX_TARGET
-            {
-                if a > b {
-                    logf!("rooted tune: raised net.core.rmem_max {b} -> {a} B");
-                } else {
-                    logf!("rooted tune: net.core.rmem_max stayed at {a} B");
-                }
-            }
-            if let (Some(b), Some(a)) = (before.oom_score_adj, after.oom_score_adj)
-                && b > OOM_SCORE_ADJ_TARGET
-            {
-                if a < b {
-                    logf!("rooted tune: lowered oom_score_adj {b} -> {a}");
-                } else {
-                    logf!("rooted tune: oom_score_adj stayed at {a}");
-                }
-            }
-        }
-    }
+    // Read back either way: a command without an answer may have run.
+    logf!(
+        "root: receive buffer and memory protection: {before:?} -> {:?}",
+        proc.limits(me)
+    );
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::fs;
     use std::path::PathBuf;
-    use std::rc::Rc;
 
     use super::*;
+    use crate::homebrew::ShellTv;
 
-    struct MockProcFs {
-        rmem_max: Cell<Option<u64>>,
-        oom_score_adj: Cell<Option<i32>>,
-        pid: u32,
-    }
+    /// A `/proc` of files, which the command changes in a real shell.
+    struct Fake(PathBuf);
 
-    impl ProcFs for MockProcFs {
-        fn read_rmem_max(&self) -> Option<u64> {
-            self.rmem_max.get()
+    impl Fake {
+        fn new(name: &str, limit: &str, score: &str) -> Self {
+            let me = std::process::id();
+            let dir = std::env::temp_dir().join(format!("nightjar-root-tune-{name}-{me}"));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(dir.join("sys/net/core")).unwrap();
+            fs::create_dir_all(dir.join(me.to_string())).unwrap();
+            let fake = Self(dir);
+            fake.write("sys/net/core/rmem_max", limit);
+            fake.write(&format!("{me}/oom_score_adj"), score);
+            // A name with a bracket and spaces in it, as any process may have.
+            fake.write(&format!("{me}/stat"), &stat(me, "night) jar 7", 4711));
+            fake
         }
 
-        fn read_oom_score_adj(&self) -> Option<i32> {
-            self.oom_score_adj.get()
+        fn write(&self, file: &str, text: &str) {
+            fs::write(self.0.join(file), format!("{text}\n")).unwrap();
         }
 
-        fn pid(&self) -> u32 {
-            self.pid
-        }
-    }
-
-    struct MockLuna {
-        config_reply: Option<Vec<u8>>,
-        exec_reply: Option<Vec<u8>>,
-        calls: RefCell<Vec<(String, String)>>,
-        on_exec: Option<Box<dyn Fn()>>,
-    }
-
-    impl MockLuna {
-        fn new(config_reply: Option<&str>, exec_reply: Option<&str>) -> Self {
-            Self {
-                config_reply: config_reply.map(|s| s.as_bytes().to_vec()),
-                exec_reply: exec_reply.map(|s| s.as_bytes().to_vec()),
-                calls: RefCell::new(Vec::new()),
-                on_exec: None,
-            }
+        fn limits(&self) -> (u64, i32) {
+            let now = Proc(self.0.to_str().unwrap()).limits(std::process::id());
+            (now.receive.unwrap(), now.oom_score.unwrap())
         }
 
-        fn with_on_exec(mut self, f: impl Fn() + 'static) -> Self {
-            self.on_exec = Some(Box::new(f));
-            self
-        }
-
-        fn calls(&self) -> Vec<(String, String)> {
-            self.calls.borrow().clone()
+        fn apply(&self) -> (u64, i32) {
+            let tv = ShellTv {
+                path: self.0.clone(),
+            };
+            apply(&tv, &Proc(self.0.to_str().unwrap()));
+            self.limits()
         }
     }
 
-    impl LunaBackend for MockLuna {
-        fn ask_public(&self, uri: &str, request: &str) -> Option<Vec<u8>> {
-            self.calls
-                .borrow_mut()
-                .push((uri.to_owned(), request.to_owned()));
-            if uri == HBCHANNEL_CONFIG_URI {
-                return self.config_reply.clone();
-            }
-            if uri == HBCHANNEL_EXEC_URI {
-                if let Some(cb) = &self.on_exec {
-                    cb();
-                }
-                return self.exec_reply.clone();
-            }
-            None
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
         }
     }
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "nightjar-root-tune-test-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn stat(process: u32, name: &str, started: u64) -> String {
+        let between = "0 ".repeat(18);
+        format!("{process} ({name}) S {between}{started} 0 0")
     }
 
     #[test]
-    fn sandbox_probe_offers_switch_only_when_hbchannel_or_webosbrew_is_visible() {
-        let root = temp_dir("probe");
-        let app = root.join("hbchannel");
-        let var = root.join("webosbrew");
-
-        // Stock TV: neither exists -> switch hidden.
-        let none = SandboxProbe::detect(&app, &var);
-        assert_eq!(none.hbchannel_app, PathAccess::NotFound);
-        assert_eq!(none.webosbrew_var, PathAccess::NotFound);
-        assert!(!none.can_offer_switch());
-
-        // webOS 6 app jail with Homebrew Channel: app dir visible, /var/lib/webosbrew masked.
-        std::fs::create_dir_all(&app).unwrap();
-        let app_only = SandboxProbe::detect(&app, &var);
-        assert_eq!(app_only.hbchannel_app, PathAccess::Present);
-        assert_eq!(app_only.webosbrew_var, PathAccess::NotFound);
-        assert!(app_only.can_offer_switch());
-
-        // Both visible -> switch offered.
-        std::fs::create_dir_all(&var).unwrap();
-        let both = SandboxProbe::detect(&app, &var);
-        assert_eq!(both.hbchannel_app, PathAccess::Present);
-        assert_eq!(both.webosbrew_var, PathAccess::Present);
-        assert!(both.can_offer_switch());
-
-        // Fallback if only /var/lib/webosbrew is visible.
-        std::fs::remove_dir_all(&app).unwrap();
-        let var_only = SandboxProbe::detect(&app, &var);
-        assert_eq!(var_only.hbchannel_app, PathAccess::NotFound);
-        assert_eq!(var_only.webosbrew_var, PathAccess::Present);
-        assert!(var_only.can_offer_switch());
-
-        let _ = std::fs::remove_dir_all(&root);
+    fn raises_the_limit_and_lowers_the_score() {
+        let tv = Fake::new("both", "524288", "0");
+        assert_eq!(tv.apply(), (RECEIVE_LIMIT, OOM_SCORE));
     }
 
     #[test]
-    fn parses_proc_values_strictly() {
-        assert_eq!(parse_rmem_max("524288\n"), Some(524_288));
-        assert_eq!(parse_rmem_max("  8388608 \r\n"), Some(8_388_608));
-        assert_eq!(parse_rmem_max(""), None);
-        assert_eq!(parse_rmem_max("-1"), None);
-        assert_eq!(parse_rmem_max("abc"), None);
-
-        assert_eq!(parse_oom_score_adj("-1000\n"), Some(-1000));
-        assert_eq!(parse_oom_score_adj("-500"), Some(-500));
-        assert_eq!(parse_oom_score_adj("0\n"), Some(0));
-        assert_eq!(parse_oom_score_adj("300"), Some(300));
-        assert_eq!(parse_oom_score_adj("1000"), Some(1000));
-        assert_eq!(parse_oom_score_adj("-1001"), None);
-        assert_eq!(parse_oom_score_adj("1001"), None);
-        assert_eq!(parse_oom_score_adj(""), None);
-        assert_eq!(parse_oom_score_adj("nan"), None);
+    fn never_lowers_the_limit_nor_raises_the_score() {
+        let tv = Fake::new("better", "16777216", "-1000");
+        assert_eq!(tv.apply(), (16_777_216, -1000));
+        // Only one of them is still to be done.
+        let tv = Fake::new("half", "16777216", "100");
+        assert_eq!(tv.apply(), (16_777_216, OOM_SCORE));
+        let tv = Fake::new("other-half", "212992", "-1000");
+        assert_eq!(tv.apply(), (RECEIVE_LIMIT, -1000));
     }
 
     #[test]
-    fn parses_hbchannel_responses() {
-        assert!(parse_hbchannel_root(
-            br#"{"returnValue":true,"root":true,"sshdEnabled":true}"#
-        ));
-        assert!(!parse_hbchannel_root(
-            br#"{"returnValue":true,"root":false}"#
-        ));
-        assert!(!parse_hbchannel_root(
-            br#"{"returnValue":false,"root":true}"#
-        ));
-        assert!(!parse_hbchannel_root(b"not json"));
-
-        assert!(parse_exec_ok(
-            br#"{"returnValue":true,"stdoutString":"","stderrString":""}"#
-        ));
-        assert!(!parse_exec_ok(br#"{"returnValue":false}"#));
-        assert!(!parse_exec_ok(b""));
+    fn a_limit_someone_raised_meanwhile_stays() {
+        let tv = Fake::new("meanwhile", "524288", "-1000");
+        let proc = Proc(tv.0.to_str().unwrap());
+        let command = proc.command(std::process::id(), proc.limits(std::process::id()));
+        tv.write("sys/net/core/rmem_max", "16777216");
+        let shell = ShellTv { path: tv.0.clone() };
+        run(&shell, &command.unwrap()).expect("it ran");
+        assert_eq!(tv.limits(), (16_777_216, -1000));
     }
 
     #[test]
-    fn plan_respects_raise_only_and_lower_only_bounds() {
-        let satisfied = TunePlan::from_state(
-            TuneState {
-                rmem_max: Some(RMEM_MAX_TARGET),
-                oom_score_adj: Some(-1000),
-            },
-            1234,
-        );
-        assert!(satisfied.is_empty());
-
-        let higher = TunePlan::from_state(
-            TuneState {
-                rmem_max: Some(16 * 1024 * 1024),
-                oom_score_adj: Some(OOM_SCORE_ADJ_TARGET),
-            },
-            1234,
-        );
-        assert!(higher.is_empty());
-
-        let rmem_only = TunePlan::from_state(
-            TuneState {
-                rmem_max: Some(524_288),
-                oom_score_adj: Some(-1000),
-            },
-            1234,
-        );
-        assert!(rmem_only.raise_rmem_max);
-        assert_eq!(rmem_only.lower_oom_score_adj, None);
-
-        let oom_only = TunePlan::from_state(
-            TuneState {
-                rmem_max: Some(RMEM_MAX_TARGET),
-                oom_score_adj: Some(0),
-            },
-            4321,
-        );
-        assert!(!oom_only.raise_rmem_max);
-        assert_eq!(oom_only.lower_oom_score_adj, Some(4321));
-
-        let unreadable = TunePlan::from_state(
-            TuneState {
-                rmem_max: None,
-                oom_score_adj: Some(300),
-            },
-            0,
-        );
-        assert!(unreadable.is_empty());
+    fn another_process_of_the_same_number_keeps_its_score() {
+        let tv = Fake::new("stranger", "16777216", "0");
+        let me = std::process::id();
+        let proc = Proc(tv.0.to_str().unwrap());
+        let command = proc.command(me, proc.limits(me)).unwrap();
+        // For root the number is a process that started at another time.
+        tv.write(&format!("{me}/stat"), &stat(me, "umediaserver", 4712));
+        let shell = ShellTv { path: tv.0.clone() };
+        run(&shell, &command).expect("it ran");
+        assert_eq!(tv.limits(), (16_777_216, 0));
+        // Or there is none.
+        fs::remove_file(tv.0.join(format!("{me}/stat"))).unwrap();
+        run(&shell, &command).expect("it ran");
+        assert_eq!(tv.limits(), (16_777_216, 0));
     }
 
     #[test]
-    fn builds_single_batched_exec_payload() {
-        let plan = TunePlan {
-            raise_rmem_max: true,
-            lower_oom_score_adj: Some(19382),
-        };
-        let req = build_exec_request(&plan).expect("valid JSON request");
-        let parsed: Value = serde_json::from_str(&req).expect("JSON object");
-        let cmd = parsed["command"].as_str().expect("command string");
-        assert!(cmd.contains("/proc/sys/net/core/rmem_max"));
-        assert!(cmd.contains("8388608"));
-        assert!(cmd.contains("/proc/19382/oom_score_adj"));
-        assert!(cmd.contains("printf '%s\\n' -500 > /proc/19382/oom_score_adj"));
-        assert!(cmd.contains("; "));
-    }
-
-    #[test]
-    fn already_satisfied_makes_zero_luna_calls() {
-        let procfs = MockProcFs {
-            rmem_max: Cell::new(Some(RMEM_MAX_TARGET)),
-            oom_score_adj: Cell::new(Some(-1000)),
-            pid: 555,
-        };
-        let luna = MockLuna::new(
-            Some(r#"{"returnValue":true,"root":true}"#),
-            Some(r#"{"returnValue":true}"#),
-        );
-        assert_eq!(
-            run_with(&procfs, &luna),
-            TuneOutcome::AlreadySatisfied(TuneState {
-                rmem_max: Some(RMEM_MAX_TARGET),
-                oom_score_adj: Some(-1000),
-            })
-        );
-        assert!(luna.calls().is_empty());
-    }
-
-    #[test]
-    fn unrooted_tv_never_calls_exec() {
-        let procfs = MockProcFs {
-            rmem_max: Cell::new(Some(524_288)),
-            oom_score_adj: Cell::new(Some(0)),
-            pid: 555,
-        };
-        let luna = MockLuna::new(Some(r#"{"returnValue":true,"root":false}"#), None);
-        assert_eq!(run_with(&procfs, &luna), TuneOutcome::NotRooted);
-        let calls = luna.calls();
-        assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].0, HBCHANNEL_CONFIG_URI);
-    }
-
-    #[test]
-    fn missing_hbchannel_never_calls_exec() {
-        let procfs = MockProcFs {
-            rmem_max: Cell::new(Some(524_288)),
-            oom_score_adj: Cell::new(Some(300)),
-            pid: 555,
-        };
-        let luna = MockLuna::new(None, None);
-        assert_eq!(run_with(&procfs, &luna), TuneOutcome::NotRooted);
-        assert_eq!(luna.calls().len(), 1);
-    }
-
-    #[test]
-    fn rooted_tv_applies_both_in_one_exec_and_verifies() {
-        let rmem = Rc::new(Cell::new(Some(524_288u64)));
-        let oom = Rc::new(Cell::new(Some(300i32)));
-
-        struct SharedProcFs {
-            rmem: Rc<Cell<Option<u64>>>,
-            oom: Rc<Cell<Option<i32>>>,
-            pid: u32,
-        }
-        impl ProcFs for SharedProcFs {
-            fn read_rmem_max(&self) -> Option<u64> {
-                self.rmem.get()
-            }
-            fn read_oom_score_adj(&self) -> Option<i32> {
-                self.oom.get()
-            }
-            fn pid(&self) -> u32 {
-                self.pid
-            }
-        }
-
-        let procfs = SharedProcFs {
-            rmem: rmem.clone(),
-            oom: oom.clone(),
-            pid: 4242,
-        };
-        let rmem_cb = rmem.clone();
-        let oom_cb = oom.clone();
-        let luna = MockLuna::new(
-            Some(r#"{"returnValue":true,"root":true}"#),
-            Some(r#"{"returnValue":true,"stdoutString":""}"#),
-        )
-        .with_on_exec(move || {
-            rmem_cb.set(Some(RMEM_MAX_TARGET));
-            oom_cb.set(Some(OOM_SCORE_ADJ_TARGET));
-        });
-
-        let outcome = run_with(&procfs, &luna);
-        assert_eq!(
-            outcome,
-            TuneOutcome::Applied {
-                before: TuneState {
-                    rmem_max: Some(524_288),
-                    oom_score_adj: Some(300),
-                },
-                after: TuneState {
-                    rmem_max: Some(RMEM_MAX_TARGET),
-                    oom_score_adj: Some(OOM_SCORE_ADJ_TARGET),
-                },
-            }
-        );
-        let calls = luna.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0].0, HBCHANNEL_CONFIG_URI);
-        assert_eq!(calls[1].0, HBCHANNEL_EXEC_URI);
-    }
-
-    #[test]
-    fn exec_failure_reports_cleanly() {
-        let procfs = MockProcFs {
-            rmem_max: Cell::new(Some(524_288)),
-            oom_score_adj: Cell::new(Some(-1000)),
-            pid: 100,
-        };
-        let luna = MockLuna::new(
-            Some(r#"{"returnValue":true,"root":true}"#),
-            Some(r#"{"returnValue":false,"errorText":"Denied"}"#),
-        );
-        assert_eq!(run_with(&procfs, &luna), TuneOutcome::ExecFailed);
-        assert_eq!(luna.calls().len(), 2);
+    fn reads_when_this_very_process_started() {
+        let started = PROC.started(std::process::id()).expect("a running process");
+        assert!(started > 0);
+        assert_eq!(PROC.started(std::process::id()), Some(started));
     }
 }

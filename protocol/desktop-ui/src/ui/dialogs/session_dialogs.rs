@@ -820,7 +820,7 @@ impl Launcher {
                     dialog_title(ui, tr("Restore TV picture and sound?"));
                     ui.label(
                         RichText::new(tr(
-                            "Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.",
+                            "An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.",
                         ))
                         .color(ON_SURFACE_VARIANT),
                     );

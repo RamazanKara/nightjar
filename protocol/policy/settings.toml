@@ -5013,7 +5013,7 @@ android_key = "checkbox_phase_lock"
 
 [[desktop_setting]]
 key = "webos_game_mode"
-search = ["game mode", "picture mode", "trumotion", "oled motion", "low latency"]
+search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
 rust_type = "bool"
 default_expr = "false"
 scope = "global"
@@ -5588,9 +5588,9 @@ android_key = "jumbo_frames"
 
 [[desktop_setting]]
 key = "webos_root_tune"
-search = ["receive buffer", "rmem", "udp buffer", "packet loss", "oom", "root"]
+search = ["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]
 rust_type = "bool"
-default_expr = "false"
+default_expr = "true"
 scope = "global"
 override_allowed = false
 

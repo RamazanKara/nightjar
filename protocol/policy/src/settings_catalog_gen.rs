@@ -1225,7 +1225,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     ("vsync", &["vsync", "screen tearing", "input lag", "torn picture"]),
     ("frame_pacing", &["input lag", "stutter", "judder", "lowest latency"]),
-    ("webos_game_mode", &["game mode", "picture mode", "trumotion", "oled motion", "low latency"]),
+    (
+        "webos_game_mode",
+        &["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"],
+    ),
     ("overlay", &["fps counter", "ping", "stats", "latency", "frame time"]),
     ("overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     ("overlay_panel_opacity", &["solid overlay", "transparent overlay", "game shines through"]),
@@ -1277,7 +1280,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("client_command_wait", &["wait for command"]),
     ("client_roaming", &["mesh wifi", "switch wifi", "access point"]),
     ("jumbo_frames", &["mtu", "packet size"]),
-    ("webos_root_tune", &["receive buffer", "rmem", "udp buffer", "packet loss", "oom", "root"]),
+    ("webos_root_tune", &["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]),
     ("wifi_keepawake", &["wifi drops", "lag spikes", "power saving"]),
     (
         "internet_play",

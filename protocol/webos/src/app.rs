@@ -87,7 +87,7 @@ fn open_networks(store: &Store) {
     if store.is_read_only() {
         return;
     }
-    if let Err(error) = networks::init_with_name(store.dir(), Some("LG TV (Nightjar)")) {
+    if let Err(error) = networks::init_with_name(store.dir(), Some(crate::DEVICE_NAME)) {
         logf!("could not open private networks: {error}");
         return;
     }
@@ -137,11 +137,8 @@ pub enum Event {
     },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
-    /// Homebrew Channel root probe finished for optional TV Game Mode switching.
-    GameModeProbed {
-        /// True when a saved snapshot needs explicit user confirmation to restore or discard.
-        offer_recovery: bool,
-    },
+    #[cfg(any(feature = "root", test))]
+    Rooted(crate::rooted::News),
     /// The answer to a PC added by hand, with the address as it was typed.
     Added {
         address: String,
@@ -574,12 +571,8 @@ pub struct App<'a> {
     polling_paused: bool,
     /// Active NDL HDR10 video plane for `Screen::HdrCalibration`.
     hdr_cal: crate::hdr_calibration::Presenter,
-    /// Last applied value of `webos_root_tune` so turning the switch on applies immediately.
-    root_tune_enabled: bool,
-    /// Optional rooted TV Game Mode switcher (via Homebrew Channel) with crash-safe restore.
-    game_mode: crate::game_mode::GameMode,
-    /// Whether the active stream's HDR transition has already triggered HDR Game Mode switching.
-    game_mode_hdr_applied: bool,
+    /// What only Nightjar Root does; nothing in the ordinary app.
+    rooted: crate::rooted::Rooted,
 }
 
 impl<'a> App<'a> {
@@ -627,17 +620,11 @@ impl<'a> App<'a> {
         crate::locale::ask(&tx);
         let display = crate::settings::tv_display(None, None, webos_major);
         let dir = crate::paths::data_dir();
-        let game_mode = crate::game_mode::GameMode::new(&dir);
         // The TV app's own settings before the shared catalog: cleared, not carried over.
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
         let store = Store::at(dir).map_err(|e| e.to_string())?;
         let mut settings: Settings = store.webos_settings();
-        let root_tune_enabled = settings.webos_root_tune;
-        if root_tune_enabled {
-            crate::root_tune::apply_async();
-        }
-        game_mode.start_probe(settings.webos_game_mode, &tx);
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -645,6 +632,7 @@ impl<'a> App<'a> {
         }
         // Last of what can fail: it starts polling the PCs.
         let hosts = Hosts::open(tx.clone())?;
+        let rooted = crate::rooted::Rooted::start(store.dir(), &settings, &tx);
         // The recovery dialog has its own event loop. Wait until startup has
         // succeeded before allowing provider workers to follow the saved switch.
         open_networks(&store);
@@ -737,9 +725,7 @@ impl<'a> App<'a> {
             screen_awake_applied: None,
             polling_paused: false,
             hdr_cal: crate::hdr_calibration::Presenter::default(),
-            root_tune_enabled,
-            game_mode,
-            game_mode_hdr_applied: false,
+            rooted,
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
@@ -942,13 +928,10 @@ impl<'a> App<'a> {
         self.save_open_page();
         self.hdr_cal.close();
         self.release_stream_inputs();
-        self.game_mode.restore_before_unload();
-        self.game_mode_hdr_applied = false;
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
             stream::stop(running, None);
         }
-        self.game_mode.restore_remaining_sync();
         self.close_stream_keyboard();
         self.sync_stream_input_mode();
         if let Some(connecting) = self.connecting.take() {
@@ -963,6 +946,7 @@ impl<'a> App<'a> {
         }
         let stopped =
             stopped && stream::wait_for_stops(until.saturating_duration_since(Instant::now()));
+        self.rooted.finish(until);
         self.pads.stop_rumble(self.sdl);
         self.pads.close_all(self.sdl);
         if let Err(e) = self.store.save_settings(&self.launcher.settings) {

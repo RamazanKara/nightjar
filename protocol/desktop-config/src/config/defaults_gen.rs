@@ -492,7 +492,7 @@ pub(super) fn default_settings() -> Settings {
         client_roaming: true,
         roaming_metered: false,
         jumbo_frames: false,
-        webos_root_tune: false,
+        webos_root_tune: true,
         wifi_keepawake: false,
         packet_size: 0,
         internet_play: true,
