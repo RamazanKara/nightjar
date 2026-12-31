@@ -4833,6 +4833,14 @@ override_allowed = true
 android_key = "checkbox_enable_hdr"
 
 [[desktop_setting]]
+key = "hdr_screen_switch"
+search = ["use hdr", "windows hdr", "auto hdr"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "hdr_desktop_brightness"
 rust_type = "bool"
 default_expr = "false"

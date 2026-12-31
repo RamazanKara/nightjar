@@ -732,7 +732,7 @@ final class GameVideoRefresh {
         if (decoder == null || display == null || !display.isValid()
                 || display.getDisplayId() != Display.DEFAULT_DISPLAY) return null;
         Display.Mode mode = display.getMode();
-        return BuildConfig.VERSION_CODE + "|" + Build.FINGERPRINT + "|" + mode.getModeId() + "|"
+        return BuildConfig.VERSION_NAME + "|" + Build.FINGERPRINT + "|" + mode.getModeId() + "|"
                 + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight() + "@" + mode.getRefreshRate()
                 + "|" + decoder;
     }
