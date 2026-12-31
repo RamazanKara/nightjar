@@ -14,12 +14,12 @@ public class SwitchProReportTest {
 
     // spi_flash_notes.md, "Analog stick factory and user calibration": the left and right sample
     // values (X/Y above 0x4F7/0x424, centre 0x79F/0x8A0, below 0x510/0x479), packed as documented.
-    private static final byte[] FACTORY_STICKS = bytes(
+    static final byte[] FACTORY_STICKS = bytes(
             "F7 44 42 9F 07 8A 10 95 47" + " 9F 07 8A 10 95 47 F7 44 42");
 
     // spi_flash_notes.md, "x8000 User Calibration" dump, 0x8010-0x8025: no left user calibration,
     // magic B2 A1 and the right stick's user calibration.
-    private static final byte[] USER_STICKS = bytes(
+    static final byte[] USER_STICKS = bytes(
             "FF FF FF FF FF FF FF FF FF FF FF B2 A1 C6 F8 71 68 84 42 A3 54 42");
 
     // spi_flash_notes.md, "6-Axis sensor factory and user calibration" sample, little-endian:
@@ -110,6 +110,22 @@ public class SwitchProReportTest {
         assertEquals(2048, sticks.center[0]);
         assertEquals((int) ((int) (2048 * 0.7f) * 0.7f), sticks.above[0]);
         assertEquals(0, sticks.apply(0, 2048), 0);
+    }
+
+    /** Copies of the pad answer zeros: a centre of 0 would hold the stick at one end. */
+    @Test
+    public void zerosAreNoCalibration() {
+        int x = SwitchProReport.StickCalibration.LEFT_X, right = SwitchProReport.StickCalibration.RIGHT_X;
+        SwitchProReport.StickCalibration sticks = new SwitchProReport.StickCalibration();
+        assertTrue(sticks.load(null, new byte[18]));
+        assertEquals(0, sticks.apply(x, 2048), 0);
+        assertEquals(0, sticks.apply(right, 2048), 0);
+        // A user block with its magic and nothing behind it leaves the factory's values standing.
+        byte[] user = USER_STICKS.clone();
+        java.util.Arrays.fill(user, 13, 22, (byte) 0);
+        assertFalse(SwitchProReport.StickCalibration.hasUserRight(user));
+        assertTrue(sticks.load(user, FACTORY_STICKS));
+        assertEquals(0, sticks.apply(right, 0x79F), 0);
     }
 
     @Test
