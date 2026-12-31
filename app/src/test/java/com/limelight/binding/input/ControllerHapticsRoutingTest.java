@@ -164,6 +164,41 @@ public class ControllerHapticsRoutingTest {
         }
     }
 
+    /** The menu, another app or picture-in-picture: rumble the game's own levels know nothing of stops too. */
+    @Test
+    public void rumbleMadeFromSoundOrWaveformsStopsWithThePause() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            NvConnection connection = new NvConnection(null,
+                    new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
+                    new StreamConfiguration.Builder().build(), null, null);
+            ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, new PreferenceConfiguration());
+            Pad pad = new Pad(false);
+            ControllerHandler.UsbDeviceContext ctx = register(handler, pad, (short) 0);
+            handler.usbDeviceContexts.put(pad.getControllerId(), ctx);
+            ShadowLooper background = Shadows.shadowOf(handler.backgroundThreadHandler.getLooper());
+            Runnable sound = () -> handler.submitAudioHapticsRumble((short) 0x4000, (short) 0x2000);
+            Runnable waveform = () -> handler.submitAuthoredFallbackRumble((short) 0, (short) 0x4000, (short) 0x2000);
+            try {
+                for (Runnable source : new Runnable[] {sound, waveform}) {
+                    source.run();
+                    assertTrue(pad.motors != 0);
+                    handler.setInputEnabled(false);
+                    background.idle();
+                    assertEquals(0, pad.motors);
+                    source.run();
+                    assertEquals("nothing starts it again meanwhile", 0, pad.motors);
+                    handler.setInputEnabled(true);
+                    background.idle();
+                    source.run();
+                    assertTrue("back in the game it goes on", pad.motors != 0);
+                }
+            } finally {
+                ctx.destroy();
+                handler.destroy();
+            }
+        }
+    }
+
     @Test
     public void rapidUsbStartDoubleTapClearsUsbStartTappingWhileHoldIsArmed() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {

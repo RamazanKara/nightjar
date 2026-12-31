@@ -20,7 +20,6 @@ import com.limelight.nvstream.jni.NightjarJni;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.SimpleProfile;
-import com.limelight.preferences.SimpleProfileModel;
 
 import org.junit.After;
 import org.junit.Before;
@@ -36,8 +35,8 @@ import org.robolectric.util.ReflectionHelpers;
 import java.io.File;
 
 /**
- * Home's set-up card: after the first pairing it says what the automatic settings will use for this device and that
- * PC, has nothing to press but its close button, and never returns once closed.
+ * Home's set-up card: after the first pairing it says that everything is ready, has nothing to press but its close
+ * button, and never returns once closed or once a game ran.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, application = Application.class, shadows = PcViewLifecycleTest.NoNativeMoonBridge.class,
@@ -113,16 +112,13 @@ public class HomeSetupCardTest {
         assertNull("and no later pairing is the first either", SetupCard.host(context));
     }
 
+    /** It listed "1830 × 824, 60 fps, 5 Mbps · SDR · codec chosen when the stream starts" to somebody who had just paired. */
     @Test
-    public void theLineNamesTheSizeTheRateHdrAndTheCodec() {
-        String auto = SetupCard.values(context, 2560, 1440, 120, 60000, true, PreferenceConfiguration.FormatOption.AUTO);
-        assertEquals(StreamProfileSummary.values(context, 2560, 1440, 120, 60000) + " · HDR · "
-                + context.getString(R.string.home_setup_codec_auto), auto);
-        assertTrue(auto, auto.contains("2560") && auto.contains("1440") && auto.contains("120") && auto.contains("60"));
-        String forced = SetupCard.values(context, 1920, 1080, 60, 20000, false, PreferenceConfiguration.FormatOption.FORCE_HEVC);
-        assertTrue(forced, forced.endsWith(" · SDR · HEVC"));
-        assertTrue(SetupCard.values(context, 1920, 1080, 60, 20000, false, PreferenceConfiguration.FormatOption.FORCE_AV1)
-                .endsWith(" · SDR · AV1"));
+    public void itSaysToChooseAGameInWordsAnybodyKnows() {
+        SetupCard.Text text = SetupCard.text(context, nativeHost("tower", "Tower", true));
+        assertEquals("Everything is ready", text.title);
+        assertTrue(text.line, text.line.startsWith("Choose a game") && text.line.contains("Tower"));
+        assertFalse(text.line, text.line.matches(".*(\\d|fps|Mbps|SDR|HDR|codec).*"));
     }
 
     @Test
@@ -135,15 +131,13 @@ public class HomeSetupCardTest {
             assertEquals("its PC has not been reported yet", View.GONE, card.getVisibility());
             cardAfter(home, nativeHost("tower", "Tower", true));
             assertEquals(View.VISIBLE, card.getVisibility());
-            assertEquals(context.getString(R.string.home_setup_title, "Tower"), text(card, R.id.home_setup_title));
-            PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context, "tower", null, null, 0, null);
-            String values = text(card, R.id.home_setup_values);
-            assertTrue(values, values.startsWith(StreamProfileSummary.values(context, config.width, config.height, config.fps, config.bitrate)));
-            assertTrue(values, values.endsWith(context.getString(R.string.home_setup_codec_auto)));
+            assertEquals(context.getString(R.string.home_setup_title), text(card, R.id.home_setup_title));
+            String line = text(card, R.id.home_setup_line);
+            assertEquals(context.getString(R.string.home_setup_line, "Tower"), line);
             // Nothing to press but the close button: the text is no button, and a screen reader hears it as one stop.
             assertFalse(card.isClickable());
             assertFalse(card.findViewById(R.id.home_setup_text).isClickable());
-            assertEquals(text(card, R.id.home_setup_title) + ". " + values,
+            assertEquals(text(card, R.id.home_setup_title) + ". " + line,
                     card.findViewById(R.id.home_setup_text).getContentDescription().toString());
             View close = card.findViewById(R.id.home_setup_dismiss);
             assertTrue(close.isFocusable());
@@ -336,25 +330,6 @@ public class HomeSetupCardTest {
             assertEquals("a resume reads them: they may have changed on other screens", View.VISIBLE, card.getVisibility());
         } finally {
             controller.pause().stop().destroy();
-        }
-    }
-
-    /** Auto uses SDR without a compatible decoder. The card follows the same effective switch as the stream. */
-    @Test
-    public void hdrIsTheSwitchTheStreamStartsWith() {
-        ComputerDetails tower = nativeHost("tower", "Tower", true);
-        try {
-            ReflectionHelpers.setStaticField(com.limelight.preferences.SimpleProfile.class, "cachedCapabilities",
-                    new SimpleProfileModel.Capabilities(1920, 1080, 60, true, false, true, true, false, false, null, null, null));
-            assertTrue(SetupCard.text(context, tower).values, SetupCard.text(context, tower).values.contains(" · SDR · "));
-            PreferenceManager.getDefaultSharedPreferences(context).edit()
-                    .putBoolean("checkbox_enable_hdr", true).commit();
-            ReflectionHelpers.setStaticField(com.limelight.preferences.SimpleProfile.class, "cachedCapabilities",
-                    new SimpleProfileModel.Capabilities(1920, 1080, 60, true, false, true, true, false, true, null, null, null));
-            PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context, "tower", tower.caps, null, 0, null);
-            assertEquals(config.enableHdr, SetupCard.text(context, tower).values.contains(" · HDR · "));
-        } finally {
-            ReflectionHelpers.setStaticField(com.limelight.preferences.SimpleProfile.class, "cachedCapabilities", null);
         }
     }
 

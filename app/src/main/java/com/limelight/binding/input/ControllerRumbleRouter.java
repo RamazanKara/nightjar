@@ -228,13 +228,15 @@ final class ControllerRumbleRouter {
                         }
                     }
                 }
-                // Trigger effects are no host rumble level, so no slot above stands for them. Every pad is
-                // told: a release still on its way finds rumble paused and sends nothing.
+                // Trigger effects and rumble made from sound or waveforms are no host rumble level, so no
+                // slot above stands for them. Every pad is told: a release still on its way finds rumble
+                // paused and sends nothing.
                 for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
-                    if (!usbHasTriggerMotors(ctx)) continue;
                     synchronized (handler.usbRumbleLock) {
                         if (handler.stopped) return;
-                        if (!ctx.destroyed && ctx.device != null) ctx.device.rumbleTriggers((short) 0, (short) 0);
+                        if (ctx.destroyed || ctx.device == null) continue;
+                        if (!stoppedUsbSlots.contains(ctx.controllerNumber)) ctx.device.rumble((short) 0, (short) 0);
+                        if (usbHasTriggerMotors(ctx)) ctx.device.rumbleTriggers((short) 0, (short) 0);
                     }
                 }
                 for (short slot : steamSlotMotors.keySet()) {

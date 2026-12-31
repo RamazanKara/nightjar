@@ -209,10 +209,10 @@ pub(crate) fn shown_text(name: &str) -> String {
     out
 }
 
-/// A name or an IP address (`pc.local`, `192.168.4.2`, `::1`, `[fe80::1%eth0]`): nothing that can
+/// A name or an IP address (`pc.local`, `192.168.6.2`, `::1`, `[fe80::1%eth0]`): nothing that can
 /// end the authority of a URL, or make the address read as something else. A `%` only starts an
 /// IPv6 literal's zone, because a URL parser may decode one anywhere else
-/// (`192.168.4.2%2Eevil.example`), and then connect elsewhere than the dialog says.
+/// (`192.168.6.2%2Eevil.example`), and then connect elsewhere than the dialog says.
 fn address_like(host: &str) -> bool {
     let name_char = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
     let bare = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
@@ -321,7 +321,7 @@ mod tests {
             *byte = index as u8 * 8;
         }
         PairingUri {
-            host: "192.168.4.2".into(),
+            host: "192.168.6.2".into(),
             port: 47989,
             otp: "4821".into(),
             passphrase: "a&b=c d".into(),
@@ -335,7 +335,7 @@ mod tests {
     fn links_round_trip_with_encoding() {
         let uri = invitation().to_uri();
         let mut expected = String::from(
-            "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=4821&pass=a%26b%3Dc%20d&id=0123ABCD&fp=",
+            "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=4821&pass=a%26b%3Dc%20d&id=0123ABCD&fp=",
         );
         for index in 0..32u8 {
             expected.push_str(&format!("{:02x}", index * 8));
@@ -359,7 +359,7 @@ mod tests {
         assert_ne!(from_shell, uri);
         assert_eq!(PairingUri::parse(&from_shell), Some(invitation()));
         assert!(PairingUri::is_link(&uri) && PairingUri::is_link(&from_shell));
-        assert!(!PairingUri::is_link("192.168.4.2"));
+        assert!(!PairingUri::is_link("192.168.6.2"));
         assert_eq!(
             PairingUri::parse(&uri.replacen(PREFIX, "rubylight://pair/x?", 1)),
             None
@@ -398,7 +398,7 @@ mod tests {
             ("port=47989", "port=65536"),
             ("port=47989", "port=+80"),
             ("port=47989&", ""),
-            ("host=192.168.4.2&", ""),
+            ("host=192.168.6.2&", ""),
             ("rubylight://", "https://"),
             ("pass=a%26b", "pass=a%2"),
             ("pass=a%26b", "pass=a%G6b"),
@@ -451,7 +451,7 @@ mod tests {
     #[test]
     fn a_host_is_only_an_address() {
         for host in [
-            "192.168.4.2",
+            "192.168.6.2",
             "pc.local",
             "my_pc-1",
             "[::1]",
@@ -477,8 +477,8 @@ mod tests {
             "pc\u{430}",
             long.as_str(),
             // Decoded by a URL parser, these name somewhere else than the dialog shows.
-            "192.168.4.2%2Eevil.example",
-            "192.168.4.2%2eevil.example",
+            "192.168.6.2%2Eevil.example",
+            "192.168.6.2%2eevil.example",
             "pc%40evil.example",
             "pc.local%",
             "[pc.local%2Eevil.example]",
@@ -544,8 +544,8 @@ mod tests {
         }
         // A name padded to look like the address line stays a name.
         assert_eq!(
-            named("Gaming PC      192.168.4.2:47989"),
-            "Gaming PC 192.168.4.2:47989"
+            named("Gaming PC      192.168.6.2:47989"),
+            "Gaming PC 192.168.6.2:47989"
         );
         assert_eq!(
             named("Gaming\u{a0}\u{2003}\t\u{3000}PC\u{200b} \u{200b} x"),
@@ -572,7 +572,7 @@ mod tests {
             }
             .shown_address()
         };
-        assert_eq!(address("192.168.4.2"), "192.168.4.2:47989");
+        assert_eq!(address("192.168.6.2"), "192.168.6.2:47989");
         assert_eq!(address("fe80::1"), "[fe80::1]:47989");
         assert_eq!(address("[fe80::1]"), "[fe80::1]:47989");
     }
@@ -580,7 +580,7 @@ mod tests {
     #[test]
     fn debug_never_shows_the_pin_or_the_passphrase() {
         let text = format!("{:?}", invitation());
-        assert!(text.contains("192.168.4.2"), "{text}");
+        assert!(text.contains("192.168.6.2"), "{text}");
         assert!(
             !text.contains("4821") && !text.contains("a&b=c d"),
             "{text}"
@@ -590,11 +590,11 @@ mod tests {
     #[test]
     fn address_like_rejects_non_ipv6_colon_and_percent_spoofing() {
         for bad in [
-            "192.168.4.2:80%2Eevil.example",
+            "192.168.6.2:80%2Eevil.example",
             ":%2Eevil.example",
-            "192.168.4.2:47989",
+            "192.168.6.2:47989",
             "cafe.babe:443",
-            "[192.168.4.2:47989]",
+            "[192.168.6.2:47989]",
             "fe80::1%",
         ] {
             let uri = PairingUri {
@@ -608,7 +608,7 @@ mod tests {
             );
         }
         for good in [
-            "192.168.4.2",
+            "192.168.6.2",
             "pc.local",
             "::1",
             "fe80::1%eth0",

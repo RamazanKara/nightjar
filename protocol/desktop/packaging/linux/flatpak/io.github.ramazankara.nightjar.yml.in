@@ -42,12 +42,22 @@ finish-args:
   # lets SDL3 identify the real Steam Deck / controller instead of a generic virtual Xbox pad
   # (adapted from Nonary/moonlight-qt, GPL-3.0).
   - --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro
+  # "Use the game's Steam controller layout" (steam_layout.rs) names the streamed game through the
+  # pipe that Steam reads links from. A named pipe can be written on a read-only mount. Flatpak
+  # refuses to share the pipe alone ("unsupported type"), so it is its folder, without the whole
+  # Steam that Debian's package keeps in there.
+  - --filesystem=~/.steam:ro
+  - --nofilesystem=~/.steam/debian-installation
+  # Its log says which layout it loaded, and those files whether that has gamepad buttons. Nothing
+  # else of Steam's folder, which also holds the player's sign-in.
+  - --filesystem=xdg-data/Steam/logs:ro
+  - --filesystem=xdg-data/Steam/controller_base:ro
+  - --filesystem=xdg-data/Steam/steamapps/common/Steam Controller Configs:ro
+  - --filesystem=xdg-data/Steam/steamapps/workshop/content/241100:ro
   # Gamescope's WSI layer talks to gamescope over its own Wayland socket (GAMESCOPE_WAYLAND_DISPLAY
   # in XDG_RUNTIME_DIR), which --socket=wayland does not share. Do NOT export xdg-run/gamescope-stats:
   # a stale rotating symlink there aborts bubblewrap sandbox setup across SteamOS launches.
   - --filesystem=xdg-run/gamescope-0
-  # Shared runtime lock/state directory for opt-in BenQ GR10 dock VRR recovery on SteamOS.
-  - --filesystem=xdg-run/nightjar-gr10-vrr:create
   # Read-only host OS tree so the x86_64 launcher can probe the host Gamescope WSI Vulkan layer
   # and inspect /run/host/os-release for SteamOS 3.10+ preload safety.
   - --filesystem=host-os:ro

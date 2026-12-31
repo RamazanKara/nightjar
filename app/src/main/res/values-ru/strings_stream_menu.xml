@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Не выбрано</string>
     <string name="stream_web_ui_leaves">При открытии браузера трансляция будет закрыта; игра продолжит работать на ПК.</string>
     <string name="stream_menu_hint">Чтобы открыть Центр управления, %1$s.</string>
-    <string name="stream_menu_hint_swipe">проведите от края экрана</string>
-    <string name="stream_menu_hint_buttons">проведите вверх от нижнего края и нажмите «Назад»</string>
+    <string name="stream_menu_hint_swipe">дважды проведите от края экрана</string>
+    <string name="stream_menu_hint_buttons">проведите вниз от верхнего края и нажмите «Назад»</string>
     <string name="stream_menu_hint_back">нажмите «Назад»</string>
     <string name="stream_menu_hint_controller">нажмите %1$s на контроллере</string>
     <string name="stream_menu_hint_keyboard">нажмите %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Скрытие не подтверждено</string>
     <string name="stream_programs_keep_running">Открытые программы продолжат работать на ПК.</string>
     <string name="stream_end_session_desktop_confirm">Уйти и восстановить ПК?\nПК вернёт себе экран и звук. Открытые программы продолжат работать на нём.</string>
+    <string name="stream_menu_hint_first">Чтобы открыть меню или выйти, %1$s.</string>
 </resources>

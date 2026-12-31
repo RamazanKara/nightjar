@@ -64,6 +64,15 @@ impl Depacketizer {
         }
     }
 
+    /// Whether `d` starts with coded picture data, of a key frame or not.
+    fn is_slice(&self, data: &[u8], d: Desc) -> bool {
+        match (self.codec, self.nal_type(data, d)) {
+            (Codec::H264, Some(t)) => (1..=5).contains(&t),
+            (Codec::Hevc, Some(t)) => t < HEVC_NAL_TYPE_VPS,
+            _ => false,
+        }
+    }
+
     pub(super) fn is_access_unit_delimiter(&self, data: &[u8], d: Desc) -> bool {
         self.nal_is(data, d, H264_NAL_TYPE_AUD, HEVC_NAL_TYPE_AUD)
     }
@@ -157,44 +166,39 @@ impl Depacketizer {
         self.frame_type = FrameType::Idr;
     }
 
-    /// A long prefix SEI can push the first slice (or part of its start code) past
-    /// the first packet. Look through that prefix once the contiguous bytes exist.
-    /// The parameter sets and SEI alone do not prove this is a recovery picture.
-    pub(super) fn finish_split_key_prefix(&mut self) {
-        if self.frame_type == FrameType::Idr
-            || !matches!(
-                self.buffers.first().map(|b| b.kind),
-                Some(BufferType::Vps | BufferType::Sps)
-            )
-        {
+    /// Long parameter sets or SEI can push the first slice of a key frame, or part of its start
+    /// code, past the first packet. Now that all its bytes are there, take them apart.
+    /// The headers alone do not prove this is a recovery picture.
+    pub(super) fn finish_split_headers(&mut self) {
+        if !std::mem::take(&mut self.split_headers) {
             return;
         }
-        let Some(pic) = self.buffers.iter().find(|b| b.kind == BufferType::PicData) else {
-            return;
+        let whole = std::mem::take(&mut self.data);
+        self.data.reserve(whole.len());
+        self.buffers.clear();
+        let cur = Desc {
+            offset: 0,
+            length: whole.len(),
         };
-        let mut cur = Desc {
-            offset: pic.range.start,
-            length: self.data.len() - pic.range.start,
-        };
-        while self.is_sei_nal(&self.data, cur) {
-            Self::skip_to_next_nal_or_end(&self.data, &mut cur);
-        }
-        if self.is_seq_reference_frame_start(&self.data, cur) {
-            self.accept_key_slice();
-        }
+        self.process_avc_hevc_payload_slow(&whole, cur, 0..0, true);
     }
 
-    /// The first packet of an H.264 or HEVC key frame: parameter sets padded apart, then
-    /// the picture data to the end of the packet. Prefix SEI (`sei`, the run before the
+    /// The first packet of an H.264 or HEVC key frame, or the `whole` frame: parameter sets
+    /// padded apart, then the picture data to the end. Prefix SEI (`sei`, the run before the
     /// parameter sets, and any between them) goes with the picture data, after every
     /// parameter set: renderers hand parameter sets to the decoder on their own, so picture
-    /// data before one would be overwritten.
+    /// data before one would be overwritten. A packet that ends before the first slice may have
+    /// cut a header in two: its bytes stay as they are until [`Self::finish_split_headers`].
     pub(super) fn process_avc_hevc_payload_slow(
         &mut self,
         data: &[u8],
         mut cur: Desc,
         sei: Range<usize>,
+        whole: bool,
     ) {
+        let headers = sei.start;
+        let (bytes_before, buffers_before) = (self.data.len(), self.buffers.len());
+        let mut has_slice = false;
         let mut held = std::mem::take(&mut self.held);
         held.clear();
         if !sei.is_empty() {
@@ -215,6 +219,7 @@ impl Depacketizer {
             }
 
             let start = cur.offset;
+            has_slice = has_slice || self.is_slice(data, cur);
             let mut contains_pic_data = false;
             if self.is_seq_reference_frame_start(data, cur) {
                 self.accept_key_slice();
@@ -235,7 +240,15 @@ impl Depacketizer {
             }
             self.queue_fragment(fragment);
         }
-        // SEI at the packet's end: the picture data follows in the next packet.
+        if !whole && !has_slice {
+            held.clear();
+            self.held = held;
+            self.data.truncate(bytes_before);
+            self.buffers.truncate(buffers_before);
+            self.queue_fragment(&data[headers..]);
+            self.split_headers = true;
+            return;
+        }
         for range in held.drain(..) {
             self.queue_fragment(&data[range]);
         }

@@ -15,7 +15,7 @@ param(
     [string]$Remote = 'nuc',
     [string]$RemoteDir = '~/nj-g3-run',
     [string]$Bin = 'bin',   # the folder of RemoteDir with nightjar (and the SDK library)
-    [string]$HostIp = '192.168.4.69',
+    [string]$HostIp = '192.168.6.69',
     [int[]]$Bitrates = @(300000),
     [int]$Seconds = 60,
     [int]$Width = 1920,

@@ -3,7 +3,7 @@
 # <Dir>\cfg as its settings folder, streaming from <Address> for <Seconds>, and leaves the timing
 # CSV and the client's output in <Dir>\out.
 #
-#   pyrowave-laptop-leg.ps1 -Dir C:\tests\njac -Name 01-A-133 -Seconds 60 -Address 192.168.4.69:48463
+#   pyrowave-laptop-leg.ps1 -Dir C:\tests\njac -Name 01-A-133 -Seconds 60 -Address 192.168.6.69:48463
 param(
     [Parameter(Mandatory)][string]$Dir,
     [Parameter(Mandatory)][string]$Name,

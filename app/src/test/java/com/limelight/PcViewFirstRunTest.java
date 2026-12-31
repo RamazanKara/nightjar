@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.net.NetworkCapabilities;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.view.View;
@@ -42,8 +43,9 @@ import java.util.concurrent.CountDownLatch;
 
 /**
  * First run on the PCs page: the scan's bird stands over the words while PCs are looked for and rests the moment discovery stops
- * or a PC is found; the first PCs stand under the words until one is paired, and Add PC is ruby only until a PC is found: then
- * the action of each PC that is up is.
+ * or a PC is found; the words are the three steps to a first PC, or why this device cannot find one, with the button for it. The
+ * first PCs stand under the words until one is paired. The first action is ruby until a PC is found: then the action of each PC
+ * that is up is.
  * With NIGHTJAR_PREVIEW_OUTPUT set, the pictures of both states go to {@code first-run/}.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -155,29 +157,184 @@ public class PcViewFirstRunTest {
             Library screen = controller.get();
             TextView title = screen.findViewById(R.id.discovery_message);
             TextView hint = screen.findViewById(R.id.discovery_hint);
+            View steps = screen.findViewById(R.id.first_run_steps);
             assertEquals(screen.getString(R.string.searching_pc), title.getText().toString());
-            assertEquals(screen.getString(R.string.discovery_start), hint.getText().toString());
+            assertTrue("whoever has nothing on the PC yet does not wait for the search", steps.isShown());
+            assertFalse(hint.isShown());
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
-            assertEquals(screen.getString(R.string.discovery_still_looking), hint.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_none), title.getText().toString());
+            assertTrue(steps.isShown());
             assertTrue(screen.findViewById(R.id.discovery_help).performClick());
             settle();
             android.app.Dialog guide = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(guide.isShowing());
             TextView directions = guide.findViewById(android.R.id.message);
-            assertTrue(directions.getText().toString().contains(screen.getString(R.string.pc_list_not_seen_hint)));
+            for (int part : new int[] {R.string.first_run_step_app, R.string.guide_pair, R.string.guide_missing_text}) {
+                assertTrue(directions.getText().toString().contains(screen.getString(part)));
+            }
             guide.dismiss();
             controller.pause().resume();
-            assertEquals(screen.getString(R.string.discovery_start), hint.getText().toString());
+            assertEquals(screen.getString(R.string.searching_pc), title.getText().toString());
             support.report(unpaired("p", "Laptop"));
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
-            assertEquals("with a PC to pair with, the words say how", screen.getString(R.string.guide_text), hint.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_choose), title.getText().toString());
+            assertTrue("with a PC to pair with, the words say how", hint.isShown());
+            assertFalse("and the steps to one are done", steps.isShown());
             screen.dropRemovedComputers();
-            assertTrue(hint.isShown());
+            assertTrue(steps.isShown());
+            assertFalse(hint.isShown());
             assertEquals(screen.getString(R.string.searching_pc), title.getText().toString());
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
-            assertEquals(screen.getString(R.string.discovery_still_looking), hint.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_none), title.getText().toString());
         } finally {
             controller.pause().stop().destroy();
+        }
+    }
+
+    private static boolean ruby(View button) {
+        return org.robolectric.util.ReflectionHelpers.<Boolean>getField(button, "moon");
+    }
+
+    /** What this device knows itself needs no search: it says so at once, with the button for it, and takes both back once it is mended. */
+    @Test
+    @Config(qualifiers = PHONE + "-night-xhdpi")
+    public void aDeviceOnNoNetworkSaysSoAndOpensItsWifiSettings() {
+        TestNetwork.only();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            TextView title = screen.findViewById(R.id.discovery_message), router = screen.findViewById(R.id.first_run_router);
+            TextView settings = screen.findViewById(R.id.discovery_settings);
+            assertEquals(screen.getString(R.string.first_run_none), title.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_offline), router.getText().toString());
+            TestNetwork.only(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_BLUETOOTH);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
+            assertEquals("neither leads to the PC", screen.getString(R.string.first_run_offline), router.getText().toString());
+            assertEquals(screen.getString(R.string.first_run_wifi_settings), settings.getText().toString());
+            assertTrue(settings.isShown() && ruby(settings));
+            assertFalse("one ruby action", ruby(screen.findViewById(R.id.discovery_add)));
+            settings.performClick();
+            assertEquals(android.provider.Settings.ACTION_WIFI_SETTINGS, Shadows.shadowOf(screen).getNextStartedActivity().getAction());
+
+            TestNetwork.only(NetworkCapabilities.TRANSPORT_WIFI);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(screen.getString(R.string.first_run_step_router), router.getText().toString());
+            assertFalse(settings.isShown());
+            assertTrue(ruby(screen.findViewById(R.id.discovery_add)));
+        } finally {
+            controller.pause().stop().destroy();
+            TestNetwork.reset();
+        }
+    }
+
+    /** A VPN lets most devices see their own network, and many have one on to reach their PC: it takes no button's place. */
+    @Test
+    @Config(qualifiers = PHONE + "-night-xhdpi")
+    public void aVpnIsNamedOnceTheSearchFoundNothing() {
+        TestNetwork.only(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_VPN);
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            TextView router = screen.findViewById(R.id.first_run_router);
+            View vpn = screen.findViewById(R.id.discovery_vpn), add = screen.findViewById(R.id.discovery_add);
+            int ink = router.getCurrentTextColor();
+            assertEquals(screen.getString(R.string.first_run_step_router), router.getText().toString());
+            assertFalse(vpn.isShown());
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
+            assertEquals(screen.getString(R.string.first_run_vpn), router.getText().toString());
+            assertEquals("a hint, no fault", ink, router.getCurrentTextColor());
+            assertFalse(screen.findViewById(R.id.discovery_settings).isShown());
+            assertTrue(ruby(add));
+            ScreenShots.fit(screen, 824, 1830);
+            assertTrue("last", vpn.isShown() && top(vpn) > top(add));
+            vpn.performClick();
+            assertEquals(android.provider.Settings.ACTION_VPN_SETTINGS, Shadows.shadowOf(screen).getNextStartedActivity().getAction());
+        } finally {
+            controller.pause().stop().destroy();
+            TestNetwork.reset();
+        }
+    }
+
+    @Test
+    public void onlyWhatKeepsEveryPcAwayIsNamed() {
+        assertEquals("mobile data beside a hotspot or Wi-Fi", R.string.first_run_step_router, FirstRunWords.step(true, true, false, true));
+        assertEquals(R.string.first_run_mobile_data, FirstRunWords.step(false, true, false, false));
+        assertEquals("a VPN over mobile data", R.string.first_run_mobile_data, FirstRunWords.step(false, true, true, true));
+        assertEquals(R.string.first_run_offline, FirstRunWords.step(false, false, false, false));
+        assertEquals("only the VPN is left", R.string.first_run_offline, FirstRunWords.step(false, false, true, true));
+        assertEquals(R.string.first_run_step_router, FirstRunWords.step(true, false, true, false));
+        assertEquals(R.string.first_run_vpn, FirstRunWords.step(true, false, true, true));
+    }
+
+    /** The PC shows a code that adds and pairs it at once: with a camera that is the shortest way, and Add PC stays beside it. */
+    @Test
+    @Config(qualifiers = PHONE + "-night-xhdpi")
+    public void withACameraTheCodeOnThePcComesFirst() {
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            View scan = screen.findViewById(R.id.discovery_scan), add = screen.findViewById(R.id.discovery_add);
+            ScreenShots.fit(screen, 824, 1830);
+            assertTrue(scan.isShown() && ruby(scan));
+            assertTrue(add.isShown());
+            assertFalse(ruby(add));
+            assertEquals("in one row", top(scan), top(add));
+            assertEquals(screen.getString(R.string.first_run_step_scan), ((TextView) screen.findViewById(R.id.first_run_appears)).getText().toString());
+            scan.performClick();
+            assertTrue(Shadows.shadowOf(screen).getNextStartedActivity()
+                    .getBooleanExtra(com.limelight.preferences.AddComputerManually.EXTRA_SCAN, false));
+            support.report(unpaired("a", "Alpha"));
+            assertFalse("the PC that was found is one press away", scan.isShown());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** A TV's webcam is not held up to the PC's screen: the code stays a choice of Add PC there. */
+    @Test
+    @Config(qualifiers = TV + "-night-xhdpi")
+    public void aTvWithAWebcamStartsOnAddPc() {
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            ScreenShots.fit(screen, 1920, 1080);
+            assertFalse(screen.findViewById(R.id.discovery_scan).isShown());
+            assertTrue(ruby(screen.findViewById(R.id.discovery_add)));
+            assertEquals(screen.getString(R.string.first_run_step_appears), ((TextView) screen.findViewById(R.id.first_run_appears)).getText().toString());
+            screen.findViewById(R.id.discovery_add).performClick();
+            assertFalse("no choice before the address", Shadows.shadowOf(screen).getNextStartedActivity()
+                    .getBooleanExtra(com.limelight.preferences.AddComputerManually.EXTRA_SCAN, false));
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** The remote starts on what helps, and reaches the rest from there. */
+    @Test
+    @Config(qualifiers = TV + "-night-xhdpi")
+    public void aTvOnNoNetworkStartsOnItsSettings() {
+        TestNetwork.only();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            com.limelight.ui.TvScreensPreviewTest.leaveTouchMode(screen);
+            ScreenShots.fit(screen, 1920, 1080);
+            View settings = screen.findViewById(R.id.discovery_settings), add = screen.findViewById(R.id.discovery_add);
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_UP);
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue("Down from the tabs", settings.isFocused());
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertTrue(add.isFocused());
+            com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_LEFT);
+            assertTrue(settings.isFocused());
+            TestNetwork.only(NetworkCapabilities.TRANSPORT_ETHERNET);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue("the button left with its reason, not the focus", add.isFocused());
+        } finally {
+            controller.pause().stop().destroy();
+            TestNetwork.reset();
         }
     }
 
@@ -213,10 +370,62 @@ public class PcViewFirstRunTest {
         }
     }
 
+    /** The bird gives way to larger words: their actions are on the screen without a scroll. */
+    @Test
+    @Config(qualifiers = "w393dp-h851dp-port-night-xhdpi")
+    public void theLargestTextKeepsItsActionsInView() {
+        RuntimeEnvironment.setFontScale(2f);
+        TestCamera.plugIn();
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            ScreenShots.fit(screen, 786, 1702);
+            ScreenShots.fit(screen, 786, 1702);
+            View window = screen.findViewById(R.id.no_pc_found_layout), scan = screen.findViewById(R.id.discovery_scan);
+            assertTrue(scan.isShown());
+            assertTrue(top(scan) + scan.getHeight() + " in " + (top(window) + window.getHeight()),
+                    top(scan) + scan.getHeight() <= top(window) + window.getHeight());
+        } finally {
+            controller.pause().stop().destroy();
+            RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
+    /** How to connect, on a TV: a remote reads all of it without scrolling, no last word alone in its row, in the longest languages too. */
+    @Test
+    @Config(qualifiers = TV + "-night-xhdpi")
+    public void theGuideFitsATv() {
+        for (String language : new String[] {"en", "de", "fr", "ru"}) {
+            RuntimeEnvironment.setQualifiers("+" + language);
+            ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+            try {
+                controller.get().findViewById(R.id.discovery_help).performClick();
+                settle();
+                android.app.Dialog guide = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                View decor = guide.getWindow().getDecorView();
+                decor.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST),
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.AT_MOST));
+                decor.layout(0, 0, decor.getMeasuredWidth(), decor.getMeasuredHeight());
+                TextView words = guide.findViewById(android.R.id.message);
+                assertFalse(language + " scrolls", ((View) words.getParent().getParent()).canScrollVertically(1));
+                for (int row = 1; row < words.getLineCount(); row++) {
+                    int start = words.getLayout().getLineStart(row);
+                    String text = words.getText().subSequence(start, words.getLayout().getLineEnd(row)).toString().trim();
+                    boolean goesOn = words.getText().charAt(start - 1) != '\n';
+                    assertTrue(language + ": \"" + text + "\" stands alone", !goesOn || text.contains(" "));
+                }
+                guide.dismiss();
+            } finally {
+                controller.pause().stop().destroy();
+            }
+        }
+    }
+
     /** A phone held sideways has little height: the words and their actions fit it, beside the bird. */
     @Test
     @Config(qualifiers = "w640dp-h360dp-land-night-xhdpi")
     public void aShortWindowKeepsItsActionsInView() {
+        TestCamera.plugIn();
         ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
         try {
             Library screen = controller.get();
@@ -224,7 +433,7 @@ public class PcViewFirstRunTest {
             View column = screen.findViewById(R.id.first_run);
             View window = screen.findViewById(R.id.no_pc_found_layout);
             assertTrue("nothing to scroll for", column.getHeight() <= window.getHeight());
-            // The words for a search that found nothing are the longer ones.
+            assertTrue(screen.findViewById(R.id.discovery_scan).isShown());
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
             ScreenShots.fit(screen, 1280, 720);
             ScreenShots.fit(screen, 1280, 720);
@@ -358,7 +567,7 @@ public class PcViewFirstRunTest {
             assertEquals(screen.getString(R.string.pcview_menu_pair_pc), amber(only).getText().toString());
             assertNull("the play mark is Resume's", amber(only).getIcon());
             assertEquals(View.GONE, quiet(only).getVisibility());
-            assertFalse("Add PC steps down", org.robolectric.util.ReflectionHelpers.<Boolean>getField(screen.findViewById(R.id.discovery_add), "moon"));
+            assertFalse("Add PC steps down", ruby(screen.findViewById(R.id.discovery_add)));
 
             // A paired PC that is up sorts before one that is not paired; both are up, so both actions are ruby.
             support.report(ready("r", "Desk"));

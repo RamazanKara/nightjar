@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">Der PC konnte den Stream nicht starten.\n\n%1$s (Fehler %2$d)</string>
+    <string name="startup_host_message">Der PC konnte diesen Stream nicht starten.\nDer PC meldet: %1$s (Fehler %2$d)</string>
     <string name="startup_launch_cancelled">Start abgebrochen.</string>
     <string name="startup_confirmation_timed_out">Du hast nicht rechtzeitig bestätigt. Starte es erneut.</string>
     <string name="startup_confirmation_rejected">Die Sitzung auf dem PC hat sich geändert, bevor du bestätigt hast. Starte es erneut.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Das Video konnte auf diesem Gerät nicht gestartet werden.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Dieses Gerät kann das Video nicht abspielen.\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave braucht für %1$d × %2$d bei %3$d fps %4$d Mbps, diese Verbindung schafft %5$d Mbps.</string>
-    <string name="startup_not_started">Der Stream konnte nicht starten.\n\nFehler %1$s</string>
+    <string name="startup_not_started">Der Stream konnte nicht starten.\nPrüfe, ob Nightjar und die Streaming-App auf dem PC aktuell sind (Fehler %1$s).</string>
     <string name="startup_audio_failed">Der Ton konnte auf diesem Gerät nicht starten. Prüfe die Tonausgabe und versuche es dann noch einmal.</string>
+    <string name="no_picture_blocked">Der PC hat geantwortet, aber eine Firewall oder der Router blockiert den Stream.\nErlaube die Streaming-App in der Firewall des PCs und versuche es erneut.</string>
+    <string name="no_picture_pc_failed">Der PC konnte kein Bild senden.\nVersuche es erneut. Wenn es wieder passiert, starte den PC neu und aktualisiere seinen Grafiktreiber.</string>
+    <string name="no_picture_lost">Der PC meldet keinen Fehler, aber hier kommt kein Bild an.\nEin VPN oder der Router blockiert es vielleicht. Versuche es ohne VPN oder in einem anderen Netzwerk.</string>
 </resources>

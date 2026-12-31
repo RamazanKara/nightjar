@@ -17,8 +17,8 @@ fn desktop_default_serializes_every_catalog_field_except_skipped_and_retired() {
         .map(String::as_str)
         .collect();
 
-    // `packet_size` is #[serde(skip)].
-    let skipped = BTreeSet::from(["packet_size"]);
+    // `packet_size` and `no_usb_devices` are #[serde(skip)].
+    let skipped = BTreeSet::from(["packet_size", "no_usb_devices"]);
     let expected: BTreeSet<&str> = DESKTOP_SETTING_KEYS
         .iter()
         .copied()
@@ -48,7 +48,6 @@ fn desktop_ux_control_settings_default_off_and_override_scopes_match() {
     assert!(!defaults.pointer_region_lock);
     assert!(!defaults.disable_ui_gamepad);
     assert!(!defaults.floating_stream_button);
-    assert!(!defaults.floating_button_stick_clicks);
     assert!(defaults.home_artwork);
 
     // Layer-overridable stream settings vs global app settings.

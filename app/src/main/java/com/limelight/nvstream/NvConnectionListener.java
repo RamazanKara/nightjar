@@ -18,6 +18,9 @@ public interface NvConnectionListener {
     void displayMessage(String message);
     void displayTransientMessage(String message);
 
+    /** The stream starts without the 4:4:4 the player chose. */
+    default void fullColorLost(String message) { displayTransientMessage(message); }
+
     /** The player requested a specific Dolby format and the connected stream is using Opus. */
     default void audioPassthroughFallback(String message) { displayTransientMessage(message); }
 

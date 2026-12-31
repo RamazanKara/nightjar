@@ -323,6 +323,9 @@ impl Launcher {
         // Arrow keys and the D-pad move the focus at the end of a pass, where egui never reports
         // `gained_focus`: the move shows here as a new focused key, and the item scrolls into view
         // on that too (Tab moves report both; scrolling twice is one scroll).
+        if response.has_focus() {
+            self.walk.sent = None;
+        }
         if response.has_focus() && self.focused_key.as_deref() != Some(key) {
             self.focused_key = Some(key.to_owned());
             self.reveal(response);
@@ -343,6 +346,7 @@ impl Launcher {
         if self.restore_key.as_deref() == Some(key) {
             self.restore_key = None;
             self.focus_screen = false;
+            self.walk.sent = Some(key.to_owned());
             response.request_focus();
             self.reveal(response);
         } else if first && self.focus_screen && self.restore_key.is_none() {

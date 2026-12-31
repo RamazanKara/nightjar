@@ -256,6 +256,7 @@ pub(crate) fn connect(
         launch_curtain: plan.audio_only.is_none() && !crate::second_screen::this_process(),
         party_audio: role == AppRole::Stream && plan.info.capabilities.party_audio_control(),
         motion_cover: settings.motion_cover,
+        running_game: settings.steam_game_layout && crate::gamepad::launched_in_steam(),
         headphone_surround: spatial_sound.plan.headphone_surround,
         ..Default::default()
     };
@@ -703,7 +704,8 @@ pub(crate) fn connect(
     };
     let watch = roam_watch(settings, &host.address, &shared);
     let roam_shared = shared.clone();
-    let usb_ask_started = settings.usb_forwarding && plan.info.capabilities.has(Feature::NativeApi);
+    let usb_ask_started =
+        !settings.no_usb_devices && plan.info.capabilities.has(Feature::NativeApi);
     if usb_ask_started {
         let usb_client = client.clone();
         let usb_shared = shared.clone();
@@ -731,6 +733,7 @@ pub(crate) fn connect(
         watch.is_some() && settings.client_roaming,
     );
     config.speakers_only = plan.speakers_only();
+    config.first_video_wait = plan.first_video_wait();
     config.frame_warp = frame_warp.clone();
     config.cursor_shape_large = plan.info.capabilities.cursor_shape_large();
     config.cursor_state = plan.info.capabilities.cursor_state();
@@ -880,6 +883,9 @@ pub(crate) fn connect(
         guests_changed: outcome
             .host_control_messages
             .contains(&rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE),
+        running_game: outcome
+            .host_control_messages
+            .contains(&rubylight_protocol::running_game::RUNNING_GAME_MESSAGE_TYPE),
         launch_curtain: outcome
             .host_control_messages
             .contains(&rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE),
@@ -941,18 +947,16 @@ pub(crate) fn connect(
         party_audio_control: outcome
             .host_control_messages
             .contains(&rubylight_protocol::party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE),
-        usb: if !settings.usb_forwarding {
-            Availability::Unknown
-        } else if !usb_ask_started {
-            crate::usb::availability(&plan.info.capabilities, None)
+        usb: if !usb_ask_started {
+            crate::usb::Offer::NONE
         } else if let Some(native) = lock(&shared.usb_native).take() {
-            crate::usb::availability(&plan.info.capabilities, Some(native))
+            crate::usb::offer(&plan.info.capabilities, Some(native))
         } else {
             // Defer waiting on slow/stalled hosts to Streaming::pump so connect readiness never blocks on USB metadata.
             shared
                 .usb_pending
                 .store(true, std::sync::atomic::Ordering::Release);
-            Availability::Unknown
+            crate::usb::Offer::NONE
         },
         touch: outcome.sunshine_feature_flags
             & nightjar_core::control::negotiation::feature::PEN_TOUCH_EVENTS

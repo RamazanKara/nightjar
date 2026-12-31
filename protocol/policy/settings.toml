@@ -28,6 +28,7 @@ decode_queue_frames_default = 15
 quality_min_short_edges = [360, 540, 720, 1080, 1440]
 quality_min_fps = [30, 45, 60, 90, 120]
 network_grace_choices_s = [0, 15, 20, 30, 60]
+screen_timeout_choices_min = [0, 5, 10, 20, 30]
 sharp_color_desktop_keys = ["prefer_yuv444"]
 sharp_color_android_keys = ["checkbox_yuv444"]
 removed_auto_bitrate_limit_android_keys = ["list_auto_bitrate_min_kbps", "list_auto_bitrate_max_kbps"]
@@ -646,6 +647,25 @@ key = "overlay_opacity"
 replacement = "overlay_panel_opacity"
 reason = "Was a share of the panel's own 80 %; folded into the panel's real opacity"
 
+[[retired]]
+platform = "android"
+key = "checkbox_usb_forwarding"
+replacement = "checkbox_usb_auto_forwarding"
+in_android_retired_set = true
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
+[[retired]]
+platform = "desktop"
+key = "usb_forwarding"
+replacement = "usb_auto_forwarding"
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
+[[retired]]
+platform = "desktop"
+key = "steamos_dock_vrr_recovery"
+replacement = ""
+reason = "Reset of one Steam Deck dock before a stream removed; plugging the dock in again does the same"
+
 [[renamed]]
 platform = "android"
 old = "performance_overlay_opacity"
@@ -701,6 +721,12 @@ name = "MOBILE_BITRATE_PREF_STRING"
 vis = "package"
 type = "String"
 value = "list_mobile_bitrate_kbps"
+
+[[android_const]]
+name = "SCREEN_TIMEOUT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "screen_timeout_minutes"
 
 [[android_const]]
 name = "PREFS_VERSION_PREF_STRING"
@@ -1073,12 +1099,6 @@ name = "SOUND_AS_MEDIA_PREF_STRING"
 vis = "package"
 type = "String"
 value = "checkbox_sound_as_media"
-
-[[android_const]]
-name = "USB_FORWARDING_PREF_STRING"
-vis = "package"
-type = "String"
-value = "checkbox_usb_forwarding"
 
 [[android_const]]
 name = "USB_AUTO_FORWARDING_PREF_STRING"
@@ -2436,7 +2456,7 @@ xml_default = "auto"
 scope = "layer"
 desktop_key = "hdr_format"
 shown_only = "while HDR is on"
-advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
+advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. On newer Snapdragon devices, whose decoders lose HDR10+ in their fastest mode, Automatic and No Dolby Vision show HDR10 instead of HDR10+; HDR10+ (adds delay) shows HDR10+ there for up to 10 ms more decoding time, never asks for Dolby Vision or HLG, and is listed only on such a device with an HDR10+ screen, or while it is selected. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
 
 [[android_setting]]
 key = "checkbox_hdr_window_color_mode"
@@ -2494,7 +2514,7 @@ kind = "action"
 scope = "layer"
 desktop_key = "prefer_yuv444"
 picker = { array = "@array/sharp_color_names", default_index = 0 }
-advice = "Off by default. On streams full color detail (4:4:4) so colored text and thin lines stay crisp: native 4:4:4 where this device decodes it and the PC encodes it, else packed full chroma where both offer it (HEVC or AV1), else neither, and the app says once per PC why not. With PyroWave it asks for PyroWave 4:4:4 where the PC and this device offer it. HDR keeps priority: packed full chroma runs with HDR only where both sides have a 10-bit packed mode. Stored as `checkbox_yuv444`; older `experimental_packed_444` values migrate automatically. The decision is nightjar-core's, the same as desktop Nightjar's."
+advice = "Off by default. On streams full color detail (4:4:4) so colored text and thin lines stay crisp: native 4:4:4 where this device decodes it and the PC encodes it, else packed full chroma where both offer it (HEVC or AV1), else neither, and the start of the stream says why not. With PyroWave it asks for PyroWave 4:4:4 where the PC and this device offer it. HDR keeps priority: packed full chroma runs with HDR only where both sides have a 10-bit packed mode. Stored as `checkbox_yuv444`; older `experimental_packed_444` values migrate automatically. The decision is nightjar-core's, the same as desktop Nightjar's."
 
 [[android_setting]]
 key = "checkbox_enable_sdr_10bit"
@@ -2620,6 +2640,17 @@ kind = "list"
 xml_default = "auto"
 scope = "global"
 advice = "Automatic uses landscape on phones and any orientation on tablets, squarish screens, windows and external displays. Landscape, Reverse landscape and Portrait lock the screen; Landscape (either side) turns over with the phone even when rotation is locked, but never to portrait; Rotate with device follows it within the system rotation lock. A host streaming from its virtual display starts the stream in the screen's shape, and with Rotate with device asks for the turned size while the stream runs where the host takes in-stream reconfigure. Other hosts keep the stream's size and Video scaling fits it into the turned screen. Hidden on TVs. See [orientation](video-and-latency.md#orientation)."
+
+[[android_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "0"
+scope = "global"
+desktop_key = "screen_timeout_minutes"
+advice = "Minutes without input after which a stream stops keeping the screen on; 0, the default, keeps it on for the whole stream. The device's own screen timeout, or the screensaver of a TV, then counts from that moment, so the screen goes off a little later than the chosen time. Keys, touches, a mouse, a remote and a controller's buttons, sticks and triggers keep it on again; a gyro and the small drift of a stick at rest do not. When the screen goes off, the stream is kept or ended as when you leave Nightjar. Read at stream start. See [Screen during a stream](video-and-latency.md#screen-during-a-stream)."
 
 [[android_setting]]
 key = "checkbox_vrr"
@@ -2917,7 +2948,7 @@ kind = "int"
 xml_default = "7"
 scope = "global"
 desktop_key = "deadzone"
-advice = "Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top."
+advice = "Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top. A Look (Stick) touch zone does not use this; it has its own **Skip the game's dead zone**, 0–40%."
 
 [[android_setting]]
 key = "seekbar_stick_outer_deadzone"
@@ -3125,7 +3156,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. Controllers that already report their own battery are unaffected."
+advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. SHIELD controllers and controllers that Nightjar reads over USB keep showing their own battery."
 
 [[android_setting]]
 key = "list_steam_haptics_target"
@@ -3780,27 +3811,15 @@ scope = "global"
 advice = "Enable to read a wired Nintendo Switch Pro Controller directly: calibrated sticks, Home and Capture, motion, rumble, player lights and battery. Accept Android's USB permission during a stream; Bluetooth and Joy-Con keep Android's input path. See [Switch Pro over USB](controls.md#switch-pro-over-usb)."
 
 [[android_setting]]
-key = "checkbox_usb_forwarding"
-search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough"]
-category = "category_usb_controllers"
-tier = "more"
-kind = "bool"
-xml_default = "false"
-scope = "global"
-desktop_key = "usb_forwarding"
-advice = "Off by default. Adds USB devices to the Control Center, which hands a device plugged into this one (a drawing tablet, a security key) to the PC until you detach or unplug it or the stream ends. Needs a PC that offers USB forwarding (Rubylight 3.0); hubs and controllers the drivers above take are not listed."
-
-[[android_setting]]
 key = "checkbox_usb_auto_forwarding"
-search = ["auto attach"]
+search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"]
 category = "category_usb_controllers"
 tier = "more"
 kind = "bool"
 xml_default = "true"
 scope = "layer"
 desktop_key = "usb_auto_forwarding"
-shown_while = { parent = "checkbox_usb_forwarding", on = true }
-advice = "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand."
+advice = "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand under USB devices in the Control Center; see [USB devices](sharing.md#usb-devices)."
 
 [[android_setting]]
 key = "list_audio_config"
@@ -3980,7 +3999,7 @@ kind = "list"
 xml_default = "pause"
 scope = "global"
 picker = { array = "@array/during_calls_names", default_index = 0 }
-advice = "Pause keeps a private call away from the PC: while a call is on, this device plays no game sound and sends no microphone, and the stream says so with a Keep playing button for that call. Choose Keep playing for voice chat in an app on this device, such as Discord; Android may still give the microphone to that app alone. A phone call always pauses. Applies to the next stream."
+advice = "Pause keeps a private call away from the PC: while a call is on, this device plays no game sound and sends no microphone, and the stream says so with a Keep playing button for that call. Choose Keep playing for voice chat in an app on this device, such as Discord; Android may still give the microphone to that app alone. A phone call always pauses. With Pause the game is also quieter for as long as the assistant or a navigation app speaks on this device; music and notification tones change nothing. Applies to the next stream."
 
 [[android_setting]]
 key = "checkbox_enable_audiofx"
@@ -4001,7 +4020,7 @@ xml_default = "off"
 scope = "global"
 desktop_key = "audio_passthrough"
 picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
-advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
+advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. If an optical or older ARC receiver plays only stereo, choose Dolby Digital for optical or ARC, listed only where the output takes it. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
 
 [[android_setting]]
 key = "list_sound_buffer"
@@ -4244,7 +4263,7 @@ kind = "bool"
 xml_default = "true"
 scope = "global"
 desktop_key = "hide_connection_warnings"
-advice = "On by default. Hides automatic in-stream and post-stream warnings, hints, and stutter popups (manual Stream Doctor in the Control Center stays available). Turn off to restore automatic stream warnings and hints. The daily word that a network may charge for data shows either way."
+advice = "On by default. Hides automatic in-stream and post-stream warnings, hints, and stutter popups (manual Stream Doctor in the Control Center stays available). Turn off to restore automatic stream warnings and hints. Shown either way, once per stream: the PC lowered a bitrate you chose yourself, or 4:4:4 full color you turned on is not in this stream. The daily word that a network may charge for data shows either way."
 
 [[android_setting]]
 key = "checkbox_dual_screen"
@@ -4307,6 +4326,7 @@ category = "category_streaming"
 tier = "more"
 kind = "action"
 scope = "global"
+desktop_key = "compact_overlay_metrics"
 advice = "Choose Mini, Standard, Detailed or Classic HUD style, toggle individual metrics (FPS, decode time, bitrate, RTT/loss, host CPU/GPU), enable HDR contrast boost, or reset a custom dragged overlay position. Also available live from the Control Center's Overlay and diagnostics page. When Performance overlay and Dual screen mode are both off, the editor is hidden by default. Search leads to Performance overlay. Saved customizations keep the row visible but inactive."
 
 [[android_setting]]
@@ -4834,6 +4854,14 @@ override_allowed = true
 android_key = "checkbox_enable_hdr"
 
 [[desktop_setting]]
+key = "hdr_screen_switch"
+search = ["use hdr", "windows hdr", "auto hdr"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "hdr_desktop_brightness"
 rust_type = "bool"
 default_expr = "false"
@@ -4963,6 +4991,14 @@ override_allowed = true
 android_key = "video_scaling"
 
 [[desktop_setting]]
+key = "screen_timeout_minutes"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "screen_timeout_minutes"
+
+[[desktop_setting]]
 key = "align_video_top"
 rust_type = "bool"
 default_expr = "false"
@@ -5022,7 +5058,7 @@ android_key = "checkbox_phase_lock"
 key = "webos_game_mode"
 search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
 rust_type = "bool"
-default_expr = "false"
+default_expr = "true"
 scope = "global"
 override_allowed = false
 
@@ -5064,6 +5100,15 @@ default_expr = "80"
 scope = "layer"
 override_allowed = true
 android_key = "performance_overlay_panel_opacity"
+
+[[desktop_setting]]
+key = "compact_overlay_metrics"
+search = ["customize performance hud", "decode time", "round trip", "packet loss", "cpu usage", "gpu usage"]
+rust_type = "u32"
+default_expr = "nightjar_policy::overlay::COMPACT_METRICS"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_customize"
 
 [[desktop_setting]]
 key = "compact_overlay_device_info"
@@ -5263,13 +5308,6 @@ override_allowed = true
 android_key = "list_guide_menu_hold"
 
 [[desktop_setting]]
-key = "home_button_home_screen"
-rust_type = "bool"
-default_expr = "false"
-scope = "layer"
-override_allowed = true
-
-[[desktop_setting]]
 key = "gamepad_quit_combo"
 rust_type = "GamepadQuitCombo"
 default_expr = "GamepadQuitCombo::Off"
@@ -5414,6 +5452,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "steam_game_layout"
+search = ["steam input", "controller layout", "controller profile", "remote play", "back buttons"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "steam_controller_direct"
 search = ["steam input", "back grips", "trackpads", "double input"]
 rust_type = "SteamControllerDirect"
@@ -5477,13 +5523,6 @@ override_allowed = false
 [[desktop_setting]]
 key = "amd_stable_clocks"
 search = ["amd", "gpu clocks", "power profile", "decode time"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "steamos_dock_vrr_recovery"
 rust_type = "bool"
 default_expr = "false"
 scope = "global"
@@ -5648,12 +5687,11 @@ override_allowed = true
 android_key = "checkbox_wake_on_lan"
 
 [[desktop_setting]]
-key = "usb_forwarding"
+key = "no_usb_devices"
 rust_type = "bool"
 default_expr = "false"
-scope = "layer"
-override_allowed = true
-android_key = "checkbox_usb_forwarding"
+scope = "runtime"
+override_allowed = false
 
 [[desktop_setting]]
 key = "usb_auto_forwarding"
@@ -6008,6 +6046,13 @@ scope = "ui_state"
 override_allowed = false
 
 [[desktop_setting]]
+key = "menu_hint_shown"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
 key = "input_monitoring_help_hidden"
 rust_type = "bool"
 default_expr = "false"
@@ -6153,13 +6198,6 @@ key = "floating_stream_button"
 search = ["floating button", "overlay button"]
 rust_type = "bool"
 default_expr = "cfg!(target_os = \"ios\")"
-scope = "layer"
-override_allowed = true
-
-[[desktop_setting]]
-key = "floating_button_stick_clicks"
-rust_type = "bool"
-default_expr = "false"
 scope = "layer"
 override_allowed = true
 

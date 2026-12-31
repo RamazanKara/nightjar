@@ -447,15 +447,21 @@ fn the_first_run_is_one_line_and_add_pc_from_home_too() {
     }
 }
 
-/// Nightjar alone shows nothing: whoever finds no PC learns what the PC needs, in every language,
-/// and not in the words of another program.
+/// Nightjar alone shows nothing: whoever finds no PC learns what the PC needs and where it is, in
+/// every language, and not in the words of another program.
 #[test]
 fn the_first_step_names_the_apps_a_pc_can_run() {
     use crate::strings::{Lang, with_lang};
     for lang in Lang::all() {
         with_lang(lang, || {
             let step = tr(PAIRING_STEPS[0].1);
-            for name in ["Apollo", "Rubylight", "Sunshine", "Vibepollo"] {
+            for name in [
+                "rubylight.de",
+                "Apollo",
+                "Rubylight",
+                "Sunshine",
+                "Vibepollo",
+            ] {
                 assert!(step.contains(name), "{lang:?}: {step}");
             }
             assert!(!step.contains("Moonlight"), "{lang:?}: {step}");
@@ -469,18 +475,29 @@ fn live_discovery_offers_guidance_and_another_search_after_ten_seconds() {
     f.l.go(Screen::Hosts);
     f.settle();
     assert!(shows(&f, "Searching for PCs…"));
+    // The way to a first PC stands there from the start, and stays when the search has settled.
+    let steps = |f: &Frames| {
+        [
+            GET_THE_APP,
+            "Connect the PC and this device to the same router, by cable or Wi-Fi.",
+            "Your PC appears here by itself.",
+        ]
+        .iter()
+        .enumerate()
+        .all(|(n, step)| shows(f, step) && shows(f, &(n + 1).to_string()))
+    };
+    assert!(steps(&f), "{:?}", f.drawn);
     let started = std::time::Instant::now() - std::time::Duration::from_secs(11);
     f.ctx
         .data_mut(|d| d.insert_temp(Id::unique("first-run-search-since"), Some(started)));
     f.settle();
     assert!(!shows(&f, "Searching for PCs…") && shows(&f, "Search again"));
-    if !cfg!(target_os = "macos") {
-        assert!(shows(&f, "Connect to your PC"));
-        assert!(shows(
-            &f,
-            "No PC found yet. The PC needs a free streaming app, such as Apollo, Rubylight, Sunshine or Vibepollo. Check that it is running and that both devices are on the same network."
-        ));
-    }
+    assert!(shows(&f, "No PC found yet") && steps(&f), "{:?}", f.drawn);
+    assert_eq!(
+        shows(&f, "Open system settings"),
+        cfg!(target_os = "macos"),
+        "where a permission may be missing"
+    );
     assert!(shows(&f, "Add PC") && shows(&f, "How to connect"));
     // Search again starts the page's own clock over too, and leaves the focus on Add PC.
     let again = f
@@ -500,6 +517,90 @@ fn live_discovery_offers_guidance_and_another_search_after_ten_seconds() {
     f.hosts.discovering = true;
     f.settle();
     assert!(shows(&f, "Searching for PCs…"));
+}
+
+/// Without a network no search can find a PC: the page says so at once, in place of the step that
+/// asks for the same router, and Search again is not the only way out.
+#[test]
+fn a_device_on_no_network_hears_of_it_at_once() {
+    let router = "Connect the PC and this device to the same router, by cable or Wi-Fi.";
+    let offline = "This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.";
+    let mobile =
+        "This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.";
+    for discovering in [true, false] {
+        let mut f = first_run_frames(Vec::new());
+        f.hosts.discovering = discovering;
+        f.l.network.offline = true;
+        f.l.go(Screen::Hosts);
+        f.settle();
+        assert!(
+            shows(&f, "No PC found yet") && shows(&f, offline) && !shows(&f, router),
+            "{:?}",
+            f.drawn
+        );
+        let mut inks = Vec::new();
+        for clipped in &f.shapes {
+            galley_inks(&clipped.shape, offline, &mut inks);
+        }
+        assert_eq!(inks, [*crate::theme::WARN]);
+        f.l.network.offline = false;
+        f.hosts.discovering = true;
+        f.settle();
+        assert!(shows(&f, router) && !shows(&f, offline), "{:?}", f.drawn);
+    }
+    // Mobile data alone keeps a phone from its PC; a computer may have it beside its own network.
+    // No permission helps there, also once the search has found nothing for a while.
+    for phone in [true, false] {
+        let mut f = first_run_frames(Vec::new());
+        f.l.ios = phone;
+        f.l.network.cellular = true;
+        f.l.go(Screen::Hosts);
+        f.settle();
+        let started = std::time::Instant::now() - std::time::Duration::from_secs(11);
+        f.ctx
+            .data_mut(|d| d.insert_temp(Id::unique("first-run-search-since"), Some(started)));
+        f.settle();
+        assert!(shows(&f, "Search again"), "{:?}", f.drawn);
+        assert_eq!(
+            (shows(&f, mobile), shows(&f, router)),
+            (phone, !phone),
+            "{:?}",
+            f.drawn
+        );
+        assert_eq!(
+            shows(&f, "Open system settings"),
+            crate::device::HAS_APP_SETTINGS && !phone,
+            "{:?}",
+            f.drawn
+        );
+    }
+}
+
+/// A phone or tablet reads the code the PC shows: that is its first button, and Add PC stays beside it.
+#[test]
+fn a_device_with_a_camera_scans_the_pcs_code_first() {
+    for size in [vec2(390.0, 844.0), vec2(1024.0, 768.0)] {
+        let mut f = first_run_frames(Vec::new());
+        f.l.ios = true;
+        f.size = size;
+        f.l.go(Screen::Hosts);
+        f.settle();
+        assert!(
+            shows(&f, "Add PC") && focus_shows(&f, "Scan QR code"),
+            "{:?}",
+            f.drawn
+        );
+        let commands = f.press(Key::Enter);
+        assert!(commands.iter().any(|c| matches!(c, Command::ScanQr)));
+        f.hosts = Hosts::without_discovery(vec![record("Den", false, false)], Arc::new(|| {}));
+        f.hosts.list[0].reach = Reach::Online;
+        f.settle();
+        assert!(
+            !shows(&f, "Scan QR code") && shows(&f, "Pair"),
+            "{:?}",
+            f.drawn
+        );
+    }
 }
 
 /// A stopped search offers Search again alongside Add PC.
@@ -643,7 +744,7 @@ fn a_found_pc_rises_in_with_pair_and_add_pc_steps_down() {
         !add_ink(&f).contains(&glass::on_play()),
         "Add PC stepped down"
     );
-    assert!(shows(&f, "Connect to your PC"), "{:?}", f.drawn);
+    assert!(shows(&f, "Choose your PC"), "{:?}", f.drawn);
     let focused = f
         .ctx
         .memory(|m| m.focused())
@@ -728,7 +829,7 @@ fn the_first_run_links_how_to_connect_in_both_states() {
                         "instructions stay in Nightjar"
                     );
                     assert!(matches!(f.l.dialog, Dialog::PairingHelp));
-                    for (title, body) in PAIRING_STEPS {
+                    for (title, body) in [PAIRING_STEPS[0], PAIRING_STEPS[1], PC_MISSING] {
                         assert!(
                             shows(&f, title) && shows(&f, body),
                             "{title}: {:?}",
@@ -1053,7 +1154,7 @@ fn only_an_iphone_offers_to_scan_a_code_and_add_pc_stays_behind_the_camera() {
     for ios in [false, true] {
         f.l.ios = ios;
         f.l.ask(Dialog::AddHost {
-            text: "192.168.4".into(),
+            text: "192.168.6".into(),
             error: None,
         });
         f.settle();
@@ -1065,7 +1166,7 @@ fn only_an_iphone_offers_to_scan_a_code_and_add_pc_stays_behind_the_camera() {
             f.settle();
             assert!(shows(&f, crate::hosts::NOT_A_PAIRING_CODE));
             assert!(
-                matches!(&f.l.dialog, Dialog::AddHost { text, .. } if text == "192.168.4"),
+                matches!(&f.l.dialog, Dialog::AddHost { text, .. } if text == "192.168.6"),
                 "what was typed stays"
             );
         }

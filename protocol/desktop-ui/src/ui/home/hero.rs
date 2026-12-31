@@ -2,17 +2,26 @@
 
 use super::*;
 use crate::ui::pcs::PcAction;
-use crate::ui::stage::{ACTION_GAP, Line, Placed, Stage, played_words};
+use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, icon_row, played_words};
 
 /// How long the focus rests on a cover before a TV's stage turns to that game.
 const REST: f64 = 0.3;
 
-/// The game a TV's stage follows the focus to.
+/// The same for a stage whose artwork is the ground of the whole page.
+const GROUND_REST: f64 = 0.15;
+/// A pointer faster than this, in points a second, is on its way across a game, not at it.
+const PASSING: f32 = 400.0;
+
+/// The game a stage follows the player to: a TV's, and one whose artwork is the ground of the whole page.
 #[derive(Clone, Debug, Default)]
 pub(in crate::ui) struct Follow {
-    /// What has the focus, and since when.
+    /// The game the player is at, and since when.
     next: Option<(Hero, f64)>,
     pub shown: Option<Hero>,
+    /// The first whole cover of the shelf a finger moved last, by its focus key.
+    pub swiped: Option<String>,
+    /// The player is at a game in this frame.
+    here: bool,
 }
 
 /// What is known of a game beyond its name.
@@ -153,11 +162,59 @@ pub(in crate::ui) fn live_running(host: &Host, state: &PlayState) -> bool {
 }
 
 impl Launcher {
-    /// A TV's stage turns to the game the focus rests on; elsewhere it stays with the one to continue.
-    pub(super) fn follow(&mut self, ctx: &egui::Context, host: u64, app: u32, title: &str) {
-        if !self.tv {
+    /// Whether the stage turns to the game the player is at. A TV's does, and one whose artwork is the ground of the whole
+    /// page; elsewhere it stays with the game to continue.
+    pub(super) fn stage_follows(&self) -> bool {
+        self.tv || self.stage_is_ground()
+    }
+
+    fn stage_is_ground(&self) -> bool {
+        self.plugins
+            .look
+            .as_ref()
+            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+    }
+
+    /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
+    /// first whole one of the shelf they swiped.
+    fn is_at(&self, response: &Response, key: &str) -> bool {
+        let ctx = &response.ctx;
+        if self.tv || self.input_source != crate::input_source::InputSource::None {
+            return response.has_focus();
+        }
+        if safe_area::is_touch_device(ctx) {
+            return self.follow.swiped.as_deref() == Some(key);
+        }
+        if !response.hovered() || ctx.input(|i| i.any_touches()) {
+            return false;
+        }
+        let passing = ctx.input(|i| i.pointer.velocity().length() > PASSING);
+        if passing {
+            // It may stop here without another word from the mouse.
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(GROUND_REST));
+        }
+        !passing
+    }
+
+    /// The stage turns to the game the player rests at.
+    pub(super) fn follow(
+        &mut self,
+        response: &Response,
+        key: &str,
+        host: u64,
+        app: u32,
+        title: &str,
+    ) {
+        if !self.stage_follows() || !self.is_at(response, key) {
             return;
         }
+        self.follow.here = true;
+        let ctx = &response.ctx;
+        let rest = if self.stage_is_ground() {
+            GROUND_REST
+        } else {
+            REST
+        };
         let game = Hero {
             host,
             app,
@@ -170,19 +227,37 @@ impl Launcher {
         let now = ctx.input(|i| i.time);
         match &self.follow.next {
             Some((next, since)) if *next == game => {
-                if now - since >= REST {
+                if now - since >= rest {
                     self.follow.shown = Some(game);
                     self.follow.next = None;
                     ctx.request_repaint();
                 } else {
-                    let left = (REST - (now - since)).max(0.0);
+                    let left = (rest - (now - since)).max(0.0);
                     ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
                 }
             }
             _ => {
                 self.follow.next = Some((game, now));
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(REST));
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(rest));
             }
+        }
+    }
+
+    /// After all games of the page. One the player left early does not come later, except on the way to the stage: Play is for
+    /// the game they came from.
+    pub(super) fn followed(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.follow.here) {
+            return;
+        }
+        let Some((game, _)) = self.follow.next.take() else {
+            return;
+        };
+        let on_stage = ["hero-play", "hero-retry", "hero-options", "hero-cover"]
+            .iter()
+            .any(|id| ctx.memory(|m| m.has_focus(Id::unique(id))));
+        if on_stage {
+            self.follow.shown = Some(game);
+            ctx.request_repaint();
         }
     }
 
@@ -260,12 +335,14 @@ impl Launcher {
     }
 
     /// The stage of Home: the game to continue, with Resume or Play and what else can be done with it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn home_stage(
         &mut self,
         ui: &mut Ui,
         view: &View<'_>,
         sources: &[Source<'_>],
         home: &HomeData,
+        dock: bool,
         first: &mut bool,
         commands: &mut Vec<Command>,
     ) -> Option<Placed> {
@@ -315,7 +392,21 @@ impl Launcher {
             lines,
             over: 0.0,
         }
-        .on_page(ui, limit, self.plugins.look.as_deref(), false, details);
+        .on_page(
+            ui,
+            limit,
+            &Ask {
+                recipe: self.plugins.look.as_deref(),
+                game: false,
+                cover: self.home_view().size.scale(),
+                dock,
+                details,
+                fit: &|ui, offer| {
+                    self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
+                        .1
+                },
+            },
+        );
 
         self.stage_actions(
             ui,
@@ -335,12 +426,14 @@ impl Launcher {
 
     /// The title and the sharp cover open the game's page; a right-click opens its menu.
     fn stage_title(&mut self, ui: &mut Ui, hero: &Hero, status: Option<&Line>, placed: &Placed) {
+        let mut room = placed.title.expand2(vec2(8.0, 2.0));
+        if crate::theme::plugin::active().is_some() {
+            // A look's title is as high as its letters: a finger gets the room of a button around it.
+            room =
+                Rect::from_center_size(room.center(), vec2(room.width(), room.height().max(48.0)));
+        }
         let title = ui
-            .interact(
-                placed.title.expand2(vec2(8.0, 2.0)),
-                Id::unique("hero-cover"),
-                Sense::click(),
-            )
+            .interact(room, Id::unique("hero-cover"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         title.widget_info(|| {
             let said = status.map_or_else(
@@ -393,35 +486,13 @@ impl Launcher {
         if state.detail.can_start && matches!(host.apps, Apps::NotLoaded) {
             commands.push(Command::LoadApps(host.id));
         }
-        let room = placed.actions;
-        let gap = if self.plugins.look.is_some() {
-            18.
-        } else {
-            ACTION_GAP
-        };
-        let height = Size::STAGE.height;
-        let more = height + gap;
-        let retry = tr("Try again");
-        let retry_face =
-            Face::new(Some(Icon::Refresh), retry, Tone::Quiet, Size::STAGE).on_art(placed.over_art);
-        let retry_w = if problem {
-            retry_face.width(ui) + gap
-        } else {
-            0.0
-        };
-        let left = room.width() - more - retry_w;
-        let main = self.main_action(ui, host, game, state, left);
-        let width = if Form::of(ui.ctx()) == Form::Phone {
-            left
-        } else {
-            main.face().width(ui).min(left)
-        };
-        let center = room.height() > height && !problem;
-        let play_rect = if center {
-            Rect::from_center_size(room.center(), Vec2::splat(room.height()))
-        } else {
-            Rect::from_min_size(room.min, vec2(width, height))
-        };
+        let retry_word = Self::retry_word(ui, placed.offer());
+        let retry_face = Face::new(Some(Icon::Refresh), retry_word, Tone::Quiet, Size::STAGE)
+            .said(tr("Try again"))
+            .on_art(placed.over_art);
+        let (main, fit) = self.home_buttons(ui, host, game, state, problem, placed.offer());
+        let (play_rect, rest) = placed.buttons(&fit);
+        let mut rest = rest.into_iter();
         let id = Id::unique("hero-play");
         if self.plugins.look.is_some()
             && matches!(self.dialog, Dialog::None)
@@ -466,13 +537,16 @@ impl Launcher {
                 .into(),
             );
         }
-        let face = main.stage_face(ui, placed, center);
+        let face = main.stage_face(ui, placed, play_rect);
         let play = button_in(ui, play_rect, id, face, main.enabled);
         let takes = *first && main.enabled;
         if takes {
             *first = false;
         }
         self.focus_item(&play, "hero-play", takes);
+        let options = Id::unique("hero-options");
+        placed.sideways(&play, None, options);
+        fit.down(&play, options);
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -488,27 +562,15 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
-        let mut x = play_rect.right() + gap;
         if problem {
-            let rect = Rect::from_min_size(pos2(x, room.top()), vec2(retry_w - gap, height));
-            x = rect.right() + gap;
+            let rect = rest.next().expect("the place of Try again");
             let r = button_in(ui, rect, Id::unique("hero-retry"), retry_face, true);
             self.focus_item(&r, "hero-retry", std::mem::take(first));
             if r.clicked() {
                 commands.push(Command::ReadAppsAgain(host.id));
             }
         }
-        let rect = Rect::from_min_size(
-            pos2(
-                x,
-                if center {
-                    room.center().y - height * 0.5
-                } else {
-                    room.top()
-                },
-            ),
-            Vec2::splat(height),
-        );
+        let rect = rest.next().expect("the place of Options");
         let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
@@ -520,6 +582,67 @@ impl Launcher {
         if let Some(anchor) = asked.or(pressed) {
             self.open_menu(menu(), anchor, "hero-options".into());
         }
+    }
+
+    /// The word of Try again where it and Options have room in one row.
+    fn retry_word(ui: &Ui, offer: Offer) -> &'static str {
+        let words = tr("Try again");
+        let face = Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE);
+        let icon = action_gap() + Size::STAGE.height;
+        if offer.round || face.width(ui) + icon > offer.width {
+            ""
+        } else {
+            words
+        }
+    }
+
+    /// How Home's buttons use what the stage offers them: Play, Try again after a failed read, and Options.
+    fn home_buttons(
+        &self,
+        ui: &Ui,
+        host: &Host,
+        game: &rubylight_native_api::library::Game,
+        state: &PlayState,
+        problem: bool,
+        offer: Offer,
+    ) -> (MainAction, Fit) {
+        let (gap, height) = (action_gap(), Size::STAGE.height);
+        let mut rest = vec![height];
+        let mut between = gap;
+        if problem {
+            let words = Self::retry_word(ui, offer);
+            if words.is_empty() && !offer.round {
+                (rest[0], between) = icon_row(offer.width, 2);
+            }
+            let retry = Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE);
+            rest.insert(
+                0,
+                if words.is_empty() {
+                    rest[0]
+                } else {
+                    retry.width(ui)
+                },
+            );
+        }
+        let left = offer.width - rest.iter().map(|width| width + gap).sum::<f32>();
+        let main = self.main_action(ui, host, game, state, left);
+        // A look measures its stage with the buttons, so they may take a second row where a word needs it.
+        let under = self.plugins.look.is_some()
+            && !offer.round
+            && MainAction::least_width(ui, main.label) > left;
+        let width = match (under, offer.wide) {
+            (true, true) => offer.width,
+            (true, false) => main.face().width(ui).min(offer.width),
+            (false, true) => left,
+            (false, false) => main.face().width(ui).min(left),
+        };
+        let fit = Fit {
+            main: width,
+            rest,
+            under: under.then_some(0),
+            between,
+        };
+        (main, fit)
     }
 
     /// The ruby button of a game's stage, at most `room` wide: Resume or Play, or what its PC needs before it
@@ -613,38 +736,27 @@ pub(in crate::ui) struct MainAction {
 }
 
 impl MainAction {
-    pub(in crate::ui) fn stage_face(
-        &self,
-        ui: &Ui,
-        placed: &Placed,
-        center: bool,
-    ) -> Face<'static> {
-        if !center {
+    /// The button for its place `rect` on a stage. A round one has its word under it.
+    pub(in crate::ui) fn stage_face(&self, ui: &Ui, placed: &Placed, rect: Rect) -> Face<'static> {
+        if placed.round.is_none() {
             return self.face().on_art(placed.over_art);
         }
-        let room = placed.actions;
-        let label = ui.painter().layout(
+        let mut job = egui::text::LayoutJob::simple_singleline(
             self.label.into(),
-            semibold(16.),
-            Color32::WHITE,
-            room.width(),
-        );
-        ui.painter().galley(
-            pos2(room.center().x - label.size().x / 2., room.bottom() + 14.),
-            label,
+            semibold(16.0),
             Color32::WHITE,
         );
-        Face::new(
-            Some(self.icon),
-            "",
-            Tone::Primary,
-            Size {
-                height: room.height(),
-                ..Size::PLAY
-            },
-        )
-        .said(self.label)
-        .working(self.working)
+        job.wrap = egui::text::TextWrapping::truncate_at_width(placed.actions.width());
+        let word = ui.painter().layout_job(job);
+        let at = pos2(rect.center().x - word.size().x / 2.0, placed.word_top());
+        ui.painter().galley(at, word, Color32::WHITE);
+        let size = Size {
+            height: rect.height(),
+            ..Size::PLAY
+        };
+        Face::new(Some(self.icon), "", Tone::Primary, size)
+            .said(self.label)
+            .working(self.working)
     }
 
     pub(in crate::ui) fn face(&self) -> Face<'static> {

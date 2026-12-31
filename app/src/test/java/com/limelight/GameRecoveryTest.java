@@ -146,6 +146,55 @@ public class GameRecoveryTest {
         assertTrue(fresh.messages.showing());
     }
 
+    @Test public void aStreamWithoutTheChosenFullColorSaysSoOnceAlsoWithWarningsHidden() throws Exception {
+        Game first = recoveryGame();
+        assertTrue(first.prefConfig.disableWarnings);
+        String lost = first.getString(R.string.sharp_color_unavailable_pc);
+        first.fullColorLost(lost);
+        assertTrue(first.messages.showing());
+
+        Game recovered = recoveryGame();
+        try {
+            assertTrue(first.streamRecovery.tryAutomaticRecovery());
+            recovered.setIntent(awaitRecoveryLaunch(first, 1));
+        } finally {
+            cleanupRecovery(first);
+        }
+        recovered.fullColorLost(lost);
+        assertFalse("the same stream", recovered.messages.showing());
+        assertEquals(java.util.List.of(lost), recovered.messages.notes());
+
+        Game next = recoveryGame();
+        next.fullColorLost(lost);
+        assertTrue("the next stream", next.messages.showing());
+    }
+
+    @Test public void aSimplerPictureIsSaidOnceOnThePictureAlsoWithWarningsHidden() {
+        for (boolean crashed : new boolean[] {false, true}) {
+            Game game = recoveryGame();
+            assertTrue(game.prefConfig.disableWarnings);
+            game.setIntent(new Intent().putExtra(Game.EXTRA_PC_UUID, "failed"));
+            android.content.SharedPreferences crashes = game.getSharedPreferences("recovery-test", 0);
+            org.robolectric.shadows.ShadowToast.reset();
+            try {
+                if (crashed) {
+                    crashes.edit().putInt("CrashCount", 1).putString("CrashHostUuid", "failed").commit();
+                    GameVideoRecovery.apply(game, crashes);
+                } else {
+                    GameVideoRecovery.prepare(game.getIntent(), new int[3]);
+                }
+                GameVideoRecovery.connected(game);
+                assertEquals(game.getString(crashed ? R.string.stream_video_safe_after_crash : R.string.stream_video_safe),
+                        org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+                GameVideoRecovery.connected(game);
+                assertEquals("once", 1, org.robolectric.shadows.ShadowToast.shownToastCount());
+            } finally {
+                crashes.edit().clear().commit();
+                cleanupRecovery(game);
+            }
+        }
+    }
+
     @Test public void hiddenWarningsKeepPassthroughStatusWithoutAToast() {
         Game game = recoveryGame();
         game.prefConfig.disableWarnings = true;

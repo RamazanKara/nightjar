@@ -355,6 +355,40 @@ public class ModernControllerEditorTest extends ModernControllerHarness {
         assertEquals("Nothing to close, nothing reported", 2, runs[0]);
     }
 
+    /** The opened foldable: a zone over half the screen leaves no room beside it, and the panel still keeps its gaps. */
+    @Test @Config(qualifiers = "w832dp-h712dp-land-xhdpi")
+    public void thePanelOfAWideZoneKeepsItsGapToTheEdgeAndTheBar() {
+        int width = 1664, height = 1424;
+        frame.getLayoutParams().width = width;
+        frame.getLayoutParams().height = height;
+        ModernController controller = new ModernController(frame.getContext(), frame, sink, prefs, GAME);
+        controller.refreshLayout();
+        controller.startEditing();
+        settle(width, height);
+        PadEditor editor = (PadEditor) frame.getChildAt(frame.getChildCount() - 1);
+        editor.addTouchZone();
+        settle(width, height);
+        float density = frame.getResources().getDisplayMetrics().density;
+        View panel = editor.panel(), bar = editor.findViewById(com.limelight.R.id.pad_editor_mode_capsule);
+        float left = panel.getX(), right = width - left - panel.getWidth();
+        assertTrue("The panel stands " + Math.min(left, right) / density + " dp from its edge",
+                Math.min(left, right) >= 16 * density - 1);
+        float over = bar.getY() - panel.getY() - panel.getHeight();
+        boolean beside = panel.getX() + panel.getWidth() <= bar.getX() || panel.getX() >= bar.getX() + bar.getWidth();
+        assertTrue("The panel ends " + over / density + " dp over the bar", beside || over >= 8 * density - 1);
+        assertTrue("The panel's head is on the screen", panel.getY() >= 0);
+        controller.destroy();
+    }
+
+    private void settle(int width, int height) {
+        for (int pass = 0; pass < 3; pass++) {
+            ShadowLooper.idleMainLooper();
+            frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            frame.layout(0, 0, width, height);
+        }
+    }
+
     /** A portrait phone: Reset and Cancel are 48 dp icons beside Done, whole on their row under the tools. */
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
     public void aNarrowEditorKeepsEveryButtonWholeAndTouchable() {

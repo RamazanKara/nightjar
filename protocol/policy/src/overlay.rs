@@ -222,6 +222,33 @@ impl HardwarePoll {
     }
 }
 
+/// What a one-line overlay can show, as bits of a saved choice. Android's `PerformanceHudConfig`, whose
+/// third bit is retired.
+pub const METRIC_FPS: u32 = 1;
+pub const METRIC_DECODE: u32 = 1 << 1;
+pub const METRIC_BITRATE: u32 = 1 << 3;
+pub const METRIC_RTT_LOSS: u32 = 1 << 4;
+pub const METRIC_HOST_HW: u32 = 1 << 5;
+/// Every value there is, in the line's order.
+pub const METRICS: [u32; 5] = [
+    METRIC_FPS,
+    METRIC_DECODE,
+    METRIC_BITRATE,
+    METRIC_RTT_LOSS,
+    METRIC_HOST_HW,
+];
+/// What Compact shows on a new install.
+pub const COMPACT_METRICS: u32 = METRIC_FPS | METRIC_RTT_LOSS;
+
+/// The values a saved choice stands for. At least one stays, the frame rate, as an overlay that is on
+/// and shows nothing looks broken. Android's `sanitizeMask`.
+pub fn shown_metrics(saved: u32) -> u32 {
+    match METRICS.iter().sum::<u32>() & saved {
+        0 => METRIC_FPS,
+        shown => shown,
+    }
+}
+
 /// The overlay opacity's range, in percent: 100 is a solid panel nothing shines through, and below 20
 /// it would leave the numbers on their own over the game. Android's `PerformanceOverlay.OPACITY_MIN`.
 pub const OPACITY: std::ops::RangeInclusive<u32> = 20..=100;
@@ -487,6 +514,14 @@ mod tests {
             decode_ms,
             0,
         )
+    }
+
+    #[test]
+    fn at_least_the_frame_rate_stays_of_a_choice_of_values() {
+        assert_eq!(shown_metrics(COMPACT_METRICS), COMPACT_METRICS);
+        assert_eq!(shown_metrics(0), METRIC_FPS);
+        assert_eq!(shown_metrics(1 << 2), METRIC_FPS, "Android's retired bit");
+        assert_eq!(shown_metrics(u32::MAX).count_ones() as usize, METRICS.len());
     }
 
     #[test]

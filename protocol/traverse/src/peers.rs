@@ -2,7 +2,8 @@
 //! towards the host's ports is registered here, by the address the host's servers see as the
 //! peer, before it sends anything. The host asks [`is_tunnelled`] wherever it would trust a
 //! loopback or local peer, so a device on the internet never gets what a program on this PC
-//! gets, whatever address the tunnel had to connect from.
+//! gets, whatever address the tunnel had to connect from. A connection stays registered for
+//! [`KEPT_AFTER_CLOSE`]: the host may still read what it sent just before it ended.
 //!
 //! Addresses in 127.77.0.0/16 (the host side's per-device sources) and 127.78.0.0/16 (the device
 //! side's loopback ends) count as tunnelled even without a registration: nothing else uses them.
@@ -14,19 +15,29 @@ use std::{
         LazyLock, RwLock,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
+
+/// How long a tunnelled connection stays registered once both its directions have ended.
+const KEPT_AFTER_CLOSE: Duration = Duration::from_secs(5);
 
 struct Entry {
     id: u64,
     device: String,
+    /// When it stops to count; None while its [`Mark`] is held.
+    until: Option<Instant>,
+}
+
+fn counts(until: Option<Instant>) -> bool {
+    until.is_none_or(|until| Instant::now() < until)
 }
 
 struct PeerTable {
     /// TCP and UDP sockets may have one address at once, so there can be several, the latest last.
     entries: HashMap<SocketAddr, Vec<Entry>>,
-    /// Sorted unique canonical IPs of `entries`' peers, kept for allocation-free
-    /// `is_tunnelled_ip` lookups without scanning the whole map on every call.
-    ips: Vec<IpAddr>,
+    /// Sorted unique canonical IPs of `entries`' peers and how long each counts, kept for
+    /// allocation-free `is_tunnelled_ip` lookups without scanning the whole map on every call.
+    ips: Vec<(IpAddr, Option<Instant>)>,
 }
 
 impl PeerTable {
@@ -37,14 +48,22 @@ impl PeerTable {
         }
     }
 
-    /// Rebuilds the compact sorted IP snapshot after a rare register/drop mutation.
+    /// Forgets what no longer counts and rebuilds the compact sorted IP snapshot, after a rare
+    /// register/drop mutation.
     fn rebuild_ips(&mut self) {
+        self.entries.retain(|_, entries| {
+            entries.retain(|entry| counts(entry.until));
+            !entries.is_empty()
+        });
         self.ips.clear();
-        self.ips.reserve(self.entries.len());
+        self.ips.extend(self.entries.iter().flat_map(|(peer, entries)| {
+            let ip = peer.ip().to_canonical();
+            entries.iter().map(move |entry| (ip, entry.until))
+        }));
+        // The one that counts longest first, and only that one stays.
         self.ips
-            .extend(self.entries.keys().map(|peer| peer.ip().to_canonical()));
-        self.ips.sort_unstable();
-        self.ips.dedup();
+            .sort_unstable_by_key(|&(ip, until)| (ip, until.is_some(), std::cmp::Reverse(until)));
+        self.ips.dedup_by_key(|(ip, _)| *ip);
     }
 }
 
@@ -55,16 +74,23 @@ fn canonical(address: SocketAddr) -> SocketAddr {
     SocketAddr::new(address.ip().to_canonical(), address.port())
 }
 
-/// A registration; dropping it removes it.
+/// A registration; dropping it removes it, at once or after `kept`.
 #[derive(Debug)]
 pub struct Mark {
     address: SocketAddr,
     id: u64,
+    kept: Duration,
 }
 
 impl Mark {
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    /// For a connection: it still counts for [`KEPT_AFTER_CLOSE`] after this mark is dropped.
+    pub fn kept_after_close(mut self) -> Self {
+        self.kept = KEPT_AFTER_CLOSE;
+        self
     }
 }
 
@@ -75,11 +101,10 @@ impl Drop for Mark {
         let Some(entries) = peers.entries.get_mut(&self.address) else {
             return;
         };
-        entries.retain(|entry| entry.id != self.id);
-        if entries.is_empty() {
-            peers.entries.remove(&self.address);
-            peers.rebuild_ips();
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.id == self.id) {
+            entry.until = Some(Instant::now() + self.kept);
         }
+        peers.rebuild_ips();
     }
 }
 
@@ -92,10 +117,15 @@ pub fn register(address: SocketAddr, device: &str) -> Mark {
         peers.entries.entry(address).or_default().push(Entry {
             id,
             device: device.to_owned(),
+            until: None,
         });
         peers.rebuild_ips();
     }
-    Mark { address, id }
+    Mark {
+        address,
+        id,
+        kept: Duration::ZERO,
+    }
 }
 
 /// Whether an address is in the ranges only tunnels use (127.77.0.0/16, 127.78.0.0/16).
@@ -112,7 +142,13 @@ pub fn tunnel_range(ip: IpAddr) -> bool {
 /// Whether a connection or datagram from `peer` came through an internet play tunnel.
 pub fn is_tunnelled(peer: SocketAddr) -> bool {
     let peer = canonical(peer);
-    tunnel_range(peer.ip()) || PEERS.read().unwrap().entries.contains_key(&peer)
+    tunnel_range(peer.ip())
+        || PEERS
+            .read()
+            .unwrap()
+            .entries
+            .get(&peer)
+            .is_some_and(|entries| entries.iter().any(|entry| counts(entry.until)))
 }
 
 /// Whether any registered peer uses `ip`, whatever its port: in bind-address
@@ -123,7 +159,11 @@ pub fn is_tunnelled_ip(ip: IpAddr) -> bool {
     if tunnel_range(ip) {
         return true;
     }
-    PEERS.read().unwrap().ips.binary_search(&ip).is_ok()
+    let peers = PEERS.read().unwrap();
+    peers
+        .ips
+        .binary_search_by_key(&ip, |&(ip, _)| ip)
+        .is_ok_and(|at| counts(peers.ips[at].1))
 }
 
 /// Whether `ip` stands for a device that came through this PC's built-in Tailscale without a
@@ -140,7 +180,7 @@ pub fn device(peer: SocketAddr) -> Option<String> {
         .unwrap()
         .entries
         .get(&canonical(peer))
-        .and_then(|entries| entries.last())
+        .and_then(|entries| entries.iter().rfind(|entry| counts(entry.until)))
         .map(|entry| entry.device.clone())
 }
 
@@ -164,6 +204,24 @@ mod tests {
         assert_eq!(device(address).as_deref(), Some("tablet"));
         drop(newer);
         assert!(!is_tunnelled(address));
+    }
+
+    #[test]
+    fn a_connection_counts_a_little_longer_than_it_lasts() {
+        let address: SocketAddr = "192.0.2.20:50021".parse().unwrap();
+        let mut mark = register(address, "phone").kept_after_close();
+        assert_eq!(mark.kept, KEPT_AFTER_CLOSE);
+        mark.kept = Duration::from_millis(300);
+        drop(mark);
+        // Another connection that comes and goes in between changes nothing.
+        drop(register("192.0.2.21:50022".parse().unwrap(), "tablet"));
+        assert!(is_tunnelled(address));
+        assert!(is_tunnelled_ip(address.ip()));
+        assert_eq!(device(address).as_deref(), Some("phone"));
+        std::thread::sleep(Duration::from_millis(350));
+        assert!(!is_tunnelled(address));
+        assert!(!is_tunnelled_ip(address.ip()));
+        assert_eq!(device(address), None);
     }
 
     #[test]

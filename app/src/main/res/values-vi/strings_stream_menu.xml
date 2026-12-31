@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Chưa chọn</string>
     <string name="stream_web_ui_leaves">Mở trình duyệt sẽ rời khỏi stream; trò chơi vẫn tiếp tục chạy trên PC.</string>
     <string name="stream_menu_hint">Để mở Trung tâm điều khiển, %1$s.</string>
-    <string name="stream_menu_hint_swipe">vuốt từ cạnh màn hình để quay lại</string>
-    <string name="stream_menu_hint_buttons">vuốt lên từ cạnh dưới và nhấn Quay lại</string>
+    <string name="stream_menu_hint_swipe">vuốt hai lần từ cạnh màn hình để quay lại</string>
+    <string name="stream_menu_hint_buttons">vuốt xuống từ cạnh trên và nhấn Quay lại</string>
     <string name="stream_menu_hint_back">nhấn Quay lại</string>
     <string name="stream_menu_hint_controller">nhấn %1$s trên tay cầm</string>
     <string name="stream_menu_hint_keyboard">nhấn %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Chưa xác nhận che phủ</string>
     <string name="stream_programs_keep_running">Các chương trình đang mở vẫn tiếp tục chạy trên PC.</string>
     <string name="stream_end_session_desktop_confirm">Rời đi và khôi phục PC?\nPC lấy lại màn hình và âm thanh. Các chương trình đang mở vẫn tiếp tục chạy trên đó.</string>
+    <string name="stream_menu_hint_first">Để mở menu hoặc thoát, %1$s.</string>
 </resources>

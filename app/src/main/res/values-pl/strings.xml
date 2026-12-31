@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Wybudź komputer i uruchom na nim aplikację do strumieniowania.\nUżyj tej samej sieci, a potem spróbuj ponownie.</string>
     <string name="pair_pc_ingame">Zatrzymaj strumień na komputerze, a potem sparuj ponownie.</string>
     <string name="pair_pairing_title">Parowanie z komputerem</string>
-    <string name="pair_pairing_help">Na komputerze otwórz interfejs WWW aplikacji do strumieniowania i znajdź prośbę o sparowanie.</string>
     <string name="pair_incorrect_pin">PIN został odrzucony. Rozpocznij parowanie ponownie i wpisz nowy PIN na komputerze.</string>
     <string name="pair_fail">Komputer zakończył parowanie, na przykład dlatego, że kod PIN nie został wpisany na czas. Rozpocznij parowanie ponownie i wpisz nowy kod PIN na komputerze.</string>
     <string name="pair_already_in_progress">Inna prośba o sparowanie oczekuje na zatwierdzenie. Dokończ parowanie na komputerze lub poczekaj, aż prośba wygaśnie, i spróbuj ponownie.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">Administrator urządzenia zablokował dostęp do USB.</string>
     <string name="unable_to_pin_shortcut">Twój launcher nie może dodawać skrótów.</string>
     <string name="video_decoder_init_failed">Nie udało się uruchomić obrazu na tym urządzeniu.</string>
-    <string name="no_video_received_error">Komputer odpowiedział, ale nie dotarło żadne wideo. Prawdopodobnie zapora blokuje strumień.</string>
-    <string name="no_frame_received_error">Z komputera nie dotarła żadna pełna klatka obrazu.</string>
+    <string name="no_video_received_error">Komputer odpowiedział, ale nie dotarło żadne wideo. Prawdopodobnie zapora blokuje strumień.\nZezwól aplikacji do transmisji w zaporze komputera i spróbuj ponownie.</string>
+    <string name="no_frame_received_error">Z komputera nie dotarła żadna pełna klatka obrazu.\nSieć gubi dane. Podłącz to urządzenie lub komputer kablem albo podejdź bliżej routera.</string>
     <string name="early_termination_error">Komputer wyświetla chronione wideo, którego nie można strumieniować. Zamknij je na komputerze i uruchom strumień ponownie.</string>
     <string name="early_stop_error">Komputer zakończył strumień przed pierwszym obrazem.\nGra mogła zostać zamknięta. Uruchom ją ponownie.</string>
     <string name="host_failure_reason">Komputer zgłasza: %1$s</string>
-    <string name="frame_conversion_error">Komputer nie zdołał przygotować obrazu.</string>
+    <string name="frame_conversion_error">Komputer nie zdołał przygotować obrazu.\nSpróbuj ponownie. Jeśli to się powtarza, uruchom komputer ponownie i zaktualizuj sterownik grafiki.</string>
     <string name="check_ports_msg">Porty, które trzeba dopuścić w zaporze komputera, a przy grze przez internet także przekierować na routerze:</string>
     <string name="conn_establishing_title">Łączenie</string>
     <string name="conn_establishing_msg">Nawiązywanie połączenia</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Uruchamianie</string>
     <string name="conn_error_title">Nie udało się połączyć</string>
     <string name="conn_terminated_title">Strumień zakończony</string>
-    <string name="ip_hint">Adres IP lub nazwa (także Tailscale)</string>
+    <string name="ip_hint">Adres lub nazwa komputera</string>
     <string name="searching_pc">Wyszukiwanie komputerów…</string>
     <string name="yes">Tak</string>
     <string name="lost_connection">Utracono połączenie z komputerem</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Zamknąć grę na komputerze?\nNiezapisany postęp w uruchomionej grze zostanie utracony.</string>
     <string name="title_add_pc">Dodaj komputer</string>
     <string name="msg_add_pc">Łączenie z komputerem…</string>
-    <string name="addpc_fail">Nightjar nie mógł połączyć się z aplikacją do przesyłania obrazu na komputerze.</string>
+    <string name="addpc_fail">Pod tym adresem nie odpowiedział żaden komputer.\nSprawdź adres oraz czy komputer jest włączony i czy jego aplikacja do strumieniowania działa.</string>
     <string name="addpc_success">Komputer dodany</string>
     <string name="addpc_unknown_host">Nightjar nie znalazł komputera pod tym adresem.</string>
     <string name="addpc_enter_ip">Wpisz adres IP lub nazwę komputera</string>
@@ -455,6 +454,7 @@
     <string name="scut_unreadable">Nie można odczytać tego skrótu. Uruchom grę z sekcji Komputery.</string>
     <string name="scut_which_pc">Który komputer?</string>
     <string name="pair_unverified">Komputer nie przeszedł weryfikacji tożsamości, więc nic nie zostało sparowane. Inne urządzenie w tej sieci może podszywać się pod twój komputer: paruj tylko w zaufanej sieci.</string>
+    <string name="pair_older_way">Zaktualizuj Rubylight na tym komputerze. Nie oferuje on już bezpiecznego sposobu parowania.</string>
     <string name="conn_stage_finding">Wyszukiwanie komputera</string>
     <string name="conn_stage_setup">Konfigurowanie strumienia</string>
     <string name="conn_stage_stream">Uruchamianie strumienia</string>
@@ -513,8 +513,7 @@
     <string name="settings_section_simple">Zalecane</string>
     <string name="settings_section_simple_summary">Płynność, obraz, dźwięk i sterowanie</string>
     <string name="summary_simple_hdr">Włącza jaśniejsze światła i bogatsze kolory na ekranach HDR. Automatycznie włącza HDR tylko wtedy, gdy ekran, dekoder i komputer go obsługują.</string>
-    <string name="home_setup_title">Skonfigurowano dla tego urządzenia i %1$s</string>
-    <string name="home_setup_codec_auto">kodek wybierany przy starcie strumienia</string>
+    <string name="home_setup_title">Wszystko gotowe</string>
     <string name="home_setup_dismiss">Odrzuć</string>
     <string name="help_loading_error">Nie można otworzyć pomocy bez komponentu WebView lub przeglądarki.</string>
     <string name="summary_hdr_shield_firmware_update">Zaktualizuj oprogramowanie układowe urządzenia NVIDIA SHIELD Android TV, aby włączyć HDR</string>
@@ -532,6 +531,7 @@
     <string name="hdr_format_auto">Automatycznie</string>
     <string name="hdr_format_no_dolby_vision">Bez Dolby Vision</string>
     <string name="hdr_format_hdr10">Tylko HDR10</string>
+    <string name="hdr_format_hdr10_plus">HDR10+ (większe opóźnienie)</string>
     <string name="host_error_next_step">Co zrobić: %1$s</string>
     <string name="host_error_technical_detail">Szczegóły techniczne: %1$s</string>
     <string name="stream_dvr_title">Natychmiastowa powtórka</string>
@@ -683,7 +683,6 @@
     <string name="widget_wake_sent">Wysłano pakiet wybudzania do %1$s</string>
     <string name="widget_config_title">Konfiguruj widżet komputera</string>
     <string name="widget_config_empty">Najpierw sparuj PC w Nightjar przed dodaniem tego widżetu.</string>
-    <string name="pc_list_not_seen_hint">Nie widzisz komputera? Sprawdź, czy oba urządzenia są w tej samej sieci, lub wybierz Dodaj komputer.</string>
     <string name="widget_config_prompt">Wybierz sparowany komputer do przypięcia na ekranie głównym:</string>
     <string name="widget_quick_app_none">Wznów uruchomioną grę lub otwórz bibliotekę</string>
     <string name="widget_config_pick_app_title">Wybierz akcję szybkiego uruchomienia</string>
@@ -1120,7 +1119,7 @@
     <string name="low_latency_release_fast_vsync">Szybki V-Sync</string>
     <string name="low_latency_release_immediate">Natychmiastowo</string>
     <string name="tag_unused_fast_vsync_rate">Wymaga zgodnej częstotliwości strumienia i ekranu</string>
-    <string name="stream_ended_by_pc_error">Komputer zatrzymał transmisję.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Komputer nieoczekiwanie zakończył transmisję.\nSprawdź aplikację do transmisji na komputerze (%1$s).</string>
     <string name="library_unpaired">%1$s nie rozpoznaje już tego urządzenia. Sparuj je ponownie, aby zobaczyć gry.</string>
     <string name="backup_restore_not_saved">Nie udało się zapisać niektórych ustawień na tym urządzeniu, więc przywracanie jest niepełne. Zwolnij miejsce, a następnie ponownie przywróć kopię zapasową.</string>
     <string name="applist_quit_other_device_confirm">Inne urządzenie ma otwartą tę grę.\nZamknąć ją na komputerze? Niezapisany postęp zostanie utracony.</string>
@@ -1192,7 +1191,7 @@
     <string name="frame_generation_reconnects">%1$s (ponownie łączy strumień)</string>
     <string name="frame_generation_both">PC też generuje klatki. Drobne błędy się sumują, więc zwykle wystarczy jedno z dwojga.</string>
     <string name="stream_auto_smoother">Dla płynniejszej gry obniżono przepływność do %1$.1f Mbps.</string>
-    <string name="stream_video_safe">Obraz się zatrzymał, więc Nightjar połączył się ponownie z prostszymi ustawieniami obrazu.</string>
+    <string name="stream_video_safe">Obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
     <string name="stream_video_restored">Po zatrzymaniu obrazu Nightjar cofnął ostatnią automatyczną zmianę.</string>
     <string name="ws_device_access">Dostęp urządzeń · %1$s</string>
     <string name="ws_access_view">Podgląd</string>
@@ -1222,4 +1221,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Własne flagi dekodera: pominięto (odrzucone przez dekoder)</string>
     <string name="title_hdr_window_color_mode">Tryb kolorów HDR okna</string>
     <string name="summary_hdr_window_color_mode">Prosi Androida 14+ o okno HDR podczas strumieniowania HDR; może zwiększyć obciążenie kompozycji GPU lub wpłynąć na jasność nakładek. Pozostaw wyłączone, chyba że HDR wygląda na wyblakły lub ciemny.</string>
+    <string name="stream_video_safe_after_crash">Ostatnio obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
 </resources>

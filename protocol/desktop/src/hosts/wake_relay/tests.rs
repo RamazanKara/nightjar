@@ -52,25 +52,25 @@ fn choose_wake_path_distinguishes_lan_relay_and_no_relay() {
 #[test]
 fn subnet_matching_uses_addresses_and_valid_broadcast_masks() {
     let own = vec![Subnet {
-        address: u32::from(Ipv4Addr::new(192, 168, 4, 15)),
+        address: u32::from(Ipv4Addr::new(192, 168, 6, 15)),
         prefix: 24,
     }];
-    assert!(on_pc_network_in(&own, &["192.168.4.42".into()], &[]));
+    assert!(on_pc_network_in(&own, &["192.168.6.42".into()], &[]));
     assert!(!on_pc_network_in(&own, &["10.0.0.42".into()], &[]));
-    assert!(on_pc_network_in(&own, &[], &["192.168.4.255".into()]));
+    assert!(on_pc_network_in(&own, &[], &["192.168.6.255".into()]));
     assert!(!on_pc_network_in(&own, &[], &["10.0.0.255".into()]));
 
     // /31 or /32 does not claim a subnet broadcast match; prefix out of 1..=32 never matches.
     let p32 = vec![Subnet {
-        address: u32::from(Ipv4Addr::new(192, 168, 4, 15)),
+        address: u32::from(Ipv4Addr::new(192, 168, 6, 15)),
         prefix: 32,
     }];
-    assert!(!on_pc_network_in(&p32, &[], &["192.168.4.15".into()]));
+    assert!(!on_pc_network_in(&p32, &[], &["192.168.6.15".into()]));
     let bad = vec![Subnet {
-        address: u32::from(Ipv4Addr::new(192, 168, 4, 15)),
+        address: u32::from(Ipv4Addr::new(192, 168, 6, 15)),
         prefix: 0,
     }];
-    assert!(!on_pc_network_in(&bad, &["192.168.4.15".into()], &[]));
+    assert!(!on_pc_network_in(&bad, &["192.168.6.15".into()], &[]));
     assert_eq!(
         prefix_from_netmask(Ipv4Addr::new(255, 255, 255, 0)),
         Some(24)
@@ -134,7 +134,7 @@ fn request_through_relays_picks_most_telling_miss_and_respects_cancel() {
     let mut seen = Vec::new();
     let target = RelayTarget {
         pc: "Gaming PC",
-        bind: BIND,
+        bind: rubylight_traverse::node::any_dual_stack(),
         stun: &[],
         bootstrap: &[],
     };

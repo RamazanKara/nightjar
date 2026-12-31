@@ -6,8 +6,8 @@ use rubylight_native_api::wake::{Target, Wake};
 #[test]
 fn leading_zero_ipv4_literals_normalize_and_non_literals_drop() {
     assert_eq!(
-        parse_ipv4_literal("192.168.004.255"),
-        Some([192, 168, 4, 255])
+        parse_ipv4_literal("192.168.006.255"),
+        Some([192, 168, 6, 255])
     );
     assert_eq!(parse_ipv4_literal("0.0.0.0"), Some([0, 0, 0, 0]));
     assert_eq!(parse_ipv4_literal("256.0.0.1"), None);
@@ -21,17 +21,17 @@ fn leading_zero_ipv4_literals_normalize_and_non_literals_drop() {
 #[test]
 fn targets_normalize_leading_zero_broadcasts() {
     let mut wake: Wake = serde_json::from_str(
-        r#"{"revision":1,"primary":"02:7C:16:B4:13:4F","targets":[],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
+        r#"{"revision":1,"primary":"02:3C:5A:B7:2D:6E","targets":[],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
     )
     .unwrap();
     wake.targets = vec![Target {
-        mac: "02:7c:16:b4:13:4f".into(),
-        broadcasts: vec!["192.168.004.255".into(), "pc.example".into(), "192.168.4.255".into()],
+        mac: "02:3c:5a:b7:2d:6e".into(),
+        broadcasts: vec!["192.168.006.255".into(), "pc.example".into(), "192.168.6.255".into()],
         ..serde_json::from_str(r#"{"mac":"","kind":"ethernet","connected":true,"route":true,"broadcasts":[],"state":"ready","checks":[]}"#).unwrap()
     }];
     let (macs, broadcasts) = targets(&wake);
-    assert_eq!(macs, ["02:7c:16:b4:13:4f"]);
-    assert_eq!(broadcasts, ["192.168.4.255"]);
+    assert_eq!(macs, ["02:3c:5a:b7:2d:6e"]);
+    assert_eq!(broadcasts, ["192.168.6.255"]);
 }
 
 #[test]
@@ -41,8 +41,8 @@ fn build_plan_combines_endpoints_broadcasts_and_ipv6_scopes() {
         ipv6: BTreeSet::from([3]),
     };
     let plan = build_plan(
-        &["02-7C-16-B4-13-4F", "02:7c:16:b4:13:4f"],
-        &[(IpAddr::V4(Ipv4Addr::new(192, 168, 4, 20)), 47989)],
+        &["02-3C-5A-B7-2D-6E", "02:3c:5a:b7:2d:6e"],
+        &[(IpAddr::V4(Ipv4Addr::new(192, 168, 6, 20)), 47989)],
         &[47989],
         &["10.0.0.255", "192.168.001.255"],
         &links,
@@ -51,7 +51,7 @@ fn build_plan_combines_endpoints_broadcasts_and_ipv6_scopes() {
     assert_eq!(plan.payloads.len(), 1);
     assert!(
         plan.destinations
-            .contains(&"192.168.4.20:47998".parse().unwrap())
+            .contains(&"192.168.6.20:47998".parse().unwrap())
     );
     assert!(
         plan.destinations

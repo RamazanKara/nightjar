@@ -8,9 +8,21 @@
     <string name="pc_menu_settings">Personalizar para este PC</string>
     <string name="pc_menu_resume_game">Reanudar %1$s</string>
     <string name="pc_menu_quit_game">Cerrar %1$s</string>
-    <string name="discovery_still_looking">Aún no se ha encontrado ningún PC. El PC necesita una aplicación de transmisión gratuita, como Apollo, Rubylight, Sunshine o Vibepollo. Comprueba que está en ejecución y que ambos dispositivos están en la misma red.</string>
     <string name="pc_settings_wake_needs_mac">Conéctate con el PC encendido y luego comprueba Wake-on-LAN en el PC.</string>
     <string name="host_wake_needs_mac">Conéctate con el PC encendido para que Nightjar guarde la dirección de activación.</string>
     <string name="pc_menu_end_session">Terminar sesión</string>
     <string name="pc_menu_end_session_confirm">¿Terminar la sesión en el PC?\nTus programas abiertos siguen en ejecución en el PC.</string>
+    <string name="first_run_none">Aún no se ha encontrado ningún PC</string>
+    <string name="first_run_step_app">En el PC donde están tus juegos, abre rubylight.de e instala Rubylight. Es gratis. Apollo, Sunshine y Vibepollo también sirven.</string>
+    <string name="first_run_step_router">Conecta el PC y este dispositivo al mismo router, por cable o Wi-Fi.</string>
+    <string name="first_run_step_appears">Tu PC aparece aquí por sí solo.</string>
+    <string name="first_run_step_scan">Tu PC aparece aquí por sí solo. O escanea el código QR que muestra.</string>
+    <string name="first_run_choose">Elige tu PC</string>
+    <string name="first_run_pair">Elige «Vincular». Después introduces un PIN en el PC, solo esta vez.</string>
+    <string name="first_run_offline">Este dispositivo no está en ninguna red. Conéctalo al mismo router que el PC, por cable o Wi-Fi.</string>
+    <string name="first_run_mobile_data">Este dispositivo solo usa datos móviles. Conéctalo al Wi-Fi del router que usa tu PC.</string>
+    <string name="first_run_vpn">Hay una VPN activa que puede ocultar tu PC. Páusala hasta que aparezca tu PC.</string>
+    <string name="first_run_wifi_settings">Ajustes de Wi-Fi</string>
+    <string name="first_run_vpn_settings">Ajustes de VPN</string>
+    <string name="home_setup_line">Elige un juego para jugar. Nightjar ya ha elegido los ajustes para este dispositivo y %1$s, así que no tienes que cambiar nada.</string>
 </resources>

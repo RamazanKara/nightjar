@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Non selezionato</string>
     <string name="stream_web_ui_leaves">Aprendo il browser si esce dallo stream; il gioco continua sul PC.</string>
     <string name="stream_menu_hint">Per aprire il Centro di controllo, %1$s.</string>
-    <string name="stream_menu_hint_swipe">scorri indietro dal bordo dello schermo</string>
-    <string name="stream_menu_hint_buttons">scorri verso l’alto dal basso e tocca Indietro</string>
+    <string name="stream_menu_hint_swipe">scorri indietro due volte dal bordo dello schermo</string>
+    <string name="stream_menu_hint_buttons">scorri verso il basso dall’alto e tocca Indietro</string>
     <string name="stream_menu_hint_back">premi Indietro</string>
     <string name="stream_menu_hint_controller">premi %1$s sul controller</string>
     <string name="stream_menu_hint_keyboard">premi %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Copertura non confermata</string>
     <string name="stream_programs_keep_running">I programmi aperti restano in esecuzione sul PC.</string>
     <string name="stream_end_session_desktop_confirm">Uscire e ripristinare il PC?\nIl PC riprende il suo schermo e l’audio. I programmi aperti restano in esecuzione lì.</string>
+    <string name="stream_menu_hint_first">Per aprire il menu o uscire, %1$s.</string>
 </resources>

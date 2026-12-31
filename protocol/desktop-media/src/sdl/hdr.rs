@@ -87,12 +87,213 @@ pub fn window_monitor_hdr(window: *mut SDL_Window) -> bool {
     hdr_monitors(window).0
 }
 
+/// `window`'s `HWND`.
+#[cfg(windows)]
+fn window_handle(window: *mut SDL_Window) -> *mut std::ffi::c_void {
+    // SAFETY: a live window; the property is its HWND.
+    unsafe { SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, std::ptr::null_mut()) }
+}
+
 /// `gpu_adapters::hdr_monitors` of `window`.
 #[cfg(windows)]
 fn hdr_monitors(window: *mut SDL_Window) -> (bool, bool) {
-    // SAFETY: a live window; the property is its HWND.
-    let hwnd = unsafe { SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, std::ptr::null_mut()) };
-    crate::gpu_adapters::hdr_monitors(hwnd)
+    crate::gpu_adapters::hdr_monitors(window_handle(window))
+}
+
+/// The screen `window` is on, by its device path, and what Windows says of its HDR (`hdr_switch`).
+#[cfg(windows)]
+pub fn window_screen(window: *mut SDL_Window) -> Option<(String, crate::hdr_switch::ScreenHdr)> {
+    crate::hdr_switch::windows::look(window_handle(window))
+}
+
+/// The light of the screen `window` is on, None while DXGI has it in SDR.
+#[cfg(windows)]
+fn screen_levels(window: *mut SDL_Window) -> Option<crate::handheld::ScreenLevels> {
+    let handle = window_handle(window);
+    let peak = crate::gpu_adapters::hdr_peak(handle)?;
+    Some(crate::handheld::ScreenLevels::read(peak, crate::hdr_switch::windows::sdr_white(handle)))
+}
+
+/// What `window` shows of the HDR of the screen it is on: SDL's flag for the window can be the last
+/// screen's.
+#[cfg(windows)]
+pub fn window_screen_seen(window: *mut SDL_Window) -> crate::hdr_switch::Seen {
+    use crate::hdr_switch::Seen;
+    match screen_levels(window) {
+        None => Seen::Sdr,
+        Some(levels) if levels.assumed || !compositor_window_hdr(window) => Seen::Hdr,
+        Some(_) => Seen::Lit,
+    }
+}
+
+/// The monitor SDL's last report of the window's HDR was for, with the SDR white and headroom.
+#[cfg(windows)]
+static SDL_REPORT: std::sync::Mutex<(isize, (f32, f32))> = std::sync::Mutex::new((0, (1.0, 1.0)));
+
+/// The monitor the window was last seen on ([`window_moved`]).
+#[cfg(windows)]
+pub(super) static LAST_MONITOR: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// The window's HDR follows its screen, from [`follow_screen_hdr`] until [`unfollow_screen_hdr`].
+/// An SDR stream's window is SDL's alone.
+#[cfg(windows)]
+static FOLLOWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+fn sdl_report() -> std::sync::MutexGuard<'static, (isize, (f32, f32))> {
+    SDL_REPORT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The monitor `handle` (an `HWND`) is on.
+#[cfg(windows)]
+fn monitor_under(handle: *mut std::ffi::c_void) -> isize {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    // SAFETY: a query on a window of this process.
+    unsafe { MonitorFromWindow(windows::Win32::Foundation::HWND(handle), MONITOR_DEFAULTTONEAREST) }.0 as isize
+}
+
+/// The SDR white and headroom `window` has now, from SDL or Nightjar.
+#[cfg(windows)]
+pub(crate) fn window_light(window: *mut SDL_Window) -> (f32, f32) {
+    // SAFETY: a live window.
+    unsafe {
+        let props = SDL_GetWindowProperties(window);
+        (SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0), SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0))
+    }
+}
+
+/// `window`'s light is SDL's report for the monitor it is on: as it is made, and where SDL wrote it.
+#[cfg(windows)]
+pub(crate) fn reported_by_sdl(window: *mut SDL_Window) {
+    super::renderer::window_hdr_set_by_sdl();
+    *sdl_report() = (monitor_under(window_handle(window)), window_light(window));
+}
+
+/// Gives `window` the HDR of its screen where Windows has it on and SDL does not say so: for a
+/// screen whose peak is unknown or not above its SDR white, and for a window that was moved there
+/// (`handheld::follow_screen`). Before an HDR renderer is made, which reads the window's state; it
+/// stays in step with the screen until [`unfollow_screen_hdr`].
+#[cfg(windows)]
+pub fn follow_screen_hdr(window: *mut SDL_Window) {
+    FOLLOWING.store(true, std::sync::atomic::Ordering::Relaxed);
+    refollow_screen_hdr(window);
+}
+
+/// Back to what SDL last reported: nothing of [`follow_screen_hdr`] stays on the window.
+#[cfg(windows)]
+pub fn unfollow_screen_hdr(window: *mut SDL_Window) {
+    if FOLLOWING.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let (_, light) = *sdl_report();
+        // SAFETY: a live window.
+        unsafe { super::renderer::write_window_light(window, light) };
+        super::renderer::window_hdr_set_by_sdl();
+    }
+}
+
+/// Reads the screen again for a window that follows it; without [`follow_screen_hdr`] nothing.
+#[cfg(windows)]
+pub fn refollow_screen_hdr(window: *mut SDL_Window) {
+    use crate::handheld::Follow;
+    if !FOLLOWING.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let ours = super::renderer::window_hdr_set_by_nightjar();
+    let reported = compositor_window_hdr(window);
+    let sdl_says = reported && sdl_report().0 == monitor_under(window_handle(window));
+    let hdr = match crate::handheld::follow_screen(sdl_says, ours || reported, screen_levels(window)) {
+        Follow::Keep => return,
+        Follow::Set(levels) => Some((levels.white, levels.headroom())),
+        Follow::Clear => None,
+    };
+    if ours && hdr == Some(window_light(window)) {
+        return;
+    }
+    // SAFETY: a live window and, if it has one, its live renderer, on the main thread.
+    unsafe {
+        super::renderer::set_window_hdr(window, hdr);
+        // SDL's renderer reads the window's state as it is made and on events SDL itself sends, not
+        // on one pushed here. What Nightjar draws the video by are these properties; SDL's own draw
+        // of a texture follows with the next renderer. The event is for the stream.
+        let renderer = SDL_GetRenderer(window);
+        if !renderer.is_null() && super::renderer_linear(renderer) {
+            let (white, headroom) = hdr.unwrap_or((1.0, 1.0));
+            let props = SDL_GetRendererProperties(renderer);
+            SDL_SetFloatProperty(props, SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, white);
+            SDL_SetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, headroom);
+            SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN, hdr.is_some());
+            let mut event: SDL_Event = std::mem::zeroed();
+            event.window.r#type = SDL_EVENT_WINDOW_HDR_STATE_CHANGED;
+            event.window.windowID = SDL_GetWindowID(window);
+            event.window.data1 = i32::from(hdr.is_some());
+            SDL_PushEvent(&mut event);
+        }
+    }
+}
+
+/// `window` (`handle` is its `HWND`) moved, and SDL does not know yet: on another monitor it has
+/// that one's light before SDL's renderer reads it, which is as SDL sees the move. A minimized
+/// window is on no monitor: Windows puts it far to the left, where the nearest one is not its own.
+#[cfg(windows)]
+pub(crate) fn window_moved(handle: *mut std::ffi::c_void, window: *mut SDL_Window) {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::IsIconic};
+    // SAFETY: a query on a window of this process.
+    if unsafe { IsIconic(HWND(handle)) }.as_bool() {
+        return;
+    }
+    let monitor = monitor_under(handle);
+    if LAST_MONITOR.swap(monitor, std::sync::atomic::Ordering::Relaxed) != monitor {
+        refollow_screen_hdr(window);
+    }
+}
+
+/// SDL read its displays again, as with each `WM_DISPLAYCHANGE`; `before` is the window's light
+/// until then. SDL is silent where its last report for the window already said so.
+#[cfg(windows)]
+pub(crate) fn displays_read(window: *mut SDL_Window, before: (f32, f32)) {
+    if window_light(window) != before {
+        reported_by_sdl(window);
+    }
+    refollow_screen_hdr(window);
+}
+
+/// What Windows says of the HDR of `window`'s screen, with the values read, for the log.
+#[cfg(windows)]
+pub fn window_screen_hdr(window: *mut SDL_Window) -> String {
+    let says = crate::hdr_switch::windows::describe(window_screen(window).map(|(_, state)| state));
+    format!("{says} ({})", window_screen_light(window))
+}
+
+/// The values HDR on `window`'s screen rests on, as Windows and SDL report them, for the log.
+#[cfg(windows)]
+pub fn window_screen_light(window: *mut SDL_Window) -> String {
+    let handle = window_handle(window);
+    let white = crate::hdr_switch::windows::sdr_white(handle) * 80.0;
+    let screen = match crate::gpu_adapters::own_monitor(handle) {
+        None => "DXGI does not know the screen".to_owned(),
+        Some(desc) => format!("DXGI color space {}, peak {:.0} nits, SDR white {white:.0} nits", desc.ColorSpace.0, desc.MaxLuminance),
+    };
+    // SAFETY: a live window.
+    let headroom = unsafe { SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0) };
+    let by = if super::renderer::window_hdr_set_by_nightjar() { "Nightjar" } else { "SDL" };
+    format!("{screen}, headroom {headroom:.2} by {by}")
+}
+
+/// Whether Windows can switch HDR on for the screen `window` is on.
+#[cfg(windows)]
+pub fn screen_hdr_switchable(window: *mut SDL_Window) -> bool {
+    crate::hdr_switch::windows::switchable(window_handle(window))
+}
+
+/// Has SDL read its displays again now. It does so with each `WM_DISPLAYCHANGE`, which Windows can
+/// send before DXGI has a switched screen's HDR and brightness; this is the same message once more.
+#[cfg(windows)]
+pub fn reread_displays(window: *mut SDL_Window) {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_DISPLAYCHANGE};
+    // SAFETY: this thread's own live window; SDL reads neither parameter.
+    unsafe {
+        SendMessageW(HWND(window_handle(window)), WM_DISPLAYCHANGE, Some(WPARAM(32)), Some(LPARAM(0)));
+    }
 }
 
 /// What a GPU renderer's swapchain answer depends on, read with cheap property queries: the device,
@@ -384,7 +585,7 @@ pub fn any_display_hdr() -> bool {
 }
 
 /// [`any_display_hdr`] for what `window` can show or could show elsewhere. Windows' stock SDL keeps
-/// what each display had when it was added, so DXGI is asked there ([`windows_display_hdr_for`]).
+/// what each display had when it was added, so DXGI is asked there.
 fn any_display_hdr_for(window: *mut SDL_Window) -> bool {
     #[cfg(target_os = "tvos")]
     {
@@ -392,21 +593,14 @@ fn any_display_hdr_for(window: *mut SDL_Window) -> bool {
     }
     #[cfg(windows)]
     {
-        windows_display_hdr_for(compositor_window_hdr(window), hdr_monitors(window))
+        let (own, another) = hdr_monitors(window);
+        own || another
     }
     #[cfg(not(any(windows, target_os = "tvos")))]
     {
         let _ = window;
         any_display_hdr()
     }
-}
-
-/// The window's own monitor counts by SDL's flag for the window, which a stream's start needs too
-/// ([`hdr_available`]), not by DXGI: that also says HDR on a monitor no brighter than Windows' SDR
-/// white, where SDL finds no headroom and the stream would be refused.
-#[cfg(any(windows, test))]
-pub(super) fn windows_display_hdr_for(window_hdr: bool, (_own, another): (bool, bool)) -> bool {
-    window_hdr || another
 }
 
 /// A saved setting of a PC, game or profile asks for HDR. Set before the first renderer: an SDR-only
@@ -426,7 +620,7 @@ pub(super) fn hdr_asked() -> bool {
 }
 
 /// Compositor-reported `SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN` on `window`, excluding any synthetic
-/// flag Nightjar wrote itself for gamescope or KMS. SDL's scRGB renderer takes its headroom from
+/// flag Nightjar wrote itself for gamescope, KMS or a Windows screen ([`follow_screen_hdr`]). SDL's scRGB renderer takes its headroom from
 /// the same report ([`hdr_available`]). On Windows it follows the HDR switch while Nightjar runs;
 /// [`window_display_hdr`] keeps what the display had when SDL added it, as stock SDL does.
 pub fn compositor_window_hdr(window: *mut SDL_Window) -> bool {
@@ -480,7 +674,7 @@ pub fn resolve_display_hdr_capable(
 /// - Gamescope's HDR swapchain offer (when a GPU renderer is active) or gamescope fallback.
 pub fn display_hdr_capable(window: *mut SDL_Window, renderer: *mut SDL_Renderer) -> bool {
     let any_display = any_display_hdr_for(window);
-    let window_hdr = compositor_window_hdr(window);
+    let window_hdr = window_hdr_elsewhere(window);
     #[cfg(target_os = "linux")]
     let kms_hdr = !window.is_null()
         && crate::kms::active()
@@ -515,13 +709,19 @@ pub fn display_hdr_capable(window: *mut SDL_Window, renderer: *mut SDL_Renderer)
     resolve_display_hdr_capable(any_display, window_hdr, kms_hdr, gamescope, gamescope_gpu_offered)
 }
 
+/// The window's own report where [`any_display_hdr_for`] does not weigh it already. Windows' does:
+/// there the flag alone can be the last monitor's.
+fn window_hdr_elsewhere(window: *mut SDL_Window) -> bool {
+    cfg!(not(windows)) && compositor_window_hdr(window)
+}
+
 /// [`any_display_hdr_for`], compositor-reported window HDR, and straight to the display (KMS), where
 /// SDL reports no display's HDR, whether `window`'s connector takes HDR metadata and BT.2020 and
 /// its display's EDID says PQ, as for HDR on video planes (`kms_scanout::display_hdr`). Mesa's
 /// KHR_display (25.3 and later) sets the connector's Colorspace and HDR metadata from the GPU
 /// renderer's HDR10 swapchain.
 pub fn display_hdr_for(window: *mut SDL_Window) -> bool {
-    any_display_hdr_for(window) || compositor_window_hdr(window) || kms_display_hdr(window)
+    any_display_hdr_for(window) || window_hdr_elsewhere(window) || kms_display_hdr(window)
 }
 
 #[cfg(target_os = "linux")]
@@ -546,18 +746,18 @@ pub const WINDOW_HDR_REPORT_WAIT: std::time::Duration = std::time::Duration::fro
 /// Whether the window's HDR report can still come (`handheld::hdr_report_can_come`): a start then
 /// waits for it over the next frames, up to [`WINDOW_HDR_REPORT_WAIT`], while the event loop runs.
 pub fn window_hdr_may_come(renderer: *mut SDL_Renderer) -> bool {
+    // On Windows only the window's own monitor sends one, and only with its HDR on.
+    #[cfg(windows)]
+    if !window_monitor_hdr(render_window(renderer)) {
+        return false;
+    }
     crate::handheld::hdr_report_can_come(swapchain_takes_hdr(renderer), display_hdr_for(render_window(renderer)))
 }
 
 /// What an HDR stream refused here can do about it.
 pub fn hdr_refusal(renderer: *mut SDL_Renderer) -> crate::handheld::HdrRefusal {
     let window = render_window(renderer);
-    #[cfg(windows)]
-    let unseen_here = !compositor_window_hdr(window) && window_monitor_hdr(window);
-    // Windows' stock SDL alone leaves the flag behind when the window moves.
-    #[cfg(not(windows))]
-    let unseen_here = false;
-    crate::handheld::hdr_refusal(swapchain_takes_hdr(renderer), display_hdr_for(window), unseen_here)
+    crate::handheld::hdr_refusal(swapchain_takes_hdr(renderer), display_hdr_for(window))
 }
 
 /// What the log adds to a window's HDR report (`handheld::describe_levels`): the compositor's SDR
@@ -588,17 +788,26 @@ pub fn display_caps(renderer: *mut SDL_Renderer) -> rubylight_protocol::control:
     #[cfg(windows)]
     {
         use windows::core::Interface;
-        use windows::Win32::Graphics::Dxgi::{IDXGIOutput6, IDXGISwapChain};
+        use windows::Win32::Graphics::Dxgi::{IDXGIFactory1, IDXGIOutput6, IDXGISwapChain};
         let chain = crate::render_device::live_renderer_pointer(renderer, SDL_PROP_RENDERER_D3D11_SWAPCHAIN_POINTER);
-        let desc = unsafe {
-            IDXGISwapChain::from_raw_borrowed(&chain)
-                .and_then(|chain| chain.GetContainingOutput().ok())
-                .and_then(|output| output.cast::<IDXGIOutput6>().ok())
-                .and_then(|output| output.GetDesc1().ok())
+        // SAFETY: a live renderer's swap chain, only borrowed here.
+        let current = unsafe { IDXGISwapChain::from_raw_borrowed(&chain) }
+            .filter(|chain| unsafe { chain.GetParent::<IDXGIFactory1>().is_ok_and(|factory| factory.IsCurrent().as_bool()) });
+        let desc = match current {
+            // SAFETY: as above.
+            Some(chain) => unsafe {
+                chain.GetContainingOutput().ok()
+                    .and_then(|output| output.cast::<IDXGIOutput6>().ok())
+                    .and_then(|output| output.GetDesc1().ok())
+            },
+            // Made before a screen changed: its outputs keep that brightness.
+            None => crate::gpu_adapters::own_monitor(window_handle(render_window(renderer))),
         };
         if let Some(desc) = desc {
+            // The peak the pictures are drawn for, where the screen names none.
+            let assumed = caps.hdr.then(|| screen_levels(render_window(renderer))).flatten().filter(|levels| levels.assumed);
             let measured = rubylight_protocol::control::DisplayCaps {
-                max_centinits: (desc.MaxLuminance * 100.0).round() as u32,
+                max_centinits: (assumed.map_or(desc.MaxLuminance, |levels| levels.peak) * 100.0).round() as u32,
                 max_average_centinits: (desc.MaxFullFrameLuminance * 100.0).round() as u32,
                 min_decimillinits: (desc.MinLuminance * 10_000.0).round() as u32,
                 ..caps

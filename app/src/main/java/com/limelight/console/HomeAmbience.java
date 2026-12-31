@@ -6,15 +6,18 @@ import android.view.Choreographer;
 import android.view.View;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * A TV's stage follows the card the keys are on. The words change with the next frame, at most once in each, since a TV's covers have
  * no names of their own; the art follows once the keys rest, so a held key costs neither a picture nor a fade per card.
+ * Elsewhere a look's stage may turn as well ({@link HomeHero#follows}): whole, once the player rests at a game.
  */
 final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.FrameCallback {
-    private static final long REST_MS = 120;
+    static final long REST_MS = 120;
 
     private final HomeStage stage;
+    private final Consumer<HomeModel.GameCard> turn;
     private final BooleanSupplier fast;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable settle = this::settle;
@@ -23,9 +26,13 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
     private String settled;
     private boolean queued;
 
-    /** {@code stage} is null where the page's stage is a row of its list and keeps its game (a phone, a handheld). */
-    HomeAmbience(HomeStage stage, BooleanSupplier fast) {
+    /**
+     * {@code stage} is null where the page's stage is a row of its list (a phone, a handheld); {@code turn} is what turns that one to
+     * a game, or null where it keeps the game to continue.
+     */
+    HomeAmbience(HomeStage stage, Consumer<HomeModel.GameCard> turn, BooleanSupplier fast) {
         this.stage = stage;
+        this.turn = turn;
         this.fast = fast;
     }
 
@@ -48,6 +55,10 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
 
     private void select(ShelfAdapter.Item item) {
         pending = item;
+        if (turn != null) {
+            main.removeCallbacks(settle);
+            main.postDelayed(settle, REST_MS);
+        }
         if (stage == null || queued) return;
         queued = true;
         Choreographer.getInstance().postFrameCallback(this);
@@ -100,7 +111,8 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
             return;
         }
         settled = item.key;
-        stage.show(item.game, true, true);
+        if (turn != null) turn.accept(item.game);
+        else stage.show(item.game, true, true);
     }
 
     void setSearching(boolean searching) {

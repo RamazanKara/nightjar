@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Non sélectionné</string>
     <string name="stream_web_ui_leaves">Ouvrir le navigateur quitte le stream ; le jeu continue de tourner sur le PC.</string>
     <string name="stream_menu_hint">Pour ouvrir le Centre de contrôle, %1$s.</string>
-    <string name="stream_menu_hint_swipe">balayez vers l’intérieur depuis le bord de l’écran</string>
-    <string name="stream_menu_hint_buttons">balayez vers le haut depuis le bas de l’écran et appuyez sur Retour</string>
+    <string name="stream_menu_hint_swipe">balayez deux fois vers l’intérieur depuis le bord de l’écran</string>
+    <string name="stream_menu_hint_buttons">balayez vers le bas depuis le haut de l’écran et appuyez sur Retour</string>
     <string name="stream_menu_hint_back">appuyez sur Retour</string>
     <string name="stream_menu_hint_controller">appuyez sur %1$s sur la manette</string>
     <string name="stream_menu_hint_keyboard">appuyez sur %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Masquage non confirmé</string>
     <string name="stream_programs_keep_running">Vos programmes ouverts continuent de tourner sur le PC.</string>
     <string name="stream_end_session_desktop_confirm">Quitter et restaurer le PC ?\nLe PC retrouve son affichage et son audio. Vos programmes ouverts continuent de tourner dessus.</string>
+    <string name="stream_menu_hint_first">Pour ouvrir le menu ou quitter, %1$s.</string>
 </resources>

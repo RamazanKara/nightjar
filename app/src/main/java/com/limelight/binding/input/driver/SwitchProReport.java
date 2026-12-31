@@ -200,11 +200,22 @@ final class SwitchProReport {
 
         // User block from 0x8010: magic B2 A1, left stick, magic B2 A1, right stick.
         static boolean hasUserLeft(byte[] user) {
-            return user != null && (user[0] & 0xFF) == 0xB2 && (user[1] & 0xFF) == 0xA1;
+            return user != null && (user[0] & 0xFF) == 0xB2 && (user[1] & 0xFF) == 0xA1 && isSet(user, 2);
         }
 
         static boolean hasUserRight(byte[] user) {
-            return user != null && (user[11] & 0xFF) == 0xB2 && (user[12] & 0xFF) == 0xA1;
+            return user != null && (user[11] & 0xFF) == 0xB2 && (user[12] & 0xFF) == 0xA1 && isSet(user, 13);
+        }
+
+        // Each value is a centre or a distance from it: neither can be 0 or 0xFFF, which copies of the pad answer.
+        // From Moonlight V+ (qiin2333, GPL-3.0), commit db92ba6c (#814).
+        private static boolean isSet(byte[] data, int offset) {
+            for (int i = 0; i < 6; i++) if (isUnset(packed(data, offset, i))) return false;
+            return true;
+        }
+
+        private static boolean isUnset(int value) {
+            return value == 0 || value == 0xFFF;
         }
 
         // Each stick takes its user calibration if set, else the factory one (0x603D: left, right).
@@ -248,13 +259,13 @@ final class SwitchProReport {
             return ((data[b + 2] & 0xFF) << 4) | ((data[b + 1] & 0xFF) >> 4);
         }
 
-        // Unwritten flash reads 0xFFF. Like SDL, use the 12-bit midpoint and 70 % of it, then take
+        // Unwritten flash reads 0xFFF, on some copies 0. Like SDL, use the 12-bit midpoint and 70 % of it, then take
         // 70 % of each range so a stick reaches full travel; ranges grow when a stick goes further.
         void finish() {
             for (int i = 0; i < 4; i++) {
-                if (center[i] == 0xFFF) center[i] = 2048;
-                if (below[i] == 0xFFF) below[i] = (int)(center[i] * 0.7f);
-                if (above[i] == 0xFFF) above[i] = (int)(center[i] * 0.7f);
+                if (isUnset(center[i])) center[i] = 2048;
+                if (isUnset(below[i])) below[i] = (int)(center[i] * 0.7f);
+                if (isUnset(above[i])) above[i] = (int)(center[i] * 0.7f);
                 below[i] = Math.max(1, (int)(below[i] * 0.7f));
                 above[i] = Math.max(1, (int)(above[i] * 0.7f));
             }

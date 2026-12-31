@@ -14,6 +14,7 @@ import com.limelight.utils.ContinueHereGate;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
+import com.limelight.ui.GlassForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,8 @@ final class HomeHero {
 
     final List<HomeModel.GameCard> games;
     final Source source;
+    /** The game the stage turned to, which need not be one to continue. */
+    private HomeModel.GameCard turned;
 
     HomeHero(List<HomeModel.GameCard> games, Source source) {
         this.games = games;
@@ -54,12 +57,41 @@ final class HomeHero {
     }
 
     /**
+     * Whether the stage turns to the game the player is at, as a TV's does: a look whose artwork is the ground of the whole page has
+     * no other place for it. Elsewhere it keeps the game to continue.
+     */
+    static boolean follows(Context context) {
+        com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(context);
+        return look != null && "center".equals(look.home.optString("stage")) && GlassForm.of(context) != GlassForm.TELEVISION;
+    }
+
+    void turn(HomeModel.GameCard game) {
+        turned = game;
+    }
+
+    /** The game with this key while the stage is turned to it or it is one to continue, else the first of those. */
+    HomeModel.GameCard shown(String key) {
+        return turned != null && turned.key.equals(key) ? turned : games.get(indexOf(key));
+    }
+
+    /** The game with this key as this read of the PCs has it, or null. */
+    static HomeModel.GameCard find(HomeModel model, String key) {
+        for (List<HomeModel.GameCard> games : List.of(model.continuePlaying, model.favourites, model.library)) {
+            for (HomeModel.GameCard game : games) {
+                if (game.key.equals(key)) return game;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The game to show after a refresh. A game that newly leads takes the hero: it has just started running, or the first read
      * of the PC found it, and it is what the screen is for. Otherwise the hero stays where the person left it.
      */
     String shownAfterRefresh(String shown, String lastLead) {
         String lead = games.get(0).key;
-        return lead.equals(lastLead) ? shown : lead;
+        // A page that takes over from another one starts with its game.
+        return shown != null && (lastLead == null || lead.equals(lastLead)) ? shown : lead;
     }
 
     int indexOf(String key) {

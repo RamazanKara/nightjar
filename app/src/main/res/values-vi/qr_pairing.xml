@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Quét mã QR</string>
-    <string name="addpc_scan_code">Quét mã ghép đôi</string>
     <string name="addpc_qr_hint">Mở mã QR ghép đôi trên trang “Thiết bị” của PC rồi quét để thêm và ghép đôi PC cùng lúc.</string>
     <string name="addpc_qr_invalid">PC cần hiển thị mã ghép nối mới.</string>
     <string name="addpc_link_ended">Android đã khởi động lại màn hình này trước khi hoàn tất. Nếu PC không có trong danh sách của bạn, hãy mở lại liên kết hoặc quét mã QR mới.</string>

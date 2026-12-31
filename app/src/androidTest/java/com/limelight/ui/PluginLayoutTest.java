@@ -33,8 +33,15 @@ import java.util.Map;
 /** Run the debug test APK built with -PpluginLayoutTest on Android 11 or later. */
 public final class PluginLayoutTest extends Instrumentation {
     private static final String[] IDS = {"", "showcase", "ledger", "pebble", "high-score", "almanac"};
-    private static final int[][] FORMS = {{360, 800}, {1200, 800}, {720, 404}, {960, 540}, {320, 676}};
+    /** The page's width and height; 1 where the stage has a half of a folded screen to itself. */
+    private static final int[][] FORMS = {{360, 800, 0}, {1200, 800, 0}, {720, 404, 0}, {960, 540, 0}, {320, 676, 0},
+            // A foldable: its cover screen, opened upright and sideways, half open like a book and on a table, and a flip's small one.
+            {411, 960, 0}, {750, 832, 0}, {832, 750, 0}, {375, 832, 1}, {832, 375, 1}, {379, 419, 0},
+            // Two apps beside each other and over each other, a phone lying down, a tablet upright and a handheld.
+            {375, 832, 0}, {750, 416, 0}, {851, 393, 0}, {800, 1280, 0}, {853, 533, 0}};
+    private static final int BAR = 64, TABS = 72;
     private static final int[] ARROWS = {View.FOCUS_LEFT, View.FOCUS_RIGHT, View.FOCUS_UP, View.FOCUS_DOWN};
+    private static final String TITLE = "The Lantern Keepers of the Long Northern Winter";
     private int checks, failures;
     private String current;
 
@@ -135,7 +142,7 @@ public final class PluginLayoutTest extends Instrumentation {
         for (boolean game : new boolean[]{false, true}) {
             Map<Integer, String> own = new HashMap<>();
             for (String id : IDS) {
-                current = width + " " + lang + " day=" + day + " game=" + game + " " + id;
+                current = width + "x" + height + (size[2] == 1 ? " half " : " ") + lang + " day=" + day + " game=" + game + " " + id;
                 checks++;
                 try {
                     Context c = original;
@@ -153,8 +160,9 @@ public final class PluginLayoutTest extends Instrumentation {
                         check(c.getResources().getConfiguration().screenWidthDp == width, "wrong window");
                         check(c.getResources().getConfiguration().getLocales().equals(config.getLocales()), "wrong locale");
                     }
-                    GameStage stage = stage(c, game, width);
+                    GameStage stage = stage(c, game, width, height, size[2] == 1);
                     Map<Integer, String> names = walk(stage);
+                    if (!id.isEmpty()) rules(stage, width, height, size[2] == 1, tv, game);
                     if (id.isEmpty()) own = names;
                     else check(names.equals(own), "actions differ " + names + " expected " + own);
                 } catch (Throwable problem) {
@@ -197,7 +205,7 @@ public final class PluginLayoutTest extends Instrumentation {
         Log.i("PluginLayout", current + " page minimum=" + minimum + " warning=" + ratio + " active dock=" + dockContrast);
     }
 
-    private static GameStage stage(Context context, boolean game, int width) {
+    private static GameStage stage(Context context, boolean game, int width, int height, boolean half) {
         GameStage stage = game ? LayoutInflater.from(context).inflate(R.layout.activity_game_detail, null)
                 .findViewById(R.id.detail_stage) : new GameStage(context);
         stage.setLayoutDirection(context.getResources().getConfiguration().getLayoutDirection());
@@ -205,10 +213,11 @@ public final class PluginLayoutTest extends Instrumentation {
         if (look != null && !"center".equals((game ? look.game : look.home).optString("stage"))) {
             stage.findViewById(R.id.hero_cover).setVisibility(View.VISIBLE);
         }
-        stage.setTitle("Racing Game");
+        stage.setTitle(TITLE);
         stage.setStatus(context.getString(R.string.console_host_offline), 0);
         stage.setFacts("Steam · Adventure · 42 h", 0);
-        stage.place(0, 0, 0, 64, 16);
+        stage.place(0, 0, 0, BAR, 16);
+        com.limelight.console.PluginViewsProbe.room(stage, height - BAR - TABS, half ? height - TABS : 0);
         stage.play().setFocusableInTouchMode(true);
         if (game) {
             action(stage, R.id.detail_favourite, R.drawable.ic_star, R.string.console_favourite_add);
@@ -227,6 +236,45 @@ public final class PluginLayoutTest extends Instrumentation {
     private static void action(GameStage stage, int id, int icon, int word) {
         String name = stage.getContext().getString(word);
         stage.addAction(id, icon, name, name).setFocusableInTouchMode(true);
+    }
+
+    /** What client/plugins/README.md promises of every look, for the stage. */
+    private static void rules(GameStage stage, int width, int height, boolean half, boolean tv, boolean game) {
+        PluginContext look = PluginContext.of(stage.getContext());
+        JSONObject page = game ? look.game : look.home;
+        boolean center = "center".equals(page.optString("stage"));
+        float letters = look.getResources().getConfiguration().fontScale;
+        Rect play = bounds(stage, stage.play());
+        // Play stands on the first screen, over the tabs, however small that is.
+        check(tv || play.bottom <= height - TABS, "Play below the first screen " + play + " of " + height);
+        if (half) check(stage.getMeasuredHeight() == height - TABS, "the stage leaves its half " + stage.getMeasuredHeight());
+        TextView title = stage.findViewById(R.id.hero_title);
+        String shown = title.getText().toString();
+        check(shown.equals(TITLE) || shown.endsWith("\u2026") && TITLE.startsWith(shown.substring(0, shown.length() - 1).trim())
+                && TITLE.charAt(shown.substring(0, shown.length() - 1).trim().length()) == ' ', "a name cut inside a word: " + shown);
+        check(title.getLayout().getLineCount() <= 3, "a name of " + title.getLayout().getLineCount() + " lines");
+        // One left edge and one right edge for the page: the picture, the words and the buttons.
+        View cover = stage.findViewById(R.id.hero_cover);
+        Rect words = bounds(stage, stage.findViewById(R.id.stage_words)), buttons = bounds(stage, stage.findViewById(R.id.stage_actions));
+        Rect all = new Rect(words);
+        all.union(buttons);
+        boolean art = cover.getVisibility() == View.VISIBLE;
+        if (art) all.union(bounds(stage, cover));
+        int pad = page.optBoolean("panel") || "line".equals(page.optString("stage")) ? 1 : 0;
+        int margin = all.left, other = width - all.right;
+        check(margin >= 14 && other >= margin - 1, "margins " + margin + " and " + other);
+        check(pad == 1 || width >= 1200 || margin == PageMetrics.of(look).marginPx() || center, "the page's margin is "
+                + PageMetrics.of(look).marginPx() + " and the stage's " + margin);
+        if (center) {
+            check(Math.abs(play.centerX() - width / 2) <= 1, "Play beside the middle " + play);
+            return;
+        }
+        if (!art) return;
+        Rect picture = bounds(stage, cover);
+        // Narrow pages put the picture over or beside the words; a wide one never stacks them.
+        if (width - 2 * margin >= 560 + 90 * (letters - 1)) check(picture.bottom > words.top && picture.top < buttons.bottom,
+                "stacked on a wide page " + picture + words);
+        check(picture.width() >= 40 && picture.height() >= 40, "a picture of " + picture);
     }
 
     private static void check(boolean ok, String reason) {

@@ -14,11 +14,14 @@
 //!
 //! `open <title>` goes to the page of that game, `press <words>` stands for a click on what is called that,
 //! `write <text>` for typing it, and `ask <dialog>` opens a dialog that only the app itself can:
-//! `backup-save`, `backup-open`, `backup-review`, `moonlight` or `shortcut`.
+//! `backup-save`, `backup-open`, `backup-review`, `moonlight` or `shortcut`. `ask pc-menu` opens the PC's menu.
 //!
 //! Looks are `night`, `day`, `oled` and `hc`. `art=cover` and `art=none` take the game on the stage or on the
 //! page its wide art and all of it, `long` gives it a long title, `idle` ends it, `empty` leaves the PC without games and
-//! `work` lets it offer Work, `moonlight` finds Moonlight on this computer. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! `work` lets it offer Work, `moonlight` finds Moonlight on this computer, `usb` leaves the PC one step away from
+//! USB devices. On the first page `settled` is a search that found no PC in its time, `offline` a device without a
+//! network and `cellular` one on mobile data only. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! `profiles` brings three profiles of the player's own, the first of them in use.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
 //! `monitors=<n>` is how many monitors the PC offers a stream to start on.
@@ -155,7 +158,12 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "tv",
                 "touch",
                 "moonlight",
+                "usb",
+                "profiles",
                 "film",
+                "settled",
+                "offline",
+                "cellular",
             ]
             .contains(&word) =>
             {
@@ -191,7 +199,7 @@ fn scene(line: &str) -> Result<Scene, String> {
             }
             Some(("press", name)) => Do::Press(name.trim().to_owned()),
             Some(("ask", name)) => {
-                asked(name.trim())?;
+                asked(name.trim(), 0)?;
                 Do::Ask(name.trim().to_owned())
             }
             Some(("write", text)) => Do::Write(text.trim().to_owned()),
@@ -383,11 +391,36 @@ fn dressed(scene: &Scene) -> Frames {
     } else {
         crate::config::ReduceMotion::Reduce
     };
+    f.l.network.offline = has("offline");
+    f.l.network.cellular = has("cellular");
+    if has("settled") {
+        let since = Instant::now().checked_sub(Duration::from_secs(60));
+        let id = Id::unique("first-run-search-since");
+        f.ctx.data_mut(|d| d.insert_temp(id, since));
+    }
     if has("moonlight") {
         f.l.from_moonlight = Some(crate::ui::FromMoonlight {
             found: true,
             folder: None,
         });
+    }
+    if has("profiles") {
+        f.l.profiles = Default::default();
+        for (name, own) in [
+            (
+                "Quality",
+                r#"{"width":3840,"height":2160,"native_scale":100,"fps":60,"bitrate_kbps":120000,"hdr":true}"#,
+            ),
+            ("Couch", r#"{"fps":120}"#),
+            (
+                "Hotel Wi-Fi",
+                r#"{"width":1280,"height":720,"native_scale":100,"fps":60}"#,
+            ),
+        ] {
+            let own = serde_json::from_str(own).expect("a profile's settings");
+            let id = f.l.profiles.create(name, own).expect("a new name");
+            f.l.profiles.active.get_or_insert(id);
+        }
     }
     if let Some(source) = scene.input {
         f.l.input_source = source;
@@ -500,6 +533,9 @@ fn dressed(scene: &Scene) -> Frames {
         pc.native.work_offered = true;
         pc.native.capabilities = Some(native);
     }
+    if has("usb") {
+        pc.native.capabilities = Some(usb_native(UsbHostState::NeedsSetup));
+    }
     if let Some(count) = scene.monitors {
         offer_monitors(&mut f, &MONITORS[..count]);
     }
@@ -512,8 +548,9 @@ fn app_called(title: &str) -> u32 {
     crate::ui::demo::FIRST_APP + at.expect("read with the list") as u32
 }
 
-fn asked(name: &str) -> Result<Dialog, String> {
+fn asked(name: &str, pc: u64) -> Result<Dialog, String> {
     Ok(match name {
+        "pc-menu" => Dialog::HostOptions { host: pc },
         "backup-save" => Dialog::BackupSave {
             password: String::new(),
             pairings: false,
@@ -589,7 +626,8 @@ fn act(f: &mut Frames, step: &Do) {
             return;
         }
         Do::Ask(name) => {
-            f.l.ask(asked(name).expect("read with the list"));
+            let pc = f.hosts.list[0].id;
+            f.l.ask(asked(name, pc).expect("read with the list"));
             f.settle();
             return;
         }

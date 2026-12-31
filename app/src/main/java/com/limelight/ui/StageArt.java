@@ -363,7 +363,7 @@ public final class StageArt extends View {
     private void drawScrims(Canvas canvas, int w, int h) {
         if (centered) canvas.drawColor(veil(.62f));
         else if (!phone) canvas.drawRect(0, 0, w, h, startScrim);
-        if (bar || topInset > 0) canvas.drawRect(0, 0, w, Math.min(h, topReach), topScrim);
+        if (bar || topInset > 0) canvas.drawRect(0, 0, w, h, topScrim);
         canvas.drawRect(0, h * (phone ? .56f : .52f), w, h, bottomScrim);
     }
 

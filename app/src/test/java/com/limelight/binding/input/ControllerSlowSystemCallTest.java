@@ -55,8 +55,7 @@ public class ControllerSlowSystemCallTest {
         static volatile CountDownLatch released;
         static volatile int reads;
         static volatile float charge;
-        static volatile boolean present, fail, slow;
-        @RealObject InputDevice actual;
+        static volatile boolean present, fail, slow, asked;
         static volatile InputDevice batteryless;
 
         static void block() {
@@ -69,17 +68,11 @@ public class ControllerSlowSystemCallTest {
             }
         }
 
+        /** Android 12 and 13 stop all input while a pad answers this, so nothing may ever ask it. */
         @Implementation
         protected BatteryState getBatteryState() {
-            reads++;
-            if (slow) block();
-            if (fail) throw new IllegalStateException("input service unavailable");
-            if (!present || actual == batteryless) return null;
-            return new BatteryState() {
-                @Override public int getStatus() { return STATUS_DISCHARGING; }
-                @Override public float getCapacity() { return charge; }
-                @Override public boolean isPresent() { return true; }
-            };
+            asked = true;
+            return null;
         }
 
         @Implementation
@@ -129,6 +122,32 @@ public class ControllerSlowSystemCallTest {
         }
     }
 
+    /** SHIELD's own service, the only one asked about a pad's battery. For the other pads it's asked whose they are. */
+    private static class ShieldBattery extends SceManager {
+        final Thread worker;
+        ShieldBattery(ControllerHandler handler) {
+            super(handler.activityContext);
+            worker = handler.backgroundThreadHandler.getLooper().getThread();
+        }
+        @Override public boolean isRecognizedDevice(InputDevice device) {
+            if (SlowDevice.present && device != null && device != SlowDevice.batteryless) return true;
+            if (Thread.currentThread() == worker) {
+                SlowDevice.reads++;
+                if (SlowDevice.slow) SlowDevice.block();
+            }
+            return false;
+        }
+        @Override public boolean rumble(InputDevice device, int low, int high) { return false; }
+        @Override public int getBatteryPercentage(InputDevice device) {
+            SlowDevice.reads++;
+            if (SlowDevice.slow) SlowDevice.block();
+            if (SlowDevice.fail) throw new IllegalStateException("the service went away");
+            return Math.round(SlowDevice.charge * 100);
+        }
+        @Override public SceChargingState getChargingState(InputDevice device) { return SceChargingState.NOT_CHARGING; }
+        @Override public SceConnectionType getConnectionType(InputDevice device) { return SceConnectionType.WIRELESS; }
+    }
+
     private RecordingConnection connection;
     private ControllerHandler handler;
     private ControllerHandler.InputDeviceContext context, nextReplacement;
@@ -140,7 +159,7 @@ public class ControllerSlowSystemCallTest {
         SlowDevice.reads = 0;
         SlowDevice.charge = .5f;
         SlowDevice.batteryless = null;
-        SlowDevice.present = SlowDevice.slow = SlowDevice.fail = false;
+        SlowDevice.present = SlowDevice.slow = SlowDevice.fail = SlowDevice.asked = false;
 
         connection = new RecordingConnection();
         handler = new ControllerHandler(Robolectric.buildActivity(android.app.Activity.class).create().get(),
@@ -151,6 +170,7 @@ public class ControllerSlowSystemCallTest {
                 return super.createInputDeviceContextForDevice(device);
             }
         };
+        ReflectionHelpers.setField(handler, "sceManager", new ShieldBattery(handler));
         context = ReflectionHelpers.getField(handler, "defaultContext");
         context.assignedControllerNumber = true;
         handler.lifecycle.claimBatterySlot(context);
@@ -161,6 +181,7 @@ public class ControllerSlowSystemCallTest {
     public void tearDown() {
         SlowDevice.released.countDown();
         handler.destroy();
+        assertFalse("InputDevice.getBatteryState() can freeze the whole device", SlowDevice.asked);
     }
 
     // destroy() on its own thread, so a regression fails here instead of hanging the suite.
@@ -1125,7 +1146,8 @@ public class ControllerSlowSystemCallTest {
         assertEquals(73, connection.batteryEvents.get(count)[2]);
         assertTrue(handler.backgroundThreadHandler.hasCallbacks(
                 bluetoothFirst ? gripTimer : absent.deviceBatteryUpdateRunnable));
-        assertEquals("no second input service query on handback", reads + 1, SlowDevice.reads);
+        // The grip's turn with the phone's charge asks once whose pad it is.
+        assertEquals("no second input service query on handback", reads + (bluetoothFirst && !usb ? 2 : 1), SlowDevice.reads);
 
         SlowDevice.present = true;
         ControllerHandler.InputDeviceContext restored = pad(41);
@@ -1398,14 +1420,14 @@ public class ControllerSlowSystemCallTest {
     @Test
     public void aMissingOrFailedBatteryReadIsNeverPolled() {
         for (boolean failure : new boolean[] {false, true}) {
-            SlowDevice.fail = failure;
+            SlowDevice.present = SlowDevice.fail = failure;
             context.batteryStateUpdateRunnable.run();
             assertTrue(connection.batteryEvents.isEmpty());
-            assertFalse(context.hasPadBattery);
+            assertEquals("only SHIELD's own service speaks for a pad", failure, context.hasPadBattery);
             assertFalse(handler.backgroundThreadHandler.hasCallbacks(context.batteryStateUpdateRunnable));
             assertFalse(handler.backgroundThreadHandler.hasCallbacks(context.deviceBatteryUpdateRunnable));
         }
-        assertEquals(2, SlowDevice.reads);
+        assertEquals(1, SlowDevice.reads);
     }
 
     @Test

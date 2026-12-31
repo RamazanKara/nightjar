@@ -25,11 +25,13 @@ pub struct Forwarded {
     /// The generation its claim made ([`Registry::claim`] sets it): a pad opened since then is
     /// never paused for it on a guess.
     pub since: u64,
+    /// A person may play with it ([`Registry::takes_input`]).
+    pub input: bool,
 }
 
 impl Forwarded {
     pub fn new(vid: u16, pid: u16, busid: &str) -> Self {
-        Self { vid, pid, busid: busid.to_owned(), since: 0 }
+        Self { vid, pid, busid: busid.to_owned(), since: 0, input: false }
     }
 }
 
@@ -161,6 +163,11 @@ impl Registry {
         self.claims().iter().any(|(_, _, opening, _)| *opening)
     }
 
+    /// Whether a controller, keyboard or mouse, or a device that may be one, is forwarded now.
+    pub fn takes_input(&self) -> bool {
+        self.claims().iter().any(|(_, _, _, device)| device.input)
+    }
+
     /// The devices forwarded now.
     pub fn forwarded(&self) -> Vec<Forwarded> {
         self.claims().iter().map(|(_, _, _, device)| device.clone()).collect()
@@ -211,6 +218,13 @@ impl Claim {
         }
     }
 
+    fn takes_input(&self) {
+        let mut claims = self.registry.claims();
+        for claim in claims.iter_mut().filter(|(id, ..)| *id == self.id) {
+            claim.3.input = true;
+        }
+    }
+
     pub fn release(&self) {
         if !self.released.swap(true, Ordering::AcqRel) {
             self.registry.release(self.id);
@@ -244,8 +258,45 @@ pub struct Arbitrated {
     claim: Claim,
 }
 
+/// Vendors whose USB devices include gamepads/controllers (including composite pads that also
+/// expose USB Audio interfaces, such as DualSense / DualShock 4).
+pub(crate) fn is_known_controller_vendor(vid: u16) -> bool {
+    matches!(
+        vid,
+        0x0079 // DragonRise / Mayflash
+            | 0x044F // Thrustmaster
+            | 0x045E // Microsoft (Xbox)
+            | 0x054C // Sony (DualShock / DualSense)
+            | 0x057E // Nintendo
+            | 0x0C12 // Brook / Zeroplus
+            | 0x0E6F // PDP
+            | 0x0EB7 // Fanatec
+            | 0x0F0D // Hori
+            | 0x10F5 // Turtle Beach
+            | 0x146B // BigBen / Nacon
+            | 0x1532 // Razer
+            | 0x20D6 // PowerA
+            | 0x28DE // Valve (Steam Controller / Steam Deck)
+            | 0x2DC8 // 8BitDo
+            | 0x3285 // Nacon
+            | 0x3537 // GameSir
+    )
+}
+
+/// Whether a person may play with a device of this vendor and class (its first interface's, or 0
+/// where the system doesn't tell): HID, a controller of the maker's own kind, or unknown. A
+/// headset, a camera or a drive is none, unless its maker makes controllers with sound.
+fn may_take_input(vid: u16, class: u8) -> bool {
+    matches!(class, 0 | 0x03 | 0xFF) || is_known_controller_vendor(vid)
+}
+
 impl Arbitrated {
     pub fn wrap(device: Arc<dyn UsbDevice>, claim: Claim) -> Arc<dyn UsbDevice> {
+        if may_take_input(device.describe().vendor, device.class()) {
+            claim.takes_input();
+            // Someone attached it, or plugged it in.
+            crate::screen_rest::person_did_something();
+        }
         Arc::new(Self { device, claim })
     }
 }
@@ -270,6 +321,14 @@ impl UsbDevice for Arbitrated {
     fn close(&self) {
         self.device.close();
         self.claim.release();
+    }
+
+    fn give_back(&self) -> bool {
+        let gave = self.device.give_back();
+        if gave {
+            self.claim.release();
+        }
+        gave
     }
 
     fn relay(&self) -> Option<std::io::Result<Arc<dyn Tunnel>>> {

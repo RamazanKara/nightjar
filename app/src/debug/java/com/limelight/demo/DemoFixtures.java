@@ -75,6 +75,8 @@ public final class DemoFixtures {
     public static boolean fourthPc;
     /** "--ez nopcs true": first run, no PC known yet. */
     public static boolean noPcs;
+    /** "--ez found true": first run, one PC found and not paired yet. */
+    public static boolean found;
 
     public static List<ComputerDetails> computers() {
         List<ComputerDetails> computers = new ArrayList<>();
@@ -87,12 +89,12 @@ public final class DemoFixtures {
             pc.state = i == 2 ? ComputerDetails.State.OFFLINE : ComputerDetails.State.ONLINE;
             pc.pairState = i == 1 ? PairState.NOT_PAIRED : PairState.PAIRED;
             pc.macAddress = "02:00:00:00:00:0" + (i + 1);
-            if (i == 1 && studioAddress) pc.activeAddress = new ComputerDetails.AddressTuple("192.0.2.20", 47989);
+            if (i == 1 && (studioAddress || found)) pc.activeAddress = new ComputerDetails.AddressTuple("192.0.2.20", 47989);
             pc.runningGameId = i == 0 ? 2 : 0;
             // The offline Laptop has no saved library: Home would repeat every game, without covers.
             pc.rawAppList = i == 2 ? null : noApps ? "<root status_code=\"200\"></root>" : appList();
             if (i == 0) describeHost(pc);
-            computers.add(pc);
+            if (!found || i == 1) computers.add(pc);
         }
         return computers;
     }

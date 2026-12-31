@@ -391,6 +391,10 @@ final class ControllerUsbRouter {
         if (context == null) {
             return;
         }
+        if (handler.gestures != null && ControllerActivity.played(buttonFlags, leftStickX, leftStickY, rightStickX,
+                rightStickY, leftTrigger, rightTrigger)) {
+            handler.gestures.onControllerInput();
+        }
         if (!handler.padShortcuts.watches(context)) {
             sendControllerState(context, controllerId, buttonFlags, leftStickX, leftStickY, rightStickX, rightStickY,
                     leftTrigger, rightTrigger);
@@ -822,6 +826,7 @@ final class ControllerUsbRouter {
     }
 
     void reportControllerTouch(int controllerId, byte eventType, byte touchpad, int pointerId, float x, float y, float pressure) {
+        if (handler.gestures != null) handler.gestures.onControllerInput();
         ControllerHandler.UsbDeviceContext context = handler.usbDeviceContexts.getInt(controllerId);
         if (!handler.stopped && handler.inputEnabled && handler.prefConfig.sendControllers && context != null
                 && context.assignedControllerNumber

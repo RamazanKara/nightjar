@@ -13,6 +13,7 @@
 #import <CoreGraphics/CGSession.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/hidsystem/IOHIDLib.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #include <os/lock.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -163,6 +164,12 @@ bool nj_macos_battery(NJMacBattery *out) {
     out->left_mah = nj_battery_number(properties, CFSTR("AppleRawCurrentCapacity"), full > 100 ? now : -1);
     CFRelease(properties);
     return present;
+}
+
+// Turns the display on as a key would (nightjar#526): macOS counts no controller as the user.
+void nj_macos_wake_display(void) {
+    static IOPMAssertionID activity = kIOPMNullAssertionID;
+    (void)IOPMAssertionDeclareUserActivity(CFSTR("Input during a stream"), kIOPMUserActiveLocal, &activity);
 }
 
 int32_t nj_macos_input_monitoring_access(void) {

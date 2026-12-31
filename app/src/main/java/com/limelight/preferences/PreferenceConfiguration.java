@@ -54,7 +54,11 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int bitrate;
     // The bitrate limit on mobile data in kbps; 0 for none.
     public int mobileBitrateLimit;
+    /** Minutes without input after which a stream no longer keeps the screen on; 0 = it always does (nightjar#526). */
+    public int screenTimeoutMinutes;
     public FormatOption videoFormat;
+    /** Below zero small stick movements jump past a dead zone of the game this large. */
+    public static final int MIN_STICK_DEADZONE = -30;
     public int deadzonePercentage;
     public int stickOuterDeadzonePercentage = DEFAULT_STICK_OUTER_DEADZONE;
     public int triggerDeadzonePercentage = DEFAULT_TRIGGER_DEADZONE;
@@ -81,7 +85,6 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean smallIconMode, multiController, usbDriver, usbDualSense, usbDualSenseHaptics, usbSwitchPro, flipFaceButtons;
     /** Opt-in: convert authored DualSense waveform PCM into standard gamepad rumble on non-waveform pads. */
     public volatile boolean waveformRumbleFallback;
-    public boolean usbForwarding;
     public boolean usbAutoForwarding = true;
     /** Preferred Android microphone input mode ("auto", "builtin", "wired", "usb", "bluetooth"). */
     public String micInputDevice = "auto";
@@ -105,6 +108,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** The on-screen controls add a Steam Controller's trackpads, back buttons and grip touch. */
     public boolean oscSteamControls;
     public boolean enableHdr;
+    /** HDR is on because the player turned it on, here or for this PC or game, not because Auto found it possible. */
+    public boolean hdrChosen;
     /** Temporarily set the stream window to maximum screen brightness while streaming HDR. */
     public boolean hdrMaxBrightness;
     /** Ask Android 14+ for COLOR_MODE_HDR on the stream window while an HDR stream is active. */
@@ -307,6 +312,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean audioPassthrough;
     /** One Dolby codec bit, or zero for Automatic. */
     public int audioPassthroughCodec;
+    /** AC3 goes out in IEC 61937 bursts, for optical and older ARC receivers. */
+    public boolean audioPassthroughSpdif;
     public boolean reduceRefreshRate;
     public boolean fullRange;
     public boolean gamepadMotionSensors;

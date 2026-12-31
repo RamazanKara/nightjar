@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Não selecionado</string>
     <string name="stream_web_ui_leaves">Abrir o navegador sai da transmissão; o jogo continua em execução no PC.</string>
     <string name="stream_menu_hint">Para abrir a Central de controle, %1$s.</string>
-    <string name="stream_menu_hint_swipe">faça o gesto de voltar na borda da tela</string>
-    <string name="stream_menu_hint_buttons">deslize de baixo para cima e toque em Voltar</string>
+    <string name="stream_menu_hint_swipe">faça o gesto de voltar duas vezes na borda da tela</string>
+    <string name="stream_menu_hint_buttons">deslize de cima para baixo e toque em Voltar</string>
     <string name="stream_menu_hint_back">pressione Voltar</string>
     <string name="stream_menu_hint_controller">pressione %1$s no controle</string>
     <string name="stream_menu_hint_keyboard">pressione %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Cobertura não confirmada</string>
     <string name="stream_programs_keep_running">Seus programas abertos continuam em execução no PC.</string>
     <string name="stream_end_session_desktop_confirm">Sair e restaurar o PC?\nO PC recupera a tela e o som. Seus programas abertos continuam em execução nele.</string>
+    <string name="stream_menu_hint_first">Para abrir o menu ou sair, %1$s.</string>
 </resources>

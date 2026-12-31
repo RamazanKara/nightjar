@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Escanear código QR</string>
-    <string name="addpc_scan_code">Ler um código de pareamento</string>
     <string name="addpc_qr_hint">Mostre o código QR de pareamento na página “Dispositivos” do PC e escaneie-o para adicionar o PC e pareá-lo de uma vez.</string>
     <string name="addpc_qr_invalid">O PC precisa mostrar um novo código de pareamento.</string>
     <string name="addpc_link_ended">O Android reiniciou esta tela antes de terminar. Se o PC não estiver na sua lista, abra o link novamente ou escaneie um novo código QR.</string>

@@ -40,8 +40,8 @@
     <string name="stream_web_ui_leaves">Wenn du den Browser öffnest, verlässt du den Stream; das Spiel läuft auf dem PC weiter.</string>
 
     <string name="stream_menu_hint">Zum Öffnen des Kontrollzentrums %1$s.</string>
-    <string name="stream_menu_hint_swipe">wische vom Bildschirmrand nach innen</string>
-    <string name="stream_menu_hint_buttons">wische vom unteren Rand nach oben und tippe auf Zurück</string>
+    <string name="stream_menu_hint_swipe">wische zweimal vom Bildschirmrand nach innen</string>
+    <string name="stream_menu_hint_buttons">wische vom oberen Rand nach unten und tippe auf Zurück</string>
     <string name="stream_menu_hint_back">drücke Zurück</string>
     <string name="stream_menu_hint_controller">drücke am Controller %1$s</string>
     <string name="stream_menu_hint_keyboard">drücke %1$s</string>
@@ -183,4 +183,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Abdeckung unbestätigt</string>
     <string name="stream_programs_keep_running">Deine geöffneten Programme laufen auf dem PC weiter.</string>
     <string name="stream_end_session_desktop_confirm">Verlassen und den PC wiederherstellen?\nDer PC bekommt Bildschirm und Ton zurück. Deine geöffneten Programme laufen dort weiter.</string>
+    <string name="stream_menu_hint_first">Für das Menü oder zum Verlassen %1$s.</string>
 </resources>

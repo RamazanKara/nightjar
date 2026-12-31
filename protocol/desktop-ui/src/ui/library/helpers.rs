@@ -88,7 +88,7 @@ pub(super) fn count_chips(
 pub(in crate::ui) fn loading_covers(ui: &mut Ui, words: &str, rows: usize, least: f32) {
     let grid = CoverGrid::on(ui, least);
     let top = ui.cursor().min;
-    let row_h = cover_height(grid.width) + Caption::NAME.height();
+    let row_h = cover_height(grid.width) + Caption::name(grid.width).height();
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = grid.row_gap;
         for _ in 0..rows {

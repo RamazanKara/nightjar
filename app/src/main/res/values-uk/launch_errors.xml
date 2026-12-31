@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">ПК не вдалося почати цю трансляцію.\n\n%1$s (помилка %2$d)</string>
+    <string name="startup_host_message">ПК не зміг розпочати цю трансляцію.\nПовідомлення ПК: %1$s (помилка %2$d)</string>
     <string name="startup_launch_cancelled">Запуск скасовано.</string>
     <string name="startup_confirmation_timed_out">Ви не підтвердили вчасно. Запустіть ще раз.</string>
     <string name="startup_confirmation_rejected">Сеанс на ПК змінився до вашого підтвердження. Запустіть ще раз.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Не вдалося запустити відео на цьому пристрої.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Цей пристрій не може відтворити це відео.\n\n%1$s</string>
     <string name="pyrowave_link_notice">Для PyroWave з %1$d × %2$d і %3$d fps потрібно %4$d Mbps, а це з’єднання підтримує %5$d Mbps.</string>
-    <string name="startup_not_started">Не вдалося запустити трансляцію.\n\nПомилка %1$s</string>
+    <string name="startup_not_started">Не вдалося розпочати трансляцію.\nПеревірте, чи оновлено Nightjar і програму трансляції на ПК (помилка %1$s).</string>
     <string name="startup_audio_failed">Не вдалося запустити звук на цьому пристрої. Перевірте аудіовихід і спробуйте ще раз.</string>
+    <string name="no_picture_blocked">ПК відповів, але трансляцію блокує брандмауер або роутер.\nДозвольте програму трансляції в брандмауері ПК і спробуйте ще раз.</string>
+    <string name="no_picture_pc_failed">ПК не зміг надіслати зображення.\nСпробуйте ще раз. Якщо це повторюється, перезавантажте ПК і оновіть графічний драйвер.</string>
+    <string name="no_picture_lost">ПК не повідомляє про помилку, але зображення сюди не надходить.\nМожливо, його блокує VPN або роутер. Спробуйте без VPN або в іншій мережі.</string>
 </resources>

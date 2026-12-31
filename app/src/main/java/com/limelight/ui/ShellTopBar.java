@@ -19,10 +19,15 @@ public final class ShellTopBar extends ViewGroup {
     private final PageMetrics metrics;
     private final int markGap, brandEnd, endGap;
     private View mark, name, tabs, search, split, picker;
+    private final boolean look;
+    /** What Home's split screen button took: a look's other pages leave the name out where Home has no room for both, so the
+     *  destinations stand in one place on every page. */
+    private static int splitTook;
 
     public ShellTopBar(Context context, AttributeSet attrs) {
         super(context, attrs);
         metrics = PageMetrics.of(context);
+        look = PluginContext.of(context) != null;
         markGap = metrics.px(metrics.large ? 10 : 8);
         brandEnd = metrics.px(metrics.large ? 20 : 12);
         endGap = metrics.px(8);
@@ -36,8 +41,8 @@ public final class ShellTopBar extends ViewGroup {
         super.onFinishInflate();
         mark = findViewById(R.id.shell_mark);
         name = findViewById(R.id.shell_name);
-        PluginContext look = PluginContext.of(getContext());
-        if (look != null) ((android.widget.TextView) name).setTypeface(AppTheme.boldFace(look.getBaseContext()));
+        PluginContext plugin = PluginContext.of(getContext());
+        if (plugin != null) ((android.widget.TextView) name).setTypeface(AppTheme.boldFace(plugin.getBaseContext()));
         tabs = findViewById(R.id.shell_bar);
         search = findViewById(R.id.home_search);
         split = findViewById(R.id.home_split);
@@ -71,14 +76,36 @@ public final class ShellTopBar extends ViewGroup {
         view.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY), heightOf(view));
     }
 
+    /** Where a screen held like a book folds: the destinations keep to one side of it, the picker and Search to the other. */
+    private int foldFrom, foldTo;
+
+    void setHinge(android.graphics.Rect hinge) {
+        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        int from = hinge == null ? 0 : rtl ? getWidth() - hinge.right : hinge.left, to = hinge == null ? 0 : rtl ? getWidth() - hinge.left : hinge.right;
+        if (foldFrom == from && foldTo == to) return;
+        foldFrom = from;
+        foldTo = to;
+        requestLayout();
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
-        int room = width - getPaddingLeft() - getPaddingRight() - 2 * side(width - getPaddingLeft() - getPaddingRight());
+        int side = side(width - getPaddingLeft() - getPaddingRight());
+        int room = width - getPaddingLeft() - getPaddingRight() - 2 * side;
         int marks = wish(mark) + brandEnd, word = wish(name) + markGap, places = wish(tabs), find = wish(search), two = wish(split), pc = wish(picker);
         int end = (find > 0 ? find + endGap : 0) + (two > 0 ? two + endGap : 0) + (pc > 0 ? endGap : 0);
-        boolean showName = marks + word + places + end + pc <= room;
-        boolean showMark = showName || marks + places + end + Math.min(pc, metrics.px(PICKER_LEAST)) <= room;
+        if (two > 0) splitTook = two + endGap;
+        int elsewhere = look && two == 0 ? splitTook : 0;
+        boolean showName = marks + word + places + end + pc + elsewhere <= room;
+        boolean showMark = showName || marks + places + end + Math.min(pc, metrics.px(PICKER_LEAST)) + elsewhere <= room;
+        if (foldTo > 0) {
+            int before = foldFrom - Math.max(getPaddingLeft(), getPaddingRight()) - side - endGap;
+            showName &= marks + word + places <= before;
+            showMark = showName || marks + places <= before;
+            places = Math.min(places, before - (showMark ? marks : 0) - (showName ? word : 0));
+            pc = Math.min(pc, width - foldTo - Math.max(getPaddingLeft(), getPaddingRight()) - side - end);
+        }
         int left = room - end - (showMark ? marks : 0) - (showName ? word : 0);
         if (places + pc > left) pc = Math.max(Math.min(pc, metrics.px(PICKER_LEAST)), left - places);
         give(mark, showMark ? marks - brandEnd : 0);

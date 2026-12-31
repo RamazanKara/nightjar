@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Hãy đánh thức PC và khởi động ứng dụng stream của PC.\nDùng cùng một mạng rồi thử lại.</string>
     <string name="pair_pc_ingame">Hãy dừng stream trên PC rồi ghép đôi lại.</string>
     <string name="pair_pairing_title">Ghép đôi với PC</string>
-    <string name="pair_pairing_help">Trên PC, mở giao diện web của ứng dụng stream rồi tìm yêu cầu ghép đôi.</string>
     <string name="pair_incorrect_pin">Mã PIN bị từ chối. Hãy bắt đầu ghép đôi lại và nhập mã PIN mới trên PC.</string>
     <string name="pair_fail">PC đã kết thúc ghép đôi, chẳng hạn vì mã PIN không được nhập kịp. Hãy bắt đầu ghép đôi lại và nhập mã PIN mới trên PC.</string>
     <string name="pair_already_in_progress">Đang có một yêu cầu ghép đôi khác. Hãy hoàn tất trên PC hoặc chờ yêu cầu hết hạn rồi thử lại.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">Quản trị viên thiết bị đã chặn quyền truy cập USB.</string>
     <string name="unable_to_pin_shortcut">Trình khởi chạy của bạn không thể thêm lối tắt.</string>
     <string name="video_decoder_init_failed">Không thể bắt đầu phát video trên thiết bị này.</string>
-    <string name="no_video_received_error">PC đã trả lời nhưng không có video nào đến. Có thể tường lửa đang chặn stream.</string>
-    <string name="no_frame_received_error">Không nhận được khung hình hoàn chỉnh nào từ PC.</string>
+    <string name="no_video_received_error">PC đã trả lời nhưng không có video nào đến. Có thể tường lửa đang chặn stream.\nHãy cho phép ứng dụng phát trong tường lửa của PC rồi thử lại.</string>
+    <string name="no_frame_received_error">Không nhận được khung hình hoàn chỉnh nào từ PC.\nMạng đang mất dữ liệu. Hãy nối thiết bị này hoặc PC bằng cáp, hoặc đến gần router hơn.</string>
     <string name="early_termination_error">PC đang hiển thị video được bảo vệ nên không thể stream. Hãy đóng video đó trên PC rồi bắt đầu lại stream.</string>
     <string name="early_stop_error">PC đã kết thúc stream trước khi có hình ảnh đầu tiên.\nCó thể trò chơi đã đóng. Hãy khởi động lại.</string>
     <string name="host_failure_reason">PC báo: %1$s</string>
-    <string name="frame_conversion_error">PC không thể chuẩn bị video.</string>
+    <string name="frame_conversion_error">PC không thể chuẩn bị video.\nHãy thử lại. Nếu vẫn xảy ra, hãy khởi động lại PC và cập nhật trình điều khiển đồ họa.</string>
     <string name="check_ports_msg">Các cổng cần cho phép trong tường lửa của PC, và cần chuyển tiếp trên router nếu bạn chơi qua Internet:</string>
     <string name="conn_establishing_title">Đang kết nối</string>
     <string name="conn_establishing_msg">Đang bắt đầu kết nối</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Đang bắt đầu</string>
     <string name="conn_error_title">Không thể kết nối</string>
     <string name="conn_terminated_title">Đã kết thúc stream</string>
-    <string name="ip_hint">Địa chỉ IP hoặc tên (kể cả Tailscale)</string>
+    <string name="ip_hint">Địa chỉ hoặc tên của PC</string>
     <string name="searching_pc">Đang tìm PC…</string>
     <string name="yes">Có</string>
     <string name="lost_connection">Mất kết nối với PC</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Thoát trò chơi trên PC?\nTiến trình chưa lưu trong trò chơi đang chạy sẽ bị mất.</string>
     <string name="title_add_pc">Thêm PC</string>
     <string name="msg_add_pc">Đang kết nối với PC…</string>
-    <string name="addpc_fail">Nightjar không kết nối được với ứng dụng phát trên PC.</string>
+    <string name="addpc_fail">Không có PC nào trả lời ở địa chỉ này.\nHãy kiểm tra địa chỉ, và PC đang bật cùng ứng dụng stream của nó đang chạy.</string>
     <string name="addpc_success">Đã thêm PC</string>
     <string name="addpc_unknown_host">Nightjar không tìm thấy PC ở địa chỉ này.</string>
     <string name="addpc_enter_ip">Nhập địa chỉ IP hoặc tên PC</string>
@@ -455,6 +454,7 @@
     <string name="scut_unreadable">Không thể đọc lối tắt này. Hãy khởi động trò chơi từ mục PC.</string>
     <string name="scut_which_pc">PC nào?</string>
     <string name="pair_unverified">PC không vượt qua bước kiểm tra danh tính nên chưa ghép đôi gì cả. Một thiết bị khác trong mạng này có thể đang giả làm PC của bạn: chỉ ghép đôi trên mạng bạn tin cậy.</string>
+    <string name="pair_older_way">Hãy cập nhật Rubylight trên PC này. PC không còn cung cấp cách ghép đôi an toàn.</string>
     <string name="conn_stage_finding">Đang tìm PC</string>
     <string name="conn_stage_setup">Đang thiết lập stream</string>
     <string name="conn_stage_stream">Đang bắt đầu stream</string>
@@ -513,8 +513,7 @@
     <string name="settings_section_simple">Đề xuất</string>
     <string name="settings_section_simple_summary">Độ mượt, hình ảnh, âm thanh và điều khiển</string>
     <string name="summary_simple_hdr">Bật vùng sáng rực rỡ và màu sắc phong phú hơn trên màn hình HDR. Tự động chỉ bật HDR khi màn hình, bộ giải mã và PC đều hỗ trợ.</string>
-    <string name="home_setup_title">Đã thiết lập cho thiết bị này và %1$s</string>
-    <string name="home_setup_codec_auto">codec được chọn khi bắt đầu truyền</string>
+    <string name="home_setup_title">Mọi thứ đã sẵn sàng</string>
     <string name="home_setup_dismiss">Bỏ qua</string>
     <string name="help_loading_error">Không thể mở trợ giúp khi không có WebView hoặc trình duyệt.</string>
     <string name="summary_hdr_shield_firmware_update">Cập nhật phần mềm hệ thống (firmware) của NVIDIA SHIELD Android TV để bật HDR</string>
@@ -532,6 +531,7 @@
     <string name="hdr_format_auto">Tự động</string>
     <string name="hdr_format_no_dolby_vision">Không dùng Dolby Vision</string>
     <string name="hdr_format_hdr10">Chỉ HDR10</string>
+    <string name="hdr_format_hdr10_plus">HDR10+ (trễ hơn)</string>
     <string name="host_error_next_step">Cách khắc phục: %1$s</string>
     <string name="host_error_technical_detail">Chi tiết kỹ thuật: %1$s</string>
     <string name="stream_dvr_title">Phát lại tức thì</string>
@@ -683,7 +683,6 @@
     <string name="widget_wake_sent">Đã gửi gói đánh thức tới %1$s</string>
     <string name="widget_config_title">Cấu hình tiện ích PC</string>
     <string name="widget_config_empty">Hãy ghép đôi PC trong Nightjar trước khi thêm tiện ích này.</string>
-    <string name="pc_list_not_seen_hint">Không thấy PC? Kiểm tra xem hai thiết bị có cùng mạng hay không hoặc chọn Thêm PC.</string>
     <string name="widget_config_prompt">Chọn PC đã ghép đôi để ghim lên màn hình chính:</string>
     <string name="widget_quick_app_none">Tiếp tục trò chơi đang chạy hoặc mở thư viện</string>
     <string name="widget_config_pick_app_title">Chọn thao tác khởi chạy nhanh</string>
@@ -1114,7 +1113,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync nhanh</string>
     <string name="low_latency_release_immediate">Xuất ngay</string>
     <string name="tag_unused_fast_vsync_rate">Cần FPS stream khớp tần số màn hình</string>
-    <string name="stream_ended_by_pc_error">PC đã dừng luồng phát.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">PC đã bất ngờ kết thúc luồng phát.\nKiểm tra ứng dụng phát trên PC (%1$s).</string>
     <string name="library_unpaired">%1$s không còn nhận ra thiết bị này. Hãy ghép đôi lại để xem trò chơi.</string>
     <string name="backup_restore_not_saved">Không thể lưu một số cài đặt trên thiết bị này nên việc khôi phục chưa hoàn tất. Hãy giải phóng dung lượng rồi khôi phục lại bản sao lưu.</string>
     <string name="applist_quit_other_device_confirm">Một thiết bị khác đang mở trò chơi này.\nThoát trò chơi trên PC? Tiến trình chưa lưu sẽ bị mất.</string>
@@ -1186,7 +1185,7 @@
     <string name="frame_generation_reconnects">%1$s (stream sẽ kết nối lại)</string>
     <string name="frame_generation_both">PC cũng đang tạo khung hình. Các lỗi nhỏ cộng dồn, nên thường chỉ cần một trong hai.</string>
     <string name="stream_auto_smoother">Đã giảm tốc độ bit xuống %1$.1f Mbps để chơi mượt hơn.</string>
-    <string name="stream_video_safe">Video đã dừng nên Nightjar đã kết nối lại với cài đặt hình ảnh đơn giản hơn.</string>
+    <string name="stream_video_safe">Video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
     <string name="stream_video_restored">Nightjar đã hoàn tác thay đổi tự động gần nhất sau khi video dừng.</string>
     <string name="ws_device_access">Quyền truy cập thiết bị · %1$s</string>
     <string name="ws_access_view">Xem</string>
@@ -1216,4 +1215,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Cờ bộ giải mã tùy chỉnh: đã bỏ qua (bộ giải mã từ chối)</string>
     <string name="title_hdr_window_color_mode">Chế độ màu HDR cửa sổ</string>
     <string name="summary_hdr_window_color_mode">Yêu cầu Android 14+ dùng cửa sổ HDR khi phát HDR; có thể tăng tải ghép hình GPU hoặc ảnh hưởng độ sáng lớp phủ. Hãy để tắt trừ khi HDR bị nhợt nhạt hoặc tối.</string>
+    <string name="stream_video_safe_after_crash">Lần trước video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
 </resources>

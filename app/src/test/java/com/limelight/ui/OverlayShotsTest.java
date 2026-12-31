@@ -60,11 +60,14 @@ import java.util.concurrent.TimeUnit;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34, application = Application.class)
 public class OverlayShotsTest {
-    private static final Map<String, String> DEVICES = Map.of(
-            "phone", "w412dp-h915dp-port-%s-xhdpi", "phone393", "w393dp-h852dp-port-%s-xhdpi", "small", "w360dp-h640dp-port-%s-xhdpi",
-            "phoneland", "w915dp-h412dp-land-%s-xhdpi", "handheld", "w853dp-h480dp-land-%s-xhdpi", "low", "w640dp-h360dp-land-%s-xhdpi",
-            "tablet", "w1280dp-h800dp-land-%s-xhdpi", "tabletport", "w800dp-h1280dp-port-%s-xhdpi",
-            "tabletwide", "w960dp-h540dp-land-%s-xhdpi", "tv", "w960dp-h540dp-land-television-%s-xhdpi");
+    private static final Map<String, String> DEVICES = Map.ofEntries(
+            Map.entry("phone", "w412dp-h915dp-port-%s-xhdpi"), Map.entry("phone393", "w393dp-h852dp-port-%s-xhdpi"),
+            Map.entry("small", "w360dp-h640dp-port-%s-xhdpi"), Map.entry("phoneland", "w915dp-h412dp-land-%s-xhdpi"),
+            Map.entry("handheld", "w853dp-h480dp-land-%s-xhdpi"), Map.entry("low", "w640dp-h360dp-land-%s-xhdpi"),
+            // A Galaxy Z Fold 7 opened, as in DesignShotsTest.
+            Map.entry("foldopen", "w750dp-h832dp-port-%s-420dpi"), Map.entry("foldopenland", "w832dp-h750dp-land-%s-420dpi"),
+            Map.entry("tablet", "w1280dp-h800dp-land-%s-xhdpi"), Map.entry("tabletport", "w800dp-h1280dp-port-%s-xhdpi"),
+            Map.entry("tabletwide", "w960dp-h540dp-land-%s-xhdpi"), Map.entry("tv", "w960dp-h540dp-land-television-%s-xhdpi"));
 
     private File directory;
     private String art;
@@ -175,11 +178,17 @@ public class OverlayShotsTest {
         return out;
     }
 
+    /** The way to the menu with what the scene has in the hand. */
+    private static String menuHint(Activity activity) {
+        return StreamMenuHint.inHand(activity, InputSource.last(), InputSource.last() == InputSource.PAD,
+                com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_MENU_COMBO, "off");
+    }
+
     private void connecting(Activity activity, String name, String state) throws Exception {
         String pc = "Studio PC", game = name.contains("-de-") ? "Landwirtschafts-Simulator 25" : "Redline";
         ConnectingScreen screen;
         switch (state) {
-            case "start": case "ended": case "blocked": case "pairing": case "resolution":
+            case "start": case "ended": case "blocked": case "novideo": case "pairing": case "resolution":
                 screen = failure(activity, state, game, pc);
                 screen.showFailure();
                 break;
@@ -188,10 +197,9 @@ public class OverlayShotsTest {
                 screen.showCover(cover(activity));
                 if (state.equals("nocontroller")) {
                     screen.showMenuHint(activity.getString(R.string.stream_no_controller) + "\n" + activity.getString(
-                            R.string.stream_menu_hint_connecting, StreamMenuHint.text(activity, StreamMenuHint.Back.REMOTE, false, null)));
+                            R.string.stream_menu_hint_connecting, menuHint(activity)));
                 } else if (state.equals("hint")) {
-                    screen.showMenuHint(activity.getString(R.string.stream_menu_hint_connecting, StreamMenuHint.text(activity,
-                            name.contains("-tv-") ? StreamMenuHint.Back.REMOTE : StreamMenuHint.Back.GESTURE, true, "Ctrl + Alt + Shift + Tab")));
+                    screen.showMenuHint(activity.getString(R.string.stream_menu_hint_connecting, menuHint(activity)));
                 } else if (state.equals("dropped")) {
                     screen.setWord(activity.getString(R.string.lost_connection));
                     screen.setDetail(activity.getString(R.string.stream_recovery_attempt, 2, 5));
@@ -213,6 +221,8 @@ public class OverlayShotsTest {
             case "ended" -> activity.getString(R.string.lost_connection) + "\n\n" + activity.getString(R.string.stream_recovery_stopped);
             case "blocked" -> activity.getString(R.string.startup_stream_blocked) + "\n\n" + activity.getString(R.string.check_ports_msg)
                     + "\nTCP 48010\nUDP 47998\nUDP 47999\nUDP 48000";
+            case "novideo" -> activity.getString(R.string.no_video_received_error) + "\n\n" + activity.getString(R.string.check_ports_msg)
+                    + "\nUDP 47998\nUDP 48000";
             case "pairing" -> activity.getString(R.string.startup_not_paired);
             case "resolution" -> activity.getString(R.string.startup_device_resolution_unsupported);
             default -> activity.getString(R.string.startup_audio_failed);
@@ -302,7 +312,12 @@ public class OverlayShotsTest {
         View panel = window.findViewById(R.id.performanceOverlayScroll);
         TextView hint = window.findViewById(R.id.streamMenuHint), notice = window.findViewById(R.id.notificationOverlay);
         StreamGlass.dressHud(panel, hint, notice);
-        if (state.equals("wheel")) {
+        if (state.equals("stats-menu")) {
+            // The first game's one line.
+            hint.setText(menuHint(activity));
+            hint.setVisibility(View.VISIBLE);
+            StreamMenuHint.place(hint, panel);
+        } else if (state.equals("wheel")) {
             RadialQuickWheelView wheel = window.findViewById(R.id.radialQuickWheel);
             wheel.setVisibility(View.VISIBLE);
             wheel.setSelectedSector(2);
@@ -326,8 +341,7 @@ public class OverlayShotsTest {
             StatsPanel.pad(panel, style.ordinal() == 0, first, second);
             StatsPanel.face(line, style.ordinal() == 3, first, second);
             StatsPanel.opacity(panel, 1f, 1f, false, first, second);
-            hint.setText(StreamMenuHint.text(activity, form.equals("tv") ? StreamMenuHint.Back.REMOTE : StreamMenuHint.Back.GESTURE, true,
-                    "Ctrl + Alt + Shift + Tab"));
+            hint.setText(menuHint(activity));
             hint.setVisibility(line && !art.equals("game") ? View.VISIBLE : View.GONE);
             ((FrameLayout.LayoutParams) hint.getLayoutParams()).topMargin = Math.round(64 * size.density);
             notice.setText(R.string.slow_connection_msg);

@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Wecke den PC und starte seine Streaming-App.\nNutze dasselbe Netzwerk und versuch es erneut.</string>
     <string name="pair_pc_ingame">Beende den Stream am PC und kopple erneut.</string>
     <string name="pair_pairing_title">Mit PC koppeln</string>
-    <string name="pair_pairing_help">Öffne am PC die Web-UI der Streaming-App und suche nach der Kopplungsanfrage.</string>
     <string name="pair_incorrect_pin">PIN abgelehnt. Starte die Kopplung erneut und gib die neue PIN am PC ein.</string>
     <string name="pair_fail">Der PC hat das Koppeln beendet, zum Beispiel weil die PIN nicht rechtzeitig eingegeben wurde. Starte das Koppeln erneut und gib die neue PIN am PC ein.</string>
     <string name="pair_already_in_progress">Eine andere Kopplungsanfrage ist offen. Schließe sie am PC ab oder warte, bis sie abläuft. Versuche es dann erneut.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">Deine Geräteverwaltung hat den USB-Zugriff gesperrt.</string>
     <string name="unable_to_pin_shortcut">Dein Launcher unterstützt keine Verknüpfungen.</string>
     <string name="video_decoder_init_failed">Das Video konnte auf diesem Gerät nicht gestartet werden.</string>
-    <string name="no_video_received_error">Der PC hat geantwortet, aber es kam kein Video an. Wahrscheinlich blockiert eine Firewall den Stream.</string>
-    <string name="no_frame_received_error">Vom PC kam kein vollständiges Bild an.</string>
+    <string name="no_video_received_error">Der PC hat geantwortet, aber es kam kein Video an. Wahrscheinlich blockiert eine Firewall den Stream.\nErlaube die Streaming-App in der Firewall des PCs und versuche es erneut.</string>
+    <string name="no_frame_received_error">Vom PC kam kein vollständiges Bild an.\nIm Netzwerk gehen Daten verloren. Verbinde dieses Gerät oder den PC per Kabel oder geh näher an den Router.</string>
     <string name="early_termination_error">Auf dem PC läuft ein geschütztes Video, das nicht gestreamt werden kann. Schließe es auf dem PC und starte den Stream erneut.</string>
     <string name="early_stop_error">Der PC hat den Stream vor dem ersten Bild beendet.\nVielleicht wurde das Spiel geschlossen. Starte es erneut.</string>
     <string name="host_failure_reason">Der PC meldet: %1$s</string>
-    <string name="frame_conversion_error">Der PC konnte das Video nicht vorbereiten.</string>
+    <string name="frame_conversion_error">Der PC konnte das Video nicht vorbereiten.\nVersuche es erneut. Wenn es wieder passiert, starte den PC neu und aktualisiere seinen Grafiktreiber.</string>
     <string name="check_ports_msg">Diese Ports in der Firewall des PCs erlauben und beim Spielen über das Internet im Router weiterleiten:</string>
     <string name="conn_establishing_title">Verbindung wird aufgebaut</string>
     <string name="conn_establishing_msg">Verbindung wird gestartet</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Wird gestartet</string>
     <string name="conn_error_title">Verbindung fehlgeschlagen</string>
     <string name="conn_terminated_title">Stream beendet</string>
-    <string name="ip_hint">IP-Adresse oder Name (auch Tailscale)</string>
+    <string name="ip_hint">Adresse oder Name des PCs</string>
     <string name="searching_pc">Suche nach PCs…</string>
     <string name="yes">Ja</string>
     <string name="lost_connection">Verbindung zum PC verloren</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">Spiel auf dem PC beenden?\nNicht gespeicherter Fortschritt im laufenden Spiel geht verloren.</string>
     <string name="title_add_pc">PC hinzufügen</string>
     <string name="msg_add_pc">Verbinde mit PC…</string>
-    <string name="addpc_fail">Nightjar konnte die Streaming-App auf dem PC nicht erreichen.</string>
+    <string name="addpc_fail">Unter dieser Adresse hat kein PC geantwortet.\nPrüfe sie und ob der PC eingeschaltet ist und seine Streaming-App läuft.</string>
     <string name="addpc_success">PC hinzugefügt</string>
     <string name="addpc_unknown_host">Nightjar hat unter dieser Adresse keinen PC gefunden.</string>
     <string name="addpc_enter_ip">Gib eine IP-Adresse oder einen PC-Namen ein</string>
@@ -455,6 +454,7 @@
     <string name="scut_unreadable">Diese Verknüpfung kann nicht gelesen werden. Starte das Spiel stattdessen über deine PCs.</string>
     <string name="scut_which_pc">Welcher PC?</string>
     <string name="pair_unverified">Der PC hat die Identitätsprüfung nicht bestanden, daher wurde nichts gekoppelt. Ein anderes Gerät in diesem Netzwerk gibt sich womöglich als dein PC aus: Kopple nur in einem Netzwerk, dem du vertraust.</string>
+    <string name="pair_older_way">Aktualisiere Rubylight auf diesem PC. Er bietet das sichere Koppeln nicht mehr an.</string>
     <string name="conn_stage_finding">PC wird gesucht</string>
     <string name="conn_stage_setup">Stream wird eingerichtet</string>
     <string name="conn_stage_stream">Stream wird gestartet</string>
@@ -513,8 +513,7 @@
     <string name="settings_section_simple">Empfohlen</string>
     <string name="settings_section_simple_summary">Flüssigkeit, Bild, Ton und Steuerung</string>
     <string name="summary_simple_hdr">Aktiviert hellere Lichter und sattere Farben auf HDR-Displays. „Auto“ schaltet HDR nur ein, wenn Bildschirm, Decoder und PC es unterstützen.</string>
-    <string name="home_setup_title">Eingerichtet für dieses Gerät und %1$s</string>
-    <string name="home_setup_codec_auto">Codec wird beim Start des Streams gewählt</string>
+    <string name="home_setup_title">Alles ist bereit</string>
     <string name="home_setup_dismiss">Ausblenden</string>
     <string name="help_loading_error">Hilfe kann ohne WebView oder einen Browser nicht geöffnet werden.</string>
     <string name="summary_hdr_shield_firmware_update">Aktualisiere die Firmware deines NVIDIA SHIELD Android TV, um HDR zu aktivieren</string>
@@ -532,6 +531,7 @@
     <string name="hdr_format_auto">Automatisch</string>
     <string name="hdr_format_no_dolby_vision">Ohne Dolby Vision</string>
     <string name="hdr_format_hdr10">Nur HDR10</string>
+    <string name="hdr_format_hdr10_plus">HDR10+ (mehr Latenz)</string>
     <string name="host_error_next_step">Was zu tun ist: %1$s</string>
     <string name="host_error_technical_detail">Technische Details: %1$s</string>
     <string name="stream_dvr_title">Sofortwiederholung</string>
@@ -683,7 +683,6 @@
     <string name="widget_wake_sent">Wecksignal an %1$s gesendet</string>
     <string name="widget_config_title">PC-Widget einrichten</string>
     <string name="widget_config_empty">Kopple zuerst einen PC in Nightjar, bevor du dieses Widget hinzufügst.</string>
-    <string name="pc_list_not_seen_hint">PC nicht zu sehen? Prüfe, ob beide Geräte im selben Netzwerk sind, oder wähle „PC hinzufügen“.</string>
     <string name="widget_config_prompt">Wähle einen gekoppelten PC für deinen Startbildschirm:</string>
     <string name="widget_quick_app_none">Laufendes Spiel fortsetzen oder Bibliothek öffnen</string>
     <string name="widget_config_pick_app_title">Schnellstart-Aktion wählen</string>
@@ -1116,7 +1115,7 @@
     <string name="low_latency_release_fast_vsync">Schnelles V-Sync</string>
     <string name="low_latency_release_immediate">Sofort</string>
     <string name="tag_unused_fast_vsync_rate">Erfordert übereinstimmende Stream- und Displayrate</string>
-    <string name="stream_ended_by_pc_error">Der PC hat den Stream gestoppt.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Der PC hat den Stream unerwartet beendet.\nPrüfe die Streaming-App auf dem PC (%1$s).</string>
     <string name="library_unpaired">%1$s kennt dieses Gerät nicht mehr. Kopple es erneut, um die Spiele zu sehen.</string>
     <string name="backup_restore_not_saved">Einige Einstellungen konnten auf diesem Gerät nicht gespeichert werden, die Wiederherstellung ist daher unvollständig. Gib Speicherplatz frei und stelle die Sicherung dann erneut wieder her.</string>
     <string name="applist_quit_other_device_confirm">Ein anderes Gerät hat dieses Spiel geöffnet.\nAuf dem PC beenden? Nicht gespeicherter Fortschritt geht verloren.</string>
@@ -1188,7 +1187,7 @@
     <string name="frame_generation_reconnects">%1$s (verbindet Stream neu)</string>
     <string name="frame_generation_both">Der PC erzeugt ebenfalls Bilder. Kleine Fehler summieren sich, daher reicht meist eines von beiden.</string>
     <string name="stream_auto_smoother">Für flüssigeres Spielen wurde die Bitrate auf %1$.1f Mbps gesenkt.</string>
-    <string name="stream_video_safe">Nachdem das Bild stehen blieb, hat sich Nightjar mit einfacheren Bildeinstellungen neu verbunden.</string>
+    <string name="stream_video_safe">Das Bild blieb stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
     <string name="stream_video_restored">Nach dem Bildausfall hat Nightjar die letzte automatische Änderung rückgängig gemacht.</string>
     <string name="ws_device_access">Gerätezugriff · %1$s</string>
     <string name="ws_access_view">Ansehen</string>
@@ -1218,4 +1217,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Eigene Decoder-Flags: übersprungen (vom Decoder abgelehnt)</string>
     <string name="title_hdr_window_color_mode">HDR-Fensterfarbmodus</string>
     <string name="summary_hdr_window_color_mode">Wenn HDR blass oder zu dunkel wirkt, kannst du ab Android 14 ein HDR-Fenster anfordern. Das kann die GPU stärker belasten oder die Helligkeit der Einblendungen ändern.</string>
+    <string name="stream_video_safe_after_crash">Beim letzten Mal blieb das Bild stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
 </resources>

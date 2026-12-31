@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">PC에 연결할 수 없습니다. 스트리밍 앱이 실행 중인지, 두 기기가 서로 연결될 수 있는지, PC 방화벽이 스트리밍을 허용하는지 확인한 후 다시 시도하세요.</string>
     <string name="startup_permission_denied">PC가 이 요청을 거부했습니다. PC 웹 UI에서 이 기기를 활성화하고 ‘스트림 보기’ 또는 ‘앱 실행’을 허용하세요.</string>
-    <string name="startup_host_error">PC가 이 스트림을 시작하지 못했습니다.\n\n오류 %1$d</string>
+    <string name="startup_host_error">PC가 이 스트림을 시작하지 못했습니다.\nPC의 스트리밍 앱을 확인하세요(오류 %1$d).</string>
     <string name="startup_invalid_host">PC가 잘못된 서버 버전을 반환했습니다. 스트리밍 앱을 업데이트하거나 다시 시작한 후 다시 시도하세요.</string>
     <string name="startup_virtual_display_unavailable">이 PC에는 가상 디스플레이가 없어 PC 자체 화면을 스트리밍합니다.</string>
     <string name="startup_not_paired">이 기기는 더 이상 페어링되어 있지 않습니다. PC 목록으로 돌아가 다시 페어링하세요.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">PC 작업</string>
     <string name="app_details">이름: %1$s\nHDR 지원: %2$s\n앱 ID: %3$d</string>
     <string name="app_hdr_unknown">알 수 없음</string>
-    <string name="startup_stream_blocked">PC가 응답했지만 스트림이 연결되지 못했습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.</string>
+    <string name="startup_stream_blocked">PC가 응답했지만 스트림이 연결되지 못했습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.\nPC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요.</string>
 </resources>

@@ -8,9 +8,21 @@
     <string name="pc_menu_settings">この PC 用にカスタマイズ</string>
     <string name="pc_menu_resume_game">%1$s を再開</string>
     <string name="pc_menu_quit_game">%1$s を終了</string>
-    <string name="discovery_still_looking">PC がまだ見つかりません。PC には Apollo、Rubylight、Sunshine、Vibepollo などの無料のストリーミングアプリが必要です。アプリが起動していて、両方のデバイスが同じネットワークにあるか確認してください。</string>
     <string name="pc_settings_wake_needs_mac">PC の電源を入れて接続し、PC の Wake-on-LAN 設定を確認してください。</string>
     <string name="host_wake_needs_mac">PC の電源が入っているときに接続すると、Nightjar がウェイク用のアドレスを取得できます。</string>
     <string name="pc_menu_end_session">セッションを終了</string>
     <string name="pc_menu_end_session_confirm">PC 上のセッションを終了しますか?\n開いているプログラムは PC で実行されたままです。</string>
+    <string name="first_run_none">PC がまだ見つかりません</string>
+    <string name="first_run_step_app">ゲームが入っている PC で rubylight.de を開き、Rubylight をインストールします。無料です。Apollo、Sunshine、Vibepollo も使えます。</string>
+    <string name="first_run_step_router">PC とこのデバイスを、ケーブルまたは Wi-Fi で同じルーターに接続します。</string>
+    <string name="first_run_step_appears">PC が自動的にここに表示されます。</string>
+    <string name="first_run_step_scan">PC が自動的にここに表示されます。PC に表示される QR コードをスキャンすることもできます。</string>
+    <string name="first_run_choose">PC を選択</string>
+    <string name="first_run_pair">「ペアリング」を選びます。次に PC で PIN を入力します。入力は最初の 1 回だけです。</string>
+    <string name="first_run_offline">このデバイスはネットワークに接続されていません。ケーブルまたは Wi-Fi で、PC と同じルーターに接続してください。</string>
+    <string name="first_run_mobile_data">このデバイスはモバイルデータ通信のみを使用しています。PC が使っているルーターの Wi-Fi に接続してください。</string>
+    <string name="first_run_vpn">VPN がオンのため、PC が見つからないことがあります。PC が表示されるまで VPN を一時停止してください。</string>
+    <string name="first_run_wifi_settings">Wi-Fi 設定</string>
+    <string name="first_run_vpn_settings">VPN 設定</string>
+    <string name="home_setup_line">ゲームを選ぶとプレイできます。設定は Nightjar がこのデバイスと %1$s に合わせて選んであるので、何も変更する必要はありません。</string>
 </resources>

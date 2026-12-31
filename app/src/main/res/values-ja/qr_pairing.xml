@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">QR コードをスキャン</string>
-    <string name="addpc_scan_code">ペアリングコードをスキャン</string>
     <string name="addpc_qr_hint">PC の「デバイス」ページにペアリング用 QR コードを表示し、スキャンして PC を追加してペアリングまで一度に行います。</string>
     <string name="addpc_qr_invalid">PC に新しいペアリングコードを表示する必要があります。</string>
     <string name="addpc_link_ended">処理が終わる前に Android がこの画面を再起動しました。PC がリストにない場合は、リンクをもう一度開くか、新しい QR コードをスキャンしてください。</string>

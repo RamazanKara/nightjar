@@ -39,6 +39,11 @@ pub const BULK_CHANNEL: u8 = 6;
 /// reconnects, also with a PC of an older version: these words stay as they are.
 pub const DEVICE_LOST: &str = "the client's control stream timed out";
 
+/// What the PC keeps for a device that reached it, but whose stream it never heard: a firewall or
+/// a router is in the way. Rubylight says it in these words since 2.0.0, and Nightjar explains it
+/// to the player, also with a PC of an older version: these words stay as they are.
+pub const VIDEO_PING_LOST: &str = "client video ping timed out";
+
 /// Control-stream message type of [`DisplayCaps`] (client to host).
 pub const DISPLAY_CAPS_MESSAGE_TYPE: u16 = 0x5531;
 /// Encoded size of [`DisplayCaps`].

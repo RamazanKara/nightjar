@@ -29,6 +29,30 @@ public class ResourceConfigurationTest {
         return factory.newDocumentBuilder().parse(new File("src/main", path));
     }
 
+    /** Android restarts an activity for a change it does not list, and a restarted stream has ended. */
+    @Test
+    public void everyStreamActivityLivesThroughTheSameConfigurationChanges() throws Exception {
+        NodeList activities = read("AndroidManifest.xml").getElementsByTagName("activity");
+        Set<String> streams = new HashSet<>();
+        String game = null;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < activities.getLength(); i++) {
+                Element activity = (Element) activities.item(i);
+                String name = activity.getAttributeNS(ANDROID, "name");
+                String changes = activity.getAttributeNS(ANDROID, "configChanges");
+                if (name.equals(".Game")) game = changes;
+                if (pass == 0 || !activity.getAttributeNS(ANDROID, "theme").matches("@style/(Stream|SplitTvStream|SplitOverlay)Theme")) continue;
+                assertEquals(name, game, changes);
+                streams.add(name);
+            }
+        }
+        assertEquals(Set.of(".Game", ".GameSecondary", ".GameSplitFirst", ".GameSplitSecond", ".GameSplitTvSecond",
+                ".SplitOverlayFirst", ".SplitOverlaySecond"), streams);
+        for (String change : new String[] {"colorMode", "fontWeightAdjustment", "grammaticalGender"}) {
+            assertTrue(change, Set.of(game.split("\\|")).contains(change));
+        }
+    }
+
     @Test
     public void upscalingLabelsAndValuesMatchGlobalHostAndOverlayModeOrder() throws Exception {
         UpscalingPolicy.Mode[] modes = UpscalingPolicy.Mode.values();

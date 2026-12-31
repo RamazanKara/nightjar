@@ -349,8 +349,14 @@ mod tests {
         for arg in [
             "- --device=all",
             "- --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro",
+            // What steam_layout.rs needs, and nothing else of Steam's.
+            "- --filesystem=~/.steam:ro",
+            "- --nofilesystem=~/.steam/debian-installation",
+            "- --filesystem=xdg-data/Steam/logs:ro",
+            "- --filesystem=xdg-data/Steam/controller_base:ro",
+            "- --filesystem=xdg-data/Steam/steamapps/common/Steam Controller Configs:ro",
+            "- --filesystem=xdg-data/Steam/steamapps/workshop/content/241100:ro",
             "- --filesystem=xdg-run/gamescope-0",
-            "- --filesystem=xdg-run/nightjar-gr10-vrr:create",
             "- --filesystem=host-os:ro",
         ] {
             assert!(

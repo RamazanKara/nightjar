@@ -348,6 +348,11 @@ public abstract class MdnsDiscoveryAgent implements AutoCloseable {
         }
     }
 
+    /** Whether this device has a network a PC could be on, its own hotspot included. */
+    public static boolean hasLocalNetwork() {
+        return !localSubnets().isEmpty();
+    }
+
     private static List<Subnet> localSubnets() {
         List<Subnet> subnets = new ArrayList<>();
         Set<Long> seen = new HashSet<>();

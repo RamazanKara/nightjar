@@ -104,6 +104,11 @@ public final class HostFeed {
         this.listener = listener;
     }
 
+    /** The PCs as the page before this one had them, until the manager reports. */
+    void start(java.util.List<ComputerDetails> known) {
+        for (ComputerDetails pc : known) hosts.put(pc.uuid, pc);
+    }
+
     void bind() {
         bound = activity.bindService(new Intent(activity, ComputerManagerService.class), connection,
                 Service.BIND_AUTO_CREATE);

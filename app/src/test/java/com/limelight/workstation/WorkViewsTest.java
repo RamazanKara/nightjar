@@ -132,7 +132,7 @@ public class WorkViewsTest {
             WorkHostState state = connectedState();
             WorkOverviewView overview = new WorkOverviewView(controller.get(), state);
             View actions = overview.releaseActions();
-            String message = "The transfer stopped.\nCode 204";
+            String message = "The transfer stopped.\n\nCode 204";
             state.failLocal("files", message);
             overview.render();
             assertEquals("The transfer stopped.", overview.statusMessageView().getText().toString());

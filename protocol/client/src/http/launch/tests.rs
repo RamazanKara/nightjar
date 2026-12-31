@@ -1130,6 +1130,25 @@ fn a_paused_launch_never_falls_through_to_an_ordinary_launch() {
 }
 
 #[test]
+fn only_a_full_stream_that_wants_the_running_game_asks_for_it() {
+    for role in [AppRole::Stream, AppRole::InputOnly, AppRole::RemoteMonitor] {
+        for running_game in [false, true] {
+            let launch = LaunchRequest {
+                role,
+                running_game,
+                ..request()
+            };
+            assert_eq!(
+                launch
+                    .query(&rubylight(), false)
+                    .contains("&rlRunningGame=1"),
+                running_game && role == AppRole::Stream
+            );
+        }
+    }
+}
+
+#[test]
 fn guests_changed_requires_an_offered_version_and_a_full_stream() {
     for version in ["", "0", "1", "2"] {
         let field = format!("<GuestsChangedVersion>{version}</GuestsChangedVersion></root>");

@@ -163,6 +163,18 @@ pub fn attach(
     attach_in(&FORWARDER, crate::engine::session_id, make, device, name)
 }
 
+/// `device`, given back while the PC was locked, is open again: the PC takes it now. Returns
+/// `request_id` also when the attachment ended meanwhile, which [`list_json`] explains.
+fn resume_in(slot: &Slot, request_id: i32, device: Arc<dyn UsbDevice>) -> i32 {
+    match (current(slot), u32::try_from(request_id)) {
+        (Some(forwarder), Ok(id)) => {
+            forwarder.resume(id, device);
+        }
+        _ => device.close(),
+    }
+    request_id
+}
+
 /// The user detached it or unplugged it; false when it is not attached.
 pub fn detach(request_id: u32) -> bool {
     current(&FORWARDER).is_some_and(|f| f.detach(request_id))
@@ -213,6 +225,7 @@ fn state_name(state: UsbState) -> &'static str {
         UsbState::Detached => "detached",
         UsbState::Refused => "refused",
         UsbState::Failed => "failed",
+        UsbState::Waiting => "waiting",
     }
 }
 
@@ -226,6 +239,10 @@ fn reason_name(reason: UsbReason) -> &'static str {
         UsbReason::TunnelTimeout => "tunnel_timeout",
         UsbReason::DeviceError => "device_error",
         UsbReason::SessionEnd => "session_end",
+        UsbReason::Locked => "locked",
+        UsbReason::NetworkAdapter => "network_adapter",
+        UsbReason::TooMany => "too_many",
+        UsbReason::Restart => "restart",
     }
 }
 
@@ -242,6 +259,11 @@ fn to_json(attachments: &[Attachment]) -> Value {
             });
             let phase = match &a.phase {
                 Phase::Asking => "asking",
+                Phase::Waiting { reason } => {
+                    entry["reason"] = json!(reason_name(*reason));
+                    "waiting"
+                }
+                Phase::Ready => "ready",
                 Phase::Opening => "opening",
                 Phase::Attached => "attached",
                 Phase::Ended {
@@ -348,6 +370,29 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
         ))
     };
     attach(make, device, &name)
+}
+
+/// Goes on with the attachment `request_id`, whose device Java has open again (`fd`, its node
+/// `path`): the request id, or a `USB_*` code.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbResume(
+    mut env: JNIEnv,
+    _: JClass,
+    request_id: jint,
+    fd: jint,
+    path: JString,
+) -> jint {
+    let Some(path) = crate::string(&mut env, &path) else {
+        platform::error("USB: usbResume without its device");
+        return INVALID;
+    };
+    match open(fd, &path) {
+        Ok(device) => resume_in(&FORWARDER, request_id, device),
+        Err(e) => {
+            record_diagnostic(&format!("USB: {path} did not open again: {e}"));
+            DEVICE_FAILED
+        }
+    }
 }
 
 /// Detaches an attachment `usbAttach` made; false when it is not attached.
@@ -604,6 +649,43 @@ mod tests {
         assert_eq!(listed[0]["state"], "refused");
         assert_eq!(listed[0]["reason"], "permission");
         assert_eq!(fake.closes(), 1);
+    }
+
+    #[test]
+    fn a_device_that_waited_for_the_sign_in_is_listed_ready_and_goes_on() {
+        let slot = Mutex::new(None);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let (fake, waiting) = device("1-5");
+        let make = || Ok(sent_to(log.clone(), None));
+        let id = attach_in(&slot, in_stream_1, make, waiting, "Pad");
+        let forwarder = current(&slot).unwrap();
+        let phase = || to_json(&forwarder.list())[0]["phase"].clone();
+        let request_id = id as u32;
+        forwarder.on_message(UsbMessage::Status {
+            request_id,
+            state: UsbState::Waiting,
+            reason: UsbReason::Locked,
+        });
+        assert_eq!((phase(), fake.closes()), ("waiting".into(), 1));
+        forwarder.on_message(UsbMessage::TunnelReady {
+            request_id,
+            token: [7; 16],
+        });
+        assert_eq!(phase(), "ready");
+        // Its tunnel does not open in this test, so the attachment ends with why.
+        let (again, opened) = device("1-5");
+        assert_eq!(resume_in(&slot, id, opened), id);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while phase() != "ended" || again.closes() == 0 {
+            assert!(std::time::Instant::now() < until, "still {}", phase());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // Too late, or no stream any more: it is closed and the list says the rest.
+        for slot in [&slot, &Mutex::new(None)] {
+            let (late, opened) = device("1-5");
+            assert_eq!(resume_in(slot, id, opened), id);
+            assert_eq!(late.closes(), 1);
+        }
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "android")))]

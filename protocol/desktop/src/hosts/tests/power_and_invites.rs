@@ -448,7 +448,7 @@ fn add_pc_reads_addresses_and_pairing_links() {
     }
     assert_eq!(parse_entry("not a host"), Err(ADDRESS_INVALID));
     let invitation = PairingUri {
-        host: "192.168.4.2".into(),
+        host: "192.168.6.2".into(),
         port: 48123,
         otp: "4821".into(),
         passphrase: "a&b=c d".into(),

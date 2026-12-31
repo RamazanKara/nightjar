@@ -798,13 +798,19 @@ impl Launcher {
             }
             Dialog::ConfirmUnpair { host, name } => {
                 let id = *host;
+                let words = if view.hosts.get(id).is_some_and(pcs::replaced) {
+                    tr(
+                        "This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.",
+                    )
+                } else {
+                    tr(
+                        "The PC drops this device and its saved library is forgotten. It stays in the list; pair again to stream.",
+                    )
+                };
                 modal(ctx, "confirm-unpair", |ui| {
                     fit_width(ui, 440.0);
                     dialog_title(ui, trf("Unpair {}?", &[&name]));
-                    ui.label(
-                        RichText::new(tr("The PC drops this device and its saved library is forgotten. It stays in the list; pair again to stream."))
-                            .color(ON_SURFACE_VARIANT),
-                    );
+                    ui.label(RichText::new(words).color(ON_SURFACE_VARIANT));
                     dialog_buttons(ui, |ui| {
                         if danger_button(ui, "Unpair").clicked() {
                             commands.push(Command::Unpair(id));
@@ -907,10 +913,26 @@ impl Launcher {
             // Android's PresetPreference: the preset's name, what it replaces, OK or Cancel.
             Dialog::ConfirmStreamReset if self.screen != Screen::Settings => close = true,
             Dialog::ConfirmStreamReset => {
+                let profile = self.active_profile().map(|p| {
+                    if self.profile_decided() {
+                        trf(
+                            "Streams on this network use the profile {}. Its values show at the settings it changes.",
+                            &[&p.name],
+                        )
+                    } else {
+                        trf(
+                            "This also turns off the profile {}. Undo brings both back.",
+                            &[&p.name],
+                        )
+                    }
+                });
                 modal(ctx, "confirm-stream-reset", |ui| {
                     fit_width(ui, 440.0);
                     dialog_title(ui, tr("Reset stream settings?"));
                     ui.label(RichText::new(tr("This replaces custom resolution, frame rate, bitrate, codec, HDR, smoothness and picture quality settings. Console mode stays the same.")).color(ON_SURFACE_VARIANT));
+                    if let Some(profile) = &profile {
+                        ui.label(RichText::new(profile).color(*ON_SURFACE));
+                    }
                     dialog_buttons(ui, |ui| {
                         let reset = primary_button(ui, "Reset");
                         let cancel = quiet_button(ui, "Cancel");
@@ -921,7 +943,7 @@ impl Launcher {
                         if cancel.clicked() {
                             close = true;
                         } else if reset.clicked() {
-                            self.reset_stream_settings(commands);
+                            self.reset_stream_settings(ctx, commands);
                             close = true;
                         }
                     });

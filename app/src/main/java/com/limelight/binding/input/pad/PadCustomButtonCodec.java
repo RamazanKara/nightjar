@@ -35,7 +35,7 @@ public final class PadCustomButtonCodec {
                     .append(z.opacity).append(',')
                     .append(z.autoSprint ? '1' : '0').append(',')
                     .append(String.format(Locale.ROOT, "%.2f", z.sprintThreshold)).append(',')
-                    .append(String.format(Locale.ROOT, "%.2f", z.deadzone)).append(',')
+                    .append(String.format(Locale.ROOT, "%.2f", z.savedDeadzone())).append(',')
                     .append(z.sensitivityPercent).append(',')
                     .append(z.invertY ? '1' : '0').append(',')
                     .append(PadTouchZone.normalizeCurve(z.accelerationCurve)).append(',')
@@ -121,7 +121,7 @@ public final class PadCustomButtonCodec {
             if (match == PadLayoutCodec.WireMatch.DIFFERENT) return match;
             match = PadLayoutCodec.compareFloat(az.sprintThreshold, bz.sprintThreshold, 0.02f, match);
             if (match == PadLayoutCodec.WireMatch.DIFFERENT) return match;
-            match = PadLayoutCodec.compareFloat(az.deadzone, bz.deadzone, 0.02f, match);
+            match = PadLayoutCodec.compareFloat(az.savedDeadzone(), bz.savedDeadzone(), 0.02f, match);
             if (match == PadLayoutCodec.WireMatch.DIFFERENT) return match;
         }
 
@@ -244,7 +244,7 @@ public final class PadCustomButtonCodec {
             if (fields.length >= 7 && !fields[6].isEmpty()) z.setOpacity(Integer.parseInt(fields[6]));
             if (fields.length >= 8 && !fields[7].isEmpty()) z.autoSprint = "1".equals(fields[7]);
             if (fields.length >= 9 && !fields[8].isEmpty()) z.setSprintThreshold(Float.parseFloat(fields[8]));
-            if (fields.length >= 10 && !fields[9].isEmpty()) z.setDeadzone(Float.parseFloat(fields[9]));
+            if (fields.length >= 10 && !fields[9].isEmpty()) z.readDeadzone(Float.parseFloat(fields[9]));
             if (fields.length >= 11 && !fields[10].isEmpty()) z.setSensitivityPercent(Integer.parseInt(fields[10]));
             if (fields.length >= 12 && !fields[11].isEmpty()) z.invertY = "1".equals(fields[11]);
             if (fields.length >= 13 && !fields[12].isEmpty()) z.setAccelerationCurve(fields[12].toLowerCase(Locale.ROOT));
@@ -452,7 +452,7 @@ public final class PadCustomButtonCodec {
             jsonInt(sb, "opacity", z.opacity).append(',');
             jsonBool(sb, "auto_sprint", z.autoSprint).append(',');
             jsonFloat(sb, "sprint_threshold", z.sprintThreshold).append(',');
-            jsonFloat(sb, "deadzone", z.deadzone).append(',');
+            jsonFloat(sb, "deadzone", z.savedDeadzone()).append(',');
             jsonInt(sb, "sensitivity", z.sensitivityPercent).append(',');
             jsonBool(sb, "invert_y", z.invertY).append(',');
             jsonField(sb, "acceleration_curve", PadTouchZone.normalizeCurve(z.accelerationCurve)).append(',');
@@ -575,7 +575,7 @@ public final class PadCustomButtonCodec {
             z.setOpacity(map.num("opacity", PadTouchZone.DEFAULT_OPACITY));
             z.autoSprint = map.bool("auto_sprint", false);
             z.setSprintThreshold(map.flt("sprint_threshold", PadTouchZone.DEFAULT_SPRINT_THRESHOLD));
-            z.setDeadzone(map.flt("deadzone", PadTouchZone.DEFAULT_DEADZONE));
+            z.readDeadzone(map.flt("deadzone", PadTouchZone.DEFAULT_DEADZONE));
             z.setSensitivityPercent(map.num("sensitivity", PadTouchZone.DEFAULT_SENSITIVITY));
             z.invertY = map.bool("invert_y", false);
             z.setAccelerationCurve(map.str("acceleration_curve", "linear").toLowerCase(Locale.ROOT));

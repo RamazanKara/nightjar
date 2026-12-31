@@ -81,6 +81,10 @@ pub struct Settings {
     pub quality_min_fps: u32,
     pub codec: CodecPreference,
     pub hdr: bool,
+    /// "Turn on this screen's HDR for HDR streams" (Windows, `hdr_switch`): a screen that can show
+    /// HDR and has it off in Windows is switched on for a stream with HDR turned on by hand, and
+    /// back afterwards. For this computer's screens, not a PC's or a profile's.
+    pub hdr_screen_switch: bool,
     /// "HDR brightness follows the desktop" (Linux): an HDR stream on a Wayland desktop scales
     /// with the desktop's brightness instead of showing at the brightness the PC sends
     /// (`stream::wl_scanout::Brightness`). Off: the PC's absolute brightness, which HDR10 means
@@ -121,6 +125,9 @@ pub struct Settings {
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
     pub windowed_launcher: bool,
     pub video_scaling: VideoScaling,
+    /// "Screen during a stream" (Android's `screen_timeout_minutes`): minutes without input after
+    /// which a stream lets go of the screen (`nightjar_policy::screen_rest`); 0 keeps it on.
+    pub screen_timeout_minutes: u32,
     pub align_video_top: bool,
     /// The display has variable refresh (G-Sync, FreeSync, HDMI VRR).
     pub vrr: bool,
@@ -157,6 +164,9 @@ pub struct Settings {
     /// Android's `performance_overlay_panel_opacity`): 100 is solid. Up to 8.1.1 `overlay_opacity` was
     /// a share of the panel's own 80 %.
     pub overlay_panel_opacity: u32,
+    /// The values Compact shows, bits of `nightjar_policy::overlay::METRICS` as Android's
+    /// `performance_overlay_metrics_mask` has them.
+    pub compact_overlay_metrics: u32,
     /// Append this device's battery percentage and local clock time to the compact performance overlay.
     pub compact_overlay_device_info: bool,
     pub mouse_mode: MouseMode,
@@ -209,9 +219,6 @@ pub struct Settings {
     /// Holding the controller's Guide (Home) button this long opens the stream menu; a shorter
     /// press still goes to the PC. 0 is off (one of [`GUIDE_HOLD_MS`], Android's stored values).
     pub guide_hold_ms: u32,
-    /// iPhone and iPad: a short press of the controller's home button shows the Home Screen instead
-    /// of going to the PC. Only with [`Self::guide_hold_ms`], which tells a short press from a hold.
-    pub home_button_home_screen: bool,
     pub gamepad_quit_combo: GamepadQuitCombo,
     /// Buttons held together that open the Control Center, and close it again: Start+Select unless
     /// another is chosen, none when Unset; never the quit combo ([`crate::gamepad_types::menu_combo_mask`]).
@@ -253,6 +260,9 @@ pub struct Settings {
     /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
     /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
     pub local_steam_buttons: bool,
+    /// Started through Steam: Steam uses the streamed game's controller layout instead of
+    /// Nightjar's (`nightjar_policy::steam_layout`).
+    pub steam_game_layout: bool,
     /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
     /// whole app. `NIGHTJAR_SC26_HID` wins over it.
     pub steam_controller_direct: SteamControllerDirect,
@@ -272,9 +282,6 @@ pub struct Settings {
     /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
     /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
     pub amd_stable_clocks: bool,
-    /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
-    /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
-    pub steamos_dock_vrr_recovery: bool,
     pub microphone: bool,
     /// Echo cancellation on the microphone (`stream::microphone`), automatic by default.
     pub mic_echo_cancel: MicEcho,
@@ -336,9 +343,10 @@ pub struct Settings {
     /// Wake-on-LAN (Android's `checkbox_wake_on_lan`): allow Nightjar to send Wake-on-LAN
     /// magic packets when waking a sleeping PC. On by default.
     pub wake_on_lan: bool,
-    /// USB forwarding (Experimental): attach USB devices plugged in here to the PC from the
-    /// stream controls (src/usb.rs). Off by default.
-    pub usb_forwarding: bool,
+    /// This stream offers no USB devices: a second screen's and an audio-only one. The PC decides
+    /// for all others (`Feature::UsbForwarding`). Never saved.
+    #[serde(skip)]
+    pub no_usb_devices: bool,
     /// Attach the saved Automatic list during this stream. Turning it off leaves manual USB available.
     pub usb_auto_forwarding: bool,
     /// The USB devices (vendor:product, `usb::auto_key`) attached to the PC whenever they are
@@ -456,6 +464,8 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// The first game said how to get to the Control Center and out: no other one does.
+    pub menu_hint_shown: bool,
     /// macOS: "Don't show this again" was chosen on the Steam Controller's Input Monitoring help, so
     /// it no longer opens by itself. Settings → Controller still shows it and turns it back on. No
     /// setting, as `settings_more_open`.
@@ -507,9 +517,6 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
-    /// iPhone and iPad: L3 and R3 pressed together hide or show that button during a stream. Off by
-    /// default: games use both stick clicks too.
-    pub floating_button_stick_clicks: bool,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).

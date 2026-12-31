@@ -141,6 +141,7 @@ impl Evidence {
             "hdrDynamicControl".into(),
             Value::from(self.hdr_dynamic_control),
         );
+        map.insert("failureReason".into(), Value::from(self.failure_reason));
         map.insert(
             "internetPlayVersion".into(),
             Value::from(self.internet_play_version),
@@ -151,6 +152,12 @@ impl Evidence {
         );
         map.insert("usbOffered".into(), Value::from(self.usb_offered));
         map.insert("usbPermission".into(), Value::from(self.usb_permission));
+        if let Some(state) = self.usb_state {
+            map.insert(
+                "usbState".into(),
+                serde_json::to_value(state).unwrap_or_default(),
+            );
+        }
         map.insert(
             "imageClipboardOffered".into(),
             Value::from(self.image_clipboard_offered),
@@ -457,10 +464,15 @@ impl Evidence {
                 .get("hdrDynamicControl")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            failure_reason: opt_bool("failureReason")?,
             internet_play_version: opt_i32("internetPlayVersion", -1)?,
             away_wake_relay_version: opt_i32("awayWakeRelayVersion", -1)?,
             usb_offered: opt_bool("usbOffered")?,
             usb_permission: opt_bool("usbPermission")?,
+            usb_state: match obj.get("usbState") {
+                None => None,
+                Some(state) => Some(serde_json::from_value(state.clone()).ok()?),
+            },
             image_clipboard_offered: opt_bool("imageClipboardOffered")?,
             folders_offered: opt_bool("foldersOffered")?,
             folder_permission: opt_bool("folderPermission")?,

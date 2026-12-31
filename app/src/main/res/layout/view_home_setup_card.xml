@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home's set-up card (SetupCard): after the first pairing it says what the automatic settings will use for this
-     device and that PC. Nothing to press but its close button; it stays until that is chosen. A screen reader hears the
-     two lines as one stop, then the button. -->
+<!-- Home's set-up card (SetupCard): after the first pairing it says that everything is ready. Nothing to press but its
+     close button; it stays until that is chosen or a game runs. A screen reader hears the two texts as one stop, then the
+     button. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/home_setup_card" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/glass_notice"
@@ -14,8 +14,8 @@
             android:breakStrategy="balanced"
             android:fontFamily="?attr/nightjarFaceStrong" android:importantForAccessibility="no"
             android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurface" />
-        <TextView android:id="@+id/home_setup_values" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:maxWidth="@dimen/home_setup_card_text" android:layout_marginTop="2dp" android:maxLines="3" android:ellipsize="end"
+        <TextView android:id="@+id/home_setup_line" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:maxWidth="@dimen/home_setup_card_text" android:layout_marginTop="2dp"
             android:breakStrategy="balanced"
             android:importantForAccessibility="no"
             android:textAppearance="@style/TextAppearance.Nightjar.Supporting" android:textColor="?attr/colorOnSurfaceVariant" />

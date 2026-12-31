@@ -20,7 +20,8 @@ final class PadCameraStick {
     static final float STOP = .02f;
     /**
      * Games ignore the middle of a stick, most by 10 to 25 %. The push starts past the smallest of those deadzones,
-     * reached within the first {@link #LIFTED_AT} of the finger's range so that the start is a slope, not a step.
+     * reached within the first {@link #LIFTED_AT} of the finger's range so that the start is a slope, not a step. A
+     * touch zone can name its game's own ({@link PadTouchZone#gameDeadzonePercent}).
      */
     static final float GAME_DEADZONE = .10f;
     private static final float LIFTED_AT = .04f;
@@ -63,6 +64,11 @@ final class PadCameraStick {
     /** The push the game is meant to feel, and the same push as the stick shows it. */
     private float pushX, pushY;
     private float x, y;
+    private float gameDeadzone = GAME_DEADZONE;
+
+    void setGameDeadzone(float share) {
+        gameDeadzone = share;
+    }
 
     float x() {
         return x;
@@ -140,7 +146,7 @@ final class PadCameraStick {
             pushY /= push;
             push = 1;
         }
-        float shown = (GAME_DEADZONE * Math.min(1, push / LIFTED_AT) + (1 - GAME_DEADZONE) * push) / push;
+        float shown = (gameDeadzone * Math.min(1, push / LIFTED_AT) + (1 - gameDeadzone) * push) / push;
         x = pushX * shown;
         y = pushY * shown;
     }

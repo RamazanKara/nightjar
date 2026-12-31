@@ -20,6 +20,8 @@ pub enum Kind {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Network {
+    /// This device is on no network at all, so no search can find a PC.
+    pub offline: bool,
     pub wifi: bool,
     pub cellular: bool,
     pub metered: bool,

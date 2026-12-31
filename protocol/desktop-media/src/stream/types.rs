@@ -5,9 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use nightjar_core::http::{
-    App, AppRole, Availability, ClientIdentity, NativeCapabilities, ServerInfo,
-};
+use nightjar_core::http::{App, AppRole, ClientIdentity, NativeCapabilities, ServerInfo};
 use nightjar_core::session::Session;
 use rubylight_protocol::control::Reconfigure;
 
@@ -53,6 +51,8 @@ pub struct LaunchPlan {
     pub reconnecting: bool,
     /// Reconnects clone this plan. A new launch starts with its own notice.
     pub pyrowave_fallback_shown: bool,
+    /// As above, for the 4:4:4 the player chose and this stream goes without.
+    pub full_color_lost_shown: bool,
     /// The whole video packet size the session being resumed asked the PC for, encryption header
     /// included (0 when none is known): a reconnect carries it into the resume, which probes
     /// nothing while the old session may run. It is the launch's request, never the ANNOUNCE's
@@ -259,6 +259,13 @@ impl LaunchPlan {
         Some(text)
     }
 
+    /// The 4:4:4 the player chose is not in this stream: once per stream, reconnects included.
+    pub fn full_color_lost_notice(&mut self, lost: Option<String>) -> Option<String> {
+        let text = lost.filter(|_| !self.full_color_lost_shown)?;
+        self.full_color_lost_shown = true;
+        Some(text)
+    }
+
     /// Resolve only the game now identified by the PC. A Resume may learn it on the connecting
     /// thread, and a controller plugged in later still needs this game's remaps.
     pub fn controller_layers(&self) -> crate::controller_layers::MappingLayers {
@@ -266,6 +273,14 @@ impl LaunchPlan {
             return Default::default();
         }
         self.record.stream_layers(&self.app, Some(&self.info))
+    }
+
+    /// How long the engine waits for the PC's first video
+    /// ([`nightjar_policy::launch::first_video_wait_ms`]).
+    pub fn first_video_wait(&self) -> Duration {
+        let keeps_why = self.info.capabilities.keeps_failure_reason();
+        let ms = nightjar_policy::launch::first_video_wait_ms(keeps_why, self.recovery.is_some());
+        Duration::from_millis(ms.into())
     }
 
     /// The HTTP port the PC names itself, which its stream's ports are counted from: a router may
@@ -335,6 +350,8 @@ pub struct Facts {
     /// The host follows the game's start for a launch curtain (0x5548), as this launch asked.
     pub launch_curtain: bool,
     pub guests_changed: bool,
+    /// The host says which of Steam's games runs (0x555D), as this launch asked.
+    pub running_game: bool,
     pub clock_sync: bool,
     /// Negotiated capture-start video header extension (`x-ss-video.captureTiming:1` /
     /// `x-ml-video.captureTiming:1`) for Vibepollo & Rubylight capture-to-display latency.
@@ -369,9 +386,8 @@ pub struct Facts {
     pub party_audio_control: bool,
     /// Who places this stream's sound around the player (Spatial sound).
     pub spatial_sound: super::spatial_sound::Start,
-    /// Whether the PC forwards USB devices and lets this device attach them; asked only while
-    /// the setting is on.
-    pub usb: Availability,
+    /// Whether the PC takes USB devices from this device, and what it is waiting for if not.
+    pub usb: crate::usb::Offer,
     pub touch: bool,
     pub phase_lock: bool,
     /// PyroWave decodes blocks while a frame arrives (`Settings::early_decode`, or the

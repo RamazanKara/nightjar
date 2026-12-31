@@ -169,6 +169,16 @@ pub(super) fn after_who_plays(host: &UiHost, spec: LaunchSpec, read: &StreamMove
 }
 
 impl<'a> App<'a> {
+    /// Puts a new PIN on the screen, which the player types into the PC.
+    pub(super) fn show_pin(&mut self, host: u64) -> String {
+        let pin = nightjar_core::hosts::pairing::random_pin();
+        self.launcher.dialog = Dialog::Pairing {
+            host,
+            pin: pin.clone(),
+        };
+        pin
+    }
+
     pub(super) fn toast(&mut self, text: String) {
         if self.streaming() {
             self.overlay.toast = Some((text, Instant::now()));
@@ -323,7 +333,8 @@ impl<'a> App<'a> {
                     self.launch(spec.host, spec.app, spec.intent);
                 }
             }
-            Command::RetryLaunch => {
+            // A TV shows HDR or streams in SDR by itself: its cards never offer the second.
+            Command::RetryLaunch | Command::RetryLaunchInSdr => {
                 if let Some(spec) = self.failed.take() {
                     self.launch(spec.host, spec.app, spec.intent);
                 }
@@ -366,12 +377,14 @@ impl<'a> App<'a> {
             }
             Command::Pair(host) => {
                 if let Some(uuid) = self.uuid_of(host) {
-                    let pin = nightjar_core::hosts::pairing::random_pin();
-                    self.launcher.dialog = Dialog::Pairing {
-                        host,
-                        pin: pin.clone(),
-                    };
+                    let pin = self.show_pin(host);
                     self.hosts.pair(&uuid, PairSecret::Pin(pin));
+                }
+            }
+            // The PC's answer opens the pairing (`Event::PairAgain`).
+            Command::PairAgain(host) => {
+                if let Some(uuid) = self.uuid_of(host) {
+                    self.hosts.pair_again(&uuid);
                 }
             }
             Command::PairOtp {
@@ -1103,8 +1116,8 @@ impl<'a> App<'a> {
         let hint =
             (!self.launcher.settings.control_center_opened && !intent.resume_only && !input_only)
                 .then(|| {
-                    stream_controls_hint(self.pads.start_back_count(), settings.capture_system_keys)
-                        .to_owned()
+                    let pads = self.pads.start_back_count();
+                    stream_controls_hint(self.input_source, pads, settings.capture_system_keys)
                 });
         let names_other_device = h.info.as_ref().is_some_and(|info| {
             info.capabilities

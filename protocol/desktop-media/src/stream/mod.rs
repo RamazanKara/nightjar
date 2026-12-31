@@ -174,8 +174,8 @@ pub mod race_probe;
 pub mod scan_sync;
 pub mod scanline;
 mod text_field;
-// SteamOS Gamescope VRR overlay warning and opt-in BenQ GR10 dock VRR recovery; pure logic and
-// state machines are tested on every desktop OS, live hardware hooks run on Linux only.
+// SteamOS Gamescope VRR overlay warning; its logic is tested on every desktop OS, the live check
+// runs on Linux only.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod kms_hdr_calibration;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -298,14 +298,14 @@ pub use connect::env_flag;
 use connect::*;
 pub use connect::{
     Attempts, CONNECT_TIMEOUT, ConnectFailed, Connecting, LEAVE_WAIT, connect_timeout_text,
-    end_all_before, host_ended_stream, idle_auto_rate, jumbo_untested_text, offers_714, termination_text,
+    end_all_before, end_text, idle_auto_rate, jumbo_untested_text, offers_714,
 };
 pub use frame_warp::frame_warp_notice;
 use negotiate::*;
 pub use negotiate::{
     base_probe_formats, claimed_color_notice, codec_name, color_probe_formats, hdr_lost_notice,
     plain_formats, probes_color, pyrowave_bitrate_warning, pyrowave_minimum_notice,
-    pyrowave_notices_if_stream, stream_mode,
+    pyrowave_notices_if_stream, stream_mode, yuv444_lost,
 };
 use pipeline::{Notice, Shared, lock};
 use present::{Pacer, PacingMode, VideoTexture, viewport};
@@ -579,6 +579,10 @@ pub struct Streaming {
     pub overlay_size: u32,
     /// The size as last kept in the settings; see `take_overlay_size_change`.
     overlay_size_kept: u32,
+    /// The values Compact shows; the Control Center's list changes them.
+    pub compact_metrics: u32,
+    /// Those as last kept in the settings; see `take_compact_metrics_change`.
+    compact_metrics_kept: u32,
     /// The overlay as last kept in the settings; see `take_overlay_change`.
     overlay_kept: (bool, OverlayMode, OverlayCorner),
     /// The stream menu's other settings as last kept; see `keep_menu_changes`.
@@ -679,6 +683,9 @@ pub struct Streaming {
     spatial_sound: spatial_sound::Live,
     /// Join requests and guests of this device's game, on a PC that offers them.
     pub guests: guests::Guests,
+    /// The number in Steam's store of the game that runs, None while none does. No answer at all
+    /// from a PC that doesn't say it.
+    running_game: Option<Option<u32>>,
     /// Suspend game and Resume game, on a PC that announced Quick Suspend (0x554B).
     pub quick_suspend: quick_suspend::QuickSuspend,
     /// The launch curtain over the picture while the game starts; None without one.
@@ -835,6 +842,8 @@ pub struct Streaming {
     behind: stats::Behind,
     started: Instant,
     first_frame: bool,
+    /// When the first whole picture of the PC's was seen to be here, shown or not.
+    picture_came: Option<Instant>,
     /// Pictures in a row the presenter could not show.
     unshown: render::Unshown,
     /// Nobody sees the window: nothing is drawn.
@@ -880,6 +889,31 @@ pub struct Streaming {
 }
 
 impl Streaming {
+    /// Compact's line with the player's own choice of values; None while that is a new install's
+    /// ([`Overlay::compact`]). Made when the overlay is drawn, once per window.
+    pub fn compact_choice(&self) -> Option<overlay::Compact> {
+        (self.compact_metrics != nightjar_policy::overlay::COMPACT_METRICS).then(|| {
+            overlay::chosen(
+                &self.last_measures,
+                self.compact_metrics,
+                self.hardware.as_ref(),
+            )
+        })
+    }
+
+    /// When the PC took the readings the overlay has now.
+    pub fn hardware_sampled_at(&self) -> Option<i64> {
+        self.hardware.as_ref().map(|pc| pc.sampled_at_unix_ms)
+    }
+
+    /// Whether the overlay in view shows the host's readings, which are only asked for then.
+    fn shows_hardware(&self) -> bool {
+        self.overlay_visible
+            && (!self.overlay_mode.one_line()
+                || self.overlay_mode == OverlayMode::Compact
+                    && self.compact_metrics & nightjar_policy::overlay::METRIC_HOST_HW != 0)
+    }
+
     /// Whether the compact overlay appends device battery percentage and local clock time.
     pub fn compact_overlay_device_info(&self) -> bool {
         // An Apple TV has no battery and shows the time itself: the row is hidden there too.

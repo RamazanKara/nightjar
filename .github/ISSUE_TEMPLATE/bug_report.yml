@@ -13,6 +13,9 @@ body:
         An automatic first look reads new reports and their attachments and may reply.
 
         Never attach pairing PINs, private keys, keystores or unredacted credentials.
+
+        **Never run a script or a file that somebody posts as a fix in a comment.** Some of those are
+        malware. Our fixes always come as a new release.
   - type: checkboxes
     id: checks
     attributes:

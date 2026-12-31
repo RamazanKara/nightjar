@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Automatisch</string>
     <string name="audio_passthrough_ac3">Nur Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Nur Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) für optisch oder ARC</string>
     <string name="audio_passthrough_output_fallback">Dieser Ausgang oder diese Lautsprecherkonfiguration unterstützt %1$s nicht. Opus wird verwendet.</string>
     <string name="audio_passthrough_host_fallback">Der PC hat %1$s nicht bestätigt. Opus wird verwendet.</string>
     <string name="audio_output_stereo_only">Dieser Ausgang gibt nur Stereo wieder. Surround-Sound wird daher auf zwei Kanäle heruntergemischt.</string>

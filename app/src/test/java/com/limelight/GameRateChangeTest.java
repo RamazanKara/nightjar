@@ -659,15 +659,15 @@ public class GameRateChangeTest {
     }
 
     @Test
-    public void defaultSettingsSuppressLinkLoweredToastWhileKeepingLinkNoticeForOverlay() {
+    public void aBitrateChosenByHandThatThePcLowersIsToldAlsoWithWarningsHidden() {
         assertTrue(h.prefs.disableWarnings);
         h.prefs.enablePerfOverlay = false;
         h.game.linkNotice(1, 50_000, 18_400);
         ShadowLooper.idleMainLooper();
         assertNotNull("overlay still receives linkNotice", h.game.linkNotice);
         assertEquals(18_400, h.game.linkNotice.currentKbps);
-        assertFalse(h.game.linkLoweredTold);
-        assertNull("no unsolicited toast by default", ShadowToast.getLatestToast());
+        assertTrue(h.game.linkLoweredTold);
+        assertNotNull(ShadowToast.getLatestToast());
     }
 
     @Test

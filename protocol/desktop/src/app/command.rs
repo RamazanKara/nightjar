@@ -316,7 +316,7 @@ impl App {
                 let Some(pc) = self.hosts.get(host) else {
                     return;
                 };
-                if pc.paired() {
+                if pc.paired() && !self.hosts.renewed(host) {
                     // A start was refused as not paired before the next poll could notice: the PC is
                     // asked again, and its answer opens the pairing (`pair_added_step`).
                     self.pair_when_answered(host);
@@ -480,6 +480,7 @@ impl App {
                 self.hosts.pc_power(host, ask, action, token, at);
             }
             Command::InstallUpdate { host } => self.hosts.install_update(host),
+            Command::SetUpUsb { host } => self.hosts.set_up_usb(host),
             Command::GiveUsbDevicesBack => {
                 #[cfg(windows)]
                 nightjar_desktop_media::usb_windows::give_back_in_background();
@@ -1060,9 +1061,15 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.message(title, body);
                 }
             }
-            // The value of `UIApplicationOpenSettingsURLString`: Nightjar's own page in Settings.
+            // iPhone and iPad: the value of `UIApplicationOpenSettingsURLString`, Nightjar's own page
+            // in Settings. A Mac: Privacy & Security, whose list has Local Network.
             Command::OpenAppSettings => {
-                if let Err(e) = sdl::open_url("app-settings:") {
+                let page = if cfg!(target_os = "macos") {
+                    "x-apple.systempreferences:com.apple.preference.security"
+                } else {
+                    "app-settings:"
+                };
+                if let Err(e) = sdl::open_url(page) {
                     eprintln!("nightjar: could not open the system's settings: {e}");
                     self.launcher.toast(e);
                 }
@@ -1219,6 +1226,13 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launch(host, app, resume, kind, LaunchFrom::Retry);
                 }
             }
+            Command::RetryLaunchInSdr => {
+                if let Some((host, app, resume, kind)) = self.failed_launch.take() {
+                    self.sdr_once = true;
+                    let host = self.hosts.canonical_id(host);
+                    self.launch(host, app, resume, kind, LaunchFrom::Retry);
+                }
+            }
             Command::TestConnection => self.launcher.test_connection(self.waker.clone()),
             Command::SearchAgain => {
                 if !self.hosts.search_again() {
@@ -1242,14 +1256,11 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 self.network_query = None;
                 self.launcher.refocus();
                 self.hdr_wait = None;
-                self.dock_vrr_checked = false;
-                self.dock_vrr_note = None;
                 self.steamos_vrr_overlay_note = None;
                 if self.base_probed.as_ref().is_some_and(|entry| !entry.sticky) {
                     self.base_probed = None;
                 }
                 if let Some(probe) = self.probe.take() {
-                    probe.cancel();
                     eprintln!(
                         "nightjar: the start was cancelled while its pre-launch checks ran; they finish on their own"
                     );

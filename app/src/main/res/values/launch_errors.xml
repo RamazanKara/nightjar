@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">The PC could not start this stream.\n\n%1$s (error %2$d)</string>
+    <string name="startup_host_message">The PC could not start this stream.\nThe PC reported: %1$s (error %2$d)</string>
     <string name="pyrowave_link_notice">PyroWave at %1$d × %2$d (%3$d fps) needs %4$d Mbps on a connection that can carry %5$d Mbps.</string>
     <string name="startup_launch_cancelled">Launch cancelled.</string>
     <string name="startup_confirmation_timed_out">You didn’t confirm in time. Start it again.</string>
@@ -9,6 +9,9 @@
     <string name="startup_other_account">The PC switched to another Windows account. Start the game again if you want to stream there.</string>
     <string name="decoder_setup_rejected">This device couldn’t start the video.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">This device can’t play this video.\n\n%1$s</string>
-    <string name="startup_not_started">The stream could not start.\n\nError %1$s</string>
+    <string name="startup_not_started">The stream could not start.\nCheck that Nightjar and the PC’s streaming app are up to date (error %1$s).</string>
     <string name="startup_audio_failed">Audio could not start on this device. Check its sound output, then try again.</string>
+    <string name="no_picture_blocked">The PC answered, but a firewall or router is blocking the stream.\nAllow the streaming app in the PC’s firewall, then try again.</string>
+    <string name="no_picture_pc_failed">The PC could not send a picture.\nTry again. If it keeps happening, restart the PC and update its graphics driver.</string>
+    <string name="no_picture_lost">The PC reports no error, but no picture arrives here.\nA VPN or the router may be blocking it. Try without the VPN, or on another network.</string>
 </resources>

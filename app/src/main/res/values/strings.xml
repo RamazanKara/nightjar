@@ -52,10 +52,10 @@
     <string name="pair_pc_offline">Wake the PC and start its streaming app.\nUse the same network, then retry.</string>
     <string name="pair_pc_ingame">Stop the PC’s stream, then pair again.</string>
     <string name="pair_pairing_title">Pair with PC</string>
-    <string name="pair_pairing_help">On the PC, open the streaming app’s web interface and look for the pairing request.</string>
     <string name="pair_incorrect_pin">PIN rejected. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_fail">The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_unverified">The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.</string>
+    <string name="pair_older_way">Update Rubylight on this PC. It no longer offers the safe way to pair.</string>
     <string name="pair_already_in_progress">Another pairing request is pending. Finish it on the PC or wait for it to expire, then try again.</string>
 
     <!-- WOL messages -->
@@ -84,12 +84,12 @@
     <string name="error_usb_prohibited">Your device administrator has blocked USB access.</string>
     <string name="unable_to_pin_shortcut">Your launcher cannot add shortcuts.</string>
     <string name="video_decoder_init_failed">Video could not start on this device.</string>
-    <string name="no_video_received_error">The PC answered, but no video arrived. A firewall is probably blocking the stream.</string>
-    <string name="no_frame_received_error">No complete picture arrived from the PC.</string>
+    <string name="no_video_received_error">The PC answered, but no video arrived. A firewall is probably blocking the stream.\nAllow the streaming app in the PC’s firewall, then try again.</string>
+    <string name="no_frame_received_error">No complete picture arrived from the PC.\nThe network loses data. Connect this device or the PC by cable, or move closer to the router.</string>
     <string name="early_termination_error">The PC is showing protected video, which can’t be streamed. Close it on the PC, then start the stream again.</string>
     <string name="early_stop_error">The PC ended the stream before the first picture.\nThe game may have closed. Start it again.</string>
     <string name="host_failure_reason">The PC reported: %1$s</string>
-    <string name="frame_conversion_error">The PC couldn’t prepare the video.</string>
+    <string name="frame_conversion_error">The PC couldn’t prepare the video.\nTry again. If it keeps happening, restart the PC and update its graphics driver.</string>
     <string name="check_ports_msg">Ports to allow in the PC’s firewall, and to forward on the router if you play over the internet:</string>
 
     <!-- Start application messages -->
@@ -107,7 +107,7 @@
     <string name="conn_terminated_title">Stream ended</string>
 
     <!-- General strings -->
-    <string name="ip_hint">IP address or name (including Tailscale)</string>
+    <string name="ip_hint">The PC’s address or name</string>
     <string name="searching_pc">Searching for PCs…</string>
     <string name="yes">Yes</string>
     <string name="lost_connection">Lost connection to PC</string>
@@ -154,7 +154,7 @@
     <!-- Add computer manually activity -->
     <string name="title_add_pc">Add PC</string>
     <string name="msg_add_pc">Connecting to the PC…</string>
-    <string name="addpc_fail">Nightjar couldn’t reach the streaming app on your PC.</string>
+    <string name="addpc_fail">No PC answered at this address.\nCheck it, and that the PC is on and its streaming app is running.</string>
     <string name="addpc_success">PC added</string>
     <string name="addpc_unknown_host">Nightjar couldn’t find a PC at this address.</string>
     <string name="addpc_enter_ip">Enter an IP address or PC name</string>
@@ -440,7 +440,7 @@
     <string name="stream_bitrate_help">Setting a speed in Mbps turns off Auto for this stream.</string>
     <string name="stream_bitrate_invalid">Enter a bitrate from 0.5 to %1$d Mbps</string>
     <string name="stream_bitrate_applied">PC applied %1$.1f Mbps</string>
-    <string name="stream_video_safe">Video stopped, so Nightjar reconnected with simpler picture settings.</string>
+    <string name="stream_video_safe">Video stopped, so this stream uses a simpler picture. The next one uses your settings again.</string>
     <string name="stream_video_restored">Nightjar undid the last automatic change after video stopped.</string>
     <string name="stream_auto_smoother">Lowered the bitrate to %1$.1f Mbps for smoother play.</string>
     <string name="summary_bitrate_pyrowave_below_minimum">Below the level where the project’s test scenes kept detail for PyroWave: %1$d Mbps or more at %2$d × %3$d, %4$d fps. Text and textures may lose detail; raise the bitrate or use HEVC or AV1.</string>
@@ -592,8 +592,7 @@
     <string name="game_info_length_very_long">Over 40 hours</string>
     <string name="game_info_credits">Artwork from SteamGridDB. Game facts from IGDB.com.</string>
     <!-- Home, after the first pairing: what the automatic settings will use for this device and that PC. -->
-    <string name="home_setup_title">Set up for this device and %1$s</string>
-    <string name="home_setup_codec_auto">codec chosen when the stream starts</string>
+    <string name="home_setup_title">Everything is ready</string>
     <string name="home_setup_dismiss">Dismiss</string>
     <string name="full_range_vulkan_switched">The decoder dropped full color range. Switched to Vulkan to keep black levels right.</string>
     <string name="full_range_vulkan_unavailable">This device can’t show the full color range, so dark areas may look different.</string>
@@ -609,6 +608,7 @@
     <string name="hdr_format_auto">Automatic</string>
     <string name="hdr_format_no_dolby_vision">No Dolby Vision</string>
     <string name="hdr_format_hdr10">HDR10 only</string>
+    <string name="hdr_format_hdr10_plus">HDR10+ (adds delay)</string>
     <string name="host_error_next_step">What to do: %1$s</string>
     <string name="host_error_technical_detail">Technical details: %1$s</string>
     <string name="stream_dvr_title">Instant Replay</string>
@@ -766,7 +766,6 @@
     <string name="widget_wake_sent">Wake packet sent to %1$s</string>
     <string name="widget_config_title">Configure PC widget</string>
     <string name="widget_config_empty">Pair a PC in Nightjar first before adding this widget.</string>
-    <string name="pc_list_not_seen_hint">Can’t see your PC? Check both devices are on the same network or choose Add PC.</string>
     <string name="widget_config_prompt">Choose a paired PC to pin on your home screen:</string>
     <string name="widget_quick_app_none">Resume running game or open library</string>
     <string name="widget_config_pick_app_title">Choose Quick Launch action</string>
@@ -1188,7 +1187,7 @@
     <string name="low_latency_release_immediate">Immediate</string>
     <string name="custom_decoder_flags_hint" translatable="false">low-latency=1, operating-rate=120</string>
     <string name="tag_unused_fast_vsync_rate">Needs matching stream and display rate</string>
-    <string name="stream_ended_by_pc_error">The PC stopped the stream.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">The PC ended the stream unexpectedly.\nCheck the streaming app on the PC (%1$s).</string>
     <string name="library_unpaired">%1$s no longer knows this device. Pair with it again to see its games.</string>
     <string name="backup_restore_not_saved">Some settings could not be saved on this device, so the restore is incomplete. Free up storage, then restore the backup again.</string>
     <string name="applist_quit_other_device_confirm">Another device has this game open.\nQuit it on the PC? Unsaved progress is lost.</string>
@@ -1281,4 +1280,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Custom decoder flags: skipped (rejected by decoder)</string>
     <string name="title_hdr_window_color_mode">HDR window color mode</string>
     <string name="summary_hdr_window_color_mode">Ask Android 14+ to use an HDR window if the picture looks washed out or dim. This may increase GPU load or change overlay brightness.</string>
+    <string name="stream_video_safe_after_crash">Video stopped last time, so this stream uses a simpler picture. The next one uses your settings again.</string>
 </resources>

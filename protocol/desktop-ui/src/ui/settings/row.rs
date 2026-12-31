@@ -77,6 +77,12 @@ pub(super) enum LayerState {
         scope: &'static str,
         otherwise: String,
     },
+    /// On the main settings, a profile's value (`profile_values`): where it comes from, and what the
+    /// main settings say where the row has one value of its own.
+    Profile {
+        from: String,
+        otherwise: Option<String>,
+    },
 }
 
 /// Optional contextual visual preview payload for a setting row.
@@ -226,6 +232,7 @@ pub(super) fn settings_row(
             },
         };
         let mut hint_below = false;
+        let mut state_below = None;
         let words = |ui: &Ui, width: f32| {
             let name = if text.inactive {
                 WordLine::new(
@@ -239,8 +246,15 @@ pub(super) fn settings_row(
                 WordLine::name(ui, tr(label), width)
             };
             let mut lines = vec![name];
+            state_below = None;
             if let Some(state) = &text.state {
-                lines.extend(state_words(ui, state, width));
+                let mut said = state_words(ui, state, width);
+                // As the hint below: full-width under a wide control, not a tall narrow column.
+                if let (LayerState::Profile { otherwise, .. }, true) = (state, width < NAME_MIN) {
+                    said.truncate(1);
+                    state_below = Some(profile_words(otherwise.as_deref()));
+                }
+                lines.extend(said);
             }
             // A note that already says the hint stands for it. Where a wide control leaves less
             // than `NAME_MIN` beside it, put the hint full-width underneath instead of squeezing it
@@ -263,6 +277,14 @@ pub(super) fn settings_row(
             lines
         };
         let response = words_and_control(ui, &sharing, words, control);
+        if let Some(words) = state_below {
+            ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
+            ui.label(
+                RichText::new(words)
+                    .font(regular(text::LABEL))
+                    .color(ON_SURFACE_VARIANT),
+            );
+        }
         if hint_below {
             ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
             ui.label(
@@ -320,6 +342,22 @@ fn state_words(ui: &Ui, state: &LayerState, width: f32) -> Vec<WordLine> {
                 vec![own, otherwise]
             }
         }
+        LayerState::Profile { from, otherwise } => {
+            let words = profile_words(otherwise.as_deref());
+            vec![
+                WordLine::new(ui, from, semibold(text::LABEL), *ON_SURFACE, width),
+                WordLine::muted(ui, &words, width),
+            ]
+        }
+    }
+}
+
+/// What a row whose value a profile holds says under the profile's name.
+fn profile_words(otherwise: Option<&str>) -> String {
+    let kept = tr("Changes here are saved in the profile.");
+    match otherwise {
+        Some(otherwise) => format!("{otherwise} \u{b7} {kept}"),
+        None => kept.to_owned(),
     }
 }
 

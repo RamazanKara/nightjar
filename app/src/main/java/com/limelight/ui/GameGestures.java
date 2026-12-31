@@ -12,4 +12,6 @@ public interface GameGestures {
      * cursor is known to go along with it, as the stick may turn a game's view then.
      */
     int controllerMouseLines();
+    /** Any thread: the player used a controller Nightjar reads itself, unseen by Android. Never for its gyro. */
+    default void onControllerInput() { }
 }

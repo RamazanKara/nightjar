@@ -450,11 +450,17 @@ impl RoamWatch {
     }
 }
 
+/// The network as the system tells of it, and whether there is one.
+fn look() -> Network {
+    let mut network = read().unwrap_or_else(|error| Network { error: Some(error), ..Default::default() });
+    network.offline = !nightjar_core::route::on_a_network();
+    network
+}
+
 pub fn query(waker: crate::hosts::Waker) -> Receiver<Network> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        let result = read().unwrap_or_else(|error| Network { error: Some(error), ..Default::default() });
-        let _ = tx.send(result);
+        let _ = tx.send(look());
         waker();
     });
     rx
@@ -550,7 +556,7 @@ pub struct Watch {
 
 impl Watch {
     pub fn start(waker: crate::hosts::Waker) -> Self {
-        Self::spawn(read, told, waker)
+        Self::spawn(|| Ok(look()), told, waker)
     }
 
     /// The watcher with its reads taken from `read` and the system's notices asked for by `tell`,
@@ -815,6 +821,7 @@ fn read() -> Result<Network, String> {
         let metered = matches!(kind, NetworkCostType::Fixed | NetworkCostType::Variable)
             || cost.Roaming()? || cost.OverDataLimit()?;
         Ok(Network {
+            offline: false,
             wifi,
             cellular,
             unmetered_path: if !metered && !data_saver && !cellular && kind == NetworkCostType::Unrestricted {

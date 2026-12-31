@@ -62,10 +62,10 @@ fn wrong_wake_relay_command_lines_are_errors() {
 
 #[test]
 fn interfaces_take_their_prefix_from_the_netmask() {
-    let ip = Ipv4Addr::new(192, 168, 4, 10);
+    let ip = Ipv4Addr::new(192, 168, 6, 10);
     let lan = interface_of(ip, Ipv4Addr::new(255, 255, 255, 0)).unwrap();
     assert_eq!((lan.ip, lan.prefix), (ip, 24));
-    assert_eq!(lan.broadcast(), Some(Ipv4Addr::new(192, 168, 4, 255)));
+    assert_eq!(lan.broadcast(), Some(Ipv4Addr::new(192, 168, 6, 255)));
     let wide = interface_of(Ipv4Addr::new(10, 1, 2, 3), Ipv4Addr::new(255, 0, 0, 0)).unwrap();
     assert_eq!(wide.prefix, 8);
     assert_eq!(interface_of(ip, Ipv4Addr::BROADCAST).unwrap().prefix, 32);
@@ -79,7 +79,7 @@ fn interfaces_take_their_prefix_from_the_netmask() {
 #[test]
 fn a_pc_is_asked_only_at_its_addresses_on_this_network() {
     for here in [
-        "192.168.4.20",
+        "192.168.6.20",
         "10.1.2.3",
         "172.16.0.9",
         "169.254.1.1",
@@ -114,7 +114,7 @@ fn scoped_ipv6_literals_are_rejected_while_names_and_lan_ipv4_pass() {
     assert!(!on_this_network("fe80::1%12"));
     assert!(on_this_network("desktop.local"));
     assert!(on_this_network("gaming-pc"));
-    assert!(on_this_network("192.168.4.20"));
+    assert!(on_this_network("192.168.6.20"));
 }
 
 #[test]

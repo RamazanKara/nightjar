@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">O decodificador deste dispositivo não aceita o tamanho girado, então a transmissão mantém o formato e é ajustada à tela.</string>
     <string name="stream_flip_screen">Girar tela 180°</string>
     <string name="stream_flip_unavailable">Girar a tela não está disponível em janela nem em tela externa.</string>
+    <string name="title_screen_timeout">Tela durante a transmissão</string>
+    <string name="summary_screen_timeout">“Sempre ligada” mantém a tela ligada durante toda a transmissão. Com um tempo, depois desse período sem tecla, toque, mouse ou controle, vale o desligamento da tela ou o protetor de tela do próprio aparelho, e qualquer entrada volta a manter a tela ligada. Mover o giroscópio de um controle não conta.</string>
+    <string name="screen_timeout_never">Sempre ligada</string>
+    <string name="screen_timeout_5">Desligar após 5 minutos sem uso</string>
+    <string name="screen_timeout_10">Desligar após 10 minutos sem uso</string>
+    <string name="screen_timeout_20">Desligar após 20 minutos sem uso</string>
+    <string name="screen_timeout_30">Desligar após 30 minutos sem uso</string>
 </resources>

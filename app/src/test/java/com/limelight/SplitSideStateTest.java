@@ -242,6 +242,7 @@ public class SplitSideStateTest {
                 Game.EXTRA_PC_NAME, Game.EXTRA_SERVER_ID, Game.EXTRA_SERVER_CERT, Game.EXTRA_JOIN_RUNNING,
                 // What the player set, and what this device was found unable to do.
                 Game.EXTRA_MICROPHONE_MUTED, Game.EXTRA_MOUSE_MODE_LOCK, Game.EXTRA_MAGNIFIER_OPEN, Game.EXTRA_PACKED_OFF,
+                Game.EXTRA_SPDIF_OFF,
                 "rubylight.passthroughNotice", "rubylight.guardedResume");
         List<String> left = Arrays.asList(Game.EXTRA_REPLACED_APP_NAME, Game.EXTRA_PAUSE_AND_PLAY, Game.EXTRA_STREAM_NETWORK,
                 Game.EXTRA_STREAM_PROFILE, Game.EXTRA_SHORTCUT_TITLE,

@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn wol_plan_preserves_scoped_ipv6_resolved_endpoints() {
         let req = WolPlanRequest {
-            macs: vec!["02:7c:16:b4:13:4f".into()],
+            macs: vec!["02:3c:5a:b7:2d:6e".into()],
             endpoints: vec![EndpointInput {
                 addr: "fe80::1%wlan0".into(),
                 port: 47989,

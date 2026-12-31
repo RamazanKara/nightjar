@@ -11,7 +11,7 @@ import java.util.Set;
  * under its UUID and its numeric ID: hosts that report UUIDs are matched by UUID, others by ID.
  */
 public final class AppQuitOnLeave {
-    private static final String PREFERENCES = "AppQuitOnLeave";
+    static final String PREFERENCES = "AppQuitOnLeave";
 
     private AppQuitOnLeave() {}
 

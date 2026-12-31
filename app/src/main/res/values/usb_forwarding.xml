@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">USB forwarding</string>
-    <string name="summary_usb_forwarding">Forward plugged-in USB devices (such as drawing tablets or security keys) to the PC from the Control Center. Requires PC support.</string>
     <string name="stream_usb_devices">USB devices</string>
     <string name="usb_forwarding_pick_title">Forward a USB device</string>
     <string name="usb_forwarding_auto_button">Automatic</string>
@@ -9,6 +7,7 @@
     <string name="usb_forwarding_none">No USB device to forward. Hubs and the controllers this app drives itself are not listed.</string>
     <string name="usb_forwarding_detach">Detach %1$s</string>
     <string name="usb_forwarding_asking">Asking the PC to attach %1$s…</string>
+    <string name="usb_forwarding_waiting">%1$s waits until somebody signs in at the PC</string>
     <string name="usb_forwarding_attached">%1$s is attached to the PC</string>
     <string name="usb_forwarding_detached">%1$s is detached from the PC</string>
     <string name="usb_forwarding_unplugged">%1$s was unplugged and is detached from the PC</string>
@@ -17,12 +16,14 @@
     <string name="usb_forwarding_permission_denied">No permission to use %1$s</string>
     <string name="usb_forwarding_list_failed">The USB device status could not be read</string>
     <string name="usb_forwarding_reason_permission">On the PC, open Devices and allow USB forwarding for this client.</string>
-    <string name="usb_forwarding_reason_disabled">On the PC, enable USB forwarding in Settings.</string>
     <string name="usb_forwarding_reason_limit">the PC has as many USB devices attached as it allows</string>
     <string name="usb_forwarding_reason_driver">On the PC, open Troubleshoot to install or repair the USB/IP driver.</string>
     <string name="usb_forwarding_reason_timeout">the connection for the device timed out</string>
     <string name="usb_forwarding_reason_device">the device stopped answering</string>
     <string name="usb_forwarding_reason_session">the stream ended</string>
+    <string name="usb_forwarding_reason_locked">The PC is locked. Sign in there, then attach the device again.</string>
+    <string name="usb_forwarding_reason_network_adapter">Network adapters stay here. The PC takes them only with “Allow USB network adapters” on in its Settings.</string>
+    <string name="usb_forwarding_reason_too_many">Too many tries. Wait a minute, then attach the device again.</string>
     <string name="usb_forwarding_reason_unknown">unknown reason</string>
     <string name="usb_forwarding_code_no_stream">the stream is not running</string>
     <string name="usb_forwarding_code_busy">it is attached already</string>
@@ -35,4 +36,22 @@
     <string name="usb_forwarding_all_hidden">All plugged-in USB devices are hidden. Open Hidden devices to show them again.</string>
     <string name="title_usb_auto_forwarding">Automatic USB forwarding</string>
     <string name="summary_usb_auto_forwarding">Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand.</string>
+    <string name="usb_state_needs_setup">This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices.</string>
+    <string name="usb_setup">Set up USB devices</string>
+    <string name="usb_setup_note_setting_up">Being set up on the PC…</string>
+    <string name="usb_setup_note_restart">Restart the PC once</string>
+    <string name="usb_setup_note_administrator">The PC’s web UI shows how, under Devices</string>
+    <string name="usb_setup_title">Set up USB devices on %1$s?</string>
+    <string name="usb_setup_message">This is needed once. It only runs while nobody streams from the PC, and USB devices plugged into it may stop for a moment.</string>
+    <string name="usb_setup_action">Set up</string>
+    <string name="usb_setup_started">Setting up USB devices on %1$s</string>
+    <string name="usb_setup_ready">%1$s is ready for USB devices</string>
+    <string name="usb_setup_restart_title">Restart %1$s once</string>
+    <string name="usb_setup_restart">USB devices work on it after that.</string>
+    <string name="usb_setup_failed_title">Could not set up USB devices on %1$s</string>
+    <string name="usb_setup_timeout">The PC did not finish in time. Its web UI shows more under Devices.</string>
+    <string name="usb_state_setting_up">The PC is being set up for USB devices.</string>
+    <string name="usb_state_needs_restart">Restart the PC once to use USB devices on it.</string>
+    <string name="usb_state_needs_administrator">The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.</string>
+    <string name="usb_state_off">USB devices are turned off on this PC. Turn them on in its web UI, under Devices.</string>
 </resources>

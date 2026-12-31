@@ -119,25 +119,25 @@ mod tests {
 
     #[test]
     fn a_host_on_the_subnet_is_on_the_link() {
-        let ip = Ipv4Addr::new(192, 168, 4, 12);
+        let ip = Ipv4Addr::new(192, 168, 6, 12);
         let mask = Ipv4Addr::new(255, 255, 255, 0);
-        assert!(same_subnet(ip, mask, Ipv4Addr::new(192, 168, 4, 69)));
+        assert!(same_subnet(ip, mask, Ipv4Addr::new(192, 168, 6, 69)));
         assert!(!same_subnet(ip, mask, Ipv4Addr::new(192, 168, 5, 69)));
         assert!(!same_subnet(
             ip,
             Ipv4Addr::UNSPECIFIED,
-            Ipv4Addr::new(192, 168, 4, 69)
+            Ipv4Addr::new(192, 168, 6, 69)
         ));
     }
 
     #[test]
     fn the_default_route_gives_the_gateway() {
         let table = "Iface\tDestination\tGateway \tFlags\n\
-            wlan0\t0004A8C0\t00000000\t0001\n\
-            wlan0\t00000000\t0104A8C0\t0003\n";
-        assert_eq!(parse_proc_route(table), Some(Ipv4Addr::new(192, 168, 4, 1)));
+            wlan0\t0006A8C0\t00000000\t0001\n\
+            wlan0\t00000000\t0106A8C0\t0003\n";
+        assert_eq!(parse_proc_route(table), Some(Ipv4Addr::new(192, 168, 6, 1)));
         assert_eq!(
-            parse_proc_route("Iface\tDestination\tGateway\nwlan0\t0004A8C0\t00000000\n"),
+            parse_proc_route("Iface\tDestination\tGateway\nwlan0\t0006A8C0\t00000000\n"),
             None
         );
     }

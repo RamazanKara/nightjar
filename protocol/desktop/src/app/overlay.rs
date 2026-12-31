@@ -521,11 +521,19 @@ pub(crate) fn overlay_back_to_main(
     true
 }
 
-/// Cached compact overlay line with battery & local clock appended.
-struct CachedCompactDevice {
-    revision: u64,
+/// What Compact shows beside a new install's values: the player's choice of values
+/// (`Streaming::compact_metrics`), this device's battery and the local clock.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CompactExtras {
+    metrics: u32,
     battery_pct: Option<u8>,
     clock: Option<[u8; 5]>,
+}
+
+/// Compact's line with [`CompactExtras`], made once per window and change.
+struct CachedCompact {
+    revision: u64,
+    extras: CompactExtras,
     compact: stream::overlay::Compact,
 }
 
@@ -619,7 +627,7 @@ pub(crate) struct StreamOverlay {
     pub(crate) overlay_revision: u64,
     /// Cached compact overlay line with battery & local clock appended, rebuilt only when
     /// `(overlay_revision, battery_percent, clock_bytes)` changes.
-    cached_compact_device: Option<CachedCompactDevice>,
+    cached_compact: Option<CachedCompact>,
     /// Interactive in-stream On-Screen Controls Layout Editor state.
     pub(crate) osc_editor: ui::onscreen_pad::EditorState,
     /// Translucent On-Screen PC Keyboard overlay state.
@@ -628,6 +636,8 @@ pub(crate) struct StreamOverlay {
     pub(crate) fingers_beside_keyboard: Vec<(SDL_TouchID, SDL_FingerID)>,
     /// Opens the system soft keyboard right after Control Center closes.
     pub(crate) open_soft_keyboard: bool,
+    /// How to get to the menu and out, still to be said over the first game's picture.
+    pub(crate) menu_hint: Option<String>,
     /// Set when the player edits or resets the on-screen virtual gamepad layout.
     pub(crate) osc_layout_dirty: bool,
     /// Debounced async disk writer for problem reports, stream settings, and OSC layouts.
@@ -812,6 +822,22 @@ pub(crate) enum AgentBannerPointerRouting {
 }
 
 impl StreamOverlay {
+    /// The first game's line on the menu and the way out, once: when `ready`, its picture there and
+    /// nothing else being said. Whoever finds the menu before needs no line.
+    pub(crate) fn say_menu_hint(
+        &mut self,
+        main: &mut config::Settings,
+        menu: bool,
+        ready: bool,
+    ) -> Option<String> {
+        if menu {
+            self.menu_hint = None;
+        }
+        let hint = self.menu_hint.take_if(|_| ready)?;
+        main.menu_hint_shown = true;
+        Some(hint)
+    }
+
     /// The first native stream under Automatic offers a way back to FFmpeg.
     pub(crate) fn offer_native_note(
         &mut self,
@@ -944,30 +970,24 @@ impl StreamOverlay {
         }
     }
 
-    fn compact_with_device_info_cached(
+    fn compact_cached(
         &mut self,
-        base: &stream::overlay::Compact,
-        battery: Option<u8>,
-        clock: Option<[u8; 5]>,
+        extras: CompactExtras,
+        base: impl FnOnce() -> stream::overlay::Compact,
     ) -> &stream::overlay::Compact {
-        let rev = self.overlay_revision;
-        let stale = self.cached_compact_device.as_ref().is_none_or(|cached| {
-            cached.revision != rev || cached.battery_pct != battery || cached.clock != clock
-        });
-        if stale {
-            let clock_str = clock
-                .as_ref()
-                .and_then(|bytes| std::str::from_utf8(bytes).ok());
-            let built = base.with_device_info(battery, clock_str);
-            self.cached_compact_device = Some(CachedCompactDevice {
-                revision: rev,
-                battery_pct: battery,
-                clock,
-                compact: built,
+        let revision = self.overlay_revision;
+        let cached = self.cached_compact.as_ref();
+        if cached.is_none_or(|c| (c.revision, c.extras) != (revision, extras)) {
+            let clock = extras.clock.as_ref();
+            let clock = clock.and_then(|bytes| std::str::from_utf8(bytes).ok());
+            self.cached_compact = Some(CachedCompact {
+                revision,
+                extras,
+                compact: base().with_device_info(extras.battery_pct, clock),
             });
         }
         &self
-            .cached_compact_device
+            .cached_compact
             .as_ref()
             .expect("populated above")
             .compact
@@ -1896,15 +1916,17 @@ pub(crate) fn draw_overlay(
         || overlay.pc_keyboard.visible
         || agent_banner_shown
         || radial_visible;
-    let compact_device_key = (s.overlay_visible
+    let device_info = s.compact_overlay_device_info();
+    let compact_extras = (s.overlay_visible
         && mode == config::OverlayMode::Compact
-        && s.compact_overlay_device_info()
+        && (device_info || s.compact_metrics != nightjar_policy::overlay::COMPACT_METRICS)
         && !s.overlay.compact.text.is_empty())
-    .then(|| {
-        (
-            s.battery_percent(),
-            crate::startup::local_clock_hh_mm().map(|(_, bytes)| bytes),
-        )
+    .then(|| CompactExtras {
+        metrics: s.compact_metrics,
+        battery_pct: s.battery_percent().filter(|_| device_info),
+        clock: crate::startup::local_clock_hh_mm()
+            .filter(|_| device_info)
+            .map(|(_, bytes)| bytes),
     });
     let title = overlay
         .cached_title
@@ -1917,7 +1939,7 @@ pub(crate) fn draw_overlay(
         title,
         overlay.cached_toast.as_deref(),
         gui.surface(window, renderer),
-        compact_device_key,
+        compact_extras,
         floating_orb_shown,
         (overlay.floating_orb.norm_x, overlay.floating_orb.norm_y),
         osc_visible,
@@ -2152,8 +2174,10 @@ pub(crate) fn draw_overlay(
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
         if visible {
             let look = overlay.stats_look(&ctx, s);
-            let compact = match compact_device_key {
-                Some((battery, clock)) => overlay.compact_with_device_info_cached(&s.overlay.compact, battery, clock),
+            let compact = match compact_extras {
+                Some(extras) => overlay.compact_cached(extras, || {
+                    s.compact_choice().unwrap_or_else(|| s.overlay.compact.clone())
+                }),
                 None => &s.overlay.compact,
             };
             let stats = hud_stats(s, mode, &title, compact);
@@ -2198,7 +2222,9 @@ pub(crate) fn draw_overlay(
                 let look = overlay.stats_look(&ctx, o);
                 let (anchor, offset) = overlay_anchor(o.overlay_corner, clear_of, look);
                 let title = overlay.other_title.get(&o.facts.app_name, &o.facts.host_name);
-                let stats = hud_stats(o, o.overlay_mode, title, &o.overlay.compact);
+                let chosen = o.compact_choice();
+                let compact = chosen.as_ref().unwrap_or(&o.overlay.compact);
+                let stats = hud_stats(o, o.overlay_mode, title, compact);
                 ui::stream_hud::stats_in(&ctx, (area, 1), anchor, offset, stats, look);
             }
             if let Some((text, _)) = &o.toast {
@@ -2430,6 +2456,8 @@ struct OtherHudDigest<'a> {
     app_name: &'a str,
     host_name: &'a str,
     overlay: &'a stream::Overlay,
+    /// Its own choice of Compact's values, and what a new install's line does not show of them.
+    compact: (u32, [Option<u32>; 2], Option<i64>),
     toast: Option<&'a str>,
 }
 
@@ -2452,6 +2480,12 @@ impl<'a> OtherHudDigest<'a> {
             app_name: &o.facts.app_name,
             host_name: &o.facts.host_name,
             overlay: &o.overlay,
+            compact: (
+                o.compact_metrics,
+                [o.last_measures.decode_ms, o.last_measures.video_mbps]
+                    .map(|value| value.map(f32::to_bits)),
+                o.hardware_sampled_at(),
+            ),
             toast: o.toast.as_ref().map(|(t, _)| t.as_str()),
         }
     }
@@ -2475,6 +2509,7 @@ impl<'a> OtherHudDigest<'a> {
                 config::OverlayMode::Compact => {
                     std::mem::discriminant(&self.overlay.compact.health).hash(hasher);
                     self.overlay.compact.text.hash(hasher);
+                    self.compact.hash(hasher);
                     self.overlay.notice.hash(hasher);
                 }
                 config::OverlayMode::Debug => {
@@ -2505,7 +2540,7 @@ fn overlay_digest(
     title: &str,
     toast: Option<&str>,
     surface: ((i32, i32), f32),
-    compact_device_key: Option<(Option<u8>, Option<[u8; 5]>)>,
+    compact_extras: Option<CompactExtras>,
     floating_orb_shown: bool,
     floating_orb_pos: (f32, f32),
     osc_visible: bool,
@@ -2569,7 +2604,7 @@ fn overlay_digest(
     title.hash(&mut hasher);
     toast.hash(&mut hasher);
     overlay_revision.hash(&mut hasher);
-    compact_device_key.hash(&mut hasher);
+    compact_extras.hash(&mut hasher);
     (s.overlay_opacity, s.overlay_size).hash(&mut hasher);
     s.software_badge().hash(&mut hasher);
     agent_feed_open.hash(&mut hasher);
@@ -2838,6 +2873,28 @@ mod native_note_tests {
         assert_eq!(launches, [(false, false); 2]);
         assert_eq!(main.native_decoding, On);
         assert!(main.native_decoders_note);
+    }
+
+    #[test]
+    fn the_first_game_says_once_how_to_get_to_the_menu_and_out() {
+        let mut main = config::Settings::default();
+        let first = || StreamOverlay {
+            menu_hint: Some("Press Start+Back for the menu or to leave".into()),
+            ..Default::default()
+        };
+        // Not before the picture is there, nor over what else the start says.
+        let mut overlay = first();
+        assert_eq!(overlay.say_menu_hint(&mut main, false, false), None);
+        assert!(!main.menu_hint_shown && overlay.menu_hint.is_some());
+        assert!(overlay.say_menu_hint(&mut main, false, true).is_some());
+        assert!(main.menu_hint_shown);
+        assert_eq!(overlay.say_menu_hint(&mut main, false, true), None, "once");
+        // Whoever opened the menu already knows the way.
+        let mut main = config::Settings::default();
+        let mut overlay = first();
+        assert_eq!(overlay.say_menu_hint(&mut main, true, true), None);
+        assert_eq!(overlay.say_menu_hint(&mut main, false, true), None);
+        assert!(!main.menu_hint_shown);
     }
 
     #[test]
@@ -3289,46 +3346,39 @@ mod overlay_font_tests {
     }
 
     #[test]
-    fn stream_overlay_caches_compact_device_line_by_revision_battery_and_clock() {
+    fn compacts_line_is_made_again_only_for_a_new_window_choice_battery_or_minute() {
         let mut overlay = StreamOverlay::default();
-        let base1 = stream::overlay::Compact {
-            health: nightjar_policy::overlay::Health::Good,
-            text: "120.0 fps · 5 ms RTT".to_owned(),
+        let line = |text: &str| {
+            let text = text.to_owned();
+            move || stream::overlay::Compact {
+                health: nightjar_policy::overlay::Health::Good,
+                text,
+            }
         };
-        let first = overlay
-            .compact_with_device_info_cached(&base1, Some(88), Some(*b"12:34"))
-            .text
-            .clone();
-        assert_eq!(first, "120.0 fps · 5 ms RTT · 88% · 12:34");
-
-        // Same revision + battery + clock reuses cached text even if base isn't re-evaluated.
-        let base_different = stream::overlay::Compact {
-            health: nightjar_policy::overlay::Health::Good,
-            text: "99.0 fps".to_owned(),
+        let mut extras = CompactExtras {
+            metrics: nightjar_policy::overlay::COMPACT_METRICS,
+            battery_pct: Some(88),
+            clock: Some(*b"12:34"),
         };
-        assert_eq!(
-            overlay
-                .compact_with_device_info_cached(&base_different, Some(88), Some(*b"12:34"))
-                .text,
-            first
-        );
+        let first = "120.0 fps · 5 ms RTT · 88% · 12:34";
+        let shown = overlay.compact_cached(extras, line("120.0 fps · 5 ms RTT"));
+        assert_eq!(shown.text, first);
+        let unread = || -> stream::overlay::Compact { panic!("the same window and choice") };
+        assert_eq!(overlay.compact_cached(extras, unread).text, first);
 
-        // Bumping overlay_revision rebuilds from the new base.
         overlay.overlay_revision += 1;
-        assert_eq!(
-            overlay
-                .compact_with_device_info_cached(&base_different, Some(88), Some(*b"12:34"))
-                .text,
-            "99.0 fps · 88% · 12:34"
-        );
-
-        // Changing clock minute or battery percent also refreshes the cached line.
-        assert_eq!(
-            overlay
-                .compact_with_device_info_cached(&base_different, Some(87), Some(*b"12:35"))
-                .text,
-            "99.0 fps · 87% · 12:35"
-        );
+        let shown = overlay.compact_cached(extras, line("99.0 fps"));
+        assert_eq!(shown.text, "99.0 fps · 88% · 12:34");
+        (extras.battery_pct, extras.clock) = (Some(87), Some(*b"12:35"));
+        let shown = overlay.compact_cached(extras, line("99.0 fps"));
+        assert_eq!(shown.text, "99.0 fps · 87% · 12:35");
+        extras = CompactExtras {
+            metrics: nightjar_policy::overlay::METRIC_BITRATE,
+            battery_pct: None,
+            clock: None,
+        };
+        let shown = overlay.compact_cached(extras, line("45.0 Mbps"));
+        assert_eq!(shown.text, "45.0 Mbps", "chosen while the stream runs");
     }
 
     #[test]
@@ -3652,6 +3702,7 @@ mod overlay_font_tests {
             app_name: "Hades",
             host_name: "DeskPC",
             overlay: &overlay,
+            compact: (nightjar_policy::overlay::COMPACT_METRICS, [None; 2], None),
             toast: None,
         };
 
@@ -3669,6 +3720,11 @@ mod overlay_font_tests {
             ..base
         }));
         assert_ne!(d0, d_text);
+        let d_choice = digest_of(Some(OtherHudDigest {
+            compact: (nightjar_policy::overlay::METRIC_FPS, [None; 2], None),
+            ..base
+        }));
+        assert_ne!(d0, d_choice, "the player chose other values for Compact");
         assert!(gui::overlay_must_run(Some(d0), d_text, false, false, false));
 
         let d_toast = digest_of(Some(OtherHudDigest {

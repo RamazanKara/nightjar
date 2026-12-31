@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A TV is driven with a remote or a gamepad: select, never tap. -->
 <resources>
-    <string name="help_connect_body">Nightjar transmite desde cualquier aplicación de transmisión compatible con Moonlight que se ejecute en tu PC. Iníciala y mantén ambos dispositivos en la misma red; el PC aparecerá en tu lista. Si no aparece, selecciona Añadir PC e introduce la dirección IP del PC. Si sigue sin conectarse, permite la aplicación de transmisión en el cortafuegos del PC.</string>
-    <string name="help_pairing_body">Selecciona el PC y deja el PIN en pantalla. Introduce ese PIN en los ajustes o en la interfaz web del PC. Si el PC tiene permisos por dispositivo, permite que este dispositivo vea y abra aplicaciones.</string>
+    <string name="help_connect_body">En el PC donde están tus juegos, abre rubylight.de e instala Rubylight. Es gratis. Apollo, Sunshine y Vibepollo también sirven.\n\nConecta el PC y este dispositivo al mismo router, por cable o Wi-Fi. El PC aparecerá solo en tu lista.\n\n<b>¿No aparece tu PC?</b> No uses la red Wi-Fi de invitados y pausa cualquier VPN. O selecciona «Añadir PC» y escribe la dirección del PC, que Rubylight muestra en el PC. Si sigue sin conectarse, permite la aplicación de transmisión en el cortafuegos del PC.</string>
+    <string name="help_pairing_body">Selecciona el PC y deja el PIN en pantalla. En el PC, haz clic en el aviso sobre este dispositivo e introduce el PIN.\n\n¿No hay ningún aviso? En Rubylight, selecciona «Dispositivos». En otra aplicación de transmisión, abre su página web y selecciona «PIN».\n\nSi el PC tiene permisos por dispositivo, permite que este dispositivo vea y abra aplicaciones.</string>
 </resources>

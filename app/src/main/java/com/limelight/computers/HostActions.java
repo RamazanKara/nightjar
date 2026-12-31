@@ -16,6 +16,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.console.HostWaker;
+import com.limelight.grid.PcGridAdapter;
 import com.limelight.mic.MicOnlyActivity;
 import com.limelight.mic.MicOnlyService;
 import com.limelight.nativeapi.HostEndpoint;
@@ -24,6 +25,7 @@ import com.limelight.nativeapi.KnownUpdates;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativePcPower;
+import com.limelight.nativeapi.UsbHostState;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingLink;
 import com.limelight.nvstream.http.PairingManager.PairState;
@@ -44,7 +46,7 @@ import java.util.function.LongSupplier;
 
 /**
  * Host actions bound to a screen and its {@link ComputerManagerService.ComputerManagerBinder}:
- * pairing, wake, sleep, PC power, host updates, join co-op, rename, pin, unpair, and remove.
+ * pairing, wake, sleep, PC power, host updates, USB setup, join co-op, rename, pin, unpair, and remove.
  * Pure decision/routing logic lives in {@code nightjar_core::hosts} / {@link HostFlowRoutes}.
  */
 public final class HostActions {
@@ -79,7 +81,9 @@ public final class HostActions {
     private AlertDialog powerProgress;
     private Route updateRoute;
     private HostUpdateFlow updateFlow;
-    private AlertDialog updateDialog;
+    private Route usbRoute;
+    private UsbSetupFlow usbFlow;
+    private AlertDialog progress;
     private CoopSheet coopSheet;
     private HostWaker waker;
     private ComputerDetails wakeComputer;
@@ -116,7 +120,9 @@ public final class HostActions {
         dismissPowerProgress();
         if (updateRoute != null) { updateRoute.detach(); updateRoute = null; }
         updateFlow = null;
-        dismissUpdateDialog();
+        if (usbRoute != null) { usbRoute.detach(); usbRoute = null; }
+        usbFlow = null;
+        dismissProgress();
         closeCoop();
         if (errorDialog != null) {
             if (errorDialog.isShowing()) errorDialog.dismiss();
@@ -161,6 +167,26 @@ public final class HostActions {
     // Pairing
 
     public void pair(ComputerDetails computer) { pair(computer, null, null, null); }
+    /** Says why this PC is away; one that was set up again is paired again from here. */
+    public void offerPairAgain(ComputerDetails computer) {
+        if (gone()) return;
+        AlertDialog shown = new NavigationDialogBuilder(activity)
+                .setMessage(R.string.pc_another_answers)
+                .setTitle(computer.displayName())
+                .setPositiveButton(R.string.pair_again, (dialog, which) -> pair(current(computer)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        keepError(shown);
+        UiHelper.showDialog(activity, shown, ignored -> { if (errorDialog == shown) errorDialog = null; });
+    }
+
+    /** The PC as it is now: it may have moved while a dialog about it was on screen. */
+    private ComputerDetails current(ComputerDetails computer) {
+        ComputerManagerService.ComputerManagerBinder binder = callbacks.binder();
+        ComputerDetails live = binder == null ? null : binder.getComputer(computer.uuid);
+        return live == null ? computer : live;
+    }
+
     public void pairWithLink(ComputerDetails computer, PairingLink link) { pair(computer, link.otp, link.passphrase, link); }
 
     public void pairWithOneTimePin(final ComputerDetails computer) {
@@ -185,7 +211,9 @@ public final class HostActions {
     private void pair(final ComputerDetails computer, final String oneTimePin, final String passphrase,
                       final PairingLink link) {
         if (gone() || hasPairingPanel()) return;
-        if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
+        // One that answers with another certificate counts as away. The worker asks who it is.
+        boolean again = HostFlowRoutes.pairsAgain(computer, link, oneTimePin != null);
+        if (!again && (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null)) {
             showPairingFailure(activity.getString(R.string.pair_pc_offline), null);
             return;
         }
@@ -265,10 +293,8 @@ public final class HostActions {
             int failedAttempt = pairingGeneration;
             showPairingFailure(failure, fromLink ? null : () -> {
                 if (!currentPairing(failedAttempt) || !callbacks.isForeground()) return;
-                // The PC may have moved while the failure was on screen. Its pairing is saved only for a current route.
-                ComputerManagerService.ComputerManagerBinder binder = callbacks.binder();
-                ComputerDetails live = binder == null ? null : binder.getComputer(computer.uuid);
-                ComputerDetails now = live == null ? computer : live;
+                // A pairing is saved only for a current route.
+                ComputerDetails now = current(computer);
                 if (oneTimePin) pairWithOneTimePin(now); else pair(now);
             });
         }
@@ -643,27 +669,56 @@ public final class HostActions {
         updateRoute = route;
         HostUpdateFlow flow = new HostUpdateFlow(client, updateUi(computer, route), worker, main::post, sleeper);
         updateFlow = flow;
-        showUpdateDialog(activity.getString(R.string.host_menu_update), activity.getString(R.string.host_sleep_asking));
+        showProgress(activity.getString(R.string.host_menu_update), activity.getString(R.string.host_sleep_asking));
         flow.start();
     }
 
     private void endUpdate() {
         if (updateFlow != null) { updateFlow.cancel(); updateFlow = null; }
         if (updateRoute != null) { updateRoute.drop(); updateRoute = null; }
-        dismissUpdateDialog();
+        dismissProgress();
     }
 
-    void showUpdateDialog(String title, String message) {
-        dismissUpdateDialog();
+    /** Set up USB devices: asks first; a PC that waits for something else says for what. */
+    public void setUpUsb(final ComputerDetails computer) {
+        UsbHostState state = HostMenu.usbSetup(activity, computer, PcGridAdapter.RowState.READY);
+        if (state != null && state != UsbHostState.NEEDS_SETUP) {
+            showError(R.string.usb_setup, activity.getString(state.missing), null);
+            return;
+        }
+        ComputerManagerService.ComputerManagerBinder binder = binderForOnline(computer, R.string.usb_setup, false);
+        if (binder == null) return;
+        confirmUsbSetup(computer, () -> startUsbSetup(computer, nativeClient(computer, binder),
+                task -> new Thread(task, "USB setup").start(), Thread::sleep));
+    }
+
+    @VisibleForTesting
+    void confirmUsbSetup(ComputerDetails computer, Runnable setUp) {
+        confirmWithCancelFocused(activity.getString(R.string.usb_setup_title, computer.displayName()),
+                activity.getString(R.string.usb_setup_message), R.string.usb_setup_action, setUp);
+    }
+
+    @VisibleForTesting
+    void startUsbSetup(ComputerDetails computer, SleepFlow.Client client, Executor worker, HostUpdateFlow.Sleeper sleeper) {
+        if (usbFlow != null) usbFlow.cancel();
+        if (usbRoute != null) usbRoute.drop();
+        usbRoute = new Route(activity.getApplicationContext(), this, "USB setup");
+        usbFlow = new UsbSetupFlow(client, HostFlowRoutes.usbSetupUi(computer, usbRoute), worker, main::post, sleeper);
+        showProgress(activity.getString(R.string.usb_setup), activity.getString(R.string.host_sleep_asking));
+        usbFlow.start();
+    }
+
+    void showProgress(String title, String message) {
+        dismissProgress();
         if (gone()) return;
         AlertDialog dialog = new NavigationDialogBuilder(activity).setTitle(title).setMessage(message)
                 .setPositiveButton(android.R.string.ok, null).create();
-        updateDialog = dialog;
+        progress = dialog;
         UiHelper.showDialog(activity, dialog);
     }
 
-    void dismissUpdateDialog() {
-        if (updateDialog != null) { updateDialog.dismiss(); updateDialog = null; }
+    void dismissProgress() {
+        if (progress != null) { progress.dismiss(); progress = null; }
     }
 
     @VisibleForTesting
@@ -690,7 +745,7 @@ public final class HostActions {
 
     public void speakersOnly(final ComputerDetails computer) {
         ComputerManagerService.ComputerManagerBinder binder = binderForOnline(computer, R.string.speakers_only_action, false);
-        if (binder != null && !MicOnlyService.startSpeakers(activity, computer, binder.getUniqueId())) {
+        if (binder != null && !MicOnlyActivity.startSpeakers(activity, computer, binder.getUniqueId())) {
             showError(R.string.speakers_only_action, activity.getString(R.string.mic_only_failed, computer.displayName()), null);
         }
     }

@@ -80,7 +80,7 @@ public class HostActionsWakeTest {
         pc.uuid = uuid;
         pc.name = name;
         pc.state = ComputerDetails.State.OFFLINE;
-        pc.macAddress = "02:7c:16:b4:13:4f";
+        pc.macAddress = "02:3c:5a:b7:2d:6e";
         return pc;
     }
 
@@ -128,8 +128,7 @@ public class HostActionsWakeTest {
         wake(pc);
         pass(TIMEOUT_MS + 1_000);
         assertEquals(Arrays.asList("sent pc", "ended pc"), events);
-        HostFailureDialog.check(latestError(), "Office did not wake up in time.",
-                controller.get().getString(R.string.console_wake_timeout, "Office"));
+        HostFailureDialog.check(latestError(), controller.get().getString(R.string.console_wake_timeout, "Office"));
         int resent = sent.size();
         assertTrue(resent > 1);
 
@@ -144,8 +143,7 @@ public class HostActionsWakeTest {
         wake(pc);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(Arrays.asList("sent pc", "ended pc"), events);
-        HostFailureDialog.check(latestError(), "Nightjar couldn’t send the wake signal.",
-                controller.get().getString(R.string.wol_fail));
+        HostFailureDialog.check(latestError(), controller.get().getString(R.string.wol_fail));
         pass(TIMEOUT_MS);
         assertEquals(1, sent.size());
     }
@@ -183,8 +181,7 @@ public class HostActionsWakeTest {
         ComputerDetails unknown = pc("den", "Den");
         unknown.macAddress = null;
         wake(unknown);
-        HostFailureDialog.check(latestError(), "Nightjar can’t wake this PC yet.",
-                controller.get().getString(R.string.wol_no_mac));
+        HostFailureDialog.check(latestError(), controller.get().getString(R.string.wol_no_mac));
         assertTrue(sent.isEmpty());
         assertTrue(events.isEmpty());
     }

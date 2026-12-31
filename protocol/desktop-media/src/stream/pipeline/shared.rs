@@ -339,6 +339,10 @@ pub struct Shared {
     /// "Mute in background": the window is not focused, and the audio plays silence
     /// (`Streaming::audio_follows_focus`, `Playout::set_muted`).
     pub background_muted: std::sync::atomic::AtomicBool,
+    /// Since when (`now_us`) "Mute in background" leaves the sound output without use, 0 while it
+    /// is in use. After a moment the stream closes it for others
+    /// (`Audio::follow_background`).
+    pub output_unused_us: AtomicU64,
     /// Local stream playback gain stored as `f32::to_bits()` in `0.0..=1.0` (default `1.0`).
     pub stream_gain: Arc<AtomicU32>,
     /// Local stream quick-mute toggle (independent of background/host mute).
@@ -412,6 +416,7 @@ impl Shared {
             microphone_changed_us: AtomicU64::new(0),
             keep_decoder: std::sync::atomic::AtomicBool::new(false),
             background_muted: std::sync::atomic::AtomicBool::new(false),
+            output_unused_us: AtomicU64::new(0),
             stream_gain: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             stream_muted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             audio_haptics_enabled: std::sync::atomic::AtomicBool::new(false),

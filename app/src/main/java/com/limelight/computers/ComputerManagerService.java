@@ -696,7 +696,8 @@ public class ComputerManagerService extends Service {
             if (destroyed) return;
             syncInternetPlay(PreferenceManager.getDefaultSharedPreferences(this));
             opened = NightjarHostsJni.hostManagerOpen(
-                    getFilesDir().getAbsolutePath(), ids.getUniqueId(), certPem, keyPem);
+                    getFilesDir().getAbsolutePath(), ids.getUniqueId(), certPem, keyPem,
+                    com.limelight.preferences.OwnPcSettings.keys(this));
             if (opened != 0) {
                 if (destroyed) {
                     NightjarHostsJni.hostManagerDestroy(opened);

@@ -131,6 +131,28 @@ pub fn host_ended_stream(error_code: i32) -> bool {
     ) || error_code < -0xFFFF
 }
 
+/// Whether the PC may say why the stream that ended with `error_code` failed: it ended the stream
+/// itself ([`host_ended_stream`]), or no picture ever came and it keeps why (`keeps_why`,
+/// [`crate::http::HostCapabilities::keeps_failure_reason`]).
+pub fn host_may_say_why(error_code: i32, keeps_why: bool) -> bool {
+    host_ended_stream(error_code)
+        || (keeps_why && matches!(error_code, NO_VIDEO_TRAFFIC | NO_VIDEO_FRAME))
+}
+
+/// How long a stream waits for the first video from the PC, in milliseconds. A PC that keeps why a
+/// stream failed (`keeps_why`) ends one without a picture by itself: ten seconds after it heard
+/// nothing from this device, twelve after it asked for its own screen, and its display may take a
+/// few seconds before that. This device waits a little longer, so that the player reads the
+/// reason, and a slow PC still gets its picture across. An automatic reconnect (`reconnects`) has
+/// its own time limit, and any other PC has moonlight-common-c's ten seconds.
+pub const fn first_video_wait_ms(keeps_why: bool, reconnects: bool) -> u32 {
+    if keeps_why && !reconnects {
+        20_000
+    } else {
+        10_000
+    }
+}
+
 const HOST_FAILED: i32 = 0x8000_4005_u32 as i32;
 const DISCONNECTED: i32 = -1;
 
@@ -420,5 +442,31 @@ mod tests {
         assert!(refused_in_handshake(Some("RTSP handshake")));
         assert!(!refused_in_handshake(Some("control stream establishment")));
         assert!(!refused_in_handshake(None));
+    }
+
+    #[test]
+    fn a_pc_that_keeps_why_gives_up_before_this_device_does() {
+        // Its own limits (`ping_timeout`, `CAPTURE_START_WAIT`), after some seconds for its display.
+        let (hears_nothing, no_capture, display) = (10_000, 12_000, 5_000);
+        let wait = first_video_wait_ms(true, false);
+        assert!(wait > hears_nothing + display && wait > no_capture + display);
+        // Any other PC, and a reconnect, whose time is limited: as long as ever.
+        for (keeps_why, reconnects) in [(false, false), (false, true), (true, true)] {
+            assert_eq!(first_video_wait_ms(keeps_why, reconnects), 10_000);
+        }
+    }
+
+    #[test]
+    fn a_stream_without_a_picture_asks_a_pc_that_keeps_why() {
+        for code in [NO_VIDEO_TRAFFIC, NO_VIDEO_FRAME] {
+            assert!(host_may_say_why(code, true), "{code}");
+            assert!(!host_may_say_why(code, false), "{code}");
+        }
+        // A stream the PC ended asks as before; one this device ended or lost doesn't.
+        assert!(host_may_say_why(0x8000_4005_u32 as i32, false));
+        assert!(host_may_say_why(UNEXPECTED_EARLY_TERMINATION, true));
+        for code in [0, -1, CLIENT_ERROR_DECODER, 110] {
+            assert!(!host_may_say_why(code, true), "{code}");
+        }
     }
 }

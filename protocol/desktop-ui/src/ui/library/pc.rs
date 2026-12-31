@@ -161,7 +161,7 @@ impl Launcher {
         }
         let caption = |row: usize| {
             let badges = standings[grid.row(row, shown.len())].iter();
-            Caption::for_row(badges.map(|(badge, _)| *badge))
+            Caption::for_row(badges.map(|(badge, _)| *badge), grid.width)
         };
         ui.spacing_mut().item_spacing.y = grid.row_gap;
         draw_culled_rows(

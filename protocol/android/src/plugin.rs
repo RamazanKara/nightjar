@@ -3,7 +3,7 @@
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::jstring;
-use nightjar_policy::plugin::{self, Choice, Event, Options, Reason, State};
+use nightjar_policy::plugin::{self, Choice, Event, Options, Page, Reason, Room, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -18,6 +18,12 @@ enum Request {
         choice: Choice,
         #[serde(default)]
         options: Options,
+    },
+    /// Where the parts of one page stand in the room its window has.
+    Place {
+        page: Page,
+        spacing: f32,
+        room: Room,
     },
     Event {
         #[serde(default)]
@@ -45,6 +51,11 @@ fn answer(request: &str) -> Result<Value, Reason> {
         Request::Resolve { choice, options } => {
             Ok(json!({"look":plugin::resolve(&choice,&options)?}))
         }
+        Request::Place {
+            page,
+            spacing,
+            room,
+        } => Ok(json!({"place":plugin::place(&page, spacing, &room)})),
         Request::Event {
             mut state,
             event,
@@ -107,5 +118,24 @@ mod tests {
         assert_eq!(saved["state"]["saved"]["palette"], "green");
         assert!(saved["state"]["trial"].is_null());
         assert!(answer("{}").is_err());
+    }
+    #[test]
+    fn a_page_asks_for_its_places_with_what_a_look_came_with() {
+        let look = answer(r#"{"op":"resolve","choice":{"id":"pebble"}}"#).unwrap()["look"].clone();
+        let ask = |part: &str| {
+            answer(
+                &json!({"op":"place","page":look["parts"]["home"],"spacing":look["spacing"],
+                    "room":{"width":343.0,"height":740.0,"part":part}})
+                .to_string(),
+            )
+            .unwrap()["place"]
+                .clone()
+        };
+        let whole = ask("whole");
+        assert!(whole["cells"]["columns"].as_u64().unwrap() >= 2);
+        // Half open, the stage has its own half and gives nothing to a row of games.
+        assert!(ask("stage")["most"].as_f64() > whole["most"].as_f64());
+        assert_eq!(ask("games")["cells"]["columns"], whole["cells"]["columns"]);
+        assert!(answer(r#"{"op":"place","page":{},"spacing":1.0,"room":{"part":"lid"}}"#).is_err());
     }
 }

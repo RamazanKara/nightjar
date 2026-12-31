@@ -23,6 +23,8 @@ public final class PageMetrics {
     public final int titleTop, factsTop, actionsTop;
     private final float density;
 
+    /** A page wider than this stands in the middle of its window. */
+    private static final int MAX_PAGE = 1760;
     private static final int PHONE_STAGE_MIN = 300, PHONE_STAGE_MAX = 460;
 
     public static PageMetrics of(Context context) {
@@ -67,5 +69,10 @@ public final class PageMetrics {
 
     public int marginPx() {
         return px(margin);
+    }
+
+    /** What a page of {@code room} pixels keeps free on each side besides its margin: a very wide window centres it. */
+    public int centring(int room) {
+        return Math.max(0, (room - px(MAX_PAGE)) / 2);
     }
 }

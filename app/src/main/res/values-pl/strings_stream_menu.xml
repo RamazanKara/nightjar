@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">Niewybrane</string>
     <string name="stream_web_ui_leaves">Otwarcie przeglądarki opuszcza strumień; gra nadal działa na komputerze.</string>
     <string name="stream_menu_hint">Aby otworzyć Centrum sterowania, %1$s.</string>
-    <string name="stream_menu_hint_swipe">przesuń od krawędzi ekranu, aby wrócić</string>
-    <string name="stream_menu_hint_buttons">przesuń w górę od dołu i dotknij Wstecz</string>
+    <string name="stream_menu_hint_swipe">przesuń dwa razy od krawędzi ekranu</string>
+    <string name="stream_menu_hint_buttons">przesuń w dół od góry i dotknij Wstecz</string>
     <string name="stream_menu_hint_back">naciśnij Wstecz</string>
     <string name="stream_menu_hint_controller">naciśnij %1$s na kontrolerze</string>
     <string name="stream_menu_hint_keyboard">naciśnij %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">Nie potwierdzono zasłonięcia</string>
     <string name="stream_programs_keep_running">Otwarte programy nadal będą działać na komputerze.</string>
     <string name="stream_end_session_desktop_confirm">Opuścić i przywrócić komputer?\nKomputer odzyska swój ekran i dźwięk. Otwarte programy nadal będą na nim działać.</string>
+    <string name="stream_menu_hint_first">Aby otworzyć menu lub wyjść, %1$s.</string>
 </resources>

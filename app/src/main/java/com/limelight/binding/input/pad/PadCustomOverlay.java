@@ -423,8 +423,7 @@ final class PadCustomOverlay {
         for (PadTouchZone z : zones) {
             if (z.kind.isLook()) {
                 hasLookZone = true;
-                aimForwarder.reconfigure(z.accelerationCurve, z.sensitivityPercent, z.invertY,
-                        z.kind == PadTouchZone.Kind.LOOK_STICK);
+                aimForwarder.reconfigure(z);
                 return;
             }
         }

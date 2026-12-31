@@ -2,11 +2,13 @@
 <resources>
     <string name="library_computers">电脑</string>
     <string name="pc_offline">离线</string>
-    <string name="pc_another_answers">另一台电脑或另一个程序在这台电脑的地址上应答。如果这台电脑重新安装过，请移除它，然后重新添加。</string>
+    <string name="pc_another_answers">另一台电脑或另一个程序在这台电脑的地址上应答。如果这台电脑重新安装过，请重新配对。</string>
+    <string name="pair_again">重新配对</string>
+    <string name="pair_again_other_pc">在此地址应答的是 %1$s，而不是 %2$s。它现在有自己的条目，%2$s 保持不变。</string>
     <string name="pc_checking">正在检查…</string>
     <string name="app_running">运行中</string>
     <string name="app_hidden">已隐藏</string>
     <string name="app_running_hidden">运行中 · 已隐藏</string>
     <string name="library_item_description">%1$s，%2$s</string>
-    <string name="add_pc_hint">输入 IP 地址或电脑名称，端口可选。</string>
+    <string name="add_pc_hint">输入电脑的地址。电脑上的 Rubylight 会显示它。</string>
 </resources>

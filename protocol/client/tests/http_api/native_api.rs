@@ -28,7 +28,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native-api/tests/fixtures");
-const NAMES: [&str; 44] = [
+const NAMES: [&str; 45] = [
     "auto_rate_check",
     "capabilities",
     "library",
@@ -52,6 +52,7 @@ const NAMES: [&str; 44] = [
     "pairing_requests",
     "power",
     "update",
+    "usb_setup",
     "quick_suspend",
     "quick_suspend_refused",
     "dvr",
@@ -118,12 +119,14 @@ fn the_hosts_fixtures_parse_and_write_back() {
     assert_eq!(explained.error.code, ErrorCode::DriverRejected);
     assert!(explained.error.title.is_some() && explained.error.technical_detail.is_some());
     let wake: Wake = round_trip("wake");
-    assert_eq!(wake.primary.as_deref(), Some("02:7C:16:B4:13:4F"));
+    assert_eq!(wake.primary.as_deref(), Some("02:3C:5A:B7:2D:6E"));
     assert_eq!(
         (wake.targets[0].kind, wake.targets[0].state),
         (AdapterKind::Ethernet, TargetState::Ready)
     );
-    assert_eq!(wake.targets[0].broadcasts, ["192.168.4.255"]);
+    assert_eq!(wake.targets[0].broadcasts, ["192.168.6.255"]);
+    let usb: nightjar_core::http::native_api::usb::UsbSetup = round_trip("usb_setup");
+    assert!(usb.error.is_some());
     let _: Audio = round_trip("audio");
     let _: AudioWrite = round_trip("audio_write");
     let _: PartyAudioState = round_trip("party_audio");
@@ -484,7 +487,7 @@ fn the_couch_menu_posts_open_and_wake_reads_the_targets() {
             .iter()
             .map(|target| target.mac.as_str())
             .collect::<Vec<_>>(),
-        ["02:7C:16:B4:13:4F", "02:E0:4C:68:00:01"]
+        ["02:3C:5A:B7:2D:6E", "02:E0:4C:68:00:01"]
     );
 
     let seen = host.seen.lock().unwrap();

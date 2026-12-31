@@ -64,13 +64,52 @@ public class GameStreamMenuHintTest {
         ReflectionHelpers.callInstanceMethod(game.overlays, "showStreamMenuHint");
     }
 
+    /** Hiding warnings, as the default does, hides no way out of the first game. It is said there once, and never again. */
     @Test
-    public void defaultSettingsSuppressFirstStreamMenuHint() {
+    public void withDefaultSettingsOnlyTheFirstGameSaysIt() {
         Game game = streamingGame(new PreferenceConfiguration().disableWarnings);
         assertTrue(game.prefConfig.disableWarnings);
         show(game);
+        assertEquals(View.VISIBLE, hint(game).getVisibility());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(StreamMenuHint.SHOW_MS + 1));
         assertEquals(View.GONE, hint(game).getVisibility());
-        assertFalse(StreamMenuHint.seen(game));
+        Game next = streamingGame(true);
+        show(next);
+        assertEquals(View.GONE, hint(next).getVisibility());
+    }
+
+    /** The first full-screen game is also where Android puts its own words over the picture, until they are tapped away. */
+    @Test
+    public void whatStandsOverTheGameDoesNotUseUpTheLine() {
+        Game game = streamingGame(true);
+        game.lifecycle.onWindowFocusChanged(false);
+        show(game);
+        assertEquals("nobody could read it", View.GONE, hint(game).getVisibility());
+        game.lifecycle.onWindowFocusChanged(true);
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertEquals(View.VISIBLE, hint(game).getVisibility());
+        game.lifecycle.onWindowFocusChanged(false);
+        assertEquals("covered again", View.GONE, hint(game).getVisibility());
+        assertTrue("it was not there long enough", StreamMenuHint.due(game));
+    }
+
+    @Test
+    public void itNamesTheWayInTheHandAlone() {
+        Game game = streamingGame(true);
+        game.prefConfig.sendControllers = true;
+        game.setPhysicalControllerConnected(true);
+        com.limelight.ui.InputSource.remember(com.limelight.ui.InputSource.NONE);
+        show(game);
+        assertFalse("started with a finger", hint(game).getText().toString().contains("controller"));
+        ReflectionHelpers.callInstanceMethod(game.overlays, "dismissStreamMenuHint",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false));
+        com.limelight.ui.InputSource.remember(com.limelight.ui.InputSource.PAD);
+        show(game);
+        String text = hint(game).getText().toString();
+        assertTrue(text, text.startsWith("For the menu or to leave, press ") && text.endsWith(" on the controller."));
+        assertFalse(text, text.contains("swipe"));
+        game.prefConfig.sendControllers = false;
+        assertFalse("Controllers is Off", game.overlays.streamMenuHintText().contains("controller"));
     }
 
     @Test
@@ -78,7 +117,7 @@ public class GameStreamMenuHintTest {
         Game game = streamingGame();
         show(game);
         assertEquals(View.VISIBLE, hint(game).getVisibility());
-        assertTrue(hint(game).getText().toString().startsWith("To open the Control Center, "));
+        assertTrue(hint(game).getText().toString().startsWith("For the menu or to leave, "));
         assertTrue(hint(game).getContentDescription().toString().endsWith("Tap to close"));
         hint(game).performClick();
         assertEquals(View.GONE, hint(game).getVisibility());
@@ -90,12 +129,15 @@ public class GameStreamMenuHintTest {
     }
 
     @Test
-    public void unreadItGoesAfterAWhileAndCountsAsSeen() {
+    public void unreadItGoesAfterAWhileAndOnlyTheConnectingScreenGoesOn() {
         Game game = streamingGame();
         show(game);
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(StreamMenuHint.SHOW_MS + 1));
         assertEquals(View.GONE, hint(game).getVisibility());
-        assertTrue(StreamMenuHint.seen(game));
+        assertFalse(StreamMenuHint.due(game));
+        assertFalse("nobody opened the menu yet", StreamMenuHint.seen(game));
+        assertEquals(View.VISIBLE, connectingHint(game).getVisibility());
+        game.spinner.dismiss();
     }
 
     @Test
@@ -111,15 +153,16 @@ public class GameStreamMenuHintTest {
 
     @Test
     public void leavingBeforeItWasReadShowsItAgainNextTime() {
-        Game game = streamingGame();
-        show(game);
-        ReflectionHelpers.callInstanceMethod(game.overlays, "dismissStreamMenuHint",
-                ReflectionHelpers.ClassParameter.from(boolean.class, false));
-        assertEquals(View.GONE, hint(game).getVisibility());
-        assertFalse(StreamMenuHint.seen(game));
-        Game next = streamingGame();
-        show(next);
-        assertEquals(View.VISIBLE, hint(next).getVisibility());
+        int[] seconds = {1, 3, 0}, shown = {View.VISIBLE, View.VISIBLE, View.GONE};
+        for (int i = 0; i < seconds.length; i++) {
+            Game game = streamingGame();
+            show(game);
+            assertEquals("start " + (i + 1), shown[i], hint(game).getVisibility());
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds[i]));
+            game.overlays.dismissStreamMenuHint(false);
+            assertEquals(View.GONE, hint(game).getVisibility());
+            assertFalse(StreamMenuHint.seen(game));
+        }
     }
 
     private static TextView connectingHint(Game game) {
@@ -130,11 +173,10 @@ public class GameStreamMenuHintTest {
 
     @Test
     public void theConnectingScreenSaysHowToOpenTheMenuUntilItWasOpenedOnce() {
-        // The in-stream hint being off, as it is by default, keeps nothing from the connecting screen.
         Game game = streamingGame(true);
         TextView line = connectingHint(game);
         assertEquals(View.VISIBLE, line.getVisibility());
-        assertTrue(line.getText().toString().startsWith("In the game: To open the Control Center, "));
+        assertTrue(line.getText().toString().startsWith("In the game: For the menu or to leave, "));
         // It steps aside while the launch curtain asks the player something.
         game.spinner.showCurtain(null, "Windows is asking something on the PC", null, null);
         assertEquals(View.GONE, line.getVisibility());

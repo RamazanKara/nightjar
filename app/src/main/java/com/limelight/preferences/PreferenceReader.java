@@ -111,6 +111,7 @@ final class PreferenceReader {
             config.baseLaunchRefreshRateX100 = config.launchRefreshRateX100;
             config.applyVrrAvailability(com.limelight.binding.video.DisplayFrameRatePolicy.vrrOffered(context));
             config.enableHdr &= !PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr();
+            if (layers.source(HostStreamProfile.Field.HDR) != StreamLayers.Source.MAIN) config.hdrChosen = config.enableHdr;
         }
         if (config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE
                 && !caps.mayHave(HostCapabilities.Feature.PYROWAVE)) {
@@ -172,6 +173,7 @@ final class PreferenceReader {
         PreferenceMigrations.migrateLowLatencyReleaseMode(prefs);
         PreferenceMigrations.migrateVulkanFrontBuffer(prefs);
         PreferenceMigrations.migrateAv1LowLatencyOff(prefs);
+        com.limelight.binding.usb.UsbForwarding.foldOldSwitch(context, prefs);
         if (prefs.contains(LEGACY_ENABLE_51_SURROUND_PREF_STRING)) {
             if (prefs.getBoolean(LEGACY_ENABLE_51_SURROUND_PREF_STRING, false)) {
                 prefs.edit()
@@ -202,9 +204,10 @@ final class PreferenceReader {
 
         readAudioConfig(context, prefs, config);
         config.mobileBitrateLimit = PreferenceResolution.mobileBitrateLimit(prefs.getString(MOBILE_BITRATE_PREF_STRING, "0"));
+        config.screenTimeoutMinutes = screenTimeoutMinutes(prefs.getString(SCREEN_TIMEOUT_PREF_STRING, "0"));
         config.setFramePacing(PreferenceResolution.storedFramePacing(context));
         config.analogStickForScrolling = PreferenceResolution.getAnalogStickForScrollingValue(context);
-        config.deadzonePercentage = Math.max(-20, Math.min(20,
+        config.deadzonePercentage = Math.max(PreferenceConfiguration.MIN_STICK_DEADZONE, Math.min(20,
                 safeInt(prefs, DEADZONE_PREF_STRING, DEFAULT_DEADZONE)));
         config.stickOuterDeadzonePercentage = Math.max(0, Math.min(MAX_STICK_OUTER_DEADZONE,
                 prefs.getInt(STICK_OUTER_DEADZONE_PREF_STRING, DEFAULT_STICK_OUTER_DEADZONE)));
@@ -356,7 +359,6 @@ final class PreferenceReader {
         config.usbDualSenseHaptics = config.usbDualSense && prefs.getBoolean("checkbox_usb_dualsense_haptics", false);
         config.waveformRumbleFallback = prefs.getBoolean(WAVEFORM_RUMBLE_FALLBACK_PREF_STRING, false);
         config.usbSwitchPro = prefs.getBoolean(USB_SWITCH_PRO_PREF_STRING, false);
-        config.usbForwarding = prefs.getBoolean(USB_FORWARDING_PREF_STRING, false);
         config.usbAutoForwarding = prefs.getBoolean(USB_AUTO_FORWARDING_PREF_STRING, true);
         config.onscreenController = prefs.getBoolean(ONSCREEN_CONTROLLER_PREF_STRING, ONSCREEN_CONTROLLER_DEFAULT);
         config.oscBelow = prefs.getBoolean(OSC_BELOW_PREF_STRING, false);
@@ -368,6 +370,7 @@ final class PreferenceReader {
         config.oscSteamControls = prefs.getBoolean(OSC_STEAM_CONTROLS_PREF_STRING, OSC_STEAM_CONTROLS_DEFAULT);
         config.enableHdr = prefs.getBoolean(ENABLE_HDR_PREF_STRING, DEFAULT_ENABLE_HDR)
                 && !PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr();
+        config.hdrChosen = config.enableHdr && !prefs.getBoolean(TipSettings.AUTO_HDR, false);
         config.hdrMaxBrightness = prefs.getBoolean(HDR_MAX_BRIGHTNESS_PREF_STRING, false);
         config.hdrWindowColorMode = prefs.getBoolean(HDR_WINDOW_COLOR_MODE_PREF_STRING, false);
         config.hdrFormat = HdrFormatChoice.fromPreference(
@@ -487,6 +490,8 @@ final class PreferenceReader {
         config.audioPassthroughCodec = config.audioPassthrough
                 ? AudioPassthrough.selectedCodec(FoldedChoice.AUDIO_PASSTHROUGH.valueWhileOn(prefs))
                 : 0;
+        config.audioPassthroughSpdif = config.audioPassthrough
+                && AudioPassthrough.SPDIF_FORMAT.equals(FoldedChoice.AUDIO_PASSTHROUGH.valueWhileOn(prefs));
         config.muteAudio = prefs.getBoolean(MUTE_AUDIO_PREF_STRING, false);
         config.muteOnFocusLoss = prefs.getBoolean(MUTE_ON_FOCUS_LOSS_PREF_STRING, false);
         // Anything but the chosen value pauses: nobody's private call reaches the PC by accident.
@@ -549,5 +554,13 @@ final class PreferenceReader {
         if ("on".equals(value)) return Boolean.TRUE;
         if ("off".equals(value)) return Boolean.FALSE;
         return null;
+    }
+
+    /** Minutes without input before a stream lets the screen go; anything but an offered time keeps it on. */
+    static int screenTimeoutMinutes(String stored) {
+        switch (stored) {
+            case "5": case "10": case "20": case "30": return Integer.parseInt(stored);
+            default: return 0;
+        }
     }
 }

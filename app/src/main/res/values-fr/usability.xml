@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Impossible de se connecter au PC. Vérifiez que son application de streaming est lancée, que les deux appareils peuvent communiquer et que le pare-feu du PC autorise le streaming. Puis réessayez.</string>
     <string name="startup_permission_denied">Le PC a refusé cette demande. Dans l’interface Web du PC, activez cet appareil et autorisez la visualisation ou le lancement d’applications.</string>
-    <string name="startup_host_error">Le PC n’a pas pu démarrer ce stream.\n\nErreur %1$d</string>
+    <string name="startup_host_error">Le PC n’a pas pu lancer ce flux.\nVérifiez l’application de diffusion sur le PC (erreur %1$d).</string>
     <string name="startup_invalid_host">Le PC a renvoyé une version de serveur non valide. Mettez à jour ou redémarrez son application de streaming et réessayez.</string>
     <string name="startup_virtual_display_unavailable">Ce PC n’a pas d’écran virtuel : il diffuse donc son propre écran.</string>
     <string name="startup_not_paired">Cet appareil n’est plus associé. Revenez à la liste des PC et associez-le de nouveau.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Actions du PC</string>
     <string name="app_details">Nom : %1$s\nHDR pris en charge : %2$s\nID de l’application : %3$d</string>
     <string name="app_hdr_unknown">Inconnu</string>
-    <string name="startup_stream_blocked">Le PC a répondu, mais le stream n’a pas pu s’y connecter. Un pare-feu le bloque probablement.</string>
+    <string name="startup_stream_blocked">Le PC a répondu, mais le stream n’a pas pu s’y connecter. Un pare-feu le bloque probablement.\nAutorisez l’application de diffusion dans le pare-feu du PC, puis réessayez.</string>
 </resources>

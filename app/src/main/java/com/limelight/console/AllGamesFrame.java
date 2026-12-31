@@ -24,7 +24,7 @@ import com.limelight.ui.ShellFrame;
  */
 final class AllGamesFrame {
     /** Under the frame's bar, and between the head and the covers, whose own inset comes on top. */
-    private static final int OVER_HEAD_DP = 8, UNDER_HEAD_DP = 8;
+    private static final int OVER_HEAD_DP = 8, UNDER_HEAD_DP = 8, LOOK_UNDER_HEAD_DP = 16;
     private static final int UNDER_LAST_DP = 16;
     /** Between two rows of covers, as beside them: the focus ring has its room there. */
     static final int BETWEEN_ROWS_DP = 16;
@@ -103,6 +103,7 @@ final class AllGamesFrame {
 
     /** The head, or the field that has its place, then the covers. */
     void place() {
+        int underHead = metrics.px(television || com.limelight.ui.PluginContext.of(list.getContext()) == null ? UNDER_HEAD_DP : LOOK_UNDER_HEAD_DP);
         boolean searching = searching();
         head.setVisibility(searching && !television ? View.INVISIBLE : View.VISIBLE);
         head.setToolsShown(!searching);
@@ -112,11 +113,11 @@ final class AllGamesFrame {
             at.topMargin = over;
             head.setLayoutParams(at);
         }
-        int from = (searching && !television ? search.foot() : over + head.getHeight()) + metrics.px(UNDER_HEAD_DP);
+        int from = (searching && !television ? search.foot() : over + head.getHeight()) + underHead;
         boolean fixed = television || searching;
         FrameLayout.LayoutParams rows = (FrameLayout.LayoutParams) list.getLayoutParams();
         // The first row's ring has its room inside the list, which ends at its own top.
-        int ring = metrics.px(UNDER_HEAD_DP), listTop = fixed ? from - ring : 0;
+        int ring = underHead, listTop = fixed ? from - ring : 0;
         if (rows.topMargin != listTop) {
             rows.topMargin = listTop;
             list.setLayoutParams(rows);
@@ -153,7 +154,9 @@ final class AllGamesFrame {
         int width = list.getWidth() - list.getPaddingLeft() - list.getPaddingRight();
         if (list.getWidth() <= 0 || width == fittedWidth) return;
         fittedWidth = width;
-        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(list.getContext(), PluginLibrary.width(list.getContext())));
+        int room = PluginPlace.roomHeight(frame, top);
+        int columns = PluginLibrary.columns(list.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
+        env.nameLines = PluginLibrary.nameLines(list.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
         env.cardWidthPx = width / columns;
         env.coverHeightPx = ShelfAdapter.coverHeight(list.getContext(), television, env.cardWidthPx);
         grid.setSpanCount(columns);

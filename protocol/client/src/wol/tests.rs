@@ -21,7 +21,7 @@ fn plan_and_send_handle_dns_fallback_and_best_effort_v6() {
         ipv6: [5].into(),
     };
     let host = WakeHost {
-        mac: Some("02-7C-16-B4-13-4F"),
+        mac: Some("02-3C-5A-B7-2D-6E"),
         endpoints: &[("127.0.0.1".into(), 47989)],
         wake_macs: &[],
         wake_broadcasts: &["10.0.0.255".into()],
@@ -114,7 +114,7 @@ fn wake_bursts_reach_the_lan_before_dns_and_do_not_repeat_resolved_addresses() {
 #[test]
 fn plan_preserves_scoped_ipv6_endpoints() {
     let host = WakeHost {
-        mac: Some("02:7c:16:b4:13:4f"),
+        mac: Some("02:3c:5a:b7:2d:6e"),
         endpoints: &[
             ("fe80::1%wlan0".into(), 47989),
             ("[fe80::2%3]".into(), 47989),
@@ -145,18 +145,18 @@ fn wake_targets_store_persists_isolates_manual_and_imports_idempotently() {
     store
         .store_manual("pc", &["0a:00:27:00:00:05".into()])
         .unwrap();
-    let b = vec!["192.168.004.255".into()];
+    let b = vec!["192.168.006.255".into()];
     store
         .store_raw(
             "pc",
-            Some("02:7c:16:b4:13:4f"),
-            [("02:7c:16:b4:13:4f", b.as_slice())],
+            Some("02:3c:5a:b7:2d:6e"),
+            [("02:3c:5a:b7:2d:6e", b.as_slice())],
         )
         .unwrap();
 
     let loaded = store.load("pc");
-    assert_eq!(loaded.macs, vec!["02:7c:16:b4:13:4f", "0a:00:27:00:00:05"]);
-    assert_eq!(loaded.broadcasts, vec!["192.168.4.255"]);
+    assert_eq!(loaded.macs, vec!["02:3c:5a:b7:2d:6e", "0a:00:27:00:00:05"]);
+    assert_eq!(loaded.broadcasts, vec!["192.168.6.255"]);
     assert!(store.has_mac("pc", None));
     assert!(store.has_mac("pc", Some("00:00:00:00:00:00")));
 
@@ -182,7 +182,7 @@ fn wake_targets_store_persists_isolates_manual_and_imports_idempotently() {
             .unwrap()
     );
     assert!(!store.import_legacy(legacy_hosts, BTreeMap::new()).unwrap());
-    assert_eq!(store.load("pc").macs[0], "02:7c:16:b4:13:4f");
+    assert_eq!(store.load("pc").macs[0], "02:3c:5a:b7:2d:6e");
     assert_eq!(store.load("legacy").macs, vec!["11:22:33:44:55:66"]);
 
     store.forget("pc").unwrap();

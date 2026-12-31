@@ -428,16 +428,34 @@ final class PadEditorPanel {
         boolean bottom = control.centerY() < editor.getHeight() / 2f;
         boolean rtl = editor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int sideVertical = shortSurface ? Gravity.TOP : Gravity.CENTER_VERTICAL;
+        // Closer to the edge where that keeps it off the control. A control as wide as half the surface it covers anyway.
+        float free = side ? horizontal : vertical;
+        boolean half = side ? control.width() * 2 >= editor.getWidth() : control.height() * 2 >= editor.getHeight();
+        if (free < 0 && half) free = side ? editor.getWidth() - panel.getWidth() : editor.getHeight() - panel.getHeight();
+        int margin = Math.max(0, (int) Math.min(16 * density, free));
+        int x = side ? margin : 0, y = side ? (shortSurface ? Math.round(8 * density) : 0) : margin, foot = y;
+        if (side && !shortSurface && meetsBar(right ? editor.getWidth() - margin - panel.getWidth() : margin)) {
+            // On the bar with Test inputs, and no higher than the room over it: the rest of the panel scrolls.
+            sideVertical = Gravity.BOTTOM;
+            y = Math.round(8 * density);
+            foot = Math.round(editor.getHeight() - modeCapsule.getY()) + y;
+        }
         int gravity = side ? sideVertical | (right != rtl ? Gravity.END : Gravity.START)
                 : Gravity.CENTER_HORIZONTAL | (bottom ? Gravity.BOTTOM : Gravity.TOP);
-        int margin = Math.max(0, (int) Math.min(16 * density, side ? horizontal : vertical));
-        int x = side ? margin : 0, y = side ? (shortSurface ? Math.round(8 * density) : 0) : margin;
-        if (params.gravity == gravity && params.topMargin == y && params.leftMargin == x) return;
+        if (params.gravity == gravity && params.topMargin == y && params.bottomMargin == foot && params.leftMargin == x) return;
         transition();
         params.gravity = gravity;
         params.leftMargin = params.rightMargin = x;
-        params.topMargin = params.bottomMargin = y;
+        params.topMargin = y;
+        params.bottomMargin = foot;
         panel.setLayoutParams(params);
+    }
+
+    /** Whether the panel, halfway up a side from {@code left} on, would come closer than its gap to the bar at the foot. */
+    private boolean meetsBar(float left) {
+        float over = modeCapsule.getY(), gap = 8 * density;
+        return over > editor.getHeight() / 2f && (editor.getHeight() + panel.getHeight()) / 2f > over - gap
+                && left < modeCapsule.getX() + modeCapsule.getWidth() + gap && left + panel.getWidth() > modeCapsule.getX() - gap;
     }
 
     void update() {

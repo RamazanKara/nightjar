@@ -155,22 +155,20 @@ pub(super) fn link_lowered_toast(notice: &LinkNotice, can_keep: bool) -> String 
 /// The notice for a PC's report that it holds the bitrate down, when it is to be told now. `kept`
 /// is the stream menu's Keep my bitrate (`None` on a PC that takes no rate changes, where Never
 /// alone keeps it quiet): a takeover the PC refused or never answered no longer counts.
-/// Suppressed when `hide_warnings` (`Settings::hide_connection_warnings`) is enabled.
+/// "Hide connection warnings" does not hide it: the player chose the bitrate the PC lowers.
 pub(super) fn link_notice_toast(
     notice: &LinkNotice,
     told: bool,
     overlay_visible: bool,
     keep_chosen: bool,
     kept: Option<bool>,
-    hide_warnings: bool,
 ) -> Option<String> {
-    (!hide_warnings
-        && tell_link_lowered(
-            notice.state,
-            told,
-            overlay_visible,
-            kept.unwrap_or(keep_chosen),
-        ))
+    tell_link_lowered(
+        notice.state,
+        told,
+        overlay_visible,
+        kept.unwrap_or(keep_chosen),
+    )
     .then(|| link_lowered_toast(notice, kept.is_some()))
 }
 
@@ -1058,9 +1056,7 @@ impl Streaming {
         }
         statistics.extend(extra(en("This device"), device));
         let now_ms = self.started.elapsed().as_millis() as u64;
-        let wanted = self.overlay_visible
-            && !self.overlay_mode.one_line()
-            && self.facts.role != AppRole::InputOnly;
+        let wanted = self.shows_hardware() && self.facts.role != AppRole::InputOnly;
         if let Some(generation) = self.hardware_poll.due(now_ms, wanted) {
             self.request_hardware(generation);
         }
@@ -1417,37 +1413,33 @@ mod link_lowered_tests {
             ceiling_kbps: 50_000,
             current_kbps: 18_400,
         };
-        // (told, overlay, Never chosen, the switch, hide_warnings)
+        // (told, overlay, Never chosen, the switch)
         assert!(
-            link_notice_toast(&notice, false, false, false, Some(false), true).is_none(),
-            "suppressed by default when hide_connection_warnings is on"
-        );
-        assert!(
-            link_notice_toast(&notice, false, false, false, Some(false), false)
+            link_notice_toast(&notice, false, false, false, Some(false))
                 .is_some_and(|t| t.contains("Keep my bitrate"))
         );
         assert!(
-            link_notice_toast(&notice, false, false, true, Some(true), false).is_none(),
+            link_notice_toast(&notice, false, false, true, Some(true)).is_none(),
             "the PC keeps it"
         );
         assert!(
-            link_notice_toast(&notice, false, false, true, Some(false), false).is_some(),
+            link_notice_toast(&notice, false, false, true, Some(false)).is_some(),
             "a refused takeover: Never alone does not keep it quiet"
         );
         assert!(
-            link_notice_toast(&notice, false, false, true, None, false).is_none(),
+            link_notice_toast(&notice, false, false, true, None).is_none(),
             "no rate changes: Never keeps it quiet"
         );
         assert!(
-            link_notice_toast(&notice, false, false, false, None, false)
+            link_notice_toast(&notice, false, false, false, None)
                 .is_some_and(|t| !t.contains("Keep"))
         );
         assert!(
-            link_notice_toast(&notice, false, true, false, Some(false), false).is_none(),
+            link_notice_toast(&notice, false, true, false, Some(false)).is_none(),
             "the overlay shows it"
         );
         assert!(
-            link_notice_toast(&notice, true, false, false, Some(false), false).is_none(),
+            link_notice_toast(&notice, true, false, false, Some(false)).is_none(),
             "once"
         );
     }

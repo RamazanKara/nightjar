@@ -7,7 +7,8 @@ use jni::objects::{JBooleanArray, JClass, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use nightjar_policy::connect_text::{
     LaunchFailureKind, StartupFailureKind, classify_launch_failure, classify_startup_failure,
-    classify_termination, is_packed_444_refused, stage_key_from_name,
+    classify_termination, is_packed_444_refused, no_picture, split_failure, stage_key_from_name,
+    with_pc_words,
 };
 use nightjar_policy::launch::Role;
 use nightjar_policy::mic_route::{
@@ -83,6 +84,43 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_termin
     code: jint,
 ) -> jstring {
     new_jstring(&env, classify_termination(code).tag())
+}
+
+/// Null when [`classify_termination`] says it best.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_noPictureKey(
+    mut env: JNIEnv,
+    _: JClass,
+    code: jint,
+    keeps_why: jboolean,
+    reason: JString,
+) -> jstring {
+    let reason = jstr(&mut env, &reason);
+    no_picture(code, keeps_why != 0, reason.as_deref())
+        .map_or(std::ptr::null_mut(), |why| new_jstring(&env, why.tag()))
+}
+
+/// What a page shows of a failure at once ([`split_failure`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_failureLead(
+    mut env: JNIEnv,
+    _: JClass,
+    text: JString,
+) -> jstring {
+    let text = jstr(&mut env, &text).unwrap_or_default();
+    new_jstring(&env, split_failure(&text).0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_withPcWords(
+    mut env: JNIEnv,
+    _: JClass,
+    text: JString,
+    said: JString,
+) -> jstring {
+    let text = jstr(&mut env, &text).unwrap_or_default();
+    let said = jstr(&mut env, &said).unwrap_or_default();
+    new_jstring(&env, &with_pc_words(&text, &said))
 }
 
 #[unsafe(no_mangle)]

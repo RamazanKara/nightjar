@@ -138,6 +138,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private final GameStreamLoops streamLoops = new GameStreamLoops(this);
     final GameLifecycle lifecycle = new GameLifecycle(this);
     final GameBackground background = new GameBackground(this);
+    final GameScreenHold screenHold = new GameScreenHold(this);
     private final RumbleLogFilter rumbleLogFilter = new RumbleLogFilter();
 
     static final class RumbleLogFilter {
@@ -456,6 +457,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     static final String EXTRA_RECOVERY_MEDIA_FAILURE = "RecoveryMediaFailure";
     // Packed full chroma failed in this session and the reconnect runs without it (not the setting).
     static final String EXTRA_PACKED_OFF = "PackedChromaOff";
+    // No output took Dolby Digital in IEC 61937 bursts: this chain of starts goes on with Opus.
+    static final String EXTRA_SPDIF_OFF = "SpdifOff";
     // Recovery carries the shown flag in the launch intent. Each connection reports its own status.
     private static final String EXTRA_PASSTHROUGH_NOTICE = "rubylight.passthroughNotice";
     static final String EXTRA_MICROPHONE_MUTED = "rubylight.microphoneMuted";
@@ -613,6 +616,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        screenHold.noteInput(event);
         // A direct press can reach a split-screen window before its focus notification.
         // Only callbacks inside this dispatch may use that press as evidence of interaction.
         boolean previous = dispatchingDesktopTouch;
@@ -751,6 +755,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     public void leaveStreamFromController() { menuActions.leaveStreamFromController(); }
+    @Override public void onControllerInput() { screenHold.noteInput(); }
     public void showStreamMenu() { menuActions.showStreamMenu(false); }
     /** A controller, remote or key opened the menu: its first tile shows focus at once, so the next press moves it. */
     public void showStreamMenuFromController() { menuActions.showStreamMenu(true); }
@@ -788,6 +793,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         com.limelight.binding.input.InputArrival.note(conn, event);
+        screenHold.noteInput();
         if (event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN
                 && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0
                 && (com.limelight.binding.input.JoyConMapping.isLeftDpadScanCode(event.getScanCode())
@@ -901,6 +907,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override public void connectionStarted() { streamConnection.connectionStarted(); }
     @Override public void automaticStartStopped() { streamConnection.automaticStartStopped(); }
     @Override public void displayMessage(final String message) { streamConnection.displayMessage(message); }
+    @Override public void fullColorLost(String message) { runOnUiThread(() -> messages.fullColorLost(message)); }
     @Override public void audioPassthroughFallback(String message) {
         runOnUiThread(() -> {
             if (!connected || isFinishing() || isDestroyed()) return;

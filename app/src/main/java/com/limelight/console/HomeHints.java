@@ -64,6 +64,12 @@ public final class HomeHints {
         return trial(metrics) ? 0 : Math.max(foot(metrics), KeyCaps.lineHeight(line.getPaint()) + metrics.px(bottomDp(metrics)));
     }
 
+    /** What Home's first row keeps free for the line while keys are in use, in pixels. For touch there is no line, and a TV has its own room. */
+    static int overLine(PageMetrics metrics) {
+        InputSource hand = InputSource.last();
+        return metrics.form != GlassForm.HANDHELD || hand == null || hand == InputSource.NONE ? 0 : room(metrics);
+    }
+
     /** The line's place at the page's foot, between what the window and the page's margin take. */
     public static void place(TextView line, PageMetrics metrics, int left, int right, int bottom) {
         line.setPadding(left + metrics.marginPx(), metrics.px(FADE_DP), right + metrics.marginPx(), bottom + metrics.px(bottomDp(metrics)));

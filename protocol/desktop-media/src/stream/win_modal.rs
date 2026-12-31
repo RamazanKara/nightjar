@@ -51,8 +51,9 @@ mod native {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        PostMessageW, WM_CANCELMODE, WM_CLOSE, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP,
-        WM_EXITSIZEMOVE, WM_NCDESTROY, WM_TIMER, WM_WINDOWPOSCHANGED,
+        PostMessageW, WM_CANCELMODE, WM_CLOSE, WM_DISPLAYCHANGE, WM_ENTERMENULOOP,
+        WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_NCDESTROY, WM_TIMER,
+        WM_WINDOWPOSCHANGED,
     };
 
     struct Live<'a> {
@@ -78,8 +79,10 @@ mod native {
     }
 
     impl Streaming {
-        /// Observe this window without taking SDL's one message hook from the touchpad.
+        /// Observe this window without taking SDL's one message hook from the touchpad. Right
+        /// after it was made: its HDR state is still SDL's report for the monitor it is on.
         pub fn watch_moves(window: *mut SDL_Window) {
+            crate::sdl::reported_by_sdl(window);
             // SAFETY: the window owns the subclass until WM_NCDESTROY. Its pointer only
             // identifies it; no stream or renderer lives in the subclass.
             unsafe {
@@ -209,11 +212,23 @@ mod native {
         id: usize,
         window: usize,
     ) -> LRESULT {
-        // SDL must update its output size before a frame can target the new edges.
-        let forwarded = (msg == WM_WINDOWPOSCHANGED).then(|| {
-            // SAFETY: original arguments, forwarded only here for this message.
-            unsafe { DefSubclassProc(hwnd, msg, w, l) }
-        });
+        // SAFETY: original arguments, forwarded once: here for the two messages below, else at the end.
+        let forward = || unsafe { DefSubclassProc(hwnd, msg, w, l) };
+        let sdl_window = window as *mut SDL_Window;
+        let forwarded = match msg {
+            // SDL must update its output size before a frame can target the new edges.
+            WM_WINDOWPOSCHANGED => {
+                crate::sdl::window_moved(hwnd.0, sdl_window);
+                Some(forward())
+            }
+            WM_DISPLAYCHANGE => {
+                let before = crate::sdl::window_light(sdl_window);
+                let result = forward();
+                crate::sdl::displays_read(sdl_window, before);
+                Some(result)
+            }
+            _ => None,
+        };
         if matches!(msg, WM_ENTERSIZEMOVE | WM_ENTERMENULOOP)
             || (active()
                 && matches!(
@@ -251,13 +266,11 @@ mod native {
         if let Some(result) = forwarded {
             return result;
         }
-        // SAFETY: the original arguments, forwarded once even on a nested call.
-        unsafe {
-            if msg == WM_NCDESTROY {
-                let _ = RemoveWindowSubclass(hwnd, Some(message), id);
-            }
-            DefSubclassProc(hwnd, msg, w, l)
+        if msg == WM_NCDESTROY {
+            // SAFETY: this window's own subclass, on its thread.
+            let _ = unsafe { RemoveWindowSubclass(hwnd, Some(message), id) };
         }
+        forward()
     }
 }
 

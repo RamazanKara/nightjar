@@ -18,7 +18,7 @@ public final class NativeWake {
         public final boolean connected;
         /** The adapter the host answered this device through. */
         public final boolean route;
-        /** IPv4 literals such as {@code 192.168.4.255}. */
+        /** IPv4 literals such as {@code 192.168.6.255}. */
         public final List<String> broadcasts;
 
         Target(String mac, String kind, boolean connected, boolean route, List<String> broadcasts) {

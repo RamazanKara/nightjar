@@ -1,6 +1,6 @@
 //! The workers' answers, applied on the UI thread: `Hosts::drain` and what each answer changes in the list.
 
-use nightjar_policy::hosts::drop_former_addresses;
+use nightjar_policy::hosts::{drop_former_addresses, is_link_local};
 
 use super::found::MOST_ADDRESSES;
 use super::*;
@@ -39,6 +39,7 @@ impl Hosts {
         while let Ok(event) = self.events.try_recv() {
             drained_any = true;
             let mut resolved = None;
+            let mut met = String::new();
             let event = match event {
                 Event::Library {
                     mut selection,
@@ -86,6 +87,7 @@ impl Hosts {
                         changed |= self.pass_on_sighting(from.id, port, strangers);
                     }
                     if selection.current(self, &event) {
+                        met = selection.server;
                         resolved = selection.key.map(|key| (key, selection.migrate));
                         *event
                     } else {
@@ -198,7 +200,7 @@ impl Hosts {
                             self.fail_pending_pair(id, PAIR_NETWORK);
                         }
                         if answered || !again {
-                            changed |= self.settle_added(id, answered);
+                            changed |= self.settle_added(id, answered, &met);
                             changed |= self.beside_usual(id, answered);
                         }
                         // Taken in for its address only: the pinned check that follows ends Checking….
@@ -309,7 +311,18 @@ impl Hosts {
                     let id = self.canonical_id(id);
                     self.pairing = None;
                     self.link_claims.remove(&id);
+                    // A PC with a new certificate: what the old pairing brought goes with it.
+                    if let (Ok(pem), Some(host)) = (&result, self.get(id))
+                        && host
+                            .record
+                            .server_certificate
+                            .as_ref()
+                            .is_some_and(|c| c != pem)
+                    {
+                        self.forget_pairing(id);
+                    }
                     if let (Ok(pem), Some(host)) = (&result, self.get_mut(id)) {
+                        host.renewed = false;
                         host.record.server_certificate = Some(pem.clone());
                         host.invalidate_identity();
                         host.apps = Apps::NotLoaded;
@@ -437,10 +450,16 @@ impl Hosts {
                     app,
                     version,
                     image,
+                    cut,
                     prepared,
                 } => {
                     let frame = self.art_frame;
                     let mut landed = None;
+                    if cut {
+                        self.hero_cut.insert((id, app));
+                    } else {
+                        self.hero_cut.remove(&(id, app));
+                    }
                     if let Some(host) = self
                         .get_mut(id)
                         .filter(|h| h.hero_art_versions.get(&app) == Some(&version))
@@ -813,6 +832,19 @@ impl Hosts {
                     }
                     out.push(Event::HostUpdate { id, name, result });
                 }
+                Event::UsbSetup { id, name, result } => {
+                    // The menu says what the PC said, until the next read.
+                    if let (Ok(state), Some(usb)) = (
+                        &result,
+                        self.get_mut(id)
+                            .and_then(|host| host.native.capabilities.as_mut())
+                            .and_then(|native| native.capabilities.usb.as_mut()),
+                    ) {
+                        usb.state = *state;
+                    }
+                    self.refresh_native(id, false);
+                    out.push(Event::UsbSetup { id, name, result });
+                }
                 Event::Action { id, result } => {
                     self.refresh_after_exit(id);
                     self.load_apps(id);
@@ -969,7 +1001,7 @@ impl Hosts {
             INTERNET_READ_INTERVAL
         };
         let due = host.internet_read.is_none_or(|at| at.elapsed() >= interval);
-        if host.reach != Reach::Online || !offered || !due || host.via_remote.is_some() {
+        if host.reach != Reach::Online || !offered || !due || host.is_afar() {
             return;
         }
         host.internet_read = Some(Instant::now());
@@ -1282,6 +1314,7 @@ impl Hosts {
                 return changed;
             }
             Ok(info) => {
+                host.renewed = false;
                 if host.networks_epoch != info.private_networks_epoch {
                     host.networks_epoch = info.private_networks_epoch;
                     host.internet_read = None;
@@ -1291,9 +1324,10 @@ impl Hosts {
                 host.away_advice = None;
                 // The remote address answers only when none of the PC's own did: requests go
                 // there for now, but the PC stays under its own, so the next poll at home finds
-                // it on the LAN again rather than through the router.
+                // it on the LAN again rather than through the router. The same for an address that
+                // holds on one network card alone.
                 let remote = away_address(&host.record, &address);
-                host.via_remote = (remote
+                host.via_remote = ((remote || only_on_this_link(&host.record, &address))
                     && host.record.address != address
                     && host.record.pinned_address.is_none())
                 .then(|| address.clone());
@@ -1313,6 +1347,7 @@ impl Hosts {
                         forget_uid = Some(host.record.unique_id.clone());
                         clear_hub_id = Some(host.record.unique_id.clone());
                         host.record.notices.clear();
+                        host.record.pairs_by_pake = false;
                         host.record.last_home_work = false;
                         host.record.launch_monitor = None;
                         host.record.other_http_ports.clear();
@@ -1340,6 +1375,12 @@ impl Hosts {
                 if host.record.https_port != info.https_port {
                     host.record.https_port = info.https_port;
                     changed = true;
+                }
+                if path == InfoPath::Pinned
+                    && info.paired
+                    && info.capabilities.has(Feature::PakePairing)
+                {
+                    changed |= !std::mem::replace(&mut host.record.pairs_by_pake, true);
                 }
                 changed |= nightjar_policy::wol::remember_mac(
                     &mut host.record.mac,
@@ -1437,12 +1478,11 @@ impl Hosts {
     pub(super) fn apply_discovery(
         &mut self,
         name: String,
-        addresses: Vec<IpAddr>,
+        mut addresses: Vec<String>,
         port: u16,
     ) -> bool {
-        let addresses = addresses.iter().take(MOST_ADDRESSES);
-        let texts = addresses.map(IpAddr::to_string).collect();
-        self.sighted(name, texts, port, None)
+        addresses.truncate(MOST_ADDRESSES);
+        self.sighted(name, addresses, port, None)
     }
 
     /// A PC announced itself where a listed PC was, and that one's check found the other there: the
@@ -1461,7 +1501,7 @@ impl Hosts {
             // An IPv6 address stays its PC's own. An announcement that names one of this PC's is
             // its own, and another PC still answers at the address the router has just given it.
             let own = |a: &String| {
-                a.parse::<std::net::Ipv6Addr>().is_ok()
+                nightjar_policy::hosts::literal_ip(a).is_some_and(|ip| ip.is_ipv6())
                     && !texts.contains(a)
                     && (host.record.address == *a || host.record.other_addresses.contains(a))
             };
@@ -1560,6 +1600,8 @@ impl Hosts {
                 && host.reach == Reach::Online
                 && host.via_remote.is_none()
                 && texts.contains(&record.address)
+                // First met at a link-local address: another one it names is the better home.
+                && (!is_link_local(&record.address) || texts.iter().all(|a| is_link_local(a)))
             {
                 // It answered there, so this is nearly always its own announcement. On another
                 // network it can be another PC's, before this one reads as away: the next poll
@@ -1730,12 +1772,26 @@ fn invalidate_host_cover_textures(host: &mut Host, updated_covers: &[u32]) {
     }
 }
 
+/// Whether `address` is a link-local one of a PC that has an address for other networks as well.
+fn only_on_this_link(record: &HostRecord, address: &str) -> bool {
+    is_link_local(address) && !record.address.is_empty() && !is_link_local(&record.address)
+}
+
 /// Makes `address` the PC's own, keeping the old one among its others. A pinned PC keeps its
-/// address: an answer from another one was still in flight when the user pinned it. Only the last
+/// address: an answer from another one was still in flight when the user pinned it. A link-local
+/// one only joins the others ([`only_on_this_link`]). Only the last
 /// few it had stay ([`nightjar_policy::hosts::drop_former_addresses`]). True when the record changed.
 pub(super) fn move_to(record: &mut HostRecord, address: &str) -> bool {
     if record.address == address || record.pinned_address.is_some() {
         return false;
+    }
+    if only_on_this_link(record, address) {
+        if record.other_addresses.iter().any(|a| a == address) {
+            return false;
+        }
+        record.other_addresses.push(address.to_owned());
+        drop_former_addresses(&mut record.other_addresses, |_| false);
+        return true;
     }
     let old = std::mem::replace(&mut record.address, address.to_owned());
     record.other_addresses.retain(|a| a != address);

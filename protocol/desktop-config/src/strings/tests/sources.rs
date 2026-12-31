@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 204] = [
+pub(super) const SOURCES: [(&str, &str); 215] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -455,6 +455,10 @@ pub(super) const SOURCES: [(&str, &str); 204] = [
         include_str!("../../../../desktop/src/app/launch/wake.rs"),
     ),
     (
+        "app/win_renderer.rs",
+        include_str!("../../../../desktop/src/app/win_renderer.rs"),
+    ),
+    (
         "app/session.rs",
         include_str!("../../../../desktop/src/app/session.rs"),
     ),
@@ -689,6 +693,46 @@ pub(super) const SOURCES: [(&str, &str); 204] = [
         "ui/pc_keyboard.rs",
         include_str!("../../../../desktop-ui/src/ui/pc_keyboard.rs"),
     ),
+    (
+        "steam_layout.rs",
+        include_str!("../../../../desktop/src/steam_layout.rs"),
+    ),
+    (
+        "stream_menu/favorites.rs",
+        include_str!("../../../../desktop-ui/src/stream_menu/favorites.rs"),
+    ),
+    (
+        "ui/game/blocks.rs",
+        include_str!("../../../../desktop-ui/src/ui/game/blocks.rs"),
+    ),
+    (
+        "ui/plugins.rs",
+        include_str!("../../../../desktop-ui/src/ui/plugins.rs"),
+    ),
+    (
+        "ui/plugins/catalog.rs",
+        include_str!("../../../../desktop-ui/src/ui/plugins/catalog.rs"),
+    ),
+    (
+        "ui/popover.rs",
+        include_str!("../../../../desktop-ui/src/ui/popover.rs"),
+    ),
+    (
+        "ui/settings/profile_values.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/profile_values.rs"),
+    ),
+    (
+        "app/session/runtime.rs",
+        include_str!("../../../../desktop/src/app/session/runtime.rs"),
+    ),
+    (
+        "iphone.rs",
+        include_str!("../../../../desktop/src/iphone.rs"),
+    ),
+    (
+        "stream/split.rs",
+        include_str!("../../../../desktop-media/src/stream/split.rs"),
+    ),
     ("tray.rs", include_str!("../../../../desktop/src/tray.rs")),
     (
         "hosts/hub_sync.rs",
@@ -782,7 +826,7 @@ pub(super) const SOURCES: [(&str, &str); 204] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 85] = [
     ("plugin_text.rs", include_str!("../../plugin_text.rs")),
     (
         "sdl.rs",
@@ -840,10 +884,6 @@ pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
     (
         "stream/steamos_vrr/overlay_warning.rs",
         include_str!("../../../../desktop-media/src/stream/steamos_vrr/overlay_warning.rs"),
-    ),
-    (
-        "stream/steamos_vrr/gr10_recovery.rs",
-        include_str!("../../../../desktop-media/src/stream/steamos_vrr/gr10_recovery.rs"),
     ),
     (
         "glyphs.rs",

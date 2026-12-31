@@ -648,7 +648,7 @@ fn keep_wifi_awake_goes_off_once_unless_it_was_chosen_before_it_was_the_default(
 #[test]
 fn retired_debug_keys_are_ignored_in_settings_and_dropped_from_overrides() {
     let parsed: Settings = serde_json::from_str(
-        r#"{"software_slices": true, "pyrowave_async_compute": true, "link_probe": true, "early_decode": true, "sops": false, "decode_queue_frames": 5, "tell_host_wireless": false, "fps": 120}"#,
+        r#"{"software_slices": true, "pyrowave_async_compute": true, "link_probe": true, "early_decode": true, "sops": false, "decode_queue_frames": 5, "tell_host_wireless": false, "steamos_dock_vrr_recovery": true, "fps": 120}"#,
     )
     .unwrap();
     assert_eq!(parsed.fps, 120);
@@ -661,6 +661,7 @@ fn retired_debug_keys_are_ignored_in_settings_and_dropped_from_overrides() {
         "sops",
         "decode_queue_frames",
         "tell_host_wireless",
+        "steamos_dock_vrr_recovery",
     ] {
         assert!(saved.get(key).is_none(), "{key} must not be serialized");
     }
@@ -1801,15 +1802,15 @@ fn the_remote_is_nightjars_own_by_default_and_the_old_mouse_switch_carries_over(
 #[test]
 fn nightjar_roots_switches_survive_an_app_without_them() {
     let new = Settings::default();
-    assert!(new.webos_root_tune && !new.webos_game_mode);
+    assert!(new.webos_root_tune && new.webos_game_mode);
     let older: Settings = serde_json::from_str("{}").unwrap();
-    assert!(older.webos_root_tune && !older.webos_game_mode);
-    let changed = r#"{"webos_root_tune": false, "webos_game_mode": true}"#;
+    assert!(older.webos_root_tune && older.webos_game_mode);
+    let changed = r#"{"webos_root_tune": false, "webos_game_mode": false}"#;
     let mut kept: Settings = serde_json::from_str(changed).unwrap();
     kept.fps = 90;
     let saved = serde_json::to_value(&kept).unwrap();
     assert_eq!(saved["webos_root_tune"], serde_json::json!(false));
-    assert_eq!(saved["webos_game_mode"], serde_json::json!(true));
+    assert_eq!(saved["webos_game_mode"], serde_json::json!(false));
     // One TV has one of each, whatever PC or game plays.
     for key in ["webos_root_tune", "webos_game_mode"] {
         assert!(!DESKTOP_OVERRIDE_KEYS.contains(&key), "{key}");

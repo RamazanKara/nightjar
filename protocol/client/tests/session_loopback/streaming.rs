@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use nightjar_core::control::ptype;
 use nightjar_core::sdp::*;
-use nightjar_core::session::{HostInfo, Interrupt, Location, Session, SessionConfig, VideoSetup};
+use nightjar_core::session::{
+    HostInfo, Interrupt, Location, Session, SessionConfig, VideoSetup, error,
+};
 use nightjar_core::video::FrameType;
 use rubylight_protocol::wifi_keepawake::DATAGRAM;
 
@@ -1192,4 +1194,37 @@ fn shared_media_load_precedes_audio_on_first_surround_then_stereo() {
         .unwrap();
         session.stop();
     }
+}
+
+/// A PC that hears nothing from this device ends the stream after ten seconds, and one whose
+/// screen gives it no picture after twelve: the app waits longer for a PC that then says why.
+#[test]
+fn the_app_says_how_long_to_wait_for_the_first_video() {
+    let start = |wait_ms: u64| {
+        let host = start_host(None);
+        let record = Arc::new(Mutex::new(Record::default()));
+        let config = SessionConfig {
+            first_video_wait: Duration::from_millis(wait_ms),
+            ..roaming_config()
+        };
+        let session = start_session(&host, config, &record);
+        (host, record, session)
+    };
+    let ended = |record: &Mutex<Record>| record.lock().unwrap().terminated;
+    let began = Instant::now();
+    let (_silent, short, _short_session) = start(400);
+    let (pc, long, _long_session) = start(60_000);
+    until("the short wait to end", || ended(&short).is_some());
+    assert_eq!(ended(&short), Some(error::NO_VIDEO_TRAFFIC));
+    let waited = began.elapsed();
+    assert!(
+        (400..5_000).contains(&waited.as_millis()),
+        "gave up after {waited:?}"
+    );
+    // The other one still waits, so the PC's own end reaches the player instead.
+    assert_eq!(ended(&long), None);
+    pc.reason.store(0x8000_4005, Ordering::SeqCst);
+    pc.terminate.store(true, Ordering::SeqCst);
+    until("the PC's own end", || ended(&long).is_some());
+    assert_eq!(ended(&long), Some(0x8000_4005_u32 as i32));
 }

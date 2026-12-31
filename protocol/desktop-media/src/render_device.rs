@@ -331,6 +331,7 @@ mod tests {
             launch_monitor: None,
             reconnecting: false,
             pyrowave_fallback_shown: false,
+            full_color_lost_shown: false,
             join: false,
             joined: false,
             confirm_replace: false,

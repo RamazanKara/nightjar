@@ -21,7 +21,7 @@
         <TextView android:id="@+id/conn_error_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
             android:includeFontPadding="false" android:accessibilityHeading="true" android:accessibilityLiveRegion="assertive"
             android:textAppearance="@style/TextAppearance.Nightjar.Stage" android:textColor="?attr/colorOnSurface" />
-        <TextView android:id="@+id/conn_error_message" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        <TextView android:id="@+id/conn_error_message" android:layout_width="match_parent" android:breakStrategy="balanced" android:layout_height="wrap_content" android:layout_marginTop="4dp"
             android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
         <com.limelight.ui.GlassButton android:id="@+id/conn_retry" style="@style/Widget.Nightjar.Glass.Play"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"

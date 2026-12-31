@@ -23,6 +23,9 @@ const HOST_DISPLAY_MODES_VERSION: [u32; 4] = [2, 2, 1, u32::MAX];
 /// `HostCapabilities.NATIVE_PEN_BARREL_ROLL`: the `native_features` bit (16) for a host
 /// that accepts pen barrel-roll input.
 pub const NATIVE_PEN_BARREL_ROLL: u32 = 16;
+/// `HostCapabilities.NATIVE_FAILURE_REASON`: the host keeps why a stream failed
+/// ([`HostCapabilities::keeps_failure_reason`]). 32 is Java's own motion cover bit.
+pub const NATIVE_FAILURE_REASON: u32 = 64;
 
 impl Evidence {
     fn family(&self) -> Family {
@@ -111,6 +114,12 @@ impl HostCapabilities {
         self.evidence.as_ref()
     }
 
+    /// Where the host stands with USB devices from this device, once its native capabilities
+    /// said so ([`Self::with_native`]).
+    pub fn usb_state(&self) -> Option<rubylight_native_api::usb::UsbHostState> {
+        self.evidence()?.usb_state
+    }
+
     /// These capabilities with what the native API's `GET /capabilities` adds: the file
     /// transfer, USB, image clipboard, shared folder and co-op features and permissions. Read it
     /// again after every serverinfo refresh; until then those features are unknown. A host
@@ -128,6 +137,7 @@ impl HostCapabilities {
         evidence.file_download_permission = native.files.file_download;
         evidence.usb_offered = listed("usb");
         evidence.usb_permission = native.files.usb;
+        evidence.usb_state = native.capabilities.usb.as_ref().map(|usb| usb.state);
         evidence.image_clipboard_offered = listed("clipboard.image");
         evidence.folders_offered = listed("folders");
         evidence.folder_permission = native.files.shared_folders;
@@ -270,6 +280,17 @@ impl HostCapabilities {
             } else {
                 0
             })
+            | (if self.keeps_failure_reason() {
+                NATIVE_FAILURE_REASON
+            } else {
+                0
+            })
+    }
+
+    /// Whether the host keeps why this device's latest stream failed (`RustHostLastFailure`), so
+    /// that an empty answer also says something: nothing went wrong there.
+    pub fn keeps_failure_reason(&self) -> bool {
+        self.evidence.as_ref().is_some_and(|e| e.failure_reason)
     }
 
     /// The host's `CursorShapeVersion` is 2: it accepts a cursor request edge above 96 and may

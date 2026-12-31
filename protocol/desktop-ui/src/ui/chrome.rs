@@ -340,7 +340,10 @@ impl Launcher {
         let screen = ctx.content_rect();
         let form = Form::of(&ctx);
         self.search_in_bar = false;
-        if self.tv
+        if form != Form::Phone && !blocked {
+            self.walk_game_page(&ctx);
+        }
+        if form != Form::Phone
             && let Some(look) = &self.plugins.look
         {
             let recipe = match self.screen {
@@ -348,7 +351,7 @@ impl Launcher {
                 Screen::Game { .. } => Some(&look.parts.game),
                 _ => None,
             };
-            // Up from the top of the stage reveals navigation. It stays for a reader, pointer
+            // Up from the top of the stage goes to navigation, and on a TV reveals it. It stays for a reader, pointer
             // or while any item in the bar holds focus.
             let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
@@ -358,45 +361,32 @@ impl Launcher {
                         .iter()
                         .any(|key| m.has_focus(Id::unique(*key)))
                 });
-            let game_action = matches!(self.screen, Screen::Game { .. })
-                && ctx.memory(|m| {
-                    [
-                        "game-play",
-                        "game-retry",
-                        "game-monitor",
-                        "game-star",
-                        "game-options",
-                    ]
-                    .iter()
-                    .any(|key| m.has_focus(Id::unique(*key)))
-                });
-            if hidden
-                && !blocked
-                && (title || home_action || game_action)
+            // Play is where the bar's Down goes: on Home once there is a game on the stage.
+            let play = match self.screen {
+                Screen::Home => self.hero.as_ref().map(|_| "hero-play"),
+                Screen::Game { .. } => Some("play"),
+                _ => None,
+            };
+            if !blocked
+                && (title || hidden && home_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(Place::Games.focus_key());
                 self.page_to_top = ToTop::Glide;
-            } else if hidden
-                && !blocked
+            } else if !blocked
+                && let Some(play) = play
                 && self
-                    .focused_key
-                    .as_deref()
+                    .walk
+                    .at(&self.focused_key)
                     .is_some_and(|key| key.starts_with("top-"))
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
             {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-                self.restore_key = Some(
-                    if self.screen == Screen::Home {
-                        "hero-play"
-                    } else {
-                        "play"
-                    }
-                    .into(),
-                );
+                self.restore_key = Some(play.into());
             }
-            if hidden
+            if self.tv
+                && hidden
                 && !ctx.memory(|m| m.has_focus(Place::Games.id()))
                 && self.restore_key.is_none()
                 && self

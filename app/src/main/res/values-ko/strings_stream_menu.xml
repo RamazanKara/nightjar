@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">선택 안 됨</string>
     <string name="stream_web_ui_leaves">브라우저를 열면 스트림에서 나가며, 게임은 PC에서 계속 실행됩니다.</string>
     <string name="stream_menu_hint">제어 센터 열기: %1$s</string>
-    <string name="stream_menu_hint_swipe">화면 가장자리에서 뒤로 스와이프</string>
-    <string name="stream_menu_hint_buttons">하단에서 위로 스와이프한 후 뒤로 탭</string>
+    <string name="stream_menu_hint_swipe">화면 가장자리에서 안쪽으로 두 번 스와이프</string>
+    <string name="stream_menu_hint_buttons">상단에서 아래로 스와이프한 후 뒤로 탭</string>
     <string name="stream_menu_hint_back">뒤로 누르기</string>
     <string name="stream_menu_hint_controller">컨트롤러에서 %1$s 누르기</string>
     <string name="stream_menu_hint_keyboard">%1$s 누르기</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">가림 여부 미확인</string>
     <string name="stream_programs_keep_running">열려 있는 프로그램은 PC에서 계속 실행됩니다.</string>
     <string name="stream_end_session_desktop_confirm">나가고 PC를 복원할까요?\nPC의 화면과 소리가 원래대로 돌아옵니다. 열려 있는 프로그램은 PC에서 계속 실행됩니다.</string>
+    <string name="stream_menu_hint_first">메뉴 열기 또는 나가기: %1$s</string>
 </resources>

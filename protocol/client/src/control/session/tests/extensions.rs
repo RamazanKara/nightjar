@@ -1095,6 +1095,45 @@ fn motion_cover_is_asked_of_a_host_that_announced_it_and_heard_after_that() {
 }
 
 #[test]
+fn the_running_game_is_heard_only_on_the_stream_that_negotiated_it() {
+    let now = Instant::now();
+    for offered in [false, true] {
+        let mut control_messages = vec![0x5530];
+        control_messages.extend(offered.then_some(0x555D));
+        let mut s = ControlSession::new(
+            HostCapabilities {
+                control_messages,
+                ..rubylight()
+            },
+            &KEY,
+            SessionOptions::default(),
+        );
+        s.start(now);
+        host_reads(&mut s);
+        // Portal 2, half a message, a version of later, and no game.
+        let bodies = [
+            &[1, 0x6C, 2, 0, 0][..],
+            &[1, 0x6C],
+            &[2, 1, 0, 0, 0],
+            &[1, 0, 0, 0, 0],
+        ];
+        for (i, body) in bodies.into_iter().enumerate() {
+            s.handle_datagram(now, &from_host(i as u32 + 1, 0x555D, body))
+                .unwrap();
+        }
+        let expected = if offered {
+            vec![
+                ControlEvent::RunningGame(Some(620)),
+                ControlEvent::RunningGame(None),
+            ]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(s.take_events(), expected);
+    }
+}
+
+#[test]
 fn guests_changed_only_on_the_stream_that_negotiated_it() {
     let now = Instant::now();
     for offered in [false, true] {

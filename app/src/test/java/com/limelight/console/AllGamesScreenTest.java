@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -234,6 +235,24 @@ public class AllGamesScreenTest {
         assertNotNull(order);
         assertEquals(picked.sort, order.sort);
         assertEquals(picked.order, order.order);
+    }
+
+    /** Folded, opened, turned or split, Android makes the page anew: it has its games before any PC has answered again. */
+    @Test
+    public void aPageMadeAnewHasItsGamesAndTheirPlaceFromTheFirstFrame() {
+        tower(DOOM, HADES, PORTAL);
+        Grid grid = open(null);
+        HomeShellTest.focusAfter(grid, list(grid).getFocusedChild(), View.FOCUS_RIGHT).requestFocus();
+        settle();
+        assertEquals("Hades", focusedTitle(grid));
+        controller.recreate();
+        Grid next = controller.get();
+        assertNotSame(grid, next);
+        assertNull("no PC service has answered", ReflectionHelpers.<HostFeed>getField(next, "feed").binder());
+        settle();
+        assertEquals(3, list(next).getAdapter().getItemCount());
+        assertEquals("Hades", focusedTitle(next));
+        assertNull("used once", KeptHome.of(next).take(KeptHome.Library.class));
     }
 
     @Test

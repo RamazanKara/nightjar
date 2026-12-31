@@ -141,7 +141,7 @@ fn desktop_text_follows_a_slower_display_and_needs_vsync() {
     }
 }
 
-/// The presets sit only on the sections whose rows they change, and their chips are one size
+/// The presets sit only on Quick settings and the sections whose rows they change, and their chips are one size
 /// whichever is chosen.
 #[test]
 fn presets_show_only_on_the_sections_they_change_with_chips_of_one_size() {
@@ -150,7 +150,7 @@ fn presets_show_only_on_the_sections_they_change_with_chips_of_one_size() {
         .copied()
         .filter(|s| preset_section(s))
         .collect();
-    assert_eq!(changed, ["Video", "Display & image"]);
+    assert_eq!(changed, ["Quick settings", "Video", "Display & image"]);
     let mut f = settings_with(Settings::default());
     let height = |f: &Frames, label: &str| {
         f.placed

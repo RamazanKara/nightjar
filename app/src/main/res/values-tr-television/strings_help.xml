@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A TV is driven with a remote or a gamepad: select, never tap. -->
 <resources>
-    <string name="help_connect_body">Nightjar, bilgisayarınızda çalışan Moonlight uyumlu herhangi bir yayın uygulamasından yayın alır. Uygulamayı başlatın ve iki cihazı da aynı ağda tutun; bilgisayar listenizde görünür. Görünmezse “Bilgisayar ekle”yi seçip bilgisayarın IP adresini girin. Yine de bağlanamıyorsa bilgisayarın güvenlik duvarında yayın uygulamasına izin verin.</string>
-    <string name="help_pairing_body">Bilgisayarı seçin ve PIN’i ekranda tutun. Bu PIN’i bilgisayarın ayarlarına veya web arayüzüne girin. Bilgisayarda cihaz başına izinler varsa bu cihazın uygulamaları listelemesine ve başlatmasına izin verin.</string>
+    <string name="help_connect_body">Oyunlarınızın olduğu bilgisayarda rubylight.de adresini açıp Rubylight’ı kurun. Ücretsizdir. Apollo, Sunshine ve Vibepollo da olur.\n\nBilgisayarı ve bu cihazı kabloyla veya Wi-Fi ile aynı yönlendiriciye bağlayın. Bilgisayar listenizde kendiliğinden görünür.\n\n<b>Bilgisayar görünmüyor mu?</b> Misafir Wi-Fi ağını kullanmayın ve VPN’i duraklatın. Ya da “Bilgisayar ekle”yi seçip bilgisayarın adresini yazın; Rubylight bunu bilgisayarda gösterir. Yine de bağlanamıyorsa bilgisayarın güvenlik duvarında yayın uygulamasına izin verin.</string>
+    <string name="help_pairing_body">Bilgisayarı seçin ve PIN’i ekranda tutun. Bilgisayarda bu cihazla ilgili mesaja tıklayıp PIN’i girin.\n\nMesaj yok mu? Rubylight’ta “Cihazlar” seçeneğini belirleyin. Başka bir yayın uygulamasında web sayfasını açıp “PIN” seçeneğini belirleyin.\n\nBilgisayarda cihaz başına izinler varsa bu cihazın uygulamaları listelemesine ve başlatmasına izin verin.</string>
 </resources>

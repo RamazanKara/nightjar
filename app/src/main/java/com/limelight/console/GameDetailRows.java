@@ -44,6 +44,12 @@ final class GameDetailRows {
         RowPage page = new RowPage(column);
         group = page.surface();
         expand = column.findViewById(R.id.detail_stream_controls);
+        // Its words stand on the column's edge, as the heading beside it does; its touch and its ring reach past them.
+        if (com.limelight.ui.PluginContext.of(column.getContext()) != null) {
+            android.view.ViewGroup.MarginLayoutParams reach = (android.view.ViewGroup.MarginLayoutParams) expand.getLayoutParams();
+            reach.setMarginStart(-expand.getPaddingStart());
+            reach.setMarginEnd(-expand.getPaddingEnd());
+        }
         expand.setOnClickListener(v -> showControls(group.getVisibility() != View.VISIBLE));
         settings = name(page.action(group, text(R.string.console_detail_profile), "", page.open(group), () -> { }), R.id.detail_profile);
         controller = name(page.action(group, text(R.string.settings_section_controller), "", page.open(group), () -> { }), R.id.detail_controller);

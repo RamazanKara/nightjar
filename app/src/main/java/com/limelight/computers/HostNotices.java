@@ -13,6 +13,10 @@ public final class HostNotices {
         VIRTUAL_DISPLAY_UNAVAILABLE, AUTOMATIC_QUALITY_UNAVAILABLE, PYROWAVE_UNAVAILABLE,
         // HDR on this PC: the screen, Android, the decoder or the PC lacks it.
         HDR_UNAVAILABLE,
+        // HDR was turned on and the screen shows it only at a lower refresh rate.
+        HDR_LOWERS_REFRESH,
+        // The game's sound went down while the assistant or a navigation app spoke.
+        SPOKEN_OVER,
         // Experimental full chroma that cannot run in HDR on this device (the stream is 8-bit SDR).
         PACKED_HDR_UNAVAILABLE,
         // PyroWave HDR that this device cannot show although the PC offers it.
@@ -39,8 +43,6 @@ public final class HostNotices {
         VULKAN_HDR10_PLUS_REFUSED,
         // Render through Vulkan presented too few of the stream's frames on this device's display.
         VULKAN_BEHIND,
-        // Full chroma is on and this stream starts without it: the PC or this device cannot do it.
-        PACKED_UNAVAILABLE,
         // Touchpad gestures on the PC is on and this stream takes no touchpad fingers, so the
         // touchpad moves the mouse.
         NATIVE_TOUCHPAD_UNAVAILABLE
@@ -67,15 +69,6 @@ public final class HostNotices {
         }
         long handle = HostMetaStores.openSource(context, PREFERENCES);
         NightjarHostsJni.metaResetNotice(handle, hostUuid, notice.name());
-    }
-
-    /** The user changed the setting the notice is about: every PC says it again when it applies. */
-    public static synchronized void resetEverywhere(Context context, Notice notice) {
-        if (context == null || notice == null) {
-            return;
-        }
-        long handle = HostMetaStores.openSource(context, PREFERENCES);
-        NightjarHostsJni.metaResetNoticeEverywhere(handle, notice.name());
     }
 
     public static synchronized void forget(Context context, String hostUuid) {

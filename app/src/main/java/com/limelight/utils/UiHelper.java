@@ -8,9 +8,11 @@ import android.app.GameState;
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.LocaleList;
 import android.view.View;
@@ -33,6 +35,18 @@ import java.util.Locale;
  * locale application, edge-to-edge root setup, and crash/quit prompts.
  */
 public class UiHelper {
+
+    /**
+     * This device's charge from the last {@link Intent#ACTION_BATTERY_CHANGED}, or -1 without a battery. Never ask
+     * {@code BatteryManager.getIntProperty()} on the UI thread instead: it waits for the battery driver, for seconds
+     * on some devices. From Moonlight V+ (qiin2333, GPL-3.0), commit a90ddfa3 (#768).
+     */
+    public static int batteryPercent(Intent battery) {
+        if (battery == null || !battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)) return -1;
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        return level < 0 || scale <= 0 ? -1 : Math.min(100, level * 100 / scale);
+    }
 
     public static void showDialog(Context context, android.app.Dialog dialog) {
         showDialog(context, dialog, null);

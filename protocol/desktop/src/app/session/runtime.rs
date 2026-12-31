@@ -37,11 +37,61 @@ impl Drop for TimerResolution {
 /// How long the message of a stream the PC failed waits for the PC's reason.
 pub(super) const REASON_WAIT: Duration = Duration::from_secs(5);
 
+/// What ended a stream that nobody ended here.
+pub(crate) enum StreamEnd {
+    /// The engine's code, or the PC's. The words for it wait until the PC was asked.
+    Code {
+        code: i32,
+        http_port: u16,
+        /// [`Streaming::no_picture_yet`]: the stream never came up.
+        no_picture_yet: Option<bool>,
+        jumbo_untested: bool,
+    },
+    /// This device's own failure, in words already.
+    Words(String),
+}
+
+impl StreamEnd {
+    /// What the player reads, with the PC's own `reason` where it gave one ([`stream::end_text`]).
+    pub(super) fn text(self, reason: Option<&str>) -> Option<String> {
+        match self {
+            Self::Words(words) => Some(stream::doctor::with_host_reason(words, reason)),
+            Self::Code {
+                code,
+                http_port,
+                no_picture_yet,
+                jumbo_untested,
+            } => {
+                let text = stream::end_text(code, http_port, no_picture_yet, reason)?;
+                let test = jumbo_untested
+                    && reason.is_none_or(str::is_empty)
+                    && code == nightjar_core::session::error::NO_VIDEO_TRAFFIC;
+                Some(if test {
+                    format!("{text}\n\n{}", stream::jumbo_untested_text())
+                } else {
+                    text
+                })
+            }
+        }
+    }
+
+    /// How the page names it: a stream without a single picture never started, for the player.
+    pub(super) fn failure(&self) -> ui::Failure {
+        match self {
+            Self::Code {
+                no_picture_yet: Some(_),
+                ..
+            } => ui::Failure::Start,
+            _ => ui::Failure::Stream,
+        }
+    }
+}
+
 /// The end of a stream the PC failed, shown once the poll `seq` of PC `host` answered.
 pub(crate) struct PendingEnd {
     pub(crate) host: u64,
     pub(crate) seq: u64,
-    pub(super) ended: Option<String>,
+    pub(super) ended: Option<StreamEnd>,
     pub(crate) health: Option<String>,
     pub(super) again: Option<StreamAgain>,
     pub(crate) until: Instant,
@@ -129,7 +179,7 @@ impl App {
     }
 
     /// Shows the message of a stream the PC failed once the poll after it answered, with the
-    /// PC's reason, or after `REASON_WAIT` without it.
+    /// PC's reason, or after `REASON_WAIT` as that of a PC that does not answer.
     pub(crate) fn show_pending_end(&mut self) {
         let Some(pending) = &self.pending_end else {
             return;
@@ -154,16 +204,21 @@ impl App {
     /// start, whose buttons reconnect, open the stream's settings and test the network.
     pub(super) fn show_stream_end(
         &mut self,
-        ended: Option<String>,
+        ended: Option<StreamEnd>,
         health: Option<String>,
         reason: Option<&str>,
         again: Option<StreamAgain>,
     ) {
+        let failure = ended.as_ref().map(StreamEnd::failure);
+        let ended = ended.and_then(|ended| ended.text(reason));
         let failed = ended.is_some();
         let Some((title, body)) = stream::doctor::after_stream(ended, health) else {
             return;
         };
-        let body = stream::doctor::with_host_reason(body, reason);
+        let title = match failure {
+            Some(ui::Failure::Start) => tr("The stream could not start"),
+            _ => title,
+        };
         // The card's button starts what `failed_launch` holds: never beside another start or
         // under another prompt, whose answer may start something else.
         let alone = matches!(self.launcher.dialog, Dialog::None) && !self.start_waits();
@@ -175,7 +230,7 @@ impl App {
                     Some(again.app),
                     None,
                     body,
-                    ui::Failure::Stream,
+                    failure.unwrap_or(ui::Failure::Stream),
                 );
             }
             // "Now playing on" may have come first; this stream's report waits for it.
@@ -520,6 +575,10 @@ pub(super) fn save_stream_settings(
         settings.overlay_size = size;
         discrete_changed = true;
     }
+    if let Some(metrics) = streaming.take_compact_metrics_change() {
+        settings.compact_overlay_metrics = metrics;
+        discrete_changed = true;
+    }
     discrete_changed |= streaming.keep_menu_changes(settings);
     if streaming.menu_visible
         && settings.control_center_favorites != streaming.settings.control_center_favorites
@@ -532,6 +591,11 @@ pub(super) fn save_stream_settings(
     // Opened once, by whatever way: the connecting screen stops saying how.
     if streaming.menu_visible && !settings.control_center_opened {
         settings.control_center_opened = true;
+        discrete_changed = true;
+    }
+    let ready = streaming.toast.is_none() && streaming.has_picture();
+    if let Some(hint) = overlay.say_menu_hint(settings, streaming.menu_visible, ready) {
+        streaming.show_toast(hint);
         discrete_changed = true;
     }
     if overlay.offer_native_note(settings, &streaming.settings, split_active, || {

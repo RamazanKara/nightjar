@@ -220,13 +220,52 @@ fn a_refused_hdr_stream_says_what_helps() {
     assert!(hdr_report_can_come(true, true), "worth a short wait");
     assert!(!hdr_report_can_come(false, true), "an SDR swapchain gets no report that helps");
     assert!(!hdr_report_can_come(true, false));
-    assert_eq!(hdr_refusal(true, true, false), HdrRefusal::MoveWindow, "the window is on an SDR display while another has HDR");
-    assert_eq!(hdr_refusal(false, true, false), HdrRefusal::RendererSdr, "the renderer cannot present HDR");
-    assert_eq!(hdr_refusal(true, false, false), HdrRefusal::TurnHdrOn);
-    assert_eq!(hdr_refusal(false, false, false), HdrRefusal::TurnHdrOn);
-    for another_display in [false, true] {
-        assert_eq!(hdr_refusal(true, another_display, true), HdrRefusal::ReopenHere, "moved to a monitor with HDR on");
+    assert_eq!(hdr_refusal(true, true), HdrRefusal::MoveWindow, "the window is on an SDR display while another has HDR");
+    assert_eq!(hdr_refusal(false, true), HdrRefusal::RendererSdr, "the renderer cannot present HDR");
+    assert_eq!(hdr_refusal(true, false), HdrRefusal::TurnHdrOn);
+    assert_eq!(hdr_refusal(false, false), HdrRefusal::TurnHdrOn);
+}
+
+// nightjar#534: Windows had HDR on, and SDL called the screen SDR for its peak alone.
+#[test]
+fn a_screen_in_hdr_has_room_for_hdr_whatever_peak_it_names() {
+    let (near, above) = (100..400)
+        .map(|step| step as f32 / 100.0)
+        .map(|white| (white, (white * 80.0).next_up()))
+        .find(|(white, peak)| peak / 80.0 / white == 1.0)
+        .expect("a peak above the white whose headroom rounds to 1");
+    for (case, peak, white, drawn, assumed) in [
+        ("a normal HDR screen", 1000.0, 2.5, 1000.0, false),
+        ("a dim one, just above its white", 270.0, 3.0, 270.0, false),
+        ("no peak named", 0.0, 3.0, 1000.0, true),
+        ("a peak below the SDR white", 400.0, 6.0, 1000.0, true),
+        ("a peak at the SDR white", 240.0, 3.0, 1000.0, true),
+        ("no number", f32::NAN, 3.0, 1000.0, true),
+        ("a white above the peak assumed", 0.0, 15.0, 2400.0, true),
+        ("no white named either", 0.0, 0.0, 1000.0, true),
+        ("a white that is no number", 0.0, f32::INFINITY, 1000.0, true),
+        ("a peak a rounding above the SDR white", above, near, 1000.0, true),
+    ] {
+        let levels = ScreenLevels::read(peak, white);
+        assert_eq!((levels.peak, levels.assumed), (drawn, assumed), "{case}");
+        assert!(levels.headroom() > 1.0, "SDL's renderer draws HDR only above 1: {case}");
+        if !assumed {
+            assert_eq!(levels.headroom(), peak / 80.0 / white, "as SDL has it: {case}");
+        }
     }
+}
+
+#[test]
+fn nightjar_speaks_for_the_screen_only_where_sdl_does_not() {
+    let levels = ScreenLevels::read(0.0, 3.0);
+    for has_hdr in [false, true] {
+        assert_eq!(follow_screen(false, has_hdr, Some(levels)), Follow::Set(levels), "also over a report for another screen");
+    }
+    assert_eq!(follow_screen(true, true, Some(levels)), Follow::Keep, "SDL's own levels stay");
+    for sdl_says in [false, true] {
+        assert_eq!(follow_screen(sdl_says, true, None), Follow::Clear, "HDR went off, or a move to a screen in SDR");
+    }
+    assert_eq!(follow_screen(false, false, None), Follow::Keep, "a screen in SDR");
 }
 
 /// Nightjar issue 80: HDR switched on after a start without it left KDE on the OpenGL
@@ -236,7 +275,7 @@ fn the_opengl_renderer_never_takes_hdr_and_no_other_display_helps() {
     let opengl = renderer_takes_hdr(false, false, false);
     assert!(!opengl);
     assert!(!hdr_report_can_come(opengl, true), "no window report can help OpenGL");
-    assert_eq!(hdr_refusal(opengl, true, false), HdrRefusal::RendererSdr);
+    assert_eq!(hdr_refusal(opengl, true), HdrRefusal::RendererSdr);
     assert!(renderer_takes_hdr(true, false, false), "Direct3D 11 follows the window");
     assert!(renderer_takes_hdr(false, true, true));
     assert!(!renderer_takes_hdr(false, true, false));

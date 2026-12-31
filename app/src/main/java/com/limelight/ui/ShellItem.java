@@ -60,13 +60,27 @@ public final class ShellItem extends MaterialButton {
         return stacked;
     }
 
-    /** Where the icon's middle lies from the item's top, once laid out. */
+    /** Where the icon's middle lies from the item's top, once laid out: the same for every word, also one that is set smaller. */
     float iconMiddle() {
         float density = getResources().getDisplayMetrics().density;
-        float word = getLineHeight();
+        float word = getResources().getDimension(R.dimen.nj_type_tab_line);
         float block = getIconSize() + getIconPadding() + word;
         float top = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - block) / 2f;
         return Math.max(PILL_HEIGHT_DP / 2f * density, top + getIconSize() / 2f);
+    }
+
+    /**
+     * The button places its icon by the letters of the word: "Settings" with its g had it higher than "Games", and large type set it
+     * at the foot of the pill.
+     */
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        android.graphics.drawable.Drawable icon = stacked ? getIcon() : null;
+        if (icon == null) return;
+        android.graphics.Rect at = icon.getBounds();
+        int from = Math.round(iconMiddle() - at.height() / 2f) - getPaddingTop();
+        if (at.top != from) icon.setBounds(at.left, from, at.right, from + at.height());
     }
 
     @Override

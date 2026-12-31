@@ -39,14 +39,15 @@ public class DemoLookTest {
         try (var screen = org.robolectric.Robolectric.buildActivity(DemoConnecting.class, intent).setup()) {
             android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             TextView message = dialog.findViewById(R.id.conn_error_message);
-            assertEquals("Der PC hat geantwortet, aber der Stream konnte sich nicht verbinden.", message.getText().toString());
+            assertTrue(message.getText().toString(), message.getText().toString().endsWith(
+                    "Erlaube die Streaming-App in der Firewall des PCs und versuche es erneut."));
             TextView detail = dialog.findViewById(R.id.conn_error_detail_text);
             assertEquals(View.GONE, detail.getVisibility());
             assertTrue(dialog.findViewById(R.id.conn_error_details).performClick());
             assertEquals(View.VISIBLE, detail.getVisibility());
             assertEquals(screen.get().getString(R.string.startup_stream_blocked) + "\n\n"
                     + screen.get().getString(R.string.check_ports_msg) + "\nUDP 47999",
-                    message.getText() + " " + detail.getText());
+                    message.getText() + "\n\n" + detail.getText());
         }
         assertFalse(DemoConsole.PAIRING_DEVICE, DemoConsole.PAIRING_DEVICE.contains("Fold"));
     }

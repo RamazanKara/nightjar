@@ -9,7 +9,7 @@
 //!
 //! | Off | Type | Field |
 //! |---|---|---|
-//! | 0 | u8 | version, 1 |
+//! | 0 | u8 | version, 2; 1 from peers that know neither the waiting state nor reasons 8-10 |
 //! | 1 | u8 | kind: 0 attach request, 1 tunnel ready, 2 detach, 3 status |
 //! | 2 | u16 | reserved, 0 |
 //! | 4 | u32 | request_id: picked by the client, non-zero, names the attachment |
@@ -17,7 +17,9 @@
 //! An attach request goes on with vid u16, pid u16, class u8, speed u8 (as USB/IP numbers
 //! them), busid_len u8 (1-31), name_len u8 (0-64), the ASCII USB/IP busid and the UTF-8
 //! name. A tunnel ready carries the 16-byte token at 8; a status carries state u8 at 8,
-//! reason u8 at 9 and a reserved u16.
+//! reason u8 at 9 and a reserved u16. A host sends a version 1 client only what that knows:
+//! [`UsbMessage::for_version`]. A client whose device the host lets wait ([`UsbState::Waiting`])
+//! uses it for the stream until the tunnel is ready: it may be what signs in at the PC.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -39,7 +41,9 @@ pub const MAX_NAME_BYTES: usize = 64;
 /// Size of a tunnel token.
 pub const TOKEN_BYTES: usize = 16;
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// The first version whose peers know [`UsbState::Waiting`].
+pub const USB_WAITING_VERSION: u8 = 2;
 const ATTACH_REQUEST: u8 = 0;
 const TUNNEL_READY: u8 = 1;
 const DETACH: u8 = 2;
@@ -52,6 +56,9 @@ pub enum UsbState {
     Detached,
     Refused,
     Failed,
+    /// The host attaches the device by itself as soon as it may; the reason says what it waits
+    /// for. Since version 2.
+    Waiting,
 }
 
 impl UsbState {
@@ -61,6 +68,7 @@ impl UsbState {
             Self::Detached => 1,
             Self::Refused => 2,
             Self::Failed => 3,
+            Self::Waiting => 4,
         }
     }
 
@@ -70,6 +78,7 @@ impl UsbState {
             1 => Some(Self::Detached),
             2 => Some(Self::Refused),
             3 => Some(Self::Failed),
+            4 => Some(Self::Waiting),
             _ => None,
         }
     }
@@ -93,6 +102,16 @@ pub enum UsbReason {
     DeviceError,
     /// The stream ended.
     SessionEnd,
+    /// The host's screen is locked: nothing new is attached until somebody signs in. Since
+    /// version 2, as the next two.
+    Locked,
+    /// The device is a network adapter, which the host only takes when its owner allowed them.
+    NetworkAdapter,
+    /// The client asked too often in a short time.
+    TooMany,
+    /// The host's USB/IP driver failed, and it was installed without the restart of Windows its
+    /// installer asks for: that restart is the first thing to try.
+    Restart,
 }
 
 impl UsbReason {
@@ -106,6 +125,10 @@ impl UsbReason {
             Self::TunnelTimeout => 5,
             Self::DeviceError => 6,
             Self::SessionEnd => 7,
+            Self::Locked => 8,
+            Self::NetworkAdapter => 9,
+            Self::TooMany => 10,
+            Self::Restart => 11,
         }
     }
 
@@ -119,6 +142,10 @@ impl UsbReason {
             5 => Some(Self::TunnelTimeout),
             6 => Some(Self::DeviceError),
             7 => Some(Self::SessionEnd),
+            8 => Some(Self::Locked),
+            9 => Some(Self::NetworkAdapter),
+            10 => Some(Self::TooMany),
+            11 => Some(Self::Restart),
             _ => None,
         }
     }
@@ -206,6 +233,38 @@ impl UsbMessage {
             | Self::TunnelReady { request_id, .. }
             | Self::Detach { request_id }
             | Self::Status { request_id, .. } => *request_id,
+        }
+    }
+
+    /// The version of the peer that sent `data`, 0 when there is none.
+    pub fn version(data: &[u8]) -> u8 {
+        data.first().copied().unwrap_or(0)
+    }
+
+    /// What a peer of `version` understands of this message: version 1 drops a status it cannot
+    /// read, so it gets the reason it knows, or none, and nothing about waiting.
+    pub fn for_version(self, version: u8) -> Option<Self> {
+        match self {
+            Self::Status {
+                request_id,
+                state,
+                reason,
+            } if version < USB_WAITING_VERSION => {
+                if state == UsbState::Waiting {
+                    return None;
+                }
+                let reason = match reason {
+                    UsbReason::Restart => UsbReason::Driver,
+                    known if known.wire() <= UsbReason::SessionEnd.wire() => known,
+                    _ => UsbReason::None,
+                };
+                Some(Self::Status {
+                    request_id,
+                    state,
+                    reason,
+                })
+            }
+            other => Some(other),
         }
     }
 
@@ -351,12 +410,13 @@ mod tests {
         for (message, size) in messages.iter().zip(sizes) {
             let wire = message.encode().unwrap();
             assert_eq!(wire.len(), size, "{message:?}");
-            assert_eq!(wire[0], 1);
+            assert_eq!(wire[0], 2);
+            assert_eq!(UsbMessage::version(&wire), 2);
             assert_eq!(wire[4..8], 3u32.to_le_bytes());
             assert_eq!(UsbMessage::decode(&wire).as_ref(), Some(message));
             // A newer version's tail is ignored.
             let mut longer = wire.clone();
-            longer[0] = 2;
+            longer[0] = 3;
             longer.extend_from_slice(&[0xEE; 6]);
             assert_eq!(UsbMessage::decode(&longer).as_ref(), Some(message));
             assert_eq!(UsbMessage::decode(&wire[..size - 1]), None, "{message:?}");
@@ -373,12 +433,13 @@ mod tests {
             UsbState::Detached,
             UsbState::Refused,
             UsbState::Failed,
+            UsbState::Waiting,
         ];
         for (wire, state) in states.into_iter().enumerate() {
             assert_eq!(state.wire(), wire as u8);
             assert_eq!(UsbState::from_wire(wire as u8), Some(state));
         }
-        assert_eq!(UsbState::from_wire(4), None);
+        assert_eq!(UsbState::from_wire(5), None);
         let reasons = [
             UsbReason::None,
             UsbReason::Permission,
@@ -388,12 +449,55 @@ mod tests {
             UsbReason::TunnelTimeout,
             UsbReason::DeviceError,
             UsbReason::SessionEnd,
+            UsbReason::Locked,
+            UsbReason::NetworkAdapter,
+            UsbReason::TooMany,
+            UsbReason::Restart,
         ];
         for (wire, reason) in reasons.into_iter().enumerate() {
             assert_eq!(reason.wire(), wire as u8);
             assert_eq!(UsbReason::from_wire(wire as u8), Some(reason));
         }
-        assert_eq!(UsbReason::from_wire(8), None);
+        assert_eq!(UsbReason::from_wire(12), None);
+    }
+
+    #[test]
+    fn a_version_1_peer_gets_only_states_and_reasons_it_can_read() {
+        let status = |state, reason| UsbMessage::Status {
+            request_id: 4,
+            state,
+            reason,
+        };
+        let locked = status(UsbState::Waiting, UsbReason::Locked);
+        assert_eq!(locked.clone().for_version(1), None);
+        assert_eq!(locked.clone().for_version(2), Some(locked));
+        for reason in [
+            UsbReason::Locked,
+            UsbReason::NetworkAdapter,
+            UsbReason::TooMany,
+        ] {
+            let refused = status(UsbState::Refused, reason);
+            assert_eq!(
+                refused.clone().for_version(1),
+                Some(status(UsbState::Refused, UsbReason::None))
+            );
+            assert_eq!(refused.clone().for_version(2), Some(refused));
+        }
+        // It says that the driver failed, all that such a peer has words for.
+        let failed = status(UsbState::Failed, UsbReason::Restart);
+        assert_eq!(
+            failed.clone().for_version(1),
+            Some(status(UsbState::Failed, UsbReason::Driver))
+        );
+        assert_eq!(failed.clone().for_version(2), Some(failed));
+        for old in [
+            status(UsbState::Failed, UsbReason::SessionEnd),
+            status(UsbState::Refused, UsbReason::Limit),
+            UsbMessage::Detach { request_id: 4 },
+        ] {
+            assert_eq!(old.clone().for_version(1), Some(old));
+        }
+        assert_eq!(UsbMessage::version(&[]), 0);
     }
 
     #[test]
@@ -441,10 +545,10 @@ mod tests {
             reason: UsbReason::None,
         };
         let mut wire = status.encode().unwrap();
-        wire[8] = 4;
+        wire[8] = 5;
         assert_eq!(UsbMessage::decode(&wire), None, "unknown state");
         wire[8] = 0;
-        wire[9] = 8;
+        wire[9] = 12;
         assert_eq!(UsbMessage::decode(&wire), None, "unknown reason");
 
         let ready = UsbMessage::TunnelReady {

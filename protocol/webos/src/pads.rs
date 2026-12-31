@@ -345,27 +345,38 @@ struct Pad {
     game_light: bool,
 }
 
-/// What a controller's motors were last told. The PC says once that they run and once that they
-/// stop, while SDL lets them run only for [`crate::sdl::RUMBLE_MS`] after each request.
+/// What the PC wants of a controller's motors, and what they were last told. The PC says once that
+/// they run and once that they stop, while SDL lets them run only for [`crate::sdl::RUMBLE_MS`]
+/// after each request.
 #[derive(Clone, Copy, Debug, Default)]
-struct Motors(Option<(u16, u16, Instant)>);
+struct Motors {
+    wanted: (u16, u16),
+    running: Option<(u16, u16, Instant)>,
+}
 
 impl Motors {
     /// Well inside `RUMBLE_MS`, so a slow frame leaves no gap.
     const AGAIN: Duration = Duration::from_secs(2);
 
-    fn set(&mut self, low: u16, high: u16, now: Instant) {
-        self.0 = (low != 0 || high != 0).then_some((low, high, now));
-    }
-
-    /// The levels to ask for again, once the last request is [`Self::AGAIN`] old.
-    fn due(&mut self, now: Instant) -> Option<(u16, u16)> {
-        let (low, high, at) = self.0.as_mut()?;
-        if now.saturating_duration_since(*at) < Self::AGAIN {
-            return None;
+    /// What to tell the motors now, if anything: what the PC wants as `feel` has it, or to be
+    /// `still`, and that again once the last request is [`Self::AGAIN`] old.
+    fn due(&mut self, now: Instant, feel: RumbleFeel, still: bool) -> Option<(u16, u16)> {
+        let (low, high) = if still {
+            (0, 0)
+        } else {
+            (rumble::shape(self.wanted.0, feel), rumble::shape(self.wanted.1, feel))
+        };
+        match self.running {
+            None if (low, high) == (0, 0) => return None,
+            Some((l, h, at))
+                if (l, h) == (low, high) && now.saturating_duration_since(at) < Self::AGAIN =>
+            {
+                return None;
+            }
+            _ => {}
         }
-        *at = now;
-        Some((*low, *high))
+        self.running = (low != 0 || high != 0).then_some((low, high, now));
+        Some((low, high))
     }
 }
 
@@ -488,6 +499,8 @@ pub struct Pads {
     /// The button that lets the gyro through ("Gyro button").
     gyro_button: GyroButton,
     rumble_feel: RumbleFeel,
+    /// The Control Center is open, or the app is in the background: the motors rest meanwhile.
+    still: bool,
     /// Emulated controller's kind (`CTYPE_*`), unknown with Automatic.
     forced_ctype: u8,
 }
@@ -515,6 +528,7 @@ impl Default for Pads {
             motion: false,
             gyro_button: GyroButton::Always,
             rumble_feel: RumbleFeel::default(),
+            still: false,
             forced_ctype: CTYPE_UNKNOWN,
         }
     }
@@ -788,8 +802,7 @@ impl Pads {
         }
     }
 
-    /// Stops rumble on every connected controller (when opening the Control Center or ending a
-    /// stream).
+    /// Ends rumble on every connected controller (when a stream ends).
     pub fn stop_rumble(&mut self, sdl: &Sdl) {
         for pad in self.pads.values_mut() {
             pad.motors = Motors::default();
@@ -1290,34 +1303,31 @@ impl Pads {
 
     /// Rumble the host asked for on gamepad `number`, shaped by the Vibration setting.
     pub fn rumble(&mut self, sdl: &Sdl, number: u16, low: u16, high: u16) {
-        if !rumble::allows(self.rumble_feel.is_off()) {
-            return;
-        }
-        let (low, high) = (rumble::shape(low, self.rumble_feel), rumble::shape(high, self.rumble_feel));
+        let (feel, still) = (self.rumble_feel, self.still);
         for pad in self
             .pads
             .values_mut()
             .filter(|p| u16::from(p.sent_as) == number && p.controller.rumble)
         {
-            pad.motors.set(low, high, Instant::now());
-            pad.controller.rumble(sdl, low, high);
+            pad.motors.wanted = (low, high);
+            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still) {
+                pad.controller.rumble(sdl, low, high);
+            }
         }
     }
 
     /// [`Self::rumble`] for the motors in the triggers, where the controller has them.
     pub fn rumble_triggers(&mut self, sdl: &Sdl, number: u16, left: u16, right: u16) {
-        if !rumble::allows(self.rumble_feel.is_off()) {
-            return;
-        }
-        let feel = self.rumble_feel;
-        let (left, right) = (rumble::shape(left, feel), rumble::shape(right, feel));
+        let (feel, still) = (self.rumble_feel, self.still);
         for pad in self
             .pads
             .values_mut()
             .filter(|p| u16::from(p.sent_as) == number && p.controller.trigger_rumble)
         {
-            pad.trigger_motors.set(left, right, Instant::now());
-            pad.controller.rumble_triggers(sdl, left, right);
+            pad.trigger_motors.wanted = (left, right);
+            if let Some((left, right)) = pad.trigger_motors.due(Instant::now(), feel, still) {
+                pad.controller.rumble_triggers(sdl, left, right);
+            }
         }
     }
 
@@ -1343,13 +1353,16 @@ impl Pads {
             })
     }
 
-    /// Keeps a rumble going that the PC has not ended yet.
-    pub fn keep_rumbling(&mut self, sdl: &Sdl, now: Instant) {
+    /// Keeps a rumble going that the PC has not ended yet; while `still` the motors rest, and
+    /// then go on with what the PC wants by that time.
+    pub fn keep_rumbling(&mut self, sdl: &Sdl, now: Instant, still: bool) {
+        self.still = still;
+        let feel = self.rumble_feel;
         for pad in self.pads.values_mut() {
-            if let Some((low, high)) = pad.motors.due(now) {
+            if let Some((low, high)) = pad.motors.due(now, feel, still) {
                 pad.controller.rumble(sdl, low, high);
             }
-            if let Some((left, right)) = pad.trigger_motors.due(now) {
+            if let Some((left, right)) = pad.trigger_motors.due(now, feel, still) {
                 pad.controller.rumble_triggers(sdl, left, right);
             }
         }
@@ -1524,22 +1537,55 @@ mod tests {
     #[test]
     fn a_rumble_runs_until_the_pc_ends_it() {
         let limit = Duration::from_millis(u64::from(crate::sdl::RUMBLE_MS));
+        let feel = RumbleFeel::Standard;
         let mut motors = Motors::default();
         let mut now = Instant::now();
-        assert_eq!(motors.due(now), None);
-        motors.set(9_000, 0, now);
+        assert_eq!(motors.due(now, feel, false), None);
+        motors.wanted = (9_000, 0);
+        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)));
         // The main loop looks at least every 200 ms; the motors never run out in 20 seconds.
         let mut asked = now;
         for _ in 0..100 {
             now += Duration::from_millis(200);
-            if let Some(levels) = motors.due(now) {
+            if let Some(levels) = motors.due(now, feel, false) {
                 assert_eq!(levels, (9_000, 0));
                 asked = now;
             }
             assert!(now - asked < limit / 2);
         }
-        motors.set(0, 0, now);
-        assert_eq!(motors.due(now + limit), None);
+        motors.wanted = (0, 0);
+        assert_eq!(motors.due(now, feel, false), Some((0, 0)));
+        assert_eq!(motors.due(now + limit, feel, false), None);
+    }
+
+    /// What the PC sends while the Control Center is open starts nothing, and back in the game
+    /// the motors do what it wants by then.
+    #[test]
+    fn the_motors_rest_in_the_control_center_and_then_go_on() {
+        let feel = RumbleFeel::Standard;
+        let now = Instant::now();
+        let mut motors = Motors {
+            wanted: (9_000, 0),
+            ..Default::default()
+        };
+        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)));
+        assert_eq!(motors.due(now, feel, true), Some((0, 0)));
+        for at in [now, now + Motors::AGAIN] {
+            assert_eq!(motors.due(at, feel, true), None);
+        }
+        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)), "it still goes on");
+        assert_eq!(motors.due(now, feel, true), Some((0, 0)));
+        motors.wanted = (0, 4_000);
+        assert_eq!(motors.due(now, feel, true), None);
+        assert_eq!(motors.due(now, feel, false), Some((0, 4_000)), "the newest one");
+        assert_eq!(motors.due(now, feel, true), Some((0, 0)));
+        motors.wanted = (0, 0);
+        assert_eq!(motors.due(now, feel, false), None, "it ended meanwhile");
+        // Vibration was turned off there.
+        motors.wanted = (9_000, 0);
+        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)));
+        assert_eq!(motors.due(now, RumbleFeel::Off, false), Some((0, 0)));
+        assert_eq!(motors.due(now, RumbleFeel::Off, false), None);
     }
 
     #[test]

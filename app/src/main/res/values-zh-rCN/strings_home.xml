@@ -8,9 +8,21 @@
     <string name="pc_menu_settings">为此电脑自定义</string>
     <string name="pc_menu_resume_game">继续 %1$s</string>
     <string name="pc_menu_quit_game">退出 %1$s</string>
-    <string name="discovery_still_looking">尚未找到电脑。电脑上需要安装免费的串流应用，例如 Apollo、Rubylight、Sunshine 或 Vibepollo。请确认应用正在运行，且两台设备在同一网络中。</string>
     <string name="pc_settings_wake_needs_mac">在电脑开机时连接，然后检查电脑上的网络唤醒设置。</string>
     <string name="host_wake_needs_mac">在电脑开机时连接，以便 Nightjar 获取唤醒地址。</string>
     <string name="pc_menu_end_session">结束会话</string>
     <string name="pc_menu_end_session_confirm">要结束电脑上的会话吗？\n你打开的程序仍在电脑上运行。</string>
+    <string name="first_run_none">尚未找到电脑</string>
+    <string name="first_run_step_app">在装有游戏的电脑上打开 rubylight.de，安装免费的 Rubylight。也可以使用 Apollo、Sunshine 或 Vibepollo。</string>
+    <string name="first_run_step_router">用网线或 Wi-Fi 将电脑和此设备连接到同一个路由器。</string>
+    <string name="first_run_step_appears">你的电脑会自动出现在这里。</string>
+    <string name="first_run_step_scan">你的电脑会自动出现在这里。也可以扫描电脑上显示的二维码。</string>
+    <string name="first_run_choose">选择你的电脑</string>
+    <string name="first_run_pair">选择“配对”，然后在电脑上输入 PIN 码，只需这一次。</string>
+    <string name="first_run_offline">此设备未连接到网络。请用网线或 Wi-Fi 将它连接到电脑所在的路由器。</string>
+    <string name="first_run_mobile_data">此设备仅使用移动数据。请将它连接到电脑所用路由器的 Wi-Fi。</string>
+    <string name="first_run_vpn">VPN 已开启，可能会使电脑无法被发现。请先暂停 VPN，直到电脑出现。</string>
+    <string name="first_run_wifi_settings">Wi-Fi 设置</string>
+    <string name="first_run_vpn_settings">VPN 设置</string>
+    <string name="home_setup_line">选择一个游戏即可开始玩。Nightjar 已为此设备和 %1$s 选好设置，你无需更改任何内容。</string>
 </resources>

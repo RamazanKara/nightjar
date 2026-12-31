@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">PC がこのストリームを開始できませんでした。\n\n%1$s（エラー %2$d）</string>
+    <string name="startup_host_message">PC がこのストリームを開始できませんでした。\nPC からの応答: %1$s（エラー %2$d）</string>
     <string name="startup_launch_cancelled">起動をキャンセルしました。</string>
     <string name="startup_confirmation_timed_out">時間内に確認されませんでした。もう一度起動してください。</string>
     <string name="startup_confirmation_rejected">確認する前に PC のセッションが変わりました。もう一度起動してください。</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">このデバイスでは映像を開始できませんでした。\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">このデバイスではこの映像を再生できません。\n\n%1$s</string>
     <string name="pyrowave_link_notice">%1$d × %2$d、%3$d fps の PyroWave には %4$d Mbps が必要ですが、この接続の速度は %5$d Mbps です。</string>
-    <string name="startup_not_started">ストリームを開始できませんでした。\n\nエラー %1$s</string>
+    <string name="startup_not_started">ストリームを開始できませんでした。\nNightjar と PC の配信アプリが最新か確認してください（エラー %1$s）。</string>
     <string name="startup_audio_failed">このデバイスで音声を開始できませんでした。音声出力を確認してから、もう一度お試しください。</string>
+    <string name="no_picture_blocked">PC は応答しましたが、ファイアウォールまたはルーターがストリームをブロックしています。\nPC のファイアウォールで配信アプリを許可してから、もう一度お試しください。</string>
+    <string name="no_picture_pc_failed">PC が映像を送信できませんでした。\nもう一度お試しください。繰り返し起きる場合は、PC を再起動し、グラフィックスドライバーを更新してください。</string>
+    <string name="no_picture_lost">PC ではエラーが報告されていませんが、このデバイスに映像が届いていません。\nVPN またはルーターがブロックしている可能性があります。VPN を切るか、別のネットワークでお試しください。</string>
 </resources>

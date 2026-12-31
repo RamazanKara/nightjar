@@ -158,6 +158,8 @@ fn parse_launch_request(v: &Value) -> Result<LaunchRequest, Error> {
         session_switch: v["session_switch"].as_bool().unwrap_or(false),
         clipboard_sync: v["clipboard_sync"].as_bool().unwrap_or(false),
         launch_curtain: v["launch_curtain"].as_bool().unwrap_or(false),
+        // Only Steam on the player's own device has a use for it, and Android has none.
+        running_game: false,
         auto_rate: serde_json::from_value(v["auto_rate"].clone()).ok(),
         party_audio: v["party_audio"].as_bool().unwrap_or(false),
         motion_cover: v["motion_cover"].as_bool().unwrap_or(false),

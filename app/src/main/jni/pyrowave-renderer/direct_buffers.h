@@ -85,7 +85,11 @@ public:
         if (count_ < MAX) buffers_[count_++].state = State::Free;
     }
 
-    bool stuck(int64_t nowNs) const { return noneSinceNs_ != 0 && nowNs - noneSinceNs_ >= STUCK_NS; }
+    // Of a window out of view the compositor may keep them all: only the time since `inViewSinceNs`
+    // counts, INT64_MAX while it is hidden.
+    bool stuck(int64_t nowNs, int64_t inViewSinceNs) const {
+        return noneSinceNs_ != 0 && nowNs - std::max(noneSinceNs_, inViewSinceNs) >= STUCK_NS;
+    }
 
     // What the compositor's answer to a picture has to be told with
     struct Handed {

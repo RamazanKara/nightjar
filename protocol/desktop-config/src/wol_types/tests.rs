@@ -39,7 +39,7 @@ fn custom_ports_keep_fixed_wake_ports_and_do_not_wrap() {
 
 fn host(mac: Option<&str>, wake_macs: &[&str], wake_broadcasts: &[&str]) -> HostRecord {
     HostRecord {
-        address: "192.168.4.20".into(),
+        address: "192.168.6.20".into(),
         other_addresses: vec!["10.0.0.20".into()],
         mac: mac.map(Into::into),
         wake_macs: wake_macs.iter().map(|m| m.to_string()).collect(),
@@ -50,7 +50,7 @@ fn host(mac: Option<&str>, wake_macs: &[&str], wake_broadcasts: &[&str]) -> Host
 
 fn links() -> Links {
     Links {
-        broadcasts: BTreeSet::from([Ipv4Addr::new(192, 168, 4, 255)]),
+        broadcasts: BTreeSet::from([Ipv4Addr::new(192, 168, 6, 255)]),
         ipv6: BTreeSet::from([7]),
     }
 }
@@ -80,13 +80,13 @@ fn the_users_own_macs_wake_the_pc_too() {
     assert_eq!(plan(&host, &links()).err().as_deref(), Some(NO_MAC));
     host.own_wake_macs = vec!["0a:00:27:00:00:05".into()];
     assert!(host.can_wake());
-    host.mac = Some("02:7c:16:b4:13:4f".into());
+    host.mac = Some("02:3c:5a:b7:2d:6e".into());
     host.wake_macs = vec!["0a:00:27:00:00:05".into()];
     let plan = plan(&host, &links()).unwrap();
     assert_eq!(
         plan.payloads,
         [
-            magic_packet("02:7c:16:b4:13:4f").unwrap(),
+            magic_packet("02:3c:5a:b7:2d:6e").unwrap(),
             magic_packet("0a:00:27:00:00:05").unwrap()
         ]
     );
@@ -95,15 +95,15 @@ fn the_users_own_macs_wake_the_pc_too() {
 #[test]
 fn two_macs_go_to_every_address_broadcast_and_port() {
     let host = host(
-        Some("02-7C-16-B4-13-4F"),
-        &["02:7c:16:b4:13:4f", "0a:00:27:00:00:05"],
-        &["10.0.0.255", "192.168.4.255"],
+        Some("02-3C-5A-B7-2D-6E"),
+        &["02:3c:5a:b7:2d:6e", "0a:00:27:00:00:05"],
+        &["10.0.0.255", "192.168.6.255"],
     );
     let plan = plan(&host, &links()).unwrap();
     assert_eq!(
         plan.payloads,
         [
-            magic_packet("02:7c:16:b4:13:4f").unwrap(),
+            magic_packet("02:3c:5a:b7:2d:6e").unwrap(),
             magic_packet("0a:00:27:00:00:05").unwrap()
         ]
     );
@@ -117,8 +117,8 @@ fn two_macs_go_to_every_address_broadcast_and_port() {
         [
             "10.0.0.20",
             "10.0.0.255",
-            "192.168.4.20",
-            "192.168.4.255",
+            "192.168.6.20",
+            "192.168.6.255",
             "255.255.255.255"
         ]
         .map(String::from)
@@ -224,13 +224,13 @@ fn wake_targets_are_normal_and_bounded() {
     }
     };
     let mut wake: Wake = serde_json::from_str(
-        r#"{"revision":1,"primary":"02-7C-16-B4-13-4F","targets":[],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
+        r#"{"revision":1,"primary":"02-3C-5A-B7-2D-6E","targets":[],"system":{"sleep":"s3","modern_standby":false,"hibernate":false,"fast_startup":"inactive","shutdown_wake":"firmware_unknown"},"idle_sleep":{"state":"off","minutes":0,"reason":null}}"#,
     )
     .unwrap();
     wake.targets = vec![
         target(
-            "02:7c:16:b4:13:4f",
-            &["192.168.4.255", "pc.lan", "192.168.4.255"],
+            "02:3c:5a:b7:2d:6e",
+            &["192.168.6.255", "pc.lan", "192.168.6.255"],
         ),
         target("00:00:00:00:00:00", &["10.0.0.255"]),
         target("bad", &["300.0.0.1"]),
@@ -239,8 +239,8 @@ fn wake_targets_are_normal_and_bounded() {
         .extend((0..10).map(|i| target(&format!("0a:00:27:00:00:{i:02x}"), &[])));
     let (macs, broadcasts) = targets(&wake);
     assert_eq!(macs.len(), MAX_MACS);
-    assert_eq!(&macs[..2], ["02:7c:16:b4:13:4f", "0a:00:27:00:00:00"]);
-    assert_eq!(broadcasts, ["192.168.4.255", "10.0.0.255"]);
+    assert_eq!(&macs[..2], ["02:3c:5a:b7:2d:6e", "0a:00:27:00:00:00"]);
+    assert_eq!(broadcasts, ["192.168.6.255", "10.0.0.255"]);
 }
 
 fn ms(at: u64) -> Duration {

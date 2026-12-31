@@ -142,6 +142,7 @@ fn reason_name(reason: Reason) -> &'static str {
         Reason::PairingApprovePermission => "PAIRING_APPROVE_PERMISSION",
         Reason::FilePermission => "FILE_PERMISSION",
         Reason::UsbPermission => "USB_PERMISSION",
+        Reason::UsbSetup => "USB_SETUP",
         Reason::FolderPermission => "FOLDER_PERMISSION",
     }
 }

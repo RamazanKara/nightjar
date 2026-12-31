@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">Il decoder di questo dispositivo non supporta la dimensione ruotata, quindi lo stream mantiene la sua forma e viene adattato.</string>
     <string name="stream_flip_screen">Capovolgi schermo di 180°</string>
     <string name="stream_flip_unavailable">Il capovolgimento non è disponibile in finestra o su uno schermo esterno.</string>
+    <string name="title_screen_timeout">Schermo durante lo streaming</string>
+    <string name="summary_screen_timeout">«Sempre acceso» tiene acceso lo schermo per tutto lo streaming. Con un tempo, dopo quell\'intervallo senza tasti, tocchi, mouse o controller valgono lo spegnimento dello schermo o il salvaschermo del dispositivo, e qualsiasi input lo tiene di nuovo acceso. I movimenti del giroscopio di un controller non contano.</string>
+    <string name="screen_timeout_never">Sempre acceso</string>
+    <string name="screen_timeout_5">Spegni dopo 5 minuti senza input</string>
+    <string name="screen_timeout_10">Spegni dopo 10 minuti senza input</string>
+    <string name="screen_timeout_20">Spegni dopo 20 minuti senza input</string>
+    <string name="screen_timeout_30">Spegni dopo 30 minuti senza input</string>
 </resources>

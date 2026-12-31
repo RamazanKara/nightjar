@@ -448,7 +448,7 @@ impl Launcher {
         draw_culled_rows(
             ui,
             grid.rows(games.len()),
-            |_| cover_height(grid.width) + Caption::NAME.height(),
+            |_| cover_height(grid.width) + Caption::name(grid.width).height(),
             &pinned,
             |ui, row| {
                 ui.horizontal_top(|ui| {
@@ -459,7 +459,7 @@ impl Launcher {
                         let key = format!("saved:{app}");
                         let response = ui.add_enabled(game.details, |ui: &mut Ui| {
                             let cover = Id::unique(("saved-cover", host, app));
-                            let (badge, caption) = (Badge::None, Caption::NAME);
+                            let (badge, caption) = (Badge::None, Caption::name(grid.width));
                             let width = grid.width;
                             poster(ui, &key, cover, game.title, art, badge, caption, width)
                         });

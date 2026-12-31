@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">未選択</string>
     <string name="stream_web_ui_leaves">ブラウザを開くとストリームから離れますが、ゲームは PC 上で実行され続けます。</string>
     <string name="stream_menu_hint">コントロールセンターを開くには: %1$s。</string>
-    <string name="stream_menu_hint_swipe">画面の端から内側にスワイプして戻る</string>
-    <string name="stream_menu_hint_buttons">下から上にスワイプして [戻る] をタップ</string>
+    <string name="stream_menu_hint_swipe">画面の端から内側に2回スワイプ</string>
+    <string name="stream_menu_hint_buttons">上から下にスワイプして [戻る] をタップ</string>
     <string name="stream_menu_hint_back">[戻る] を押す</string>
     <string name="stream_menu_hint_controller">コントローラーで %1$s を押す</string>
     <string name="stream_menu_hint_keyboard">%1$s を押す</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">保護を確認できません</string>
     <string name="stream_programs_keep_running">開いているプログラムは PC で実行されたままです。</string>
     <string name="stream_end_session_desktop_confirm">離れて PC を元に戻しますか？\nPCの画面と音声は元に戻ります。開いているプログラムはPCで実行されたままです。</string>
+    <string name="stream_menu_hint_first">メニューを開く、またはゲームから離れるには: %1$s。</string>
 </resources>

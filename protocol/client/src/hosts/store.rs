@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nightjar_policy::hosts::{
-    EndpointSlot, HostSlots, SharedHostFields, keep_readable_hosts, sync_shared_from_slots,
-    sync_slots_from_shared,
+    EndpointSlot, HostSlots, MISSED_DAYS_TO_DROP, SIBLING_OF, SharedHostFields, is_handed_out,
+    keep_readable_hosts, sync_shared_from_slots, sync_slots_from_shared,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -75,6 +75,44 @@ impl HostEntry {
         self.pinned_endpoint = slots.pinned.clone();
     }
 
+    /// Keeps that a PC was paired when `self`, about to replace `saved`, has lost the certificate.
+    fn remember_pairing(&mut self, saved: &HostEntry) {
+        self.shared.was_paired |= saved.shared.was_paired
+            || saved.shared.server_certificate.is_some()
+                && self.shared.server_certificate.is_none();
+    }
+
+    /// A PC the network brought and nobody did anything with, which discovery finds again when it
+    /// is back. Its internet address alone keeps nothing: every PC found at home gets one.
+    fn only_discovered(&self) -> bool {
+        let shared = &self.shared;
+        let found_at = [&self.local_endpoint, &self.ipv6_endpoint]
+            .into_iter()
+            .flatten()
+            .map(|slot| slot.address.as_str())
+            .chain((!shared.address.is_empty()).then_some(shared.address.as_str()));
+        shared.server_certificate.is_none()
+            && !shared.was_paired
+            && shared.internet_play.is_none()
+            && !shared.manual
+            && self.manual_endpoint.is_none()
+            && shared.alias.is_none()
+            && shared.pinned_address.is_none()
+            && self.pinned_endpoint.is_none()
+            && shared.own_wake_macs.is_empty()
+            && shared.quit_on_leave.is_empty()
+            && shared.notices.is_empty()
+            && shared.full_chroma == Default::default()
+            && self
+                .extra
+                .iter()
+                .all(|(key, value)| key == SIBLING_OF || holds_nothing(value))
+            && found_at.clone().next().is_some()
+            && found_at
+                .chain(shared.other_addresses.iter().map(String::as_str))
+                .all(is_handed_out)
+    }
+
     /// Whether any of the four candidate Android endpoint slots is populated.
     pub fn has_android_slots(&self) -> bool {
         self.local_endpoint.is_some()
@@ -105,6 +143,16 @@ pub struct HostStore {
     read_only: bool,
     lock: Arc<std::sync::Mutex<()>>,
     unreadable: Arc<UnreadableGuard>,
+}
+
+/// What a TV's save writes for the settings a PC does not have.
+fn holds_nothing(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Array(list) => list.is_empty(),
+        Value::Object(map) => map.is_empty(),
+        _ => false,
+    }
 }
 
 fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> HostEntry {
@@ -185,6 +233,11 @@ fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> Ho
     if incoming.shared.full_chroma == Default::default() {
         incoming.shared.full_chroma = existing.shared.full_chroma.clone();
     }
+    if incoming.shared.missed_day == 0 {
+        incoming.shared.missed_days = existing.shared.missed_days;
+        incoming.shared.missed_day = existing.shared.missed_day;
+    }
+    incoming.shared.pairs_by_pake |= existing.shared.pairs_by_pake;
     if incoming.shared.internet_play.is_none() {
         incoming.shared.internet_play = existing.shared.internet_play.clone();
     }
@@ -334,7 +387,8 @@ impl HostStore {
             .iter_mut()
             .find(|e| e.shared.unique_id == entry.shared.unique_id)
         {
-            let merged = merge_preserving_desktop(existing, entry);
+            let mut merged = merge_preserving_desktop(existing, entry);
+            merged.remember_pairing(existing);
             if *existing == merged {
                 return Ok(false);
             }
@@ -367,6 +421,7 @@ impl HostStore {
                     .entry(key.clone())
                     .or_insert_with(|| value.clone());
             }
+            entry.remember_pairing(existing);
             if *existing == entry {
                 return Ok(false);
             }
@@ -377,6 +432,48 @@ impl HostStore {
         entries.push(entry);
         self.write_unlocked(&entries)?;
         Ok(true)
+    }
+
+    /// A PC that could be dropped did not answer on `day`. Changes only that count, in a saved PC
+    /// that still is there: another handle or app may have saved or removed it meanwhile. Returns
+    /// the saved count and day.
+    pub fn note_missed(&self, uuid: &str, day: u32) -> io::Result<Option<(u32, u32)>> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries: Vec<HostEntry> = self.read_kept_unlocked(|_| {});
+        let Some(entry) = entries
+            .iter_mut()
+            .find(|e| e.shared.unique_id == uuid && e.only_discovered())
+        else {
+            return Ok(None);
+        };
+        let new = entry.shared.miss(day);
+        let missed = (entry.shared.missed_days, entry.shared.missed_day);
+        if new {
+            self.write_unlocked(&entries)?;
+        }
+        Ok(Some(missed))
+    }
+
+    /// Drops the PCs that were only ever discovered and did not answer on
+    /// [`MISSED_DAYS_TO_DROP`] days, but none that is `used`, which must not read this
+    /// folder's files: their lock is held. Returns their IDs.
+    pub fn prune_stale_unpaired(&self, used: impl Fn(&str) -> bool) -> io::Result<Vec<String>> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries: Vec<HostEntry> = self.read_kept_unlocked(|_| {});
+        let mut dropped = Vec::new();
+        entries.retain(|e| {
+            let stays = e.shared.missed_days < MISSED_DAYS_TO_DROP
+                || !e.only_discovered()
+                || used(&e.shared.unique_id);
+            if !stays {
+                dropped.push(e.shared.unique_id.clone());
+            }
+            stays
+        });
+        if !dropped.is_empty() {
+            self.write_unlocked(&entries)?;
+        }
+        Ok(dropped)
     }
 
     pub fn delete_by_uuid(&self, uuid: &str) -> io::Result<bool> {

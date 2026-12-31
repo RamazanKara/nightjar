@@ -3,4 +3,3 @@
 
 ## desktop
 - The round button stays where you drag it, in later streams too.
-- Fixed: a second mouse pointer from the PC showed in the picture while the Control Center was open.

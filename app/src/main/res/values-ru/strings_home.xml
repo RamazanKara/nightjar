@@ -8,9 +8,21 @@
     <string name="pc_menu_settings">Настроить для этого ПК</string>
     <string name="pc_menu_resume_game">Продолжить %1$s</string>
     <string name="pc_menu_quit_game">Закрыть %1$s</string>
-    <string name="discovery_still_looking">ПК пока не найден. На ПК нужно бесплатное приложение для трансляции, например Apollo, Rubylight, Sunshine или Vibepollo. Проверьте, что оно запущено и оба устройства находятся в одной сети.</string>
     <string name="pc_settings_wake_needs_mac">Подключитесь к включённому компьютеру и проверьте на нём настройки Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Подключитесь к включённому компьютеру, чтобы Nightjar мог получить адрес для пробуждения.</string>
     <string name="pc_menu_end_session">Завершить сеанс</string>
     <string name="pc_menu_end_session_confirm">Завершить сеанс на ПК?\nОткрытые программы продолжат работать на ПК.</string>
+    <string name="first_run_none">ПК пока не найден</string>
+    <string name="first_run_step_app">На ПК с играми откройте rubylight.de и установите Rubylight. Это бесплатно. Apollo, Sunshine и Vibepollo тоже подойдут.</string>
+    <string name="first_run_step_router">Подключите ПК и это устройство к одному роутеру, кабелем или по Wi-Fi.</string>
+    <string name="first_run_step_appears">Ваш ПК сам появится здесь.</string>
+    <string name="first_run_step_scan">Ваш ПК сам появится здесь. Или отсканируйте QR-код на его экране.</string>
+    <string name="first_run_choose">Выберите ПК</string>
+    <string name="first_run_pair">Нажмите «Выполнить сопряжение». Затем введите PIN-код на ПК, только один раз.</string>
+    <string name="first_run_offline">Это устройство не подключено к сети. Подключите его к тому же роутеру, что и ПК, кабелем или по Wi-Fi.</string>
+    <string name="first_run_mobile_data">Это устройство использует только мобильный интернет. Подключите его к Wi-Fi роутера, к которому подключён ПК.</string>
+    <string name="first_run_vpn">Включён VPN, и он может скрывать ПК. Приостановите его, пока ПК не появится.</string>
+    <string name="first_run_wifi_settings">Настройки Wi-Fi</string>
+    <string name="first_run_vpn_settings">Настройки VPN</string>
+    <string name="home_setup_line">Выберите игру, чтобы начать. Nightjar уже подобрал настройки для этого устройства и %1$s, менять ничего не нужно.</string>
 </resources>

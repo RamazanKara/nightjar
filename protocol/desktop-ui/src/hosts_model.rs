@@ -762,6 +762,31 @@ impl Host {
         }
     }
 
+    /// "Set up USB devices" for a PC that is not ready for them: Ok to press it, or what it waits
+    /// for. None where nothing is missing, or nothing this device could do about it.
+    pub fn usb_setup_option(&self) -> Option<Result<(), &'static str>> {
+        use rubylight_native_api::usb::UsbHostState;
+        if self.reach != Reach::Online || !self.paired() {
+            return None;
+        }
+        let usb = self
+            .native
+            .capabilities
+            .as_ref()?
+            .capabilities
+            .usb
+            .as_ref()?;
+        match usb.state {
+            UsbHostState::NeedsSetup => Some(Ok(())),
+            UsbHostState::SettingUp => Some(Err(en("Being set up on the PC…"))),
+            UsbHostState::NeedsRestart => Some(Err(en("Restart the PC once"))),
+            UsbHostState::NeedsAdministrator => {
+                Some(Err(en("The PC’s web UI shows how, under Devices")))
+            }
+            _ => None,
+        }
+    }
+
     pub fn update_offer(&self) -> Option<&str> {
         if self.reach != Reach::Online || !self.paired() || !self.native.host_control() {
             return None;
@@ -1032,6 +1057,8 @@ pub fn pair_failure_text(advice: &str, kind: PairFailureKind, words: Option<Stri
 pub const PAIR_UNVERIFIED: &str = en(
     "The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.",
 );
+pub const PAIR_OLDER_WAY: &str =
+    en("Update Rubylight on this PC. It no longer offers the safe way to pair.");
 pub const PAIR_NETWORK: &str =
     en("Use the same network and start the PC’s streaming app. Check its firewall, then retry.");
 pub const PAIR_LINK_MISMATCH: &str = en(
@@ -1086,6 +1113,11 @@ pub const INVITE_KNOWN_PC: &str = en(
     "This invite is for a PC that is already on your list with another certificate, so Nightjar did not join it and changed nothing. If that PC was set up again, remove it from the list and open the invite again.",
 );
 pub const UNPAIR_FAILED: &str = en("Failed to unpair. The PC may still list this device.");
+/// Only this device's side of the pairing could be ended: the PC has another certificate now, or
+/// another one has its address.
+pub const UNPAIR_HERE_ONLY: &str = en(
+    "This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.",
+);
 pub const UNPAIR_NOT_PAIRED: &str = en("Device was not paired.");
 pub const QUIT_OTHER_DEVICE: &str =
     en("Another device started this game, so it can only be quit from that device or on the PC.");

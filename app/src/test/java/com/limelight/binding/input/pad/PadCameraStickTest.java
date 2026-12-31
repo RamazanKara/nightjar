@@ -55,6 +55,18 @@ public class PadCameraStickTest {
         }
     }
 
+    @Test public void aGamesOwnDeadzoneIsSkippedAndTheRimStaysTheRim() {
+        // nightjar#497: a slow swipe, 5 % of a full push, in a game that ignores 24 % of its stick.
+        for (int i = 0; i < 10; i++) move(.15f, 0, 10);
+        assertTrue("the game ignored it: " + stick.x(), stick.x() < .24f);
+        stick.stop();
+        stick.setGameDeadzone(.24f);
+        for (int i = 0; i < 10; i++) move(.15f, 0, 10);
+        assertEquals(.24f + .76f * .05f, stick.x(), .005f);
+        for (int i = 0; i < 10; i++) move(30, 0, 10);
+        assertEquals(1, stick.x(), .001f);
+    }
+
     @Test public void theFingersSpeedIsThePush() {
         // 1 dp every 10 ms is 100 dp/s, a third of the speed that reaches the rim.
         for (int i = 0; i < 10; i++) move(1, 0, 10);

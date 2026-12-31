@@ -415,6 +415,21 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     public synchronized void stop() { lifecycle.stopHandler(); }
     public void destroy() { lifecycle.destroyHandler(); }
     public boolean hasUsbControllers() { return !usbDeviceContexts.isEmpty(); }
+
+    /** Whether a button, stick or trigger is held as it is, which sends nothing new. The drift of a stick at rest is not. */
+    public boolean holdsInput() {
+        for (InputDeviceContext context : inputDeviceContexts.values()) if (holdsInput(context)) return true;
+        for (UsbDeviceContext context : usbDeviceContexts.values()) if (holdsInput(context)) return true;
+        return holdsInput(defaultContext) || holdsInput(handheldContext);
+    }
+
+    // The values as the PC gets them: a trigger that rests at -1 is 0 here.
+    private static boolean holdsInput(GenericControllerContext context) {
+        return ControllerActivity.played(context.inputMap, context.leftStickX / 32767f, context.leftStickY / 32767f,
+                context.rightStickX / 32767f, context.rightStickY / 32767f,
+                (context.leftTrigger & 0xFF) / 255f, (context.rightTrigger & 0xFF) / 255f);
+    }
+
     public void resyncPadCapture() { captureGeneration.incrementAndGet(); }
 
     public void setPadCapture(PadCapture capture) {

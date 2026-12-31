@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Власна область</string>
     <string name="pad_zone_auto_sprint">Автоспринт при відхиленні</string>
     <string name="pad_zone_deadzone">Мертва зона</string>
+    <string name="pad_zone_game_deadzone">Пропускати мертву зону гри</string>
+    <string name="pad_zone_game_deadzone_hint">Збільшуйте, доки повільний рух пальця не почне ледь повертати камеру.</string>
     <string name="pad_zone_sensitivity">Чутливість</string>
     <string name="pad_zone_invert_y">Інвертувати Y</string>
     <string name="pad_zone_accel_linear">Крива: Лінійна</string>

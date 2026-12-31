@@ -30,6 +30,7 @@ import androidx.core.widget.TextViewCompat;
 
 import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
+import com.limelight.nvstream.jni.NightjarSessionJni;
 
 /**
  * Connecting, launching and a failed connection, in one window of its own over the stream's still empty surface: the game's art fills
@@ -535,10 +536,9 @@ public final class ConnectingScreen {
         what.setText(title.isEmpty() ? pc.getText() : pc.getText().length() == 0 ? title :
                 activity.getString(R.string.library_item_description, title, pc.getText()));
         dialog.findViewById(R.id.conn_error_status).setVisibility(what.getText().length() == 0 ? View.GONE : View.VISIBLE);
-        // A PC can send diagnostic paragraphs after its first localized sentence.
-        int split = FailureMessage.summaryEnd(activity, message);
-        CharSequence summary = split > 0 ? message.subSequence(0, split) : message;
-        CharSequence detail = split > 0 ? message.subSequence(split, message.length()).toString().trim() : "";
+        String whole = message == null ? "" : message.toString().trim();
+        String summary = NightjarSessionJni.failureLead(whole);
+        String detail = whole.substring(summary.length()).trim();
         ((TextView) dialog.findViewById(R.id.conn_error_message)).setText(summary);
         MenuRow settings = dialog.findViewById(R.id.conn_settings);
         CharSequence facts = actions.streamSettings();
@@ -955,7 +955,9 @@ public final class ConnectingScreen {
         int foot = stage + (phone ? px(action == rows ? 0 : BELOW_ART) : -px(metrics.underActions));
         // Large type and a low window take the free space before they push the action out of sight.
         foot = Math.min(foot, height - px(8) - (action == rows ? actionHigh : 0));
-        int gap = Math.max(fits ? least : px(4), foot - bar - onStage);
+        // Words that need more height than that keep clear of Back as long as the window has it.
+        int clear = Math.max(least, Math.min(px(12), height - px(8) - bar - onStage - (action == rows ? actionHigh : 0)));
+        int gap = Math.max(fits ? clear : px(4), foot - bar - onStage);
         foot = bar + gap + onStage;
         resize(dialog.findViewById(R.id.conn_error_gap), ViewGroup.LayoutParams.MATCH_PARENT, gap);
 

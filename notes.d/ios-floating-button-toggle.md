@@ -1,2 +1,0 @@
-## desktop
-- **Hide the on-screen menu button while you play (iPhone and iPad):** Set **Three-finger tap** or **Four-finger tap** to **On-screen menu button**, and a tap hides or shows it. With **L3+R3 for the menu button** on, both sticks pressed together do the same. The tap also works on Windows and Linux PCs with a touch screen. Thanks to **JustAnotherPU** (@JustAnotherPU, [#502](https://github.com/RamazanKara/Rubylight/pull/502)).

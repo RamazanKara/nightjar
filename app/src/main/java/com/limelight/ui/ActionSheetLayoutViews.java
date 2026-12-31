@@ -144,6 +144,8 @@ final class ActionSheetLayoutViews {
         private boolean pressedOutside;
         private android.view.View anchor;
         private int columns = 1;
+        private androidx.core.graphics.Insets safe = androidx.core.graphics.Insets.NONE;
+        private android.graphics.Rect half;
 
         PanelFrameBase(Context context, android.view.View panel, int margin) {
             super(context);
@@ -154,9 +156,27 @@ final class ActionSheetLayoutViews {
             ViewCompat.setOnApplyWindowInsetsListener(this, (view, insets) -> {
                 androidx.core.graphics.Insets bars = insets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                safe = bars;
+                pad();
                 return insets;
             });
+        }
+
+        /** The half of a half-open screen the panel has to itself; null for the whole window. */
+        void setHalf(android.graphics.Rect half) {
+            this.half = half;
+            pad();
+        }
+
+        private void pad() {
+            int left = safe.left, top = safe.top, right = safe.right;
+            if (half != null) {
+                left = Math.max(left, half.left);
+                top = Math.max(top, half.top);
+                int width = getRootView().getWidth() > 0 ? getRootView().getWidth() : getResources().getDisplayMetrics().widthPixels;
+                right = Math.max(right, width - half.right);
+            }
+            setPadding(left, top, right, safe.bottom);
         }
 
         void setOnOutsideTap(Runnable onOutsideTap) {

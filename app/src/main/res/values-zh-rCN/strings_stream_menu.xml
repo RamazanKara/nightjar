@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">未选择</string>
     <string name="stream_web_ui_leaves">打开浏览器会离开串流；游戏会继续在电脑上运行。</string>
     <string name="stream_menu_hint">如需打开控制中心，请%1$s。</string>
-    <string name="stream_menu_hint_swipe">从屏幕边缘向内滑动返回</string>
-    <string name="stream_menu_hint_buttons">从底部向上滑动并点按“返回”</string>
+    <string name="stream_menu_hint_swipe">从屏幕边缘向内滑动两次</string>
+    <string name="stream_menu_hint_buttons">从顶部向下滑动并点按“返回”</string>
     <string name="stream_menu_hint_back">按“返回”</string>
     <string name="stream_menu_hint_controller">在手柄上同时按 %1$s</string>
     <string name="stream_menu_hint_keyboard">按 %1$s</string>
@@ -180,4 +180,5 @@
     <string name="stream_privacy_curtain_unconfirmed">遮挡未确认</string>
     <string name="stream_programs_keep_running">你打开的程序仍在电脑上运行。</string>
     <string name="stream_end_session_desktop_confirm">离开并恢复电脑？\n电脑会恢复自己的屏幕和声音，你打开的程序仍在电脑上运行。</string>
+    <string name="stream_menu_hint_first">如需打开菜单或退出，请%1$s。</string>
 </resources>
