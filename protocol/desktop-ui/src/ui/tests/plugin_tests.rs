@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::Theme;
 
+mod placing;
 mod trial_pages;
 
 const FORMS: [(&str, [f32; 2]); 4] = [
@@ -10,6 +11,14 @@ const FORMS: [(&str, [f32; 2]); 4] = [
     ("tablet", [1024., 768.]),
     ("desktop", [1280., 800.]),
     ("tv", [960., 540.]),
+];
+/// More screens to look at by hand, with `NIGHTJAR_SHOTS_ALL` set.
+const MORE_FORMS: [(&str, [f32; 2]); 5] = [
+    ("open-up", [750., 832.]),
+    ("open-side", [832., 750.]),
+    ("deck", [1280., 720.]),
+    ("wide", [1920., 1080.]),
+    ("portrait", [834., 1194.]),
 ];
 
 fn scene(form: &str, size: [f32; 2], day: bool) -> Frames {
@@ -20,7 +29,7 @@ fn scene(form: &str, size: [f32; 2], day: bool) -> Frames {
     let mut hosts = Hosts::without_discovery(demo::records(), Arc::new(|| {}));
     demo::fill(&mut hosts, &mut l, &ctx);
     l.tv = form == "tv";
-    l.ios = matches!(form, "phone" | "tablet");
+    l.ios = !matches!(form, "desktop" | "deck" | "wide" | "tv");
     l.settings.theme = if day { Theme::Light } else { Theme::Dark };
     l.auto_zoom = Some(100);
     let mut f = Frames::over(ctx, l, hosts);
@@ -310,7 +319,12 @@ fn plugin_pictures() {
         return preview_tiles(&dir);
     };
     std::fs::create_dir_all(&dir).unwrap();
-    for (form, size) in FORMS {
+    let more: &[_] = if std::env::var_os("NIGHTJAR_SHOTS_ALL").is_some() {
+        &MORE_FORMS
+    } else {
+        &[]
+    };
+    for &(form, size) in FORMS.iter().chain(more) {
         for theme in ["night", "day"] {
             for language in ["en", "de", "ja"] {
                 let mut f = picture_scene(form, size, theme == "day", language, &src);
@@ -386,8 +400,10 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         )
     };
     focused(&f, play);
-    let center = f.ctx.read_response(other).unwrap().rect.center().x
-        < f.ctx.read_response(play).unwrap().rect.center().x;
+    let [star, main] = [other, play].map(|id| f.ctx.read_response(id).unwrap().rect);
+    let center = star.center().x < main.center().x;
+    // A stage with room has the other buttons in a row of their own under Play.
+    let below = star.top() >= main.bottom();
     if game {
         pad_press(
             &mut f,
@@ -398,8 +414,9 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
             },
         );
         focused(&f, other);
-        if center {
+        if center && !below {
             pad_press(&mut f, Key::ArrowRight);
+            focused(&f, play);
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
@@ -468,7 +485,12 @@ fn preview_tiles(dir: &std::path::Path) {
 fn compare_original_look() {
     let dir = std::path::PathBuf::from(std::env::var_os("NIGHTJAR_SHOTS").unwrap()).join("after");
     std::fs::create_dir_all(&dir).unwrap();
-    for (form, size) in FORMS {
+    let more: &[_] = if std::env::var_os("NIGHTJAR_SHOTS_ALL").is_some() {
+        &MORE_FORMS
+    } else {
+        &[]
+    };
+    for &(form, size) in FORMS.iter().chain(more) {
         for theme in ["night", "day"] {
             let mut f = scene(form, size, theme == "day");
             for (name, page) in [("home", demo::Page::Home), ("game", demo::Page::Game)] {

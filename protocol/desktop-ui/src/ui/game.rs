@@ -6,7 +6,7 @@ use super::dialogs::{open_game_of, picture_of};
 use super::frame::Form;
 use super::glass;
 use super::home::{Known, MainAction, game_lines, live_running};
-use super::stage::{ACTION_GAP, Line, Picture, Placed, Stage};
+use super::stage::{Ask, Fit, Line, Offer, Picture, Placed, Stage, action_gap};
 use super::*;
 use egui::Shape;
 
@@ -102,6 +102,24 @@ impl GameRow {
 const COLUMNS_FROM: f32 = 680.0;
 /// The widest the rows get when nothing stands beside them.
 const ROWS_MOST: f32 = t::LAYOUT_SETTINGS_MAX_WIDTH;
+/// The same for one of a look's two columns.
+const LOOK_ROWS_MOST: f32 = 960.0;
+
+/// Between the two columns under a stage, where `width` has room for two.
+pub(super) fn aside(ctx: &egui::Context, width: f32) -> Option<f32> {
+    let gap = if Form::of(ctx) == Form::Desktop {
+        space::XXXL
+    } else {
+        space::XXL
+    };
+    (width >= COLUMNS_FROM && !frame::is_narrow(ctx))
+        .then(|| crate::theme::plugin_metrics::gap(gap))
+}
+
+/// Between the two halves of a look's page: its columns, the boxes over them and a wide picture all begin there.
+pub(super) fn middle(ctx: &egui::Context, width: f32) -> f32 {
+    aside(ctx, width).unwrap_or_else(|| covers::cover_gap(Form::of(ctx)))
+}
 
 impl Launcher {
     pub(super) fn game(
@@ -195,9 +213,17 @@ impl Launcher {
         .on_page(
             ui,
             None,
-            self.plugins.look.as_deref(),
-            true,
-            view.hosts.facts(&facts_key),
+            &Ask {
+                recipe: self.plugins.look.as_deref(),
+                game: true,
+                cover: 1.0,
+                dock: false,
+                details: view.hosts.facts(&facts_key),
+                fit: &|ui, offer| {
+                    self.game_buttons(ui, host, source, game, &state, problem.is_some(), offer)
+                        .1
+                },
+            },
         );
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
@@ -241,10 +267,6 @@ impl Launcher {
         let alike = blocks.is_some_and(|b| b.contains(&Block::Alike));
         let style = recipe.map_or(Style::Line, |p| p.facts);
         let blocks = blocks.map(|b| [b.contains(&Block::Ratings), b.contains(&Block::Time)]);
-        let floor =
-            self.plugins.look.as_ref().is_some_and(|l| {
-                l.parts.background.kind == nightjar_policy::plugin::Background::Floor
-            });
         if style == Style::Tiles
             && let Some(l) = &self.plugins.look
             && l.parts.game.stage != nightjar_policy::plugin::Stage::Center
@@ -260,11 +282,7 @@ impl Launcher {
             None
         };
         let page = ui.available_rect_before_wrap();
-        let gap = if form == Form::Desktop {
-            crate::theme::plugin_metrics::gap(space::XXXL)
-        } else {
-            crate::theme::plugin_metrics::gap(space::XXL)
-        };
+        let aside = aside(ui.ctx(), page.width());
         let clips = self.dvr_clips.state_for(host_id).is_some_and(|open| {
             open.clips.iter().any(|clip| {
                 clip.app_title == game.title && rubylight_native_api::dvr::valid_clip_id(&clip.id)
@@ -272,7 +290,7 @@ impl Launcher {
         });
         let info = facts.is_some() || !personal.is_empty() || store.is_some();
         let about = info || clips;
-        let beside = about && page.width() >= COLUMNS_FROM && !frame::is_narrow(ui.ctx());
+        let beside = about && aside.is_some();
         // iPhone Duo open and held sideways: a column at each side of its fold.
         let columns = safe_area::duo_columns(ui.ctx(), page.left(), page.right());
         let (left, right) = match columns {
@@ -281,6 +299,7 @@ impl Launcher {
                 Rect::from_x_y_ranges(right, page.y_range()),
             ),
             _ if beside => {
+                let gap = aside.unwrap_or_default();
                 let half = ((page.width() - gap) / 2.0).floor();
                 (
                     page.with_max_x(page.left() + half),
@@ -288,6 +307,12 @@ impl Launcher {
                 )
             }
             _ => (page, page),
+        };
+        // A look's columns end where its stage does. On a very wide page the lines stay short enough to follow.
+        let most = match self.plugins.look {
+            Some(_) if beside => ROWS_MOST.max(LOOK_ROWS_MOST),
+            Some(_) => page.width(),
+            None => ROWS_MOST,
         };
         let mut bottom = page.top();
         let room = |rect: Rect| {
@@ -297,8 +322,7 @@ impl Launcher {
         };
         if about {
             ui.scope_builder(room(left), |ui| {
-                ui.set_max_width(left.width().min(ROWS_MOST));
-                let panel = floor.then(|| ui.painter().add(Shape::Noop));
+                ui.set_max_width(left.width().min(most));
                 if clips {
                     column_heading(ui, tr("Clips"));
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
@@ -314,12 +338,6 @@ impl Launcher {
                     self.paint_rows(ui, &[store], host, commands);
                     flush_group_run(ui.ctx());
                 }
-                if let Some(slot) = panel {
-                    ui.painter().set(
-                        slot,
-                        Shape::rect_filled(ui.min_rect().expand(10.), 0., *SURFACE),
-                    );
-                }
                 bottom = ui.cursor().top();
             });
         }
@@ -329,7 +347,7 @@ impl Launcher {
             right
         };
         ui.scope_builder(room(controls), |ui| {
-            ui.set_max_width(controls.width().min(ROWS_MOST));
+            ui.set_max_width(controls.width().min(most));
             column_heading(ui, tr("Options"));
             let mut rows = self.game_rows(host, source, game, &state, update, &sources);
             let panel = Id::unique(("game-streams", host_id, app_id, &game.install_id));
@@ -417,13 +435,6 @@ impl Launcher {
         placed: &Placed,
         commands: &mut Vec<Command>,
     ) {
-        let room = placed.actions;
-        let gap = if self.plugins.look.is_some() {
-            18.
-        } else {
-            ACTION_GAP
-        };
-        let height = Size::STAGE.height;
         let star = console::favourite_of(source, game);
         let starred = console::is_starred(source, game, &self.favourites);
         let star_does = if starred {
@@ -433,110 +444,29 @@ impl Launcher {
         };
         let star_said = tr(star_does);
         let star_icon = if starred { Icon::StarOn } else { Icon::Star };
-        let retry = quiet(Icon::Refresh, tr("Try again"), tr("Try again"), placed);
-        let retry_w = if problem { retry.width(ui) + gap } else { 0.0 };
         let target = GameTarget::Library {
             app: game.app_id,
             favourite: false,
         };
-        // Nothing to choose while Play is off.
-        let monitors = if state.can_play {
-            self.monitors_for(host, target)
+        let monitor = self.monitor_pill(ui, host, game, state);
+        let (main, fit, way) =
+            self.game_buttons(ui, host, source, game, state, problem, placed.offer());
+        let (worded, star_word, options_word) = way.words();
+        let retry_word = if placed.round.is_some() {
+            ""
         } else {
-            &[]
+            tr("Try again")
         };
-        let picked = host.record.launch_monitor.as_deref();
-        let monitor = (!monitors.is_empty()).then(|| monitor::pill(ui, monitors, picked));
-        let monitor_face = |worded: bool| {
-            monitor.as_ref().map(|pill| {
-                let words = if worded { pill.words.as_str() } else { "" };
-                quiet(Icon::Monitor, words, &pill.said, placed)
-            })
-        };
-        let words = [
-            quiet(star_icon, tr("Favourite"), star_said, placed),
-            quiet(Icon::Sliders, tr("Options"), tr("Options"), placed),
-        ];
-        let icons = [
-            quiet(star_icon, "", star_said, placed),
-            quiet(Icon::Sliders, "", tr("Options"), placed),
-        ];
-        // From the most words to none. The monitor keeps its name the longest: the others' icons
-        // say what they do.
-        let mut ways: Vec<Vec<Face<'_>>> = Vec::new();
-        for (worded, rest) in [(true, words), (true, icons), (false, icons)] {
-            ways.push(monitor_face(worded).into_iter().chain(rest).collect());
-        }
-        let center = room.height() > height && !problem && monitor.is_none();
-        let count = ways[0].len() as f32;
-        let phone = Form::of(ui.ctx()) == Form::Phone;
-        let whole = room.width() - retry_w;
-        let beside_icons = whole - count * (height + gap);
-        let most = if phone { whole } else { beside_icons };
-        let main: MainAction = self.main_action(ui, host, game, state, most);
-        let main_w = main.face().width(ui);
-        let under = !center && phone && MainAction::least_width(ui, main.label) > beside_icons;
-        if under
-            && self
-                .plugins
-                .look
-                .as_ref()
-                .is_some_and(|p| p.parts.game.stage != nightjar_policy::plugin::Stage::Side)
-        {
-            // The alternate stage reserves one row. At large text sizes a
-            // phone can need the secondary controls on their own line.
-            ui.add_space(height + gap);
-        }
-        let share = (room.width() - (count - 1.0) * gap) / count;
-        let fits = |faces: &[Face<'_>]| {
-            let mut widths = faces.iter().map(|face| face.width(ui));
-            if under {
-                widths.all(|width| width <= share)
-            } else {
-                !phone && main_w + widths.sum::<f32>() + count * gap <= whole
-            }
-        };
-        let faces = ways
-            .iter()
-            .find(|faces| !center && fits(faces))
-            .unwrap_or_else(|| ways.last().expect("the icons"));
-        let widths: Vec<f32> = faces
-            .iter()
-            .map(|face| if under { share } else { face.width(ui) })
-            .collect();
-        let width = if under {
-            whole
-        } else {
-            let left = (whole - widths.iter().sum::<f32>() - count * gap).max(height);
-            if phone { left } else { main_w.min(left) }
-        };
-        let mut next = room.min;
-        let mut index = 0;
-        let mut place = |width: f32, on_next_row: bool| {
-            if center {
-                let x = 0.5 * (room.height() + height) + gap;
-                let (offset, edge) = match index {
-                    0 => (0., room.height()),
-                    1 => (-x, height),
-                    _ => (x, height),
-                };
-                index += 1;
-                return Rect::from_center_size(room.center() + vec2(offset, 0.), Vec2::splat(edge));
-            }
-            if on_next_row {
-                next = pos2(room.left(), room.top() + height + gap);
-            }
-            let rect = Rect::from_min_size(next, vec2(width, height));
-            next.x = rect.right() + gap;
-            rect
-        };
-
-        let play_rect = place(width, false);
+        let retry = quiet(Icon::Refresh, retry_word, tr("Try again"), placed);
+        let (play_rect, rest) = placed.buttons(&fit);
+        let last = rest.last().copied().unwrap_or(play_rect);
+        let mut rest = rest.into_iter();
+        let mut place = || rest.next().expect("a place for each button");
         let play = button_in(
             ui,
             play_rect,
             Id::unique("game-play"),
-            main.stage_face(ui, placed, center),
+            main.stage_face(ui, placed, play_rect),
             main.enabled,
         );
         if !main.enabled && self.restore_key.as_deref() == Some("play") {
@@ -544,6 +474,16 @@ impl Launcher {
             self.focus_screen = true;
         }
         self.focus_item(&play, "play", main.enabled);
+        let first_other = match &monitor {
+            _ if problem => "game-retry",
+            Some(_) => "game-monitor",
+            None => "game-star",
+        };
+        placed.sideways(
+            &play,
+            Some(Id::unique(first_other)),
+            Id::unique("game-options"),
+        );
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -557,19 +497,18 @@ impl Launcher {
         // start.
         let mut first = !main.enabled;
         if problem {
-            let rect = place(retry_w - gap, false);
+            let rect = place();
             let r = button_in(ui, rect, Id::unique("game-retry"), retry, true);
             self.focus_item(&r, "game-retry", std::mem::take(&mut first));
             if r.clicked() {
                 commands.push(Command::ReadAppsAgain(host.id));
             }
         }
-        let mut buttons = faces.iter().zip(&widths);
-        let mut next_row = under;
         if let Some(pill) = &monitor {
-            let (face, width) = buttons.next().expect("the monitor's face");
-            let rect = place(*width, std::mem::take(&mut next_row));
-            let r = button_in(ui, rect, Id::unique("game-monitor"), *face, true)
+            let words = if worded { pill.words.as_str() } else { "" };
+            let face = quiet(Icon::Monitor, words, &pill.said, placed);
+            let rect = place();
+            let r = button_in(ui, rect, Id::unique("game-monitor"), face, true)
                 .on_hover_text(&pill.said);
             self.focus_item(&r, "monitor", std::mem::take(&mut first));
             if r.clicked() {
@@ -581,9 +520,8 @@ impl Launcher {
                 self.open_menu(menu, Anchor::Under(rect), "monitor".into());
             }
         }
-        let (face, width) = buttons.next().expect("Favourite's face");
-        let rect = place(*width, next_row);
-        let r = button_in(ui, rect, Id::unique("game-star"), *face, star.is_some())
+        let face = quiet(star_icon, star_word, star_said, placed);
+        let r = button_in(ui, place(), Id::unique("game-star"), face, star.is_some())
             .on_hover_text(star_said);
         self.focus_item(
             &r,
@@ -598,15 +536,133 @@ impl Launcher {
         if let Some(anchor) = menu_request_going(ui, &r, None, star_does) {
             self.open_menu(options(), anchor, "favourite".into());
         }
-        let (face, width) = buttons.next().expect("Options' face");
-        let rect = place(*width, false);
-        let r = button_in(ui, rect, Id::unique("game-options"), *face, true);
+        let face = quiet(Icon::Sliders, options_word, tr("Options"), placed);
+        let rect = place();
+        let r = button_in(ui, rect, Id::unique("game-options"), face, true);
         self.focus_item(&r, "options", std::mem::take(&mut first));
         if r.clicked() {
             self.open_menu(options(), Anchor::Below(rect), "options".into());
         }
+        if fit.under.is_some() {
+            ui.advance_cursor_after_rect(play_rect.union(last));
+        }
+    }
+
+    /// The monitor the game starts on, where there is a choice. Nothing to choose while Play is off.
+    fn monitor_pill(
+        &self,
+        ui: &Ui,
+        host: &Host,
+        game: &rubylight_native_api::library::Game,
+        state: &PlayState,
+    ) -> Option<monitor::Pill> {
+        let monitors = if state.can_play {
+            let target = GameTarget::Library {
+                app: game.app_id,
+                favourite: false,
+            };
+            self.monitors_for(host, target)
+        } else {
+            &[]
+        };
+        let picked = host.record.launch_monitor.as_deref();
+        (!monitors.is_empty()).then(|| monitor::pill(ui, monitors, picked))
+    }
+
+    /// How the page's buttons use what the stage offers them, and which of them say their word.
+    #[allow(clippy::too_many_arguments)]
+    fn game_buttons(
+        &self,
+        ui: &Ui,
+        host: &Host,
+        source: &Source<'_>,
+        game: &rubylight_native_api::library::Game,
+        state: &PlayState,
+        problem: bool,
+        offer: Offer,
+    ) -> (MainAction, Fit, Way) {
+        let (gap, height) = (action_gap(), Size::STAGE.height);
+        let width = |icon: Icon, words: &str| {
+            Face::new(Some(icon), words, Tone::Quiet, Size::STAGE).width(ui)
+        };
+        let monitor = self.monitor_pill(ui, host, game, state);
+        let star = if console::is_starred(source, game, &self.favourites) {
+            Icon::StarOn
+        } else {
+            Icon::Star
+        };
+        let widths = |way: Way| -> Vec<f32> {
+            let (worded, star_word, options_word) = way.words();
+            let pill = monitor.as_ref().map(|pill| {
+                let words = if worded { pill.words.as_str() } else { "" };
+                width(Icon::Monitor, words)
+            });
+            let rest = [width(star, star_word), width(Icon::Sliders, options_word)];
+            pill.into_iter().chain(rest).collect()
+        };
+        let count = 2.0 + f32::from(u8::from(monitor.is_some()));
+        let retry = if offer.round { "" } else { tr("Try again") };
+        let retry = problem.then(|| width(Icon::Refresh, retry));
+        let whole = offer.width - retry.map_or(0.0, |width| width + gap);
+        let beside_icons = whole - count * (height + gap);
+        let most = if offer.wide { whole } else { beside_icons };
+        let main = self.main_action(ui, host, game, state, most);
+        let main_w = main.face().width(ui);
+        let least = MainAction::least_width(ui, main.label);
+        let under =
+            !offer.round && least > beside_icons && (offer.wide || self.plugins.look.is_some());
+        let share = (offer.width - (count - 1.0) * gap) / count;
+        let fits = |way: Way| {
+            let widths = widths(way);
+            if under {
+                widths.iter().all(|&width| width <= share)
+            } else {
+                !offer.wide && main_w + widths.iter().sum::<f32>() + count * gap <= whole
+            }
+        };
+        let way = [Way::Words, Way::Monitor, Way::Icons]
+            .into_iter()
+            .find(|&way| !offer.round && fits(way))
+            .unwrap_or(Way::Icons);
+        let mut rest = widths(way);
         if under {
-            ui.advance_cursor_after_rect(Rect::from_min_max(room.min, rect.max));
+            rest.fill(share);
+        }
+        let main_w = if under {
+            whole
+        } else {
+            let left = (whole - rest.iter().sum::<f32>() - count * gap).max(height);
+            if offer.wide { left } else { main_w.min(left) }
+        };
+        if let Some(retry) = retry {
+            rest.insert(0, retry);
+        }
+        let fit = Fit {
+            main: main_w,
+            rest,
+            // Try again stays beside Play.
+            under: under.then_some(usize::from(problem)),
+        };
+        (main, fit, way)
+    }
+}
+
+/// How much a game's buttons beside Play say, from the most words to none. The monitor keeps its name the longest: the
+/// others' icons say what they do.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Words,
+    Monitor,
+    Icons,
+}
+
+impl Way {
+    /// Whether the monitor has its name, and the words of Favourite and Options.
+    fn words(self) -> (bool, &'static str, &'static str) {
+        match self {
+            Way::Words => (true, tr("Favourite"), tr("Options")),
+            Way::Monitor => (true, "", ""),
+            Way::Icons => (false, "", ""),
         }
     }
 }

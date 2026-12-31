@@ -56,7 +56,7 @@ pub fn scroll_into_view(ui: &egui::Ui, rect: egui::Rect, top_inset: f32) {
 }
 
 fn holds(ui: &egui::Ui, response: &egui::Response) -> bool {
-    if response.layer_id != ui.layer_id() {
+    if response.layer_id != ui.layer_id() || crate::ui::frame::in_dock(ui.ctx(), response.rect) {
         return false;
     }
     if response.interact_rect.is_positive() {

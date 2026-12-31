@@ -414,15 +414,26 @@ fn time_to_beat(ui: &mut Ui, times: &[(&'static str, String)], room: f32) {
     }
 }
 
-/// A fact's name over its value.
-pub(super) fn fact(ui: &mut Ui, name: &str, value: &str, width: Option<f32>) {
-    let room = width.unwrap_or(f32::INFINITY);
+/// A fact's name and its value, laid out for `room`.
+fn fact_words(ui: &Ui, name: &str, value: &str, room: f32) -> [std::sync::Arc<egui::Galley>; 2] {
     let quiet = *ON_SURFACE_VARIANT;
     let name_font = regular(t::TYPE_SUB_SIZE);
     let key = words(name, name_font, t::TYPE_SUB_LINE, quiet, room);
     let value_font = semibold(t::TYPE_BODY_SIZE);
     let text = words(value, value_font, t::TYPE_BODY_LINE, *ON_SURFACE, room);
-    let (key, text) = (ui.painter().layout_job(key), ui.painter().layout_job(text));
+    [ui.painter().layout_job(key), ui.painter().layout_job(text)]
+}
+
+/// How high [`fact`] is at this width.
+pub(super) fn fact_height(ui: &Ui, name: &str, value: &str, room: f32) -> f32 {
+    let [key, text] = fact_words(ui, name, value, room);
+    key.size().y + text.size().y
+}
+
+/// A fact's name over its value.
+pub(super) fn fact(ui: &mut Ui, name: &str, value: &str, width: Option<f32>) {
+    let quiet = *ON_SURFACE_VARIANT;
+    let [key, text] = fact_words(ui, name, value, width.unwrap_or(f32::INFINITY));
     let size = vec2(
         width.unwrap_or_else(|| key.size().x.max(text.size().x)),
         key.size().y + text.size().y,

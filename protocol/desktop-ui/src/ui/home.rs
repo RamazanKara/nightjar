@@ -250,6 +250,7 @@ impl Launcher {
     ) {
         let to_top = self.chrome_to_top();
         let mut first = true;
+        self.docked_stage(ui, view, sources, &data, &mut first, commands);
         self.page_scrolled = stage_scroll(ui, "home", to_top, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let before = self.focused_key.clone();
@@ -267,6 +268,44 @@ impl Launcher {
         });
     }
 
+    /// A look's one line for the game to continue, right over a phone's destinations: a thumb reaches it there, and the
+    /// games have the page over it.
+    fn docked_stage(
+        &mut self,
+        ui: &mut Ui,
+        view: &View<'_>,
+        sources: &[Source<'_>],
+        data: &HomeData,
+        first: &mut bool,
+        commands: &mut Vec<Command>,
+    ) {
+        let ctx = ui.ctx().clone();
+        let look = self.plugins.look.as_deref();
+        let docks = data.hero.is_some() && look.is_some_and(|look| stage::docks(&ctx, look));
+        let mut height = 0.0;
+        if docks {
+            // As high as it was last. A look or a size that is new here draws the frame again.
+            let before = frame::dock(&ctx).max(1.0);
+            let page = frame::page_rect(&ctx);
+            let (left, right) = frame::margins(&ctx);
+            let place = Rect::from_min_max(
+                pos2(page.left() + left, page.bottom()),
+                pos2(page.right() - right, page.bottom() + before),
+            );
+            ui.scope_builder(UiBuilder::new().max_rect(place), |ui| {
+                // The focus on Play asks for it to be in view: a scroll area of its own takes that, or the page would scroll.
+                egui::ScrollArea::neither()
+                    .id_salt("home-dock")
+                    .show(ui, |ui| {
+                        let placed =
+                            self.home_stage(ui, view, sources, data, true, first, commands);
+                        height = placed.map_or(0.0, |placed| placed.stage.height());
+                    });
+            });
+        }
+        frame::set_dock(&ctx, height);
+    }
+
     /// The stage, and what a PC or another device has to say under it.
     fn home_top(
         &mut self,
@@ -279,9 +318,13 @@ impl Launcher {
     ) {
         // Where the window starts on the page, which scrolls.
         let top = ui.cursor().top();
-        let staged = self.home_stage(ui, view, sources, data, first, commands);
-        if staged.is_none() {
-            if library_loading(self, view) {
+        let docked = frame::dock(ui.ctx()) > 0.0;
+        let staged = !docked
+            && self
+                .home_stage(ui, view, sources, data, false, first, commands)
+                .is_some();
+        if !staged {
+            if docked || library_loading(self, view) {
                 // The shelves take the stage's place under the bar until the first game is known.
                 ui.add_space(
                     frame::bar_end(ui.ctx()) + crate::theme::plugin_metrics::gap(space::S),
@@ -522,22 +565,20 @@ impl Launcher {
         }
     }
 
+    /// The grid of a look's pages: its shelves, the library and a search stand in the same columns.
+    pub(super) fn look_cells(&self, ctx: &egui::Context) -> Option<nightjar_policy::plugin::Cells> {
+        crate::theme::plugin::active()?;
+        let look = self.plugins.look.as_deref()?;
+        Some(stage::cells(ctx, look, self.home_view().size.scale()))
+    }
+
     /// The width of a cover on a shelf, at the player's size for covers.
     fn shelf_cover(&self, ctx: &egui::Context) -> f32 {
+        if let Some(cells) = self.look_cells(ctx) {
+            return cells.shelf.floor();
+        }
         let width = shelves::cover_width(ctx);
         let scale = self.home_view().size.scale();
-        if let Some(p) = crate::theme::plugin::active() {
-            use nightjar_policy::plugin::Covers;
-            let ratio = match p.covers {
-                Covers::Wide => 1.48,
-                Covers::Square => 1.08,
-                Covers::Poster if self.tv => 0.76,
-                Covers::Poster => 1.0,
-            };
-            return (scale * width * ratio)
-                .round()
-                .min(ctx.content_rect().width() * 0.72);
-        }
         let Some(room) = shelves::low_room(ctx) else {
             return (width * scale).round();
         };
@@ -549,6 +590,18 @@ impl Launcher {
         } else {
             (width * scale).round().min(fits.max(72.0))
         }
+    }
+
+    /// Between a shelf's covers. Where a look's shelf has whole columns, the last one ends at the page's margin like a grid's.
+    fn shelf_gap(&self, ui: &Ui, width: f32) -> f32 {
+        let Some(cells) = self.look_cells(ui.ctx()) else {
+            return shelves::gap();
+        };
+        let columns = f32::from(cells.columns);
+        if columns < 2.0 || (cells.shelf - cells.width).abs() > 0.01 {
+            return shelves::gap();
+        }
+        (ui.available_width() - width * columns) / (columns - 1.0)
     }
 
     /// Covers side by side under their heading.
@@ -568,8 +621,8 @@ impl Launcher {
         let id = Id::unique(("shelf", heading.key));
         self.shelf_heading(ui, heading, gap);
         let top = ui.cursor().top() - shelves::HEAD_H;
-        let caption = Caption::for_row(items.iter().map(|item| item.badge));
         let width = self.shelf_cover(ui.ctx());
+        let caption = Caption::for_row(items.iter().map(|item| item.badge), width);
         let size = vec2(width, cover_height(width) + caption.height());
         let wants_first = std::mem::take(first);
         let mut pinned = Vec::new();
@@ -621,7 +674,8 @@ impl Launcher {
                 );
             });
         } else {
-            let row = shelves::row_of_covers(ui, id, items.len(), size, &pinned, |ui, n| {
+            let gap = self.shelf_gap(ui, width);
+            let row = shelves::row_of_covers(ui, id, items.len(), size, gap, &pinned, |ui, n| {
                 let takes = wants_first && n == 0;
                 if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
                     unstarred = Some(n);
@@ -697,7 +751,7 @@ impl Launcher {
         };
         let caption = |line: usize| {
             let shown = &row.game_indices[grid.row(line, count)];
-            Caption::for_row(shown.iter().map(|&idx| badge_of(&entries[idx])))
+            Caption::for_row(shown.iter().map(|&idx| badge_of(&entries[idx])), grid.width)
         };
         let height = |line: usize| {
             if list {

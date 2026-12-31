@@ -337,7 +337,7 @@ impl Launcher {
         // The page heading scrolls away, so every cover needs its own name.
         let caption = |row: usize| {
             let badges = line_of(row).iter().map(|&n| home::badge_of(&pool[n]));
-            Caption::for_row(badges)
+            Caption::for_row(badges, grid.width)
         };
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = grid.row_gap;

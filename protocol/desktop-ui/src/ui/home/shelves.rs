@@ -68,6 +68,11 @@ pub(super) fn shelf_gap(ctx: &egui::Context, under_stage: bool) -> f32 {
     gap - HEAD_RISE
 }
 
+/// Between the covers of a shelf.
+pub(super) fn gap() -> f32 {
+    crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round())
+}
+
 /// Covers `width` wide side by side from the page's start side, running off the window at both ends. Only
 /// what is on screen, its neighbours (where the focus goes next) and `pinned` ones are drawn. Returns the
 /// room it took.
@@ -76,6 +81,7 @@ pub(super) fn row_of_covers(
     id: Id,
     count: usize,
     size: Vec2,
+    gap: f32,
     pinned: &[usize],
     mut draw: impl FnMut(&mut Ui, usize),
 ) -> Rect {
@@ -87,8 +93,6 @@ pub(super) fn row_of_covers(
         pos2(screen.left(), page.top()),
         pos2(screen.right(), page.top() + size.y),
     );
-    let gap =
-        crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round());
     let step = size.x + gap;
     let length = left + right + (count as f32 * step - gap).max(0.0);
     let jump_id = id.with("jump");

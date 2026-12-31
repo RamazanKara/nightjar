@@ -7,13 +7,16 @@ use super::glass;
 use super::*;
 
 mod art;
+mod buttons;
 mod movement;
 mod plugins;
 #[cfg(test)]
 pub(super) use art::words_scrim;
 use art::{Above, Fade};
 pub(super) use art::{Picture, Sharp};
+pub(super) use buttons::{Fit, Offer, Round, action_gap};
 pub(super) use movement::selected;
+pub(super) use plugins::{Ask, cells, docks};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.
 pub(super) const ACTION_GAP: f32 = 12.0;
@@ -117,6 +120,12 @@ pub(super) struct Placed {
     /// The actions stand over a picture: a neutral one needs the fill that shows on it by day. A phone's
     /// stand under it.
     pub over_art: bool,
+    /// The width the buttons were fitted to. In a line they take less of it.
+    pub offer: f32,
+    /// Play takes what its row has left.
+    pub wide: bool,
+    /// Play is round and in the middle.
+    pub round: Option<Round>,
 }
 
 /// One size of a title: its font, line and track.
@@ -710,6 +719,9 @@ impl Stage<'_> {
             cover,
             upright: plan.upright,
             over_art: !bare && form != Form::Phone,
+            offer: actions.width(),
+            wide: form == Form::Phone,
+            round: None,
         }
     }
 }

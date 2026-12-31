@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ui::pcs::PcAction;
-use crate::ui::stage::{ACTION_GAP, Line, Placed, Stage, played_words};
+use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, played_words};
 
 /// How long the focus rests on a cover before a TV's stage turns to that game.
 const REST: f64 = 0.3;
@@ -260,12 +260,14 @@ impl Launcher {
     }
 
     /// The stage of Home: the game to continue, with Resume or Play and what else can be done with it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn home_stage(
         &mut self,
         ui: &mut Ui,
         view: &View<'_>,
         sources: &[Source<'_>],
         home: &HomeData,
+        dock: bool,
         first: &mut bool,
         commands: &mut Vec<Command>,
     ) -> Option<Placed> {
@@ -315,7 +317,21 @@ impl Launcher {
             lines,
             over: 0.0,
         }
-        .on_page(ui, limit, self.plugins.look.as_deref(), false, details);
+        .on_page(
+            ui,
+            limit,
+            &Ask {
+                recipe: self.plugins.look.as_deref(),
+                game: false,
+                cover: self.home_view().size.scale(),
+                dock,
+                details,
+                fit: &|ui, offer| {
+                    self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
+                        .1
+                },
+            },
+        );
 
         self.stage_actions(
             ui,
@@ -335,12 +351,14 @@ impl Launcher {
 
     /// The title and the sharp cover open the game's page; a right-click opens its menu.
     fn stage_title(&mut self, ui: &mut Ui, hero: &Hero, status: Option<&Line>, placed: &Placed) {
+        let mut room = placed.title.expand2(vec2(8.0, 2.0));
+        if crate::theme::plugin::active().is_some() {
+            // A look's title is as high as its letters: a finger gets the room of a button around it.
+            room =
+                Rect::from_center_size(room.center(), vec2(room.width(), room.height().max(48.0)));
+        }
         let title = ui
-            .interact(
-                placed.title.expand2(vec2(8.0, 2.0)),
-                Id::unique("hero-cover"),
-                Sense::click(),
-            )
+            .interact(room, Id::unique("hero-cover"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         title.widget_info(|| {
             let said = status.map_or_else(
@@ -393,35 +411,22 @@ impl Launcher {
         if state.detail.can_start && matches!(host.apps, Apps::NotLoaded) {
             commands.push(Command::LoadApps(host.id));
         }
-        let room = placed.actions;
-        let gap = if self.plugins.look.is_some() {
-            18.
-        } else {
-            ACTION_GAP
-        };
         let height = Size::STAGE.height;
-        let more = height + gap;
-        let retry = tr("Try again");
-        let retry_face =
-            Face::new(Some(Icon::Refresh), retry, Tone::Quiet, Size::STAGE).on_art(placed.over_art);
-        let retry_w = if problem {
-            retry_face.width(ui) + gap
-        } else {
-            0.0
-        };
-        let left = room.width() - more - retry_w;
-        let main = self.main_action(ui, host, game, state, left);
-        let width = if Form::of(ui.ctx()) == Form::Phone {
-            left
-        } else {
-            main.face().width(ui).min(left)
-        };
-        let center = room.height() > height && !problem;
-        let play_rect = if center {
-            Rect::from_center_size(room.center(), Vec2::splat(room.height()))
-        } else {
-            Rect::from_min_size(room.min, vec2(width, height))
-        };
+        let retry_face = Face::new(
+            Some(Icon::Refresh),
+            if placed.round.is_some() {
+                ""
+            } else {
+                tr("Try again")
+            },
+            Tone::Quiet,
+            Size::STAGE,
+        )
+        .said(tr("Try again"))
+        .on_art(placed.over_art);
+        let (main, fit) = self.home_buttons(ui, host, game, state, problem, placed.offer());
+        let (play_rect, rest) = placed.buttons(&fit);
+        let mut rest = rest.into_iter();
         let id = Id::unique("hero-play");
         if self.plugins.look.is_some()
             && matches!(self.dialog, Dialog::None)
@@ -466,13 +471,14 @@ impl Launcher {
                 .into(),
             );
         }
-        let face = main.stage_face(ui, placed, center);
+        let face = main.stage_face(ui, placed, play_rect);
         let play = button_in(ui, play_rect, id, face, main.enabled);
         let takes = *first && main.enabled;
         if takes {
             *first = false;
         }
         self.focus_item(&play, "hero-play", takes);
+        placed.sideways(&play, None, Id::unique("hero-options"));
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -488,27 +494,16 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
-        let mut x = play_rect.right() + gap;
         if problem {
-            let rect = Rect::from_min_size(pos2(x, room.top()), vec2(retry_w - gap, height));
-            x = rect.right() + gap;
+            let rect = rest.next().expect("the place of Try again");
             let r = button_in(ui, rect, Id::unique("hero-retry"), retry_face, true);
             self.focus_item(&r, "hero-retry", std::mem::take(first));
             if r.clicked() {
                 commands.push(Command::ReadAppsAgain(host.id));
             }
         }
-        let rect = Rect::from_min_size(
-            pos2(
-                x,
-                if center {
-                    room.center().y - height * 0.5
-                } else {
-                    room.top()
-                },
-            ),
-            Vec2::splat(height),
-        );
+        let rect = rest.next().expect("the place of Options");
+        debug_assert_eq!(rect.size(), Vec2::splat(height));
         let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
@@ -520,6 +515,43 @@ impl Launcher {
         if let Some(anchor) = asked.or(pressed) {
             self.open_menu(menu(), anchor, "hero-options".into());
         }
+    }
+
+    /// How Home's buttons use what the stage offers them: Play, Try again after a failed read, and Options.
+    fn home_buttons(
+        &self,
+        ui: &Ui,
+        host: &Host,
+        game: &rubylight_native_api::library::Game,
+        state: &PlayState,
+        problem: bool,
+        offer: Offer,
+    ) -> (MainAction, Fit) {
+        let (gap, height) = (action_gap(), Size::STAGE.height);
+        let mut rest = Vec::with_capacity(2);
+        if problem {
+            let words = if offer.round { "" } else { tr("Try again") };
+            rest.push(Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE).width(ui));
+        }
+        rest.push(height);
+        let left = offer.width - rest.iter().map(|width| width + gap).sum::<f32>();
+        let main = self.main_action(ui, host, game, state, left);
+        // A look measures its stage with the buttons, so they may take a second row where a word needs it.
+        let under = self.plugins.look.is_some()
+            && !offer.round
+            && MainAction::least_width(ui, main.label) > left;
+        let width = match (under, offer.wide) {
+            (true, true) => offer.width,
+            (true, false) => main.face().width(ui).min(offer.width),
+            (false, true) => left,
+            (false, false) => main.face().width(ui).min(left),
+        };
+        let fit = Fit {
+            main: width,
+            rest,
+            under: under.then_some(0),
+        };
+        (main, fit)
     }
 
     /// The ruby button of a game's stage, at most `room` wide: Resume or Play, or what its PC needs before it
@@ -613,38 +645,27 @@ pub(in crate::ui) struct MainAction {
 }
 
 impl MainAction {
-    pub(in crate::ui) fn stage_face(
-        &self,
-        ui: &Ui,
-        placed: &Placed,
-        center: bool,
-    ) -> Face<'static> {
-        if !center {
+    /// The button for its place `rect` on a stage. A round one has its word under it.
+    pub(in crate::ui) fn stage_face(&self, ui: &Ui, placed: &Placed, rect: Rect) -> Face<'static> {
+        if placed.round.is_none() {
             return self.face().on_art(placed.over_art);
         }
-        let room = placed.actions;
-        let label = ui.painter().layout(
+        let mut job = egui::text::LayoutJob::simple_singleline(
             self.label.into(),
-            semibold(16.),
-            Color32::WHITE,
-            room.width(),
-        );
-        ui.painter().galley(
-            pos2(room.center().x - label.size().x / 2., room.bottom() + 14.),
-            label,
+            semibold(16.0),
             Color32::WHITE,
         );
-        Face::new(
-            Some(self.icon),
-            "",
-            Tone::Primary,
-            Size {
-                height: room.height(),
-                ..Size::PLAY
-            },
-        )
-        .said(self.label)
-        .working(self.working)
+        job.wrap = egui::text::TextWrapping::truncate_at_width(placed.actions.width());
+        let word = ui.painter().layout_job(job);
+        let at = pos2(rect.center().x - word.size().x / 2.0, placed.word_top());
+        ui.painter().galley(at, word, Color32::WHITE);
+        let size = Size {
+            height: rect.height(),
+            ..Size::PLAY
+        };
+        Face::new(Some(self.icon), "", Tone::Primary, size)
+            .said(self.label)
+            .working(self.working)
     }
 
     pub(in crate::ui) fn face(&self) -> Face<'static> {
