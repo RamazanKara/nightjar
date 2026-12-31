@@ -484,6 +484,7 @@ impl App {
                 #[cfg(windows)]
                 nightjar_desktop_media::usb_windows::give_back_in_background();
             }
+            Command::RestoreWebosGameMode | Command::DiscardWebosGameModeRestore => {}
             Command::Rename { host, alias } => {
                 if rename_host(&mut self.hosts, &self.store, host, &alias).is_err() {
                     self.save_failed();
@@ -1214,6 +1215,13 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
             }
             Command::RetryLaunch => {
                 if let Some((host, app, resume, kind)) = self.failed_launch.take() {
+                    let host = self.hosts.canonical_id(host);
+                    self.launch(host, app, resume, kind, LaunchFrom::Retry);
+                }
+            }
+            Command::RetryLaunchInSdr => {
+                if let Some((host, app, resume, kind)) = self.failed_launch.take() {
+                    self.sdr_once = true;
                     let host = self.hosts.canonical_id(host);
                     self.launch(host, app, resume, kind, LaunchFrom::Retry);
                 }

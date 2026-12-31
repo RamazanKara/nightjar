@@ -9,7 +9,8 @@ package com.limelight.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.BatteryManager;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
@@ -23,6 +24,7 @@ import com.limelight.ui.StreamMenu.Item;
 import com.limelight.ui.StreamMenu.Options;
 import com.limelight.ui.StreamMenu.Section;
 import com.limelight.ui.StreamMenuModel.LiveBitrate;
+import com.limelight.utils.UiHelper;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -386,10 +388,9 @@ final class StreamMenuLinePage {
         long now = android.os.SystemClock.elapsedRealtime();
         if (batteryRead == 0 || now - batteryRead >= BATTERY_MS) {
             batteryRead = now;
-            BatteryManager battery = (BatteryManager) activity.getSystemService(Context.BATTERY_SERVICE);
-            batteryPercent = battery == null ? 0 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            batteryPercent = UiHelper.batteryPercent(activity.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         }
-        return batteryPercent <= 0 || batteryPercent > 100 ? null : activity.getString(R.string.control_center_battery, batteryPercent);
+        return batteryPercent < 0 ? null : activity.getString(R.string.control_center_battery, batteryPercent);
     }
 
     // While something is wrong, the one thing that helps: the PC says when that is connecting again, else Auto where it is off.

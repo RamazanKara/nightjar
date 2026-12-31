@@ -232,6 +232,8 @@ public final class UsbPads {
         static final AtomicInteger controlsEnded = new AtomicInteger();
         static final AtomicBoolean controlHeld = new AtomicBoolean();
         static volatile boolean claimSucceeds;
+        // One of Android's drivers runs the pad: only a forced claim takes it.
+        static volatile boolean drivenByAndroid;
         // Optional gate to hold claimInterface() while testing detach during start.
         static volatile CountDownLatch claimGate;
         static final AtomicBoolean claimHeld = new AtomicBoolean();
@@ -255,6 +257,8 @@ public final class UsbPads {
         static volatile int outputsAtRelease = -1;
         static volatile int outputsAtClose = -1;
         static volatile byte[] inputReport;
+        // Answers a read from the last output, null for none; without it every read gets inputReport.
+        static volatile java.util.function.UnaryOperator<byte[]> answer;
         public static final AtomicInteger claims = new AtomicInteger(), releases = new AtomicInteger(), closes = new AtomicInteger();
         static final AtomicBoolean readInProgress = new AtomicBoolean();
         static final AtomicInteger readsStarted = new AtomicInteger();
@@ -279,6 +283,7 @@ public final class UsbPads {
             claimHeld.set(false);
             outputHeld.set(false);
             claimSucceeds = true;
+            drivenByAndroid = false;
             inputReadMs = 4;
             outputWriteMs = 0;
             outputResult = OUTPUT_NORMAL;
@@ -290,6 +295,7 @@ public final class UsbPads {
             outputsAtRelease = -1;
             outputsAtClose = -1;
             inputReport = null;
+            answer = null;
             claims.set(0);
             releases.set(0);
             closes.set(0);
@@ -335,7 +341,7 @@ public final class UsbPads {
                 }
             }
             claims.incrementAndGet();
-            return claimSucceeds;
+            return claimSucceeds && (force || !drivenByAndroid);
         }
 
         @Implementation
@@ -419,7 +425,8 @@ public final class UsbPads {
                 if (interrupted) Thread.currentThread().interrupt();
             }
             if (out) return length;
-            byte[] report = inputReport;
+            java.util.function.UnaryOperator<byte[]> answers = answer;
+            byte[] report = answers != null ? answers.apply(outputs.get(outputs.size() - 1)) : inputReport;
             if (report == null) return -1;
             int size = Math.min(report.length, length);
             System.arraycopy(report, 0, buffer, offset, size);

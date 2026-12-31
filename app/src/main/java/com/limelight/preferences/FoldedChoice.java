@@ -23,7 +23,7 @@ final class FoldedChoice {
             "list_trackpad_momentum_glide", "medium", "short", "medium", "long");
     /** Audio passthrough: the switch was the setting, the list "Passthrough format". */
     static final FoldedChoice AUDIO_PASSTHROUGH = new FoldedChoice("checkbox_audio_passthrough", false, false,
-            "list_audio_passthrough_format", "auto", "auto", "ac3", "eac3");
+            "list_audio_passthrough_format", "auto", "auto", "ac3", "eac3", "ac3_spdif");
 
     static final FoldedChoice[] ALL = {VIBRATION, ACCELERATION, MOMENTUM, AUDIO_PASSTHROUGH};
 

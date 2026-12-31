@@ -28,6 +28,7 @@ decode_queue_frames_default = 15
 quality_min_short_edges = [360, 540, 720, 1080, 1440]
 quality_min_fps = [30, 45, 60, 90, 120]
 network_grace_choices_s = [0, 15, 20, 30, 60]
+screen_timeout_choices_min = [0, 5, 10, 20, 30]
 sharp_color_desktop_keys = ["prefer_yuv444"]
 sharp_color_android_keys = ["checkbox_yuv444"]
 removed_auto_bitrate_limit_android_keys = ["list_auto_bitrate_min_kbps", "list_auto_bitrate_max_kbps"]
@@ -117,6 +118,12 @@ platform = "desktop"
 key = "disable_rumble"
 replacement = "rumble_feel"
 reason = "Folded into rumble_feel (Off)"
+
+[[retired]]
+platform = "desktop"
+key = "siri_remote_pointer"
+replacement = "siri_remote_use"
+reason = "Folded into siri_remote_use (Mouse)"
 
 [[retired]]
 platform = "desktop"
@@ -2442,7 +2449,7 @@ xml_default = "auto"
 scope = "layer"
 desktop_key = "hdr_format"
 shown_only = "while HDR is on"
-advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
+advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. On newer Snapdragon devices, whose decoders lose HDR10+ in their fastest mode, Automatic and No Dolby Vision show HDR10 instead of HDR10+; HDR10+ (adds delay) shows HDR10+ there for up to 10 ms more decoding time, never asks for Dolby Vision or HLG, and is listed only on such a device with an HDR10+ screen, or while it is selected. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
 
 [[android_setting]]
 key = "checkbox_hdr_window_color_mode"
@@ -2635,6 +2642,7 @@ tier = "main"
 kind = "list"
 xml_default = "0"
 scope = "global"
+desktop_key = "screen_timeout_minutes"
 advice = "Minutes without input after which a stream stops keeping the screen on; 0, the default, keeps it on for the whole stream. The device's own screen timeout, or the screensaver of a TV, then counts from that moment, so the screen goes off a little later than the chosen time. Keys, touches, a mouse, a remote and a controller's buttons, sticks and triggers keep it on again; a gyro and the small drift of a stick at rest do not. When the screen goes off, the stream is kept or ended as when you leave Nightjar. Read at stream start. See [Screen during a stream](video-and-latency.md#screen-during-a-stream)."
 
 [[android_setting]]
@@ -3141,7 +3149,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. Controllers that already report their own battery are unaffected."
+advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. SHIELD controllers and controllers that Nightjar reads over USB keep showing their own battery."
 
 [[android_setting]]
 key = "list_steam_haptics_target"
@@ -4006,7 +4014,7 @@ kind = "list"
 xml_default = "pause"
 scope = "global"
 picker = { array = "@array/during_calls_names", default_index = 0 }
-advice = "Pause keeps a private call away from the PC: while a call is on, this device plays no game sound and sends no microphone, and the stream says so with a Keep playing button for that call. Choose Keep playing for voice chat in an app on this device, such as Discord; Android may still give the microphone to that app alone. A phone call always pauses. Applies to the next stream."
+advice = "Pause keeps a private call away from the PC: while a call is on, this device plays no game sound and sends no microphone, and the stream says so with a Keep playing button for that call. Choose Keep playing for voice chat in an app on this device, such as Discord; Android may still give the microphone to that app alone. A phone call always pauses. With Pause the game is also quieter for as long as the assistant or a navigation app speaks on this device; music and notification tones change nothing. Applies to the next stream."
 
 [[android_setting]]
 key = "checkbox_enable_audiofx"
@@ -4027,7 +4035,7 @@ xml_default = "off"
 scope = "global"
 desktop_key = "audio_passthrough"
 picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
-advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
+advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. If an optical or older ARC receiver plays only stereo, choose Dolby Digital for optical or ARC, listed only where the output takes it. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
 
 [[android_setting]]
 key = "list_sound_buffer"
@@ -4333,6 +4341,7 @@ category = "category_streaming"
 tier = "more"
 kind = "action"
 scope = "global"
+desktop_key = "compact_overlay_metrics"
 advice = "Choose Mini, Standard, Detailed or Classic HUD style, toggle individual metrics (FPS, decode time, bitrate, RTT/loss, host CPU/GPU), enable HDR contrast boost, or reset a custom dragged overlay position. Also available live from the Control Center's Overlay and diagnostics page. When Performance overlay and Dual screen mode are both off, the editor is hidden by default. Search leads to Performance overlay. Saved customizations keep the row visible but inactive."
 
 [[android_setting]]
@@ -4860,6 +4869,14 @@ override_allowed = true
 android_key = "checkbox_enable_hdr"
 
 [[desktop_setting]]
+key = "hdr_screen_switch"
+search = ["use hdr", "windows hdr", "auto hdr"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "hdr_desktop_brightness"
 rust_type = "bool"
 default_expr = "false"
@@ -4989,6 +5006,14 @@ override_allowed = true
 android_key = "video_scaling"
 
 [[desktop_setting]]
+key = "screen_timeout_minutes"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "screen_timeout_minutes"
+
+[[desktop_setting]]
 key = "align_video_top"
 rust_type = "bool"
 default_expr = "false"
@@ -5045,6 +5070,14 @@ override_allowed = true
 android_key = "checkbox_phase_lock"
 
 [[desktop_setting]]
+key = "webos_game_mode"
+search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "overlay"
 rust_type = "bool"
 default_expr = "false"
@@ -5084,6 +5117,15 @@ override_allowed = true
 android_key = "performance_overlay_panel_opacity"
 
 [[desktop_setting]]
+key = "compact_overlay_metrics"
+search = ["customize performance hud", "decode time", "round trip", "packet loss", "cpu usage", "gpu usage"]
+rust_type = "u32"
+default_expr = "nightjar_policy::overlay::COMPACT_METRICS"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_customize"
+
+[[desktop_setting]]
 key = "compact_overlay_device_info"
 rust_type = "bool"
 default_expr = "false"
@@ -5114,6 +5156,14 @@ default_expr = "100"
 scope = "layer"
 override_allowed = true
 android_key = "seekbar_mouse_speed"
+
+[[desktop_setting]]
+key = "scroll_speed"
+search = ["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "mouse_nav_buttons"
@@ -5210,12 +5260,12 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
-key = "siri_remote_pointer"
-search = ["siri remote", "remote mouse", "apple tv remote", "trackpad"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
+key = "siri_remote_use"
+search = ["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"]
+rust_type = "nightjar_policy::siri_remote::Use"
+default_expr = "nightjar_policy::siri_remote::Use::Default"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "swap_face_buttons"
@@ -5271,6 +5321,13 @@ default_expr = "1000"
 scope = "layer"
 override_allowed = true
 android_key = "list_guide_menu_hold"
+
+[[desktop_setting]]
+key = "home_button_home_screen"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "gamepad_quit_combo"
@@ -5610,6 +5667,14 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "jumbo_frames"
+
+[[desktop_setting]]
+key = "webos_root_tune"
+search = ["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
 
 [[desktop_setting]]
 key = "wifi_keepawake"
@@ -6147,6 +6212,13 @@ override_allowed = false
 key = "floating_stream_button"
 rust_type = "bool"
 default_expr = "cfg!(target_os = \"ios\")"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "floating_button_stick_clicks"
+rust_type = "bool"
+default_expr = "false"
 scope = "layer"
 override_allowed = true
 

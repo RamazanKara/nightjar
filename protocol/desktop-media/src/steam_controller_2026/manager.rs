@@ -18,7 +18,7 @@ use crate::usb_arbitration::{self, PadIdentity, Registry};
 use super::backend::LinuxHidrawBackend;
 #[cfg(not(target_os = "linux"))]
 use super::backend::SdlHidBackend;
-use super::controller::Sc26Drained;
+use super::controller::{Sc26Drained, Sc26QueuedEvent};
 use super::hid::{HidBackend, OpenFailureTracker};
 use super::worker::{Sc26Waker, Sc26Worker, WorkerCmd, WorkerEvent, WorkerReport};
 use super::{
@@ -212,6 +212,11 @@ impl Sc26Manager {
         )
     }
 
+    /// Whether a controller is held as it is.
+    pub(crate) fn held(&self) -> bool {
+        self.controllers.iter().any(Sc26Controller::held)
+    }
+
     /// Number of currently linked physical SC26 controllers (excludes idle wireless pucks).
     pub fn count(&self) -> usize {
         self.controllers.iter().filter(|c| c.linked).count()
@@ -362,6 +367,7 @@ impl Sc26Manager {
         c.local_pad_contacts = [None; 2];
         c.prev_local_pad_clicks = 0;
         c.suppressed_buttons = 0;
+        c.suppressed_triggers = Default::default();
         c.chord = Sc26ChordState::default();
         eprintln!("nightjar: {}", c.arrival_line());
         drained.linked_any = true;
@@ -720,6 +726,27 @@ impl Sc26Manager {
         );
     }
 
+    /// The reports are the PC's from the next drain on ([`Sc26Controller::leave_out_held`]).
+    pub(crate) fn leave_out_held(&mut self) {
+        for c in &mut self.controllers {
+            c.leave_out_held();
+        }
+    }
+
+    /// The reports are the PC's after `drained`: no button or trigger in it was pressed for the PC.
+    pub(crate) fn leave_out_all(&mut self, drained: &mut Sc26Drained) {
+        for c in &mut self.controllers {
+            c.leave_out_held();
+            c.leave_out_held_triggers();
+        }
+        for event in &mut drained.events {
+            if let Sc26QueuedEvent::Input { decoded, .. } = event {
+                decoded.buttons &= sc26_hid::TOUCH_ONLY_FLAGS;
+                (decoded.left_trigger, decoded.right_trigger) = (0, 0);
+            }
+        }
+    }
+
     /// Resets per-stream announcement and IMU state at stream end so reconnects re-probe and
     /// re-send `0x5500_0008`.
     pub fn reset(&mut self) {
@@ -730,6 +757,7 @@ impl Sc26Manager {
             c.chord.radial_held = 0;
             c.chord.radial_stick = None;
             c.suppressed_buttons = 0;
+            c.suppressed_triggers = Default::default();
             c.chord.sent = Report::default();
             c.needs_probe = c.linked;
             c.accel_rate_hz = 0;

@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
 import android.media.AudioTrack;
 
 import com.limelight.R;
@@ -724,24 +725,37 @@ public class AndroidAudioRendererTest {
 
     private static final class RecordingEncodedRenderer extends AndroidAudioRenderer {
         final List<String> events = java.util.Collections.synchronizedList(new ArrayList<>());
+        int[] created;
         Runnable onCreate;
         Runnable onWrite;
         Runnable onPauseAndFlush;
         Runnable onResume;
+        boolean takesSpdif = true;
+        Boolean routeTakes;
+        int leastBuffer = 1024;
+        AudioTrack track;
+        long now = 1000;
 
         RecordingEncodedRenderer() {
             super(null, false, null);
         }
 
+        @Override boolean outputTakesSpdif() { return takesSpdif; }
+        @Override Boolean routeTakesSpdif(AudioTrack track) { return routeTakes; }
+        @Override int minEncodedBuffer(int channelMask, int encoding) { return leastBuffer; }
+        @Override long uptimeMillis() { return now; }
+
         @Override AudioTrack createEncodedTrack(int encoding, int channelMask, int bufferBytes) {
             events.add("create");
+            created = new int[] {encoding, channelMask, bufferBytes};
             if (onCreate != null) {
                 onCreate.run();
             }
-            return null;
+            return track;
         }
 
         @Override int writeEncoded(byte[] frame, int length) {
+            if (track != null) return super.writeEncoded(frame, length);
             if (onWrite != null) {
                 onWrite.run();
             }
@@ -766,6 +780,157 @@ public class AndroidAudioRendererTest {
         @Override int pendingAudioMs() {
             return 0;
         }
+    }
+
+    /** Surround for an optical receiver leaves the device as stereo, in whole bursts. */
+    @Test public void opticalPassthroughOpensAStereoCarrierForSurround() {
+        com.limelight.nvstream.jni.MoonBridge.AudioConfiguration surround =
+                new com.limelight.nvstream.jni.MoonBridge.AudioConfiguration(6, 0x3F);
+        for (boolean spdif : new boolean[] {true, false}) {
+            RecordingEncodedRenderer renderer = new RecordingEncodedRenderer();
+            renderer.setSpdif(spdif);
+            assertEquals(0, renderer.setupEncoded(surround, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3));
+            assertEquals(spdif ? AudioFormat.ENCODING_IEC61937 : AudioFormat.ENCODING_AC3, renderer.created[0]);
+            assertEquals(spdif ? AudioFormat.CHANNEL_OUT_STEREO : AudioFormat.CHANNEL_OUT_5POINT1, renderer.created[1]);
+            if (spdif) {
+                assertEquals(0, renderer.created[2] % Spdif.BURST_BYTES);
+                assertTrue(renderer.created[2] >= 4 * Spdif.BURST_BYTES);
+            }
+            renderer.cleanup();
+        }
+    }
+
+    /** A track that takes so many shorts a write, and keeps what it was given. */
+    private static final class ShortTrack extends AudioTrack {
+        final java.util.ArrayDeque<Integer> takes = new java.util.ArrayDeque<>();
+        final List<Integer> written = new ArrayList<>();
+        boolean released;
+
+        ShortTrack(Integer... takes) {
+            super(android.media.AudioManager.STREAM_MUSIC, 48000, AudioFormat.CHANNEL_OUT_STEREO,
+                    AudioFormat.ENCODING_PCM_16BIT, 48000, MODE_STREAM);
+            this.takes.addAll(List.of(takes));
+        }
+
+        @Override public int write(short[] data, int offset, int size, int mode) {
+            int n = takes.isEmpty() ? size : Math.min(size, takes.remove());
+            if (n > 0) written.add(n);
+            return n;
+        }
+
+        @Override public void release() {
+            released = true;
+            super.release();
+        }
+    }
+
+    private static final com.limelight.nvstream.jni.MoonBridge.AudioConfiguration SURROUND =
+            new com.limelight.nvstream.jni.MoonBridge.AudioConfiguration(6, 0x3F);
+
+    private static byte[] ac3Frame() {
+        byte[] frame = new byte[1792];  // 448 kbit/s at 48 kHz.
+        frame[0] = 0x0B;
+        frame[1] = 0x77;
+        frame[4] = 30;
+        frame[5] = 8 << 3;
+        return frame;
+    }
+
+    private static RecordingEncodedRenderer optical(AudioTrack track, int[] refused) {
+        RecordingEncodedRenderer renderer = new RecordingEncodedRenderer();
+        renderer.setSpdif(true);
+        renderer.track = track;
+        renderer.setSpdifRefusedListener(() -> refused[0]++);
+        return renderer;
+    }
+
+    /** On an output that takes no bursts they are loud noise: none may be sent there, however the stream got to it. */
+    @Test public void noBurstGoesToAnOutputWithoutOpticalSound() {
+        byte[] frame = ac3Frame();
+        for (String way : new String[] {"at the start", "no buffer", "made again", "picked", "moved by Android"}) {
+            ShortTrack track = new ShortTrack();
+            int[] refused = {0};
+            RecordingEncodedRenderer renderer = optical(track, refused);
+            renderer.takesSpdif = !way.equals("at the start");
+            if (way.equals("no buffer")) renderer.leastBuffer = AudioTrack.ERROR_BAD_VALUE;
+            assertEquals("the stream starts all the same", 0,
+                    renderer.setupEncoded(SURROUND, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3));
+            renderer.routeTakes = renderer.created == null ? null : Boolean.TRUE;
+            renderer.playEncodedAudio(frame, frame.length);
+            int before = track.written.size();
+            assertEquals(way, renderer.created == null ? 0 : 1, before);
+            switch (way) {
+                case "made again":
+                    renderer.takesSpdif = false;
+                    track.takes.add(AudioTrack.ERROR_DEAD_OBJECT);
+                    break;
+                case "picked":
+                    renderer.takesSpdif = false;
+                    renderer.setOutputPreference(AudioOutputSupport.OUTPUT_SPEAKER);
+                    break;
+                case "moved by Android":
+                    renderer.routeTakes = false;
+                    break;
+                default:
+            }
+            for (int i = 0; i < 6; i++) {
+                renderer.playEncodedAudio(frame, frame.length);
+                renderer.now += 1000;
+            }
+            assertEquals(way, before, track.written.size());
+            assertEquals(way + ": Opus instead, said once", 1, refused[0]);
+            renderer.cleanup();
+        }
+    }
+
+    /** A TV that switches its mode has no such output for a moment. */
+    @Test public void opticalSoundComesBackAfterAShortGap() {
+        byte[] frame = ac3Frame();
+        ShortTrack track = new ShortTrack(Spdif.BURST_WORDS, AudioTrack.ERROR_DEAD_OBJECT);
+        int[] refused = {0};
+        RecordingEncodedRenderer renderer = optical(track, refused);
+        renderer.setupEncoded(SURROUND, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3);
+        renderer.routeTakes = true;
+        renderer.playEncodedAudio(frame, frame.length);
+        renderer.takesSpdif = false;
+        renderer.playEncodedAudio(frame, frame.length);
+        renderer.now += 1000;
+        renderer.playEncodedAudio(frame, frame.length);
+        renderer.takesSpdif = true;
+        renderer.now += 1000;
+        renderer.playEncodedAudio(frame, frame.length);
+        renderer.playEncodedAudio(frame, frame.length);
+        assertEquals(List.of(Spdif.BURST_WORDS, Spdif.BURST_WORDS), track.written);
+        assertEquals(0, refused[0]);
+        renderer.cleanup();
+    }
+
+    @Test public void aNewOpticalTrackWaitsForAndroidToSayWhereItPlays() {
+        byte[] frame = ac3Frame();
+        ShortTrack track = new ShortTrack();
+        RecordingEncodedRenderer renderer = optical(track, new int[1]);
+        renderer.setupEncoded(SURROUND, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3);
+        renderer.playEncodedAudio(frame, frame.length);
+        assertTrue(track.written.isEmpty());
+        renderer.now += 500;
+        renderer.playEncodedAudio(frame, frame.length);
+        assertEquals("it never says", List.of(Spdif.BURST_WORDS), track.written);
+        renderer.cleanup();
+    }
+
+    /** The receiver finds a burst by its first words: half of one left in the track would shift all that follow. */
+    @Test public void onlyWholeBurstsReachTheReceiver() {
+        byte[] frame = ac3Frame();
+        ShortTrack track = new ShortTrack(1001, 2071, 1000, 0);
+        RecordingEncodedRenderer renderer = optical(track, new int[1]);
+        renderer.setupEncoded(SURROUND, com.limelight.nvstream.jni.MoonBridge.AUDIO_CODEC_AC3);
+        renderer.routeTakes = true;
+        renderer.playEncodedAudio(frame, frame.length);
+        assertEquals("written on to its end", List.of(1001, 2071), track.written);
+        assertEquals(List.of("create"), renderer.events);
+        renderer.playEncodedAudio(frame, frame.length);
+        assertEquals("cut short: out with it", List.of("create", "pause+flush", "resume"), renderer.events);
+        renderer.cleanup();
     }
 
     @Test public void passthroughLocalMutePausesFlushesDiscardsFramesAndResumesCleanly() {

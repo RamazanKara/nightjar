@@ -6,8 +6,9 @@
 Android: the adaptive icon's bird, its one-colour version for themed icons, the round icon of older launchers and the
 TV banner. Google Play: the icon and the TV banner. Windows: nightjar.ico and the installer's side panel. Linux and
 Flatpak: icons/<size>.png, which Decky and the Steam shortcut use too. macOS: icons/macos, which package-macos.py packs
-into Nightjar.icns. iPhone, iPad and Apple TV: icons/ios. webOS: icon, large icon and splash. site/assets: the launcher
-icon the Flatpak repository shows.
+into Nightjar.icns. iPhone, iPad and Apple TV: icons/ios. webOS: icon, large icon and splash, and in root/ the icons of
+Nightjar Root, which stand beside the other app's in the TV's list. site/assets: the launcher icon the Flatpak
+repository shows.
 
 The results are committed: run it after the bird or the ground's colour has changed. --check compares the drawings
 Android reads as XML and writes nothing. Needs Pillow.
@@ -76,7 +77,18 @@ def share(size):
     return 0.88 if size <= 24 else 0.82 if size <= 32 else 0.74
 
 
-def tile(size, corner=0.2):
+def root_badge(pen, side):
+    """A `#`, the sign of a shell that runs as root, on a dot in the lower right corner."""
+    centre, radius = side * 0.79, side * 0.17
+    pen.ellipse([centre - radius * 1.2] * 2 + [centre + radius * 1.2] * 2, fill=GROUND)
+    pen.ellipse([centre - radius] * 2 + [centre + radius] * 2, fill=INK)
+    reach, apart, thick = radius * 0.58, radius * 0.24, radius * 0.1
+    for bar in (-apart, apart):
+        pen.rectangle((centre + bar - thick, centre - reach, centre + bar + thick, centre + reach), fill=GROUND)
+        pen.rectangle((centre - reach, centre + bar - thick, centre + reach, centre + bar + thick), fill=GROUND)
+
+
+def tile(size, corner=0.2, root=False):
     """The bird on a filled square whose corners are rounded by `corner` of the side."""
     def shapes(pen, scale):
         side = size * scale
@@ -85,6 +97,8 @@ def tile(size, corner=0.2):
         else:
             pen.rectangle((0, 0, side, side), fill=GROUND)
         bird(pen, (side / 2, side / 2), side * share(size) / WIDTH)
+        if root:
+            root_badge(pen, side)
     return draw((size, size), shapes)
 
 
@@ -262,6 +276,8 @@ def pictures():
         yield DESKTOP / f'ios/{size}.png', tile(size, corner=0).convert('RGB')
     yield WEBOS / 'icon.png', tile(80)
     yield WEBOS / 'icon_large.png', tile(130)
+    yield WEBOS / 'root/icon.png', tile(80, root=True)
+    yield WEBOS / 'root/icon_large.png', tile(130, root=True)
     yield WEBOS / 'splash.png', on_ground((1920, 1080), 300).convert('RGB')
     yield SITE / 'launcher.png', tile(192)
 

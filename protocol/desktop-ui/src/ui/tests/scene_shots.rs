@@ -19,6 +19,7 @@
 //! Looks are `night`, `day`, `oled` and `hc`. `art=cover` and `art=none` take the game on the stage or on the
 //! page its wide art and all of it, `long` gives it a long title, `idle` ends it, `empty` leaves the PC without games and
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! `profiles` brings three profiles of the player's own, the first of them in use.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
 //! `monitors=<n>` is how many monitors the PC offers a stream to start on.
@@ -155,6 +156,7 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "tv",
                 "touch",
                 "moonlight",
+                "profiles",
                 "film",
             ]
             .contains(&word) =>
@@ -388,6 +390,24 @@ fn dressed(scene: &Scene) -> Frames {
             found: true,
             folder: None,
         });
+    }
+    if has("profiles") {
+        f.l.profiles = Default::default();
+        for (name, own) in [
+            (
+                "Quality",
+                r#"{"width":3840,"height":2160,"native_scale":100,"fps":60,"bitrate_kbps":120000,"hdr":true}"#,
+            ),
+            ("Couch", r#"{"fps":120}"#),
+            (
+                "Hotel Wi-Fi",
+                r#"{"width":1280,"height":720,"native_scale":100,"fps":60}"#,
+            ),
+        ] {
+            let own = serde_json::from_str(own).expect("a profile's settings");
+            let id = f.l.profiles.create(name, own).expect("a new name");
+            f.l.profiles.active.get_or_insert(id);
+        }
     }
     if let Some(source) = scene.input {
         f.l.input_source = source;

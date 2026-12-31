@@ -219,6 +219,7 @@ pub(super) fn fold_earlier_keys(values: &mut serde_json::Map<String, serde_json:
     fold_ultra(values);
     fold_native_decoders(values);
     fold_disable_rumble(values);
+    fold_siri_remote_pointer(values);
     drop_retired_keys(values);
 }
 
@@ -241,6 +242,15 @@ fn fold_disable_rumble(values: &mut serde_json::Map<String, serde_json::Value>) 
             );
         }
         _ => {}
+    }
+}
+
+/// "Remote as mouse" was a switch before the remote had more than one use.
+fn fold_siri_remote_pointer(values: &mut serde_json::Map<String, serde_json::Value>) {
+    if values.remove("siri_remote_pointer") == Some(true.into()) {
+        values
+            .entry("siri_remote_use")
+            .or_insert_with(|| "mouse".into());
     }
 }
 

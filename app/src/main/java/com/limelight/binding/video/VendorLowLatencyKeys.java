@@ -49,9 +49,11 @@ final class VendorLowLatencyKeys {
     static final Collection<String> QUALCOMM_DECLARED_ONLY = Collections.unmodifiableList(Arrays.asList(
             "vendor.qti-ext-dec-info-misr.disable", "vendor.qti-ext-dec-instant-decode.enable",
             "vendor.qti-ext-dec-error-correction.conceal"));
+    private static final String PICTURE_ORDER = "vendor.qti-ext-dec-picture-order.enable";
     // With either of them a Snapdragon decoder may give a picture out before it is written.
     private static final String SOFTWARE_OUTPUT_FENCE = "vendor.qti-ext-output-sw-fence-enable.value";
     private static final String OUTPUT_FENCE = "vendor.qti-ext-output-fence.enable";
+    private static final String OUTPUT_FENCE_TYPE = "vendor.qti-ext-output-fence.fence_type";
     // Even unrelated decoders can list these keys. On the Lenovo Legion Tab Y700,
     // c2.dolby.decoder.hevc declares picture-order and the output-fence pair, but they
     // broke the picture into white line segments (issue 129).
@@ -64,11 +66,11 @@ final class VendorLowLatencyKeys {
         Map<String, Integer> known = new LinkedHashMap<>();
         // Qualcomm (OMX and Codec2): low-latency mode, decode-order output.
         known.put("vendor.qti-ext-dec-low-latency.enable", 1);
-        known.put("vendor.qti-ext-dec-picture-order.enable", 1);
+        known.put(PICTURE_ORDER, 1);
         // Snapdragon 8 Gen 2 and newer hold output behind a fence; a software fence releases it sooner.
         known.put(SOFTWARE_OUTPUT_FENCE, 1);
         known.put(OUTPUT_FENCE, 1);
-        known.put("vendor.qti-ext-output-fence.fence_type", 1);
+        known.put(OUTPUT_FENCE_TYPE, 1);
         // Moonlight V+ (qiin2333/moonlight-vplus, GPL-3.0) also asks Snapdragon decoders to skip
         // the per-frame MISR checksum, to decode without output batching and to conceal a lost
         // slice instead of waiting for an IDR. Unlike V+ they go only to decoders that declare
@@ -401,6 +403,29 @@ final class VendorLowLatencyKeys {
     /** Whether a decoder set up with this format was asked for its output fence. */
     static boolean asksForOutputFence(MediaFormat format) {
         return format.containsKey(SOFTWARE_OUTPUT_FENCE) || format.containsKey(OUTPUT_FENCE);
+    }
+
+    /**
+     * Whether a decoder loses each picture's HDR10+ data at its fastest: newer Snapdragon ones do, once the output
+     * fence and decode-order output are both on. They name both; an older one is not known to.
+     */
+    static boolean losesHdr10PlusWithFence(String decoderName, Collection<String> integerParams) {
+        return integerParams != null && isQualcommDecoder(decoderName) && containsIgnoreCase(integerParams, PICTURE_ORDER) &&
+                (containsIgnoreCase(integerParams, OUTPUT_FENCE) || containsIgnoreCase(integerParams, SOFTWARE_OUTPUT_FENCE));
+    }
+
+    /** Whether this format turns on both, see {@link #losesHdr10PlusWithFence}. */
+    static boolean asksForFenceInDecodeOrder(MediaFormat format) {
+        return asksForOutputFence(format) && format.containsKey(PICTURE_ORDER);
+    }
+
+    /**
+     * Leaves out what makes a Snapdragon decoder give pictures out early, so that their HDR10+ data stays with them.
+     * From Moonlight V+ (qiin2333/moonlight-vplus, GPL-3.0), commit 83e7c81e (#507).
+     */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+    static void dropOutputFence(MediaFormat format) {
+        for (String key : new String[] {SOFTWARE_OUTPUT_FENCE, OUTPUT_FENCE, OUTPUT_FENCE_TYPE}) format.removeKey(key);
     }
 
     /** The Exynos preset for the chip Android names ({@code Build.SOC_MODEL}; null below Android 12). */

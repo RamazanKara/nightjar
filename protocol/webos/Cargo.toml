@@ -14,6 +14,11 @@ publish = false
 name = "nightjar"
 path = "src/main.rs"
 
+[features]
+# Nightjar Root, the app for rooted TVs, with an id of its own: what `src/rooted.rs` does. Without it
+# the app has none of that code. build-webos.sh builds and packs both.
+root = []
+
 [dependencies]
 nightjar-core = { path = "../client" }
 nightjar-policy = { path = "../policy" }

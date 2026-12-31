@@ -258,7 +258,7 @@ impl Hosts {
     pub fn open(events: Sender<Event>) -> Result<Self, String> {
         let dir = crate::paths::data_dir();
         let manager = open_list(&dir).map_err(|e| e.to_string())?;
-        manager.pool().set_device_name("LG TV (Nightjar)");
+        manager.pool().set_device_name(crate::DEVICE_NAME);
         let tx = events.clone();
         manager.set_listener(Some(Arc::new(move |_snapshot: &HostSnapshot| {
             send_event(&tx, Event::HostsChanged);

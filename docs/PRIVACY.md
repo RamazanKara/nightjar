@@ -111,8 +111,9 @@ See [sharing](sharing.md).
 
 **Check for updates automatically** (not in the Google Play build) asks
 GitHub's public API for Nightjar's latest release when the app opens, at most
-twice a day (with **Beta releases** on, for its newest releases, and once more
-after you turn that on), and when a Rubylight PC does not report its own updates, the same
+twice a day (with **Beta releases** on, for its newest releases, and for the
+latest one too if none of those has a file for this device; once more after you
+turn that on), and when a Rubylight PC does not report its own updates, the same
 setting asks that API for the latest Rubylight release to tell you that your
 PC's host has an update. GitHub receives your public IP address. Nothing is
 installed without your choice. The Google Play build never asks GitHub; it shows
@@ -193,7 +194,9 @@ Turning off **Play over the internet** suspends memberships and keeps their
 identities on this device. Remove the profile to delete its local identity
 once the provider shuts down. Revoke the device separately with the provider.
 On Apple TV, deleting the app may leave its saved sign-in in the Apple TV's
-Keychain, so remove private networks in Nightjar first.
+Keychain, so remove private networks in Nightjar first. The same goes for the
+list of your PCs, the pairing key and the PIN: first remove the PCs and the PIN
+in Nightjar, and the Apple TV on each PC.
 
 ### Other connections
 
@@ -269,6 +272,10 @@ the saved copies of what PCs have set for this device (`hub_sync`) and
 WebView data (`app_webview`).
 Crash records and temporary report files are kept outside Android backup.
 
+On an iPhone or iPad, a backup of the device to iCloud or a computer holds the
+app's files, including saved PCs, the client certificate, its private key and
+settings. Identities for private networks are left out.
+
 Remove a saved PC in Nightjar to remove its saved-host entry, per-PC and
 per-game settings, hidden-app choices, cached app list and artwork. Revoke
 pairing on the PC to remove that device's access there. Clear Nightjar's app storage
@@ -322,7 +329,7 @@ on for this access; it usually passes those to its provider too. Apart from your
   when Nightjar starts and at most every twelve hours, to check
   for a newer Nightjar release when **Check for updates automatically** is on,
   once when you turn on **Beta releases** beside it, which asks for the newest
-  releases instead of the latest one, and once each time you choose **Check now**
+  releases, and for the latest one only if none of those fits this device, and once each time you choose **Check now**
   under **Check for updates now**.
   Nothing is downloaded until you choose **Update now**, which fetches the release from
   `github.com` and GitHub's asset storage (`release-assets.githubusercontent.com`,

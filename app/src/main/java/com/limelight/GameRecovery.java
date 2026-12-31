@@ -552,6 +552,23 @@ final class GameRecovery {
         });
     }
 
+    /** Called on the audio thread: no output takes the optical sound any more, so the stream starts again with Opus. */
+    void onSpdifRefused() {
+        game.runOnUiThread(() -> {
+            if (game.isFinishing() || game.isDestroyed()) return;
+            LimeLog.warning("Audio passthrough: no output takes IEC 61937, starting again with Opus");
+            // Every later start copies this intent; one that is already on its way has its copy.
+            game.getIntent().putExtra(Game.EXTRA_SPDIF_OFF, true);
+            if (game.stoppedStreamResumeIntent != null) {
+                game.stoppedStreamResumeIntent.putExtra(Game.EXTRA_SPDIF_OFF, true);
+            } else if ((game.pendingRecovery != null || game.recoveryHandoffInProgress) && pendingRecoveryIntent != null) {
+                pendingRecoveryIntent.putExtra(Game.EXTRA_SPDIF_OFF, true);
+            } else if (!tryAutomaticRecovery(Game.EXTRA_SPDIF_OFF, false, null)) {
+                game.displayMessage("Audio passthrough failed. Turn off Audio passthrough to hear Opus.");
+            }
+        });
+    }
+
     // connectionTerminated tests the network and asks the PC (blocking calls), so never on the UI thread.
     private void endStreamAfterPackedFailure(String reason) {
         new Thread(() -> {
@@ -731,23 +748,24 @@ final class GameRecovery {
 
     /** {@code immediate}: no delay before the attempt (it still spends one); a network came back. */
     boolean tryAutomaticRecovery(boolean packedOff, boolean immediate) {
-        return tryAutomaticRecovery(packedOff, immediate, null);
+        return tryAutomaticRecovery(packedOff ? Game.EXTRA_PACKED_OFF : null, immediate, null);
     }
 
     /** Called only for a local decoder or renderer failure, never for a host or network error. */
     boolean tryVideoRecovery() {
         int[] picture = GameVideoRecovery.plan(game, joinedRunning);
-        return picture != null && tryAutomaticRecovery(false, false, picture);
+        return picture != null && tryAutomaticRecovery(null, false, picture);
     }
 
-    private boolean tryAutomaticRecovery(boolean packedOff, boolean immediate, int[] picture) {
-        if (game.prefConfig == null || (!packedOff && !game.prefConfig.autoReconnect) || game.displayedFailureDialog ||
+    /** {@code off}: the extra of what the next start does without; that is no lost connection, so no setting holds it back. */
+    private boolean tryAutomaticRecovery(String off, boolean immediate, int[] picture) {
+        if (game.prefConfig == null || (off == null && !game.prefConfig.autoReconnect) || game.displayedFailureDialog ||
                 (!game.connected && !game.connecting) || !game.foreground || game.isFinishing() || game.isDestroyed() ||
                 game.app == null || game.app.getRole() != NvApp.Role.STREAM || game.app.isControlAction()) return false;
         int resumeId = game.recoveryAppId != 0 ? game.recoveryAppId :
                 game.app.getControl() == NvApp.Control.NONE ? game.app.getAppId() : 0;
         String resumeUuid = game.recoveryAppId != 0 ? game.recoveryAppUuid : game.app.getAppUuid();
-        if (resumeId == 0 && packedOff) {
+        if (resumeId == 0 && off != null) {
             // Full chroma refused before connectionStarted resolved a Resume or Running Game tile:
             // resume the game the PC reported running, as connectionStarted would, else repeat the tile.
             ComputerDetails host = game.conn != null ? game.conn.getHostDetails() : null;
@@ -761,7 +779,7 @@ final class GameRecovery {
         if (resumeId == 0) return false;
         Intent retry = createStreamHandoffIntent(LaunchSource.RECOVERY)
                 .putExtra(Game.EXTRA_APP_ID, resumeId).putExtra(Game.EXTRA_APP_UUID, resumeUuid);
-        if (packedOff) retry.putExtra(Game.EXTRA_PACKED_OFF, true);
+        if (off != null) retry.putExtra(off, true);
         putSessionBitrate(retry, true);
         // Only a drop after video marks the chain; a restart before it (packed chroma) carries what it had.
         if (videoStarted()) retry.putExtra(EXTRA_RECOVERY_VIDEO, true);
@@ -770,7 +788,7 @@ final class GameRecovery {
         } else if (relaunchesNext() && !retry.getBooleanExtra(EXTRA_GUARDED_RESUME, false)) {
             retry.putExtra(EXTRA_RECOVERY_RELAUNCH, true);
         }
-        return queueAutomaticRecovery(retry, packedOff, false, immediate);
+        return queueAutomaticRecovery(retry, off != null, false, immediate);
     }
 
     /**

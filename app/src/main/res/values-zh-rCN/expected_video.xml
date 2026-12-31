@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">屏幕停留在 %2$s Hz，而不是请求的 %1$s Hz。Android 没有给出原因（模式：%3$s Hz）。</string>
     <string name="stream_vrr_arr_half_rate">屏幕只显示了 %2$d fps 中的 %1$d fps：Android 将其限制在串流速率的一半。</string>
     <string name="stream_hdr_mode_unsupported">此屏幕模式无法显示 HDR，因此视频流为 SDR。</string>
+    <string name="stream_hdr_lowers_refresh">此屏幕仅在 %1$s Hz 下显示 HDR，因此串流以 %1$s Hz 而不是 %2$s Hz 运行。要使用更高的刷新率，请关闭 HDR。</string>
     <string name="stream_hdr_not_negotiated">已请求 HDR，但电脑没有发送 HDR 视频，因此视频流为 SDR。</string>
     <string name="stream_hdr_host_sdr">已请求 HDR，但电脑报告为 SDR。请在 Windows 中为串流的显示器打开 HDR。</string>
     <string name="stream_hdr_no_metadata">HDR 已开启，但电脑没有发送母版数据，因此亮度可能不正确。</string>

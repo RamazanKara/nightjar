@@ -646,10 +646,14 @@ final class PadCustomButtonView extends View {
                 float iconCy = button.toggle ? cy - innerMin * 0.16f : cy - innerMin * 0.12f;
                 PadCustomIcons.draw(canvas, skin, button.icon, picture, cx, iconCy, innerMin * 0.23f);
                 float captionSize = innerMin * 0.20f;
-                float measured = Math.max(1f, skin.textWidth(text, captionSize));
-                float fit = Math.min(1f, (innerWidth * 0.78f) / measured);
                 float captionY = button.toggle ? cy + innerMin * 0.18f : cy + innerMin * 0.26f;
-                skin.text(canvas, text, cx, captionY, Math.max(8f * skin.density, captionSize * fit));
+                float room = innerWidth * 0.78f;
+                if (button.shape == PadCustomButton.Shape.ROUND) {
+                    // A round button is narrower below its middle.
+                    float low = (captionY - cy + captionSize / 2f) * 2f / innerMin;
+                    room = Math.min(room, innerWidth * 0.92f * (float) Math.sqrt(Math.max(0f, 1f - low * low)));
+                }
+                skin.text(canvas, text, cx, captionY, skin.fit(text, captionSize, 8f * skin.density, room));
             } else {
                 float iconCy = button.toggle ? cy - innerMin * 0.08f : cy;
                 PadCustomIcons.draw(canvas, skin, button.icon, picture, cx, iconCy, innerMin * 0.30f);
@@ -657,10 +661,9 @@ final class PadCustomButtonView extends View {
         } else {
             String text = button.effectiveLabel();
             float baseTextSize = innerMin * (text.length() <= 2 ? 0.40f : 0.32f);
-            float measured = Math.max(1f, skin.textWidth(text, baseTextSize));
-            float fit = Math.min(1f, (innerWidth * 0.78f) / measured);
             float textCy = button.toggle ? cy - innerMin * 0.08f : cy;
-            skin.text(canvas, text, cx, textCy, Math.max(9f * skin.density, baseTextSize * fit));
+            skin.text(canvas, text, cx, textCy,
+                    skin.fit(text, baseTextSize, 9f * skin.density, innerWidth * 0.78f));
         }
         if (button.toggle) {
             float dotR = Math.max(2.5f * skin.density, innerMin * 0.065f);

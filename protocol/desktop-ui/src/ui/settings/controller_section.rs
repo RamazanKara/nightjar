@@ -61,7 +61,13 @@ pub(super) fn draw_controller_section(
                 open_page,
             );
         };
+    remote_use_row(ui, s, rows);
     if open == en("Controller") && !rows.listing() {
+        if rows.apple_tv {
+            // The controller's picture is a card of its own under it.
+            rows.section(ui, en("Controller"));
+            ui.add_space(space::XL);
+        }
         controller_card::draw(
             ui,
             s,
@@ -88,6 +94,28 @@ pub(super) fn draw_controller_section(
     }
     section(ui, s, rows, links, commands);
     rows.part = None;
+}
+
+fn remote_use_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
+    // The Siri Remote is no controller to the PC, so the row needs none, connected or enabled.
+    // Only an Apple TV draws it (`tv::is_apple_tv_only`).
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["siri_remote_use"],
+        en("Remote use"),
+        en("What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC."),
+        |ui, s| {
+            widgets::choice(
+                ui,
+                "siri-remote-use",
+                &mut s.siri_remote_use,
+                nightjar_policy::siri_remote::Use::ALL,
+                |kind| tr(crate::config::siri_remote_use_label(kind)).to_owned(),
+            )
+        },
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -198,19 +226,6 @@ fn controller_rows(
             },
         );
     }
-    // The Siri Remote is no controller to the PC, so the row needs none, connected or enabled.
-    // Only an Apple TV draws it (`tv::is_apple_tv_only`).
-    setting_row(
-        ui,
-        s,
-        rows,
-        &["siri_remote_pointer"],
-        en("Remote as mouse"),
-        en(
-            "Start each stream with the Siri Remote’s clickpad as the PC’s mouse, on Apple TV. Leave it off unless you want it in every stream; Control Center changes only the current one.",
-        ),
-        |ui, s| toggle(ui, &mut s.siri_remote_pointer),
-    );
     // Main rows while controllers reach the PC, then the rest of the group behind the fold.
     rows.when(s.controllers);
     // Off stops every vibration a game asks for; the others shape it.
@@ -330,6 +345,17 @@ fn controller_rows(
             )
         },
     );
+    if rows.ios && !crate::config::APP_STORE {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["home_button_home_screen"],
+            "Home button shows the Home Screen",
+            "A short press of the controller’s home button (PS, Xbox) shows this device’s Home Screen instead of going to the PC. It needs Guide hold for Control Center on. iOS decides whether Nightjar gets the button.",
+            |ui, s| toggle(ui, &mut s.home_button_home_screen),
+        );
+    }
     setting_row(
         ui,
         s,
@@ -530,8 +556,22 @@ fn controller_rows(
         (Hotkey::Lb, en("LB in the Control Center")),
         (Hotkey::Rb, en("RB in the Control Center")),
     ] {
-        let differs =
-            s.stream_menu_buttons.get(&hotkey) != rows.defaults.stream_menu_buttons.get(&hotkey);
+        // Where a profile sets the buttons, Reset goes back to the main settings' one.
+        let main = rows
+            .profile
+            .as_ref()
+            .filter(|profile| profile.own.has(&["stream_menu_buttons"]))
+            .map(|profile| profile.main.stream_menu_buttons.clone());
+        let defaults = &rows.defaults.stream_menu_buttons;
+        let under = main.as_ref().unwrap_or(defaults).get(&hotkey).cloned();
+        let chosen = s.stream_menu_buttons.get(&hotkey);
+        let differs = chosen != under.as_ref();
+        rows.held = chosen != defaults.get(&hotkey);
+        rows.under = main.as_ref().map(|main| super::rows::Under {
+            value: super::rows::stream_menu_button_name(under.as_deref()),
+            // All four hold the main settings' button: any Reset takes the setting out of the profile.
+            release: *main == s.stream_menu_buttons,
+        });
         rows.defer_reset();
         rows.custom_reset(en("Default"), differs);
         // All four buttons share a setting, but each has its own focus and Reset.
@@ -546,13 +586,19 @@ fn controller_rows(
             |ui, s| stream_menu_button(ui, s, hotkey),
         );
         if rows.take_reset() {
-            match rows.defaults.stream_menu_buttons.get(&hotkey) {
+            match under {
                 Some(v) => {
-                    s.stream_menu_buttons.insert(hotkey, v.clone());
+                    s.stream_menu_buttons.insert(hotkey, v);
                 }
                 None => {
                     s.stream_menu_buttons.remove(&hotkey);
                 }
+            }
+            // Nothing of its own is left in the profile.
+            if main.is_some_and(|main| main == s.stream_menu_buttons)
+                && let Some(profile) = rows.profile.as_mut()
+            {
+                profile.own.clear(&["stream_menu_buttons"]);
             }
         }
     }

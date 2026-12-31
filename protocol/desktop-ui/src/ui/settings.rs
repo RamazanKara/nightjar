@@ -21,6 +21,7 @@ use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
 mod essentials;
 mod shortcut_pages;
 use essentials::QUICK_SETTINGS;
+pub(super) use preset_cards::own_key;
 pub(super) use shortcut_pages::{RowAct, more_button};
 
 pub(super) const STREAM_RESET_LINK: &str = "stream-reset-link";
@@ -113,6 +114,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["fps"],
         &["bitrate_kbps", "lower_bitrate"],
         &["hdr"],
+        &["hdr_screen_switch"],
         &["hdr_max_brightness"],
         &["hdr_white_nits"],
         &["mobile_bitrate_kbps"],
@@ -133,6 +135,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["safe_area_fit"],
         &["flip_screen"],
         &["external_display"],
+        &["screen_timeout_minutes"],
         &["vrr", "vrr_tear_free"],
         &["frame_pacing"],
         &["vsync"],
@@ -150,10 +153,11 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // shortcuts, Controllers, Control Center and USB.
     &[
         &["controllers", "multi_controller"],
-        &["siri_remote_pointer"],
+        &["siri_remote_use"],
         &["rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],
+        &["home_button_home_screen"],
         &["back_opens_menu", "back_as_guide"],
         &["gamepad_quit_combo"],
         &["controller_mouse"],
@@ -202,6 +206,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["right_drag_camera"],
         &["pointer_region_lock"],
         &["mouse_speed"],
+        &["scroll_speed"],
         &["mouse_nav_buttons"],
         &["native_touchpad", "exclusive_trackpad"],
         &["keyboard_follows_text_fields"],
@@ -240,6 +245,8 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     ],
     &[
         &["overlay", "overlay_mode"],
+        &["webos_root_tune"],
+        &["webos_game_mode"],
         &["client_command_start"],
         &["client_command_end"],
         &["client_command_wait"],
@@ -255,8 +262,10 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["overlay_position"],
         &["overlay_size"],
         &["overlay_panel_opacity"],
+        &["compact_overlay_metrics"],
         &["compact_overlay_device_info"],
         &["floating_stream_button"],
+        &["floating_button_stick_clicks"],
         &["dual_screen"],
         &["second_screen_width", "second_screen_height"],
         &["input_only_any_host"],
@@ -380,6 +389,7 @@ mod pacing_stops;
 mod pointer_pad;
 mod preset_cards;
 mod private_networks;
+mod profile_values;
 mod profiles;
 mod row;
 mod rows;
@@ -405,19 +415,23 @@ pub(super) fn system_keys_note_for_test() -> &'static str {
 use super::settings_previews::{self, Mark, Picture};
 #[cfg(test)]
 pub(crate) use choices::closest_fullscreen_mode;
-pub use choices::{DISPLAY_CHOICES, FullscreenMode, overlay_size_list, pick_display_choice};
+pub use choices::{
+    DISPLAY_CHOICES, FullscreenMode, overlay_metrics_list, overlay_size_list, pick_display_choice,
+};
 pub(super) use choices::{
     PresetCard, Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
     display_choice_name, display_scale_gate, display_scale_name, emulated_controller_name,
     enhancement_name, error_correction_name, fractional_vsync_applies,
-    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_size_name,
-    preset_current, preset_key, preset_label, preset_section, reset_to_defaults, set_vrr_choice,
-    sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
+    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_metrics_name,
+    overlay_size_name, preset_current, preset_key, preset_label, preset_section, reset_to_defaults,
+    set_vrr_choice, sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };
 #[cfg(test)]
 pub(super) use choices::{preset_value, vrr_choice_where};
 #[cfg(test)]
-pub(super) use rows::{ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text};
+pub(super) use rows::{
+    ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, page_offers, value_text,
+};
 pub(super) use rows::{
     Rows, guide_hold_name, network_test_pc, set_start_screen, start_screen, test_pcs,
     value_text_for,
@@ -429,6 +443,10 @@ pub(crate) use view::{
     simple_row_custom, simple_state,
 };
 pub(super) use widgets::setting_row;
+#[cfg(test)]
+pub(super) use profile_values::written_by;
+#[cfg(test)]
+pub(super) use widgets::DrawnRow;
 
 use choices::{
     EMULATED_CONTROLLER_BASE, EMULATED_CONTROLLER_EXTENDED, NoResults, back_button_name,
@@ -439,11 +457,12 @@ use choices::{
     vrr_choice_name, window_name,
 };
 use frame::Form;
+use profile_values::ProfileValues;
 use row::{LayerState, PreviewSlot, settings_row};
 use rows::{
     audio_name, drawable_language_name, gyro_button_name, menu_combo_name, mobile_bitrate_name,
-    network_grace_name, offline, reduce_motion_name, start_screen_name, stream_menu_button,
-    test_pc_choice,
+    network_grace_name, offline, reduce_motion_name, screen_timeout_name, start_screen_name,
+    stream_menu_button, test_pc_choice,
 };
 #[cfg(test)]
 use rows::{stream_menu_button_choice, stream_menu_button_name};
@@ -532,8 +551,6 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) taps_kept: bool,
     pub(super) wayland: bool,
     pub(super) layered: bool,
-    /// The profile the next stream uses, on the main settings.
-    pub(super) profile: Option<crate::config::Profile>,
     /// The live overlay follows the launcher's zoom even in a scoped editor.
     pub(super) ui_zoom: u32,
     /// The controller remaps of the PC or game the page is for.
@@ -578,6 +595,7 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) gpu_decoder_error: Option<String>,
     pub(super) fullscreen_modes: &'a [FullscreenMode],
     pub(super) hdr_display: bool,
+    pub(super) hdr_switchable: bool,
     pub(super) hdr_display_probe: Option<fn() -> bool>,
     /// Optional confirmation toast emitted by an action inside a settings section.
     pub(super) toast: Option<String>,
@@ -820,7 +838,14 @@ impl Launcher {
         // edited), while it is open (a link led there) or while the rows come from every section.
         let debug = self.settings_view.section == en("Debug")
             || self.settings_view.listing()
-            || debug_listed(&self.settings, layered.then_some(&self.edit_overrides));
+            || debug_listed(
+                &self.settings,
+                if layered {
+                    Some(&self.edit_overrides)
+                } else {
+                    self.active_profile().map(|profile| &profile.settings)
+                },
+            );
         let sections: Vec<&'static str> = SETTINGS_SECTIONS
             .into_iter()
             .filter(|s| {
@@ -901,6 +926,7 @@ impl Launcher {
         self.page_scrolled = page_scroll(ui, ("settings", open), to_top, |ui| {
             self.settings_body(ui, view, &sections, layered, commands)
         });
+        self.save_changed_profile(ui, commands);
         let frame = ui.ctx().cumulative_frame_nr();
         self.settings_view.presets.leave_before(frame);
     }
@@ -1064,7 +1090,10 @@ impl Launcher {
         }
         if layered {
             self.layer_header(&mut column);
-        } else if !self.settings_view.listing() {
+        } else if !self.settings_view.listing()
+            // The cards say it themselves, unless a rule decides, which only the notice's page changes.
+            && (!preset_section(self.settings_view.section) || self.profile_decided())
+        {
             manage |= self.active_profile_notice(&mut column);
         }
         if manage {
@@ -1073,10 +1102,15 @@ impl Launcher {
             self.open(Screen::Profiles);
             return;
         }
-        // Android's Presets, under the section's title and above the rows they change; a PC's,
-        // game's or profile's settings, a search and "Customized only" have none.
+        // The player's profiles and Android's Presets, under the section's title and above the rows they
+        // change; a PC's, game's or profile's settings, a search and "Customized only" have none.
         if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
-            self.presets_row(&mut column, commands);
+            let brief = self.settings_view.section == QUICK_SETTINGS;
+            if self.presets_row(&mut column, brief, commands) {
+                commands.push(Command::SaveSettings);
+                self.open(Screen::Profiles);
+                return;
+            }
             // A card of its own: the rows' group would otherwise join it.
             column.add_space(crate::theme::plugin_metrics::gap(space::L));
         }
@@ -1251,14 +1285,14 @@ impl Launcher {
         }
     }
 
-    /// While a profile is in use, the page says so: some of its settings win over these. True when
-    /// Manage profiles was chosen.
+    /// While a profile is in use, the page says so: its values show at the settings it changes
+    /// (`profile_values`). True when Manage profiles was chosen.
     fn active_profile_notice(&mut self, ui: &mut Ui) -> bool {
         let Some(name) = self.active_profile().map(|p| p.name.clone()) else {
             return false;
         };
         let words = trf(
-            "Streams on this network use the profile {}. The settings it changes win over the ones here.",
+            "Streams on this network use the profile {}. Its values show at the settings it changes.",
             &[&name],
         );
         let manage = notice(ui, &words, en("Manage profiles"));
@@ -1366,7 +1400,13 @@ impl Launcher {
         let open = self.settings_view.section;
         let mut links: Vec<(&str, Response)> = Vec::new();
         let layers = self.edit_layers();
+        let mut profile = self.profile_values();
+        let mut shown = profile.as_ref().map(ProfileValues::shown);
         let inherited = &self.inherited_settings;
+        // Variable refresh rate needs tearing on Windows and VRR capability on Linux: where the
+        // display can't, VRR is not active (`vrr_capable = false`) even if opt-in Linux dock
+        // recovery keeps the VRR toggle offered (`vrr_offered = true`).
+        let (vrr_capable, vrr_offered) = (self.vrr_capable(), self.vrr_offered());
         let overrides = &mut self.edit_overrides;
         let own = match self.screen {
             Screen::HostSettings(_) => en("For this PC"),
@@ -1389,6 +1429,7 @@ impl Launcher {
                 self.editing_app.as_ref().map(|app| app.id),
             )),
             display_modes: true,
+            profile: profile.as_mut(),
             sources: &self.inherited_from,
             commands_offered: self.client_commands
                 && !self.tv
@@ -1413,7 +1454,6 @@ impl Launcher {
             shown: true,
             more: self.settings_view.more,
             mains: 0,
-            past_fold: false,
             folded: 0,
             fold: None,
             fold_at: None,
@@ -1431,6 +1471,8 @@ impl Launcher {
             held: false,
             defer_reset: false,
             reset_clicked: false,
+            under: None,
+            of_profile: false,
             custom_reset: None,
             preview: None,
             preview_override: None,
@@ -1444,14 +1486,6 @@ impl Launcher {
             touch_screen: self.touch_screen,
         };
         let screen = self.screen;
-        // Variable refresh rate needs tearing on Windows and VRR capability on Linux: where the
-        // display can't, VRR is not active (`vrr_capable = false`) even if opt-in Linux dock
-        // recovery keeps the VRR toggle offered (`vrr_offered = true`).
-        let vrr_capable = Self::vrr_offered_for(self.tearing_supported);
-        let vrr_offered = Self::vrr_offered_for(
-            self.tearing_supported
-                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
-        );
         // Bitrate on mobile data is the profiles' cap, for every stream: on the main settings, once
         // this device was on mobile data or a cap is set (Android's mobileBitrateShown).
         let mut mobile_limit = self.profiles.mobile_limit_kbps;
@@ -1471,9 +1505,6 @@ impl Launcher {
             h.info.as_ref().is_some_and(|i| i.pyrowave_burst_probe) || h.record.pace.is_some()
         });
         let open_game = self.open_game.as_ref().map(|g| g.title.clone());
-        // As `active_profile`, beside the parts of self borrowed above.
-        let network = self.network.kind(&self.profiles.home_wifi);
-        let profile = self.profiles.profile(network).filter(|_| !layered).cloned();
         let (custom_size_on, custom_fps_on) = (&mut self.custom_size, &mut self.custom_fps);
         let confirm_reset = &mut self.settings_view.confirm_reset;
         let test_pc = &mut self.settings_view.test_pc;
@@ -1490,7 +1521,7 @@ impl Launcher {
         let s = if layered {
             &mut self.edit_settings
         } else {
-            &mut self.settings
+            shown.as_mut().unwrap_or(&mut self.settings)
         };
         let (
             before_window_mode,
@@ -1546,7 +1577,6 @@ impl Launcher {
                 taps_kept,
                 wayland,
                 layered,
-                profile,
                 ui_zoom,
                 layers: &layers,
                 open,
@@ -1593,6 +1623,7 @@ impl Launcher {
                 gpu_decoder_error,
                 fullscreen_modes: &self.fullscreen_modes,
                 hdr_display: self.hdr_display,
+                hdr_switchable: self.hdr_switchable,
                 hdr_display_probe: self.hdr_display_probe,
                 toast: None,
                 hdr_probed: self.settings_view.hdr_probed,
@@ -1633,6 +1664,7 @@ impl Launcher {
                 advanced_sections::draw_advanced_sections(ui, commands, s, &mut rows, &mut ctx);
                 rows.finish(ui);
             }
+            rows.settle(s);
             mobile_limit = ctx.mobile_limit;
             reset_all = ctx.reset_all;
             reset_stream = ctx.reset_stream;
@@ -1666,7 +1698,13 @@ impl Launcher {
             None => {}
         }
         if reset_all {
-            *s = reset_to_defaults(s, self.tv && !self.apple_tv);
+            // The profiles are kept: the main settings alone go back, under the one in use.
+            if let Some(profile) = &mut rows.profile {
+                profile.main = reset_to_defaults(&profile.main, self.tv && !self.apple_tv);
+                *s = profile.shown();
+            } else {
+                *s = reset_to_defaults(s, self.tv && !self.apple_tv);
+            }
             (*custom_size_on, *custom_fps_on) = (None, None);
             // The cap for mobile data is a row of the page too, though the profiles keep it.
             if mobile_shown && !self.ios {
@@ -1705,6 +1743,9 @@ impl Launcher {
         let focus_first = rows.focus_first;
         if listing && found != self.settings_view.found {
             ui.ctx().request_repaint();
+        }
+        if let Some(profile) = profile {
+            self.keep_profile_values(profile);
         }
         self.settings_view.found = found;
         self.settings_view.drawn = drawn;
@@ -1784,7 +1825,11 @@ impl Launcher {
     }
 
     /// Use the current screen's capabilities, as a choice in Quick settings would.
-    pub(super) fn reset_stream_settings(&mut self, commands: &mut Vec<Command>) {
+    pub(super) fn reset_stream_settings(
+        &mut self,
+        ctx: &egui::Context,
+        commands: &mut Vec<Command>,
+    ) {
         if self.screen != Screen::Settings {
             return;
         }
@@ -1794,17 +1839,13 @@ impl Launcher {
             Self::vrr_offered_for(self.tearing_supported),
         );
         let before_sharp_color = sharp_color(&self.settings);
-        simple_apply(
-            &mut self.settings,
-            &self.display,
-            &caps,
-            simple::recommended(&caps),
-        );
-        (self.custom_size, self.custom_fps) = (None, None);
+        let display = self.display;
+        self.reset_with_undo(ctx, commands, |s| {
+            simple_apply(s, &display, &caps, simple::recommended(&caps));
+        });
         if sharp_color(&self.settings) != before_sharp_color {
             commands.push(Command::AskFullChromaAgain);
         }
-        commands.push(Command::SaveSettings);
     }
 
     /// Settings at one of its sections with the focus on its rows: leaving a stream for the controller editor opens it so.

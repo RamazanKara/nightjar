@@ -458,6 +458,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     static final String EXTRA_RECOVERY_MEDIA_FAILURE = "RecoveryMediaFailure";
     // Packed full chroma failed in this session and the reconnect runs without it (not the setting).
     static final String EXTRA_PACKED_OFF = "PackedChromaOff";
+    // No output took Dolby Digital in IEC 61937 bursts: this chain of starts goes on with Opus.
+    static final String EXTRA_SPDIF_OFF = "SpdifOff";
     // Recovery carries the shown flag in the launch intent. Each connection reports its own status.
     private static final String EXTRA_PASSTHROUGH_NOTICE = "rubylight.passthroughNotice";
     static final String EXTRA_MICROPHONE_MUTED = "rubylight.microphoneMuted";

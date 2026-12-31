@@ -467,6 +467,9 @@ pub struct Evidence {
     pub pipeline_rates_version: i32,
     /// -1 without `DisplayScaleVersion`: the host ignores `rlDisplayScale`.
     pub display_scale_version: i32,
+    /// `ScrollPointsPerNotch`: how far one wheel notch scrolls on the host's screen, in points;
+    /// -1 where the host does not say (Windows, Linux and older hosts).
+    pub scroll_points_per_notch: i32,
     /// -1 without `SecondScreenVersion`: the host ends the first stream when a second one of the
     /// device starts.
     pub second_screen_version: i32,

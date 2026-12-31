@@ -205,6 +205,12 @@ struct App {
     network_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// Until when the start in `network_launch` waits for the window's HDR report.
     hdr_wait: Option<Instant>,
+    /// "Play in SDR" on the card of a start refused for want of HDR: this start, and its next
+    /// tries from that card, leave HDR out.
+    sdr_once: bool,
+    /// The screen's own HDR over an HDR stream.
+    #[cfg(windows)]
+    hdr_switch: nightjar_desktop_media::hdr_switch::HdrSwitch,
     /// The start a failed start's card offers to make again (`Command::RetryLaunch`).
     failed_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// What the player chose in the stream `failed_launch` goes back to.
@@ -243,6 +249,8 @@ struct App {
     hdr_note: Option<String>,
     /// The launcher keeps the screen awake for a while after controller input or a stream.
     screen_awake: sdl::LauncherAwake,
+    /// A stream lets go of the screen after a time without input ("Screen during a stream").
+    stream_screen: nightjar_desktop_media::screen_rest::StreamScreen,
     /// What the stream being started plays without, straight to the display without the GPU renderer
     /// (`kms::without_gpu`): its start says so.
     kms_notes: Vec<String>,
@@ -357,7 +365,6 @@ mod ios_main {
     use super::*;
     use std::cell::RefCell;
     use std::ffi::{c_char, c_int, c_void};
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
     use crate::one_pass::OnePass;
@@ -405,10 +412,19 @@ mod ios_main {
         need_suspend: AtomicBool,
         need_resume: AtomicBool,
         need_low_mem: AtomicBool,
-        events: Mutex<Vec<queued_event::QueuedEvent>>,
+        events: queued_event::Inbox,
     }
 
     impl IosState {
+        /// Input the event filter counted and nobody will handle holds no later input back. A pass
+        /// that has the app now leaves it to the next one.
+        fn release_dropped(&self) {
+            if let Ok(app) = self.app.try_borrow() {
+                self.events
+                    .release_dropped(|event| app.split_release(event));
+            }
+        }
+
         fn suspend_if_pending(&self) {
             crate::one_pass::suspend_if_pending(&self.app, &self.need_suspend, |app| {
                 let window = app.window;
@@ -485,7 +501,7 @@ mod ios_main {
                     need_suspend: AtomicBool::new(false),
                     need_resume: AtomicBool::new(false),
                     need_low_mem: AtomicBool::new(false),
-                    events: Mutex::new(Vec::new()),
+                    events: queued_event::Inbox::new(cfg!(target_os = "tvos")),
                 });
                 let state = Box::into_raw(state);
                 STATE.store(state, Ordering::Release);
@@ -553,9 +569,8 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_DID_ENTER_FOREGROUND => {
-                if let Ok(mut events) = state.events.lock() {
-                    events.retain(queued_event::QueuedEvent::survives_background);
-                }
+                state.events.foreground();
+                state.release_dropped();
                 state.backgrounded.store(false, Ordering::SeqCst);
                 state.need_resume.store(true, Ordering::SeqCst);
                 SDL_APP_CONTINUE
@@ -581,16 +596,11 @@ mod ios_main {
                 SDL_APP_SUCCESS
             }
             _ => {
-                // No passes drain the queue while suspended. Avoid accumulating
-                // stale trackpad swipes and controller samples until wake.
-                #[cfg(target_os = "tvos")]
-                if state.backgrounded.load(Ordering::SeqCst) && queued_event::discard_tv_sample(&ev)
-                {
-                    return SDL_APP_CONTINUE;
-                }
-                if let Ok(mut q) = state.events.lock() {
-                    // SAFETY: SDL delivers it now; nothing has pumped since.
-                    q.push(unsafe { queued_event::QueuedEvent::new(&ev) });
+                let background = state.backgrounded.load(Ordering::SeqCst);
+                // SAFETY: SDL delivers it now; nothing has pumped since.
+                unsafe { state.events.deliver(&ev, background) };
+                if background {
+                    state.release_dropped();
                 }
                 SDL_APP_CONTINUE
             }
@@ -608,6 +618,7 @@ mod ios_main {
             // Never submit Metal / GPU commands while iOS has backgrounded the app.
             return SDL_APP_CONTINUE;
         }
+        state.release_dropped();
         let Ok(mut app) = state.app.try_borrow_mut() else {
             // Something in a pass ran the main run loop, a system dialog for instance, and that
             // started this one inside it.
@@ -635,16 +646,7 @@ mod ios_main {
                 app.pending_ios_events.shrink_to_fit();
             }
         }
-        if let Ok(mut q) = state.events.lock()
-            && !q.is_empty()
-        {
-            if app.pending_ios_events.is_empty() {
-                std::mem::swap(&mut app.pending_ios_events, &mut *q);
-            } else {
-                // A stream can end before polling the earlier batch.
-                app.pending_ios_events.append(&mut q);
-            }
-        }
+        state.events.take(&mut app.pending_ios_events);
         // A stream can end before its event poll, and a reconnect can fail in this pass.
         // Discard their page links before either transition can make the launcher ready.
         if app.apple_page_link_blocked() {
@@ -1173,6 +1175,10 @@ fn init_app_inner(
     // The Apple TV app draws the webOS app's TV interface: a remote or a controller, no touch.
     launcher.tv = cfg!(target_os = "tvos");
     launcher.hdr_display = sdl::display_hdr_capable(window, renderer);
+    #[cfg(windows)]
+    {
+        launcher.hdr_switchable = sdl::screen_hdr_switchable(window);
+    }
     launcher.profiles.screen = screen_of(window);
     external_display::refresh(&mut launcher.profiles, true);
     launcher.hdr_calibration_store = store.hdr_calibrations();
@@ -1441,6 +1447,8 @@ fn init_app_inner(
     {
         return Err(error.clone());
     }
+    #[cfg(windows)]
+    let hdr_screens = store.dir().join("hdr-screens");
     let mut app = App {
         window,
         renderer,
@@ -1505,6 +1513,13 @@ fn init_app_inner(
         rate_page: Default::default(),
         network_launch: None,
         hdr_wait: None,
+        sdr_once: false,
+        #[cfg(windows)]
+        hdr_switch: nightjar_desktop_media::hdr_switch::HdrSwitch::new(
+            hdr_screens,
+            Arc::new(nightjar_desktop_media::hdr_switch::windows::Desktop),
+            waker.clone(),
+        ),
         failed_launch: None,
         kept: Default::default(),
         links,
@@ -1528,6 +1543,7 @@ fn init_app_inner(
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: None,
         screen_awake: sdl::LauncherAwake::default(),
+        stream_screen: Default::default(),
         kms_notes: Vec::new(),
         packed_note: None,
         pyrowave_note: None,
@@ -1650,6 +1666,13 @@ impl App {
 fn finish_app(mut app: App) -> Result<(), String> {
     eprintln!("nightjar: leaving");
     app.shutdown();
+    // The window is gone, and a fullscreen mode with it: the screen goes back last, after the
+    // second screen has put back its own.
+    #[cfg(windows)]
+    {
+        nightjar_desktop_media::second_screen::wait_ended();
+        app.hdr_switch.finish();
+    }
     if app.autostream.as_ref().is_some_and(|a| a.failed) {
         logpipe::shutdown();
         std::process::exit(2);

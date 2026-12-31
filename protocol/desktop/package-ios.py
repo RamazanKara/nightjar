@@ -817,7 +817,8 @@ def main():
     parser.add_argument(
         "--app-store",
         action="store_true",
-        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz, an undocumented interface",
+        help="leave out what Apple's App Store refuses, undocumented interfaces: Apple TV's switch to 120 Hz, and on "
+             "iPhone and iPad the way to the Home Screen",
     )
     args = parser.parse_args()
     if args.top_shelf is not None and not args.tvos:
@@ -937,11 +938,11 @@ def main():
         (app / "PkgInfo").write_bytes(b"APPL????")
 
         check_binary(binary, args.arch, platform, args.simulator, deploy)
-        if platform == "tvos":
-            sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
-            from verify_ios_bundle import check_undocumented
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+        from verify_ios_bundle import check_home_screen, check_undocumented
 
-            check_undocumented(binary.read_bytes(), app_store=args.app_store)
+        check = check_undocumented if platform == "tvos" else check_home_screen
+        check(binary.read_bytes(), app_store=args.app_store)
 
         if platform == "tvos":
             extra_icon_plist, has_asset_catalog = compile_tv_brand_assets(app, work, deploy, sdk)

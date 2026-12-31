@@ -455,9 +455,17 @@ impl<'a> App<'a> {
         }
     }
 
+    /// Ends the stream for one that brings the same game back at once.
+    fn end_to_reconnect(&mut self) {
+        if let Some(running) = &self.running {
+            running.rooted.reconnects();
+        }
+        self.end_stream(false, None);
+    }
+
     pub(super) fn reconnect(&mut self) {
         let launch = self.running_launch.map(LaunchSpec::again);
-        self.end_stream(false, None);
+        self.end_to_reconnect();
         if let Some(spec) = launch {
             self.launch(spec.host, spec.app, spec.intent);
         }
@@ -570,7 +578,7 @@ impl<'a> App<'a> {
         };
         if self.running.is_some() {
             self.overlay.tips = Default::default();
-            self.end_stream(false, None);
+            self.end_to_reconnect();
         }
         self.launch_with(spec.host, spec.app, spec.intent, Some(recovery), None);
         self.connecting.is_some()
@@ -601,7 +609,7 @@ impl<'a> App<'a> {
             return;
         };
         logf!("the connection was lost: reconnecting");
-        self.end_stream(false, None);
+        self.end_to_reconnect();
         self.launch_with(spec.host, spec.app, spec.intent, Some(recovery), None);
         if self.connecting.is_none()
             && let Some(body) = reason

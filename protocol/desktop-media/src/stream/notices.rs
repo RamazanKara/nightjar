@@ -347,6 +347,11 @@ impl Streaming {
         let sc26_input = self
             .sends_controllers()
             .then(|| self.session.input_handle());
+        pads.note_sc26_away(sc26_away(
+            self.menu_visible && !self.split_pads_play(),
+            self.pads_focused(),
+            self.settings.background_controllers,
+        ));
         let sc26_send_live = self.sends_controllers()
             && sc26_live_forwarding_allowed(
                 (self.menu_visible && !self.split_pads_play()) || self.split_input_held(),
@@ -477,6 +482,9 @@ impl Streaming {
             self.controller_mouse_next_tick = pads.mouse_next_tick_in(now).map(|due| now + due);
         }
         let moved = pads.take_mouse_moves();
+        if self.controller_mouse_active && moved != (0, 0) {
+            self.remote_keys.pointer_moved = true;
+        }
         self.note_stick_moves(self.controller_mouse_active.then_some(moved));
     }
 

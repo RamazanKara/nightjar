@@ -440,6 +440,14 @@ mod tests {
         for running in ["8.3.1-rc.4", "8.3.1-rc.10", "8.3.1", "a local build"] {
             assert!(!rc.is_offered_to(running, true), "{running}");
         }
+        // From a release candidate over the daily betas to the next release, and 8.3.0 stays among full releases.
+        let first = release("v8.3.2-beta.1");
+        for running in ["8.3.1-rc.70", "8.3.1", "8.3.0"] {
+            assert!(first.is_offered_to(running, true), "{running}");
+            assert!(!first.is_offered_to(running, false), "{running}");
+        }
+        assert!(release("v8.3.2-beta.2").is_offered_to("8.3.2-beta.1", true));
+        assert!(release("v8.3.2").is_offered_to("8.3.2-beta.2", false));
         // Off again on a beta: an older final release is no update, the next one is.
         assert!(!release("v8.3.0").is_offered_to("8.3.1-rc.4", false));
         assert!(release("v8.3.1").is_offered_to("8.3.1-rc.4", false));

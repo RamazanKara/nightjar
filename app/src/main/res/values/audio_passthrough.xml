@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Automatic</string>
     <string name="audio_passthrough_ac3">Dolby Digital (AC3) only</string>
     <string name="audio_passthrough_eac3">Dolby Digital Plus (E-AC3) only</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) for optical or ARC</string>
     <string name="audio_passthrough_output_fallback">This output or speaker layout does not support %1$s. Using Opus.</string>
     <string name="audio_passthrough_host_fallback">The PC did not confirm %1$s. Using Opus.</string>
     <string-array name="audio_passthrough_format_names" translatable="false">
@@ -14,12 +15,14 @@
         <item>@string/audio_passthrough_auto</item>
         <item>@string/audio_passthrough_ac3</item>
         <item>@string/audio_passthrough_eac3</item>
+        <item>@string/audio_passthrough_ac3_spdif</item>
     </string-array>
     <string-array name="audio_passthrough_format_values" translatable="false">
         <item>off</item>
         <item>auto</item>
         <item>ac3</item>
         <item>eac3</item>
+        <item>ac3_spdif</item>
     </string-array>
     <string name="audio_output_stereo_only">This output plays stereo only, so surround sound is mixed down to two channels.</string>
     <string name="audio_output_dolby_only">This output takes surround sound only as Dolby. Turn on “%1$s” in Settings › Audio to hear 5.1.</string>

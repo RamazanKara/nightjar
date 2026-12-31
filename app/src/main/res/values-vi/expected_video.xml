@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">Màn hình giữ ở %2$s Hz thay vì %1$s Hz đã yêu cầu. Android không nêu lý do (chế độ: %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">Màn hình chỉ hiển thị %1$d trên %2$d fps: Android đang giữ nó ở một nửa tốc độ luồng.</string>
     <string name="stream_hdr_mode_unsupported">Chế độ màn hình này không hiển thị được HDR nên stream dùng SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Màn hình này chỉ hiển thị HDR ở %1$s Hz, nên luồng chạy ở %1$s Hz thay vì %2$s Hz. Hãy tắt HDR để có tần số cao hơn.</string>
     <string name="stream_hdr_not_negotiated">Đã yêu cầu HDR nhưng PC không gửi video HDR, nên luồng ở SDR.</string>
     <string name="stream_hdr_host_sdr">Đã yêu cầu HDR nhưng PC báo SDR. Hãy bật HDR trong Windows cho màn hình đang phát.</string>
     <string name="stream_hdr_no_metadata">HDR đang bật nhưng PC không gửi dữ liệu mastering, nên độ sáng có thể trông sai.</string>

@@ -62,6 +62,8 @@ pub enum Page {
     Confirm(HostExit),
     /// Asks before Disconnect run from a controller button, so a stray press never ends the stream.
     ConfirmDisconnect,
+    /// Asks before the way to Nightjar's settings, which leaves the stream.
+    ConfirmSettings,
     /// Asks before triggering an in-app host update from the Control Center (ends stream & restarts host).
     ConfirmUpdateHost {
         version: String,
@@ -80,6 +82,7 @@ impl Page {
             Page::Editor(_) => tr("New shortcut"),
             Page::Confirm(exit) => tr(exit.label()),
             Page::ConfirmDisconnect => tr("Leave"),
+            Page::ConfirmSettings => tr("Settings"),
             Page::ConfirmUpdateHost { .. } => tr("Update host"),
         }
     }
@@ -109,6 +112,8 @@ pub struct Available {
     pub flip_screen: Option<bool>,
     /// iPhone and iPad with a monitor connected: whether the picture is on it.
     pub video_output: Option<bool>,
+    /// iPhone and iPad: the Home Screen can be shown.
+    pub home_screen: bool,
     /// Live Audio-to-Haptics toggle (`Some(enabled)` on touch devices).
     pub audio_haptics: Option<bool>,
     /// The controller mouse, and whether it is on.
@@ -167,6 +172,9 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     }
     if let Some(to_pc) = a.system_keys {
         offers.push(Offer::switch("system_keys", to_pc));
+    }
+    if a.home_screen {
+        offers.push(Offer::action("home_screen"));
     }
     if a.touch_mode {
         offers.push(Offer::action("touch_mode"));
@@ -480,6 +488,7 @@ pub struct AppTile<'a> {
 pub fn row_tile(id: &str) -> Option<AppTile<'static>> {
     let (id, icon, label) = match id {
         "reconnect" => ("reconnect", Icon::Reconnect, tr("Reconnect")),
+        "home_screen" => ("home_screen", Icon::Apps, tr("Home Screen")),
         "end_host_session" => ("end_host_session", Icon::Power, tr(HostExit::End.label())),
         _ => return None,
     };
@@ -902,6 +911,11 @@ impl Page {
             Page::ConfirmDisconnect => (
                 tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open.")
                     .into(),
+                tr("Leave"),
+                Icon::Leave,
+            ),
+            Page::ConfirmSettings => (
+                tr("Ends the stream. The game keeps running on the PC.").into(),
                 tr("Leave"),
                 Icon::Leave,
             ),

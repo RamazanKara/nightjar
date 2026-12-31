@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">자동</string>
     <string name="audio_passthrough_ac3">Dolby Digital (AC3)만 사용</string>
     <string name="audio_passthrough_eac3">Dolby Digital Plus (E-AC3)만 사용</string>
+    <string name="audio_passthrough_ac3_spdif">광출력 또는 ARC용 Dolby Digital (AC3)</string>
     <string name="audio_passthrough_output_fallback">이 출력 장치 또는 스피커 구성이 %1$s 형식을 지원하지 않아 Opus를 사용합니다.</string>
     <string name="audio_passthrough_host_fallback">PC에서 %1$s 형식을 확인하지 못해 Opus를 사용합니다.</string>
     <string name="audio_output_stereo_only">이 출력은 스테레오만 재생하므로 서라운드 소리를 2채널로 합쳐 재생합니다.</string>

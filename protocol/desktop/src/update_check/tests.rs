@@ -133,11 +133,13 @@ fn beta_releases_offer_the_newest_version_with_this_copys_package() {
         CopyKind::Installed,
         CopyKind::MacApp(PathBuf::from("/Applications/Nightjar.app")),
         CopyKind::Sideloaded("ios"),
+        CopyKind::Sideloaded("macos"),
     ];
     for copy in &copies {
         let pick = |entries: &[String], current: &str| {
-            offer_beta(&format!("[{}]", entries.join(",")), current, copy)
+            newest_listed(&format!("[{}]", entries.join(",")), copy)
                 .unwrap()
+                .and_then(|newest| offer_beta(newest, current, copy))
                 .map(|release| (release.version, release.asset.is_ok()))
         };
         let rc = |n: u32, own| listed(copy, &format!("4.1.0-rc.{n}"), own);
@@ -162,9 +164,9 @@ fn beta_releases_offer_the_newest_version_with_this_copys_package() {
     }
     // A copy that only links to the page needs no package.
     let list = format!("[{}]", listed(&CopyKind::Portable, "4.1.0-rc.1", false));
-    let found = offer_beta(&list, "4.0.0", &CopyKind::Portable).unwrap();
-    assert_eq!(found.unwrap().version, "4.1.0-rc.1");
-    assert!(offer_beta("{}", "4.0.0", &CopyKind::Portable).is_err());
+    let found = newest_listed(&list, &CopyKind::Portable).unwrap();
+    assert_eq!(found.unwrap().tag, "v4.1.0-rc.1");
+    assert!(newest_listed("{}", &CopyKind::Portable).is_err());
 }
 
 /// Off, the request and the answer are the old ones; turning the switch on makes a check due that
@@ -209,7 +211,7 @@ fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
     };
     let asked = || net.0.lock().unwrap().clone();
     let latest = "/repos/RamazanKara/nightjar/releases/latest";
-    let list = "/repos/RamazanKara/nightjar/releases?per_page=10";
+    let list = "/repos/RamazanKara/nightjar/releases?per_page=30";
 
     let mut updates = launch(false);
     wait_until("no check", || read_last_check(&file, false) > 0);
@@ -241,6 +243,152 @@ fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
         });
         assert_eq!(updates.answer(), Some(answer));
         assert_eq!(asked().last().unwrap(), address);
+    }
+}
+
+/// Betas that came without this copy's package hide no full release behind them.
+#[test]
+fn with_no_beta_for_this_copy_the_latest_full_release_is_offered() {
+    struct GitHub(CopyKind);
+    impl Transport for GitHub {
+        fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+            let body = if url.path.ends_with("/latest") {
+                listed(&self.0, "4.0.1", true)
+            } else {
+                let betas: Vec<_> = (1..=10)
+                    .map(|n| listed(&self.0, &format!("4.0.2-beta.{n}"), false))
+                    .collect();
+                format!("[{}]", betas.join(","))
+            };
+            Ok(Response {
+                status: 200,
+                location: None,
+                length: None,
+                body: Box::new(std::io::Cursor::new(body.into_bytes())),
+            })
+        }
+    }
+    for copy in [
+        CopyKind::Installed,
+        CopyKind::MacApp(PathBuf::from("/Applications/Nightjar.app")),
+        CopyKind::Sideloaded("ios"),
+    ] {
+        let net = GitHub(copy.clone());
+        let found = |current| check(&net, &copy, true, current, || true, None).unwrap();
+        assert_eq!(found("4.0.0").unwrap().version, "4.0.1", "{copy:?}");
+        assert_eq!(found("4.0.1"), None, "{copy:?}");
+        assert_eq!(found("4.0.2-beta.1"), None, "never back: {copy:?}");
+    }
+}
+
+/// Answers each request when told to, the list of releases with a beta.
+struct SlowGitHub {
+    answers: Mutex<Receiver<()>>,
+    asked: AtomicU64,
+}
+
+impl Transport for SlowGitHub {
+    fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.answers
+            .lock()
+            .unwrap()
+            .recv()
+            .map_err(|e| e.to_string())?;
+        let rc = listed(&CopyKind::Installed, "4.1.0-rc.1", true);
+        let body = if url.path.ends_with("/latest") {
+            listed(&CopyKind::Installed, "4.0.0", true)
+        } else {
+            format!("[{rc}]")
+        };
+        Ok(Response {
+            status: 200,
+            location: None,
+            length: None,
+            body: Box::new(std::io::Cursor::new(body.into_bytes())),
+        })
+    }
+}
+
+#[test]
+fn a_beta_switch_turned_back_before_github_answers_offers_nothing() {
+    let (answer, answers) = channel();
+    let net = Arc::new(SlowGitHub {
+        answers: Mutex::new(answers),
+        asked: AtomicU64::new(0),
+    });
+    let answered = Arc::new(AtomicU64::new(0));
+    let woken = answered.clone();
+    let mut updates = Updates::begin(
+        false,
+        CopyKind::Installed,
+        net.clone(),
+        None,
+        "4.0.0",
+        || true,
+        Arc::new(move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
+    // On asks for betas, off before the answer.
+    assert!(updates.set_beta(true) && updates.check_now());
+    assert!(!updates.set_beta(false));
+    assert_eq!(updates.ui_status(), crate::ui::UpdateCheckStatus::Idle);
+    answer.send(()).unwrap();
+    wait_until("no answer", || answered.load(Ordering::SeqCst) == 1);
+    updates.step();
+    assert!(updates.found.is_none(), "the beta is not offered");
+    assert_eq!(updates.answer(), None);
+    assert_eq!(updates.ui_status(), crate::ui::UpdateCheckStatus::Idle);
+
+    // On again while a check without betas is still out: the switch gets its own answer.
+    assert!(updates.check_now());
+    wait_until("not asked", || net.asked.load(Ordering::SeqCst) == 2);
+    assert!(updates.set_beta(true) && updates.check_now());
+    answer.send(()).unwrap();
+    answer.send(()).unwrap();
+    wait_until("no beta", || {
+        updates.step();
+        !updates.checking()
+    });
+    assert_eq!(updates.answer(), Some(Answer::Found));
+    assert_eq!(updates.found.as_ref().unwrap().version, "4.1.0-rc.1");
+}
+
+#[test]
+fn a_beta_whose_download_stops_after_the_switch_is_off_is_not_offered_again() {
+    for cancelled in [false, true] {
+        let mut updates = Updates {
+            beta: true,
+            found: Some(Release {
+                version: "4.1.0-rc.1".into(),
+                url: "https://github.com/RamazanKara/nightjar/releases/tag/v4.1.0-rc.1".into(),
+                asset: Err(Failure::NoInstaller),
+            }),
+            ..Updates::default()
+        };
+        let (send, done) = channel();
+        updates.job = Some(Job {
+            progress: Arc::new(Progress {
+                cancel: AtomicBool::new(false),
+                received: AtomicU64::new(0),
+                wake: Arc::new(|| {}),
+            }),
+            size: 1,
+            done,
+        });
+        updates.set_beta(false);
+        assert!(updates.found.is_some(), "a running download finishes");
+        if cancelled {
+            updates.cancel();
+        } else {
+            send.send(Err(Failure::Digest)).unwrap();
+            assert!(updates.step().is_none());
+        }
+        assert!(
+            updates.found.is_none() && updates.failure.is_none(),
+            "cancelled: {cancelled}"
+        );
     }
 }
 

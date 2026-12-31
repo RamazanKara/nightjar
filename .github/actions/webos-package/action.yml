@@ -1,18 +1,13 @@
 name: LG TV package
 description: >-
   Compiles Nightjar for LG TVs (32-bit ARM, linked with zig), packs the one .ipk for all of them and
-  checks what is in it.
+  the one of Nightjar Root, the app for rooted TVs, and checks what is in each.
   The release and Rubylight's CI both build with this. The caller installs Rust (RUSTUP_TOOLCHAIN).
 
 inputs:
   version:
-    description: The version the package must have. Left out, any version passes.
+    description: The version the packages must have. Left out, any version passes.
     default: ''
-
-outputs:
-  package:
-    description: The .ipk, relative to Nightjar's folder
-    value: ${{ steps.build.outputs.package }}
 
 runs:
   using: composite
@@ -47,7 +42,7 @@ runs:
           'https://archive.debian.org/debian/pool/main/g/glibc/libc6_2.24-11+deb9u4_armel.deb'
         echo "601950cfcf0e9f705d9a2bff65351dd6e86759cb6573d5ca6ba6cbe98ffaf5d8  $RUNNER_TEMP/armel.deb" | sha256sum -c -
         dpkg-deb -x "$RUNNER_TEMP/armel.deb" "$RUNNER_TEMP/armel"
-    - name: Build and check the package
+    - name: Build and check the packages
       id: build
       shell: bash
       env:
@@ -60,12 +55,15 @@ runs:
         zig version
         {
           bash protocol/build-webos.sh
+          # Each has to be there once: `ls` fails without one, and the check takes a single file.
           package=$(ls protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk)
-          ls -lh "$package"
+          rooted=$(ls protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk)
+          ls -lh "$package" "$rooted"
           extra=()
           if [[ ${RUBYLIGHT_NETWORK_SDKS:-0} == 1 ]]; then
             extra+=(--networks --sysroot "$RUNNER_TEMP/armel")
           fi
-          python3 scripts/check_webos_package.py "$package" --max-glibc 2.24 ${VERSION:+--version "$VERSION"} "${extra[@]}"
-          echo "package=$package" >> "$GITHUB_OUTPUT"
+          for ipk in "$package" "$rooted"; do
+            python3 scripts/check_webos_package.py "$ipk" --max-glibc 2.24 ${VERSION:+--version "$VERSION"} "${extra[@]}"
+          done
         } 2>&1 | tee "$RUNNER_TEMP/webos-package.log"

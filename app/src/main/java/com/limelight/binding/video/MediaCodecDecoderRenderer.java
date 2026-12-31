@@ -155,6 +155,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     final PyroWaveDisplayClock pyroWaveDisplayClock = new PyroWaveDisplayClock();
     Display streamDisplay;
     final Display outputDisplay;
+    // The HDR of the mode the stream runs in, where the screen still has to switch to it; null asks the screen.
+    private final int[] modeHdrTypes;
     final boolean outputVsyncAvailable;
     final DecoderPerformanceHints.SubmitWork submitWork = new DecoderPerformanceHints.SubmitWork();
     ByteBuffer directInput;
@@ -191,13 +193,28 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                      CrashListener crashListener, int consecutiveCrashCount,
                                      boolean meteredData, boolean requestedHdr,
                                      String glRenderer, PerfOverlayListener perfListener, Display outputDisplay) {
+        this(activity, prefs, crashListener, consecutiveCrashCount, meteredData, requestedHdr,
+                glRenderer, perfListener, outputDisplay, null);
+    }
+
+    public MediaCodecDecoderRenderer(Activity activity, PreferenceConfiguration prefs,
+                                     CrashListener crashListener, int consecutiveCrashCount,
+                                     boolean meteredData, boolean requestedHdr,
+                                     String glRenderer, PerfOverlayListener perfListener, Display outputDisplay,
+                                     int[] modeHdrTypes) {
         this.outputDisplay = outputDisplay;
+        this.modeHdrTypes = modeHdrTypes;
         this.outputVsyncAvailable = outputDisplay.getDisplayId() == Display.DEFAULT_DISPLAY;
         telemetry.recording = new LatencyRecording(activity);
         this.frameLatencyStats = new FrameLatencyStats(prefs.vrr);
         this.frameLatencyStats.setCompositorWatch(this.compositorWatch);
         codecSelector.init(activity, prefs, crashListener, consecutiveCrashCount, requestedHdr,
                 glRenderer, perfListener, outputDisplay);
+    }
+
+    /** The kinds of HDR the screen shows in the stream's mode. */
+    int[] displayHdrTypes() {
+        return modeHdrTypes != null ? modeHdrTypes : HdrPolicy.displayHdrTypes(outputDisplay);
     }
 
     public interface StreamSizeListener {
@@ -601,6 +618,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean hdr10PlusProfileApplied = MediaCodecSession.isHdr10PlusProfile(mediaFormat);
             boolean newFormat = MediaCodecSession.lowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber, prefs,
                     session.wantsAndroidLowLatency, vendorLowLatency);
+            session.keepHdr10PlusData(mediaFormat, mimeType);
             boolean autoRate = MediaCodecReconfigure.streamRateIsOperatingRate(mediaFormat);
             CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
             boolean customRate = customResult != null && customResult.operatingRateApplied;

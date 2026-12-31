@@ -125,11 +125,13 @@
         <item>@string/hdr_format_auto</item>
         <item>@string/hdr_format_no_dolby_vision</item>
         <item>@string/hdr_format_hdr10</item>
+        <item>@string/hdr_format_hdr10_plus</item>
     </string-array>
     <string-array name="hdr_format_values" translatable="false">
         <item>auto</item>
         <item>no_dolby_vision</item>
         <item>hdr10</item>
+        <item>hdr10_plus</item>
     </string-array>
 
     <string-array name="gamepad_radial_wheel_button_names" translatable="false">

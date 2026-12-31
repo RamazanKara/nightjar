@@ -429,8 +429,10 @@ impl App {
                 | SDL_EVENT_RENDER_DEVICE_RESET
                 | SDL_EVENT_RENDER_DEVICE_LOST
         ) {
-            self.gui.handle(event, Scale::of(self.window));
-            streaming.needs_redraw = true;
+            if !gui::beside_the_screen(event) {
+                self.gui.handle(event, Scale::of(self.window));
+                streaming.needs_redraw = true;
+            }
             return true;
         }
         false
@@ -516,6 +518,10 @@ pub(super) fn save_stream_settings(
     }
     if let Some(size) = streaming.take_overlay_size_change() {
         settings.overlay_size = size;
+        discrete_changed = true;
+    }
+    if let Some(metrics) = streaming.take_compact_metrics_change() {
+        settings.compact_overlay_metrics = metrics;
         discrete_changed = true;
     }
     discrete_changed |= streaming.keep_menu_changes(settings);

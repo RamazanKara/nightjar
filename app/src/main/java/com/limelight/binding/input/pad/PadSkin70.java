@@ -228,6 +228,12 @@ final class PadSkin70 {
         return text.measureText(glyph);
     }
 
+    /** {@code size}, but at least {@code least}, and always as small as {@code glyph} needs to stay {@code room} wide. */
+    float fit(String glyph, float size, float least, float room) {
+        float wanted = Math.max(least, size), wide = textWidth(glyph, wanted) + 2 * keyline;
+        return wide <= room ? wanted : wanted * Math.max(0, room) / wide;
+    }
+
     /** How far past a part's edge its light spills, in pixels. */
     float glowReach() {
         return GLOW_DP * density;

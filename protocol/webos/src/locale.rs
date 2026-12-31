@@ -81,6 +81,14 @@ fn from_service() -> Option<String> {
 /// What the webOS service at `uri` answers to `request`, asked with webOS's own command for apps
 /// without the system's rights.
 pub fn ask_webos(uri: &str, request: &str) -> Option<Vec<u8>> {
+    ask_webos_timeout(uri, request, ANSWER_WAIT)
+}
+
+/// Like [`ask_webos`], with an explicit wall-clock cap on waiting for `luna-send-pub`.
+pub fn ask_webos_timeout(uri: &str, request: &str, wait: Duration) -> Option<Vec<u8>> {
+    if wait.is_zero() {
+        return None;
+    }
     let mut child = Command::new("luna-send-pub")
         .args(["-n", "1", uri, request])
         .stdin(Stdio::null())
@@ -95,9 +103,15 @@ pub fn ask_webos(uri: &str, request: &str) -> Option<Vec<u8>> {
         let _ = child.wait();
         return None;
     };
-    let until = Instant::now() + ANSWER_WAIT;
+    let until = Instant::now() + wait;
     while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(20));
+        let sleep_for = until
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(20));
+        if sleep_for.is_zero() {
+            break;
+        }
+        std::thread::sleep(sleep_for);
     }
     // One that still waits for its answer is stopped, which also ends the reader.
     let _ = child.kill();

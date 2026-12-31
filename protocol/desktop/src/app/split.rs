@@ -240,6 +240,11 @@ impl SplitScreen {
         (self.both_play() && self.panel == Some(self.current.other())).then_some(&self.other_pads)
     }
 
+    /// Whether the other side's player holds a controller as it is.
+    pub(crate) fn others_in_hand(&self) -> bool {
+        self.other_pads.in_hand()
+    }
+
     /// Whether the other side's controllers hold this one.
     fn other_has_pad(&self, id: SDL_JoystickID) -> bool {
         self.other_pads.pads.iter().any(|p| p.id == id)

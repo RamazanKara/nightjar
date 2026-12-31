@@ -235,10 +235,12 @@ pub(super) fn key_goes_out(captured: bool, focused: bool, down: bool, was_down: 
 
 /// A wheel turn as the PC's high-resolution scroll. SDL gives a trackpad's turn in fractions of a
 /// notch; the queue carries the fraction to the next turn. `shift_wheel_vertical` is the setting
-/// that keeps a Mac's wheel vertical while Shift is held ([`crate::sdl::wheel_turn_under_shift`]).
+/// that keeps a Mac's wheel vertical while Shift is held ([`crate::sdl::wheel_turn_under_shift`]),
+/// `scroll_speed` the one that scales every turn, in percent.
 pub(super) fn send_wheel(
     w: &SDL_MouseWheelEvent,
     shift_wheel_vertical: bool,
+    scroll_speed: u32,
     filter: impl FnOnce((f32, f32)) -> (f32, f32),
     q: &mut nightjar_core::input::InputQueue,
 ) {
@@ -250,8 +252,16 @@ pub(super) fn send_wheel(
     } else {
         turn
     };
+    // The axis lock counts in the trackpad's own notches, so it comes before the scaling.
     let (x, y) = filter(shifted);
-    let _ = q.send_wheel_turn(f64::from(x), f64::from(y));
+    let speed = scroll_factor(scroll_speed);
+    let _ = q.send_wheel_turn(f64::from(x) * speed, f64::from(y) * speed);
+}
+
+/// What Scroll speed multiplies a wheel turn by; a value from a hand-edited file stays in the
+/// slider's range.
+pub(super) fn scroll_factor(scroll_speed: u32) -> f64 {
+    f64::from(scroll_speed.clamp(1, 300)) / 100.0
 }
 
 impl Streaming {
@@ -291,12 +301,14 @@ impl Streaming {
                     .map(|map| direct_motion::ClickRules {
                         nav_buttons: self.settings.mouse_nav_buttons,
                         shift_wheel_vertical: self.settings.shift_wheel_vertical,
+                        scroll_speed: self.settings.scroll_speed,
                         pointer: Some(map),
                     })
             } else {
                 Some(direct_motion::ClickRules {
                     nav_buttons: self.settings.mouse_nav_buttons,
                     shift_wheel_vertical: self.settings.shift_wheel_vertical,
+                    scroll_speed: self.settings.scroll_speed,
                     pointer: None,
                 })
             },
@@ -361,7 +373,8 @@ impl Streaming {
 
     /// "Mute in background" and session-lock muting: silences playback while the OS session is
     /// locked (regardless of `mute_on_focus_loss` or window focus) or while unfocused with
-    /// `mute_on_focus_loss` enabled. Audio keeps playing as silence so it stays in step.
+    /// `mute_on_focus_loss` enabled. Audio keeps playing as silence so it stays in step; with
+    /// that setting the output closes after a moment (`Audio::follow_background`).
     pub fn audio_follows_focus(&self, focused: bool) {
         let muted = audio_should_mute(
             self.session_locked,
@@ -369,6 +382,12 @@ impl Streaming {
             focused,
         );
         self.shared.background_muted.store(muted, Ordering::Relaxed);
+        // iOS and tvOS hand the sound on by themselves, and an output opened again behind another
+        // app would take it back.
+        let unused = self.settings.mute_on_focus_loss
+            && !focused
+            && !cfg!(any(target_os = "ios", target_os = "tvos"));
+        output_unused(&self.shared.output_unused_us, unused, nightjar_core::session::now_us());
     }
 
     /// The computer was locked or unlocked: the microphone and the sound are muted meanwhile, and
@@ -394,6 +413,7 @@ impl Streaming {
         renderer: *mut SDL_Renderer,
         pads: &mut Gamepads,
     ) {
+        self.remote_slide(event);
         if self.handle_remote_pointer_event(event, window, renderer)
             || remote_touch_mouse_event(cfg!(target_os = "tvos"), event)
         {
@@ -749,9 +769,16 @@ impl Streaming {
                     }
                     self.direct_motion.note_human_input();
                     let vertical = self.settings.shift_wheel_vertical;
+                    let speed = self.settings.scroll_speed;
                     let direct_motion = &self.direct_motion;
                     self.session.input(|q| {
-                        send_wheel(&event.wheel, vertical, |t| direct_motion.filter_wheel(t), q)
+                        send_wheel(
+                            &event.wheel,
+                            vertical,
+                            speed,
+                            |t| direct_motion.filter_wheel(t),
+                            q,
+                        )
                     });
                 }
                 SDL_EVENT_FINGER_DOWN
@@ -864,6 +891,9 @@ impl Streaming {
                                 ),
                             };
                             if consumed {
+                                if kind == SDL_EVENT_FINGER_DOWN {
+                                    self.mobile.touch_sm.stop_scroll();
+                                }
                                 if haptic && self.settings.osc_haptics {
                                     crate::ios_bridge::tap_haptic(0);
                                 }
@@ -917,7 +947,7 @@ impl Streaming {
                                         .controls_pane
                                         .is_some_and(|p| f.y * win_h >= p.top))
                             {
-                                self.mobile.outside_picture.push(fid);
+                                self.mobile.touch_beside_picture(fid);
                                 return;
                             }
                         } else if self.mobile.outside_picture.contains(&fid) {
@@ -1225,6 +1255,7 @@ impl Streaming {
                         self.settings.background_controllers,
                     );
                     if acted.is_none() && !stream {
+                        pads.went_elsewhere(event);
                         return;
                     }
                     if launch_curtain::pad_input(kind) && self.curtain_down() && !self.menu_visible
@@ -1402,9 +1433,13 @@ impl Streaming {
         // SDL reports Siri Remote buttons as global keyboard events. Keep them local even
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
+            let typing = text_field::is_tv_typing(k.raw, self.text_field.active());
+            if !typing && self.remote_press(k) {
+                return;
+            }
             if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
                 self.toggle_menu(window, pads);
-            } else if self.text_field.active() {
+            } else if typing {
                 // What tvOS's keyboard types also comes as this keyboard's keys.
                 match text_field::typed(k.scancode, k.down, k.raw) {
                     text_field::Typed::Key(key) if self.captured && self.focused => {
@@ -1413,6 +1448,9 @@ impl Streaming {
                     text_field::Typed::Close => self.text_field.put_away(),
                     _ => {}
                 }
+            } else if self.remote_keys.on() && k.down && k.raw != remote_keys::SWIPE {
+                // Select and Back on the launch curtain, while it is down.
+                self.curtain_press(launch_curtain::key_press(k.scancode), pads);
             }
             return;
         }
@@ -1712,6 +1750,15 @@ pub(super) fn muted_by_player(before: Option<bool>, muted: bool) -> bool {
 /// `mute_on_focus_loss`), while focus loss only mutes when `mute_on_focus_loss` is enabled.
 fn audio_should_mute(session_locked: bool, mute_on_focus_loss: bool, focused: bool) -> bool {
     session_locked || (mute_on_focus_loss && !focused)
+}
+
+/// Notes since when the sound output has no use (`Shared::output_unused_us`).
+fn output_unused(since_us: &std::sync::atomic::AtomicU64, unused: bool, now_us: u64) {
+    if !unused {
+        since_us.store(0, Ordering::Release);
+    } else if since_us.load(Ordering::Relaxed) == 0 {
+        since_us.store(now_us.max(1), Ordering::Release);
+    }
 }
 
 #[test]
@@ -2086,5 +2133,15 @@ mod mic_only_tests {
         assert!(audio_should_mute(true, true, true));
         assert!(audio_should_mute(false, true, false));
         assert!(!audio_should_mute(false, true, true));
+    }
+
+    /// Focus events repeat: the output counts from the first one.
+    #[test]
+    fn an_unused_output_counts_from_when_the_window_went_to_the_background() {
+        let since = std::sync::atomic::AtomicU64::new(0);
+        for (unused, now, kept) in [(true, 5, 5), (true, 9, 5), (false, 10, 0), (true, 12, 12)] {
+            output_unused(&since, unused, now);
+            assert_eq!(since.load(Ordering::Relaxed), kept);
+        }
     }
 }
