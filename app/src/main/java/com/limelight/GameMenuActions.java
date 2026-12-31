@@ -375,7 +375,7 @@ final class GameMenuActions {
         showStreamMenu(byController, null);
     }
 
-    /** The round button over the stream was tapped: the menu drops down from it. */
+    /** The round button over the stream was tapped: the menu drops down from it, but on a phone. */
     void showStreamMenuFromButton() {
         showStreamMenu(false, null, game.menuButton);
     }

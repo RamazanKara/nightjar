@@ -3779,4 +3779,4 @@
 ["End session", "Kết thúc phiên"]
 ["End the session on the PC?", "Kết thúc phiên trên PC?"]
 ["On-screen menu button", "Nút menu trên màn hình"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Hiện một nút tròn trên luồng phát. Nhấn để Trung tâm điều khiển mở ra từ nút; kéo để di chuyển nút. Nút ẩn khi trò chơi đang dùng chuột hoặc cửa sổ khác ở phía trước."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Hiện một nút tròn trên luồng phát. Nhấn để mở Trung tâm điều khiển; kéo để di chuyển nút. Nút ẩn khi trò chơi đang dùng chuột hoặc cửa sổ khác ở phía trước."]

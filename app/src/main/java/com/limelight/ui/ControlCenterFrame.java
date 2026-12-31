@@ -2,7 +2,7 @@
  * Where the Control Center stands in its window ({@link ControlCenterDock}): the first page along the bottom, in one row, in a phone's
  * rails or in the bar under an upright phone's picture ({@link ControlCenterLine}), and what More opens as nightjar-policy's
  * {@code control_center::placement} says, a dock at the end edge on everything wide and a sheet at the bottom on an upright phone.
- * Opened with the round button over the stream, all of it drops down from that button instead ({@link #dropFrom}).
+ * Opened with the round button over the stream, all of it drops down from that button instead ({@link #dropFrom}), but on a phone.
  * It keeps the panel clear of the system bars and a cutout, paints nothing over the game around it, closes on a tap beside what the
  * panel stands on, and on the sheet follows a finger: a drag down from the header or the footer, or one the page hands over once it is
  * scrolled to its top, moves the sheet and past a threshold closes it; a swipe across the page steps to the next module.

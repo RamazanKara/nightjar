@@ -3779,4 +3779,4 @@
 ["End session", "結束工作階段"]
 ["End the session on the PC?", "要結束電腦上的工作階段嗎？"]
 ["On-screen menu button", "螢幕選單按鈕"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "在串流畫面上顯示一個圓形按鈕。按下後控制中心會從按鈕處展開；拖曳可移動按鈕。當遊戲使用滑鼠或其他視窗在前面時，按鈕會隱藏。"]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "在串流畫面上顯示一個圓形按鈕。按下可開啟控制中心；拖曳可移動按鈕。當遊戲使用滑鼠或其他視窗在前面時，按鈕會隱藏。"]

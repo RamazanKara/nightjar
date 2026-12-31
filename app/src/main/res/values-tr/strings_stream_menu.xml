@@ -60,7 +60,7 @@
     <string name="stream_menu_button_hide">Menü düğmesini gizle</string>
     <string name="stream_menu_settings">Kontrol Merkezi</string>
     <string name="title_floating_menu_button">Ekrandaki menü düğmesi</string>
-    <string name="summary_floating_menu_button">Yayının üzerinde yuvarlak bir düğme gösterir. Dokunduğunuzda Kontrol Merkezi düğmeden açılır; taşımak için sürükleyin.</string>
+    <string name="summary_floating_menu_button">Yayının üzerinde yuvarlak bir düğme gösterir. Dokunduğunuzda Kontrol Merkezi açılır; taşımak için sürükleyin.</string>
     <string name="stream_tile_keyboard">Klavye</string>
     <string name="stream_tile_pc_keyboard">Bilgisayar klavyesi</string>
     <string name="stream_tile_mouse">Fare</string>

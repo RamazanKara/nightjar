@@ -157,7 +157,7 @@ fn control_center_screenshots() {
         }
     }
     // Opened from the round button over the stream.
-    for (at, place) in [("desktop", DESK), ("handheld", DECK), ("phone", PHONE), ("phone-side", PHONE_ON_SIDE)] {
+    for (at, place) in [("desktop", DESK), ("handheld", DECK), ("compact", COMPACT)] {
         for (side, norm) in [("right", (1.0, 0.18)), ("left", (0.0, 0.5)), ("low", (1.0, 1.0))] {
             for view in ["row", "tune", "more", "picture", "question", "trouble"] {
                 let name = format!("button-{at}-{side}-{view}");

@@ -3779,4 +3779,4 @@
 ["End session", "Sitzung beenden"]
 ["End the session on the PC?", "Sitzung auf dem PC beenden?"]
 ["On-screen menu button", "Menütaste auf dem Bildschirm"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Zeigt eine runde Taste über dem Stream. Drücke sie, und das Kontrollzentrum klappt dort auf; ziehe sie, um sie zu verschieben. Sie verschwindet, solange ein Spiel die Maus hat oder ein anderes Fenster vorne ist."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Zeigt eine runde Taste über dem Stream. Drücke sie, um das Kontrollzentrum zu öffnen; ziehe sie, um sie zu verschieben. Sie verschwindet, solange ein Spiel die Maus hat oder ein anderes Fenster vorne ist."]

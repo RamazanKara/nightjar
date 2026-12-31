@@ -30,10 +30,10 @@ fn button(demo: &Demo, (norm_x, norm_y): (f32, f32)) -> Rect {
     orb.rect_in(demo.safe.inset_rect(window))
 }
 
-/// The screens with a round button: a TV has none.
+/// The screens whose menu stands at the round button: a TV has no button, and a phone keeps its own places.
 fn windows() -> impl Iterator<Item = (&'static str, Demo)> {
     let all = screens().into_iter();
-    all.filter(|(_, demo)| demo.form != FormFactor::Tv)
+    all.filter(|(_, demo)| !matches!(demo.form, FormFactor::Tv | FormFactor::Phone))
 }
 
 #[test]
@@ -84,8 +84,7 @@ fn what_a_stream_in_trouble_adds_stands_under_the_menu() {
     none(flaws);
 }
 
-/// From page to page the menu keeps its corner at the button, and never covers the button where a window has
-/// room for both.
+/// From page to page the menu keeps its corner at the button, and never covers the button.
 #[test]
 fn every_page_keeps_its_corner_at_the_button() {
     for at in PLACES {
@@ -99,9 +98,7 @@ fn every_page_keeps_its_corner_at_the_button() {
                 demo.settle(&ctx);
                 let menu = surfaces(&ctx)[0];
                 let name = format!("{name} {at:?} {view:?}: {menu:?} at {button:?}");
-                // A small phone, and one on its side with the button low in the middle, have no room for both.
-                let tight = demo.size.x < 393.0 || at.0 == 0.5 && demo.size.y < 400.0;
-                assert!(!menu.intersects(button) || tight, "{name}");
+                assert!(!menu.intersects(button), "{name}");
                 let window = Rect::from_min_size(egui::Pos2::ZERO, demo.size);
                 assert!(window.contains_rect(menu), "{name}");
                 let leftward = button.center().x > window.center().x + demo.safe.left / 2.0 + 1.0;
@@ -164,6 +161,35 @@ fn opened_in_another_way_it_stands_in_its_usual_place() {
     assert!(!demo.state.dropped());
     demo.settle(&ctx);
     assert_eq!(surfaces(&ctx), usual);
+}
+
+/// A phone, held either way, has every page where it always is, whoever opened it.
+#[test]
+fn a_phone_keeps_its_usual_places() {
+    let mut phones = 0;
+    for (name, mut demo) in screens() {
+        if demo.form != FormFactor::Phone {
+            continue;
+        }
+        phones += 1;
+        for view in [View::Row, View::Tune, View::More, View::Module] {
+            let opened = |demo: &mut Demo, by: Option<Rect>| {
+                let ctx = context();
+                demo.state.closed();
+                if let Some(button) = by {
+                    demo.state.drop_from(button);
+                }
+                demo.state.go(&ctx, view);
+                demo.settle(&ctx);
+                assert!(!demo.state.dropped(), "{name} {view:?}");
+                surfaces(&ctx)
+            };
+            let usual = opened(&mut demo, None);
+            let button = button(&demo, (1.0, 0.18));
+            assert_eq!(opened(&mut demo, Some(button)), usual, "{name} {view:?}");
+        }
+    }
+    assert_eq!(phones, 3);
 }
 
 /// The button stays where it is under the open menu, and a press on it goes back to the stream.

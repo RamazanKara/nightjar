@@ -3779,4 +3779,4 @@
 ["End session", "Завершити сеанс"]
 ["End the session on the PC?", "Завершити сеанс на ПК?"]
 ["On-screen menu button", "Кнопка меню на екрані"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Показує круглу кнопку поверх стриму. Натисніть її, і від неї розгорнеться Центр керування; перетягніть, щоб пересунути. Вона схована, доки мишею керує гра або попереду інше вікно."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Показує круглу кнопку поверх стриму. Натисніть її, щоб відкрити Центр керування; перетягніть, щоб пересунути. Вона схована, доки мишею керує гра або попереду інше вікно."]

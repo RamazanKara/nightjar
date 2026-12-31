@@ -21,6 +21,12 @@ pub enum FormFactor {
     Desktop,
 }
 
+/// Whether a window this large is a phone's, held either way. [`FormFactor`] goes by the width alone on
+/// Android, where a phone on its side is a handheld and an upright tablet a phone.
+pub fn is_phone(width_dp: f32, height_dp: f32) -> bool {
+    width_dp.min(height_dp) < 600.0
+}
+
 /// What the platform knows about the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewport {

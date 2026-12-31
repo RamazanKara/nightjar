@@ -3779,4 +3779,4 @@
 ["End session", "Завершить сеанс"]
 ["End the session on the PC?", "Завершить сеанс на ПК?"]
 ["On-screen menu button", "Кнопка меню на экране"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Показывает круглую кнопку поверх трансляции. Нажмите её, и от неё развернётся Центр управления; перетащите, чтобы передвинуть. Она скрыта, пока мышью управляет игра или впереди другое окно."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Показывает круглую кнопку поверх трансляции. Нажмите её, чтобы открыть Центр управления; перетащите, чтобы передвинуть. Она скрыта, пока мышью управляет игра или впереди другое окно."]

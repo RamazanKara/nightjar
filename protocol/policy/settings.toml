@@ -3218,7 +3218,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Puts a round button over the stream. Tap it and the Control Center drops down from it; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. See [the Control Center](controls.md#the-control-center)."
+advice = "Off by default. Puts a round button over the stream. Tap it to open the Control Center, which drops down from the button on a tablet; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. See [the Control Center](controls.md#the-control-center)."
 
 [[android_setting]]
 key = "list_stream_menu_button_y"

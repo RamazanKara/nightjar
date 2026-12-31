@@ -1,7 +1,8 @@
 //! The Control Center over a live stream: one solid row low over the game ([`row`]) with Return to stream in
 //! its middle, a pill over it that says how the stream stands, a line that tunes the picture while the game
 //! shows what it does ([`line`]), and at the right a panel with everything else under More ([`page`]).
-//! Opened with the round button over the stream, all of it drops down from that button ([`State::drop_from`]).
+//! Opened with the round button over the stream, all of it drops down from that button ([`State::drop_from`]),
+//! but on a phone, where it stands where it always does.
 //!
 //! The game stays as bright as it is: nothing dims it, so every surface is solid and carries its own
 //! contrast. Up, Down, Left and Right walk every surface; LT/RT and Ctrl+Tab go from group to group. What is
@@ -17,10 +18,11 @@ use egui::{
 use nightjar_policy::control_center::{Dock, Module, Surface};
 use nightjar_policy::split_screen::Side;
 use nightjar_policy::ui_feedback_contract::Event;
+use nightjar_policy::viewport_scale::FormFactor;
 
 use super::control_center_cards::{inks, line as one_line, lines};
 use super::design_tokens as tokens;
-use super::{feedback_hook, glass, spring, transition};
+use super::{feedback_hook, glass, safe_area, spring, transition};
 use crate::glyphs::{self, Piece};
 use crate::input_source::InputSource;
 use crate::strings::tr;
@@ -136,7 +138,7 @@ impl State {
     }
 
     /// The round button at `button` opened it: until it closes, everything drops down from there. Called
-    /// again when the button's place changes.
+    /// again when the button's place changes. A phone leaves everything in its usual place.
     pub fn drop_from(&mut self, button: Rect) {
         self.button = Some(button);
     }
@@ -409,6 +411,9 @@ fn stage(
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<Rect>>(covered_id()).clear();
     });
+    if safe_area::form_factor(ctx) == FormFactor::Phone {
+        state.button = None;
+    }
     geometry::drop_from(ctx, state.button);
     let rise = if geometry::room(ctx).hangs() {
         -RISE

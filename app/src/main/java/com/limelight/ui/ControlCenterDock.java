@@ -197,6 +197,8 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
                     : android.content.res.Configuration.ORIENTATION_PORTRAIT;
         }
         String form = ViewportScaler.form(config, widthDp);
+        // The window became as small as a phone's, as a fold's does when it closes.
+        if (frame.drops() && !ControlCenterModel.drops(widthDp, heightDp)) frame.dropFrom(null);
         // What drops from the round button is no sheet, however narrow the window.
         String now = frame.drops() ? ControlCenterModel.DOCK : ControlCenterModel.placement(form, widthDp, heightDp);
         int nextHeightDp = Math.round(heightDp);
@@ -218,10 +220,11 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
 
     /**
      * The round button over the stream opens this: all of it drops down from there, or up where the button is low, and the button
-     * stays in sight to close it. Before {@link #show}. Over a whole split screen it stands where it always does.
+     * stays in sight to close it. Before {@link #show}. On a phone and over a whole split screen it stands where it always does.
      */
     public void dropFrom(View button) {
-        if (overBoth || button == null) return;
+        float density = context.getResources().getDisplayMetrics().density;
+        if (overBoth || button == null || !ControlCenterModel.drops(windowWidth / density, windowHeight / density)) return;
         frame.dropFrom(button);
         ControlCenterModel.Dropdown from = frame.dropdown(windowWidth, windowHeight);
         if (from == null) {

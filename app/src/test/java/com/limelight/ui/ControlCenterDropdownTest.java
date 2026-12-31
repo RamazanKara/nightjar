@@ -27,14 +27,16 @@ import static com.limelight.ui.StreamMenu.Item.*;
 import static org.junit.Assert.*;
 
 /**
- * The Control Center opened with the round button over the stream: every page of it stands right at the button, inside the window and
- * never over the button, which closes it again.
+ * The Control Center opened with the round button over the stream: on a tablet every page of it stands right at the button, inside the
+ * window and never over the button, which closes it again. A phone has it where it always is.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class, qualifiers = ControlCenterLineTest.TABLET)
 public class ControlCenterDropdownTest {
-    private static final String[] SCREENS = {ControlCenterLineTest.TABLET, ControlCenterTest.HANDHELD, ControlCenterLineTest.PHONE,
-            ControlCenterLineTest.PHONE_SMALL, ControlCenterLineTest.PHONE_SIDE, ControlCenterLineTest.PHONE_SIDE_LOW};
+    private static final String[] TABLETS = {ControlCenterLineTest.TABLET, "w800dp-h1280dp-port-hdpi", "w600dp-h960dp-port-xhdpi",
+            "w960dp-h600dp-land-xhdpi"};
+    private static final String[] PHONES = {ControlCenterLineTest.PHONE, ControlCenterLineTest.PHONE_SMALL, ControlCenterLineTest.PHONE_SIDE,
+            ControlCenterLineTest.PHONE_SIDE_LOW, ControlCenterTest.HANDHELD};
     /** How far across and down the window the button is: its own place at the top, the sides, the corners and the bottom. */
     private static final float[][] PLACES = {{.56f, .02f}, {0f, .2f}, {1f, .2f}, {0f, .5f}, {1f, .5f}, {0f, 1f}, {1f, 1f}, {.5f, 1f}};
 
@@ -113,7 +115,7 @@ public class ControlCenterDropdownTest {
 
     @Test
     public void everyPageStandsAtTheButtonWhereverThatIs() throws Exception {
-        for (String screen : SCREENS) {
+        for (String screen : TABLETS) {
             RuntimeEnvironment.setQualifiers(screen);
             for (float[] place : PLACES) {
                 String where = screen + " at " + place[0] + ", " + place[1] + ": ";
@@ -152,18 +154,40 @@ public class ControlCenterDropdownTest {
         }
     }
 
-    @Test @Config(qualifiers = ControlCenterLineTest.PHONE)
+    @Test
+    public void onAPhoneHeldEitherWayItOpensInItsUsualPlace() throws Exception {
+        for (String screen : PHONES) {
+            RuntimeEnvironment.setQualifiers(screen);
+            try (Dropped stream = new Dropped(1f, .2f)) {
+                assertFalse(screen, stream.menu.sheet().dropsFromButton());
+                String placement = stream.menu.sheet().placement();
+                ControlCenterFrame.Place place = stream.menu.sheet().frame().place();
+                RectF panel = stream.panel();
+                stream.menu.sheet().dismiss();
+                StreamMenu usual = new StreamMenu(stream.activity, () -> everythingNow(), item -> { });
+                usual.show();
+                ControlCenterTest.layOut(stream.activity, usual);
+                assertEquals(screen, usual.sheet().placement(), placement);
+                assertEquals(screen, usual.sheet().frame().place(), place);
+                View there = usual.sheet().panel();
+                assertEquals(screen, new RectF(there.getLeft(), there.getTop(), there.getRight(), there.getBottom()), panel);
+                usual.sheet().dismiss();
+            }
+        }
+    }
+
+    @Test
     public void withoutTheButtonOrWithOneOutOfSightItOpensInItsUsualPlace() throws Exception {
         try (Dropped stream = new Dropped(1f, .2f)) {
             stream.menu.sheet().dismiss();
             StreamMenu usual = new StreamMenu(stream.activity, () -> everythingNow(), item -> { });
             assertFalse(usual.sheet().dropsFromButton());
-            assertEquals(ControlCenterModel.SHEET, usual.sheet().placement());
+            ControlCenterFrame.Place place = usual.sheet().frame().place();
             usual.sheet().dropFrom(null);
             stream.button.setVisibility(View.GONE);
             usual.sheet().dropFrom(stream.button);
             assertFalse(usual.sheet().dropsFromButton());
-            assertEquals(ControlCenterFrame.Place.STACK, usual.sheet().frame().place());
+            assertEquals(place, usual.sheet().frame().place());
         }
     }
 

@@ -60,7 +60,7 @@
     <string name="stream_menu_button_hide">Сховати кнопку меню</string>
     <string name="stream_menu_settings">Центр керування</string>
     <string name="title_floating_menu_button">Кнопка меню на екрані</string>
-    <string name="summary_floating_menu_button">Показує круглу кнопку поверх стриму. Торкніться її, і від неї розгорнеться Центр керування; перетягніть, щоб пересунути.</string>
+    <string name="summary_floating_menu_button">Показує круглу кнопку поверх стриму. Торкніться її, щоб відкрити Центр керування; перетягніть, щоб пересунути.</string>
     <string name="stream_tile_keyboard">Клавіатура</string>
     <string name="stream_tile_pc_keyboard">Клавіатура ПК</string>
     <string name="stream_tile_mouse">Миша</string>

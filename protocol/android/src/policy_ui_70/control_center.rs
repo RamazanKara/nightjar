@@ -8,7 +8,7 @@ use nightjar_policy::control_center::dropdown::{Area, dropdown};
 use nightjar_policy::control_center::{Dock, Gates, Live, Module, dock, placement, surface};
 use nightjar_policy::glass_probe::Tier;
 use nightjar_policy::stream_menu::{Buttons, Hotkey, Offer, UnknownTile};
-use nightjar_policy::viewport_scale::FormFactor;
+use nightjar_policy::viewport_scale::{FormFactor, is_phone};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -77,6 +77,8 @@ enum Request {
         width_dp: f32,
         height_dp: f32,
     },
+    /// Whether the menu of the round button over the stream drops down from it: not on a phone.
+    Drops { width_dp: f32, height_dp: f32 },
     /// Where the menu of the round button over the stream stands, `wide` as its pages ([`dropdown`]).
     Dropdown { room: Area, button: Area, wide: f32 },
     /// `blurred`, `baked`, `solid`, or null while closed ([`surface`]).
@@ -146,6 +148,10 @@ fn answer(request: Request) -> Result<Value, (&'static str, String)> {
             serde_json::to_value(placement(form, width_dp, height_dp))
                 .expect("a placement serializes")
         }
+        Request::Drops {
+            width_dp,
+            height_dp,
+        } => json!(!is_phone(width_dp, height_dp)),
         Request::Dropdown { room, button, wide } => {
             serde_json::to_value(dropdown(room, button, wide)).expect("a dropdown serializes")
         }
@@ -285,6 +291,21 @@ mod tests {
         );
         for form in ["phone", "handheld", "tv", "desktop"] {
             assert!(form_factor(form).is_some());
+        }
+    }
+
+    #[test]
+    fn only_a_window_larger_than_a_phones_has_the_menu_at_the_button() {
+        let drops = |width: u32, height: u32| {
+            ok(&format!(
+                r#"{{"op":"drops","width_dp":{width},"height_dp":{height}}}"#
+            ))
+        };
+        for (width, height) in [(1280, 800), (800, 1280), (600, 960), (841, 673)] {
+            assert_eq!(drops(width, height), json!(true), "{width}×{height}");
+        }
+        for (width, height) in [(412, 915), (915, 412), (640, 360), (360, 640)] {
+            assert_eq!(drops(width, height), json!(false), "{width}×{height}");
         }
     }
 

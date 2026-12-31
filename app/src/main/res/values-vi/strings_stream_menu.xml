@@ -60,7 +60,7 @@
     <string name="stream_menu_button_hide">Ẩn nút menu</string>
     <string name="stream_menu_settings">Trung tâm điều khiển</string>
     <string name="title_floating_menu_button">Nút menu trên màn hình</string>
-    <string name="summary_floating_menu_button">Hiện một nút tròn trên luồng phát. Chạm vào để Trung tâm điều khiển mở ra từ nút; kéo để di chuyển nút.</string>
+    <string name="summary_floating_menu_button">Hiện một nút tròn trên luồng phát. Chạm vào để mở Trung tâm điều khiển; kéo để di chuyển nút.</string>
     <string name="stream_tile_keyboard">Bàn phím</string>
     <string name="stream_tile_pc_keyboard">Bàn phím PC</string>
     <string name="stream_tile_mouse">Chuột</string>

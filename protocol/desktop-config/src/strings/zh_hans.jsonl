@@ -3779,4 +3779,4 @@
 ["End session", "结束会话"]
 ["End the session on the PC?", "要结束电脑上的会话吗？"]
 ["On-screen menu button", "屏幕菜单按钮"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "在串流画面上显示一个圆形按钮。按下后控制中心会从按钮处展开；拖动可移动按钮。当游戏占用鼠标或其他窗口在前面时，按钮会隐藏。"]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "在串流画面上显示一个圆形按钮。按下可打开控制中心；拖动可移动按钮。当游戏占用鼠标或其他窗口在前面时，按钮会隐藏。"]

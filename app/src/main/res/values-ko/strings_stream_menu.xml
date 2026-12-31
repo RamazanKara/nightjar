@@ -60,7 +60,7 @@
     <string name="stream_menu_button_hide">메뉴 버튼 숨기기</string>
     <string name="stream_menu_settings">제어 센터</string>
     <string name="title_floating_menu_button">화면 메뉴 버튼</string>
-    <string name="summary_floating_menu_button">스트림 위에 둥근 버튼을 표시합니다. 탭하면 버튼에서 제어 센터가 펼쳐지고, 드래그해 옮길 수 있습니다.</string>
+    <string name="summary_floating_menu_button">스트림 위에 둥근 버튼을 표시합니다. 탭하면 제어 센터가 열리고, 드래그해 옮길 수 있습니다.</string>
     <string name="stream_tile_keyboard">키보드</string>
     <string name="stream_tile_pc_keyboard">PC 키보드</string>
     <string name="stream_tile_mouse">마우스</string>

@@ -3779,4 +3779,4 @@
 ["End session", "Oturumu sonlandır"]
 ["End the session on the PC?", "PC'deki oturum sonlandırılsın mı?"]
 ["On-screen menu button", "Ekrandaki menü düğmesi"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Yayının üzerinde yuvarlak bir düğme gösterir. Bastığınızda Kontrol Merkezi düğmeden açılır; taşımak için sürükleyin. Fareyi bir oyun kullanırken veya başka bir pencere öndeyken gizlenir."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Yayının üzerinde yuvarlak bir düğme gösterir. Bastığınızda Kontrol Merkezi açılır; taşımak için sürükleyin. Fareyi bir oyun kullanırken veya başka bir pencere öndeyken gizlenir."]

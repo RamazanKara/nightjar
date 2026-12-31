@@ -251,6 +251,16 @@ public final class ControlCenterModel {
         return ViewportScaler.PHONE.equals(form) && widthDp < DOCK_MIN_WINDOW_DP && heightDp > widthDp ? SHEET : DOCK;
     }
 
+    /** Whether the menu of the round button drops down from it in a window of this size: a phone has it in its usual place. */
+    public static boolean drops(float widthDp, float heightDp) {
+        try {
+            return Boolean.TRUE.equals(ask(new JSONObject().put("op", "drops").put("width_dp", widthDp).put("height_dp", heightDp)));
+        } catch (JSONException | StreamMenuModel.Refused e) {
+            com.limelight.LimeLog.warning("Control Center: where it opens is not known: " + e.getMessage());
+            return false;
+        }
+    }
+
     /** Where a menu that the round button over the stream opened may stand, in pixels. */
     public static final class Dropdown {
         /** The menu stays inside it. */

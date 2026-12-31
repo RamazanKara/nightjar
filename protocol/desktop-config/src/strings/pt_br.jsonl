@@ -3779,4 +3779,4 @@
 ["End session", "Encerrar sessão"]
 ["End the session on the PC?", "Encerrar a sessão no PC?"]
 ["On-screen menu button", "Botão de menu na tela"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Mostra um botão redondo sobre a transmissão. Pressione-o e a Central de controle se abre a partir dele; arraste para movê-lo. Ele some enquanto um jogo usa o mouse ou outra janela está na frente."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Mostra um botão redondo sobre a transmissão. Pressione-o para abrir a Central de controle; arraste para movê-lo. Ele some enquanto um jogo usa o mouse ou outra janela está na frente."]

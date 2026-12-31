@@ -3779,4 +3779,4 @@
 ["End session", "세션 끝내기"]
 ["End the session on the PC?", "PC에서 세션을 끝낼까요?"]
 ["On-screen menu button", "화면 메뉴 버튼"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "스트림 위에 둥근 버튼을 표시합니다. 누르면 버튼에서 제어 센터가 펼쳐지고, 드래그해 옮길 수 있습니다. 게임이 마우스를 쓰거나 다른 창이 앞에 있으면 숨겨집니다."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "스트림 위에 둥근 버튼을 표시합니다. 누르면 제어 센터가 열리고, 드래그해 옮길 수 있습니다. 게임이 마우스를 쓰거나 다른 창이 앞에 있으면 숨겨집니다."]

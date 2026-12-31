@@ -3779,4 +3779,4 @@
 ["End session", "Arrêter la session"]
 ["End the session on the PC?", "Arrêter la session sur le PC ?"]
 ["On-screen menu button", "Bouton de menu à l’écran"]
-["Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.", "Affiche un bouton rond sur le flux. Appuyez dessus et le Centre de contrôle se déroule à partir de lui ; faites-le glisser pour le déplacer. Il se masque quand un jeu utilise la souris ou qu’une autre fenêtre est au premier plan."]
+["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Affiche un bouton rond sur le flux. Appuyez dessus pour ouvrir le Centre de contrôle ; faites-le glisser pour le déplacer. Il se masque quand un jeu utilise la souris ou qu’une autre fenêtre est au premier plan."]
