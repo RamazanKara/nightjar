@@ -345,16 +345,7 @@ fn sdl_draws_at_the_white_the_window_has_now() {
         assert!(!renderer.is_null() && renderer_linear(renderer), "{}", error());
         let white = || {
             assert!(SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255) && SDL_RenderClear(renderer));
-            let read = SDL_RenderReadPixels(renderer, std::ptr::null());
-            // As they stand in the back buffer: SDL would divide by the white it read.
-            SDL_SetFloatProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1.0);
-            SDL_SetStringProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING, c"none".as_ptr());
-            let floats = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA128_FLOAT);
-            assert!(!floats.is_null(), "{}", error());
-            let white = *(*floats).pixels.cast::<f32>();
-            SDL_DestroySurface(read);
-            SDL_DestroySurface(floats);
-            white
+            middle(renderer)
         };
         assert!((white() - 7.5).abs() < 0.01 && sdl_has_the_headroom(renderer), "as SDL read it: {}", white());
         follow_screen_hdr(window);
@@ -369,6 +360,68 @@ fn sdl_draws_at_the_white_the_window_has_now() {
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+}
+
+/// What `draw` answers on a renderer that read a white of 600 nits and whose window is on a screen of
+/// 200 now, and on one made there.
+#[cfg(windows)]
+pub(crate) fn on_a_darker_screen<T>(mut draw: impl FnMut(*mut SDL_Renderer) -> T) -> (T, T) {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut shown = |made: (f32, f32)| {
+        // SAFETY: a hidden window and its renderer made, used and destroyed on this thread.
+        unsafe {
+            assert!(SDL_InitSubSystem(SDL_INIT_VIDEO), "{}", error());
+            SDL_SetHint(SDL_HINT_RENDER_DIRECT3D_THREADSAFE, c"1".as_ptr());
+            let window = SDL_CreateWindow(c"Darker screen".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+            renderer::write_window_light(window, made);
+            let renderer = create_renderer_with(window, true, false);
+            assert!(!renderer.is_null() && renderer_linear(renderer), "{}", error());
+            renderer::write_window_light(window, (2.5, 4.0));
+            SDL_SetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 4.0);
+            draw_at_window_white(window);
+            let mut before = 0.0;
+            SDL_GetRenderColorScale(renderer, &mut before);
+            let answer = draw(renderer);
+            let mut after = 0.0;
+            SDL_GetRenderColorScale(renderer, &mut after);
+            assert_eq!((before, after), (2.5 / made.0, before), "the scale is back");
+            SDL_DestroyRenderer(renderer);
+            SDL_DestroyWindow(window);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            answer
+        }
+    };
+    (shown((7.5, 5.0)), shown((2.5, 4.0)))
+}
+
+/// A grey 64x64 picture as a decoder gives it, which SDL has to convert before a pass can read it.
+#[cfg(windows)]
+pub(crate) fn grey_yuv(renderer: *mut SDL_Renderer) -> *mut SDL_Texture {
+    let (y, uv) = ([126_u8; 64 * 64], [128_u8; 32 * 32]);
+    // SAFETY: a live renderer; the planes are read before this returns.
+    unsafe {
+        let picture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STATIC, 64, 64);
+        assert!(SDL_UpdateYUVTexture(picture, std::ptr::null(), y.as_ptr(), 64, uv.as_ptr(), 32, uv.as_ptr(), 32), "{}", error());
+        picture
+    }
+}
+
+/// The red in the middle of the back buffer as it stands there, in units of 80 nits.
+#[cfg(windows)]
+pub(crate) fn middle(renderer: *mut SDL_Renderer) -> f32 {
+    // SAFETY: a live renderer; the surfaces are freed here.
+    unsafe {
+        let read = SDL_RenderReadPixels(renderer, std::ptr::null());
+        SDL_SetFloatProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1.0);
+        SDL_SetStringProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING, c"none".as_ptr());
+        let floats = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA128_FLOAT);
+        assert!(!floats.is_null(), "{}", error());
+        let row = (*floats).pixels.cast::<u8>().add((*floats).h as usize / 2 * (*floats).pitch as usize);
+        let red = *row.cast::<f32>().add((*floats).w as usize / 2 * 4);
+        SDL_DestroySurface(read);
+        SDL_DestroySurface(floats);
+        red
     }
 }
 

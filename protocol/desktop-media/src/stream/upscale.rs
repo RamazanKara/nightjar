@@ -698,7 +698,7 @@ impl Upscaler {
                 }
             } else {
                 let previous = SDL_GetRenderTarget(renderer);
-                if !SDL_SetRenderTarget(renderer, self.textures[0]) {
+                if !crate::sdl::set_render_target(renderer, self.textures[0]) {
                     return Err(failed("the picture cannot be copied in"));
                 }
                 let picture = source_rect(self.input);
@@ -717,7 +717,7 @@ impl Upscaler {
                 // Only D3D11 native passes need SDL's copy flushed before reading `textures[0]`
                 // directly on the immediate context; SDL's GPU renderer batches passes itself.
                 let ok = copied && (!native || SDL_FlushRenderer(renderer));
-                SDL_SetRenderTarget(renderer, previous);
+                crate::sdl::set_render_target(renderer, previous);
                 if !ok {
                     return Err(failed("the picture cannot be copied in"));
                 }
@@ -1018,6 +1018,37 @@ pub(super) fn check_scalers() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    fn upscaled_grey(high_bit_depth: bool) -> (f32, f32) {
+        crate::sdl::tests::on_a_darker_screen(|renderer| unsafe {
+            // SAFETY: a live renderer; the textures and the upscaler go before it.
+            let input = crate::sdl::tests::grey_yuv(renderer);
+            let sizes = ((64, 64), (128, 128));
+            let mut upscaler =
+                Upscaler::new(renderer, sizes.0, sizes.1, Upscaling::Fsr1, high_bit_depth).unwrap();
+            let output = upscaler.draw(renderer, input, 50).unwrap();
+            SDL_SetTextureBlendMode(output, SDL_BLENDMODE_NONE);
+            assert!(SDL_RenderTexture(
+                renderer,
+                output,
+                ptr::null(),
+                ptr::null()
+            ));
+            let shown = crate::sdl::tests::middle(renderer);
+            SDL_DestroyTexture(input);
+            shown
+        })
+    }
+
+    /// The copy in was drawn at the colour scale, and the finished picture once more.
+    #[cfg(windows)]
+    #[test]
+    fn an_upscaled_picture_has_the_white_of_the_screen_the_window_is_on_now() {
+        let (moved, made) = upscaled_grey(true);
+        assert!((made - 0.54).abs() < 0.05, "{made}");
+        assert!((moved - made).abs() < 0.01, "{moved} for {made}");
+    }
 
     #[test]
     fn the_upscalers_read_only_the_picture_of_a_padded_texture() {

@@ -1758,7 +1758,7 @@ fn trim_screenshots(dir: &Path) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "pq_present_tests.rs"]

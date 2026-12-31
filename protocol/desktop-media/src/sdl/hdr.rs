@@ -200,7 +200,7 @@ pub fn refollow_screen_hdr(window: *mut SDL_Window) {
 
 /// SDL's renderer has the window's light as it was when the renderer was made or when SDL last
 /// reported one itself. All it draws, the menu and the overlay too, it multiplies by that white, so
-/// its colour scale makes up for the white the window has now.
+/// its colour scale makes up for the white the window has now. Not in a texture (`set_render_target`).
 #[cfg(windows)]
 pub(crate) fn draw_at_window_white(window: *mut SDL_Window) {
     // SAFETY: a live window and, if it has one, its live renderer, on the main thread.
@@ -210,11 +210,30 @@ pub(crate) fn draw_at_window_white(window: *mut SDL_Window) {
             return;
         }
         let read = SDL_GetFloatProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0);
-        let scale = if super::renderer_linear(renderer) { window_light(window).0 / read } else { 1.0 };
+        let in_window = SDL_GetRenderTarget(renderer).is_null() && super::renderer_linear(renderer);
+        let scale = if in_window { window_light(window).0 / read } else { 1.0 };
         let mut now = 1.0;
         if SDL_GetRenderColorScale(renderer, &mut now) && now != scale {
             SDL_SetRenderColorScale(renderer, scale);
         }
+    }
+}
+
+/// `SDL_SetRenderTarget` for a texture that is drawn to the window later. SDL applies its colour scale
+/// in a texture too, so on Windows, where that is the window's white (`draw_at_window_white`), it is 1
+/// while a texture is the target and comes back with the window. Neither flushes anything.
+///
+/// # Safety
+/// As `SDL_SetRenderTarget`: a live renderer, and null or a target texture of it, on its thread.
+pub unsafe fn set_render_target(renderer: *mut SDL_Renderer, texture: *mut SDL_Texture) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
+        let set = SDL_SetRenderTarget(renderer, texture);
+        #[cfg(windows)]
+        if set {
+            draw_at_window_white(SDL_GetRenderWindow(renderer));
+        }
+        set
     }
 }
 
@@ -226,7 +245,7 @@ pub(crate) fn sdl_has_the_headroom(renderer: *mut SDL_Renderer) -> bool {
     unsafe { SDL_GetPropertyType(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN) != SDL_PROPERTY_TYPE_NUMBER }
 }
 
-/// The SDR white `renderer` draws with, in units of 80 nits.
+/// The SDR white `renderer` draws the window with, in units of 80 nits; not while a texture is its target.
 pub(crate) fn drawn_white(renderer: *mut SDL_Renderer) -> f32 {
     // SAFETY: a live renderer.
     unsafe {
