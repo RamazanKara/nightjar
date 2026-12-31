@@ -2,7 +2,7 @@
 //! (`nightjar_core::sharp_color::decide`) from what this device decodes, the PC's codec support
 //! and packed modes and this device's packed decoders (`nightjar_core::full_chroma`). The codec's
 //! own 4:4:4 comes first, packed full chroma second; a stream that can have neither starts
-//! without it and says so once per PC, and a stream the PC refused packed after the launch starts
+//! without it and says so, and a stream the PC refused packed after the launch starts
 //! once more without it. Android's `SharpColor`, `PackedFallback` and `HostPackedModes`.
 
 use crate::config::{HostRecord, Settings};
