@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "自定义组合键（例如 Alt+F4），可在控制中心内一键触发。"]
 ["Mouse sensitivity when using Captured mouse mode.", "在已捕获鼠标模式下的鼠标灵敏度。"]
 ["Scroll speed", "滚动速度"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "转动鼠标滚轮或在触控板上双指滑动时，电脑滚动的幅度。滚动过快时请调低。"]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "使用鼠标滚轮或触控板时电脑滚动的幅度，不影响手指在屏幕上的滚动。滚动过快时请调低。"]
 ["Mouse back/forward buttons", "鼠标后退/前进键"]
 ["Forward side Back and Forward mouse buttons to the PC.", "将鼠标侧面的后退和前进按键转发至电脑。"]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "串流期间使用的本地 Nightjar 快捷键（例如打开控制中心）。如与游戏冲突可自行修改。"]

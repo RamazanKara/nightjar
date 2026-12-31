@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "제어 센터 안에서 원탭 타일로 쓸 수 있는 사용자 지정 키 조합(예: Alt+F4)입니다."]
 ["Mouse sensitivity when using Captured mouse mode.", "캡처 마우스 모드에서의 마우스 감도입니다."]
 ["Scroll speed", "스크롤 속도"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "마우스 휠을 돌리거나 트랙패드를 두 손가락으로 쓸 때 PC가 스크롤되는 양입니다. 스크롤이 너무 빠르면 낮추세요."]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "마우스 휠이나 트랙패드로 PC가 스크롤되는 양입니다. 화면을 손가락으로 스크롤할 때는 적용되지 않습니다. 스크롤이 너무 빠르면 낮추세요."]
 ["Mouse back/forward buttons", "마우스 뒤로/앞으로 버튼"]
 ["Forward side Back and Forward mouse buttons to the PC.", "마우스 측면 뒤로/앞으로 버튼을 PC로 전달합니다."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "스트리밍 중 사용하는 로컬 Nightjar 단축키(예: 제어 센터 열기)입니다. 게임과 겹치는 단축키가 있으면 변경하세요."]

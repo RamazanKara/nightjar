@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Tổ hợp phím tùy chỉnh (như Alt+F4) hiển thị thành ô bấm nhanh trong Trung tâm điều khiển."]
 ["Mouse sensitivity when using Captured mouse mode.", "Độ nhạy chuột khi dùng chế độ chuột Đã chiếm."]
 ["Scroll speed", "Tốc độ cuộn"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "PC cuộn bao xa khi bạn xoay con lăn chuột hoặc vuốt hai ngón trên bàn di chuột. Giảm xuống nếu cuộn quá nhanh."]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "PC cuộn bao xa khi dùng con lăn chuột hoặc bàn di chuột, không áp dụng cho ngón tay trên màn hình. Giảm xuống nếu cuộn quá nhanh."]
 ["Mouse back/forward buttons", "Nút lùi/tiến của chuột"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Chuyển tiếp các nút cạnh Quay lại và Tiến tới của chuột về PC."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Phím tắt cục bộ của Nightjar khi đang truyền phát (như mở Trung tâm điều khiển). Đổi phím tắt nào trùng với trò chơi."]

@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "コントロールセンター内でワンタップのタイルとして使えるカスタムキー組み合わせ（Alt+F4 など）です。"]
 ["Mouse sensitivity when using Captured mouse mode.", "キャプチャマウスモード使用時のマウス感度です。"]
 ["Scroll speed", "スクロール速度"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "マウスホイールを回したとき、またはトラックパッドを2本指でスワイプしたときに PC がスクロールする量です。速すぎる場合は下げてください。"]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "マウスホイールやトラックパッドで PC がスクロールする量です。画面を指で触れて行うスクロールには影響しません。速すぎる場合は下げてください。"]
 ["Mouse back/forward buttons", "マウスの戻る・進むボタン"]
 ["Forward side Back and Forward mouse buttons to the PC.", "マウスのサイドボタン（戻る・進む）を PC へ転送します。"]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "ストリーミング中に Nightjar を操作するショートカットです（コントロールセンターを開くなど）。ゲームと競合するものは変更してください。"]

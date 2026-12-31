@@ -197,7 +197,7 @@ pub(super) fn draw_controls_sections(
         rows,
         &["scroll_speed"],
         "Scroll speed",
-        "How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.",
+        "How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.",
         |ui, s| {
             // An iPad's trackpad turns far more than a wheel's notches, so its speeds are the low ones:
             // the rail runs in ratios, which gives them room.

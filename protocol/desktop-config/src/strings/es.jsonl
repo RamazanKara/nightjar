@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Combinaciones de teclas personalizadas (como Alt+F4) disponibles con un toque en el Centro de control."]
 ["Mouse sensitivity when using Captured mouse mode.", "Sensibilidad del ratón en el modo Capturado."]
 ["Scroll speed", "Velocidad de desplazamiento"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "Cuánto se desplaza el PC al girar la rueda del ratón o deslizar dos dedos por un trackpad. Bájala si el desplazamiento es demasiado rápido."]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "Cuánto se desplaza el PC con la rueda del ratón o un trackpad, no con los dedos en la pantalla. Baja el valor si el desplazamiento es demasiado rápido."]
 ["Mouse back/forward buttons", "Botones Atrás/Adelante del ratón"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Reenvía los botones laterales Atrás y Adelante del ratón al PC."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Atajos locales de Nightjar durante la transmisión (como abrir el Centro de control). Cambia cualquiera que choque con un juego."]

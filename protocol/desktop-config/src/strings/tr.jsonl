@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Kontrol Merkezinde tek dokunuşlu kutucuklar olarak kullanılabilen özel tuş kombinasyonları (Alt+F4 gibi)."]
 ["Mouse sensitivity when using Captured mouse mode.", "Yakalanmış fare modunu kullanırken fare hassasiyeti."]
 ["Scroll speed", "Kaydırma hızı"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "Fare tekerleğini çevirdiğinizde veya trackpad'de iki parmağınızı kaydırdığınızda PC'nin ne kadar kaydıracağı. Kaydırma çok hızlıysa düşürün."]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "Fare tekerleği veya trackpad ile PC'nin ne kadar kaydırılacağı; ekrandaki parmaklar için geçerli değildir. Kaydırma çok hızlıysa düşürün."]
 ["Mouse back/forward buttons", "Fare geri/ileri düğmeleri"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Farenin yan Geri ve İleri düğmelerini bilgisayara yönlendirir."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Yayın sırasında yerel Nightjar kısayolları (Kontrol Merkezini açma gibi). Bir oyunla çakışan kısayolları değiştirin."]

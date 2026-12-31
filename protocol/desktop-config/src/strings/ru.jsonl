@@ -1258,7 +1258,7 @@
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Свои сочетания клавиш (например, Alt+F4) как плитки в одно нажатие в Центре управления."]
 ["Mouse sensitivity when using Captured mouse mode.", "Чувствительность мыши в режиме «Захват»."]
 ["Scroll speed", "Скорость прокрутки"]
-["How far the PC scrolls when you turn the mouse wheel or swipe with two fingers on a trackpad. Lower it if scrolling is too fast.", "Насколько прокручивает ПК, когда вы вращаете колесо мыши или проводите двумя пальцами по трекпаду. Уменьшите, если прокрутка слишком быстрая."]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "Насколько прокручивает ПК колесо мыши или трекпад, но не пальцы на экране. Уменьшите, если прокрутка слишком быстрая."]
 ["Mouse back/forward buttons", "Кнопки мыши «Назад» и «Вперёд»"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Передавать боковые кнопки мыши «Назад» и «Вперёд» на ПК."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Сочетания клавиш самого Nightjar во время трансляции (например, для открытия Центра управления). Измените те, что мешают игре."]
