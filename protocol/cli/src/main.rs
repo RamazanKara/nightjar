@@ -13,6 +13,8 @@
 //! one-count mouse jitter), `NIGHTJAR_CLI_LOOK` (a mouse-look pattern, `LookPattern`) and
 //! `NIGHTJAR_CLI_FRAME_WARP` (a CSV of the shift Frame Warp gives each picture, `WarpLog`).
 //! Set `NIGHTJAR_CLI_GF16=1` to require negotiated GF(2^16) video FEC for a stream test.
+//! `BUTTERPOLLO_TEST_COLOR_SPACE` (601, 709 or 2020) asks for the colours an app asks for, and the
+//! codec `h264-hdr` is H.264 for an app that has HDR on.
 
 mod decode;
 mod harness;
@@ -73,7 +75,8 @@ fn run() -> i32 {
     };
     if let Some(codec) = arg(2) {
         stream.supported_video_formats = match codec {
-            "h264" => VIDEO_FORMAT_H264,
+            // The apps with HDR on and a codec that has none.
+            "h264" | "h264-hdr" => VIDEO_FORMAT_H264,
             "hevc" => VIDEO_FORMAT_H265,
             "hevc-hdr" => VIDEO_FORMAT_H265_MAIN10,
             "av1" => VIDEO_FORMAT_AV1_MAIN8,
@@ -81,6 +84,13 @@ fn run() -> i32 {
             other => usage_error(&format!("Unknown codec: {other}")),
         };
     }
+    // The apps ask for 709, and for 2020 with HDR on. The stream's own header names what came.
+    stream.color_space = match env("BUTTERPOLLO_TEST_COLOR_SPACE").as_deref() {
+        None | Some("601") => COLORSPACE_REC_601,
+        Some("709") => COLORSPACE_REC_709,
+        Some("2020") => COLORSPACE_REC_2020,
+        Some(_) => usage_error("BUTTERPOLLO_TEST_COLOR_SPACE must be 601, 709 or 2020"),
+    };
     let requested_format = stream.supported_video_formats;
     let requested_hdr =
         requested_format & (VIDEO_FORMAT_H265_MAIN10 | VIDEO_FORMAT_AV1_MAIN10) != 0;
