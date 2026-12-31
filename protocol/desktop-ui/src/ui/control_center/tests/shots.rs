@@ -156,6 +156,36 @@ fn control_center_screenshots() {
             }
         }
     }
+    // Opened from the round button over the stream.
+    for (at, place) in [("desktop", DESK), ("handheld", DECK), ("phone", PHONE), ("phone-side", PHONE_ON_SIDE)] {
+        for (side, norm) in [("right", (1.0, 0.18)), ("left", (0.0, 0.5)), ("low", (1.0, 1.0))] {
+            for view in ["row", "tune", "more", "picture", "question", "trouble"] {
+                let name = format!("button-{at}-{side}-{view}");
+                shoot(&dir, &name, place, Night, true, |demo, ctx| {
+                    demo.leaving = Leaving::Desktop;
+                    let orb = crate::ui::stream_hud::FloatingOrbState {
+                        norm_x: norm.0,
+                        norm_y: norm.1,
+                        ..Default::default()
+                    };
+                    let window = Rect::from_min_size(egui::Pos2::ZERO, demo.size);
+                    demo.state.drop_from(orb.rect_in(window));
+                    match view {
+                        "tune" => demo.state.go(ctx, View::Tune),
+                        "more" => demo.state.go(ctx, View::More),
+                        "picture" => demo.on(ctx, Module::Picture),
+                        "question" => demo.asked = Some(Page::ConfirmDisconnect),
+                        "trouble" => {
+                            demo.vitals.health = Health::Poor;
+                            demo.vitals.can_ease = true;
+                            demo.notice = Some("The controller’s battery is low.");
+                        }
+                        _ => {}
+                    }
+                });
+            }
+        }
+    }
     // What a stream in trouble adds.
     for (at, place, lang) in [
         ("handheld", DECK, En),

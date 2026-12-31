@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">显示菜单按钮</string>
     <string name="stream_menu_button_hide">隐藏菜单按钮</string>
     <string name="stream_menu_settings">控制中心</string>
-    <string name="title_floating_menu_button">悬浮菜单按钮</string>
-    <string name="summary_floating_menu_button">显示一个可拖动的屏幕按钮，轻点一次即可打开控制中心。</string>
+    <string name="title_floating_menu_button">屏幕菜单按钮</string>
+    <string name="summary_floating_menu_button">在串流画面上显示一个圆形按钮。轻点后控制中心会从按钮处展开；拖动可移动按钮。</string>
     <string name="stream_tile_keyboard">键盘</string>
     <string name="stream_tile_pc_keyboard">PC 键盘</string>
     <string name="stream_tile_mouse">鼠标</string>

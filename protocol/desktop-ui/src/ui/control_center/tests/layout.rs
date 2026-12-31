@@ -6,7 +6,7 @@ use crate::strings::Lang;
 use crate::ui::safe_area::{Duo, SafeAreaInsets};
 
 /// The screens it is laid out for, in points.
-fn screens() -> Vec<(&'static str, Demo)> {
+pub(super) fn screens() -> Vec<(&'static str, Demo)> {
     let of = |w: f32, h: f32, form| {
         let mut demo = Demo::new();
         (demo.size, demo.form) = (vec2(w, h), form);
@@ -76,7 +76,7 @@ fn target(demo: &Demo) -> f32 {
 }
 
 /// What is wrong with the frame that `demo` drew as `shapes`, for `flaws`.
-fn check(
+pub(super) fn check(
     flaws: &mut Vec<String>,
     name: &str,
     ctx: &Context,
@@ -142,7 +142,7 @@ fn check(
 }
 
 /// Fails with all the `flaws` there are, not only the first.
-fn none(flaws: Vec<String>) {
+pub(super) fn none(flaws: Vec<String>) {
     assert!(
         flaws.is_empty(),
         "{} flaws:\n{}",

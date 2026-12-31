@@ -306,7 +306,7 @@ fn control_center_never_requests_stream_time_blur() {
 }
 
 /// The largest surface painted: where, and how strong.
-fn painted(shapes: &[egui::epaint::ClippedShape]) -> (Rect, u8) {
+pub(super) fn painted(shapes: &[egui::epaint::ClippedShape]) -> (Rect, u8) {
     fn walk(shape: &egui::Shape, out: &mut Vec<(Rect, u8)>) {
         match shape {
             egui::Shape::Mesh(mesh) => {

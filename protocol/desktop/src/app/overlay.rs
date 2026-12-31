@@ -2057,6 +2057,11 @@ pub(crate) fn draw_overlay(
                 );
             });
         }
+        // The window may have changed its size since the round button opened the Control Center.
+        if s.menu_visible && overlay.menu.center.dropped() {
+            let button = ui::stream_hud::orb_place(&ctx, &mut overlay.floating_orb);
+            overlay.menu.center.drop_from(button);
+        }
         if s.menu_visible && overlay.session_page.is_some() {
             // The page stands in the Control Center's frame, as a page a card opened does.
             let lines = page_hosts::connection_lines(s, &overlay.session_link);
@@ -2370,6 +2375,10 @@ pub(crate) fn draw_overlay(
         {
             overlay.floating_orb.reset_interaction();
             s.toggle_menu(window, pads);
+            if s.menu_visible {
+                let button = ui::stream_hud::orb_place(&ctx, &mut overlay.floating_orb);
+                overlay.menu.center.drop_from(button);
+            }
         }
     });
     if (!floating_orb_shown && overlay.floating_orb.reset_interaction())

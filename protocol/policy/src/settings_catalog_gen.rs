@@ -1125,6 +1125,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("controller_shortcut_combos", &["button combo", "key combo", "windows key"]),
     ("control_center_favorites", &["pins", "compact", "favorites"]),
     ("list_guide_menu_hold", &["button combo", "ps button"]),
+    ("checkbox_floating_menu_button", &["floating button", "overlay button"]),
     ("seekbar_mouse_speed", &["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]),
     ("checkbox_local_mouse_cursor", &["mouse lag", "invisible cursor", "two cursors"]),
     ("checkbox_pinch_to_zoom", &["magnify", "small text", "zoom in"]),
@@ -1317,6 +1318,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("wake_relay", &["relay", "wake from away"]),
     ("minimize_to_tray", &["background", "close to tray"]),
     ("pointer_region_lock", &["mouse leaves window", "second monitor", "confine cursor"]),
+    ("floating_stream_button", &["floating button", "overlay button"]),
     ("touch_mode", &["touchscreen", "direct touch", "trackpad"]),
     ("pinch_to_zoom", &["magnify", "small text", "zoom in"]),
     (

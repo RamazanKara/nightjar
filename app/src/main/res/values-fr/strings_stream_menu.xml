@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Afficher le bouton du menu</string>
     <string name="stream_menu_button_hide">Masquer le bouton du menu</string>
     <string name="stream_menu_settings">Centre de contrôle</string>
-    <string name="title_floating_menu_button">Bouton de menu flottant</string>
-    <string name="summary_floating_menu_button">Affiche un bouton déplaçable à l’écran pour ouvrir le Centre de contrôle en un appui.</string>
+    <string name="title_floating_menu_button">Bouton de menu à l’écran</string>
+    <string name="summary_floating_menu_button">Affiche un bouton rond sur le flux. Touchez-le et le Centre de contrôle se déroule à partir de lui ; faites-le glisser pour le déplacer.</string>
     <string name="stream_tile_keyboard">Clavier</string>
     <string name="stream_tile_pc_keyboard">Clavier PC</string>
     <string name="stream_tile_mouse">Souris</string>

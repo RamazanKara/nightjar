@@ -14,6 +14,7 @@ use nightjar_policy::launch::Leaving;
 use nightjar_policy::overlay::Health;
 use nightjar_policy::viewport_scale::FormFactor;
 
+mod dropdown;
 mod layout;
 mod line;
 mod look;

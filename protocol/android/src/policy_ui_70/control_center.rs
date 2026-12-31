@@ -1,9 +1,10 @@
 //! The Control Center's JSON call for the app (`NightjarUiPolicyJni.controlCenterCall`): one
 //! request in, one answer out, `{"ok": …}` or `{"error": code, "detail": …}`, the shape of
 //! `nightjar_policy::stream_menu::json`. It answers from `nightjar_policy::control_center`: the
-//! [`dock`], where it sits ([`placement`]) and what it is drawn on ([`surface`]); a dock request
+//! [`dock`], where it sits ([`placement`], [`dropdown`]) and what it is drawn on ([`surface`]); a dock request
 //! also answers a step along the rail and a button's place.
 
+use nightjar_policy::control_center::dropdown::{Area, dropdown};
 use nightjar_policy::control_center::{Dock, Gates, Live, Module, dock, placement, surface};
 use nightjar_policy::glass_probe::Tier;
 use nightjar_policy::stream_menu::{Buttons, Hotkey, Offer, UnknownTile};
@@ -76,6 +77,8 @@ enum Request {
         width_dp: f32,
         height_dp: f32,
     },
+    /// Where the menu of the round button over the stream stands, `wide` as its pages ([`dropdown`]).
+    Dropdown { room: Area, button: Area, wide: f32 },
     /// `blurred`, `baked`, `solid`, or null while closed ([`surface`]).
     Surface {
         open: bool,
@@ -142,6 +145,9 @@ fn answer(request: Request) -> Result<Value, (&'static str, String)> {
             let form = form_factor(&form).ok_or_else(|| invalid(format!("unknown form {form}")))?;
             serde_json::to_value(placement(form, width_dp, height_dp))
                 .expect("a placement serializes")
+        }
+        Request::Dropdown { room, button, wide } => {
+            serde_json::to_value(dropdown(room, button, wide)).expect("a dropdown serializes")
         }
         Request::Surface {
             open,
@@ -283,6 +289,21 @@ mod tests {
     }
 
     #[test]
+    fn a_dropdown_answers_its_area_and_its_corner_at_the_button() {
+        let menu = ok(
+            r#"{"op":"dropdown","room":{"left":12,"top":12,"right":1268,"bottom":788},
+            "button":{"left":1224,"top":140,"right":1264,"bottom":180},"wide":408}"#,
+        );
+        assert_eq!(
+            menu,
+            json!({
+                "area": {"left": 12.0, "top": 188.0, "right": 1268.0, "bottom": 788.0},
+                "x": 1264.0, "y": 188.0, "leftward": true, "upward": false
+            })
+        );
+    }
+
+    #[test]
     fn a_bad_request_is_an_error_answer() {
         assert!(
             error(r#"{"op":"dock","offers":[{"id":"warp_drive"}]}"#)
@@ -292,6 +313,7 @@ mod tests {
         );
         error(r#"{"op":"placement","form":"watch","width_dp":1,"height_dp":1}"#);
         error(r#"{"op":"surface","open":true,"tier":"glass"}"#);
+        error(r#"{"op":"dropdown","wide":408}"#);
         error(r#"{"op":"teleport"}"#);
         error("not json");
     }

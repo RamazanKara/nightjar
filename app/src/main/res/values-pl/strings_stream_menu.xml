@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Pokaż przycisk menu</string>
     <string name="stream_menu_button_hide">Ukryj przycisk menu</string>
     <string name="stream_menu_settings">Centrum sterowania</string>
-    <string name="title_floating_menu_button">Pływający przycisk menu</string>
-    <string name="summary_floating_menu_button">Pokazuj ruchomy przycisk na ekranie, który otwiera Centrum sterowania jednym dotknięciem.</string>
+    <string name="title_floating_menu_button">Przycisk menu na ekranie</string>
+    <string name="summary_floating_menu_button">Pokazuje okrągły przycisk nad strumieniem. Dotknij go, a Centrum sterowania rozwinie się od niego; przeciągnij, aby go przesunąć.</string>
     <string name="stream_tile_keyboard">Klawiatura</string>
     <string name="stream_tile_pc_keyboard">Klawiatura PC</string>
     <string name="stream_tile_mouse">Mysz</string>

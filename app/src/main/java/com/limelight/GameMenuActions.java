@@ -375,7 +375,16 @@ final class GameMenuActions {
         showStreamMenu(byController, null);
     }
 
+    /** The round button over the stream was tapped: the menu drops down from it. */
+    void showStreamMenuFromButton() {
+        showStreamMenu(false, null, game.menuButton);
+    }
+
     private void showStreamMenu(boolean byController, com.limelight.ui.StreamMenu.Item shortcut) {
+        showStreamMenu(byController, shortcut, null);
+    }
+
+    private void showStreamMenu(boolean byController, com.limelight.ui.StreamMenu.Item shortcut, View button) {
         if (game.streamRecovery.endHoldEarly()) return;
         // This side's controller plays on under a Control Center the other side drives: its menu buttons close it.
         if (byController && splitSide() != null && streamMenuOpen()) {
@@ -389,7 +398,7 @@ final class GameMenuActions {
         if (splitSide() != null && !splitSide().splitStage.ready()) {
             SplitStage stage = splitSide().splitStage;
             if (!stage.opening()) stage.with(() -> {
-                showStreamMenu(byController, shortcut);
+                showStreamMenu(byController, shortcut, button);
                 // The stream ended while the screen opened.
                 if (game.streamMenu == null && !stage.opening()) splitSide().split.panelStaysThere();
             });
@@ -413,6 +422,7 @@ final class GameMenuActions {
             if (page != null) streamMenuSheet.open(page);
             else streamMenuSheet.openQuality(shortcut);
         }
+        streamMenuSheet.sheet().dropFrom(button);
         streamMenuSheet.sheet().setMenuCombo(com.limelight.nvstream.jni.NightjarInputJni.menuComboMask(
                 game.prefConfig.gamepadMenuCombo, game.prefConfig.gamepadQuitCombo));
         showStreamDialog(streamMenuSheet.sheet());

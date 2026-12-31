@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Mostra pulsante del menu</string>
     <string name="stream_menu_button_hide">Nascondi pulsante del menu</string>
     <string name="stream_menu_settings">Centro di controllo</string>
-    <string name="title_floating_menu_button">Pulsante flottante del menu</string>
-    <string name="summary_floating_menu_button">Mostra un pulsante trascinabile a schermo che apre il Centro di controllo con un tocco.</string>
+    <string name="title_floating_menu_button">Pulsante del menu a schermo</string>
+    <string name="summary_floating_menu_button">Mostra un pulsante rotondo sopra lo stream. Toccalo e il Centro di controllo si apre a tendina da lì; trascinalo per spostarlo.</string>
     <string name="stream_tile_keyboard">Tastiera</string>
     <string name="stream_tile_pc_keyboard">Tastiera PC</string>
     <string name="stream_tile_mouse">Mouse</string>

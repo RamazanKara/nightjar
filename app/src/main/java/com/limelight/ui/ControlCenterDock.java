@@ -197,7 +197,8 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
                     : android.content.res.Configuration.ORIENTATION_PORTRAIT;
         }
         String form = ViewportScaler.form(config, widthDp);
-        String now = ControlCenterModel.placement(form, widthDp, heightDp);
+        // What drops from the round button is no sheet, however narrow the window.
+        String now = frame.drops() ? ControlCenterModel.DOCK : ControlCenterModel.placement(form, widthDp, heightDp);
         int nextHeightDp = Math.round(heightDp);
         boolean tight = television || widthDp < 600f || ControlCenterCards.isMediumWindow(context, nextHeightDp);
         boolean inPage = ControlCenterModel.SHEET.equals(now) && heightDp < LOW_SHEET_DP * res.getConfiguration().fontScale;
@@ -213,6 +214,28 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
 
     private boolean isSheet() {
         return ControlCenterModel.SHEET.equals(placement);
+    }
+
+    /**
+     * The round button over the stream opens this: all of it drops down from there, or up where the button is low, and the button
+     * stays in sight to close it. Before {@link #show}. Over a whole split screen it stands where it always does.
+     */
+    public void dropFrom(View button) {
+        if (overBoth || button == null) return;
+        frame.dropFrom(button);
+        ControlCenterModel.Dropdown from = frame.dropdown(windowWidth, windowHeight);
+        if (from == null) {
+            frame.dropFrom(null);
+            return;
+        }
+        if (!from.upward && !Motion.reduced(context)) getWindow().setWindowAnimations(R.style.ControlCenterDropAnimation);
+        decide(windowWidth, windowHeight);
+        assemble();
+    }
+
+    /** Whether the round button over the stream opened it. */
+    public boolean dropsFromButton() {
+        return frame.drops();
     }
 
     // The same parts everywhere, one under the other; a low window and a TV have a little less around and between them.
@@ -256,10 +279,10 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     // narrow for it two short ones.
     private ControlCenterFrame.Place lineFor(int width) {
         if (isSheet()) return ControlCenterFrame.Place.STACK;
-        if (compactFirstPage) return ControlCenterFrame.Place.CARD;
+        if (compactFirstPage || frame.drops()) return ControlCenterFrame.Place.CARD;
         boolean low = ControlCenterCards.isLowWindow(context, windowHeightDp);
         boolean rails = low && ControlCenterLine.railsFit(context, frame.lineWidth(ControlCenterFrame.Place.RAILS, width),
-                frame.lineHeight(ControlCenterFrame.Place.RAILS, windowHeight));
+                frame.lineHeight(ControlCenterFrame.Place.RAILS, windowWidth, windowHeight));
         if (rails && width >= windowHeight * PHONE_SHAPE) return ControlCenterFrame.Place.RAILS;
         if (ControlCenterLine.rowFits(context, frame.lineWidth(ControlCenterFrame.Place.ROW, width), low)) return ControlCenterFrame.Place.ROW;
         return rails ? ControlCenterFrame.Place.RAILS : ControlCenterFrame.Place.CARD;
@@ -274,7 +297,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     void fitLine() {
         if (line == null) return;
         int around = stacked() ? 2 * context.getResources().getDimensionPixelSize(R.dimen.control_center_pad_tight) : 0;
-        int width = frame.lineWidth(linePlace, windowWidth) - around, height = frame.lineHeight(linePlace, windowHeight);
+        int width = frame.lineWidth(linePlace, windowWidth) - around, height = frame.lineHeight(linePlace, windowWidth, windowHeight);
         android.graphics.Rect insets = frame.insets();
         // The picture stands in the middle of the window, as wide or as high as that: what it leaves is the tiles'.
         float picture = pictureWidth / (float) pictureHeight;
@@ -283,7 +306,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
         int left = beside - insets.left, right = beside - insets.right;
         line.fit(stacked() ? ControlCenterLine.Form.STACK : linePlace == ControlCenterFrame.Place.RAILS ? ControlCenterLine.Form.RAILS
                 : ControlCenterLine.Form.ROW, width, height, rtl ? right : left, rtl ? left : right,
-                stacked() ? under - frame.lineFoot(linePlace) - around : 0, isSheet());
+                frame.drops() ? height - around : stacked() ? under - frame.lineFoot(linePlace) - around : 0, isSheet());
     }
 
     /** The stream's own size: the row leaves its picture alone where the window has room beside it. */

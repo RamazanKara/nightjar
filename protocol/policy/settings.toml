@@ -3212,12 +3212,13 @@ advice = "Back by default. Control Center: a handheld's dedicated physical Back 
 
 [[android_setting]]
 key = "checkbox_floating_menu_button"
+search = ["floating button", "overlay button"]
 category = "category_stream_menu"
 tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Shows a round button over the stream that opens the Control Center with a tap; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. Android only: the desktop client opens the menu from the pointer and keys. See [the Control Center](controls.md#the-control-center)."
+advice = "Off by default. Puts a round button over the stream. Tap it and the Control Center drops down from it; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. See [the Control Center](controls.md#the-control-center)."
 
 [[android_setting]]
 key = "list_stream_menu_button_y"
@@ -6112,6 +6113,7 @@ override_allowed = false
 
 [[desktop_setting]]
 key = "floating_stream_button"
+search = ["floating button", "overlay button"]
 rust_type = "bool"
 default_expr = "cfg!(target_os = \"ios\")"
 scope = "layer"

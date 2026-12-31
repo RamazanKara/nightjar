@@ -62,8 +62,8 @@
     <string name="stream_menu_button_show">Menütaste einblenden</string>
     <string name="stream_menu_button_hide">Menütaste ausblenden</string>
     <string name="stream_menu_settings">Kontrollzentrum</string>
-    <string name="title_floating_menu_button">Schwebende Menütaste</string>
-    <string name="summary_floating_menu_button">Zeigt eine verschiebbare Schaltfläche, die das Kontrollzentrum per Fingertipp öffnet.</string>
+    <string name="title_floating_menu_button">Menütaste auf dem Bildschirm</string>
+    <string name="summary_floating_menu_button">Zeigt eine runde Taste über dem Stream. Tippe darauf, und das Kontrollzentrum klappt dort auf; ziehe sie, um sie zu verschieben.</string>
     <string name="stream_tile_keyboard">Tastatur</string>
     <string name="stream_tile_pc_keyboard">PC-Tastatur</string>
     <string name="stream_tile_mouse">Maus</string>

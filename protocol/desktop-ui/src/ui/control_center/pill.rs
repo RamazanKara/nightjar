@@ -348,34 +348,37 @@ pub(super) fn relief(ui: &Ui, rect: Rect, own: bool) -> Option<Press> {
     words_button(ui, rect, id, label, &fonts).then_some(Press::AutoBitrate)
 }
 
-/// Something the stream or the PC has to say that still holds, at the bottom of `over`, at its left or in the
-/// middle. Pressing it leads to where it can be answered.
+/// Something the stream or the PC has to say that still holds, at the bottom of `over`, `align`ed
+/// there from left to right. Pressing it leads to where it can be answered.
 pub(super) fn notice(
     ui: &Ui,
     place: &Room,
     over: Rect,
-    middle: bool,
+    align: egui::Align,
     notice: &str,
 ) -> Option<Press> {
-    const MOST: f32 = 560.0;
-    const ROWS: usize = 3;
-    let (ink, _) = inks();
     // A size of a picture stays in one line.
     let notice = &notice.replace(" × ", "\u{a0}×\u{a0}");
-    let wide = over.width().min(MOST) - 2.0 * PAD;
-    let words = lines(ui, notice, semibold(text::LABEL), ink, wide, ROWS);
-    let high = height(place).max(words.size().y + 2.0 * space::S);
-    let size = vec2(words.size().x + 2.0 * PAD, high).ceil();
-    let aside = if middle {
-        (over.width() - size.x) / 2.0
-    } else {
-        0.0
-    };
+    let size = notice_size(ui, place, over.width(), notice);
+    let aside = (over.width() - size.x) * align.to_factor();
     let rect = Rect::from_min_size(over.left_bottom() + vec2(aside, -size.y), size);
     surface(ui, rect, corner());
     let id = Id::unique("control-center-notice");
-    let fonts = [(text::LABEL, ROWS)];
+    let fonts = [(text::LABEL, NOTICE_ROWS)];
     words_button(ui, rect, id, notice, &fonts).then_some(Press::Notice)
+}
+
+/// The lines a notice has at most.
+const NOTICE_ROWS: usize = 3;
+
+/// How large [`notice`] gets in `width`.
+pub(super) fn notice_size(ui: &Ui, place: &Room, width: f32, notice: &str) -> egui::Vec2 {
+    const MOST: f32 = 560.0;
+    let wide = width.min(MOST) - 2.0 * PAD;
+    let font = semibold(text::LABEL);
+    let words = lines(ui, notice, font, inks().0, wide, NOTICE_ROWS);
+    let high = height(place).max(words.size().y + 2.0 * space::S);
+    vec2(words.size().x + 2.0 * PAD, high).ceil()
 }
 
 /// Words across `rect` that can be pressed, in the first of `fonts`, each a size and its lines, that has room

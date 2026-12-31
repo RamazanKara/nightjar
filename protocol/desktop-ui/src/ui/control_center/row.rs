@@ -1,7 +1,8 @@
 //! The Control Center's row: one solid strip low over the game with Return to stream in the middle, what is
 //! switched while playing at its left, and the picture, the clipboard, More and the ways out at its right. An
 //! upright phone has the same tiles on a sheet across its bottom, a phone on its side has them in reach of
-//! both thumbs. The question before a way out takes the row's place.
+//! both thumbs. Opened from the round button over the stream, the sheet drops down from the button. The
+//! question before a way out takes the row's place.
 
 use egui::{Context, Id, Rect, Ui, pos2, vec2};
 use nightjar_policy::control_center::Placement;
@@ -34,6 +35,8 @@ const RESUME_W_NARROW: f32 = 128.0;
 const NARROW: f32 = 800.0;
 /// The sheet of an upright phone: its width at most, the height of a tile and of its last row.
 const SHEET_W: f32 = 480.0;
+/// The same for a player who chose the compact layout.
+const COMPACT_SHEET_W: f32 = 388.0;
 const SHEET_TILE_H: f32 = 68.0;
 /// The tiles beside each other on it, and where a name is too long for that.
 const SHEET_COLUMNS: usize = 4;
@@ -158,7 +161,7 @@ fn strip(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
     } else {
         width
     };
-    let bar = geometry::low(room, vec2(width, TILE_H + 2.0 * pad));
+    let bar = room.stand(vec2(width, TILE_H + 2.0 * pad));
     let inside = bar.shrink(pad);
     let place = |tiles: Vec<(usize, f32)>, mut x: f32| -> Vec<(usize, Rect)> {
         tiles
@@ -203,9 +206,9 @@ fn sheet(ui: &Ui, room: &Room, row: &Row<'_>) -> Layout {
         .rect
         .width()
         .min(if row.compact && !room.tv() {
-            388.0
+            COMPACT_SHEET_W
         } else {
-            SHEET_W
+            room.sheet_width(SHEET_W)
         })
         .floor();
     let inner = width - 2.0 * pad;
@@ -246,7 +249,7 @@ fn sheet(ui: &Ui, room: &Room, row: &Row<'_>) -> Layout {
         .max(head)
         .min(((room.rect.height() - 2.0 * pad - head - GAP - base_h) / rows - GAP).max(head));
     let high = 2.0 * pad + head + rows * (tile_h + GAP) + GAP + base_h;
-    let bar = geometry::low(room, vec2(width, high.min(room.rect.height())));
+    let bar = room.stand(vec2(width, high.min(room.rect.height())));
     let inside = bar.shrink(pad);
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let first = inside.top() + head + GAP;
@@ -333,7 +336,7 @@ fn rails(ui: &Ui, room: &Room, row: &Row<'_>) -> Option<Layout> {
     let between = right_rail.left() - left_rail.right() - 2.0 * GAP;
     let resume_w = tile::resume_width(ui, CAPSULE_H - 2.0 * RAIL_PAD);
     let width = (resume_w + PILL_BESIDE + 3.0 * RAIL_PAD).min(between);
-    let capsule = geometry::low(room, vec2(width, CAPSULE_H));
+    let capsule = room.stand(vec2(width, CAPSULE_H));
     let inside = capsule.shrink(RAIL_PAD);
     let resume = inside.with_min_x(inside.right() - resume_w.min(inside.width()));
     let pill = inside.with_max_x(resume.left() - RAIL_PAD);
@@ -353,6 +356,7 @@ const PILL_BESIDE: f32 = 200.0;
 
 fn layout(ui: &Ui, room: &Room, row: &Row<'_>) -> Layout {
     if room.placement == Placement::Sheet
+        || room.dropped.is_some()
         || (row.compact && room.rect.height() >= 5.0 * (room.target() + GAP) + 2.0 * space::M)
     {
         return sheet(ui, room, row);
@@ -372,7 +376,8 @@ pub fn row(ctx: &Context, state: &mut State, frame: &Frame<'_>, row: &Row<'_>) -
     let step = state.step.take();
     let shown = stage(ctx, state, frame, Id::unique("row"), |ui, state, shown| {
         let room = geometry::room(ctx);
-        let plan = layout(ui, &room, row);
+        let menu = room.keeping(notes(ui, frame, &room, row.notice));
+        let plan = layout(ui, &menu, row);
         for rect in &plan.surfaces {
             surface(ui, *rect, RADIUS);
         }
@@ -449,8 +454,25 @@ fn jump(ctx: &Context, plan: &Layout, row: &Row<'_>, forward: bool) {
     }
 }
 
+/// The height of split screen's switch over the row.
+fn switch_height(room: &Room) -> f32 {
+    room.target() + 2.0 * space::XS
+}
+
+/// What the switch and the `notice` need under a menu at the round button, with the gaps before them.
+pub(super) fn notes(ui: &Ui, frame: &Frame<'_>, room: &Room, notice: Option<&str>) -> f32 {
+    let width = room.rect.width().min(COMPACT_SHEET_W);
+    let switch = frame.sides.map_or(0.0, |_| switch_height(room) + GAP);
+    let notice = notice.map_or(0.0, |notice| {
+        pill::notice_size(ui, room, width, notice).y + GAP
+    });
+    switch + notice
+}
+
 /// What stands over the row at `bar`: the pill and what helps a stream that struggles at the left, split
 /// screen's switch at the right, a notice over both. With a `pill` place inside a surface it is drawn there.
+/// Under a row that hangs from the round button the switch and the notice stand below it, in a low window
+/// beside it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn above(
     ui: &Ui,
@@ -469,14 +491,38 @@ pub(super) fn above(
     let thumbs = room.form == FormFactor::Phone
         && room.placement == Placement::Dock
         && !pill.is_some_and(|place| bar.contains_rect(place));
+    // A window too low for the notes under the menu at the round button has them beside it, where there is more room.
+    let at_left = bar.left() - room.rect.left() > room.rect.right() - bar.right();
+    let free = if room.hangs() {
+        room.rect.bottom() - bar.bottom()
+    } else {
+        bar.top() - room.rect.top()
+    };
+    let beside_menu =
+        room.dropped.is_some() && notes(ui, frame, room, row.notice) > free.max(0.0) + 0.5;
     let area = if thumbs && pill.is_some() {
         let beside = RAIL_W + GAP;
         let between = room.rect.shrink2(vec2(beside, 0.0));
         between.with_max_y(room.rect.bottom() - CAPSULE_H - GAP)
+    } else if beside_menu {
+        let area = bar.with_max_y(room.rect.bottom());
+        if at_left {
+            area.with_min_x(room.rect.left()).with_max_x(bar.left() - GAP)
+        } else {
+            area.with_min_x(bar.right() + GAP).with_max_x(room.rect.right())
+        }
+    } else if room.hangs() {
+        bar.with_min_y(bar.bottom() + GAP)
+            .with_max_y(room.rect.bottom())
     } else {
         bar.with_min_y(room.rect.top()).with_max_y(bar.top() - GAP)
     };
-    let mut line = area.bottom();
+    let down = beside_menu || room.hangs();
+    let mut line = if down {
+        area.top()
+    } else {
+        area.bottom()
+    };
     let mut used = area.left();
     match pill {
         Some(place) if !thumbs && relief_w.is_some() => {
@@ -524,8 +570,9 @@ pub(super) fn above(
         let width = SWITCH_W.min(area.width());
         let beside = pill.is_none() && area.right() - used >= width;
         let bottom = if beside { area.bottom() } else { line };
-        let size = vec2(width, room.target() + 2.0 * space::XS);
-        let rect = Rect::from_min_size(pos2(area.right() - width, bottom - size.y), size);
+        let size = vec2(width, switch_height(room));
+        let top = if down { line } else { bottom - size.y };
+        let rect = Rect::from_min_size(pos2(area.right() - width, top), size);
         surface(
             ui,
             rect,
@@ -535,11 +582,28 @@ pub(super) fn above(
         if let Some(side) = side::side_switch(ui, frame, switch, track, asked) {
             shown.side = Some(side);
         }
-        line = line.min(rect.top() - GAP);
+        line = if down {
+            rect.bottom() + GAP
+        } else {
+            line.min(rect.top() - GAP)
+        };
     }
     if let Some(notice) = row.notice {
-        let over = area.with_max_y(line);
-        shown.note(pill::notice(ui, room, over, thumbs, notice));
+        let over = if down {
+            // As high as it is, so that its top is there.
+            let high = pill::notice_size(ui, room, area.width(), notice).y;
+            area.with_min_y(line).with_max_y(line + high)
+        } else {
+            area.with_max_y(line)
+        };
+        let align = if thumbs {
+            egui::Align::Center
+        } else if beside_menu && at_left {
+            egui::Align::Max
+        } else {
+            egui::Align::Min
+        };
+        shown.note(pill::notice(ui, room, over, align, notice));
     }
 }
 
@@ -585,12 +649,12 @@ pub fn question(
         ..*frame
     };
     let shown = stage(ctx, state, &frame, Id::unique("question"), |ui, _, _| {
-        const MOST: f32 = 920.0;
-        const WORDS_LEAST: f32 = 200.0;
         let room = geometry::room(ctx);
+        let most = room.sheet_width(920.0);
+        const WORDS_LEAST: f32 = 200.0;
         let (pad, resume_w) = strip_parts(&room);
         let cell = 92.0f32.max(room.target());
-        let width = room.rect.width().min(MOST).floor();
+        let width = room.rect.width().min(most).floor();
         let inner = width - 2.0 * pad;
         let (ink, _) = inks();
         let beside = inner - 2.0 * cell - resume_w - 5.0 * GAP - space::M;
@@ -608,7 +672,7 @@ pub fn question(
         } else {
             TILE_H + space::L + words.size().y
         };
-        let bar = geometry::low(&room, vec2(width, (high + 2.0 * pad).ceil()));
+        let bar = room.stand(vec2(width, (high + 2.0 * pad).ceil()));
         surface(ui, bar, RADIUS);
         let inside = bar.shrink(pad);
         let last = inside.with_min_y(inside.bottom() - TILE_H);

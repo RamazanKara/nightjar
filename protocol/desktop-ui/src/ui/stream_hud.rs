@@ -1306,9 +1306,8 @@ fn clear_of_camera(rect: Rect, camera: Option<Rect>) -> Rect {
     Rect::from_min_size(egui::pos2(rect.left(), y), rect.size())
 }
 
-/// Draws the subtle translucent ruby Control Center orb over the stream (zero blur, zero shadow)
-/// and handles drag-to-edge snapping and click-to-open.
-pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButtonAction {
+/// The part of the window the orb may stand in, and iPhone Duo's camera beside it.
+fn orb_room(ctx: &Context, state: &mut FloatingOrbState) -> (Rect, Option<Rect>) {
     let screen = ctx.content_rect();
     let mut viewport = super::safe_area::safe_area(ctx).inset_rect(screen);
     if let Some(duo) = super::safe_area::duo(ctx) {
@@ -1332,6 +1331,19 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
     if camera.is_some() {
         (viewport.min.x, viewport.max.x) = (screen.left(), screen.right());
     }
+    (viewport, camera)
+}
+
+/// Where the orb stands in this window, shown or not: the Control Center it opened drops from there.
+pub fn orb_place(ctx: &Context, state: &mut FloatingOrbState) -> Rect {
+    let (viewport, camera) = orb_room(ctx, state);
+    clear_of_camera(state.rect_in(viewport), camera)
+}
+
+/// Draws the subtle translucent ruby Control Center orb over the stream (zero blur, zero shadow)
+/// and handles drag-to-edge snapping and click-to-open.
+pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButtonAction {
+    let (viewport, camera) = orb_room(ctx, state);
     let rect = clear_of_camera(state.rect_in(viewport), camera);
     let mut action = FloatingButtonAction::None;
 
@@ -1384,32 +1396,34 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
                 action = FloatingButtonAction::OpenControlCenter;
             }
 
-            let radius = FLOATING_ORB_DIAMETER / 2.0;
-            let center = btn_rect.center();
-            let high = crate::theme::high_contrast();
-            let painter = ui.painter();
-            let ink = if high {
-                painter.circle_filled(center, radius, ob::GLASS_SOLID_FILL);
-                let rim = Stroke::new(2.0, ob::GLASS_SOLID_RIM);
-                painter.circle_stroke(center, radius - 1.0, rim);
-                ob::HC_ON_SURFACE
-            } else {
-                // A dark hairline keeps it apart from a bright or a red picture.
-                let edge = Stroke::new(1.0, ob::SURFACE_HUD_FILL.gamma_multiply(0.6));
-                painter.circle_stroke(center, radius + 0.5, edge);
-                let alpha = if hovered { 1.0 } else { 0.86 };
-                painter.circle_filled(center, radius, ob::RUBY_FILL.gamma_multiply(alpha));
-                ob::RUBY_ON_FILL
-            };
-            for dy in [-5.0f32, 0.0, 5.0] {
-                let half = egui::vec2(7.0, 0.0);
-                let middle = center + egui::vec2(0.0, dy);
-                painter.line_segment([middle - half, middle + half], Stroke::new(1.75, ink));
-            }
+            paint_orb(ui.painter(), btn_rect.center(), hovered);
             response.on_hover_text(tr("Control Center"));
         });
 
     action
+}
+
+/// The orb itself. `lit` under the pointer and while the Control Center it opened is up.
+pub(super) fn paint_orb(painter: &egui::Painter, center: egui::Pos2, lit: bool) {
+    let radius = FLOATING_ORB_DIAMETER / 2.0;
+    let ink = if crate::theme::high_contrast() {
+        painter.circle_filled(center, radius, ob::GLASS_SOLID_FILL);
+        let rim = Stroke::new(2.0, ob::GLASS_SOLID_RIM);
+        painter.circle_stroke(center, radius - 1.0, rim);
+        ob::HC_ON_SURFACE
+    } else {
+        // A dark hairline keeps it apart from a bright or a red picture.
+        let edge = Stroke::new(1.0, ob::SURFACE_HUD_FILL.gamma_multiply(0.6));
+        painter.circle_stroke(center, radius + 0.5, edge);
+        let alpha = if lit { 1.0 } else { 0.86 };
+        painter.circle_filled(center, radius, ob::RUBY_FILL.gamma_multiply(alpha));
+        ob::RUBY_ON_FILL
+    };
+    for dy in [-5.0f32, 0.0, 5.0] {
+        let half = egui::vec2(7.0, 0.0);
+        let middle = center + egui::vec2(0.0, dy);
+        painter.line_segment([middle - half, middle + half], Stroke::new(1.75, ink));
+    }
 }
 
 #[cfg(test)]

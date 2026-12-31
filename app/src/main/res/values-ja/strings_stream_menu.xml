@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">メニューボタンを表示</string>
     <string name="stream_menu_button_hide">メニューボタンを非表示</string>
     <string name="stream_menu_settings">コントロールセンター</string>
-    <string name="title_floating_menu_button">フローティングメニューボタン</string>
-    <string name="summary_floating_menu_button">ワンタップでコントロールセンターを開ける、ドラッグ可能な画面ボタンを表示します。</string>
+    <string name="title_floating_menu_button">画面上のメニューボタン</string>
+    <string name="summary_floating_menu_button">ストリームの上に丸いボタンを表示します。タップするとそこからコントロールセンターが開き、ドラッグで移動できます。</string>
     <string name="stream_tile_keyboard">キーボード</string>
     <string name="stream_tile_pc_keyboard">PCキーボード</string>
     <string name="stream_tile_mouse">マウス</string>

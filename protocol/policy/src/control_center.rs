@@ -9,6 +9,7 @@
 //! [`surface`] decides what the open Control Center is drawn on. Closed, it is nothing at all: no
 //! window, no blur pass, no surface.
 
+pub mod dropdown;
 pub mod favorites;
 
 use std::collections::BTreeMap;

@@ -1173,8 +1173,8 @@ pub(super) fn draw_controls_sections(
         s,
         rows,
         &["floating_stream_button"],
-        "Floating Control Center button",
-        "Shows a draggable translucent ruby button inside the stream window to open the Control Center on click. Auto-hides in Captured mouse mode or when unfocused.",
+        "On-screen menu button",
+        "Puts a round button over the stream. Press it and the Control Center drops down from it; drag it to move it. It hides while a game has the mouse or another window is in front.",
         |ui, s| toggle(ui, &mut s.floating_stream_button),
     );
     setting_row(

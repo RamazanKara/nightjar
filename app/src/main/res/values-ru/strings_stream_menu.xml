@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Показать кнопку меню</string>
     <string name="stream_menu_button_hide">Скрыть кнопку меню</string>
     <string name="stream_menu_settings">Центр управления</string>
-    <string name="title_floating_menu_button">Плавающая кнопка меню</string>
-    <string name="summary_floating_menu_button">Показывать перемещаемую кнопку на экране для открытия Центра управления в одно касание.</string>
+    <string name="title_floating_menu_button">Кнопка меню на экране</string>
+    <string name="summary_floating_menu_button">Показывает круглую кнопку поверх трансляции. Коснитесь её, и от неё развернётся Центр управления; перетащите, чтобы передвинуть.</string>
     <string name="stream_tile_keyboard">Клавиатура</string>
     <string name="stream_tile_pc_keyboard">Клавиатура ПК</string>
     <string name="stream_tile_mouse">Мышь</string>
