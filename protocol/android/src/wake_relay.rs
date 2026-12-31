@@ -15,7 +15,7 @@ use rubylight_traverse::wake_relay::{Status, WakeStatus};
 use rubylight_traverse::wake_relay_node::requester::{self, Failure, Progress, RequestConfig};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -25,9 +25,6 @@ use crate::slab::MutexSlab;
 
 /// The native API op that reads `GET /wake/relay` (`native_api::request`).
 pub const KEYS_OP: &str = "wake_relay";
-
-/// Where a request's socket binds on a device: any address, any port.
-const BIND: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
 
 /// One relay of the bundle: its name, for the app's words, and what this device asks it with.
 pub struct Relay {
@@ -257,7 +254,12 @@ pub fn request(id: i64, bundle: Option<&str>, progress: &mut dyn FnMut(Value)) -
     let defaults = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let stun = defaults(rubylight_traverse::STUN_SERVERS);
     let bootstrap = defaults(rubylight_traverse::DHT_BOOTSTRAP);
-    let answer = match relays(bundle, BIND, &stun, &bootstrap) {
+    let answer = match relays(
+        bundle,
+        rubylight_traverse::node::any_dual_stack(),
+        &stun,
+        &bootstrap,
+    ) {
         Ok(relays) => wake(relays, &flag, progress, &mut requester::request_wake),
         Err(outcome) => outcome.json(&[]),
     };
