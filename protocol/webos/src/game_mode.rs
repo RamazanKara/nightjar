@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -26,8 +28,9 @@ const SET: &str = "luna://com.webos.settingsservice/setSystemSettings";
 const FILE: &str = "game_mode_restore.json";
 
 /// A picture range, its Game picture mode and whether it is HDR. webOS 6 and later have a range of
-/// its own for a source that asks for low latency (ALLM), which NDL's game mode does; it shares the
-/// picture modes and their processing with the range it is named after.
+/// its own for a source that asks for low latency (ALLM), which NDL's game mode does a moment after
+/// the stream started. It has a picture mode of its own, and shares the processing of each mode with
+/// the range it is named after.
 #[derive(Debug, PartialEq, Eq)]
 struct Range {
     name: &'static str,
@@ -43,6 +46,12 @@ const RANGES: [Range; 6] = [
     range("dolbyHdr", "dolbyHdrGame", true),
     range("dolbyHdrALLM", "dolbyHdrGame", true),
 ];
+
+impl Range {
+    fn low_latency(&self) -> bool {
+        self.name.ends_with("ALLM")
+    }
+}
 
 const fn range(name: &'static str, game: &'static str, hdr: bool) -> Range {
     Range { name, game, hdr }
@@ -62,6 +71,10 @@ const PROCESSING: [&str; 7] = [
 ];
 const OFF: &str = "off";
 const GAME_SOUND: &str = "game";
+/// The sound's name in [`GameMode::done`], beside those of ranges and picture modes.
+const SOUND: &str = "sound";
+
+const REFUSED: &str = r#"{"returnValue":false}"#;
 
 /// How long a change without an answer may still happen.
 const DOUBT: Duration = Duration::from_secs(30);
@@ -74,6 +87,9 @@ struct Saved {
     /// Processing settings by the Game picture mode they belong to.
     processing: BTreeMap<String, BTreeMap<String, String>>,
     sound: Option<String>,
+    /// The player said yes to putting back what an interrupted stream left, also where that has to
+    /// wait for a stream that shows its range.
+    agreed: bool,
 }
 
 impl Saved {
@@ -108,6 +124,7 @@ impl Saved {
             modes,
             processing,
             sound,
+            agreed: saved["agreed"] == json!(true),
         }
     }
 
@@ -125,6 +142,7 @@ impl Saved {
                 "modes": self.modes,
                 "processing": self.processing,
                 "sound": self.sound,
+                "agreed": self.agreed,
             });
             let mut out = File::create(&new)?;
             out.write_all(text.to_string().as_bytes())?;
@@ -175,16 +193,22 @@ impl Change {
         let set = |category: &str, settings: Value| {
             luna_send(SET, &json!({ "category": category, "settings": settings }))
         };
-        match self {
-            Self::Mode { to, .. } => set("picture", json!({ "pictureMode": to })),
-            Self::Sound { to } => set("sound", json!({ "soundMode": to })),
-            // webOS sets these for whatever picture mode is on. A command that comes late would
-            // change the player's own mode, so it looks itself.
-            Self::Processing { mode, to } => Some(format!(
-                "case \"$({})\" in *'\"pictureMode\"'*'\"{mode}\"'*) {} ;;esac",
+        // webOS sets a picture mode for whatever range is on, and the processing for whatever mode
+        // is. The TV may have gone on to another since it was read, or the command comes late, so
+        // it looks itself; a change that no longer fits counts as refused.
+        let only_in = |key: &str, value: &str, settings: Value| {
+            Some(format!(
+                "case \"$({})\" in *'\"{key}\"'*'\"{value}\"'*) {} ;;*) echo '{REFUSED}' ;;esac",
                 picture_mode()?,
-                set("picture", json!(to))?,
-            )),
+                set("picture", settings)?,
+            ))
+        };
+        match self {
+            Self::Mode { range, to } => {
+                only_in("dynamicRange", range, json!({ "pictureMode": to }))
+            }
+            Self::Processing { mode, to } => only_in("pictureMode", mode, json!(to)),
+            Self::Sound { to } => set("sound", json!({ "soundMode": to })),
         }
     }
 }
@@ -243,10 +267,14 @@ fn look(tv: &dyn Tv) -> Seen {
 pub struct GameMode {
     file: PathBuf,
     saved: Saved,
-    /// The ranges and the sound this stream has already changed: what the player picks on the TV
-    /// after that stays.
+    /// The ranges, the processing of picture modes and the sound this stream has already changed:
+    /// what the player picks on the TV after that stays.
     done: BTreeSet<&'static str>,
     doubt_until: Option<Instant>,
+    shown: Option<&'static Range>,
+    /// Whether something can only go back while the TV shows the range it shows now, so that a
+    /// decoder should wait for it.
+    pub bound: Arc<AtomicBool>,
 }
 
 impl GameMode {
@@ -257,6 +285,8 @@ impl GameMode {
             file,
             done: BTreeSet::new(),
             doubt_until: None,
+            shown: None,
+            bound: Arc::default(),
         }
     }
 
@@ -280,26 +310,33 @@ impl GameMode {
         go_on: &mut dyn FnMut() -> bool,
     ) -> bool {
         let mut seen = look(tv);
-        let shown = seen.picture.as_ref().map(|(range, _)| *range);
-        if hdr.is_some() && hdr != shown.map(|range| range.hdr) {
+        self.shown = seen.picture.as_ref().map(|(range, _)| *range);
+        self.mark();
+        if hdr.is_some() && hdr != self.shown.map(|range| range.hdr) {
             return false;
+        }
+        // Before the file, too: an original of something that never changed must not get into it.
+        if !go_on() {
+            return true;
         }
         // The file first. An original it still has from an earlier stream only counts while the TV
         // is as that stream left it.
-        let mut saved = self.saved.clone();
+        let mut saved = self.to_save();
         let mut changes = Vec::new();
-        let fresh = shown.filter(|range| self.done.insert(range.name));
-        if let (Some(range), Some((_, mode))) = (fresh, &seen.picture)
-            && mode != range.game
+        if let Some((range, mode)) = &seen.picture
+            && self.done.insert(range.name)
         {
-            saved.modes.insert(range.name.to_owned(), mode.clone());
-            changes.push(Change::Mode {
-                range: range.name,
-                to: range.game.to_owned(),
-            });
+            logf!("game mode: the TV shows {} in {mode}", range.name);
+            if mode != range.game {
+                saved.modes.insert(range.name.to_owned(), mode.clone());
+                changes.push(Change::Mode {
+                    range: range.name,
+                    to: range.game.to_owned(),
+                });
+            }
         }
         if let Some(sound) = &seen.sound
-            && self.done.insert(GAME_SOUND)
+            && self.done.insert(SOUND)
             && sound != GAME_SOUND
         {
             saved.sound = Some(sound.clone());
@@ -308,39 +345,99 @@ impl GameMode {
             });
         }
         if !changes.is_empty() {
-            if !self.keep(saved) || !go_on() {
+            if !self.keep(saved) {
                 return true;
             }
-            self.send(tv, &changes);
+            let answers = self.send(tv, &changes);
             seen = look(tv);
+            self.forget_refused(&changes, &answers, &seen);
         }
         // The processing settings are those of the picture mode on the screen: only once that is
         // Game are they the right ones.
-        let (Some(range), Some((now, mode)), Some(processing)) =
-            (fresh, seen.picture, seen.processing)
-        else {
+        let (Some((range, mode)), Some(processing)) = (seen.picture, seen.processing) else {
             return true;
         };
+        if mode != range.game || self.done.contains(range.game) || !go_on() {
+            return true;
+        }
+        self.done.insert(range.game);
         let on: BTreeMap<String, String> = processing
             .into_iter()
             .filter(|(_, value)| value != OFF)
             .collect();
-        if now != range || mode != range.game || on.is_empty() {
+        if on.is_empty() {
             return true;
         }
         let to = on.keys().map(|key| (key.clone(), OFF.to_owned())).collect();
-        let mut saved = self.saved.clone();
+        let mut saved = self.to_save();
         saved.processing.entry(mode).or_default().extend(on);
-        if self.keep(saved) && go_on() {
-            self.send(
-                tv,
-                &[Change::Processing {
-                    mode: range.game,
-                    to,
-                }],
-            );
+        if self.keep(saved) {
+            let changes = [Change::Processing {
+                mode: range.game,
+                to,
+            }];
+            let answers = self.send(tv, &changes);
+            if answers == [Some(false)] {
+                self.forget_refused(&changes, &answers, &look(tv));
+            }
         }
         true
+    }
+
+    /// Whether the TV shows a range for low latency now.
+    pub fn low_latency(&self, tv: &dyn Tv) -> bool {
+        let answers = run_each(tv, &[picture_mode().unwrap_or_default()]);
+        let shown = answers[0]
+            .as_ref()
+            .and_then(|answer| answer["dimension"]["dynamicRange"].as_str());
+        RANGES
+            .iter()
+            .any(|range| range.low_latency() && Some(range.name) == shown)
+    }
+
+    /// What the file has, for a stream to add to. An earlier yes of the player's was not about that.
+    fn to_save(&self) -> Saved {
+        Saved {
+            agreed: false,
+            ..self.saved.clone()
+        }
+    }
+
+    /// Takes the originals of refused changes out of the file again: the TV still has them, and
+    /// what the player picks later must not pass for Nightjar's. Of several settings in one change
+    /// the TV may have taken some, so what it shows as changed stays.
+    fn forget_refused(&mut self, changes: &[Change], answers: &[Option<bool>], seen: &Seen) {
+        let mut left = self.saved.clone();
+        for (change, answer) in changes.iter().zip(answers) {
+            if *answer != Some(false) {
+                continue;
+            }
+            match change {
+                Change::Mode { range, to } => {
+                    let set = |(now, mode): &(&Range, String)| now.name == *range && mode == to;
+                    if !seen.picture.as_ref().is_some_and(set) {
+                        left.forget(change);
+                    }
+                }
+                Change::Sound { to } => {
+                    if seen.sound.as_ref() != Some(to) {
+                        left.forget(change);
+                    }
+                }
+                Change::Processing { mode, to } => {
+                    if let (Some((_, now)), Some(processing)) = (&seen.picture, &seen.processing)
+                        && now == mode
+                    {
+                        let mut to = to.clone();
+                        to.retain(|key, off| processing.get(key).is_some_and(|now| now != off));
+                        left.forget(&Change::Processing { mode, to });
+                    }
+                }
+            }
+        }
+        if left != self.saved {
+            self.keep(left);
+        }
     }
 
     /// Puts back what can be reached now and is still as Nightjar set it. Returns whether something
@@ -364,9 +461,26 @@ impl GameMode {
         self.owes()
     }
 
-    /// Whether [`Self::restore`] would change something on the TV now.
-    pub fn restorable(&self, tv: &dyn Tv) -> bool {
-        self.owes() && !self.plan(&look(tv)).0.is_empty()
+    /// Whether there is something to ask the player about: what the TV has as Nightjar set it, and
+    /// what only a stream that shows its range can tell. Forgets the rest.
+    pub fn still_owes(&mut self, tv: &dyn Tv) -> bool {
+        if self.owes() {
+            let (_, left) = self.plan(&look(tv));
+            if left != self.saved {
+                self.keep(left);
+            }
+        }
+        self.owes()
+    }
+
+    /// The player wants the settings back, also those that have to wait for their range.
+    pub fn agree(&mut self) {
+        self.saved.agreed = true;
+        self.keep(self.saved.clone());
+    }
+
+    pub fn agreed(&self) -> bool {
+        self.saved.agreed
     }
 
     /// The player keeps the TV as it is.
@@ -427,6 +541,7 @@ impl GameMode {
         match saved.store(&self.file) {
             Ok(()) => {
                 self.saved = saved;
+                self.mark();
                 true
             }
             Err(e) => {
@@ -434,6 +549,15 @@ impl GameMode {
                 false
             }
         }
+    }
+
+    /// In SDR a decoder never has to wait: the TV goes back to that anyway.
+    fn mark(&self) {
+        let bound = self.shown.is_some_and(|range| {
+            self.saved.modes.contains_key(range.name) && range.name != "sdr"
+                || self.saved.processing.contains_key(range.game) && range.hdr
+        });
+        self.bound.store(bound, Ordering::Release);
     }
 
     /// Asks the TV for `changes` and returns whether it took each; `None` where it did not say.
@@ -468,7 +592,7 @@ impl GameMode {
 #[cfg(test)]
 pub mod fake {
     use std::collections::VecDeque;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Mutex, MutexGuard};
 
     use super::*;
 
@@ -495,6 +619,10 @@ pub mod fake {
         pub sound: String,
         /// For the next commands that change something, in order; then [`Fate::Done`].
         pub fates: VecDeque<Fate>,
+        /// Settings the TV refuses to change; it takes those before them in the same request.
+        pub refuses: Vec<&'static str>,
+        /// The range the TV goes on to right before the next command that changes something.
+        pub follows: Option<&'static str>,
         late: Vec<String>,
         pub commands: usize,
         pub changes: Vec<Value>,
@@ -518,14 +646,15 @@ pub mod fake {
     pub struct FakeTv(Arc<Mutex<Settings>>);
 
     impl FakeTv {
-        /// In Cinema and Filmmaker, with noise reduction and OLED Motion on in Game.
+        /// In Cinema and Filmmaker, with noise reduction and OLED Motion on in Game. The ranges for
+        /// low latency have picture modes of their own.
         pub fn new() -> Self {
             let owned = |(key, value): (&str, &str)| (key.to_owned(), value.to_owned());
             let modes = [
                 ("sdr", "cinema"),
-                ("sdrALLM", "game"),
+                ("sdrALLM", "vivid"),
                 ("hdr", "hdrFilmMaker"),
-                ("hdrALLM", "hdrGame"),
+                ("hdrALLM", "hdrFilmMaker"),
             ];
             let mut processing = BTreeMap::new();
             for mode in ["cinema", "vivid", "game", "hdrFilmMaker", "hdrGame"] {
@@ -550,6 +679,8 @@ pub mod fake {
                 processing,
                 sound: "standard".into(),
                 fates: VecDeque::new(),
+                refuses: Vec::new(),
+                follows: None,
                 late: Vec::new(),
                 commands: 0,
                 changes: Vec::new(),
@@ -626,6 +757,9 @@ pub mod fake {
             let settings = request["settings"].as_object().expect("settings");
             for (key, value) in settings {
                 let value = value.as_str().expect("a word").to_owned();
+                if self.refuses.contains(&key.as_str()) {
+                    return false;
+                }
                 match key.as_str() {
                     "pictureMode" => {
                         // Only a mode of the range on the screen is one it knows.
@@ -678,14 +812,15 @@ pub mod fake {
                 let payload = serde_json::from_str(payload).expect("a JSON payload");
                 self.luna_send(uri, &payload).to_string()
             } else if let Some(case) = step.strip_prefix("case \"$(") {
-                let (look, rest) = case.split_once(")\" in *'\"pictureMode\"'*'\"").unwrap();
-                let (mode, then) = rest.split_once("\"'*) ").unwrap();
+                let (look, rest) = case.split_once(")\" in *'\"").unwrap();
+                let (key, rest) = rest.split_once("\"'*'\"").unwrap();
+                let (value, rest) = rest.split_once("\"'*) ").unwrap();
+                let (then, or) = rest.split_once(" ;;*) echo '").unwrap();
                 let shown = self.step(look);
-                let then = then.strip_suffix(" ;;esac").unwrap();
-                if shown.contains(&format!("\"{mode}\"")) {
+                if shown.contains(&format!("\"{key}\":\"{value}\"")) {
                     self.step(then)
                 } else {
-                    String::new()
+                    or.strip_suffix("' ;;esac").unwrap().to_owned()
                 }
             } else if let Some(text) = step.strip_prefix("echo") {
                 text.trim_start().to_owned()
@@ -700,6 +835,9 @@ pub mod fake {
             self.commands += 1;
             if !command.contains(SET) {
                 return Some(self.run(command));
+            }
+            if let Some(range) = self.follows.take() {
+                self.range = range;
             }
             match self.fates.pop_front().unwrap_or(Fate::Done) {
                 Fate::Done => return Some(self.run(command)),
@@ -1016,7 +1154,6 @@ mod tests {
         assert!(game.restore(&tv));
         assert_eq!(tv.now().sound, "standard", "the sound has no range");
         assert_eq!(tv.now().modes["hdr"], "hdrGame");
-        assert!(!game.restorable(&tv), "nothing to offer the player now");
         tv.show("hdr");
         play(&mut game, &tv, true);
         assert!(!game.restore(&tv));
@@ -1035,6 +1172,100 @@ mod tests {
         assert_eq!(tv.now().modes["sdr"], "game");
         assert!(!game.restore(&tv));
         assert_eq!(tv.now().modes["sdr"], "vivid");
+    }
+
+    /// NDL asks for low latency once it plays, and webOS 6 and later then go on to another range.
+    /// It has a picture mode of its own, which may be Game already, and the processing of the range
+    /// before it.
+    #[test]
+    fn the_range_for_low_latency_gives_both_ranges_back() {
+        for own in ["game", "vivid"] {
+            let (folder, tv) = (Folder::new(&format!("allm-{own}")), FakeTv::new());
+            tv.now().modes.insert("sdrALLM".into(), own.into());
+            let before = tv.all();
+            let mut game = GameMode::new(&folder.0);
+            assert!(play(&mut game, &tv, false));
+            assert!(!game.low_latency(&tv));
+            tv.show("sdrALLM");
+            assert!(game.low_latency(&tv));
+            assert!(game.apply(&tv, None, &mut || true));
+            assert_eq!(tv.now().modes["sdrALLM"], "game", "{own}");
+            assert_eq!(game.bound.load(Ordering::Acquire), own != "game", "{own}");
+            // The end: only the mode from before low latency has to wait for its range.
+            assert!(game.restore(&tv));
+            assert_eq!(tv.now().modes["sdrALLM"], own);
+            assert_eq!(processing(&tv, "game", "noiseReduction"), "low");
+            assert_eq!(processing(&tv, "game", "motionProOLED"), "medium");
+            assert_eq!(tv.now().sound, "standard");
+            assert_eq!(tv.now().modes["sdr"], "game");
+            assert!(!game.bound.load(Ordering::Acquire));
+            tv.show("sdr");
+            assert!(!game.restore(&tv));
+            assert_eq!(tv.all(), before, "{own}");
+            assert!(!folder.file().exists());
+        }
+    }
+
+    #[test]
+    fn a_range_that_changes_right_before_a_command_keeps_its_own_mode() {
+        let (folder, tv) = (Folder::new("moves"), FakeTv::new());
+        let before = tv.all();
+        let mut game = GameMode::new(&folder.0);
+        tv.now().follows = Some("sdrALLM");
+        play(&mut game, &tv, false);
+        assert_eq!(tv.now().modes["sdrALLM"], "vivid", "not known yet");
+        game.apply(&tv, None, &mut || true);
+        assert_eq!(tv.now().modes["sdrALLM"], "game");
+        // And back again, right before the mode of the first range would go into the second.
+        tv.now().follows = Some("sdr");
+        game.restore(&tv);
+        assert_eq!(tv.now().modes["sdr"], "cinema");
+        tv.show("sdrALLM");
+        assert!(!game.restore(&tv));
+        assert_eq!(tv.all(), before);
+    }
+
+    /// A sound mode the TV has no use for with a receiver on eARC, or a name another webOS has.
+    #[test]
+    fn what_the_tv_refused_is_the_players_own_from_then_on() {
+        for refused in ["pictureMode", "soundMode", "noiseReduction"] {
+            let (folder, tv) = (Folder::new(&format!("refuses-{refused}")), FakeTv::new());
+            tv.now().refuses = vec![refused];
+            let mut game = GameMode::new(&folder.0);
+            play(&mut game, &tv, false);
+            // The player picks by hand what the TV refused before.
+            let mut now = tv.now();
+            now.refuses.clear();
+            let noise = ("game".to_owned(), "noiseReduction".to_owned());
+            match refused {
+                "pictureMode" => drop(now.modes.insert("sdr".into(), "game".into())),
+                "soundMode" => now.sound = "game".into(),
+                _ => drop(now.processing.insert(noise, OFF.into())),
+            }
+            drop(now);
+            assert!(!game.restore(&tv), "{refused}");
+            let mode = if refused == "pictureMode" {
+                "game"
+            } else {
+                "cinema"
+            };
+            assert_eq!(tv.now().modes["sdr"], mode, "{refused}");
+            let sound = if refused == "soundMode" {
+                "game"
+            } else {
+                "standard"
+            };
+            assert_eq!(tv.now().sound, sound, "{refused}");
+            let noise = if refused == "noiseReduction" {
+                OFF
+            } else {
+                "low"
+            };
+            assert_eq!(processing(&tv, "game", "noiseReduction"), noise);
+            // The TV took this one in the same request before it refused the other.
+            assert_eq!(processing(&tv, "game", "motionProOLED"), "medium");
+            assert!(!folder.file().exists(), "{refused}");
+        }
     }
 
     #[test]
@@ -1069,6 +1300,22 @@ mod tests {
             "low",
             "the second was not"
         );
+        assert!(
+            game.saved.processing.is_empty(),
+            "and the file has only what was"
+        );
+    }
+
+    #[test]
+    fn a_change_that_was_called_off_is_made_when_the_stream_goes_on() {
+        let (folder, tv) = (Folder::new("off"), FakeTv::new());
+        let mut game = GameMode::new(&folder.0);
+        game.apply(&tv, Some(false), &mut || false);
+        assert!(tv.now().changes.is_empty());
+        assert!(!game.owes() && !folder.file().exists());
+        play(&mut game, &tv, false);
+        assert_eq!(tv.now().modes["sdr"], "game");
+        assert_eq!(tv.now().sound, "game");
     }
 
     #[test]
@@ -1103,8 +1350,7 @@ mod tests {
         let program = folder.0.join("luna-send");
         // Prints what it was given, as JSON that spans lines like the real one's, and that the
         // picture mode is Cinema.
-        let script =
-            "#!/bin/sh\nprintf '{\\n\"pictureMode\": \"cinema\",\\n\"got\": %s\\n}\\n' \"$4\"\n";
+        let script = "#!/bin/sh\nprintf '{\\n\"dynamicRange\": \"sdr\", \"pictureMode\": \"cinema\",\\n\"got\": %s\\n}\\n' \"$4\"\n";
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let tv = crate::homebrew::ShellTv {
@@ -1116,7 +1362,11 @@ mod tests {
                 range: "sdr",
                 to: "cinema".into(),
             },
-            // Not the mode that is on: nothing may happen.
+            // Not the range or the mode that is on: nothing may happen.
+            Change::Mode {
+                range: "sdrALLM",
+                to: "cinema".into(),
+            },
             Change::Processing {
                 mode: "game",
                 to: low.clone(),
@@ -1129,13 +1379,15 @@ mod tests {
         let answers = run_each(&tv, &changes.map(|change| change.command().unwrap()));
         let got = |settings: Value| {
             let sent = json!({ "category": "picture", "settings": settings });
-            Some(json!({ "pictureMode": "cinema", "got": sent }))
+            Some(json!({ "dynamicRange": "sdr", "pictureMode": "cinema", "got": sent }))
         };
+        let refused = Some(json!({ "returnValue": false }));
         assert_eq!(
             answers,
             [
                 got(json!({ "pictureMode": "cinema" })),
-                None,
+                refused.clone(),
+                refused,
                 got(json!({ "noiseReduction": "low" })),
             ]
         );

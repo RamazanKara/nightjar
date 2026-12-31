@@ -1085,7 +1085,7 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.promote_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # each of the two apps has a whole-program link of its own
     permissions:
       contents: read
     env:
@@ -2010,7 +2010,10 @@ jobs:
                 --manifest-url "${PAGES_BASE_URL}/$feed/manifest${app##*:}.json")
             done
             python3 scripts/gen_webos_repo.py --version "$VERSION" --max-glibc 2.24 --out-dir "pages-out/$feed" "${args[@]}"
-            for file in repo.json manifest.json icon.png; do test -s "pages-out/$feed/$file"; done
+            test -s "pages-out/$feed/repo.json"
+            for app in "${apps[@]}"; do
+              for file in "manifest${app##*:}.json" "icon${app##*:}.png"; do test -s "pages-out/$feed/$file"; done
+            done
           done
       - name: Build the Flatpak OSTree repository and .flatpakref
         if: ${{ !contains(env.SKIPPED_FEEDS, 'Flatpak') }}

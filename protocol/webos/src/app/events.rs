@@ -82,6 +82,8 @@ impl<'a> App<'a> {
                 self.dirty = true;
             }
             running.rooted.hdr(running.media.hdr_active());
+        } else if self.connecting.is_none() {
+            self.rooted.no_stream_follows();
         }
         self.repeat_navigation();
         if self.running.is_some() {

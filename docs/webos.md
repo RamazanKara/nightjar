@@ -99,7 +99,7 @@ Nightjar Root is Nightjar with two things that only a rooted TV allows. It is an
 Both switches are under **Settings → Streaming → Rooted TV**:
 
 - **Larger receive buffer and memory protection** (on). High bitrates get more room, so a burst is less likely to lose packets: the TV's limit for receive buffers rises to 8 MiB, unless it is higher already. It also makes it less likely that the TV closes Nightjar when its memory runs low. The larger limit stays until the TV restarts, for other apps too.
-- **TV game mode** (off). When you start a stream, the TV switches to its Game picture and sound, and motion smoothing and noise reduction go off, which means less delay. In HDR it uses the TV's Game mode for HDR. When the stream ends, your own settings come back. What you change with the remote during a stream stays as you set it. If a stream is cut off, for example by a power cut, your settings come back at the next start of Nightjar Root. Those for HDR come back after the next HDR stream, because webOS changes them only while the TV shows HDR.
+- **TV game mode** (off). When you start a stream, the TV switches to its Game picture and sound, and motion smoothing and noise reduction go off, which means less delay. In HDR it uses the TV's Game mode for HDR. When the stream ends, your own settings come back. What you change with the remote during a stream stays as you set it. If a stream is cut off, for example by a power cut, your settings come back at the next start of Nightjar Root. Those for HDR come back after the next HDR stream, because webOS changes them only while the TV shows HDR. The same happens if a stream changes from HDR to SDR before it ends, or if an HDR stream loses the PC and can't reconnect. If you turn TV game mode off in between, Nightjar Root asks once whether you want your settings back.
 
 Everything else works as in the ordinary Nightjar. If Nightjar Root finds no Homebrew Channel with root access, it says so beside the switches and plays like the ordinary app.
 
@@ -108,7 +108,7 @@ Everything else works as in the ordinary Nightjar. If Nightjar Root finds no Hom
 - **Homebrew Channel:** add [the same repository](#install-with-homebrew-channel-automatic-updates) as for Nightjar and pick **Nightjar Root**. Each app gets its own updates.
 - **webOS Dev Manager:** pick the file ending in `_arm-rooted.ipk` on the page of the [latest release](https://github.com/RamazanKara/nightjar/releases/latest).
 
-The first time it starts, Nightjar Root takes over your PCs, their pairing and your settings from the ordinary Nightjar, where the TV lets it read them. If it shows no PCs, add and pair them again. From then on each app keeps its own list and settings, and its own `nightjar.log`, in `/media/developer/temp/nightjar-root/`.
+The first time it starts, Nightjar Root takes over your PCs, their pairing and your settings from the ordinary Nightjar, where the TV lets it read them. If it shows no PCs, add and pair them again. From then on each app keeps its own list and settings, and its own `nightjar.log`, in `/media/developer/temp/nightjar-root/`. To your PCs both apps are still the same device, so if you unpair the TV on a PC, you have to pair both again.
 
 **To go back**, end the stream so that your picture settings return, uninstall Nightjar Root in Homebrew Channel or Dev Manager, and restart the TV. The restart sets the receive buffer back to the TV's own limit. Nothing else stays changed, and the ordinary Nightjar has its PCs and settings as before.
 
