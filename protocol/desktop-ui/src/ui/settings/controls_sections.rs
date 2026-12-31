@@ -1171,10 +1171,7 @@ pub(super) fn draw_controls_sections(
         &["compact_overlay_metrics"],
         "Visible metrics",
         "What the compact performance overlay shows. More values explain more but cover more of the game.",
-        |ui, s| {
-            let list = Combo::from_id_salt("overlay-metrics");
-            overlay_metrics_list(ui, list, &mut s.compact_overlay_metrics)
-        },
+        |ui, s| overlay_metrics_list(ui, "overlay-metrics", None, &mut s.compact_overlay_metrics),
     );
     rows.applies(used, unused);
     setting_row(

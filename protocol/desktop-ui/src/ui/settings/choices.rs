@@ -446,20 +446,43 @@ pub(in crate::ui) fn overlay_metrics_name(saved: u32) -> String {
 }
 
 /// The `list` of the values Compact shows. It stays open, as more than one may be chosen; the last one
-/// cannot be turned off.
-pub fn overlay_metrics_list(ui: &mut Ui, list: Combo, saved: &mut u32) -> Response {
+/// cannot be turned off. The button is `width` wide, or as wide as the settings' row has room for: all
+/// names together may be longer, so they end in "…" there and stand in full over the button.
+pub fn overlay_metrics_list(
+    ui: &mut Ui,
+    salt: &str,
+    width: Option<f32>,
+    saved: &mut u32,
+) -> Response {
     let shown = nightjar_policy::overlay::shown_metrics(*saved);
-    list.selected_text(overlay_metrics_name(shown))
-        .show_many_ui(ui, |ui| {
-            for metric in nightjar_policy::overlay::METRICS {
-                let on = shown & metric != 0;
-                let entry = crate::ui::widgets::many_option(ui, on, metric_name(metric));
-                if entry.clicked() && shown != metric {
-                    *saved = shown ^ metric;
+    let names = overlay_metrics_name(shown);
+    // Beside the words, else under them.
+    let beside = ui.layout().prefer_right_to_left();
+    let most = width.unwrap_or(if beside { 300.0 } else { f32::INFINITY });
+    let mut list = Combo::from_id_salt(salt).truncate();
+    if let Some(width) = width {
+        list = list.width(width);
+    }
+    // The list has the width to itself, not what stands beside it.
+    let button = ui.scope(|ui| {
+        ui.set_max_width(ui.available_width().min(most));
+        list.selected_text(&names)
+            .show_many_ui(ui, |ui| {
+                for metric in nightjar_policy::overlay::METRICS {
+                    let on = shown & metric != 0;
+                    let entry = crate::ui::widgets::many_option(ui, on, metric_name(metric));
+                    if entry.clicked() && shown != metric {
+                        *saved = shown ^ metric;
+                    }
                 }
-            }
-        })
-        .response
+            })
+            .response
+    });
+    // Not `on_hover_text`, which would also give the list the values for its name.
+    button.inner.on_hover_ui(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.label(names);
+    })
 }
 
 /// An image enhancement's choice: the PC's app setting, on or off.

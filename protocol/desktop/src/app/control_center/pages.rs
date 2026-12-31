@@ -1332,8 +1332,8 @@ impl Host<'_> {
                 });
                 if s.overlay_mode == config::OverlayMode::Compact {
                     cards::choice(ui, tr("Visible metrics"), |ui, width| {
-                        let list = Combo::from_id_salt("stream-overlay-metrics").width(width);
-                        ui::overlay_metrics_list(ui, list, &mut s.compact_metrics);
+                        let salt = "stream-overlay-metrics";
+                        ui::overlay_metrics_list(ui, salt, Some(width), &mut s.compact_metrics);
                     });
                 }
                 cards::choice(ui, tr("Overlay position"), |ui, width| {

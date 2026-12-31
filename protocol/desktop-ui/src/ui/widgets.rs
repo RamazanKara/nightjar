@@ -988,6 +988,11 @@ impl<'a> Combo<'a> {
         Self(self.0.width(width))
     }
 
+    /// The button never grows past the width it has: a longer choice ends in "…" there.
+    pub fn truncate(self) -> Self {
+        Self(self.0.truncate())
+    }
+
     pub fn show_ui<R>(
         self,
         ui: &mut Ui,
