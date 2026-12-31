@@ -3738,7 +3738,6 @@
 ["End the session on the PC?", "Завершить сеанс на ПК?"]
 ["On-screen menu button", "Кнопка меню на экране"]
 ["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Показывает круглую кнопку поверх трансляции. Нажмите её, чтобы открыть Центр управления; перетащите, чтобы передвинуть. Она скрыта, пока мышью управляет игра или впереди другое окно."]
-["This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices.", "Для USB-устройств этому ПК нужен ещё один шаг. После трансляции выберите «Настроить USB-устройства» в меню ПК в Nightjar или нажмите «Настроить» в его веб-интерфейсе в разделе «Устройства»."]
 ["The PC is being set up for USB devices.", "ПК настраивается для USB-устройств."]
 ["Restart the PC once to use USB devices on it.", "Перезагрузите ПК один раз, чтобы использовать на нём USB-устройства."]
 ["The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.", "Сначала администратор ПК должен установить драйвер USB. Как это сделать, показано в веб-интерфейсе ПК в разделе «Устройства»."]

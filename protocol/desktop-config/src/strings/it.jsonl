@@ -3738,7 +3738,6 @@
 ["End the session on the PC?", "Terminare la sessione sul PC?"]
 ["On-screen menu button", "Pulsante del menu a schermo"]
 ["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "Mostra un pulsante rotondo sopra lo stream. Premilo per aprire il Centro di controllo; trascinalo per spostarlo. Si nasconde quando un gioco usa il mouse o un’altra finestra è in primo piano."]
-["This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices.", "A questo PC manca un passaggio per i dispositivi USB. Dopo lo stream, scegli «Configura dispositivi USB» nel menu del PC in Nightjar oppure premi Configura nella sua interfaccia web, in Dispositivi."]
 ["The PC is being set up for USB devices.", "Il PC si sta configurando per i dispositivi USB."]
 ["Restart the PC once to use USB devices on it.", "Riavvia il PC una volta per usarci dispositivi USB."]
 ["The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.", "L’amministratore del PC deve prima installare il driver USB. L’interfaccia web del PC mostra come, in Dispositivi."]

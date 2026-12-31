@@ -3738,7 +3738,6 @@
 ["End the session on the PC?", "要结束电脑上的会话吗？"]
 ["On-screen menu button", "屏幕菜单按钮"]
 ["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "在串流画面上显示一个圆形按钮。按下可打开控制中心；拖动可移动按钮。当游戏占用鼠标或其他窗口在前面时，按钮会隐藏。"]
-["This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices.", "此电脑还差一步才能使用 USB 设备。串流结束后，在 Nightjar 的电脑菜单中选择“设置 USB 设备”，或在电脑网页界面的“设备”中点按“设置”。"]
 ["The PC is being set up for USB devices.", "电脑正在为 USB 设备进行设置。"]
 ["Restart the PC once to use USB devices on it.", "请将电脑重启一次，以便在上面使用 USB 设备。"]
 ["The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.", "需要先由电脑管理员安装 USB 驱动程序。电脑网页界面的“设备”中有说明。"]

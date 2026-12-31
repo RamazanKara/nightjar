@@ -3738,7 +3738,6 @@
 ["End the session on the PC?", "PC 上のセッションを終了しますか?"]
 ["On-screen menu button", "画面上のメニューボタン"]
 ["Puts a round button over the stream. Press it to open the Control Center; drag it to move it. It hides while a game has the mouse or another window is in front.", "ストリームの上に丸いボタンを表示します。押すとコントロールセンターが開き、ドラッグで移動できます。ゲームがマウスを使っている間や、別のウィンドウが前面にある間は隠れます。"]
-["This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices.", "この PC で USB デバイスを使うには、あと 1 つ手順が必要です。ストリームの後、Nightjar の PC メニューで「USB デバイスを設定」を選ぶか、PC のウェブ UI の「デバイス」で「設定する」を押してください。"]
 ["The PC is being set up for USB devices.", "PC で USB デバイスを使う準備をしています。"]
 ["Restart the PC once to use USB devices on it.", "USB デバイスを使うには、PC を 1 回再起動してください。"]
 ["The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.", "先に PC の管理者が USB ドライバーをインストールする必要があります。手順は PC のウェブ UI の「デバイス」にあります。"]
