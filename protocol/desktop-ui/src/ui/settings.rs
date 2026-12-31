@@ -261,6 +261,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["overlay_panel_opacity"],
         &["compact_overlay_device_info"],
         &["floating_stream_button"],
+        &["floating_button_stick_clicks"],
         &["dual_screen"],
         &["second_screen_width", "second_screen_height"],
         &["input_only_any_host"],

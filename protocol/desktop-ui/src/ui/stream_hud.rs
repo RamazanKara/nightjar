@@ -1086,8 +1086,6 @@ pub struct FloatingOrbState {
     pub drag_distance: f32,
     /// Last rendered screen-space rect for mouse hit-testing in the stream event loop.
     pub last_rect: Option<Rect>,
-    /// The player turned its setting around, until the Control Center opens or the stream ends.
-    pub turned: bool,
 }
 
 impl Default for FloatingOrbState {
@@ -1102,17 +1100,11 @@ impl Default for FloatingOrbState {
             clear_hover_after_snap: false,
             drag_distance: 0.0,
             last_rect: None,
-            turned: false,
         }
     }
 }
 
 impl FloatingOrbState {
-    /// Whether the orb shows with its setting `enabled` or not.
-    pub fn shows(&self, enabled: bool) -> bool {
-        enabled != self.turned
-    }
-
     /// Computes the orb's clamped screen rect inside `viewport`.
     pub fn rect_in(&self, viewport: Rect) -> Rect {
         let min_x = viewport.left() + FLOATING_ORB_MARGIN;
@@ -2063,15 +2055,6 @@ mod tests {
             !floating_button_visible(true, false, true, false, false, true),
             "mic only"
         );
-    }
-
-    #[test]
-    fn a_turned_orb_hides_where_it_is_on_and_shows_where_it_is_off() {
-        let mut orb = FloatingOrbState::default();
-        assert!(orb.shows(true) && !orb.shows(false));
-        orb.turned = true;
-        orb.reset_interaction();
-        assert!(!orb.shows(true) && orb.shows(false));
     }
 
     /// Held sideways, open or folded, the orb clears the on-screen controller's right bumper above

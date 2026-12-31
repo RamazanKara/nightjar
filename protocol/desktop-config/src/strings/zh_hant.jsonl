@@ -3792,3 +3792,5 @@
 ["Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.", "串流時將電視切換到遊戲畫面與聲音，並關閉動態平滑與雜訊抑制以減少延遲。串流結束後會恢復您自己的電視設定。"]
 ["Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.", "在這台電視上找不到具有 root 權限的 Homebrew Channel，因此這兩項不起作用。其他功能一切如常。"]
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "一次中斷的串流讓電視停留在遊戲模式。「還原」會恢復仍處於變更狀態的畫面與聲音設定。「保留目前設定」會讓電視維持現狀。"]
+["L3+R3 for the floating button", "用 L3+R3 控制浮動按鈕"]
+["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "串流時同時按下兩個搖桿，可隱藏或顯示浮動控制中心按鈕。如果你的遊戲會用到同時按下兩個搖桿，請保持關閉：遊戲仍會收到按鍵，長按還可能開啟電腦的沙發選單。"]

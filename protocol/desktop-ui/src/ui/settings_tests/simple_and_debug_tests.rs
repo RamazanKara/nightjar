@@ -1704,6 +1704,11 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
                 ios,
             ),
             (
+                "L3+R3 for the floating button",
+                "floating_button_stick_clicks",
+                ios,
+            ),
+            (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",
                 !ios && !tv,

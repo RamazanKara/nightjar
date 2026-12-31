@@ -3792,3 +3792,5 @@
 ["Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.", "스트리밍하는 동안 TV를 게임 화질과 음향으로 바꾸고 움직임 보정과 노이즈 감소를 꺼서 지연을 줄입니다. 스트리밍이 끝나면 원래 TV 설정으로 돌아갑니다."]
 ["Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.", "이 TV에서 루트 권한이 있는 Homebrew Channel을 찾지 못해 이 두 설정은 작동하지 않습니다. 다른 기능은 모두 평소처럼 작동합니다."]
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "중단된 스트리밍 때문에 TV가 게임 모드로 남아 있습니다. 복원은 아직 바뀐 상태인 화면과 사운드 설정을 원래대로 되돌립니다. 현재 설정 유지는 TV를 지금 그대로 둡니다."]
+["L3+R3 for the floating button", "L3+R3으로 플로팅 버튼"]
+["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "스트림 중에 두 스틱을 함께 누르면 플로팅 제어 센터 버튼을 숨기거나 표시합니다. 게임에서 두 스틱을 동시에 누르는 조작을 쓴다면 꺼 두세요. 누른 입력은 게임에도 전달되며, 길게 누르면 PC의 소파 메뉴가 열릴 수 있습니다."]

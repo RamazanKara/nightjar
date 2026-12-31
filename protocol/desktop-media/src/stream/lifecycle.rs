@@ -550,6 +550,7 @@ impl Streaming {
             export_statistics: false,
             export_problem_report: false,
             settings_after: None,
+            floating_button_turned: false,
             settings_asked: false,
             closes_app: false,
             sound_unsaved: false,

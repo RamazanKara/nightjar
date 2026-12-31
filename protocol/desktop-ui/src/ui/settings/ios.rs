@@ -76,6 +76,7 @@ pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "flip_screen",
     "external_display",
     "home_button_home_screen",
+    "floating_button_stick_clicks",
     "show_onscreen_controls",
     "osc_below",
     "osc_auto_hide",

@@ -6155,6 +6155,13 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "floating_button_stick_clicks"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "touch_mode"
 rust_type = "nightjar_policy::touch_modes::TouchMode"
 default_expr = "nightjar_policy::touch_modes::TouchMode::Trackpad"

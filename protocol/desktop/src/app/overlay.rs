@@ -876,8 +876,7 @@ impl StreamOverlay {
         self.split_selector.is_some() || self.split_question.is_some()
     }
 
-    /// Whether the floating Control Center button shows: where it is on (or off and
-    /// [turned around](ui::stream_hud::FloatingOrbState::turned)), and while a finger plays
+    /// Whether the floating Control Center button shows: where it is on, and while a finger plays
     /// where the system keeps the tap that opens the Control Center. A finger also needs it while a
     /// game has the mouse; `curtain` is the launch curtain.
     pub(crate) fn floating_button_visible(&self, s: &Streaming, curtain: bool) -> bool {
@@ -885,7 +884,7 @@ impl StreamOverlay {
             && ui::stream_hud::floating_button_visible_for(
                 cfg!(target_os = "ios") || self.finger,
                 // On a monitor's touchpad it is the way to the Control Center: nothing else shows.
-                self.floating_orb.shows(s.floating_button_enabled())
+                s.floating_button_enabled()
                     || s.on_monitor()
                     || (self.finger && s.floating_button_stands_in()),
                 s.is_captured_relative(),

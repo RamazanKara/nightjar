@@ -412,6 +412,7 @@ settings_fields!(
     bool pointer_region_lock,
     bool disable_ui_gamepad,
     bool floating_stream_button,
+    bool floating_button_stick_clicks,
     bool pinch_to_zoom,
     bool show_onscreen_controls,
     bool osc_below,

@@ -967,7 +967,6 @@ impl App {
         let stopped_host = streaming.host_id;
         let closes_app = streaming.closes_app;
         self.overlay.floating_orb_finger = None;
-        self.overlay.floating_orb.turned = false;
         if let Some(saved) = self.overlay.magnifier.unsaved()
             && let Err(e) = self.store.save_magnifier(&saved)
         {
@@ -1652,9 +1651,12 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
-        // Games use both stick clicks too, so only where the button is a finger's way to the
-        // Control Center.
-        if self.pads.take_stick_clicks() && (cfg!(target_os = "ios") || self.overlay.finger) {
+        // Games use both stick clicks too, so only where the player asked for it.
+        if self.pads.take_stick_clicks()
+            && cfg!(target_os = "ios")
+            && (self.streaming.as_ref())
+                .is_some_and(|(s, _)| s.settings.floating_button_stick_clicks)
+        {
             self.turn_floating_button("L3+R3");
         }
         if self.pads.take_home_press() {
@@ -1664,7 +1666,7 @@ impl App {
             return;
         };
         if streaming.menu_visible {
-            self.overlay.floating_orb.turned = false;
+            streaming.floating_button_turned = false;
         }
         if renderer_lost && streaming.exit.is_none() {
             streaming.note_render_device_lost(crate::render_device::lost_reason().into());
@@ -3119,13 +3121,12 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
-        let orb = &mut self.overlay.floating_orb;
-        orb.turned = !orb.turned;
+        streaming.floating_button_turned = !streaming.floating_button_turned;
         streaming.needs_redraw = true;
-        let shows = orb.shows(streaming.floating_button_enabled());
+        let on = streaming.floating_button_enabled();
         eprintln!(
             "nightjar: floating button turned {} by {by}",
-            if shows { "on" } else { "off" }
+            if on { "on" } else { "off" }
         );
     }
 

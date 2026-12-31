@@ -507,6 +507,9 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
+    /// iPhone and iPad: L3 and R3 pressed together hide or show that button during a stream. Off by
+    /// default: games use both stick clicks too.
+    pub floating_button_stick_clicks: bool,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).
