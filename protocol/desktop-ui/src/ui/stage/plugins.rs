@@ -203,6 +203,57 @@ fn title(
     ui.painter().layout_job(anywhere)
 }
 
+/// How large wide art of `art` pixels stands behind a stage of `room` points: over all of it, unless that would enlarge it
+/// until its pixels show. Then it is as wide as the page, at most twice its own size.
+pub(in crate::ui) fn sharp_size(art: Vec2, room: Vec2, density: f32) -> Vec2 {
+    let across = room.x * density / art.x;
+    let fill = across.max(room.y * density / art.y);
+    // No pixel of the art gets larger than a point: a phone's screen is so fine that nobody sees one there.
+    let most = across.min(2.0).max(density).max(1.5);
+    art * fill.min(most) / density
+}
+
+/// Art at the top of `rect`, `size` large in its middle: it fades into the ground at its foot, and at its sides where the
+/// page goes on there.
+fn fading(art: &TextureHandle, size: Vec2, rect: Rect) -> egui::Shape {
+    let at = Rect::from_min_size(pos2(rect.center().x - size.x * 0.5, rect.top()), size);
+    let shown = at.intersect(rect);
+    let sides = at.left() > rect.left() + 0.5;
+    let steps = || (0..=6).map(|n| n as f32 / 6.0);
+    let ease = |share: f32| share * share * (3.0 - 2.0 * share);
+    let mut columns = vec![(0.0, 1.0), (1.0, 1.0)];
+    if sides {
+        let out = steps().map(|n| (n * 0.18, ease(n)));
+        let back = steps().map(|n| (0.82 + n * 0.18, ease(1.0 - n)));
+        columns = out.chain(back).collect();
+    }
+    let rows: Vec<_> = std::iter::once((0.0, 1.0))
+        .chain(steps().map(|n| (0.5 + n * 0.5, ease(1.0 - n))))
+        .collect();
+    let mut mesh = egui::epaint::Mesh::with_texture(art.id());
+    for &(down, solid) in &rows {
+        for &(along, whole) in &columns {
+            let pos = pos2(
+                egui::lerp(shown.x_range(), along),
+                egui::lerp(shown.y_range(), down),
+            );
+            let uv = ((pos - at.min) / at.size()).to_pos2();
+            let alpha = (255.0 * solid * whole).round() as u8;
+            let color = Color32::from_white_alpha(alpha);
+            mesh.vertices.push(egui::epaint::Vertex { pos, uv, color });
+        }
+    }
+    let wide = columns.len() as u32;
+    for row in 0..rows.len() as u32 - 1 {
+        for column in 0..wide - 1 {
+            let i = row * wide + column;
+            mesh.add_triangle(i, i + 1, i + wide);
+            mesh.add_triangle(i + 1, i + wide, i + wide + 1);
+        }
+    }
+    egui::Shape::mesh(mesh)
+}
+
 /// Where a stage's parts stand on its page.
 struct Parts {
     words: Words,
@@ -282,10 +333,17 @@ impl Stage<'_> {
         height: f32,
         most: f32,
     ) -> (Words, u8) {
+        let turns = setting.place.order == Order::Center && !setting.ask.game;
         let mut given = 0;
         loop {
             let words = self.words_with(ui, setting, width, height, given);
-            if given == 3 || words.size.y <= most {
+            // Where the stage turns from game to game, a long name takes one line before it makes the stage higher.
+            let room = if turns && given < 2 {
+                height.min(most)
+            } else {
+                most
+            };
+            if given == 3 || words.size.y <= room {
                 return (words, given);
             }
             given += 1;
@@ -352,6 +410,15 @@ impl Stage<'_> {
             } else if page.facts != Facts::None && !(line && place.order == Order::Under) {
                 words.say(gap, set(l, lines, quiet));
             }
+        }
+        if center
+            && !setting.ask.game
+            && self.lines.is_empty()
+            && page.facts != Facts::None
+            && given < 3
+        {
+            // A game without facts leaves their line empty, so what stands under it keeps its place while the stage turns.
+            words.size.y += gap + t::TYPE_BODY_LINE;
         }
         let summary = setting.ask.details.and_then(|d| d.summary.as_deref());
         if let Some(summary) = summary.filter(|_| page.about) {
@@ -665,13 +732,27 @@ impl Stage<'_> {
 
     /// The picture over the whole width behind a stage's words, dark enough to read them and gone where the page goes on.
     fn behind(&self, ui: &Ui, shapes: &mut Vec<egui::Shape>, rect: Rect) {
+        let ctx = ui.ctx();
+        let ground = |shapes: &mut Vec<egui::Shape>, soft: &Option<TextureHandle>| {
+            glass::solid(shapes, ctx, rect, 0.0, shade::COVER_PLACEHOLDER.get());
+            if let Some(soft) = soft {
+                let uv = cover_uv(soft.size_vec2(), rect.size());
+                glass::image(shapes, ctx, rect, 0.0, soft.id(), uv, Color32::WHITE);
+            }
+        };
         match &self.picture {
             // A cover is no picture for a whole width: its colours are.
-            Picture::Cover { soft, .. } => {
-                glass::solid(shapes, ui.ctx(), rect, 0.0, shade::COVER_PLACEHOLDER.get());
-                if let Some(soft) = soft {
-                    let uv = cover_uv(soft.size_vec2(), rect.size());
-                    glass::image(shapes, ui.ctx(), rect, 0.0, soft.id(), uv, Color32::WHITE);
+            Picture::Cover { soft, .. } => ground(shapes, soft),
+            Picture::Wide { art, soft } => {
+                let size = sharp_size(art.size_vec2(), rect.size(), ctx.pixels_per_point());
+                if size.y >= rect.height() - 0.5 {
+                    self.art(ui, shapes, rect, 0.0, false);
+                } else {
+                    ground(shapes, soft);
+                    // A shop's small banner stays a colour, too.
+                    if size.x >= rect.width() * 0.6 {
+                        shapes.push(fading(art, size, rect));
+                    }
                 }
             }
             _ => self.art(ui, shapes, rect, 0.0, false),

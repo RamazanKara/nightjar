@@ -437,10 +437,16 @@ impl Hosts {
                     app,
                     version,
                     image,
+                    cut,
                     prepared,
                 } => {
                     let frame = self.art_frame;
                     let mut landed = None;
+                    if cut {
+                        self.hero_cut.insert((id, app));
+                    } else {
+                        self.hero_cut.remove(&(id, app));
+                    }
                     if let Some(host) = self
                         .get_mut(id)
                         .filter(|h| h.hero_art_versions.get(&app) == Some(&version))

@@ -5,7 +5,7 @@ use crate::ui::safe_area::{Duo, MobileContext, set_mobile_context};
 use nightjar_policy::plugin::{BUNDLED, Event, Library, Stage as Kind};
 
 /// Phones, foldables opened and shut, halves of a split screen, tablets, handhelds, windows and a TV.
-const SIZES: [(&str, [f32; 2]); 14] = [
+pub(super) const SIZES: [(&str, [f32; 2]); 14] = [
     ("phone", [412., 915.]),
     ("phone", [375., 667.]),
     ("flip", [379., 419.]),
@@ -22,19 +22,17 @@ const SIZES: [(&str, [f32; 2]); 14] = [
     ("tv", [960., 540.]),
 ];
 
-fn page(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
+pub(super) fn page(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
     let mut f = scene(form, size, false);
     f.shots = false;
     demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
     if language == "de" {
         f.l.settings.language = crate::config::Language::German;
     }
-    f.l.select_plugin(
-        &f.ctx,
-        Event::Use {
-            choice: choice(look),
-        },
-    );
+    if !look.is_empty() {
+        let choice = choice(look);
+        f.l.select_plugin(&f.ctx, Event::Use { choice });
+    }
     f.l.toast = None;
     open(&mut f, game);
     f
@@ -54,7 +52,7 @@ fn open(f: &mut Frames, game: bool) {
     f.settle();
 }
 
-fn part(f: &Frames, id: &str) -> Option<Rect> {
+pub(super) fn part(f: &Frames, id: &str) -> Option<Rect> {
     f.ctx.read_response(Id::unique(id)).map(|r| r.rect)
 }
 
@@ -65,7 +63,7 @@ fn edges(f: &Frames) -> (f32, f32) {
 }
 
 /// The first cover of the first shelf, or the first line of a list.
-fn first_game(f: &mut Frames) -> Rect {
+pub(super) fn first_game(f: &mut Frames) -> Rect {
     let on_game = |f: &Frames| {
         f.l.focused_key.as_deref().is_some_and(|key| {
             ["continue:", "favourite:", ":game:"]
@@ -91,7 +89,7 @@ fn first_game(f: &mut Frames) -> Rect {
 }
 
 /// The `n`th cover of the row that begins with `first`, where the focus stands. None where the row is shorter.
-fn in_row(f: &mut Frames, first: Rect, n: usize) -> Option<Rect> {
+pub(super) fn in_row(f: &mut Frames, first: Rect, n: usize) -> Option<Rect> {
     let mut at = first;
     for _ in 1..n {
         pad_press(f, Key::ArrowRight);
@@ -557,4 +555,27 @@ fn plugin_tiles_have_air_under_them() {
             );
         }
     }
+}
+
+/// Wide art fills the stage only while it stays sharp. Steam's usual banner is 1920 pixels wide and 620 high.
+#[test]
+fn plugin_wide_art_is_never_blown_up() {
+    use crate::ui::stage::sharp_size;
+    let banner = vec2(1920., 620.);
+    // A full HD window at 100 %, whose stage is 800 points high.
+    let size = sharp_size(banner, vec2(1920., 800.), 1.);
+    assert_eq!(size.y, 800., "over all of it");
+    // The window of a 4K monitor at 100 % and at 200 %: as wide as the page, twice its size.
+    for density in [1., 2.] {
+        let room = vec2(3840., 1700.) / density;
+        let size = sharp_size(banner, room, density);
+        assert_eq!(size * density, vec2(3840., 1240.), "{density}");
+        // Steam's large one fills it.
+        let size = sharp_size(banner * 2., room, density);
+        assert_eq!(size.y, room.y, "{density}");
+    }
+    // A phone's pixels are too small to see.
+    assert_eq!(sharp_size(banner, vec2(412., 560.), 3.).y, 560.);
+    // The shop's 460 pixels stay small: a stage shows them as a colour.
+    assert!(sharp_size(vec2(460., 215.), vec2(3840., 1700.), 1.).x < 1000.);
 }

@@ -16,6 +16,8 @@ use art::{Above, Fade};
 pub(super) use art::{Picture, Sharp};
 pub(super) use buttons::{Fit, Offer, Round, action_gap};
 pub(super) use movement::selected;
+#[cfg(test)]
+pub(super) use plugins::sharp_size;
 pub(super) use plugins::{Ask, cells, docks};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.

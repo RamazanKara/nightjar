@@ -1258,6 +1258,7 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
                 app,
                 version: "v1".into(),
                 image: Some(img),
+                cut: false,
                 prepared: None,
             })
             .expect("hero channel");
@@ -1293,6 +1294,54 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
         hosts.list[0].hero_art.get(&total),
         Some(Art::Ready(_))
     ));
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A 4K window gets Steam's large picture as it is, a small one no more of it than it can show. Made larger, the window
+/// has it read again, and the picture stays until then.
+#[test]
+fn wide_art_is_as_wide_as_the_window_can_show() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("hero-window");
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    hosts.set_identity(test_client_identity());
+    let id = hosts.list[0].id;
+    hosts.list[0].reach = Reach::Offline;
+    let path = store.art_path("uid", 9, "hero-v1");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, png_of([3840, 1240], [80, 120, 200])).unwrap();
+    let mut shown = |hosts: &mut Hosts, [width, height]: [f32; 2]| {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            max_texture_side: Some(8192),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |_| {}).textures_delta.clear();
+        hosts.covers_shown(&ctx, &store);
+    };
+    let width = |hosts: &Hosts| match hosts.list[0].hero_art.get(&9) {
+        Some(Art::Ready(texture)) => texture.size()[0],
+        _ => 0,
+    };
+    let landed = |hosts: &mut Hosts| {
+        woken.recv_timeout(Duration::from_secs(20)).expect("read");
+        hosts.drain(&ctx);
+    };
+    shown(&mut hosts, [1280.0, 800.0]);
+    hosts.request_hero_art(id, 9, "v1", &store);
+    landed(&mut hosts);
+    assert_eq!(width(&hosts), 1920, "a small window");
+    shown(&mut hosts, [3840.0, 2160.0]);
+    assert_eq!(width(&hosts), 1920, "it stays until the larger one is here");
+    landed(&mut hosts);
+    assert_eq!(width(&hosts), 3840, "a 4K window");
+    shown(&mut hosts, [3840.0, 2160.0]);
+    shown(&mut hosts, [1280.0, 800.0]);
+    shown(&mut hosts, [3840.0, 2160.0]);
+    assert!(woken.try_recv().is_err(), "read once");
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }

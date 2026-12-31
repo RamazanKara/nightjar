@@ -495,6 +495,8 @@ pub enum Event {
         app: i32,
         version: String,
         image: Option<egui::ColorImage>,
+        /// Its file is wider: a larger window has it read again.
+        cut: bool,
         /// What a stage draws beside it, made on the worker.
         prepared: Option<crate::ambient::PreparedCover>,
     },
