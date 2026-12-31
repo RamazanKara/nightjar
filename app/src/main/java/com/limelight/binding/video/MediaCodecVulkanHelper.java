@@ -99,7 +99,7 @@ final class MediaCodecVulkanHelper {
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
     private volatile long[] frameWarpOutputPtsUs = new long[16];
     private final Hdr10PlusSei.Scratch hdr10PlusScratch = new Hdr10PlusSei.Scratch();
-    boolean packingFailed;
+    volatile boolean packingFailed;
 
     MediaCodecVulkanHelper(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;
@@ -382,7 +382,8 @@ final class MediaCodecVulkanHelper {
         VulkanRendererBridge.setAppContext(r.context);
         Display display = r.outputDisplay;
         float panelHz = display.getMode().getRefreshRate();
-        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))));
+        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))),
+                () -> r.inViewSinceNs);
         r.wantVulkan = false;
         frameWarp = false;
         // Only with the setting on: MoonBridge's statics load the native engine.

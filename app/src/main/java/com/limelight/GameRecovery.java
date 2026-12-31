@@ -531,6 +531,7 @@ final class GameRecovery {
     void onPackedChromaFailure(String reason) {
         game.runOnUiThread(() -> {
             if (game.isFinishing() || game.isDestroyed() || reconnectWithoutPackedChroma(reason)) return;
+            if (!game.getIntent().getBooleanExtra(Game.EXTRA_PACKED_OFF, false) && game.background.keepPackedFailure(reason)) return;
             // Whatever happens next (a queued recovery, a resume, the Reconnect dialog), copies of this
             // activity's intent keep the mark, so no later reconnect asks for packed chroma again.
             game.getIntent().putExtra(Game.EXTRA_PACKED_OFF, true);

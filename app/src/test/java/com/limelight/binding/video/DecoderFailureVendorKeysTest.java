@@ -178,6 +178,42 @@ public class DecoderFailureVendorKeysTest {
         assertTrue(terminated.isEmpty());
     }
 
+    /**
+     * Another app in front: a view that gives no buffer back stops the decoder too, on either end. That says nothing
+     * about its keys, and nothing may stay of it. Back in view, a decoder that then hangs is reset as always.
+     */
+    @Test
+    public void aDecoderThatStopsBehindAHiddenViewKeepsItsKeys() {
+        renderer = streamWithVendorKeys(MTK_HEVC, HEVC);
+        RealRebuild recovery = realRebuild();
+        MediaCodecRecovery watch = ReflectionHelpers.getField(renderer, "recovery");
+        renderer.setInView(false);
+        FailingCodec.released = false;
+        for (int i = 0; i < 3; i++) {
+            assertFalse(fetch());
+            assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE, (int) renderer.codecRecoveryType.get());
+        }
+        for (int second = 1; second <= 20; second++) {
+            ReflectionHelpers.setField(renderer, "numFramesIn", second * 60);
+            watch.onOutputProgressTick();
+        }
+        assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE, (int) renderer.codecRecoveryType.get());
+        assertTrue(recovery.steps.toString(), recovery.steps.isEmpty());
+        assertTrue(renderer.hungKeys.isEmpty());
+
+        // Seen again after most of a wait: the part behind the other app doesn't count.
+        renderer.setInView(true);
+        assertEquals(0, renderer.tookPicturesForMs(0));
+        assertFalse(fetch());
+        recoverOnTheInputThread();
+        assertEquals(Arrays.asList("reset", "configure"), recovery.steps);
+        assertTrue(terminated.isEmpty());
+        ReflectionHelpers.setField(renderer, "numFramesOut", 2000);
+        ShadowSystemClock.advanceBy(Duration.ofMillis(20_000));
+        ReflectionHelpers.callInstanceMethod(renderer, "recordVendorKeyHang");
+        assertNull(VendorKeyHangs.recorded(activity.get(), VendorKeyHangs.key(MTK_HEVC, HEVC)));
+    }
+
     /** Hanging without its vendor keys as well, the decoder loses Android's flag too, and the record names both. */
     @Test
     public void aDecoderThatStillHangsWithoutItsVendorKeysRunsWithoutAndroidsFlagToo() {

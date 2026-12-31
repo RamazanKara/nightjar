@@ -2283,6 +2283,44 @@ fn split_park_releases_the_wheel_button_during_present() {
     }
 }
 
+/// Nothing the filter keeps from the main loop, or hands to another side of a split screen, is lost
+/// on the screen's timer (`screen_rest`).
+#[test]
+fn whatever_passes_the_filter_counts_as_a_person_at_the_device() {
+    use crate::screen_rest::done_so_far;
+    let shared = test_shared(true);
+    let counted = |event: &mut SDL_Event| {
+        let before = done_so_far();
+        // SAFETY: a complete event of its kind.
+        let kept = unsafe { route_with_now(&shared, event, std::time::Instant::now) };
+        (kept, done_so_far() != before)
+    };
+    let mut motion = moved(100.0, 50.0);
+    assert_eq!(counted(&mut motion), (false, true), "sent from the filter");
+    assert_eq!(
+        counted(&mut key(SDL_SCANCODE_A, SDL_KMOD_NONE, true)),
+        (true, true)
+    );
+    assert_eq!(counted(&mut left(true)), (true, true));
+    assert_eq!(
+        counted(&mut event(SDL_EVENT_GAMEPAD_BUTTON_DOWN)),
+        (true, true)
+    );
+    let mut stick = event(SDL_EVENT_GAMEPAD_AXIS_MOTION);
+    stick.gaxis.value = 20_000;
+    assert_eq!(counted(&mut stick), (true, true));
+    stick.gaxis.value = 3_000;
+    assert_eq!(counted(&mut stick), (true, false), "a drifting stick");
+    let mut gyro = event(SDL_EVENT_GAMEPAD_SENSOR_UPDATE);
+    gyro.gsensor.sensor = SDL_SENSOR_GYRO.0;
+    gyro.gsensor.data = [3.0, 3.0, 3.0];
+    assert_eq!(
+        counted(&mut gyro),
+        (true, false),
+        "a controller's motion sensor"
+    );
+}
+
 /// The filter keeps captured motion from the main loop; TV remote mode still shows the pointer.
 #[test]
 fn captured_motion_counts_as_the_mouses_and_a_remote_press_does_not() {

@@ -28,6 +28,7 @@ decode_queue_frames_default = 15
 quality_min_short_edges = [360, 540, 720, 1080, 1440]
 quality_min_fps = [30, 45, 60, 90, 120]
 network_grace_choices_s = [0, 15, 20, 30, 60]
+screen_timeout_choices_min = [0, 5, 10, 20, 30]
 sharp_color_desktop_keys = ["prefer_yuv444"]
 sharp_color_android_keys = ["checkbox_yuv444"]
 removed_auto_bitrate_limit_android_keys = ["list_auto_bitrate_min_kbps", "list_auto_bitrate_max_kbps"]
@@ -4306,6 +4307,7 @@ category = "category_streaming"
 tier = "more"
 kind = "action"
 scope = "global"
+desktop_key = "compact_overlay_metrics"
 advice = "Choose Mini, Standard, Detailed or Classic HUD style, toggle individual metrics (FPS, decode time, bitrate, RTT/loss, host CPU/GPU), enable HDR contrast boost, or reset a custom dragged overlay position. Also available live from the Control Center's Overlay and diagnostics page. When Performance overlay and Dual screen mode are both off, the editor is hidden by default. Search leads to Performance overlay. Saved customizations keep the row visible but inactive."
 
 [[android_setting]]
@@ -4970,6 +4972,14 @@ override_allowed = true
 android_key = "video_scaling"
 
 [[desktop_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "align_video_top"
 rust_type = "bool"
 default_expr = "false"
@@ -5029,7 +5039,7 @@ android_key = "checkbox_phase_lock"
 key = "webos_game_mode"
 search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
 rust_type = "bool"
-default_expr = "false"
+default_expr = "true"
 scope = "global"
 override_allowed = false
 
@@ -5071,6 +5081,15 @@ default_expr = "80"
 scope = "layer"
 override_allowed = true
 android_key = "performance_overlay_panel_opacity"
+
+[[desktop_setting]]
+key = "compact_overlay_metrics"
+search = ["customize performance hud", "decode time", "round trip", "packet loss", "cpu usage", "gpu usage"]
+rust_type = "u32"
+default_expr = "nightjar_policy::overlay::COMPACT_METRICS"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_customize"
 
 [[desktop_setting]]
 key = "compact_overlay_device_info"

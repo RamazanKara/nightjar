@@ -132,4 +132,5 @@
     <string name="layers_part_profile_screen">profil %1$s, zachowany dla tego ekranu</string>
     <string name="profiles_external">Profil ekranu zewnętrznego (HDMI)</string>
     <string name="profiles_external_summary">Gdy ekran jest podłączony, nowe transmisje używają tego profilu. Odłącz ekran, aby wrócić do poprzedniego profilu.</string>
+    <string name="profiles_row_uses">Profil %1$s używa zamiast tego %2$s. Zmienisz to w sekcji Profile.</string>
 </resources>

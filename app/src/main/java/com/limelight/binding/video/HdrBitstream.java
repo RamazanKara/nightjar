@@ -122,13 +122,15 @@ public final class HdrBitstream {
      * its Dolby Vision decoder showed the same stream as HDR10, and its AV1 decoder shows HDR10+.
      * Only HEVC streams ({@code videoFormat}), through the HEVC or the Dolby Vision profile 8
      * decoder: AV1 has no Vivid carriage, and a profile 10 decoder gets AV1 OBUs. Dolby's own
-     * decoder name says nothing of the chip under it, so the chip's maker decides there (Android 12).
+     * decoder name says nothing of the chip under it, so the chip decides there: its maker (Android 12),
+     * or MediaTek's own decoders beside Dolby's (older Android, and TVs that name no chip maker).
      */
     public static boolean dropsVivid(String decoderName, int videoFormat) {
         String name = decoderName.toLowerCase(java.util.Locale.ROOT);
         boolean hevc = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0;
         return hevc && (name.startsWith("c2.mtk.") || name.startsWith("omx.mtk.") ||
-                name.startsWith("c2.dolby.") && isMediaTekChip());
+                (name.startsWith("c2.dolby.") || name.startsWith("omx.dolby.")) &&
+                        (isMediaTekChip() || MediaCodecCapabilities.hasMediaTekDecoder()));
     }
 
     private static boolean isMediaTekChip() {

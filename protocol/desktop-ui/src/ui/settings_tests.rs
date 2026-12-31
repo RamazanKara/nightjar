@@ -775,7 +775,18 @@ fn webos_pointer_click_hides_the_scope_ring_until_navigation() {
     f.l.tv = true;
     f.size = vec2(1280.0, 720.0);
     let scope = "All PCs and games";
-    let ring = |f: &Frames| !meshes_holding(&f.shapes, shade::FOCUS_RING_COLOR.get()).is_empty();
+    // Around the focused control: the cards' icons have the ring's colour too.
+    let ring = |f: &Frames| {
+        let focused = f
+            .ctx
+            .memory(|m| m.focused())
+            .and_then(|id| f.ctx.read_response(id))
+            .expect("a focused control")
+            .rect;
+        meshes_holding(&f.shapes, shade::FOCUS_RING_COLOR.get())
+            .iter()
+            .any(|ring| ring.expand(1.0).contains_rect(focused))
+    };
     for nav in [
         InputSource::Remote,
         InputSource::Pad(crate::glyphs::Style::Xbox),
@@ -2643,7 +2654,7 @@ fn an_open_duo_scrolls_the_list_and_the_rows_apart() {
         };
         let title = |f: &Frames| {
             let rows = f.ctx.content_rect().center().x;
-            let found = |t: &&(String, Rect, Rect)| t.0 == "Smoothness" && t.1.left() > rows;
+            let found = |t: &&(String, Rect, Rect)| t.0 == "Presets" && t.1.left() > rows;
             f.placed.iter().find(found).map(|(_, rect, _)| rect.top())
         };
         // Gives where the list was with the finger still down.
@@ -3256,6 +3267,8 @@ fn graphics_card_here() -> bool {
     }
 }
 
+#[path = "settings_tests/compact_metrics_tests.rs"]
+mod compact_metrics_tests;
 #[path = "settings_tests/controller_layers_tests.rs"]
 mod controller_layers_tests;
 #[path = "settings_tests/controller_test_tests.rs"]
@@ -3270,12 +3283,18 @@ mod interactive_tests;
 mod network_and_layout_tests;
 #[path = "settings_tests/overrides_and_vrr_tests.rs"]
 mod overrides_and_vrr_tests;
+#[path = "settings_tests/own_preset_tests.rs"]
+mod own_preset_tests;
 #[path = "settings_tests/presets_and_display_tests.rs"]
 mod presets_and_display_tests;
 #[path = "settings_tests/preview_tests.rs"]
 mod preview_tests;
+#[path = "settings_tests/profile_values_tests.rs"]
+mod profile_values_tests;
 #[path = "settings_tests/scoped_profiles_tests.rs"]
 mod scoped_profiles_tests;
+#[path = "settings_tests/screen_rest_tests.rs"]
+mod screen_rest_tests;
 #[path = "settings_tests/simple_and_debug_tests.rs"]
 mod simple_and_debug_tests;
 

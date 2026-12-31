@@ -59,6 +59,7 @@ public final class AudioPassthrough {
     }
 
     /** Whether the route takes {@link Spdif} bursts, so AC3 in place of {@link #playableCodecs}. */
+    @SuppressLint("NewApi") // select() asks getDirectPlaybackSupport only on Android 13 and later.
     public static boolean takesSpdif() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         return takesSpdif(select(Build.VERSION.SDK_INT, AudioPassthrough::directPlayback, AudioPassthrough::directSupport));

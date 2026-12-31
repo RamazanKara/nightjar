@@ -249,6 +249,8 @@ struct App {
     hdr_note: Option<String>,
     /// The launcher keeps the screen awake for a while after controller input or a stream.
     screen_awake: sdl::LauncherAwake,
+    /// A stream lets go of the screen after a time without input ("Screen during a stream").
+    stream_screen: nightjar_desktop_media::screen_rest::StreamScreen,
     /// What the stream being started plays without, straight to the display without the GPU renderer
     /// (`kms::without_gpu`): its start says so.
     kms_notes: Vec<String>,
@@ -1541,6 +1543,7 @@ fn init_app_inner(
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: None,
         screen_awake: sdl::LauncherAwake::default(),
+        stream_screen: Default::default(),
         kms_notes: Vec::new(),
         packed_note: None,
         pyrowave_note: None,

@@ -237,7 +237,10 @@ final class MediaCodecDecodeLoop {
         }
 
         if (nextInputBuffer == null) {
-            if (deltaMs >= InputBufferWait.HANG_MS && (r.recovery.unresolvedInitialException() == null ||
+            if (deltaMs >= InputBufferWait.HANG_MS && r.tookPicturesForMs(streakStart) < InputBufferWait.HANG_MS) {
+                // Nothing took its pictures: no hang of the decoder's. The next frame waits anew.
+                noInputSinceMs = -1;
+            } else if (deltaMs >= InputBufferWait.HANG_MS && (r.recovery.unresolvedInitialException() == null ||
                     SystemClock.uptimeMillis() - r.recovery.initialExceptionTimestamp >= MediaCodecRecovery.EXCEPTION_REPORT_DELAY_MS)) {
                 if (!r.recovery.resetHungDecoder(deltaMs)) {
                     r.telemetry.failDecoder(r.telemetry.decoderName() + " took no input for " + deltaMs + " ms" +

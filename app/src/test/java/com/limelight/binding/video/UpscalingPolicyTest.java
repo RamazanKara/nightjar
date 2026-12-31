@@ -2,6 +2,8 @@ package com.limelight.binding.video;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 import static com.limelight.binding.video.UpscalingPolicy.Mode.*;
 import static com.limelight.binding.video.UpscalingPolicy.Reason.*;
 import static org.junit.Assert.*;
@@ -28,6 +30,40 @@ public class UpscalingPolicyTest {
         assertEquals(SGSR1, UpscalingPolicy.Mode.fromPreference("sgsr2"));
         assertEquals(SGSR1, UpscalingPolicy.Mode.fromStoredName("SGSR2"));
         assertEquals(FSR1, UpscalingPolicy.Mode.fromStoredName("FSR1"));
+    }
+
+    @Test
+    public void timeOutOfViewIsNoStall() {
+        long limit = UpscalingPolicy.STALL_LIMIT_NS;
+        AtomicLong inViewSince = new AtomicLong(Long.MAX_VALUE);
+        UpscalingPolicy policy = new UpscalingPolicy(60, inViewSince::get);
+        policy.checkStall(1, 60 * limit);
+        assertEquals(NONE, policy.getReason());
+        // Back in view, the picture that waited all along gets the whole limit again.
+        inViewSince.set(60 * limit);
+        policy.checkStall(1, 61 * limit);
+        assertEquals(NONE, policy.getReason());
+        policy.checkStall(1, 61 * limit + 1);
+        assertEquals(SLOW, policy.getReason());
+    }
+
+    /** Draws that a hidden window held back are no trend and no delay, also the one on the way as the picture came back. */
+    @Test
+    public void drawsWhileOutOfViewAreNoSlowGpu() {
+        long slow = 100_000_000L;
+        AtomicLong inViewSince = new AtomicLong(Long.MIN_VALUE);
+        UpscalingPolicy policy = new UpscalingPolicy(60, inViewSince::get);
+        for (int i = 0; i < UpscalingPolicy.WARMUP_FRAMES; i++) policy.recordFrame(i, 5_000_000, 0);
+        float before = policy.getAddedMs();
+        inViewSince.set(Long.MAX_VALUE);
+        for (int i = 0; i < 3 * window(60); i++) policy.recordFrame(1000 + i, slow, 0);
+        inViewSince.set(1_000_000);
+        for (int i = 0; i < 3 * window(60); i++) policy.recordFrame(999_999, slow, 0);
+        assertEquals(NONE, policy.getReason());
+        assertEquals(before, policy.getAddedMs(), 0);
+        // In view it is judged as always.
+        for (int i = 0; i < window(60); i++) policy.recordFrame(1_000_000 + i, slow, 0);
+        assertEquals(SLOW, policy.getReason());
     }
 
     @Test
