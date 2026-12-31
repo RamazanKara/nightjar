@@ -170,9 +170,13 @@ On desktop, Nightjar waits for the first state report before assigning a player 
 
 To try native controls, quit Nightjar and open it in Desktop Mode with Steam closed. To request direct access even under Steam or Gamescope, set **Settings → Controller → Read Steam Controller (2026) directly** to **On**. **Off** always leaves the controller to the system or Steam Input. The choice works without a restart and is on Linux, Windows and macOS. Leave **Controllers** on and USB forwarding off for this controller. The option requires an accessible, supported device and grants no permissions.
 
+While Steam's menu or Quick Access menu has the controllers, nothing they do reaches the PC. A button or trigger still held as the menu closes, such as the **B** that closed it, counts as released until you let go of it. Sticks count from where they stand. This also applies after another window had the focus, unless **Background controller input** is on.
+
 If Steam Input is also active, presses can register twice or reach the game while a Steam menu is open. Other Steam virtual gamepads can disappear from Nightjar while the direct controller is active. Go back to **Automatic** to undo it.
 
 To leave **Steam** and **…** (Quick Access) on the Steam Machine or Deck, turn on **Settings → Controller → Keep Steam buttons on this device** (Linux). It works without a restart and can differ for each PC, game and profile. This covers direct Steam Controller input, Steam Input virtual pads and the Deck controls. Use **Start+Back** for the Control Center. You can still assign **Back** to **Guide** for the remote PC.
+
+If the PC gets a DualSense instead of a Steam Controller, start Steam on the PC before the stream: Rubylight's **Automatic** type makes a virtual Steam Controller only when Steam already runs as the controller connects, because nothing else on Windows reads one. For Steam on the PC this is another controller than the one you forward over USB. If the back buttons do nothing in a game although **Test controller** shows them, assign L4, R4, L5 and R5 in that game's controller layout in Steam on the PC.
 
 The environment variables `NIGHTJAR_SC26_HID` and `NIGHTJAR_LOCAL_STEAM_BUTTONS` (`1` or `0`) win over these two settings when set, for example in a Steam shortcut from before they existed.
 

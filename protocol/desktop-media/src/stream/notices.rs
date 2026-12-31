@@ -347,6 +347,7 @@ impl Streaming {
         let sc26_input = self
             .sends_controllers()
             .then(|| self.session.input_handle());
+        pads.follow_input_focus(self.pads_focused() || self.settings.background_controllers);
         let sc26_send_live = self.sends_controllers()
             && sc26_live_forwarding_allowed(
                 (self.menu_visible && !self.split_pads_play()) || self.split_input_held(),

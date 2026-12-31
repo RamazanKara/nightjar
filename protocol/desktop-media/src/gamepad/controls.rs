@@ -354,6 +354,7 @@ impl Gamepads {
             mapping: Mapping::default(),
             raw_buttons: 0,
             raw_axes: [0; 6],
+            triggers_elsewhere: [false; 2],
             usb_id: (0, 0),
             steam_virtual: false,
             #[cfg(target_os = "macos")]

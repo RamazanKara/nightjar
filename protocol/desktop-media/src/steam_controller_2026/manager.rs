@@ -362,6 +362,7 @@ impl Sc26Manager {
         c.local_pad_contacts = [None; 2];
         c.prev_local_pad_clicks = 0;
         c.suppressed_buttons = 0;
+        c.suppressed_triggers = [false; 2];
         c.chord = Sc26ChordState::default();
         eprintln!("nightjar: {}", c.arrival_line());
         drained.linked_any = true;
@@ -720,6 +721,13 @@ impl Sc26Manager {
         );
     }
 
+    /// The reports are the PC's from the next drain on ([`Sc26Controller::leave_out_held`]).
+    pub(crate) fn leave_out_held(&mut self, triggers: bool) {
+        for c in &mut self.controllers {
+            c.leave_out_held(triggers);
+        }
+    }
+
     /// Resets per-stream announcement and IMU state at stream end so reconnects re-probe and
     /// re-send `0x5500_0008`.
     pub fn reset(&mut self) {
@@ -730,6 +738,7 @@ impl Sc26Manager {
             c.chord.radial_held = 0;
             c.chord.radial_stick = None;
             c.suppressed_buttons = 0;
+            c.suppressed_triggers = [false; 2];
             c.chord.sent = Report::default();
             c.needs_probe = c.linked;
             c.accel_rate_hz = 0;

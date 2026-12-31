@@ -419,6 +419,11 @@ impl Gamepads {
         local_actions: bool,
         mut with_queue: impl FnMut(&mut dyn FnMut(&mut InputQueue)),
     ) -> Option<Action> {
+        if send_live && !std::mem::replace(&mut self.sc26_live, send_live) {
+            let triggers = std::mem::take(&mut self.sc26_away);
+            self.sc26.leave_out_held(triggers);
+        }
+        self.sc26_live = send_live;
         #[cfg(target_os = "macos")]
         self.return_apple_pucks(send_live, &mut with_queue);
         if self.sc26_disabled && self.sc26.is_empty() {
@@ -2447,6 +2452,86 @@ mod tests {
             pkt[2..6].copy_from_slice(&buttons.to_le_bytes());
             pkt
         }
+    }
+
+    /// A Steam Controller read directly reports what it holds again and again, so B that closes
+    /// Steam's menu is still in the first reports after it (`nightjar#471`).
+    #[test]
+    fn what_a_steam_controller_held_in_steams_menu_waits_until_it_is_let_go() {
+        use super::button;
+        use crate::steam_controller_2026::Sc26Manager;
+        use nightjar_core::control::HostCapabilities;
+        use nightjar_core::input::InputQueue;
+        use nightjar_core::input::packets::magic::MULTI_CONTROLLER;
+        use nightjar_policy::sc26_hid::sc26_btn;
+        use rubylight_protocol::steam_controller::LEFT_GRIP_TOUCH_FLAG;
+        use sc26_chord_pad::{Backend, St, make_report};
+        use std::sync::{Arc, Mutex};
+
+        let st = Arc::new(Mutex::new(St::default()));
+        let mut pads = Gamepads {
+            sc26: Sc26Manager::with_backend(Arc::new(Backend(Arc::clone(&st)))),
+            ..Default::default()
+        };
+        pads.configure(&Settings {
+            controllers: true,
+            ..Settings::default()
+        });
+        let mut queue = InputQueue::new(&HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        });
+        pads.prepare_sc26_announce();
+        pads.announce_all(&mut queue);
+        // The buttons, right trigger and left stick the PC has after one report.
+        let mut seq = 0;
+        let mut poll = |pads: &mut Gamepads, here: bool, buttons: u32, trigger: i16| {
+            seq += 1;
+            let mut packet = make_report(seq, buttons);
+            packet[8..10].copy_from_slice(&trigger.to_le_bytes());
+            packet[10..12].copy_from_slice(&i16::MAX.to_le_bytes());
+            st.lock().unwrap().reports.push_back(packet);
+            pads.follow_input_focus(here);
+            pads.poll_sc26_with_local_actions(Some(&mut queue), here, here);
+            let mut out = Vec::new();
+            queue.drain(std::time::Instant::now(), false, &mut out);
+            out.into_iter()
+                .filter(|p| p.data.len() >= 34 && p.data[4..8] == MULTI_CONTROLLER.to_le_bytes())
+                .map(|p| {
+                    let d = p.data;
+                    let word = |at: usize| u32::from(u16::from_le_bytes([d[at], d[at + 1]]));
+                    let stick = i16::from_le_bytes([d[20], d[21]]);
+                    (word(16) | word(30) << 16, d[19], stick)
+                })
+                .next_back()
+        };
+        let grip = sc26_btn::LEFT_GRIP_TOUCH;
+        let (full, half) = (i16::MAX, 12_000);
+
+        // The player holds the bumper and the trigger, then opens Steam's menu.
+        let (buttons, rt, _) = poll(&mut pads, true, sc26_btn::R | grip, full).unwrap();
+        assert_eq!((buttons, rt), (button::RB | LEFT_GRIP_TOUCH_FLAG, 255));
+        assert_eq!(poll(&mut pads, false, sc26_btn::R | grip, full), None);
+        // B and a back button go down in it, and B closes it.
+        let held = sc26_btn::R | sc26_btn::B | sc26_btn::L4 | grip;
+        assert_eq!(poll(&mut pads, false, held, full), None);
+        for trigger in [full, half] {
+            assert_eq!(
+                poll(&mut pads, true, held, trigger),
+                Some((LEFT_GRIP_TOUCH_FLAG, 0, i16::MAX)),
+                "nothing of it was pressed for the PC, and a stick counts from where it stands"
+            );
+        }
+        // Another button is a press at once. Letting go of B sends nothing for it.
+        let (buttons, rt, _) = poll(&mut pads, true, held | sc26_btn::A, half).unwrap();
+        assert_eq!((buttons, rt), (button::A | LEFT_GRIP_TOUCH_FLAG, 0));
+        let (buttons, ..) = poll(&mut pads, true, sc26_btn::R, 0).unwrap();
+        assert_eq!(buttons, 0);
+        // From then on each of them is the PC's again.
+        let (buttons, rt, _) = poll(&mut pads, true, sc26_btn::B | sc26_btn::L4, half).unwrap();
+        assert_eq!(buttons, button::B | button::PADDLE2);
+        assert!(rt > 30, "{rt}");
     }
 
     #[test]

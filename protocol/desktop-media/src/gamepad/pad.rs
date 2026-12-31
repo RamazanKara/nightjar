@@ -25,6 +25,9 @@ pub struct Pad {
     pub mapping: Mapping,
     pub(super) raw_buttons: u32,
     pub(super) raw_axes: [i16; 6],
+    /// Triggers (left, right) held while Steam's menu or another window had the controllers. They
+    /// count as up until they are let go once, like a button whose press went there.
+    pub(super) triggers_elsewhere: [bool; 2],
     /// USB vendor and product SDL reports (0 when it has none), sent as the controller's
     /// identity before its arrival. On SteamOS with `virtualgamepadinfo.txt`, Steam Virtual
     /// Gamepad reports the physical device's VID/PID here rather than `28de:11ff`.
@@ -126,6 +129,15 @@ pub(crate) const GUIDE_TAP: std::time::Duration = std::time::Duration::from_mill
 const STICK_HELD: i32 = 8192;
 const TRIGGER_HELD: i32 = 3855;
 
+const TRIGGERS: [SDL_GamepadAxis; 2] = [
+    SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
+    SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
+];
+
+fn trigger_held(value: i16) -> bool {
+    i32::from(value) > TRIGGER_HELD
+}
+
 /// Whether a controller in this physical state is in use though it sends nothing new: a button down,
 /// a stick or trigger held out.
 fn held(any_button: bool, axes: [i16; 6]) -> bool {
@@ -136,6 +148,26 @@ fn held(any_button: bool, axes: [i16; 6]) -> bool {
 }
 
 impl super::Gamepads {
+    /// Once per pass, before the controllers are read: whether they are the stream's window's
+    /// (`here`), or a Steam overlay or another window has them. What is held there is not the
+    /// PC's: B that closes Steam's menu is still down a moment later (`nightjar#471`). SDL's
+    /// button presses went to nobody then, but a trigger tells its position again with every
+    /// change, and a Steam Controller read directly everything with every report. Sticks count
+    /// from where they stand.
+    pub fn follow_input_focus(&mut self, here: bool) {
+        self.sc26_away |= !here;
+        for pad in &mut self.pads {
+            if here && pad.triggers_elsewhere == [false; 2] {
+                continue;
+            }
+            for (held, axis) in pad.triggers_elsewhere.iter_mut().zip(TRIGGERS) {
+                // SAFETY: an open gamepad handle on the UI thread; a null one reads as 0.
+                let value = unsafe { SDL_GetGamepadAxis(pad.handle, axis) };
+                *held = (*held || !here) && trigger_held(value);
+            }
+        }
+    }
+
     /// Whether any controller is held as it is ([`held`]), so its next change is read at the pace of
     /// one in use. The mapping does not matter: the read finds the change before it is mapped.
     pub fn held(&self) -> bool {
@@ -166,6 +198,16 @@ pub(super) fn pulls_trigger(axis: u8, before: i16, now: i16) -> bool {
 }
 
 impl Pad {
+    /// `value` of `axis` as the stream takes it ([`Self::triggers_elsewhere`]).
+    pub(super) fn trigger_here(&mut self, axis: u8, value: i16) -> i16 {
+        let Some(trigger) = TRIGGERS.iter().position(|t| t.0 == i32::from(axis)) else {
+            return value;
+        };
+        let elsewhere = &mut self.triggers_elsewhere[trigger];
+        *elsewhere &= trigger_held(value);
+        if *elsewhere { 0 } else { value }
+    }
+
     /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread).
     pub fn raw_physical(&self) -> (u32, [i16; 6]) {
         // Read physical state so the test view works without sending input to a PC.

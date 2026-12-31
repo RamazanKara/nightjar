@@ -1091,7 +1091,13 @@ fn a_steam_overlay_lets_go_of_what_is_held_and_keeps_its_own_presses() {
             if overlay::take_opened() {
                 pads.release(queue);
             }
+            pads.follow_input_focus(overlay::controllers_here(true));
         };
+        let pull = |axis: SDL_GamepadAxis, value: i16| {
+            SDL_SetJoystickVirtualAxis(joystick, axis.0, value);
+        };
+        pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, i16::MIN);
+        pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, i16::MIN);
 
         press(SDL_GAMEPAD_BUTTON_SOUTH, true);
         SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTY.0, -32768);
@@ -1114,7 +1120,21 @@ fn a_steam_overlay_lets_go_of_what_is_held_and_keeps_its_own_presses() {
         assert_eq!((queue.len(), pads.pads[0].raw_buttons), (quiet, 0));
 
         // It closed on B's press: its release is no press for the PC, and the next one counts.
+        // A trigger pulled in it tells every change. It is up until it is let go once.
+        pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, i16::MAX);
+        pump(&mut pads, &mut queue);
         overlay::set_for_test(false);
+        for value in [30_000, 10_000] {
+            pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, value);
+            pump(&mut pads, &mut queue);
+            assert_eq!((pads.pads[0].buttons, pads.pads[0].lt), (0, 0));
+        }
+        pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, i16::MIN);
+        pump(&mut pads, &mut queue);
+        pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, i16::MAX);
+        pump(&mut pads, &mut queue);
+        assert_eq!(pads.pads[0].lt, 255);
+        pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, i16::MIN);
         press(SDL_GAMEPAD_BUTTON_EAST, false);
         press(SDL_GAMEPAD_BUTTON_DPAD_DOWN, false);
         pump(&mut pads, &mut queue);
