@@ -453,7 +453,7 @@ pub fn overlay_metrics_list(ui: &mut Ui, list: Combo, saved: &mut u32) -> Respon
         .show_many_ui(ui, |ui| {
             for metric in nightjar_policy::overlay::METRICS {
                 let on = shown & metric != 0;
-                let entry = ui.selectable_label(on, metric_name(metric));
+                let entry = crate::ui::widgets::many_option(ui, on, metric_name(metric));
                 if entry.clicked() && shown != metric {
                     *saved = shown ^ metric;
                 }

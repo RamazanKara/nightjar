@@ -1152,7 +1152,11 @@ impl Launcher {
         // closes on the pointer), so the next B leaves the page rather than closing a used menu.
         let activated = ctx.input(|i| i.key_pressed(Key::Enter)
             || i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click)));
-        if menu_open && activated && egui::Popup::is_any_open(&ctx) {
+        if menu_open
+            && activated
+            && egui::Popup::is_any_open(&ctx)
+            && !widgets::list_of_many_open(&ctx)
+        {
             egui::Popup::close_all(&ctx);
         }
         // A page action may just have opened a dialog, after the input check above.
