@@ -30,6 +30,8 @@ Thanks to **Randy Kim** (@rhkim1292) for **Scroll speed** ([#494](https://github
 
 Only one mouse pointer shows now while the Control Center is open. Thanks to **Jason** (@jtsorlinis, [#512](https://github.com/RamazanKara/Rubylight/pull/512)).
 
+Thanks to **BorkforceOne** (@BorkforceOne, [#539](https://github.com/RamazanKara/nightjar/issues/539)), who found out why Dual screen mode left the lower screen of an AYN Thor dark, and offered a fix.
+
 Thanks to **Benja444** (@Benja444, [#540](https://github.com/RamazanKara/nightjar/issues/540)), who found out why DualSense haptics stuttered over Bluetooth on a Mac, measured it and wrote a first version of the fix.
 
 Thanks to **harleybong** (@harleybong, [#531](https://github.com/RamazanKara/nightjar/pull/531)), whose change clears old PCs out of the list.
@@ -106,6 +108,9 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### Android and Android TV
 
+- **Dual screen mode** uses the lower screen of handhelds with two screens, also on models like the AYN Thor where it stayed dark until now. A connected TV or monitor is still left alone. Thanks to **BorkforceOne** (@BorkforceOne, [#539](https://github.com/RamazanKara/nightjar/issues/539)).
+- **Split screen on a foldable:** open or close it while you play, and both games take the size of the screen in front of you.
+- When the game window you stream closes on the PC, the stream page says so and what to do.
 - Split screen on a tablet, phone or foldable held upright: each game now has the shape of its half. Before, it was a thin strip with a lot of black around it. Turn the device while you play and both games follow.
 - Turning off the stream's sound no longer reads **Stream struggling** in the Control Center. Its light now follows the connection and the picture alone. When those really get weak, you see it there, with **Use Auto bitrate** beside it.
 - On TVs and Fire TV sticks with a MediaTek chip, Dolby Vision no longer stays black or falls back to SDR on Android 7 to 11.
