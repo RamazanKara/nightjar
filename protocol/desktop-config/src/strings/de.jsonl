@@ -1257,6 +1257,8 @@
 ["How long to hold the Guide button to open the Control Center (short presses go to the PC). Set to Off if games use long Guide presses.", "Wie lange die Guide-Taste gehalten wird, um das Kontrollzentrum zu öffnen (kurzes Drücken geht an den PC). Auf Aus stellen, wenn Spiele langes Guide-Drücken nutzen."]
 ["Custom key combos (such as Alt+F4) available as one-tap tiles inside the Control Center.", "Eigene Tastenkürzel (wie Alt+F4) als Kacheln im Kontrollzentrum, die du nur antippen musst."]
 ["Mouse sensitivity when using Captured mouse mode.", "Mausempfindlichkeit im Mausmodus „Erfasst“."]
+["Scroll speed", "Scrollgeschwindigkeit"]
+["How far the PC scrolls for a mouse wheel or a trackpad, not for fingers on the screen. Lower it if scrolling is too fast.", "Wie weit der PC bei einem Mausrad oder Trackpad scrollt, nicht bei Fingern auf dem Bildschirm. Senke den Wert, wenn das Scrollen zu schnell ist."]
 ["Mouse back/forward buttons", "Maustasten Zurück/Vorwärts"]
 ["Forward side Back and Forward mouse buttons to the PC.", "Leitet die seitlichen Maustasten Zurück und Vorwärts an den PC weiter."]
 ["Local Nightjar shortcuts during a stream (such as opening Control Center). Change any shortcut that conflicts with a game.", "Lokale Nightjar-Tastenkürzel im Stream (z. B. Kontrollzentrum öffnen). Ändere Kürzel, die mit einem Spiel kollidieren."]

@@ -235,10 +235,12 @@ pub(super) fn key_goes_out(captured: bool, focused: bool, down: bool, was_down: 
 
 /// A wheel turn as the PC's high-resolution scroll. SDL gives a trackpad's turn in fractions of a
 /// notch; the queue carries the fraction to the next turn. `shift_wheel_vertical` is the setting
-/// that keeps a Mac's wheel vertical while Shift is held ([`crate::sdl::wheel_turn_under_shift`]).
+/// that keeps a Mac's wheel vertical while Shift is held ([`crate::sdl::wheel_turn_under_shift`]),
+/// `scroll_speed` the one that scales every turn, in percent.
 pub(super) fn send_wheel(
     w: &SDL_MouseWheelEvent,
     shift_wheel_vertical: bool,
+    scroll_speed: u32,
     filter: impl FnOnce((f32, f32)) -> (f32, f32),
     q: &mut nightjar_core::input::InputQueue,
 ) {
@@ -250,8 +252,16 @@ pub(super) fn send_wheel(
     } else {
         turn
     };
+    // The axis lock counts in the trackpad's own notches, so it comes before the scaling.
     let (x, y) = filter(shifted);
-    let _ = q.send_wheel_turn(f64::from(x), f64::from(y));
+    let speed = scroll_factor(scroll_speed);
+    let _ = q.send_wheel_turn(f64::from(x) * speed, f64::from(y) * speed);
+}
+
+/// What Scroll speed multiplies a wheel turn by; a value from a hand-edited file stays in the
+/// slider's range.
+pub(super) fn scroll_factor(scroll_speed: u32) -> f64 {
+    f64::from(scroll_speed.clamp(1, 300)) / 100.0
 }
 
 impl Streaming {
@@ -291,12 +301,14 @@ impl Streaming {
                     .map(|map| direct_motion::ClickRules {
                         nav_buttons: self.settings.mouse_nav_buttons,
                         shift_wheel_vertical: self.settings.shift_wheel_vertical,
+                        scroll_speed: self.settings.scroll_speed,
                         pointer: Some(map),
                     })
             } else {
                 Some(direct_motion::ClickRules {
                     nav_buttons: self.settings.mouse_nav_buttons,
                     shift_wheel_vertical: self.settings.shift_wheel_vertical,
+                    scroll_speed: self.settings.scroll_speed,
                     pointer: None,
                 })
             },
@@ -750,9 +762,16 @@ impl Streaming {
                     }
                     self.direct_motion.note_human_input();
                     let vertical = self.settings.shift_wheel_vertical;
+                    let speed = self.settings.scroll_speed;
                     let direct_motion = &self.direct_motion;
                     self.session.input(|q| {
-                        send_wheel(&event.wheel, vertical, |t| direct_motion.filter_wheel(t), q)
+                        send_wheel(
+                            &event.wheel,
+                            vertical,
+                            speed,
+                            |t| direct_motion.filter_wheel(t),
+                            q,
+                        )
                     });
                 }
                 SDL_EVENT_FINGER_DOWN

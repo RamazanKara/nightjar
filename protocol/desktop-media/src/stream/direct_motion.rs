@@ -393,6 +393,8 @@ pub struct ClickRules {
     pub nav_buttons: bool,
     /// A Mac's wheel stays vertical while Shift is held (the setting of that name).
     pub shift_wheel_vertical: bool,
+    /// Scroll speed, in percent.
+    pub scroll_speed: u32,
     /// Desktop pointer mode: where the picture is, so the pointer's positions leave from the
     /// filter as well. None with a relative pointer, whose motion always does.
     pub(super) pointer: Option<PointerMap>,
@@ -1348,6 +1350,7 @@ unsafe fn route_for_platform<I: InputSink>(
                         send_wheel(
                             &event.wheel,
                             clicks.shift_wheel_vertical,
+                            clicks.scroll_speed,
                             |t| shared.filter_wheel(t),
                             q,
                         )
@@ -2739,6 +2742,7 @@ mod sc26_warp_echo_tests {
             clicks: Some(ClickRules {
                 nav_buttons: true,
                 shift_wheel_vertical: false,
+                scroll_speed: 100,
                 pointer: None,
             }),
             ..Default::default()
