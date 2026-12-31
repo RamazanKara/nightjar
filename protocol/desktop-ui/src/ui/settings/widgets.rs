@@ -576,7 +576,13 @@ pub(in crate::ui) fn setting_row(
                 .layer
                 .as_ref()
                 .is_some_and(|(_, overrides)| !keys.is_empty() && overrides.has(scope_keys))
-            || from_profile);
+            // The profile's value is worth seeing where it differs from the one under it.
+            || (from_profile && custom_reset.is_none() && {
+                let of = [keys, super::profile_values::written_by(id)].concat();
+                rows.profile
+                    .as_ref()
+                    .is_some_and(|p| p.main.keys_digest(&of) != settings.keys_digest(&of))
+            }));
     // A row whose own control had focus or was dragged when last drawn stays while that control still
     // has it, so setting it back to its default does not take the row from under the slider or the focus.
     let in_use_id = check_changed

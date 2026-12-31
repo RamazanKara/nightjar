@@ -77,27 +77,24 @@ const TV_LINES: [(&str, &str, bool); 6] = [
     ("frame_warp", en("Frame Warp"), false),
 ];
 
-/// What "Save as a profile" keeps: what decides the picture and how smoothly it runs.
-const SAVED: [&str; 19] = [
-    "width",
-    "height",
-    "native_scale",
-    "fps",
-    "bitrate_kbps",
-    "lower_bitrate",
-    "adaptive_quality",
-    "codec",
-    "hdr",
-    "sdr_10bit",
-    "prefer_yuv444",
-    "upscaling",
-    "vrr",
-    "vrr_tear_free",
-    "vsync",
-    "fractional_vsync",
-    "frame_pacing",
-    "frame_generation",
-    "frame_warp",
+/// What "Save as a profile" keeps, row by row: what decides the picture and how smoothly it runs.
+const SAVED: [&[&str]; 16] = [
+    &["width", "height", "native_scale"],
+    &["fps"],
+    &["bitrate_kbps"],
+    &["lower_bitrate"],
+    &["adaptive_quality"],
+    &["codec"],
+    &["hdr"],
+    &["sdr_10bit"],
+    &["prefer_yuv444"],
+    &["upscaling"],
+    &["vrr", "vrr_tear_free"],
+    &["vsync"],
+    &["fractional_vsync"],
+    &["frame_pacing"],
+    &["frame_generation"],
+    &["frame_warp"],
 ];
 
 /// A card: a profile of the player's own, or a preset.
@@ -239,7 +236,7 @@ impl Launcher {
 
     /// A screen or network rule decides the profile: a card leads to Profiles, where the rule is, as the
     /// profile's row on a game's page does.
-    pub(super) fn profile_decided(&self) -> bool {
+    pub(in crate::ui) fn profile_decided(&self) -> bool {
         self.profiles
             .automatic_choice(self.network.kind(&self.profiles.home_wifi))
             .is_some()
@@ -372,7 +369,7 @@ impl Launcher {
         }
         if save.clicked() {
             let mut settings = Overrides::default();
-            settings.capture(&self.next_stream_settings(), &SAVED);
+            settings.capture(&self.next_stream_settings(), &self.saved_keys());
             self.ask(Dialog::ProfileName {
                 id: None,
                 name: String::new(),
@@ -381,6 +378,17 @@ impl Launcher {
             });
         }
         manage.is_some_and(|manage| manage.clicked())
+    }
+
+    /// [`SAVED`] without the rows this device has not.
+    fn saved_keys(&self) -> Vec<&'static str> {
+        let offered = |row: &str| {
+            super::rows::page_offers(Screen::ProfileSettings(0), row)
+                && !super::rows::hidden_here(self.tv, self.apple_tv, self.ios, row)
+                && (row != "vrr" || self.vrr_offered())
+        };
+        let rows = SAVED.into_iter().filter(|row| offered(row[0]));
+        rows.flatten().copied().collect()
     }
 
     fn own_cards(&self) -> Vec<(Choice, String, Settings)> {

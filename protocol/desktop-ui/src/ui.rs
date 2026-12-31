@@ -493,6 +493,14 @@ impl Launcher {
         Self::vrr_offered_for(self.tearing_supported)
     }
 
+    /// Whether the settings have the row: also while the dock recovery may bring VRR back.
+    pub(in crate::ui) fn vrr_offered(&self) -> bool {
+        Self::vrr_offered_for(
+            self.tearing_supported
+                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
+        )
+    }
+
     pub fn new(
         settings: Settings,
         profiles: Profiles,

@@ -84,6 +84,7 @@ fn every_row_a_profile_can_hold_names_it() {
         dual_screen: true,
         ..Settings::default()
     };
+    let (mut named, mut left_out) = (0, 0);
     for (at, section) in SETTINGS_SECTIONS.iter().enumerate() {
         for keys in SECTION_KEYS[at] {
             if !page_offers(Screen::ProfileSettings(1), keys[0]) {
@@ -101,13 +102,21 @@ fn every_row_a_profile_can_hold_names_it() {
             if !shows(&f, "In this profile") {
                 continue;
             }
-            f.l.profiles.entries[0].settings = own;
             f.l.go(Screen::Settings);
             f.settle();
             in_section(&mut f, section);
+            // One that has no effect now and holds its default is left out, with the profile as without.
+            if !setting_keys(&f).contains(&keys[0]) {
+                left_out += 1;
+                continue;
+            }
+            f.l.profiles.entries[0].settings = own;
+            f.settle();
+            named += 1;
             assert!(shows(&f, "From profile Quality"), "{keys:?}: {:?}", f.drawn);
         }
     }
+    assert!(named > 10 * left_out, "{named} named, {left_out} left out");
 }
 
 #[test]

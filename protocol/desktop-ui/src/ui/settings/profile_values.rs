@@ -78,7 +78,7 @@ impl ProfileValues {
 }
 
 /// The settings a row without a setting of its own shows or writes.
-fn written_by(id: &str) -> &'static [&'static str] {
+pub(super) fn written_by(id: &str) -> &'static [&'static str] {
     match id {
         "simple_smoothness" => &[
             "frame_pacing",

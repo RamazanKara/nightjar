@@ -736,6 +736,11 @@ pub(in crate::ui) fn page_offers(screen: Screen, key: &str) -> bool {
     !layered || there || !DESKTOP_SETTING_KEYS.contains(&key)
 }
 
+/// Whether a TV, iPhone or iPad leaves out the row `id`.
+pub(super) fn hidden_here(tv: bool, apple_tv: bool, ios: bool, id: &str) -> bool {
+    tv && super::tv::hides_for(apple_tv, id) || ios && super::ios::hides(id)
+}
+
 /// Whether the setting `key` does nothing on this system, so its row is left out. A Mac always
 /// decodes with VideoToolbox when it can, whatever Native decoders says.
 fn no_effect_here(key: &str, mac: bool) -> bool {
@@ -1177,10 +1182,10 @@ impl Rows<'_> {
             && page_offers(self.screen, id)
             && !(nightjar_policy::client_commands::is_key(id) && !self.commands_offered)
             // A section the TV leaves out of its list has no rows for the search to find either.
-            && !(self.tv && (super::tv::hides_for(self.apple_tv, id) || super::tv::hides_section(self.apple_tv, self.section)))
+            && !(self.tv && super::tv::hides_section(self.apple_tv, self.section))
+            && !hidden_here(self.tv, self.apple_tv, self.ios, id)
             && !(id == "hdr_calibration"
                 && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
-            && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
             && (self.ios
                 || !super::ios::is_ios_only(id)

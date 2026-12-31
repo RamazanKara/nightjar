@@ -1392,6 +1392,10 @@ impl Launcher {
         let mut profile = self.profile_values();
         let mut shown = profile.as_ref().map(ProfileValues::shown);
         let inherited = &self.inherited_settings;
+        // Variable refresh rate needs tearing on Windows and VRR capability on Linux: where the
+        // display can't, VRR is not active (`vrr_capable = false`) even if opt-in Linux dock
+        // recovery keeps the VRR toggle offered (`vrr_offered = true`).
+        let (vrr_capable, vrr_offered) = (self.vrr_capable(), self.vrr_offered());
         let overrides = &mut self.edit_overrides;
         let own = match self.screen {
             Screen::HostSettings(_) => en("For this PC"),
@@ -1470,14 +1474,6 @@ impl Launcher {
             touch_screen: self.touch_screen,
         };
         let screen = self.screen;
-        // Variable refresh rate needs tearing on Windows and VRR capability on Linux: where the
-        // display can't, VRR is not active (`vrr_capable = false`) even if opt-in Linux dock
-        // recovery keeps the VRR toggle offered (`vrr_offered = true`).
-        let vrr_capable = Self::vrr_offered_for(self.tearing_supported);
-        let vrr_offered = Self::vrr_offered_for(
-            self.tearing_supported
-                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
-        );
         // Bitrate on mobile data is the profiles' cap, for every stream: on the main settings, once
         // this device was on mobile data or a cap is set (Android's mobileBitrateShown).
         let mut mobile_limit = self.profiles.mobile_limit_kbps;

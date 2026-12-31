@@ -189,6 +189,75 @@ fn save_as_a_profile_keeps_the_present_values() {
     assert_eq!(f.l.screen, Screen::Profiles);
 }
 
+/// A profile holds nothing its device has no row for, and what it holds unchanged looks as before: folded
+/// rows stay folded, and "Customized only" lists none of them.
+#[test]
+fn a_saved_profile_holds_what_the_device_offers_and_opens_no_folds() {
+    let save = |f: &mut Frames| {
+        in_section(f, "Quick settings");
+        click_text(f, "Save as a profile…");
+        let Dialog::ProfileName { settings, .. } = &f.l.dialog else {
+            panic!("the dialog asks for a name");
+        };
+        settings.clone()
+    };
+    let mut f = settings_with(Settings::default());
+    f.l.tearing_supported = true;
+    let on_a_computer = save(&mut f);
+    assert!(on_a_computer.has(&["frame_pacing"]) && on_a_computer.has(&["vrr_tear_free"]));
+    let mut f = settings_with(Settings::default());
+    f.l.tv = true;
+    let on_a_tv = save(&mut f);
+    for key in [
+        "lower_bitrate",
+        "vrr",
+        "vrr_tear_free",
+        "vsync",
+        "frame_pacing",
+        "frame_warp",
+    ] {
+        assert!(!on_a_tv.has(&[key]), "{key}");
+    }
+    assert!(on_a_tv.has(&["fps"]));
+
+    let mut f = settings_with(Settings::default());
+    f.l.tearing_supported = true;
+    let drawn = |f: &mut Frames| {
+        ["Video", "Display & image", "Expert"].map(|section| {
+            in_section(f, section);
+            f.drawn.clone()
+        })
+    };
+    let rows = |drawn: &[Vec<String>; 3]| {
+        let labels = [
+            "V-Sync",
+            "Frame pacing",
+            "Upscaling",
+            "Frame Warp",
+            "4:4:4 full color",
+        ];
+        let on = |page: &Vec<String>| labels.map(|l| page.iter().any(|t| t == l));
+        [on(&drawn[0]), on(&drawn[1]), on(&drawn[2])]
+    };
+    let before = drawn(&mut f);
+    let same = f.l.profiles.create("Same", on_a_computer).unwrap();
+    f.l.profiles.active = Some(same);
+    let after = drawn(&mut f);
+    assert_eq!(rows(&before), rows(&after), "{after:?}");
+    click_customized(&mut f);
+    f.settle();
+    let from = |f: &Frames| f.drawn.iter().filter(|t| *t == "From profile Same").count();
+    assert_eq!(from(&f), 0, "{:?}", f.drawn);
+    // One that does change something is seen without opening the fold.
+    let own = &mut f.l.profiles.entries[0].settings;
+    own.set(
+        "frame_warp",
+        Some(serde_json::json!(!f.l.settings.frame_warp)),
+    );
+    f.settle();
+    assert_eq!(from(&f), 1, "{:?}", f.drawn);
+}
+
 /// With a remote or controller, on a TV, a phone and in German at 150 %.
 /// Quick settings starts on the profile in use, whole on a TV's screen: a remote needs no way to it.
 #[test]
