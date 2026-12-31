@@ -3779,3 +3779,8 @@
 ["Needs Homebrew Channel with root access on this TV.", "需要在此電視上安裝具備 root 權限的 Homebrew Channel。"]
 ["Larger TV receive buffer", "更大的電視接收緩衝區"]
 ["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "透過 Homebrew Channel 將電視的 UDP 接收緩衝區上限提高至 8 MiB，並保護 Nightjar 免於因記憶體不足被終止。以 root 權限執行，較高的網路上限會維持至電視重新啟動；除非高碼率串流出現掉包，否則請保持關閉。"]
+["TV game mode", "電視遊戲模式"]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "串流時將電視切換至遊戲畫面與聲音模式，並關閉 TruMotion、OLED Motion 與雜訊抑制，離開時自動還原。需要具備 root 權限的 Homebrew Channel；若自行管理畫面模式請保持關閉。"]
+["Restore TV picture and sound?", "還原電視畫面與聲音設定？"]
+["Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.", "Nightjar 發現先前工作階段儲存的電視畫面或聲音設定。「還原」只會復原仍與 Nightjar 所設值相符的項目；「保留目前設定」不更動電視並清除已儲存的快照。"]
+["Keep current", "保留目前設定"]

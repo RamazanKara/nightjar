@@ -189,6 +189,7 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
             Dialog::InputMonitoring {
                 help: crate::ui::InputMonitoringHelp::Granted,
             },
+            Dialog::ConfirmWebosGameModeRestore,
             Dialog::BalancedPacing,
             Dialog::PairRequests { only: Some(id) },
             approving("A long name for a television set", false),

@@ -717,6 +717,8 @@ impl<'a> App<'a> {
                 }
             }
             Command::Quit => self.quit = true,
+            Command::RestoreWebosGameMode => self.game_mode.restore_explicit(),
+            Command::DiscardWebosGameModeRestore => self.game_mode.discard_saved(),
             Command::OpenOnStart(game) => {
                 if let Err(error) =
                     nightjar_desktop_ui::open_play::choose(&mut self.launcher, &self.store, game)

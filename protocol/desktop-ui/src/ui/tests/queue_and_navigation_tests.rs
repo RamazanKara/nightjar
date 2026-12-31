@@ -1336,6 +1336,57 @@ fn the_usbipd_notice_gives_devices_back_only_when_asked() {
     );
 }
 
+#[test]
+fn webos_game_mode_recovery_dialog_restores_or_discards_only_when_chosen() {
+    let mut f = every_state()
+        .into_iter()
+        .find(|s| s.name == "paired")
+        .unwrap()
+        .frames();
+    f.l.ask_after(Dialog::ConfirmWebosGameModeRestore);
+    f.settle();
+    let not_now = f
+        .placed
+        .iter()
+        .find(|(t, ..)| t == "Not now")
+        .map(|p| p.1)
+        .expect("Not now");
+    let commands = f.click_at(not_now.center(), egui::PointerButton::Primary);
+    assert!(commands.is_empty() && f.no_dialog());
+
+    f.l.ask(Dialog::ConfirmWebosGameModeRestore);
+    f.settle();
+    let keep = f
+        .placed
+        .iter()
+        .find(|(t, ..)| t == "Keep current")
+        .map(|p| p.1)
+        .expect("Keep current");
+    let commands = f.click_at(keep.center(), egui::PointerButton::Primary);
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, Command::DiscardWebosGameModeRestore))
+            && f.no_dialog()
+    );
+
+    f.l.ask(Dialog::ConfirmWebosGameModeRestore);
+    f.settle();
+    let restore = f
+        .placed
+        .iter()
+        .find(|(t, ..)| t == "Restore")
+        .map(|p| p.1)
+        .expect("Restore");
+    let commands = f.click_at(restore.center(), egui::PointerButton::Primary);
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, Command::RestoreWebosGameMode))
+            && f.no_dialog()
+    );
+}
+
 /// A Home whose saved Low latency may only be the old default, with the question open.
 fn asked_about_balanced() -> Frames {
     let mut f = Frames::new(record("Desk", true, false), Reach::Online);

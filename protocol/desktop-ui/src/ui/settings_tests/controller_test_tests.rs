@@ -312,3 +312,74 @@ fn only_a_rooted_webos_tv_shows_webos_root_tune_row() {
     assert!(!setting_keys(&f).contains(&row), "a global setting");
     crate::platform_hooks::set_webos_root_tune_for_test(false);
 }
+
+/// "TV game mode" is only on a webOS TV, hidden while default when Homebrew Channel root is
+/// absent, toggled on a rooted webOS TV, and never shown on desktop, Apple TV or per-PC pages.
+#[test]
+fn only_a_rooted_webos_tv_shows_tv_game_mode_row() {
+    let row = "webos_game_mode";
+    crate::platform_hooks::set_webos_game_mode_for_test(true);
+
+    // Desktop and Apple TV never draw the row, even if the platform hook reports true.
+    for (tv, apple_tv) in [(false, false), (true, true)] {
+        let mut f = settings_read_with(Settings::default());
+        f.l.tv = tv;
+        f.l.apple_tv = apple_tv;
+        in_section(&mut f, "Display & image");
+        open_folds(&mut f);
+        assert!(
+            !setting_keys(&f).contains(&row),
+            "tv={tv} apple_tv={apple_tv}"
+        );
+    }
+
+    // Unrooted webOS TV hides the row while it holds its default.
+    crate::platform_hooks::set_webos_game_mode_for_test(false);
+    {
+        let mut f = settings_read_with(Settings::default());
+        f.l.tv = true;
+        f.l.apple_tv = false;
+        in_section(&mut f, "Display & image");
+        open_folds(&mut f);
+        assert!(
+            !setting_keys(&f).contains(&row),
+            "hidden on unrooted webOS TV while off"
+        );
+    }
+
+    // Rooted webOS TV draws the row and toggles the global setting.
+    crate::platform_hooks::set_webos_game_mode_for_test(true);
+    let mut f = settings_read_with(Settings::default());
+    f.l.tv = true;
+    f.l.apple_tv = false;
+    in_section(&mut f, "Display & image");
+    open_folds(&mut f);
+    assert!(
+        setting_keys(&f).contains(&row),
+        "shown on rooted webOS TV: {:?}",
+        setting_keys(&f)
+    );
+    let bounds = f
+        .access
+        .as_ref()
+        .expect("AccessKit is on")
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some("TV game mode"))
+        .map(|(_, n)| n.bounds().expect("laid out"))
+        .expect("the row's switch");
+    let at = egui::pos2(
+        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+    f.click_at(at, egui::PointerButton::Primary);
+    assert!(
+        f.l.settings.webos_game_mode,
+        "the row saves the global switch"
+    );
+
+    f.l.go(Screen::HostSettings(0));
+    f.settle();
+    assert!(!setting_keys(&f).contains(&row), "a global setting");
+    crate::platform_hooks::set_webos_game_mode_for_test(false);
+}

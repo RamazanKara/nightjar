@@ -1777,6 +1777,21 @@ fn webos_root_tune_defaults_off_and_round_trips() {
 }
 
 #[test]
+fn webos_game_mode_defaults_off_and_round_trips() {
+    assert!(!Settings::default().webos_game_mode);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert!(!old.webos_game_mode, "an older file gets it off");
+    let on: Settings = serde_json::from_str(r#"{"webos_game_mode": true}"#).unwrap();
+    assert!(on.webos_game_mode);
+    let saved = serde_json::to_value(&on).unwrap();
+    assert_eq!(saved["webos_game_mode"], serde_json::json!(true));
+    assert!(
+        !DESKTOP_OVERRIDE_KEYS.contains(&"webos_game_mode"),
+        "global"
+    );
+}
+
+#[test]
 fn an_apple_tv_shows_recent_games_unless_it_is_turned_off() {
     let tv = cfg!(target_os = "tvos");
     assert_eq!(Settings::default().games_outside, tv);

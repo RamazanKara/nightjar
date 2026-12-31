@@ -886,6 +886,7 @@ pub(crate) fn register_hooks() {
         // Without HDR the page shows its preview and says so.
         hdr_calibration_supported: || true,
         webos_root_tune_supported: || false,
+        webos_game_mode_supported: || false,
     });
 }
 

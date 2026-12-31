@@ -1117,6 +1117,23 @@ pub(super) fn draw_video_sections(
         |ui, s| toggle(ui, &mut s.phase_lock),
     );
     rows.always();
+    // Only a webOS TV draws this (`tv::is_webos_only`), and only while Homebrew Channel reports
+    // root access; otherwise it stays out of browsing while default and search shows the note.
+    rows.applies(
+        (crate::platform_hooks::hooks().webos_game_mode_supported)(),
+        || tr("Needs Homebrew Channel with root access on this TV.").to_owned(),
+    );
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["webos_game_mode"],
+        en("TV game mode"),
+        en(
+            "Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.",
+        ),
+        |ui, s| toggle(ui, &mut s.webos_game_mode),
+    );
     rows.group(en("Image"));
     // The card follows the sharpness of the row under it too.
     rows.preview(Preview::Upscaling);

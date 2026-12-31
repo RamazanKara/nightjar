@@ -13,6 +13,8 @@ mod doctor;
 #[cfg(target_os = "linux")]
 mod extras;
 #[cfg(target_os = "linux")]
+mod game_mode;
+#[cfg(target_os = "linux")]
 mod gfx;
 #[cfg(target_os = "linux")]
 mod guests;
@@ -138,6 +140,7 @@ fn platform_hooks() -> nightjar_desktop_ui::platform_hooks::PlatformHooks {
         conn_test_start: net_test::start,
         webos_root_tune_supported: root_tune::available,
         hdr_calibration_supported: hdr_calibration::supported,
+        webos_game_mode_supported: game_mode::available,
         ..nightjar_desktop_ui::platform_hooks::PlatformHooks::default()
     }
 }

@@ -3779,3 +3779,8 @@
 ["Needs Homebrew Channel with root access on this TV.", "이 TV에서 루트 권한이 있는 Homebrew Channel이 필요합니다."]
 ["Larger TV receive buffer", "더 큰 TV 수신 버퍼"]
 ["Raises the TV UDP receive buffer limit to 8 MiB and shields Nightjar from low-memory kills through Homebrew Channel. Runs as root and keeps the higher network limit until the TV restarts; leave off unless high-bitrate streams drop packets.", "Homebrew Channel을 통해 TV의 UDP 수신 버퍼 한도를 8 MiB로 높이고 메모리 부족으로 Nightjar가 종료되지 않도록 보호합니다. 루트 권한으로 실행되며 높아진 네트워크 한도는 TV를 다시 시작할 때까지 유지됩니다. 고비트레이트 스트림에서 패킷 손실이 발생하지 않는 한 꺼 두세요."]
+["TV game mode", "TV 게임 모드"]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "스트리밍 중 TV를 게임 화질·음향 모드로 전환하고 TruMotion, OLED Motion 및 노이즈 감소를 끈 뒤 종료 시 복원합니다. 루트 권한이 있는 Homebrew Channel이 필요하며, 화질 모드를 직접 설정한다면 꺼 두세요."]
+["Restore TV picture and sound?", "TV 화면 및 사운드 설정을 복원할까요?"]
+["Nightjar found saved TV picture or sound settings from an earlier session. Restore returns only settings that still match what Nightjar set; Keep current leaves your TV as it is and clears the saved snapshot.", "이전 세션에서 저장된 TV 화면 또는 사운드 설정이 발견되었습니다. 복원은 Nightjar가 설정한 값과 여전히 일치하는 항목만 되돌리며, 현재 설정 유지는 TV를 그대로 두고 저장된 스냅샷을 삭제합니다."]
+["Keep current", "현재 설정 유지"]

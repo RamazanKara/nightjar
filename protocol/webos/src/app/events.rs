@@ -81,6 +81,14 @@ impl<'a> App<'a> {
                 self.overlay.stalled = !self.overlay.stalled;
                 self.dirty = true;
             }
+            if running.role != AppRole::InputOnly
+                && !self.game_mode_hdr_applied
+                && running.media.hdr_active()
+            {
+                self.game_mode_hdr_applied = true;
+                self.game_mode
+                    .hdr_activated(self.launcher.settings.webos_game_mode);
+            }
         }
         self.repeat_navigation();
         if self.running.is_some() {
@@ -270,6 +278,12 @@ impl<'a> App<'a> {
             }
             Event::SystemLanguage(language) => {
                 self.launcher.system_languages = vec![language];
+                self.dirty = true;
+            }
+            Event::GameModeProbed { offer_recovery } => {
+                if offer_recovery && self.connecting.is_none() && self.running.is_none() {
+                    self.launcher.ask_after(Dialog::ConfirmWebosGameModeRestore);
+                }
                 self.dirty = true;
             }
             Event::Added { address, result } => {
@@ -696,6 +710,11 @@ impl<'a> App<'a> {
                     });
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();
+                let apply_game_mode =
+                    self.launcher.settings.webos_game_mode && running.role != AppRole::InputOnly;
+                let expect_hdr = running.media.hdr_active();
+                self.game_mode_hdr_applied = expect_hdr;
+                self.game_mode.stream_started(apply_game_mode, expect_hdr);
                 self.running = Some(running);
                 self.sync_telemetry();
                 self.sync_stream_input_mode();

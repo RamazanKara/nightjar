@@ -141,6 +141,9 @@ pub struct PlatformHooks {
     /// Rooted LG webOS TVs: whether Homebrew Channel's root environment is visible to Nightjar so
     /// the receive-buffer and OOM-score switch can work.
     pub webos_root_tune_supported: fn() -> bool,
+    /// Rooted LG webOS TVs: whether Homebrew Channel reports root access so Nightjar can switch
+    /// the TV's picture and sound profiles during a stream.
+    pub webos_game_mode_supported: fn() -> bool,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -202,6 +205,10 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     webos_root_tune_supported: || WEBOS_ROOT_TUNE_FOR_TEST.with(Cell::get),
     #[cfg(not(test))]
     webos_root_tune_supported: || false,
+    #[cfg(test)]
+    webos_game_mode_supported: || WEBOS_GAME_MODE_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    webos_game_mode_supported: || false,
 };
 
 impl Default for PlatformHooks {
@@ -225,6 +232,13 @@ thread_local! {
     static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
     static WEBOS_ROOT_TUNE_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+    static WEBOS_GAME_MODE_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Overrides [`PlatformHooks::webos_game_mode_supported`] on the current test thread.
+#[cfg(test)]
+pub(crate) fn set_webos_game_mode_for_test(supported: bool) {
+    WEBOS_GAME_MODE_FOR_TEST.with(|f| f.set(supported));
 }
 
 /// Gives this test's thread a sound system that takes "Sound output delay", or one that doesn't.

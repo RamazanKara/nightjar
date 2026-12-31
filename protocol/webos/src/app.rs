@@ -137,6 +137,11 @@ pub enum Event {
     },
     /// The TV's menu language, which "System default" follows.
     SystemLanguage(String),
+    /// Homebrew Channel root probe finished for optional TV Game Mode switching.
+    GameModeProbed {
+        /// True when a saved snapshot needs explicit user confirmation to restore or discard.
+        offer_recovery: bool,
+    },
     /// The answer to a PC added by hand, with the address as it was typed.
     Added {
         address: String,
@@ -571,6 +576,10 @@ pub struct App<'a> {
     hdr_cal: crate::hdr_calibration::Presenter,
     /// Last applied value of `webos_root_tune` so turning the switch on applies immediately.
     root_tune_enabled: bool,
+    /// Optional rooted TV Game Mode switcher (via Homebrew Channel) with crash-safe restore.
+    game_mode: crate::game_mode::GameMode,
+    /// Whether the active stream's HDR transition has already triggered HDR Game Mode switching.
+    game_mode_hdr_applied: bool,
 }
 
 impl<'a> App<'a> {
@@ -618,6 +627,7 @@ impl<'a> App<'a> {
         crate::locale::ask(&tx);
         let display = crate::settings::tv_display(None, None, webos_major);
         let dir = crate::paths::data_dir();
+        let game_mode = crate::game_mode::GameMode::new(&dir);
         // The TV app's own settings before the shared catalog: cleared, not carried over.
         let _ = std::fs::remove_file(dir.join("webos_settings.json"));
         let first_start = !dir.join("settings.json").exists();
@@ -627,6 +637,7 @@ impl<'a> App<'a> {
         if root_tune_enabled {
             crate::root_tune::apply_async();
         }
+        game_mode.start_probe(settings.webos_game_mode, &tx);
         if !settings.stream_tips
             && let Err(error) = store.disable_tips(std::iter::empty())
         {
@@ -727,6 +738,8 @@ impl<'a> App<'a> {
             polling_paused: false,
             hdr_cal: crate::hdr_calibration::Presenter::default(),
             root_tune_enabled,
+            game_mode,
+            game_mode_hdr_applied: false,
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
@@ -929,10 +942,13 @@ impl<'a> App<'a> {
         self.save_open_page();
         self.hdr_cal.close();
         self.release_stream_inputs();
+        self.game_mode.restore_before_unload();
+        self.game_mode_hdr_applied = false;
         if let Some(running) = self.running.take() {
             self.pads.stream_ended(self.sdl);
             stream::stop(running, None);
         }
+        self.game_mode.restore_remaining_sync();
         self.close_stream_keyboard();
         self.sync_stream_input_mode();
         if let Some(connecting) = self.connecting.take() {
