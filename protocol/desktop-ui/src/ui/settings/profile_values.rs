@@ -39,10 +39,23 @@ impl ProfileValues {
         self.own.has(keys) || self.own.has(written_by(id))
     }
 
+    /// The Quick settings row `id` writes several settings at once. Where it says that it is the profile's,
+    /// all it changed in `shown` goes there, also what the profile left to the main settings before.
+    pub(super) fn keep_row(&mut self, id: &'static str, shown: &Settings) {
+        if !self.sets(id, &[id]) {
+            return;
+        }
+        let before = self.shown();
+        for key in written_by(id).iter().chain([&id]) {
+            if before.field_differs(shown, key) {
+                self.own.capture(shown, &[key]);
+            }
+        }
+    }
+
     /// Takes what the rows left in `shown` apart again: what the profile sets goes into it, all else into
     /// the main settings, whose own values under the profile stay.
     fn split(&mut self, shown: &Settings) -> Settings {
-        // The choices of Quick settings write several settings at once, none of them their own row.
         let applied = self.shown();
         let changed: Vec<String> = self
             .own

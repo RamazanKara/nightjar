@@ -1111,6 +1111,13 @@ impl Rows<'_> {
         std::mem::take(&mut self.reset_clicked)
     }
 
+    /// Saves all the Quick settings row `id` just changed in the profile it says it belongs to.
+    pub(super) fn keep_in_profile(&mut self, id: &'static str, s: &Settings) {
+        if let Some(profile) = self.profile.as_deref_mut() {
+            profile.keep_row(id, s);
+        }
+    }
+
     /// Overrides the Reset button's default tooltip text and differs flag on the next row.
     pub(super) fn custom_reset(&mut self, default: &'static str, differs: bool) {
         self.custom_reset = Some((default, differs));

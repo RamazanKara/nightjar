@@ -3792,3 +3792,4 @@
 ["Always on", "Всегда включён"]
 ["Turn off after {} minutes without input", "Выключать через {} минут без ввода"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "«Всегда включён» не даёт экрану погаснуть всю трансляцию. Если выбрать время, то после такого перерыва без ввода действует тайм-аут экрана или заставка самой системы, а любой ввод снова удерживает экран включённым. Трансляция продолжается."]
+["This also turns off the profile {}. Undo brings both back.", "Профиль {} тоже будет отключён. «Отменить» вернёт и то, и другое."]

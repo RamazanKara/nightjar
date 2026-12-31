@@ -3792,3 +3792,4 @@
 ["Always on", "Her zaman açık"]
 ["Turn off after {} minutes without input", "{} dakika giriş olmazsa kapat"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "Her zaman açık, ekranı tüm yayın boyunca açık tutar. Bir süre seçerseniz, o süre boyunca giriş olmadığında sisteminizin kendi ekran zaman aşımı ya da ekran koruyucusu devreye girer; herhangi bir giriş ekranı yeniden açık tutar. Yayın devam eder."]
+["This also turns off the profile {}. Undo brings both back.", "Bu, {} profilini de kapatır. “Geri al” ikisini de geri getirir."]

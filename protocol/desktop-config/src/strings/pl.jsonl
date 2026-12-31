@@ -3792,3 +3792,4 @@
 ["Always on", "Zawsze włączony"]
 ["Turn off after {} minutes without input", "Wyłącz po {} minutach bez aktywności"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "„Zawsze włączony” nie pozwala ekranowi zgasnąć przez całą transmisję. Po wybraniu czasu, gdy tak długo nie będzie aktywności, zadziała wygaszanie ekranu lub wygaszacz Twojego systemu, a każda akcja znów utrzyma ekran włączony. Transmisja trwa dalej."]
+["This also turns off the profile {}. Undo brings both back.", "Wyłączy to też profil {}. „Cofnij” przywraca jedno i drugie."]

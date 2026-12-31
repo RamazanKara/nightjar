@@ -1,7 +1,7 @@
 //! Presets, Android's one-tap sets of resolution, frame rate and bitrate, as cards that say what each
 //! sets. A press on one shows every value it changes beside the present one, with Apply and Cancel;
-//! afterwards Undo takes the stream settings back as they were, until one of them changes or the page is
-//! left. The preset the settings match is marked, else the value reads Custom. An Apple TV on a TV that
+//! afterwards, and after "Reset stream settings", Undo takes the stream settings back as they were, until
+//! one of them changes or the page is left. The preset the settings match is marked, else the value reads Custom. An Apple TV on a TV that
 //! shows 120 Hz has two more ([`presets::TvPreset`]).
 //!
 //! The player's own profiles stand before them (nightjar#524): one press puts a profile in use, another
@@ -33,6 +33,27 @@ impl PresetCard {
         }
     }
 }
+
+/// What "Reset stream settings" replaces (`simple_apply`).
+const RESET: [&str; 17] = [
+    "width",
+    "height",
+    "native_scale",
+    "fps",
+    "bitrate_kbps",
+    "lower_bitrate",
+    "adaptive_quality",
+    "codec",
+    "hdr",
+    "vrr",
+    "vrr_tear_free",
+    "vsync",
+    "fractional_vsync",
+    "frame_pacing",
+    "simple_smoothness",
+    "simple_picture",
+    "simple_hdr",
+];
 
 /// The values in the comparison, each with whether it shows unchanged too.
 const LINES: [(&str, &str, bool); 8] = [
@@ -118,9 +139,16 @@ struct Undo {
     /// The stream settings as the preset left them.
     after: (u64, u64),
     custom: (Option<Screen>, Option<Screen>),
-    preset: PresetCard,
-    /// The profile the preset took out of use.
-    profile: Option<u64>,
+    /// None: "Reset stream settings".
+    preset: Option<PresetCard>,
+    /// The profile in use before, and the one still in use afterwards, which a rule chose.
+    profile: (Option<u64>, Option<u64>),
+}
+
+impl Undo {
+    fn changes(&self) -> &'static [&'static str] {
+        self.preset.map_or(&RESET, PresetCard::changes)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -141,6 +169,11 @@ impl PresetCards {
         };
         self.land = Some(Land::Card(Choice::Preset(preset)));
         true
+    }
+
+    /// The way back from "Reset stream settings" just came: the focus goes there.
+    pub(in crate::ui) fn lands_on_undo(&self) -> bool {
+        self.undo.is_some() && self.land == Some(Land::Undo)
     }
 
     /// The cards were last drawn in a frame before `frame`: another section, a search, the list or another
@@ -226,12 +259,10 @@ impl Launcher {
         // Back on the page after another one.
         cards.leave_before(frame.saturating_sub(1));
         cards.drawn = frame;
-        if cards
-            .undo
-            .as_ref()
-            .is_some_and(|undo| undo.after != self.settings.keys_digest(undo.preset.changes()))
-            || in_use.is_some()
-        {
+        if cards.undo.as_ref().is_some_and(|undo| {
+            undo.after != self.settings.keys_digest(undo.changes())
+                || undo.profile.1 != in_use.as_ref().map(|(id, _)| *id)
+        }) {
             cards.undo = None;
         }
         let vrr_capable = self.vrr_capable();
@@ -646,28 +677,55 @@ impl Launcher {
                 view.land = None;
             }
         } else if apply.clicked() {
-            let mut before = Overrides::default();
-            before.capture(&self.settings, preset.changes());
-            let custom = (self.custom_size.take(), self.custom_fps.take());
-            let profile = self.active_profile().map(|p| p.id);
-            if profile.is_some() {
-                self.profiles.choose(None);
-                commands.push(Command::SaveProfiles);
-            }
             let hz = self.display.reported_refresh_hz();
-            preset.apply(&mut self.settings, hz);
-            let view = &mut self.settings_view.presets;
-            view.draft = None;
-            view.undo = Some(Undo {
-                before,
-                after: self.settings.keys_digest(preset.changes()),
-                custom,
-                preset,
-                profile,
-            });
-            view.land = apply.has_focus().then_some(Land::Undo);
-            commands.push(Command::SaveSettings);
+            self.replace_stream_settings(Some(preset), commands, |s| preset.apply(s, hz));
+            self.settings_view.presets.land = apply.has_focus().then_some(Land::Undo);
         }
+    }
+
+    /// Replaces the main settings with `preset`'s, or with the recommended ones, and takes the profile in
+    /// use out of it, as its values would stand over the new ones. Undo brings both back.
+    fn replace_stream_settings(
+        &mut self,
+        preset: Option<PresetCard>,
+        commands: &mut Vec<Command>,
+        apply: impl FnOnce(&mut Settings),
+    ) {
+        let in_use = |l: &Self| l.active_profile().map(|p| p.id);
+        let mut undo = Undo {
+            before: Overrides::default(),
+            after: (0, 0),
+            custom: (self.custom_size.take(), self.custom_fps.take()),
+            preset,
+            profile: (in_use(self), None),
+        };
+        undo.before.capture(&self.settings, undo.changes());
+        if undo.profile.0.is_some() && !self.profile_decided() {
+            self.profiles.choose(None);
+            commands.push(Command::SaveProfiles);
+        }
+        apply(&mut self.settings);
+        undo.after = self.settings.keys_digest(undo.changes());
+        undo.profile.1 = in_use(self);
+        let view = &mut self.settings_view.presets;
+        view.draft = None;
+        view.undo = Some(undo);
+        commands.push(Command::SaveSettings);
+    }
+
+    /// "Reset stream settings", with the way back at the top of Quick settings.
+    pub(super) fn reset_with_undo(
+        &mut self,
+        ctx: &egui::Context,
+        commands: &mut Vec<Command>,
+        apply: impl FnOnce(&mut Settings),
+    ) {
+        self.replace_stream_settings(None, commands, apply);
+        self.settings_view.open(QUICK_SETTINGS);
+        let view = &mut self.settings_view.presets;
+        view.land = Some(Land::Undo);
+        // From the search the cards come with the next frame: what they hold is not another page's.
+        view.drawn = ctx.cumulative_frame_nr();
     }
 
     fn preset_undo(&mut self, ui: &mut Ui, commands: &mut Vec<Command>) {
@@ -700,13 +758,18 @@ impl Launcher {
         if button.clicked()
             && let Some(undo) = view.undo.take()
         {
-            view.land = button
-                .has_focus()
-                .then_some(Land::Card(Choice::Preset(undo.preset)));
+            let card = undo.preset.map(Choice::Preset);
+            let card = card.or(undo.profile.0.map(Choice::Own));
+            if button.has_focus() {
+                view.land = card.map(Land::Card);
+                if card.is_none() {
+                    self.restore_key = Some(STREAM_RESET_LINK.to_owned());
+                }
+            }
             self.settings = undo.before.apply(&self.settings);
             (self.custom_size, self.custom_fps) = undo.custom;
-            if undo.profile.is_some() {
-                self.profiles.choose(undo.profile);
+            if undo.profile.0 != undo.profile.1 {
+                self.profiles.choose(undo.profile.0);
                 commands.push(Command::SaveProfiles);
             }
             commands.push(Command::SaveSettings);

@@ -118,6 +118,7 @@ pub(super) fn draw_video_sections(
             choices.smoothness = simple::Smoothness::Auto;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Smoothness);
         }
+        rows.keep_in_profile("simple_smoothness", s);
         // Picture quality
         let (mut choices, _) = simple_state(s, &display, &caps, vrr_capable);
         let picture_custom = simple_row_custom(s, &display, &caps, vrr_capable, SimpleRow::Picture);
@@ -157,6 +158,7 @@ pub(super) fn draw_video_sections(
             choices.picture = simple::Picture::Auto;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Picture);
         }
+        rows.keep_in_profile("simple_picture", s);
         // The size and rate the next stream asks for, with a direct jump to Video, where they change.
         const SCREEN: &str = "simple_screen";
         rows.action(SCREEN);
@@ -217,6 +219,7 @@ pub(super) fn draw_video_sections(
             choices.hdr = simple::Hdr::Off;
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Hdr);
         }
+        rows.keep_in_profile("simple_hdr", s);
         // This resets settings outside this section too, so explain the scope before applying it.
         rows.action("simple_back");
         setting_row(

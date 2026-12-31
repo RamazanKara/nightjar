@@ -152,14 +152,16 @@ fn a_change_there_is_saved_in_the_profile_and_all_else_in_the_main_settings() {
     assert_eq!(f.l.settings, Settings { fps: 30, ..main });
 }
 
-/// A choice of Quick settings writes several settings: each goes where the stream takes it from.
+/// A choice of Quick settings writes several settings. Where the row says that it is saved in the profile,
+/// all of them are, and the main settings stay as they are.
 #[test]
-fn a_quick_choice_reaches_the_profile_and_the_main_settings() {
+fn a_quick_choice_of_the_profile_leaves_the_main_settings_alone() {
     let main = Settings {
         lower_bitrate: LowerBitrate::WhenFramesLost,
         ..Settings::default()
     };
     let (mut f, _) = with_quality(main, r#"{"bitrate_kbps":80000,"adaptive_quality":"Off"}"#);
+    let main = f.l.settings.clone();
     in_section(&mut f, "Quick settings");
     click_value(&mut f, "Picture quality", "Custom");
     f.settle();
@@ -167,10 +169,57 @@ fn a_quick_choice_reaches_the_profile_and_the_main_settings() {
     f.settle();
     assert_eq!(
         own(&f),
-        serde_json::json!({"bitrate_kbps":0,"adaptive_quality":"Off"})
+        serde_json::json!({"bitrate_kbps":0,"adaptive_quality":"Off","lower_bitrate":"pc"})
     );
-    assert_eq!(f.l.settings.lower_bitrate, LowerBitrate::Off);
+    assert_eq!(f.l.settings, main);
     assert!(!row_words(&f, "Picture quality").contains(&"Custom"));
+}
+
+/// The same for each of these rows, chosen or reset; a row the profile sets nothing of stays the main
+/// settings'.
+#[test]
+fn each_quick_row_saves_what_it_changes_in_one_place() {
+    let main = Settings {
+        frame_pacing: crate::config::FramePacing::Smoothness,
+        simple_smoothness: simple::Smoothness::Smoothest,
+        ..Settings::default()
+    };
+    let quick = |own: &str| {
+        let (mut f, _) = with_quality(main.clone(), own);
+        f.l.hdr_display = true;
+        f.l.settings_view.hdr_probed = true;
+        in_section(&mut f, "Quick settings");
+        f
+    };
+    let mut f = quick(r#"{"vsync":false}"#);
+    click_stop(&mut f, "Stream smoothness", "Balanced");
+    f.settle();
+    assert_eq!(f.l.settings, main);
+    let kept = f.l.profiles.entries[0].settings.apply(&main);
+    assert_eq!(kept.frame_pacing, crate::config::FramePacing::Balanced);
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Balanced")
+    );
+    assert!(reset_line(&mut f, "Stream smoothness"));
+    f.settle();
+    assert_eq!(f.l.settings, main);
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Auto (recommended)")
+    );
+    let mut f = quick(r#"{"hdr":true}"#);
+    click_value(&mut f, "HDR", "Auto (recommended)");
+    f.settle();
+    click_last(&mut f, "Off");
+    f.settle();
+    assert_eq!(f.l.settings, main);
+    assert_eq!(own(&f)["hdr"], serde_json::json!(false));
+    let mut f = quick(r#"{"fps":90}"#);
+    click_stop(&mut f, "Stream smoothness", "Balanced");
+    f.settle();
+    assert_eq!(own(&f), serde_json::json!({"fps":90}));
+    assert_ne!(f.l.settings, main);
 }
 
 #[test]

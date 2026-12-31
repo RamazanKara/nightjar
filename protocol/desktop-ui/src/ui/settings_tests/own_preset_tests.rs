@@ -79,6 +79,62 @@ fn a_preset_takes_the_profile_out_of_use_and_undo_brings_it_back() {
     assert_eq!(f.l.settings, main);
 }
 
+/// The question names the profile that goes with the settings, and Undo brings both back, for keys too.
+#[test]
+fn a_stream_reset_turns_the_profile_off_and_undo_brings_both_back() {
+    for searching in [false, true] {
+        let (mut f, [films, _]) = quick(vec2(1280.0, 2000.0));
+        f.l.settings.bitrate_kbps = 45_000;
+        f.l.settings.codec = crate::config::CodecPreference::Av1;
+        f.l.profiles.active = Some(films);
+        if searching {
+            f.l.settings_view.query = "Reset stream settings".into();
+        }
+        f.settle();
+        let main = f.l.settings.clone();
+        click_value(&mut f, "Reset stream settings", "Reset");
+        f.settle();
+        let words = "This also turns off the profile Films. Undo brings both back.";
+        assert!(shows(&f, words), "{:?}", f.drawn);
+        assert_eq!(f.l.profiles.active, Some(films), "nothing changed yet");
+        assert!(saves(&click_last(&mut f, "Reset")));
+        f.settle();
+        assert_eq!(f.l.profiles.active, None);
+        assert_eq!(f.l.settings.bitrate_kbps, 0);
+        assert_eq!(f.l.settings_view.section, "Quick settings");
+        assert_eq!(f.l.focused_key.as_deref(), Some("preset-undo"));
+        assert!(saves(&f.press(Key::Enter)));
+        f.settle();
+        assert_eq!(f.l.profiles.active, Some(films));
+        assert_eq!(f.l.settings, main);
+        assert_eq!(f.ctx.memory(|m| m.focused()), Some(card(films)));
+    }
+}
+
+/// A rule's profile stays in use whatever is reset: the question says so rather than promise it.
+#[test]
+fn a_stream_reset_leaves_a_profile_that_a_rule_chose() {
+    let (mut f, [films, _]) = quick(vec2(1280.0, 2000.0));
+    f.l.profiles.automatic = true;
+    f.l.profiles.home = Some(films);
+    f.l.profiles.wifi = Some(films);
+    f.l.profiles.mobile = Some(films);
+    f.l.network.wifi = true;
+    f.l.settings.bitrate_kbps = 45_000;
+    f.settle();
+    let main = f.l.settings.clone();
+    click_value(&mut f, "Reset stream settings", "Reset");
+    f.settle();
+    assert!(!f.drawn.iter().any(|t| t.starts_with("This also turns off")));
+    click_last(&mut f, "Reset");
+    f.settle();
+    assert_eq!(f.l.settings.bitrate_kbps, 0);
+    assert_eq!(f.l.active_profile().map(|p| p.id), Some(films));
+    click_text(&mut f, "Undo");
+    f.settle();
+    assert_eq!(f.l.settings, main);
+}
+
 /// While a screen or network rule decides, a press would change nothing a stream uses.
 #[test]
 fn a_rule_that_decides_leads_to_the_profiles_page() {

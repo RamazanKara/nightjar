@@ -3792,3 +3792,4 @@
 ["Always on", "Toujours allumé"]
 ["Turn off after {} minutes without input", "Éteindre après {} minutes sans action"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "« Toujours allumé » garde l'écran allumé pendant tout le stream. Avec une durée, la mise en veille de l'écran ou l'économiseur d'écran de votre système reprend la main après ce temps sans action, et toute action garde de nouveau l'écran allumé. Le stream continue."]
+["This also turns off the profile {}. Undo brings both back.", "Cela désactive aussi le profil {}. « Annuler » rétablit les deux."]

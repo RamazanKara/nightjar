@@ -3792,3 +3792,4 @@
 ["Always on", "常にオン"]
 ["Turn off after {} minutes without input", "{}分間操作がなければオフ"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "「常にオン」では、ストリーミング中ずっと画面がオンのままになります。時間を選ぶと、その時間操作がないときにシステム自体の画面消灯やスクリーンセーバーが働き、何か操作すると再び画面をオンに保ちます。ストリーミングは続きます。"]
+["This also turns off the profile {}. Undo brings both back.", "プロファイル{}もオフになります。「元に戻す」で両方とも元の状態に戻ります。"]

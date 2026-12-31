@@ -3792,3 +3792,4 @@
 ["Always on", "Immer an"]
 ["Turn off after {} minutes without input", "Nach {} Minuten ohne Eingabe ausschalten"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "„Immer an“ lässt den Bildschirm für den ganzen Stream an. Mit einer Zeit gilt nach so langer Pause ohne Eingabe wieder das Bildschirm-Timeout oder der Bildschirmschoner deines Systems, und jede Eingabe hält den Bildschirm wieder an. Der Stream läuft weiter."]
+["This also turns off the profile {}. Undo brings both back.", "Das schaltet auch das Profil {} aus. „Rückgängig“ holt beides zurück."]

@@ -1815,7 +1815,11 @@ impl Launcher {
     }
 
     /// Use the current screen's capabilities, as a choice in Quick settings would.
-    pub(super) fn reset_stream_settings(&mut self, commands: &mut Vec<Command>) {
+    pub(super) fn reset_stream_settings(
+        &mut self,
+        ctx: &egui::Context,
+        commands: &mut Vec<Command>,
+    ) {
         if self.screen != Screen::Settings {
             return;
         }
@@ -1825,17 +1829,13 @@ impl Launcher {
             Self::vrr_offered_for(self.tearing_supported),
         );
         let before_sharp_color = sharp_color(&self.settings);
-        simple_apply(
-            &mut self.settings,
-            &self.display,
-            &caps,
-            simple::recommended(&caps),
-        );
-        (self.custom_size, self.custom_fps) = (None, None);
+        let display = self.display;
+        self.reset_with_undo(ctx, commands, |s| {
+            simple_apply(s, &display, &caps, simple::recommended(&caps));
+        });
         if sharp_color(&self.settings) != before_sharp_color {
             commands.push(Command::AskFullChromaAgain);
         }
-        commands.push(Command::SaveSettings);
     }
 
     /// Settings at one of its sections with the focus on its rows: leaving a stream for the controller editor opens it so.

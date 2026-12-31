@@ -3792,3 +3792,4 @@
 ["Always on", "Luôn bật"]
 ["Turn off after {} minutes without input", "Tắt sau {} phút không thao tác"]
 ["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "Luôn bật giữ màn hình sáng trong suốt buổi stream. Khi chọn thời gian, sau chừng đó không thao tác, thời gian tắt màn hình hoặc trình bảo vệ màn hình của hệ thống sẽ hoạt động, và mọi thao tác lại giữ màn hình sáng. Stream vẫn tiếp tục."]
+["This also turns off the profile {}. Undo brings both back.", "Thao tác này cũng tắt hồ sơ {}. “Hoàn tác” khôi phục cả hai."]
