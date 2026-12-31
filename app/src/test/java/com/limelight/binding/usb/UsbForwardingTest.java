@@ -187,6 +187,35 @@ public class UsbForwardingTest {
         return tablet;
     }
 
+    private static android.hardware.usb.UsbInterface face(int kind) {
+        android.hardware.usb.UsbInterface face = Shadow.newInstanceOf(android.hardware.usb.UsbInterface.class);
+        ReflectionHelpers.setField(face, "mClass", kind);
+        return face;
+    }
+
+    /** Android sees nothing of what these do, so the stream asks (nightjar#526). */
+    @Test
+    public void whatAPersonPlaysWithCountsAsInputWhileItIsForwardedAndADriveDoesNot() {
+        int[] taken = {0};
+        forwarding.setOnInputTaken(() -> taken[0]++);
+        UsbDevice drive = device("/dev/bus/usb/001/007", "Drive", 0, 0x0781, 0x5567, face(UsbConstants.USB_CLASS_MASS_STORAGE));
+        UsbDevice pad = device("/dev/bus/usb/001/008", "Pad", 0, 0x054c, 0x0ce6, face(UsbConstants.USB_CLASS_AUDIO),
+                face(UsbConstants.USB_CLASS_HID));
+        shadowUsb().addOrUpdateUsbDevice(drive, true);
+        shadowUsb().addOrUpdateUsbDevice(pad, true);
+        forwarding.choose(drive);
+        worker.runAll();
+        assertFalse(forwarding.takesInput());
+        assertEquals(0, taken[0]);
+        forwarding.choose(pad);
+        assertTrue("already while it is being attached", forwarding.takesInput());
+        assertEquals("picked or plugged in", 1, taken[0]);
+        worker.runAll();
+        assertTrue(forwarding.takesInput());
+        forwarding.stop();
+        assertFalse(forwarding.takesInput());
+    }
+
     @Test
     public void theListIsReadAsTheEngineWritesIt() throws Exception {
         List<UsbForwarding.Attachment> list = UsbForwarding.Attachment.parseList("[" + entry(3, "opening", null) + ","
@@ -308,7 +337,8 @@ public class UsbForwardingTest {
         for (int code : codes) texts.add(UsbForwarding.codeReason(code));
         assertEquals(codes.length, texts.size());
         assertFalse(texts.contains(R.string.usb_forwarding_reason_unknown));
-        String[] reasons = {"permission", "disabled", "limit", "driver", "tunnel_timeout", "device_error", "session_end"};
+        String[] reasons = {"permission", "disabled", "limit", "driver", "tunnel_timeout", "device_error", "session_end",
+                "locked", "network_adapter", "too_many", "restart"};
         texts.clear();
         for (String reason : reasons) texts.add(UsbForwarding.reasonString(reason));
         assertEquals(reasons.length, texts.size());
@@ -580,7 +610,7 @@ public class UsbForwardingTest {
         assertFalse("Automatic off and nothing marked: no more questions", filterEnabled());
     }
 
-    /** The switch before 8.4, as an update finds it: the PC's Set up decides now. */
+    /** The switch before 8.3.2, as an update finds it: the PC's Set up decides now. */
     @Test
     public void theOldSwitchKeepsWhatItSaidAboutTheMarkedDevices() {
         android.content.SharedPreferences settings =
@@ -624,6 +654,9 @@ public class UsbForwardingTest {
         forwarding.setDeviceReleaser(d -> order.add("released, " + connections.size() + " opened"));
         waitsForTheSignIn(pad);
         order.clear();
+        assertFalse("Android sees what is done with it (nightjar#526)", forwarding.takesInput());
+        int[] taken = {0};
+        forwarding.setOnInputTaken(() -> taken[0]++);
         assertEquals("Android and our drivers may have it", 1, connections.get(0).closes);
         assertFalse(UsbForwarding.isForwardingDevice(pad));
         assertTrue(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
@@ -633,6 +666,8 @@ public class UsbForwardingTest {
         bridge.changed("[" + entry(7, "ready", null) + "]");
         assertEquals(java.util.Arrays.asList("keys up", "released, 1 opened"), order);
         assertTrue(UsbForwarding.isForwardingDevice(pad));
+        assertTrue(forwarding.takesInput());
+        assertEquals("somebody is there", 1, taken[0]);
         assertFalse(com.limelight.binding.input.driver.UsbDriverService.shouldClaimDevice(context, pad, prefs));
         worker.runAll();
         assertEquals(Collections.singletonList("7 41 /dev/bus/usb/001/003"), bridge.resumed);

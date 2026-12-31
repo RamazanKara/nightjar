@@ -56,7 +56,6 @@ const HIDDEN: &[&str] = &[
     "display_output",
     "amd_low_latency_decode",
     "amd_stable_clocks",
-    "steamos_dock_vrr_recovery",
     // An agent's program would run on this device beside Nightjar, where no app can reach another's.
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
@@ -78,8 +77,6 @@ pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "safe_area_fit",
     "flip_screen",
     "external_display",
-    "home_button_home_screen",
-    "floating_button_stick_clicks",
     "show_onscreen_controls",
     "osc_below",
     "osc_auto_hide",

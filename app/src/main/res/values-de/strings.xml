@@ -455,7 +455,7 @@
     <string name="scut_unreadable">Diese Verknüpfung kann nicht gelesen werden. Starte das Spiel stattdessen über deine PCs.</string>
     <string name="scut_which_pc">Welcher PC?</string>
     <string name="pair_unverified">Der PC hat die Identitätsprüfung nicht bestanden, daher wurde nichts gekoppelt. Ein anderes Gerät in diesem Netzwerk gibt sich womöglich als dein PC aus: Kopple nur in einem Netzwerk, dem du vertraust.</string>
-    <string name="pair_older_way">Dieser PC bietet das sichere Koppeln nicht mehr an. Aktualisiere Rubylight dort.</string>
+    <string name="pair_older_way">Aktualisiere Rubylight auf diesem PC. Er bietet das sichere Koppeln nicht mehr an.</string>
     <string name="conn_stage_finding">PC wird gesucht</string>
     <string name="conn_stage_setup">Stream wird eingerichtet</string>
     <string name="conn_stage_stream">Stream wird gestartet</string>
@@ -1190,7 +1190,7 @@
     <string name="frame_generation_reconnects">%1$s (verbindet Stream neu)</string>
     <string name="frame_generation_both">Der PC erzeugt ebenfalls Bilder. Kleine Fehler summieren sich, daher reicht meist eines von beiden.</string>
     <string name="stream_auto_smoother">Für flüssigeres Spielen wurde die Bitrate auf %1$.1f Mbps gesenkt.</string>
-    <string name="stream_video_safe">Nachdem das Bild stehen blieb, hat sich Nightjar mit einfacheren Bildeinstellungen neu verbunden.</string>
+    <string name="stream_video_safe">Das Bild blieb stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
     <string name="stream_video_restored">Nach dem Bildausfall hat Nightjar die letzte automatische Änderung rückgängig gemacht.</string>
     <string name="ws_device_access">Gerätezugriff · %1$s</string>
     <string name="ws_access_view">Ansehen</string>
@@ -1220,4 +1220,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Eigene Decoder-Flags: übersprungen (vom Decoder abgelehnt)</string>
     <string name="title_hdr_window_color_mode">HDR-Fensterfarbmodus</string>
     <string name="summary_hdr_window_color_mode">Wenn HDR blass oder zu dunkel wirkt, kannst du ab Android 14 ein HDR-Fenster anfordern. Das kann die GPU stärker belasten oder die Helligkeit der Einblendungen ändern.</string>
+    <string name="stream_video_safe_after_crash">Beim letzten Mal blieb das Bild stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
 </resources>

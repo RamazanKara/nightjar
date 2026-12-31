@@ -330,7 +330,7 @@ fn the_stream_controls_offer_usb_devices_only_when_the_pc_does() {
 fn a_pc_that_is_not_ready_says_what_is_missing() {
     let caps = nightjar_policy::http::ServerInfo::parse(
         "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort>\
-         <PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><RustHostVersion>8.4.0</RustHostVersion>\
+         <PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><RustHostVersion>8.3.2</RustHostVersion>\
          <NativeApiVersion>1</NativeApiVersion></root>",
         47989,
     ).unwrap().capabilities;
@@ -358,6 +358,10 @@ fn a_locked_pc_and_the_pcs_new_reasons_have_words_of_their_own() {
     for reason in [UsbReason::Locked, UsbReason::NetworkAdapter, UsbReason::TooMany] {
         assert_ne!(refused(reason), refused(UsbReason::None), "{reason:?}");
     }
+    // The first thing to do once the driver failed before Windows restarted.
+    let failed = |reason| phase_label(&Phase::Ended { state: UsbState::Failed, reason, error: None });
+    assert!(failed(UsbReason::Restart).starts_with("Restart the PC once"));
+    assert_ne!(failed(UsbReason::Restart), failed(UsbReason::Driver));
 }
 
 #[test]

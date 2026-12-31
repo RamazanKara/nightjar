@@ -455,7 +455,7 @@
     <string name="scut_unreadable">Не удаётся прочитать этот ярлык. Запустите игру из списка ПК.</string>
     <string name="scut_which_pc">Какой ПК?</string>
     <string name="pair_unverified">ПК не прошёл проверку подлинности, поэтому сопряжение не выполнено. Возможно, другое устройство в этой сети выдаёт себя за ваш ПК: выполняйте сопряжение только в доверенной сети.</string>
-    <string name="pair_older_way">Этот ПК больше не предлагает безопасный способ сопряжения. Обновите на нём Rubylight.</string>
+    <string name="pair_older_way">Обновите Rubylight на этом ПК. Он больше не предлагает безопасный способ сопряжения.</string>
     <string name="conn_stage_finding">Поиск ПК</string>
     <string name="conn_stage_setup">Подготовка трансляции</string>
     <string name="conn_stage_stream">Запуск трансляции</string>
@@ -1194,7 +1194,7 @@
     <string name="frame_generation_reconnects">%1$s (переподключает трансляцию)</string>
     <string name="frame_generation_both">ПК тоже генерирует кадры. Мелкие ошибки складываются, поэтому обычно достаточно чего-то одного.</string>
     <string name="stream_auto_smoother">Для более плавной игры битрейт снижен до %1$.1f Mbps.</string>
-    <string name="stream_video_safe">Видео остановилось, и Nightjar подключился заново с упрощёнными настройками изображения.</string>
+    <string name="stream_video_safe">Видео остановилось, поэтому в этой трансляции изображение проще. В следующей снова будут ваши настройки.</string>
     <string name="stream_video_restored">Когда видео остановилось, Nightjar отменил последнее автоматическое изменение.</string>
     <string name="ws_device_access">Доступ устройств · %1$s</string>
     <string name="ws_access_view">Просмотр</string>
@@ -1224,4 +1224,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Пользовательские флаги декодера: пропущены (отклонены декодером)</string>
     <string name="title_hdr_window_color_mode">Цветовой режим HDR окна</string>
     <string name="summary_hdr_window_color_mode">Запрашивает у Android 14+ HDR-окно во время HDR-стрима; может увеличить нагрузку на композитинг GPU или изменить яркость оверлеев. Оставьте выключенным, если HDR не выглядит блеклым или тусклым.</string>
+    <string name="stream_video_safe_after_crash">В прошлый раз видео остановилось, поэтому в этой трансляции изображение проще. В следующей снова будут ваши настройки.</string>
 </resources>

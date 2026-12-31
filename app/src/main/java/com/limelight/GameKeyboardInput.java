@@ -826,6 +826,7 @@ final class GameKeyboardInput {
     }
 
     boolean handleKeyDown(KeyEvent event) {
+        game.screenHold.noteInput();
         if (game.isSteamControllerLizardEvent(event.getDevice())) return true;
         boolean remote = routeAsRemoteKey(event);
         if (handleRemoteMenuKey(event, remote)) return true;
@@ -928,6 +929,7 @@ final class GameKeyboardInput {
     }
 
     boolean handleKeyUp(KeyEvent event) {
+        game.screenHold.noteInput();
         if (game.isSteamControllerLizardEvent(event.getDevice())) return true;
         boolean remote = routeAsRemoteKey(event);
         if (handleRemoteMenuKey(event, remote)) return true;
@@ -1017,6 +1019,7 @@ final class GameKeyboardInput {
     }
 
     boolean handleTextInput(CharSequence text) {
+        game.screenHold.noteInput();
         if (!game.grabbedInput || game.conn == null || !game.conn.canSendInput()) {
             return false;
         }

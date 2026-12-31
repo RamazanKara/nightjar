@@ -242,6 +242,7 @@ fn reason_name(reason: UsbReason) -> &'static str {
         UsbReason::Locked => "locked",
         UsbReason::NetworkAdapter => "network_adapter",
         UsbReason::TooMany => "too_many",
+        UsbReason::Restart => "restart",
     }
 }
 

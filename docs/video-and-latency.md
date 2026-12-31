@@ -71,7 +71,7 @@ On Linux, an HDR stream on a compositor that offers HDR10 presents as HDR10 (PQ,
 
 **10-bit SDR color** is for screens without HDR, or with HDR off, where gradients show banding. It streams SDR in 10-bit HEVC or AV1 and needs a Main10 decoder on this device. The PC must offer 10-bit; if it does not, the stream is 8-bit and a message says so once per PC. The PC's display has to be in SDR, because a PC whose display is in HDR sends HDR whatever you chose here, and the status line says so. It is not used with PyroWave, and when HDR is on, HDR wins. The overlay's stream line reads "10-bit SDR" while it is active.
 
-**Sharper colored text** (**Settings → Video**, off by default) keeps colored text and thin lines crisp. On **Automatic**, Nightjar streams full color detail (4:4:4): the codec's own 4:4:4 where this device decodes it and the PC encodes it, else full chroma packed into HEVC or AV1 where both offer it, else 4:2:0, and the app says once per PC why. HDR takes priority over it.
+**Sharper colored text** (**Settings → Video**, off by default) keeps colored text and thin lines crisp. On **Automatic**, Nightjar streams full color detail (4:4:4): the codec's own 4:4:4 where this device decodes it and the PC encodes it, else full chroma packed into HEVC or AV1 where both offer it, else 4:2:0, and the start of the stream says why. HDR takes priority over it.
 
 Nightjar for Windows and Linux has both under **Settings → Video**, with the same names and choices. When a stream starts it decodes a short test picture in each codec and offers the PC only what this device's decoder returns as 4:4:4 or 10-bit pictures; a decoder that can't gets 4:2:0 or 8-bit, and the stream names the reason. On Windows, GPUs whose decoder supports HEVC 4:4:4 decode it in hardware, in 8-bit and 10-bit; with **Sharper colored text** on **Automatic** and **10-bit SDR color** on, Nightjar asks for HEVC 4:4:4 in 10-bit where the PC and this computer support it. When HDR takes priority over YUV 4:4:4, the notice says so.
 
@@ -234,11 +234,12 @@ With a virtual display requested for this stream, Nightjar briefly reconnects to
 
 For other hosts or fixed sizes without in-place resizing, the picture is placed in the turned screen by [Video scaling](#video-scaling), with bars or cropping as chosen, and Nightjar says so once per stream. The same notice appears if the device's decoder cannot switch to the turned size. A stream on an external display ignores the phone's orientation, and the setting is hidden on TVs.
 
-## Screen during a stream on a computer
+## Screen during a stream
 
-A stream keeps the screen on for as long as it runs. **Settings → Display & image → Screen during a stream** can end that after 5, 10, 20 or 30 minutes without input, for when you fall asleep or walk away. From then on the system's own screen timeout or screensaver counts, so the screen goes off that much later. Set those in your system's settings; without one, the screen stays on.
+A stream keeps the screen on for as long as it runs. On Android, Windows, macOS and Linux, **Settings → Display & image → Screen during a stream** can end that after 5, 10, 20 or 30 minutes without input, for when you fall asleep or walk away. From then on the system's own screen timeout or screensaver counts, so the screen goes off that much later. Set those in your system's settings; without one, the screen stays on. A key, a touch, a mouse, a remote or a controller keeps the screen on again. The gyro of a controller does not count, nor does the small drift of a stick at rest. While a mouse, tablet, controller or similar device [goes to the PC over USB](sharing.md#usb-devices), the screen stays on, because Nightjar does not see its input.
 
-The stream keeps running, and Nightjar keeps the computer awake meanwhile. A laptop on battery can still go to sleep if its system decides so. If your system locks itself with the screen, Nightjar silences the sound and the microphone until you unlock it. A key, a touch, a mouse or a controller keeps the screen on again. The gyro of a controller does not count, nor does the small drift of a stick at rest.
+- **On Android**, the same happens as when you turn the screen off yourself: the stream is kept for a while or ends, and it comes back when you return ([Leaving and returning](recovery-and-quality.md#leaving-and-returning)).
+- **On a computer**, the stream keeps running, and Nightjar keeps the computer awake meanwhile. A laptop on battery can still go to sleep if its system decides so. If your system locks itself with the screen, Nightjar silences the sound and the microphone until you unlock it.
 
 ## Foldables
 

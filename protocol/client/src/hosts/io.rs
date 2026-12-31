@@ -367,8 +367,13 @@ impl GuardedJsonFile {
         }
     }
 
+    /// An error when the last read failed: what it returned instead says nothing about the file.
+    pub(crate) fn check_read(&self) -> io::Result<()> {
+        self.unreadable.check_writable(&self.path)
+    }
+
     pub(crate) fn write_bytes(&self, bytes: &[u8]) -> io::Result<()> {
-        self.unreadable.check_writable(&self.path)?;
+        self.check_read()?;
         write_atomic(&self.path, bytes, self.private)
     }
 }

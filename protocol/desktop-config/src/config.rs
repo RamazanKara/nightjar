@@ -219,9 +219,6 @@ pub struct Settings {
     /// Holding the controller's Guide (Home) button this long opens the stream menu; a shorter
     /// press still goes to the PC. 0 is off (one of [`GUIDE_HOLD_MS`], Android's stored values).
     pub guide_hold_ms: u32,
-    /// iPhone and iPad: a short press of the controller's home button shows the Home Screen instead
-    /// of going to the PC. Only with [`Self::guide_hold_ms`], which tells a short press from a hold.
-    pub home_button_home_screen: bool,
     pub gamepad_quit_combo: GamepadQuitCombo,
     /// Buttons held together that open the Control Center, and close it again: Start+Select unless
     /// another is chosen, none when Unset; never the quit combo ([`crate::gamepad_types::menu_combo_mask`]).
@@ -285,9 +282,6 @@ pub struct Settings {
     /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
     /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
     pub amd_stable_clocks: bool,
-    /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
-    /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
-    pub steamos_dock_vrr_recovery: bool,
     pub microphone: bool,
     /// Echo cancellation on the microphone (`stream::microphone`), automatic by default.
     pub mic_echo_cancel: MicEcho,
@@ -521,9 +515,6 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
-    /// iPhone and iPad: L3 and R3 pressed together hide or show that button during a stream. Off by
-    /// default: games use both stick clicks too.
-    pub floating_button_stick_clicks: bool,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).

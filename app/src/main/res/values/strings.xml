@@ -56,7 +56,7 @@
     <string name="pair_incorrect_pin">PIN rejected. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_fail">The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_unverified">The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.</string>
-    <string name="pair_older_way">This PC no longer offers the safe way to pair. Update Rubylight there.</string>
+    <string name="pair_older_way">Update Rubylight on this PC. It no longer offers the safe way to pair.</string>
     <string name="pair_already_in_progress">Another pairing request is pending. Finish it on the PC or wait for it to expire, then try again.</string>
 
     <!-- WOL messages -->
@@ -441,7 +441,7 @@
     <string name="stream_bitrate_help">Setting a speed in Mbps turns off Auto for this stream.</string>
     <string name="stream_bitrate_invalid">Enter a bitrate from 0.5 to %1$d Mbps</string>
     <string name="stream_bitrate_applied">PC applied %1$.1f Mbps</string>
-    <string name="stream_video_safe">Video stopped, so Nightjar reconnected with simpler picture settings.</string>
+    <string name="stream_video_safe">Video stopped, so this stream uses a simpler picture. The next one uses your settings again.</string>
     <string name="stream_video_restored">Nightjar undid the last automatic change after video stopped.</string>
     <string name="stream_auto_smoother">Lowered the bitrate to %1$.1f Mbps for smoother play.</string>
     <string name="summary_bitrate_pyrowave_below_minimum">Below the level where the project’s test scenes kept detail for PyroWave: %1$d Mbps or more at %2$d × %3$d, %4$d fps. Text and textures may lose detail; raise the bitrate or use HEVC or AV1.</string>
@@ -1283,4 +1283,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Custom decoder flags: skipped (rejected by decoder)</string>
     <string name="title_hdr_window_color_mode">HDR window color mode</string>
     <string name="summary_hdr_window_color_mode">Ask Android 14+ to use an HDR window if the picture looks washed out or dim. This may increase GPU load or change overlay brightness.</string>
+    <string name="stream_video_safe_after_crash">Video stopped last time, so this stream uses a simpler picture. The next one uses your settings again.</string>
 </resources>

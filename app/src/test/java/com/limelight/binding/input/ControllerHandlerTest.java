@@ -322,6 +322,34 @@ public class ControllerHandlerTest {
         }
     }
 
+    // nightjar#526: a stick held at its end sends nothing new, and some triggers rest at -1.
+    @Test
+    public void whatIsHeldIsKnownWithoutANewEvent() {
+        ControllerInputReleaseTest.MenuGame activity = Robolectric.buildActivity(ControllerInputReleaseTest.MenuGame.class).get();
+        ControllerHandler handler = new ControllerHandler(activity, new RecordingConnection(), null, new PreferenceConfiguration());
+        ControllerHandler.InputDeviceContext context = ReflectionHelpers.getField(handler, "defaultContext");
+        context.assignedControllerNumber = true;
+        context.leftStickXAxis = android.view.MotionEvent.AXIS_X;
+        context.leftStickYAxis = android.view.MotionEvent.AXIS_Y;
+        context.triggersIdleNegative = true;
+        try {
+            // Left stick, left trigger, whether that is held.
+            float[][] steps = {{0f, -1f, 0}, {0.1f, -0.95f, 0}, {1f, -1f, 1}, {0f, -1f, 0}, {0f, 1f, 1}, {0f, 0f, 1}, {0f, -1f, 0}};
+            for (float[] step : steps) {
+                android.view.MotionEvent.PointerProperties[] props = {new android.view.MotionEvent.PointerProperties()};
+                android.view.MotionEvent.PointerCoords[] coords = {new android.view.MotionEvent.PointerCoords()};
+                coords[0].setAxisValue(android.view.MotionEvent.AXIS_X, step[0]);
+                coords[0].setAxisValue(android.view.MotionEvent.AXIS_BRAKE, step[1]);
+                coords[0].setAxisValue(android.view.MotionEvent.AXIS_GAS, -1f);
+                handler.handleMotionEvent(android.view.MotionEvent.obtain(1000, 1000, android.view.MotionEvent.ACTION_MOVE,
+                        1, props, coords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_JOYSTICK, 0));
+                assertEquals("stick " + step[0] + ", trigger " + step[1], step[2] != 0, handler.holdsInput());
+            }
+        } finally {
+            handler.destroy();
+        }
+    }
+
     // #49: a Retroid's built-in pad is listed as external, so a system Back counts as spare whenever a
     // gamepad is attached, unless a built-in pad has no Select of its own and uses that Back as Select.
     @Test

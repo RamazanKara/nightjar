@@ -601,7 +601,6 @@ impl Streaming {
                     self.overlay_visible,
                     self.settings.lower_bitrate.keeps(),
                     self.bitrate_kept(),
-                    self.settings.hide_connection_warnings,
                 ) {
                     self.link_lowered_told = true;
                     self.show_toast(toast);

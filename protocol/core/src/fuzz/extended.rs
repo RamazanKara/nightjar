@@ -302,6 +302,7 @@ round_trip!(
                 usb::UsbReason::Locked,
                 usb::UsbReason::NetworkAdapter,
                 usb::UsbReason::TooMany,
+                usb::UsbReason::Restart,
             ]),
         )
             .prop_map(|(request_id, state, reason)| usb::UsbMessage::Status {

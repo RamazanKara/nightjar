@@ -35,7 +35,7 @@ pub use meta::{HostMetaEntry, HostMetaStore};
 pub use nightjar_policy::hosts::{
     ALIAS_MAX_CHARS, ALL_PACKED_MODES, EndpointSlot, HostCapabilitiesSnapshot, HostNames,
     HostNotice, HostNoticesState, HostPackedEntry, HostPackedModesState, IdentityFile,
-    NOTICE_FRAME_WARP_UNAVAILABLE, NOTICE_PACKED_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK,
-    PinnedAddress, SharedHostFields, keep_readable_hosts,
+    NOTICE_FRAME_WARP_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK, PinnedAddress, SharedHostFields,
+    keep_readable_hosts,
 };
 pub use store::{HostEntry, HostStore};

@@ -1158,13 +1158,11 @@ fn row_counts_at_defaults() {
 /// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
-/// "Screen during a stream" show on all of them.
+/// "Screen during a stream" show on all of them. Windows and Linux come to the same number.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
     139
-} else if cfg!(windows) {
-    141
 } else {
-    142
+    141
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
@@ -1721,16 +1719,6 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         for (query, key, eligible) in [
             ("Max brightness in HDR", "hdr_max_brightness", ios),
             ("HDR white level", "hdr_white_nits", ios),
-            (
-                "Home button shows the Home Screen",
-                "home_button_home_screen",
-                ios,
-            ),
-            (
-                "L3+R3 for the floating button",
-                "floating_button_stick_clicks",
-                ios,
-            ),
             (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",

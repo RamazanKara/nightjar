@@ -22,4 +22,11 @@
     <string name="stream_orientation_decoder_limit">This device’s decoder cannot take the turned size, so the stream keeps its shape and is scaled to fit.</string>
     <string name="stream_flip_screen">Flip screen 180°</string>
     <string name="stream_flip_unavailable">Screen flip isn’t available in windowed or external-display mode.</string>
+    <string name="title_screen_timeout">Screen during a stream</string>
+    <string name="summary_screen_timeout">Always on keeps the screen on for the whole stream. With a time, your device\'s own screen timeout or screensaver takes over after that long without a key, touch, mouse or controller, and any input keeps the screen on again. Moving a controller\'s gyro does not count.</string>
+    <string name="screen_timeout_never">Always on</string>
+    <string name="screen_timeout_5">Turn off after 5 minutes without input</string>
+    <string name="screen_timeout_10">Turn off after 10 minutes without input</string>
+    <string name="screen_timeout_20">Turn off after 20 minutes without input</string>
+    <string name="screen_timeout_30">Turn off after 30 minutes without input</string>
 </resources>

@@ -168,22 +168,16 @@ impl App {
             .get(&self.launcher.current_display_id)
     }
 
-    /// Computes `(vrr_for_recovery, vrr_for_launch)` for preflight checks.
-    /// Opt-in Linux dock VRR recovery may run when the connector currently reports no VRR, but
-    /// post-preflight warnings and final stream pacing gate strictly on `tearing_supported`.
-    pub(crate) fn vrr_launch_flags(
+    /// Whether this launch plays with VRR on the current display: a video stream, the setting on,
+    /// a fullscreen-like window and a display that can.
+    pub(crate) fn vrr_for_launch(
         small: bool,
         audio_only: bool,
         settings: &config::Settings,
         tearing_supported: bool,
         fullscreen_like: bool,
-    ) -> (bool, bool) {
-        let base = !small && !audio_only && settings.vrr && fullscreen_like;
-        let recovery_override = cfg!(target_os = "linux") && settings.steamos_dock_vrr_recovery;
-        (
-            base && (tearing_supported || recovery_override),
-            base && tearing_supported,
-        )
+    ) -> bool {
+        !small && !audio_only && settings.vrr && fullscreen_like && tearing_supported
     }
 
     /// Synchronizes the cached SteamOS Performance Overlay VRR warning with `vrr_for_launch`:
@@ -206,8 +200,7 @@ impl App {
         false
     }
 
-    /// Recomputes a `LaunchPlan`'s effective VRR flag and pacing mode against `tearing_supported`
-    /// without allowing opt-in dock-recovery flags to override an explicit negative probe.
+    /// Recomputes a `LaunchPlan`'s effective VRR flag and pacing mode against `tearing_supported`.
     pub(crate) fn apply_plan_vrr_pacing(plan: &mut LaunchPlan, tearing_supported: bool) {
         let (pacing, vrr) =
             stream::present::pacing_for(&plan.settings, tearing_supported, plan.packed_modes != 0);
@@ -621,8 +614,6 @@ impl App {
             self.sdr_once &= from == LaunchFrom::Retry;
             #[cfg(windows)]
             self.hdr_switch.new_start();
-            self.dock_vrr_checked = false;
-            self.dock_vrr_note = None;
             self.steamos_vrr_overlay_note = None;
             self.pending_client_commands = None;
         }
@@ -907,7 +898,7 @@ impl App {
         self.packed_probed = None;
         self.library_probe.forget_display();
         if let Some(probe) = &mut self.probe {
-            probe.stale = !probe.is_dock_vrr();
+            probe.stale = true;
         }
     }
 
@@ -999,52 +990,23 @@ impl App {
                 self.ending_probes.push(probe);
             }
             (ProbeStep::Overdue, Some(launch)) => {
-                if probe.is_dock_vrr() {
-                    let (host, app, resume, kind) = launch;
-                    eprintln!(
-                        "nightjar: BenQ GR10 preflight timed out after {} s; continuing stream launch",
-                        DOCK_RECOVERY_TIMEOUT.as_secs()
-                    );
-                    probe.cancel();
-                    self.ending_probes.push(probe);
-                    self.dock_vrr_checked = true;
-                    self.dock_vrr_note = stream::steamos_vrr::gr10_recovery::Outcome::Failed(
-                        stream::steamos_vrr::gr10_recovery::FailReason::DockDidNotReenumerate,
-                    )
-                    .user_warning();
-                    self.launch_ready(host, app, resume, kind);
-                } else {
-                    let app_name = probe.app_name().to_owned();
-                    eprintln!(
-                        "nightjar: the decoder checks did not answer within {} s; the start ends",
-                        PROBE_TIMEOUT.as_secs()
-                    );
-                    self.ending_probes.push(probe);
-                    self.start_failed(launch, Some(app_name), None, stream::connect_timeout_text());
-                }
+                let app_name = probe.app_name().to_owned();
+                eprintln!(
+                    "nightjar: the decoder checks did not answer within {} s; the start ends",
+                    PROBE_TIMEOUT.as_secs()
+                );
+                self.ending_probes.push(probe);
+                self.start_failed(launch, Some(app_name), None, stream::connect_timeout_text());
             }
             (ProbeStep::Failed, Some(launch)) => {
-                if probe.is_dock_vrr() {
-                    let (host, app, resume, kind) = launch;
-                    eprintln!(
-                        "nightjar: BenQ GR10 preflight ended without an answer; continuing stream launch"
-                    );
-                    self.dock_vrr_checked = true;
-                    self.dock_vrr_note = stream::steamos_vrr::gr10_recovery::Outcome::Failed(
-                        stream::steamos_vrr::gr10_recovery::FailReason::StateUnavailable,
-                    )
-                    .user_warning();
-                    self.launch_ready(host, app, resume, kind);
-                } else {
-                    let app_name = probe.app_name().to_owned();
-                    eprintln!("nightjar: a decoder check ended without an answer");
-                    self.start_failed(
-                        launch,
-                        Some(app_name),
-                        None,
-                        tr("The decoder checks could not finish. Connect again.").to_owned(),
-                    );
-                }
+                let app_name = probe.app_name().to_owned();
+                eprintln!("nightjar: a decoder check ended without an answer");
+                self.start_failed(
+                    launch,
+                    Some(app_name),
+                    None,
+                    tr("The decoder checks could not finish. Connect again.").to_owned(),
+                );
             }
             (ProbeStep::Done(result), launch) => {
                 if probe.stale {
@@ -1091,11 +1053,6 @@ impl App {
                                 reason
                             });
                         self.packed_probed = Some((hardware, found));
-                    }
-                    ProbeResult::DockVrrRecovery(outcome) => {
-                        eprintln!("nightjar: BenQ GR10 preflight: {}", outcome.log_code());
-                        self.dock_vrr_checked = true;
-                        self.dock_vrr_note = outcome.user_warning();
                     }
                 }
                 if let Some((host, app, resume, kind)) = launch {
@@ -1203,12 +1160,9 @@ impl App {
             }
         };
         #[cfg(target_os = "ios")]
-        if let Some(why) = self
-            .open_play
-            .run
-            .as_ref()
-            .and_then(|run| crate::open_play::shortcut_refusal(run, host, &app, resume, self.full_chroma_off))
-        {
+        if let Some(why) = self.open_play.run.as_ref().and_then(|run| {
+            crate::open_play::shortcut_refusal(run, host, &app, resume, self.full_chroma_off)
+        }) {
             self.open_play_stop(why);
             return;
         }
@@ -1325,36 +1279,13 @@ impl App {
         let fullscreen_like = settings.window_mode != config::WindowMode::Windowed
             || handheld::gamescope()
             || kms::active();
-        let (vrr_for_recovery, vrr_for_launch) = Self::vrr_launch_flags(
+        let vrr_for_launch = Self::vrr_for_launch(
             small,
             audio_only.is_some(),
             &settings,
             self.launcher.tearing_supported,
             fullscreen_like,
         );
-        // Opt-in SteamOS BenQ GR10 pre-stream dock VRR recovery runs off the UI thread before
-        // presentation probing and host launch; zero side effects when disabled or off Linux.
-        if cfg!(target_os = "linux")
-            && settings.steamos_dock_vrr_recovery
-            && vrr_for_recovery
-            && !self.dock_vrr_checked
-        {
-            eprintln!("nightjar: running opt-in BenQ GR10 dock VRR preflight off the UI thread");
-            let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            self.probe = Some(LaunchProbe::start(
-                ProbeWork::DockVrrRecovery {
-                    enabled: settings.steamos_dock_vrr_recovery,
-                    vrr_active: vrr_for_recovery,
-                    cancel,
-                },
-                media::DeviceRef::of_device(self.renderer_device()),
-                Some((host_id, app_id, resume, kind)),
-                app.name.clone(),
-                Hardware::None,
-                self.waker.clone(),
-            ));
-            return;
-        }
         // Non-blocking SteamOS Gamescope Performance Overlay VRR check: warns clearly if level 0
         // is detected while VRR is genuinely enabled on this display, clearing any stale warning
         // if VRR is inactive.
@@ -1478,8 +1409,8 @@ impl App {
         let kms_auto = hdr_auto && kms::active();
         // Auto can outlive a TV or mode change. Also keep streams needing the shader renderer
         // playable on Apple TV, where only the plain Metal renderer presents HDR.
-        let tv_sdr = cfg!(target_os = "tvos")
-            && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
+        let tv_sdr =
+            cfg!(target_os = "tvos") && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
         match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, kms_auto || tv_sdr) {
             handheld::HdrStream::Refuse => {
                 let why = sdl::output_decision().and_then(Result::err).map_or(
@@ -1515,7 +1446,10 @@ impl App {
                 eprintln!("nightjar: HDR asked for, streaming in SDR: {why}");
                 settings.hdr = false;
                 self.hdr_note = Some(if tv_sdr {
-                    trf("HDR is off for this stream. {}", &[&tr("HDR output unavailable")])
+                    trf(
+                        "HDR is off for this stream. {}",
+                        &[&tr("HDR output unavailable")],
+                    )
                 } else if gamescope {
                     tr(HDR_OFF_NOTE).to_owned()
                 } else {
@@ -1713,27 +1647,26 @@ impl App {
             );
             return;
         }
-        let Some(host) = self.hosts.get_mut(host_id) else {
+        let Some(host) = self.hosts.get(host_id) else {
             self.pending_client_commands = None;
             return;
         };
-        let chroma =
-            full_chroma::decide(&mut settings, &mut host.record, &known, refused_now, || {
-                if packed_without_gpu {
-                    eprintln!("nightjar: full chroma: no GPU renderer for its shader pass");
-                    return (0, None);
+        let chroma = full_chroma::decide(&mut settings, &host.record, &known, refused_now, || {
+            if packed_without_gpu {
+                eprintln!("nightjar: full chroma: no GPU renderer for its shader pass");
+                return (0, None);
+            }
+            let modes = match packed_cached {
+                Some(Ok(modes)) => modes,
+                Some(Err(reason)) => {
+                    eprintln!("nightjar: full chroma: no decoder passed the check: {reason}");
+                    0
                 }
-                let modes = match packed_cached {
-                    Some(Ok(modes)) => modes,
-                    Some(Err(reason)) => {
-                        eprintln!("nightjar: full chroma: no decoder passed the check: {reason}");
-                        0
-                    }
-                    None => 0,
-                };
-                packed_modes_that_fit(hardware, modes, size)
-            });
-        if chroma.record_changed || renewed {
+                None => 0,
+            };
+            packed_modes_that_fit(hardware, modes, size)
+        });
+        if renewed {
             self.save_hosts();
         }
         // The restart after a refusal decided without full chroma; the next start is a new one.
@@ -1802,9 +1735,6 @@ impl App {
         // SAFETY: a live window.
         self.launcher.fullscreen_modes =
             fullscreen_modes(unsafe { SDL_GetDisplayForWindow(self.window) });
-        // Re-probe DRM connector VRR capability after any preflight dock recovery has completed;
-        // do NOT let `steamos_dock_vrr_recovery` override a negative connector result for final
-        // pacing if recovery was skipped, failed, or timed out.
         #[cfg(target_os = "linux")]
         crate::startup::refresh_linux_vrr_support(self.window, &mut self.launcher);
         #[cfg(target_os = "macos")]
@@ -1892,6 +1822,7 @@ impl App {
             launch_monitor,
             reconnecting: false,
             pyrowave_fallback_shown: false,
+            full_color_lost_shown: false,
             negotiated_packet_size: 0,
             join: kind == LaunchKind::JoinRunning,
             joined: kind == LaunchKind::JoinRunning,
@@ -1981,9 +1912,7 @@ fn client_commands_for_launch(
     Arc::new(
         nightjar_desktop_media::client_commands::ClientCommandSide::new(
             nightjar_desktop_media::client_commands::ClientCommandRun::new(
-                commands,
-                layer,
-                config_dir,
+                commands, layer, config_dir,
             ),
         ),
     )

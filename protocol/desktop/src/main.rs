@@ -262,10 +262,6 @@ struct App {
     pyrowave_note: Option<String>,
     /// SteamOS Gamescope: non-blocking VRR warning when Steam's Performance Overlay is off.
     steamos_vrr_overlay_note: Option<String>,
-    /// SteamOS BenQ GR10 dock VRR preflight already ran for the launch currently in progress.
-    dock_vrr_checked: bool,
-    /// SteamOS BenQ GR10 dock VRR preflight warning (permission or failure), shown non-blockingly.
-    dock_vrr_note: Option<String>,
     /// Why the pending launch is resuming without full chroma.
     full_chroma_off: Option<app::ChromaRetry>,
     running: bool,
@@ -1552,9 +1548,7 @@ fn init_app_inner(
         packed_note: None,
         pyrowave_note: None,
         steamos_vrr_overlay_note: None,
-        dock_vrr_checked: false,
         tip_pcs: 0,
-        dock_vrr_note: None,
         full_chroma_off: None,
         running: true,
         autostream: autostream::Autostream::from_env(),

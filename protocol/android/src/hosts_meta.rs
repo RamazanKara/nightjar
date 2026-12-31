@@ -137,18 +137,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_metaRese
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_metaResetNoticeEverywhere(
-    mut env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-    notice_name: JString,
-) {
-    if let (Some(store), Some(notice)) = (META_STORES.get(handle), jstr(&mut env, &notice_name)) {
-        let _ = store.reset_notice_everywhere(&notice);
-    }
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_metaForgetNotices(
     mut env: JNIEnv,
     _: JClass,

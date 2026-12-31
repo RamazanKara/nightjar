@@ -356,7 +356,6 @@ mod tests {
             "- --filesystem=xdg-data/Steam/steamapps/common/Steam Controller Configs:ro",
             "- --filesystem=xdg-data/Steam/steamapps/workshop/content/241100:ro",
             "- --filesystem=xdg-run/gamescope-0",
-            "- --filesystem=xdg-run/nightjar-gr10-vrr:create",
             "- --filesystem=host-os:ro",
         ] {
             assert!(

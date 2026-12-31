@@ -660,6 +660,12 @@ key = "usb_forwarding"
 replacement = "usb_auto_forwarding"
 reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
 
+[[retired]]
+platform = "desktop"
+key = "steamos_dock_vrr_recovery"
+replacement = ""
+reason = "Reset of one Steam Deck dock before a stream removed; plugging the dock in again does the same"
+
 [[renamed]]
 platform = "android"
 old = "performance_overlay_opacity"
@@ -715,6 +721,12 @@ name = "MOBILE_BITRATE_PREF_STRING"
 vis = "package"
 type = "String"
 value = "list_mobile_bitrate_kbps"
+
+[[android_const]]
+name = "SCREEN_TIMEOUT_PREF_STRING"
+vis = "package"
+type = "String"
+value = "screen_timeout_minutes"
 
 [[android_const]]
 name = "PREFS_VERSION_PREF_STRING"
@@ -2502,7 +2514,7 @@ kind = "action"
 scope = "layer"
 desktop_key = "prefer_yuv444"
 picker = { array = "@array/sharp_color_names", default_index = 0 }
-advice = "Off by default. On streams full color detail (4:4:4) so colored text and thin lines stay crisp: native 4:4:4 where this device decodes it and the PC encodes it, else packed full chroma where both offer it (HEVC or AV1), else neither, and the app says once per PC why not. With PyroWave it asks for PyroWave 4:4:4 where the PC and this device offer it. HDR keeps priority: packed full chroma runs with HDR only where both sides have a 10-bit packed mode. Stored as `checkbox_yuv444`; older `experimental_packed_444` values migrate automatically. The decision is nightjar-core's, the same as desktop Nightjar's."
+advice = "Off by default. On streams full color detail (4:4:4) so colored text and thin lines stay crisp: native 4:4:4 where this device decodes it and the PC encodes it, else packed full chroma where both offer it (HEVC or AV1), else neither, and the start of the stream says why not. With PyroWave it asks for PyroWave 4:4:4 where the PC and this device offer it. HDR keeps priority: packed full chroma runs with HDR only where both sides have a 10-bit packed mode. Stored as `checkbox_yuv444`; older `experimental_packed_444` values migrate automatically. The decision is nightjar-core's, the same as desktop Nightjar's."
 
 [[android_setting]]
 key = "checkbox_enable_sdr_10bit"
@@ -2628,6 +2640,17 @@ kind = "list"
 xml_default = "auto"
 scope = "global"
 advice = "Automatic uses landscape on phones and any orientation on tablets, squarish screens, windows and external displays. Landscape, Reverse landscape and Portrait lock the screen; Landscape (either side) turns over with the phone even when rotation is locked, but never to portrait; Rotate with device follows it within the system rotation lock. A host streaming from its virtual display starts the stream in the screen's shape, and with Rotate with device asks for the turned size while the stream runs where the host takes in-stream reconfigure. Other hosts keep the stream's size and Video scaling fits it into the turned screen. Hidden on TVs. See [orientation](video-and-latency.md#orientation)."
+
+[[android_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+category = "category_display_main"
+tier = "main"
+kind = "list"
+xml_default = "0"
+scope = "global"
+desktop_key = "screen_timeout_minutes"
+advice = "Minutes without input after which a stream stops keeping the screen on; 0, the default, keeps it on for the whole stream. The device's own screen timeout, or the screensaver of a TV, then counts from that moment, so the screen goes off a little later than the chosen time. Keys, touches, a mouse, a remote and a controller's buttons, sticks and triggers keep it on again; a gyro and the small drift of a stick at rest do not. When the screen goes off, the stream is kept or ended as when you leave Nightjar. Read at stream start. See [Screen during a stream](video-and-latency.md#screen-during-a-stream)."
 
 [[android_setting]]
 key = "checkbox_vrr"
@@ -4239,7 +4262,7 @@ kind = "bool"
 xml_default = "true"
 scope = "global"
 desktop_key = "hide_connection_warnings"
-advice = "On by default. Hides automatic in-stream and post-stream warnings, hints, and stutter popups (manual Stream Doctor in the Control Center stays available). Turn off to restore automatic stream warnings and hints. The daily word that a network may charge for data shows either way."
+advice = "On by default. Hides automatic in-stream and post-stream warnings, hints, and stutter popups (manual Stream Doctor in the Control Center stays available). Turn off to restore automatic stream warnings and hints. Shown either way, once per stream: the PC lowered a bitrate you chose yourself, or 4:4:4 full color you turned on is not in this stream. The daily word that a network may charge for data shows either way."
 
 [[android_setting]]
 key = "checkbox_dual_screen"
@@ -4968,11 +4991,11 @@ android_key = "video_scaling"
 
 [[desktop_setting]]
 key = "screen_timeout_minutes"
-search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
 rust_type = "u32"
 default_expr = "0"
 scope = "layer"
 override_allowed = true
+android_key = "screen_timeout_minutes"
 
 [[desktop_setting]]
 key = "align_video_top"
@@ -5284,13 +5307,6 @@ override_allowed = true
 android_key = "list_guide_menu_hold"
 
 [[desktop_setting]]
-key = "home_button_home_screen"
-rust_type = "bool"
-default_expr = "false"
-scope = "layer"
-override_allowed = true
-
-[[desktop_setting]]
 key = "gamepad_quit_combo"
 rust_type = "GamepadQuitCombo"
 default_expr = "GamepadQuitCombo::Off"
@@ -5506,13 +5522,6 @@ override_allowed = false
 [[desktop_setting]]
 key = "amd_stable_clocks"
 search = ["amd", "gpu clocks", "power profile", "decode time"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "steamos_dock_vrr_recovery"
 rust_type = "bool"
 default_expr = "false"
 scope = "global"
@@ -6180,13 +6189,6 @@ override_allowed = false
 key = "floating_stream_button"
 rust_type = "bool"
 default_expr = "cfg!(target_os = \"ios\")"
-scope = "layer"
-override_allowed = true
-
-[[desktop_setting]]
-key = "floating_button_stick_clicks"
-rust_type = "bool"
-default_expr = "false"
 scope = "layer"
 override_allowed = true
 

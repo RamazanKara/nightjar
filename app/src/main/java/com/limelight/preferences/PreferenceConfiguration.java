@@ -54,6 +54,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int bitrate;
     // The bitrate limit on mobile data in kbps; 0 for none.
     public int mobileBitrateLimit;
+    /** Minutes without input after which a stream no longer keeps the screen on; 0 = it always does (nightjar#526). */
+    public int screenTimeoutMinutes;
     public FormatOption videoFormat;
     public int deadzonePercentage;
     public int stickOuterDeadzonePercentage = DEFAULT_STICK_OUTER_DEADZONE;

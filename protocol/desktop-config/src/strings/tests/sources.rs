@@ -786,7 +786,7 @@ pub(super) const SOURCES: [(&str, &str); 205] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 85] = [
     ("plugin_text.rs", include_str!("../../plugin_text.rs")),
     (
         "sdl.rs",
@@ -844,10 +844,6 @@ pub(super) const MARKED_ONLY: [(&str, &str); 86] = [
     (
         "stream/steamos_vrr/overlay_warning.rs",
         include_str!("../../../../desktop-media/src/stream/steamos_vrr/overlay_warning.rs"),
-    ),
-    (
-        "stream/steamos_vrr/gr10_recovery.rs",
-        include_str!("../../../../desktop-media/src/stream/steamos_vrr/gr10_recovery.rs"),
     ),
     (
         "glyphs.rs",

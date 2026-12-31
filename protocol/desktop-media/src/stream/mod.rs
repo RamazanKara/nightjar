@@ -174,8 +174,8 @@ pub mod race_probe;
 pub mod scan_sync;
 pub mod scanline;
 mod text_field;
-// SteamOS Gamescope VRR overlay warning and opt-in BenQ GR10 dock VRR recovery; pure logic and
-// state machines are tested on every desktop OS, live hardware hooks run on Linux only.
+// SteamOS Gamescope VRR overlay warning; its logic is tested on every desktop OS, the live check
+// runs on Linux only.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod kms_hdr_calibration;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -305,7 +305,7 @@ use negotiate::*;
 pub use negotiate::{
     base_probe_formats, claimed_color_notice, codec_name, color_probe_formats, hdr_lost_notice,
     plain_formats, probes_color, pyrowave_bitrate_warning, pyrowave_minimum_notice,
-    pyrowave_notices_if_stream, stream_mode,
+    pyrowave_notices_if_stream, stream_mode, yuv444_lost,
 };
 use pipeline::{Notice, Shared, lock};
 use present::{Pacer, PacingMode, VideoTexture, viewport};

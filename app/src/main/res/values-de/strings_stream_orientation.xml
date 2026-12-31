@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">Der Decoder dieses Geräts kann die gedrehte Größe nicht übernehmen; der Stream behält sein Format und wird eingepasst.</string>
     <string name="stream_flip_screen">Bildschirm um 180° drehen</string>
     <string name="stream_flip_unavailable">Drehen ist im Fenster oder auf einem externen Bildschirm nicht verfügbar.</string>
+    <string name="title_screen_timeout">Bildschirm während eines Streams</string>
+    <string name="summary_screen_timeout">„Immer an“ lässt den Bildschirm für den ganzen Stream an. Mit einer Zeit gilt nach so langer Pause ohne Taste, Berührung, Maus oder Controller wieder das Bildschirm-Timeout oder der Bildschirmschoner deines Geräts, und jede Eingabe hält den Bildschirm wieder an. Bewegungen des Controller-Gyros zählen nicht.</string>
+    <string name="screen_timeout_never">Immer an</string>
+    <string name="screen_timeout_5">Nach 5 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_10">Nach 10 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_20">Nach 20 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_30">Nach 30 Minuten ohne Eingabe ausschalten</string>
 </resources>

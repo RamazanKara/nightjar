@@ -1497,6 +1497,28 @@ fn join_running_target_resolves_without_loaded_apps_or_reported_running_game() {
     );
 }
 
+#[test]
+fn a_lost_4_4_4_shows_with_connection_warnings_hidden_once_per_stream() {
+    let lost = "4:4:4 full color is not available from this PC. Starting without it.";
+    let mut plan = launch_plan(config::Settings::default());
+    let told = plan.full_color_lost_notice(Some(lost.into()));
+    let toast = session::stream_start_toast(
+        true,
+        Some("Network"),
+        Some(lost),
+        None,
+        true,
+        [None, told.as_deref(), None],
+    );
+    assert_eq!(toast.as_deref(), Some(lost));
+    // A reconnect clones the plan.
+    assert_eq!(plan.clone().full_color_lost_notice(Some(lost.into())), None);
+    // It may also be the first to lose it.
+    let mut plan = launch_plan(config::Settings::default());
+    assert_eq!(plan.full_color_lost_notice(None), None);
+    assert!(plan.full_color_lost_notice(Some(lost.into())).is_some());
+}
+
 /// A plan as a launch makes it, for a PC that streams nothing.
 pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
     let xml = r#"<?xml version="1.0" encoding="utf-8"?><root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><state>SUNSHINE_SERVER_FREE</state></root>"#;
@@ -1523,6 +1545,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         launch_monitor: None,
         reconnecting: false,
         pyrowave_fallback_shown: false,
+        full_color_lost_shown: false,
         negotiated_packet_size: 0,
         join: false,
         joined: false,
@@ -1577,36 +1600,24 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
 }
 
 #[test]
-fn dock_vrr_recovery_does_not_force_vrr_pacing_and_refresh_recomputes_plan_vrr() {
+fn a_display_without_vrr_gets_no_vrr_pacing_and_refresh_recomputes_plan_vrr() {
     use crate::stream::present::PacingMode;
 
     let settings = config::Settings {
         vrr: true,
         vsync: true,
-        steamos_dock_vrr_recovery: true,
         ..config::Settings::default()
     };
 
-    // Finding #4: opt-in dock VRR recovery may initiate preflight when connector reports no VRR,
-    // but post-preflight overlay warnings and final pacing gate strictly on `tearing_supported`.
-    let (for_recovery, for_launch) = App::vrr_launch_flags(false, false, &settings, false, true);
-    assert_eq!(for_recovery, cfg!(target_os = "linux"));
+    // Overlay warnings and final pacing gate strictly on `tearing_supported`.
+    let vrr = |small, audio, tearing| App::vrr_for_launch(small, audio, &settings, tearing, true);
     assert!(
-        !for_launch,
+        !vrr(false, false, false),
         "negative connector capability must not activate VRR overlay warning"
     );
-    assert_eq!(
-        App::vrr_launch_flags(false, false, &settings, true, true),
-        (true, true)
-    );
-    assert_eq!(
-        App::vrr_launch_flags(true, false, &settings, true, true),
-        (false, false)
-    );
-    assert_eq!(
-        App::vrr_launch_flags(false, true, &settings, true, true),
-        (false, false)
-    );
+    assert!(vrr(false, false, true));
+    assert!(!vrr(true, false, true));
+    assert!(!vrr(false, true, true));
 
     let mut plan = launch_plan(settings);
     // Reached through a router's port 50000, the PC's stream still uses the ports beside its own.
@@ -1671,7 +1682,7 @@ fn dock_vrr_recovery_does_not_force_vrr_pacing_and_refresh_recomputes_plan_vrr()
     assert_eq!(plan.pacing, PacingMode::HostTimes);
 
     // Finding #5: moving to a fixed-refresh monitor before ConfirmReplace or reconnect clears
-    // stale VRR and falls back to the user's non-VRR pacing even with dock recovery enabled.
+    // stale VRR and falls back to the user's non-VRR pacing.
     App::apply_plan_vrr_pacing(&mut plan, false);
     assert!(!plan.vrr);
     assert_eq!(plan.pacing, PacingMode::Vsync);

@@ -713,10 +713,13 @@ impl<'a> App<'a> {
                 }
                 let mut running = *running;
                 let recovered = running.recovery.as_mut().and_then(|b| b.take_video_restored())
-                    .map(|restored| if restored {
-                        tr("Nightjar undid the last automatic change after video stopped.").to_owned()
-                    } else {
-                        tr("Video stopped, so Nightjar reconnected with simpler picture settings.").to_owned()
+                    .map(|restored| {
+                        let simpler = tr("Video stopped, so this stream uses a simpler picture. The next one uses your settings again.");
+                        if restored {
+                            format!("{simpler}\n{}", tr("Nightjar undid the last automatic change after video stopped."))
+                        } else {
+                            simpler.to_owned()
+                        }
                     });
                 let notice = running.notice.clone();
                 let steam_account_kept = running.steam_account_kept.take();

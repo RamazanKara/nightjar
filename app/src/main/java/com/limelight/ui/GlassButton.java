@@ -49,7 +49,8 @@ public class GlassButton extends MaterialButton {
         a.recycle();
         Resources res = context.getResources();
         shape.setCornerRadius(res.getDimension(R.dimen.nj_radius_control));
-        quietInk = moon ? MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, Color.WHITE) : getCurrentTextColor();
+        // One made in code has no style to say its ink.
+        quietInk = moon || attrs == null ? MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, Color.WHITE) : getCurrentTextColor();
         restInk = moon ? MaterialColors.getColor(context, R.attr.nightjarFilledCtaText, Color.WHITE) : quietInk;
         hover = MaterialColors.getColor(context, R.attr.glassHover, 0);
         press = MaterialColors.getColor(context, R.attr.glassPress, 0);
