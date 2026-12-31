@@ -1,22 +1,8 @@
 name: iOS
 
 # RamazanKara/Rubylight's nightjar-ios.yml tests main, which is mirrored from there, and release-apple.yml
-# waits for it: this workflow runs on pull requests and manual dispatches only.
+# waits for it. Pull requests belong there too, so this workflow only runs by hand.
 on:
-  pull_request:
-    paths:
-      - 'protocol/**'
-      - 'design/sounds/**'
-      - 'plugins/**'
-      - 'app/src/main/res/font/plugin_*'
-      - 'app/src/main/assets/PluginFonts-OFL.txt'
-      - 'scripts/**'
-      - 'app/build.gradle'
-      - 'app/src/main/assets/pyrowave_notices.txt'
-      - 'app/src/main/assets/NOTICE-FSR1.txt'
-      - 'app/src/main/assets/NOTICE-SGSR1.txt'
-      - 'app/src/main/assets/bench/**'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
     inputs:
       network_check:

@@ -17,6 +17,11 @@ on:
         type: string
         default: ''
 
+# A new push to a pull request stops the run of the last one. A run by hand may publish and is never stopped.
+concurrency:
+  group: android-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -116,6 +121,8 @@ jobs:
   # The APKs, lint, the JVM unit tests and the native sanitizer runs are four jobs that run side
   # by side; together they took 26-32 minutes as one job.
   build:
+    # Not for a pull request, so that a release finds the runners free. By hand it builds any branch.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -375,6 +382,8 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # So that a pull request leaves runners to a release.
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4]
     steps:
