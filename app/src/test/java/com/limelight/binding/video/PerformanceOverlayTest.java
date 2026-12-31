@@ -421,12 +421,12 @@ public class PerformanceOverlayTest {
         CharSequence poor = PerformanceOverlay.compactText(context(Locale.US), 30, 60, 120, 7, 4);
         // The lighter red of everything that stands over video.
         assertEquals(color(R.color.media_error), dotColor(poor));
-        assertTrue(PerformanceOverlay.describeCompact(context(Locale.US), poor).startsWith("Stream poor: "));
+        assertTrue(PerformanceOverlay.describeCompact(context(Locale.US), poor).startsWith("Stream struggling: "));
         // Shape says it as well as colour: a triangle for fair, a cross for poor.
         assertTrue(poor.toString().startsWith("✕ "));
         CharSequence fair = PerformanceOverlay.compactText(context(Locale.US), 119.9f, 120, 8, 1.2f, 4);
         assertTrue(fair.toString().startsWith("▲ "));
-        assertTrue(PerformanceOverlay.describeCompact(context(Locale.US), fair).startsWith("Stream struggling: "));
+        assertTrue(PerformanceOverlay.describeCompact(context(Locale.US), fair).startsWith("Stream fair: "));
     }
 
     // Regression: a Retroid Pocket 5 (60 Hz panel) streaming 120 fps showed "▲ 103.0 fps" in amber

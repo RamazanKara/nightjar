@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Mantieni il mio bitrate</string>
     <string name="stream_keep_bitrate_off">Dal prossimo stream decide il PC; questo mantiene il suo bitrate.</string>
     <string name="overlay_health_good">Stream buono</string>
-    <string name="overlay_health_fair">Stream in difficoltà</string>
-    <string name="overlay_health_poor">Stream scarso</string>
+    <string name="overlay_health_fair">Stream discreto</string>
+    <string name="overlay_health_poor">Stream in difficoltà</string>
     <string name="overlay_health_unknown">Avvio dello stream</string>
     <string name="stream_section_input">Input</string>
     <string name="stream_section_display">Schermo</string>

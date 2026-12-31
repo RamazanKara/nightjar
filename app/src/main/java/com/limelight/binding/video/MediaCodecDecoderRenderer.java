@@ -298,6 +298,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public float getPyroWaveLossPercent() { return telemetry.judgedPyroWaveLossPercent; }
     public float getPyroWaveQueueDelayMs() { return telemetry.getPyroWaveQueueDelayMs(); }
     public float getDecodeTimeMs() { return telemetry.getDecodeTimeMs(); }
+    /** How the stream does, as the overlay's dot shows it; judged each second, overlay on or off. */
+    public PerformanceOverlay.Health health() { return telemetry.health; }
     public com.limelight.utils.StreamHealth.Sample healthSample(long nowMs, int fps, float jitterMs) { return telemetry.healthSample(nowMs, fps, jitterMs); }
     public void skipHealthSample() { telemetry.skipHealthSample(); }
     /** How late the latest frame of the last sample came, in milliseconds. */

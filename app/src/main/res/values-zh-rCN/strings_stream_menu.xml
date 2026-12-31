@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">保持我的码率</string>
     <string name="stream_keep_bitrate_off">从下一次串流起由电脑决定；本次串流保持其码率。</string>
     <string name="overlay_health_good">串流良好</string>
-    <string name="overlay_health_fair">串流不稳定</string>
-    <string name="overlay_health_poor">串流较差</string>
+    <string name="overlay_health_fair">串流一般</string>
+    <string name="overlay_health_poor">串流不稳定</string>
     <string name="overlay_health_unknown">串流启动中</string>
     <string name="stream_section_input">输入</string>
     <string name="stream_section_display">显示</string>

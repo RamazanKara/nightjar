@@ -92,6 +92,7 @@ public class ControlCenterTest {
     static StreamMenu.Options everything(NvApp.Role role) throws Exception {
         StreamMenu.Options o = options(nativeApiHost(), role);
         o.appName = "Skybound";
+        o.health = com.limelight.binding.video.PerformanceOverlay.Health.GOOD;
         o.microphoneOffered = o.micButtonAvailable = o.menuButtonAvailable = o.mouseConnected = o.controllerMouseAvailable = true;
         o.onscreenControls = o.gameControls = o.scalingAvailable = o.zoomEnabled = o.pictureInPicture = true;
         o.externalDisplays = o.hostMenu = o.usbForwarding = o.sessionGuests = o.imageClipboard = true;

@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">내 비트레이트 유지</string>
     <string name="stream_keep_bitrate_off">다음 스트림부터 PC가 결정합니다. 이 스트림은 비트레이트를 유지합니다.</string>
     <string name="overlay_health_good">스트림 양호</string>
-    <string name="overlay_health_fair">스트림 불안정</string>
-    <string name="overlay_health_poor">스트림 나쁨</string>
+    <string name="overlay_health_fair">스트림 보통</string>
+    <string name="overlay_health_poor">스트림 불안정</string>
     <string name="overlay_health_unknown">스트림 시작 중</string>
     <string name="stream_section_input">입력</string>
     <string name="stream_section_display">디스플레이</string>

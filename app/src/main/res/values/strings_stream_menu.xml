@@ -20,8 +20,8 @@
     <string name="stream_keep_bitrate">Keep my bitrate</string>
     <string name="stream_keep_bitrate_off">The PC decides from the next stream; this stream keeps its bitrate.</string>
     <string name="overlay_health_good">Stream good</string>
-    <string name="overlay_health_fair">Stream struggling</string>
-    <string name="overlay_health_poor">Stream poor</string>
+    <string name="overlay_health_fair">Stream fair</string>
+    <string name="overlay_health_poor">Stream struggling</string>
     <string name="overlay_health_unknown">Stream starting</string>
 
     <!-- Stream menu: a quick row, then sections; the page opens in the same sheet. -->

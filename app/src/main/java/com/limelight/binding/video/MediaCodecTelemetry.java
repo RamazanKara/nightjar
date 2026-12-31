@@ -65,8 +65,10 @@ final class MediaCodecTelemetry {
     volatile float judgedPyroWaveLossPercent;
     final LossWindow lossWindow = new LossWindow();
     final LossWindow pyroWaveLossWindow = new LossWindow();
-    // Overlay updates in a row that found frames received and none shown.
+    // Seconds in a row that found frames received and none shown.
     int unshownTicks;
+    // The stream's health as nightjar_policy::overlay::health judged it last, for the overlay's dot and the Control Center.
+    volatile PerformanceOverlay.Health health = PerformanceOverlay.Health.UNKNOWN;
     final AtomicLong receivedVideoBytes = new AtomicLong();
     private long bitrateWindowStartNs;
     private long bitrateWindowStartBytes;
@@ -223,6 +225,7 @@ final class MediaCodecTelemetry {
         } else {
             r.frameLatencyStats.setLiveCsvCaptureEnabled(false);
         }
+        MediaCodecOverlayReport.judgeHealth(r);
         // The overlay can be toggled mid-stream; present intervals are recorded only while it shows.
         r.frameLatencyStats.setPresentJitterEnabled(r.prefs.enablePerfOverlay);
         if (r.prefs.enablePerfOverlay) {

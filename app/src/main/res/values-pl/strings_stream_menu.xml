@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Zachowaj moją szybkość transmisji</string>
     <string name="stream_keep_bitrate_off">Od następnego strumienia decyduje komputer; ten zachowuje swoją szybkość transmisji.</string>
     <string name="overlay_health_good">Strumień dobry</string>
-    <string name="overlay_health_fair">Strumień ma problemy</string>
-    <string name="overlay_health_poor">Strumień słaby</string>
+    <string name="overlay_health_fair">Strumień przeciętny</string>
+    <string name="overlay_health_poor">Strumień ma problemy</string>
     <string name="overlay_health_unknown">Uruchamianie strumienia</string>
     <string name="stream_section_input">Sterowanie</string>
     <string name="stream_section_display">Ekran</string>

@@ -112,6 +112,26 @@ public class StillPictureLossTest {
     }
 
     @Test
+    public void theLightIsJudgedWithTheOverlayOffToo() {
+        renderer.prefs.enablePerfOverlay = false;
+        assertEquals("nothing measured yet", PerformanceOverlay.Health.UNKNOWN, renderer.health());
+        PerformanceOverlay.Health[] light = {null};
+        java.util.function.BiConsumer<Integer, Integer> second = (received, lost) -> {
+            window(received, lost);
+            renderer.telemetry.updateLatencyCsvAndOverlay();
+            light[0] = renderer.health();
+        };
+        second.accept(60, 0);
+        assertEquals(PerformanceOverlay.Health.GOOD, light[0]);
+        second.accept(50, 10);
+        assertEquals(PerformanceOverlay.Health.POOR, light[0]);
+        second.accept(60, 0);
+        assertEquals("the loss of both windows counts", PerformanceOverlay.Health.POOR, light[0]);
+        second.accept(60, 0);
+        assertEquals(PerformanceOverlay.Health.GOOD, light[0]);
+    }
+
+    @Test
     public void aRunningGamesLossIsJudgedAsMeasured() {
         for (int[] game : new int[][] {{58, 2}, {118, 2}, {28, 2}, {22, 2}, {10, 50}}) {
             window(60, 0);

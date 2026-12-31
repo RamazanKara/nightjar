@@ -36,7 +36,7 @@ import java.util.List;
 
 final class ControlCenterPill extends ViewGroup {
     /** How the stream is doing. */
-    enum Health { NONE, STARTING, GOOD, STRUGGLING }
+    enum Health { NONE, STARTING, GOOD, FAIR, STRUGGLING }
 
     /** The widest a line about the stream gets before it takes a second one. */
     private static final int NOTES_DP = 480;
@@ -265,11 +265,11 @@ final class ControlCenterPill extends ViewGroup {
         fix.layout(left, top, left + fix.getMeasuredWidth(), top + fix.getMeasuredHeight());
     }
 
-    /** A round mark while the stream runs well and a standing square while it does not, so its colour never says it alone. */
+    /** A round mark while the stream runs well, a triangle while it does so fairly and a standing square while it struggles, so its colour never says it alone. */
     private static final class Mark extends Drawable {
         final int size;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path diamond = new Path();
+        private final Path shape = new Path();
         private final int good, warn, quiet;
         private Health health = Health.NONE;
 
@@ -300,19 +300,24 @@ final class ControlCenterPill extends ViewGroup {
         @Override
         public void draw(Canvas canvas) {
             if (health == Health.NONE) return;
-            paint.setColor(health == Health.GOOD ? good : health == Health.STRUGGLING ? warn : quiet);
+            paint.setColor(health == Health.GOOD ? good : health == Health.FAIR || health == Health.STRUGGLING ? warn : quiet);
             float x = getBounds().exactCenterX(), y = getBounds().exactCenterY(), half = size / 2f;
-            if (health != Health.STRUGGLING) {
+            if (health != Health.FAIR && health != Health.STRUGGLING) {
                 canvas.drawCircle(x, y, half, paint);
                 return;
             }
-            diamond.rewind();
-            diamond.moveTo(x, y - half);
-            diamond.lineTo(x + half, y);
-            diamond.lineTo(x, y + half);
-            diamond.lineTo(x - half, y);
-            diamond.close();
-            canvas.drawPath(diamond, paint);
+            shape.rewind();
+            shape.moveTo(x, y - half);
+            if (health == Health.FAIR) {
+                shape.lineTo(x + half, y + half);
+                shape.lineTo(x - half, y + half);
+            } else {
+                shape.lineTo(x + half, y);
+                shape.lineTo(x, y + half);
+                shape.lineTo(x - half, y);
+            }
+            shape.close();
+            canvas.drawPath(shape, paint);
         }
 
         @Override

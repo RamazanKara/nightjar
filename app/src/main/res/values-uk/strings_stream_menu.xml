@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Зберігати мій бітрейт</string>
     <string name="stream_keep_bitrate_off">З наступної трансляції вирішує ПК; ця трансляція зберігає свій бітрейт.</string>
     <string name="overlay_health_good">Трансляція в нормі</string>
-    <string name="overlay_health_fair">Трансляція з проблемами</string>
-    <string name="overlay_health_poor">Трансляція погана</string>
+    <string name="overlay_health_fair">Трансляція нерівна</string>
+    <string name="overlay_health_poor">Трансляція з проблемами</string>
     <string name="overlay_health_unknown">Трансляція запускається</string>
     <string name="stream_section_input">Введення</string>
     <string name="stream_section_display">Дисплей</string>

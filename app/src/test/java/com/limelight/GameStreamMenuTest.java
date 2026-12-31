@@ -7,6 +7,7 @@ import android.view.View;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
 
+import com.limelight.binding.video.PerformanceOverlay;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -184,6 +185,34 @@ public class GameStreamMenuTest {
         StreamMenu.Options options = ReflectionHelpers.callInstanceMethod(game.menuActions, "streamMenuOptions");
         assertFalse(options.overlayShown);
         assertEquals("bottom_right", options.overlayPosition);
+        menu.sheet().dismiss();
+        idle();
+    }
+
+    @Test
+    public void theOpenMenusLightFollowsTheMeasuredStreamWithTheOverlayOffAndMutingLeavesItAlone() {
+        Game game = GameRecoveryTestSupport.establishedGame();
+        game.setTheme(R.style.StreamTheme);
+        game.setContentView(R.layout.activity_game);
+        ReflectionHelpers.setField(game.conn, "hostDetails", TestHosts.details("rubylight-serverinfo.xml"));
+        game.prefConfig.enablePerfOverlay = false;
+        game.localStreamMuted = true;
+        Object telemetry = ReflectionHelpers.getField(game.decoderRenderer, "telemetry");
+        ReflectionHelpers.setField(telemetry, "health", PerformanceOverlay.Health.GOOD);
+        StreamMenu menu = open(game);
+        StreamMenu.Options muted = ReflectionHelpers.callInstanceMethod(game.menuActions, "streamMenuOptions");
+        assertEquals(PerformanceOverlay.Health.GOOD, muted.health);
+        assertFalse(muted.pictureGone);
+        int[] refreshes = {0};
+        ReflectionHelpers.setField(menu, "options", (java.util.function.Supplier<StreamMenu.Options>) () -> {
+            refreshes[0]++;
+            return ReflectionHelpers.callInstanceMethod(game.menuActions, "streamMenuOptions");
+        });
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(7, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("nothing changed, nothing is drawn", 0, refreshes[0]);
+        ReflectionHelpers.setField(telemetry, "health", PerformanceOverlay.Health.POOR);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(4, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("told once", 1, refreshes[0]);
         menu.sheet().dismiss();
         idle();
     }

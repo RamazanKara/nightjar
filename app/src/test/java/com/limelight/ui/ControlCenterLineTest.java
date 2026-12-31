@@ -21,6 +21,7 @@ import androidx.core.graphics.ColorUtils;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
+import com.limelight.binding.video.PerformanceOverlay;
 import com.limelight.console.ConnectionInfo;
 import com.limelight.nvstream.http.NvApp;
 
@@ -641,13 +642,11 @@ public class ControlCenterLineTest {
         StreamMenu.Options state = Stream.full();
         try (Stream stream = new Stream(state)) {
             byKeys(stream.dock().panel());
-            state.problems = "The network is slow";
+            state.health = PerformanceOverlay.Health.POOR;
             stream.menu.refresh();
             stream.layOut();
             ControlCenterPill pill = stream.line().pill;
-            assertTrue(stream.menu.showsProblems());
-            assertEquals("The network is slow", stream.menu.problems().getText().toString());
-            assertTrue(stream.menu.problems().isShown());
+            assertNull("measured, with no note", stream.menu.problems());
             assertTrue(name(pill.facts), name(pill.facts).startsWith("Stream struggling"));
             assertEquals("Use Auto bitrate", name(pill.fix()));
             assertTrue(pill.fix().requestFocus());
@@ -658,6 +657,7 @@ public class ControlCenterLineTest {
             assertTrue("and the focus is not lost", stream.dock().panel().findFocus() == stream.line().pill.facts);
             assertEquals("Picture\nAuto", name(stream.menu.row(RATE_CHANGE)));
             // The PC knows that connecting again helps.
+            state.problems = "No sound";
             state.problemsReconnect = true;
             stream.menu.refresh();
             assertEquals("Reconnect stream", name(stream.line().pill.fix()));
@@ -667,9 +667,52 @@ public class ControlCenterLineTest {
         StreamMenu.Options none = Stream.full();
         none.rateChangeBitrate = false;
         none.host.encoderBitrateSupported = false;
-        none.problems = "The network is slow";
+        none.health = PerformanceOverlay.Health.POOR;
         try (Stream stream = new Stream(none)) {
             assertNull("no Auto on this PC, so no button for it", stream.line().pill.fix());
+        }
+    }
+
+    // Regression: muting the stream made it "Stream struggling" with "Use Auto bitrate" beside it.
+    @Test
+    public void aNoteAloneIsNoStrugglingStream() throws Exception {
+        StreamMenu.Options state = Stream.full();
+        try (Stream stream = new Stream(state)) {
+            state.streamAudioMuted = true;
+            state.problems = stream.activity.getString(R.string.stream_problem_sound_off);
+            stream.menu.refresh();
+            stream.layOut();
+            assertTrue(name(stream.line().pill.facts), name(stream.line().pill.facts).startsWith("Stream good"));
+            assertNull("Auto bitrate brings no sound back", stream.line().pill.fix());
+            assertEquals(state.problems, stream.menu.problems().getText().toString());
+            assertTrue(stream.menu.problems().isShown());
+            // The PC's sound stopped: connecting again helps, and the picture is as good as before.
+            state.problemsReconnect = true;
+            stream.menu.refresh();
+            assertTrue(name(stream.line().pill.facts).startsWith("Stream good"));
+            assertEquals("Reconnect stream", name(stream.line().pill.fix()));
+        }
+    }
+
+    @Test
+    public void theLightFollowsWhatWasMeasuredAndAPictureThatIsGone() throws Exception {
+        StreamMenu.Options state = Stream.full();
+        try (Stream stream = new Stream(state)) {
+            Object[][] lights = {{PerformanceOverlay.Health.UNKNOWN, "Stream starting"}, {PerformanceOverlay.Health.GOOD, "Stream good"},
+                    {PerformanceOverlay.Health.FAIR, "Stream fair"}, {PerformanceOverlay.Health.POOR, "Stream struggling"}};
+            for (Object[] light : lights) {
+                state.health = (PerformanceOverlay.Health) light[0];
+                stream.menu.refresh();
+                stream.layOut();
+                assertTrue(name(stream.line().pill.facts), name(stream.line().pill.facts).startsWith((String) light[1]));
+                assertEquals(light[1] + "", light[0] == PerformanceOverlay.Health.POOR, stream.line().pill.fix() != null);
+            }
+            state.health = PerformanceOverlay.Health.GOOD;
+            state.pictureGone = true;
+            stream.menu.refresh();
+            stream.layOut();
+            assertTrue(name(stream.line().pill.facts), name(stream.line().pill.facts).startsWith("Stream struggling"));
+            assertNull("no bitrate brings the picture back", stream.line().pill.fix());
         }
     }
 
@@ -1389,7 +1432,8 @@ public class ControlCenterLineTest {
         for (String screen : EVERY) {
             RuntimeEnvironment.setQualifiers(screen);
             StreamMenu.Options state = Stream.full();
-            state.problems = "The network is slow";
+            state.problems = "The PC is locked";
+            state.health = PerformanceOverlay.Health.POOR;
             try (Stream stream = new Stream(state)) {
                 byKeys(stream.dock().panel());
                 assertNoTrap(screen + " row", stream);
@@ -1437,6 +1481,7 @@ public class ControlCenterLineTest {
                 RuntimeEnvironment.setQualifiers(language + "-" + screen);
                 StreamMenu.Options state = Stream.full();
                 state.problems = "!";
+                state.health = PerformanceOverlay.Health.POOR;
                 try (Stream stream = new Stream(state)) {
                     String where = language + " " + screen + " ";
                     assertWhole(where + "row: ", stream.dock().panel());
@@ -1497,7 +1542,7 @@ public class ControlCenterLineTest {
                 assertFalse(content.isAttachedToWindow());
                 // What the stream reports next reaches a closed menu, which draws and builds nothing.
                 int held = views(content);
-                stream.state.problems = "The network is slow";
+                stream.state.problems = "The PC is locked";
                 stream.state.streamAudioMuted = true;
                 stream.menu.refresh();
                 stream.menu.refreshBitrate();
@@ -1552,7 +1597,8 @@ public class ControlCenterLineTest {
             // The least pair of each look as the design names it, to its two decimals.
             double wanted = (high ? 9.14 : 5.38) - .005;
             StreamMenu.Options state = Stream.full();
-            state.problems = "The network is slow";
+            state.problems = "The PC is locked";
+            state.health = PerformanceOverlay.Health.POOR;
             state.launchNotice = "HDR is off on this PC";
             state.overlayShown = state.streamAudioMuted = true;
             try (Stream stream = new Stream(state)) {
@@ -1668,11 +1714,11 @@ public class ControlCenterLineTest {
                         stream.layOut();
                         if (keys) stream.dock().focusFirstAction();
                         shoot(stream, new File(directory, name + "row.png"));
-                        state.problems = "The network drops data";
+                        state.health = PerformanceOverlay.Health.POOR;
                         stream.menu.refresh();
                         stream.layOut();
                         shoot(stream, new File(directory, name + "struggling.png"));
-                        state.problems = null;
+                        state.health = PerformanceOverlay.Health.GOOD;
                         stream.menu.refresh();
                         stream.click(RATE_CHANGE);
                         stream.menu.track().more.performClick();

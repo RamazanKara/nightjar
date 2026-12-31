@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Giữ tốc độ bit của tôi</string>
     <string name="stream_keep_bitrate_off">Từ stream sau, PC quyết định; stream này giữ tốc độ bit của nó.</string>
     <string name="overlay_health_good">Stream tốt</string>
-    <string name="overlay_health_fair">Stream chập chờn</string>
-    <string name="overlay_health_poor">Stream kém</string>
+    <string name="overlay_health_fair">Stream tạm ổn</string>
+    <string name="overlay_health_poor">Stream chập chờn</string>
     <string name="overlay_health_unknown">Đang bắt đầu stream</string>
     <string name="stream_section_input">Đầu vào</string>
     <string name="stream_section_display">Hiển thị</string>

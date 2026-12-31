@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Meine Bitrate behalten</string>
     <string name="stream_keep_bitrate_off">Ab dem nächsten Stream entscheidet der PC; dieser Stream behält seine Bitrate.</string>
     <string name="overlay_health_good">Stream läuft gut</string>
-    <string name="overlay_health_fair">Stream hakt</string>
-    <string name="overlay_health_poor">Stream läuft schlecht</string>
+    <string name="overlay_health_fair">Stream läuft mäßig</string>
+    <string name="overlay_health_poor">Stream hakt</string>
     <string name="overlay_health_unknown">Stream startet</string>
 
     <string name="stream_section_input">Eingabe</string>

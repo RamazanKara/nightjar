@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">ビットレートを維持</string>
     <string name="stream_keep_bitrate_off">次のストリームから PC に任せます。このストリームはビットレートを維持します。</string>
     <string name="overlay_health_good">ストリーム良好</string>
-    <string name="overlay_health_fair">ストリーム不安定</string>
-    <string name="overlay_health_poor">ストリーム不良</string>
+    <string name="overlay_health_fair">ストリームはやや不安定</string>
+    <string name="overlay_health_poor">ストリーム不安定</string>
     <string name="overlay_health_unknown">ストリーム開始中</string>
     <string name="stream_section_input">入力</string>
     <string name="stream_section_display">表示</string>
