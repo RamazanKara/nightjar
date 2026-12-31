@@ -25,4 +25,12 @@
     <string name="pc_colour_button_play_on">下次在 %1$s 上玩</string>
     <string name="pc_problem_controller_admin">要使用手柄，请在电脑上以管理员身份启动 Rubylight，或使用已安装的服务。</string>
     <string name="pc_problem_controller_unavailable">电脑暂时无法使用你的手柄。请重新连接后再试。</string>
+    <string name="pc_problem_controller_unseen">电脑上的 Windows 没有向游戏显示你的虚拟手柄。请重新连接。如果仍然不行，请重启电脑。</string>
+    <string name="pc_problem_xbox_controller_unseen">游戏看不到你的手柄，因为电脑上的 Windows 没有 Xbox One 和 Xbox Series 手柄的驱动程序，或者没有加载它。Windows Server 不附带此驱动程序。请在电脑上打开串流应用的网页界面，在“设备”中选择此设备，并将“虚拟手柄类型”设为“Xbox 360（可在后台使用）”。然后重新连接。</string>
+    <string name="pc_problem_xbox_stand_in">你的手柄作为“Xbox 360（可在后台使用）”工作，因为电脑上的 Windows 没有 Xbox One 和 Xbox Series 手柄的驱动程序。所有读取 Xbox 手柄的已打开游戏都会收到它的输入，而不仅是最前面的那个。</string>
+    <string name="pc_pad_unseen">游戏看不到你的手柄，因为电脑上的 Windows 没有 Xbox One 和 Xbox Series 手柄的驱动程序，或者没有加载它。Windows Server 不附带此驱动程序。“Xbox 360（可在后台使用）”类型不需要驱动程序。</string>
+    <string name="pc_pad_instead">在此串流中，你的手柄作为“Xbox 360（可在后台使用）”工作。要保持这样，请在电脑上为此设备设置这个手柄类型。</string>
+    <string name="pc_pad_needs_setup">游戏看不到你的手柄，因为电脑上的 Windows 没有 Xbox One 和 Xbox Series 手柄的驱动程序，或者没有加载它。电脑上的手柄驱动程序太旧，没有不需要该驱动程序的类型。请在电脑上再次运行串流应用的安装程序，并选择手柄驱动程序。</string>
+    <string name="pc_pads_full">游戏看不到你的一个手柄。Windows 最多只向游戏显示四个 Xbox 手柄，而现在已有四个在使用。请先断开其中一个。</string>
+    <string name="pc_pad_button">使用 Xbox 360（可在后台使用）</string>
 </resources>
