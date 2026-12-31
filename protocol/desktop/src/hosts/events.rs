@@ -995,7 +995,7 @@ impl Hosts {
             INTERNET_READ_INTERVAL
         };
         let due = host.internet_read.is_none_or(|at| at.elapsed() >= interval);
-        if host.reach != Reach::Online || !offered || !due || host.from_afar() {
+        if host.reach != Reach::Online || !offered || !due || host.is_afar() {
             return;
         }
         host.internet_read = Some(Instant::now());
