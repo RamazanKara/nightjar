@@ -8,13 +8,21 @@ udid="$SIM_UDID"
 echo "$(date -u +%H:%M:%S) Waiting for Simulator boot ($udid)..."
 xcrun simctl bootstatus "$udid" -b
 echo "$(date -u +%H:%M:%S) Installing Nightjar.app..."
-since=$(date '+%Y-%m-%d %H:%M:%S')
 app_path="target/$SIM_TRIPLE/debug/Nightjar.app"
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then
   app_path="$CARGO_TARGET_DIR/$SIM_TRIPLE/debug/Nightjar.app"
 fi
-# iOS keeps what it knows of an app it already has and may not start its widget again.
-xcrun simctl uninstall "$udid" io.github.ramazankara.nightjar.ios || true
+# iOS keeps what it knows of an app it already has and may not start its widget again. Removing the app deletes its
+# settings and pairings, so only CI does it unasked.
+if xcrun simctl get_app_container "$udid" io.github.ramazankara.nightjar.ios >/dev/null 2>&1; then
+  if [ "${GITHUB_ACTIONS:-}" != true ]; then
+    echo "Nightjar is already on this Simulator. Remove it first, which deletes its data:" >&2
+    echo "  xcrun simctl uninstall $udid io.github.ramazankara.nightjar.ios" >&2
+    exit 1
+  fi
+  xcrun simctl uninstall "$udid" io.github.ramazankara.nightjar.ios
+fi
+since=$(date +%s)
 xcrun simctl install "$udid" "$app_path"
 if [[ ${RUBYLIGHT_NETWORK_SDKS:-0} == 1 ]]; then
   app=$(xcrun simctl get_app_container "$udid" io.github.ramazankara.nightjar.ios app)
@@ -47,11 +55,12 @@ fi
 # nothing when the extension crashes at launch, which a build, its signature and an install do not show.
 echo "$(date -u +%H:%M:%S) Waiting for iOS to load the widget..."
 widget=io.github.ramazankara.nightjar.ios.widget
+widget_log() {
+  xcrun simctl spawn "$udid" log show --start "@$since" --style compact --predicate "$1" 2>"$RUNNER_TEMP/widget-log-errors.txt"
+}
 found=0
 for _ in $(seq 30); do
-  answers=$(xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate \
-    "process == \"chronod\" AND eventMessage CONTAINS \"$widget] Found:\" AND eventMessage CONTAINS \"NightjarQuickPlay\"" \
-    2>/dev/null || true)
+  answers=$(widget_log "process == \"chronod\" AND eventMessage CONTAINS \"$widget] Found:\" AND eventMessage CONTAINS \"NightjarQuickPlay\"") || true
   if [[ $answers == *NightjarQuickPlay* ]]; then
     found=1
     break
@@ -59,13 +68,22 @@ for _ in $(seq 30); do
   sleep 3
 done
 if [ "$found" -ne 1 ]; then
-  echo "::error::iOS could not load the Nightjar widget"
-  xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate \
-    "process == \"NightjarWidget\" OR (process == \"chronod\" AND eventMessage CONTAINS \"$widget\")" 2>/dev/null | tail -n 80 || true
+  echo "=== Errors of the last log query ==="
+  cat "$RUNNER_TEMP/widget-log-errors.txt"
+  widget_log "process == \"NightjarWidget\" OR (process == \"chronod\" AND eventMessage CONTAINS \"$widget\")" | tail -n 80 || true
+  crash=
   for f in ~/Library/Logs/DiagnosticReports/NightjarWidget*; do
-    [ -f "$f" ] && [ "$(stat -f %m "$f")" -ge "$(date -j -f '%Y-%m-%d %H:%M:%S' "$since" +%s)" ] &&
-      { echo "=== $f ==="; head -n 120 "$f"; break; }
+    if [ -f "$f" ] && [ "$(stat -f %m "$f")" -ge "$since" ]; then
+      crash=$f
+    fi
   done
+  if [ -n "$crash" ]; then
+    echo "=== $crash ==="
+    head -n 120 "$crash"
+    echo "::error::The Nightjar widget crashed when iOS started it"
+  else
+    echo "::error::iOS did not report the Nightjar widget, and no crash was found. If the log above shows it running, iOS may have changed the message this looks for"
+  fi
   xcrun simctl shutdown "$udid" || true
   exit 1
 fi
