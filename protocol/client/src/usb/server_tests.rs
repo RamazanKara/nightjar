@@ -929,3 +929,94 @@ fn an_abandoned_iso_lane_takes_no_new_transfer_until_it_ends() {
     drop(driver);
     served.join().unwrap().unwrap();
 }
+
+/// A camera on a stack with blocking calls: its video endpoint works only in alternate setting 1,
+/// which it takes its time to enter, and its button reports whenever it is asked.
+struct SlowCamera {
+    setting: std::sync::atomic::AtomicU8,
+    entered: std::sync::mpsc::SyncSender<()>,
+    go_on: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+impl crate::usb::BlockingDevice for SlowCamera {
+    fn describe(&self) -> wire::Device {
+        wire::Device {
+            busid: "1-1".into(),
+            ..wire::Device::default()
+        }
+    }
+    fn transfer(&self, transfer: &Transfer, _: &AtomicBool) -> Reply {
+        if transfer.is_control() {
+            self.entered.send(()).unwrap();
+            let _ = self.go_on.lock().unwrap().recv();
+            self.setting.store(transfer.setup[2], Ordering::SeqCst);
+            return Reply::sent(0);
+        }
+        if !transfer.is_isochronous() {
+            return Reply::read(vec![9]);
+        }
+        if self.setting.load(Ordering::SeqCst) != 1 {
+            return Reply::failed(wire::EPIPE);
+        }
+        Reply {
+            data: vec![5],
+            iso: transfer
+                .iso
+                .iter()
+                .map(|packet| IsoPacket {
+                    actual_length: 1,
+                    ..*packet
+                })
+                .collect(),
+            ..Reply::default()
+        }
+    }
+}
+
+/// Windows' USB/IP driver sends the first video transfers without waiting for the answer to
+/// SET_INTERFACE.
+#[test]
+fn video_waits_for_the_set_interface_before_it_and_a_report_does_not() {
+    const VIDEO: u32 = 3;
+    const SET_INTERFACE: [u8; 8] = [0x01, 0x0b, 1, 0, 1, 0, 0, 0];
+    let (entered, camera_is_setting) = std::sync::mpsc::sync_channel(8);
+    let (go_on, wait) = std::sync::mpsc::channel();
+    let dev = Arc::new(Blocking::new(SlowCamera {
+        setting: std::sync::atomic::AtomicU8::new(0),
+        entered,
+        go_on: Mutex::new(wait),
+    }));
+    let (tunnel, mut driver) = pipe();
+    let served = {
+        let dev = dev.clone();
+        std::thread::spawn(move || serve(tunnel, dev))
+    };
+    driver.import("1-1").unwrap();
+    let packet = [IsoPacket {
+        offset: 0,
+        length: 1,
+        actual_length: 0,
+        status: 0,
+    }];
+    let setting = driver.submit(0, wire::DIR_OUT, 0, SET_INTERFACE, &[], &[]);
+    let again = driver.submit(0, wire::DIR_OUT, 0, SET_INTERFACE, &[], &[]);
+    camera_is_setting.recv().unwrap();
+    let video = driver.submit(VIDEO, wire::DIR_IN, 1, [0; 8], &[], &packet);
+    let report = driver.submit(2, wire::DIR_IN, 1, [0; 8], &[], &[]);
+    let (header, data, _) = driver.reply(true);
+    assert_eq!(
+        (status_of(&header), data),
+        ((report, 0), vec![9]),
+        "a report waits for no setting"
+    );
+    // The second SET_INTERFACE never runs, and the first still holds the video back.
+    dev.unlink(again);
+    assert_eq!(status_of(&driver.reply(false).0).0, again);
+    std::thread::sleep(Duration::from_millis(50));
+    go_on.send(()).unwrap();
+    assert_eq!(status_of(&driver.reply(false).0), (setting, 0));
+    let (header, data, _) = driver.reply(true);
+    assert_eq!((status_of(&header), data), ((video, 0), vec![5]));
+    drop(driver);
+    drop(go_on);
+    served.join().unwrap().unwrap();
+}

@@ -1,6 +1,8 @@
 //! Runs a device whose USB stack only has blocking calls (Android's `UsbDeviceConnection`,
 //! libusb's synchronous API): one thread per endpoint, transfers in the order the driver
-//! submitted them, as the endpoint itself takes them.
+//! submitted them, as the endpoint itself takes them. A driver may send SET_INTERFACE and the
+//! first isochronous transfers of the new setting without waiting for the answer in between, so
+//! those transfers wait for it here ([`Lanes::waits`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,6 +53,8 @@ struct Job {
     transfer: Transfer,
     done: Completion,
     cancelled: Arc<AtomicBool>,
+    /// The SET_INTERFACE requests submitted before it, by [`Lanes::settings`]' count.
+    after: u64,
 }
 
 #[derive(Default)]
@@ -93,8 +97,40 @@ struct Lanes {
     /// Lanes with an abandoned transfer still inside the device, by count: a lane
     /// dispatcher takes no new transfer for such a lane until the count reaches zero.
     abandoned: HashMap<(u8, Direction), usize>,
+    /// SET_INTERFACE requests submitted so far, and those not finished: number and seqnum.
+    settings: u64,
+    setting: VecDeque<(u64, u32)>,
     threads: Vec<std::thread::JoinHandle<()>>,
     closed: bool,
+}
+
+impl Lanes {
+    /// Whether `job` has to wait for a SET_INTERFACE submitted before it: its endpoint may only
+    /// exist, or have its bandwidth, in the new setting. Isochronous transfers alone, whose
+    /// endpoints are what alternate settings are for: a report of a wheel or a controller that
+    /// also has sound never waits for the sound to start.
+    fn waits(&self, job: &Job) -> bool {
+        job.transfer.is_isochronous()
+            && self
+                .setting
+                .front()
+                .is_some_and(|&(number, _)| number <= job.after)
+    }
+
+    /// The SET_INTERFACE `seqnum`, if it is one, finished or never runs: what waited goes on.
+    fn set(&mut self, seqnum: u32) {
+        let before = self.setting.len();
+        self.setting.retain(|&(_, setting)| setting != seqnum);
+        if self.setting.len() != before {
+            for queue in self.queues.values().filter(|queue| !queue.jobs.is_empty()) {
+                queue.wake.notify_one();
+            }
+        }
+    }
+}
+
+fn is_set_interface(transfer: &Transfer) -> bool {
+    transfer.is_control() && transfer.setup[..2] == [0x01, 0x0b]
 }
 
 struct Inner<D> {
@@ -184,9 +220,11 @@ impl<D: BlockingDevice> SerialGuard<'_, D> {
         self.armed = false;
         // This thread is itself the serial dispatcher and will check
         // its queue again before sleeping.
-        if remove_running(&mut self.inner.lanes(), self.seqnum) {
+        let mut lanes = self.inner.lanes();
+        if remove_running(&mut lanes, self.seqnum) {
             self.inner.stopped.notify_all();
         }
+        lanes.set(self.seqnum);
     }
 }
 
@@ -339,6 +377,10 @@ fn run_lane<D: BlockingDevice>(inner: Arc<Inner<D>>, lane: (u8, Direction), wake
                     continue;
                 }
                 let is_iso = match lanes.queues.get(&lane).and_then(|queue| queue.jobs.front()) {
+                    Some(job) if lanes.waits(job) => {
+                        lanes = wake.wait(lanes).unwrap_or_else(PoisonError::into_inner);
+                        continue;
+                    }
                     Some(job) => job.transfer.is_isochronous(),
                     None => {
                         lanes = wake.wait(lanes).unwrap_or_else(PoisonError::into_inner);
@@ -478,11 +520,18 @@ impl<D: BlockingDevice> UsbDevice for Blocking<D> {
                 }
             }
         }
+        if is_set_interface(&transfer) {
+            lanes.settings += 1;
+            let number = lanes.settings;
+            lanes.setting.push_back((number, transfer.seqnum));
+        }
+        let after = lanes.settings;
         let queue = lanes.queues.get_mut(&lane).expect("dispatcher started");
         queue.jobs.push_back(Job {
             transfer,
             done,
             cancelled: Arc::new(AtomicBool::new(false)),
+            after,
         });
         if queue.jobs.len() == 1 {
             queue.wake.notify_one();
@@ -545,6 +594,7 @@ impl<D: BlockingDevice> UsbDevice for Blocking<D> {
                 queue.wake.notify_one();
             }
         }
+        lanes.set(seqnum);
     }
 
     fn close(&self) {
