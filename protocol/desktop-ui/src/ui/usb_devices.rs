@@ -8,6 +8,7 @@ use super::widgets::*;
 use super::*;
 use nightjar_policy::usb_devices as table;
 use rubylight_native_api::usb::UsbHostState;
+use std::collections::HashMap;
 pub use table::{Act, Answers, Kind, Stand, Weight};
 
 /// The least the words keep beside the action, at the usual text size. With less the action goes under
@@ -39,8 +40,15 @@ impl Plugged {
 pub struct UsbDevices {
     /// None until the app has looked.
     pub plugged: Option<Vec<Plugged>>,
-    /// The models that come along with the next stream only.
-    pub once: Vec<String>,
+    /// The models that come along once, by the PC whose next stream they were chosen for.
+    pub once: HashMap<u64, Vec<String>>,
+}
+
+impl UsbDevices {
+    /// The models that come along with the next stream from `host` only.
+    pub fn once(&self, host: u64) -> &[String] {
+        self.once.get(&host).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// One row of the list, in the player's language.
@@ -156,7 +164,7 @@ pub fn line(
     }
     match (kind, way) {
         _ if kind.stops_here() => notes.push(tr("It stops working here while the PC has it.").into()),
-        (Kind::Network, _) => notes.push(tr("The PC takes network adapters only with “Allow USB network adapters” on in its Settings.").into()),
+        (Kind::Network, _) => notes.push(tr("Network adapters stay here. The PC takes them only with “Allow USB network adapters” on in its Settings.").into()),
         (Kind::Drive, _) => notes.push(tr("Eject it on the PC before you give it back, or files can be lost.").into()),
         (_, Way::Stream) => notes.push(tr("It works in the stream already. Lend it only for a game that needs the device itself.").into()),
         _ => {}
@@ -269,21 +277,30 @@ fn columns(ui: &Ui, fit: Fit, width: f32) -> Columns {
     }
 }
 
-/// Where the parts of a row were drawn, for the tests that measure the pictures.
-#[cfg_attr(not(test), expect(dead_code, reason = "measured by tests"))]
-#[derive(Clone, Debug)]
-pub(crate) struct Edges {
-    pub row: Rect,
-    pub icon: Rect,
-    pub name: Rect,
-    pub state: Rect,
-    pub act: Option<Rect>,
-    pub more: Option<Rect>,
+/// Where the parts were drawn in this pass, in their order, for the tests that measure the pictures.
+#[cfg(test)]
+pub(crate) type Drawn = (u64, Vec<(&'static str, Rect)>);
+
+#[cfg(test)]
+pub(crate) fn drawn_id() -> Id {
+    Id::unique("usb-drawn")
 }
 
-pub(crate) fn edges_id() -> Id {
-    Id::unique("usb-row-edges")
+#[cfg(test)]
+fn drawn(ui: &Ui, part: &'static str, at: Rect) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        let (last, parts) = d.get_temp_mut_or_default::<Drawn>(drawn_id());
+        if std::mem::replace(last, pass) != pass {
+            parts.clear();
+        }
+        parts.push((part, at));
+    });
 }
+
+/// The app itself measures nothing.
+#[cfg(not(test))]
+fn drawn(_: &Ui, _: &'static str, _: Rect) {}
 
 /// Whether the "…" of the row at `at` is open, on whichever surface the list stands.
 pub(super) fn open_id() -> Id {
@@ -297,7 +314,6 @@ fn row_in(
     rect: Rect,
     fit: Fit,
     columns: Columns,
-    index: usize,
     line: &Line,
     buttons: &mut Vec<(Response, String)>,
 ) -> Option<Press> {
@@ -340,6 +356,14 @@ fn row_in(
     label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     ui.painter().galley(name_at.min, name, *ON_SURFACE);
     ui.painter().galley(state_at.min, state, ink);
+    for (part, at) in [
+        ("row", rect),
+        ("icon", icon),
+        ("name", name_at),
+        ("state", state_at),
+    ] {
+        drawn(ui, part, at);
+    }
 
     let more_at = Rect::from_center_size(
         pos2(rect.right() - fit.pad - fit.icon / 2.0, middle),
@@ -364,6 +388,7 @@ fn row_in(
         if clicked_for(&button, (&line.at, act.words())) {
             pressed = Some(act);
         }
+        drawn(ui, "act", act_at);
         buttons.push((button, format!("usb-act-{}", line.at)));
     }
     if line.more.is_some() {
@@ -381,20 +406,9 @@ fn row_in(
                 };
             });
         }
+        drawn(ui, "more", more_at);
         buttons.push((button, format!("usb-more-{}", line.at)));
     }
-    let edges = Edges {
-        row: rect,
-        icon,
-        name: name_at,
-        state: state_at,
-        act: line.act.map(|_| act_at),
-        more: line.more.is_some().then_some(more_at),
-    };
-    ui.data_mut(|d| {
-        d.get_temp_mut_or_default::<std::collections::BTreeMap<usize, Edges>>(edges_id())
-            .insert(index, edges);
-    });
     pressed
 }
 
@@ -511,7 +525,6 @@ fn rows(
 ) -> Option<(usize, Press)> {
     let width = ui.available_width();
     let columns = columns(ui, fit, width);
-    ui.data_mut(|d| d.remove::<std::collections::BTreeMap<usize, Edges>>(edges_id()));
     let open = ui.data(|d| d.get_temp::<String>(open_id()));
     let mut pressed = None;
     for (index, line) in lines.iter().enumerate() {
@@ -524,7 +537,7 @@ fn rows(
         let tail = more.map_or(0.0, |more| more_in(ui, within, fit, line, more, None).0);
         let rect = place(ui, head + tail);
         let (top, rest) = rect.split_top_bottom_at_y(rect.top() + head);
-        let act = row_in(ui, top, fit, columns, index, line, buttons);
+        let act = row_in(ui, top, fit, columns, line, buttons);
         let more = more.and_then(|more| more_in(ui, rest, fit, line, more, Some(buttons)).1);
         pressed = pressed.or(act.or(more).map(|press| (index, press)));
     }
@@ -598,6 +611,8 @@ pub struct Question {
     pub host: u64,
     pub pc: String,
     pub stage: Stage,
+    /// "Automatic USB forwarding" is off: a yes is for the next stream alone.
+    pub once: bool,
 }
 
 /// How the card was answered.
@@ -632,6 +647,16 @@ impl Question {
         all
     }
 
+    /// What a yes leads to: from then on by itself, or with the next stream.
+    fn comes(&self, by_itself: bool) -> String {
+        let name = &self.device.known.name;
+        if by_itself {
+            trf("{} comes along when you play", &[name])
+        } else {
+            trf("{} comes along next time you play", &[name])
+        }
+    }
+
     fn says(&self, stage: &Stage) -> Says {
         let pc = &self.pc;
         let asks = self.device.asks.as_deref();
@@ -643,8 +668,13 @@ impl Question {
         };
         match stage {
             Stage::Ask => {
-                let after = tr("From then on it comes along by itself when you play.");
-                let text = asks.map_or(after.to_owned(), |asks| format!("{after} {asks}"));
+                let (after, gap) = if self.once {
+                    (self.comes(false), "\n")
+                } else {
+                    let lasts = tr("From then on it comes along by itself when you play.");
+                    (lasts.to_owned(), " ")
+                };
+                let text = asks.map_or(after.clone(), |asks| format!("{after}{gap}{asks}"));
                 says(trf("Use it on {}?", &[pc]), &text, en("Use on PC"), false)
             }
             Stage::Working => {
@@ -670,7 +700,7 @@ impl Question {
             }
             Stage::Administrator => {
                 let text = tr(
-                    "Its administrator installs the USB driver once. The PC’s web UI shows how, under Devices.",
+                    "The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices.",
                 );
                 says(
                     trf("{} needs one step", &[pc]),
@@ -696,21 +726,6 @@ impl Question {
             ),
         }
     }
-}
-
-/// Where the parts of the card were drawn, for the tests that measure the pictures.
-#[cfg_attr(not(test), expect(dead_code, reason = "measured by tests"))]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CardEdges {
-    pub title: Rect,
-    pub state: Rect,
-    pub text: Rect,
-    pub no: Rect,
-    pub yes: Rect,
-}
-
-pub(crate) fn card_edges_id() -> Id {
-    Id::unique("usb-card-edges")
 }
 
 /// When the press began that this frame ends, on the clock of egui, or None when a held key only repeats.
@@ -814,11 +829,13 @@ pub fn question_over_stream(
 fn card(ui: &mut Ui, question: &Question, chosen: Option<Answer>, takes: bool) -> Option<Answer> {
     let mut answer = None;
     let width = ui.available_width();
-    let title = dialog_title(ui, question.device.known.name.as_str()).rect;
+    let title = dialog_title(ui, question.device.known.name.as_str());
+    drawn(ui, "card.title", title.rect);
     let says = question.says(&question.stage);
     let ink = *ON_SURFACE;
     let state = control_center_cards::line(ui, &says.state, semibold(text::BODY), ink, width);
-    let state = ui.label(state).rect;
+    let state = ui.label(state);
+    drawn(ui, "card.state", state.rect);
     ui.add_space(space::XS);
     // As high as the longest of what this card may come to say, so the buttons stay in place; a
     // reason that is longer than that is whole behind the device's "…".
@@ -835,7 +852,8 @@ fn card(ui: &mut Ui, question: &Question, chosen: Option<Answer>, takes: bool) -
         .fold((0.0_f32, 1), |(h, r), (y, rows)| (h.max(y), r.max(rows)));
     let shown = control_center_cards::lines(ui, &says.text, font, ink, width, most);
     let rest = (height - shown.size().y).max(0.0);
-    let text = ui.label(shown).rect;
+    let text = ui.label(shown);
+    drawn(ui, "card.text", text.rect);
     ui.add_space(rest);
     let size = Size::CONTROL;
     let keep = Press::Act(Act::Keep).words();
@@ -859,6 +877,8 @@ fn card(ui: &mut Ui, question: &Question, chosen: Option<Answer>, takes: bool) -
     let top = Rect::from_min_size(area.min, each);
     let end = Rect::from_min_size(area.max - each, each);
     let (yes_at, no_at) = if stacked { (top, end) } else { (end, top) };
+    drawn(ui, "card.yes", yes_at);
+    drawn(ui, "card.no", no_at);
     let icon = says.working.then_some(Icon::Refresh);
     let face = Face::new(icon, tr(says.yes), Tone::Primary, size).working(says.working);
     let main = button_in(ui, yes_at, Id::unique("usb-card-yes"), face, !says.working);
@@ -878,40 +898,27 @@ fn card(ui: &mut Ui, question: &Question, chosen: Option<Answer>, takes: bool) -
     } else if out.clicked() && takes {
         answer = Some(Answer::No);
     }
-    let edges = CardEdges {
-        title,
-        state,
-        text,
-        no: no_at,
-        yes: yes_at,
-    };
-    ui.data_mut(|d| d.insert_temp(card_edges_id(), edges));
     answer
 }
 
 impl Launcher {
-    fn usb_answers(&self, device: &Plugged) -> Answers {
+    /// What was said about a model, for a stream from `host`.
+    fn usb_answers(&self, device: &Plugged, host: u64) -> Answers {
         let (settings, key) = (&self.settings, device.key());
-        table::answers(
-            &key,
-            &settings.usb_auto,
-            &self.usb.once,
-            &settings.usb_ignored,
-        )
+        let once = self.usb.once(host);
+        let mut said = table::answers(&key, &settings.usb_auto, once, &settings.usb_ignored);
+        said.along &= settings.usb_auto_forwarding;
+        said
     }
 
-    /// Remembers what was said about a model.
-    fn usb_answer(&mut self, device: &Plugged, yes: bool, commands: &mut Vec<Command>) {
+    /// Remembers what was said about a model on the page or in the card of `host`.
+    fn usb_answer(&mut self, device: &Plugged, host: u64, yes: bool, commands: &mut Vec<Command>) {
+        let automatic = self.settings.usb_auto_forwarding;
         let (along, keep) = (&mut self.settings.usb_auto, &mut self.settings.usb_ignored);
         let before = (along.clone(), keep.clone());
-        table::answer(
-            device.known.kind,
-            &device.key(),
-            yes,
-            along,
-            &mut self.usb.once,
-            keep,
-        );
+        let once = self.usb.once.entry(host).or_default();
+        let (kind, key) = (device.known.kind, device.key());
+        table::answer(kind, &key, yes, automatic, along, once, keep);
         if before != (along.clone(), keep.clone()) {
             commands.push(Command::SaveSettings);
         }
@@ -952,10 +959,13 @@ impl Launcher {
         let before = lines.len();
         let mut shown = Vec::new();
         for device in plugged.iter().flatten() {
-            let answers = self.usb_answers(device);
+            let answers = self.usb_answers(device, id);
             let Some(mut line) = line(device, answers, Stand::Here, None, false) else {
                 continue;
             };
+            if !self.settings.usb_auto_forwarding {
+                line = line.never_along();
+            }
             if !takes && line.act == Some(Press::Act(Act::Use)) {
                 line.act = None;
             }
@@ -994,17 +1004,15 @@ impl Launcher {
             Press::Along(true) => {
                 let (key, kept) = (device.key(), &mut self.settings.usb_ignored);
                 kept.retain(|k| *k != key);
-                self.usb.once.retain(|k| *k != key);
+                self.usb.once.entry(id).or_default().retain(|k| *k != key);
                 self.settings.usb_auto.push(key);
                 commands.push(Command::SaveSettings);
             }
-            Press::Act(Act::Use) => {
-                self.usb_answer(&device, true, commands);
-                if let Some(stage) = self.usb_step(&device, state) {
-                    self.usb_open(device, id, pc, stage, commands);
-                }
-            }
-            _ => self.usb_answer(&device, false, commands),
+            Press::Act(Act::Use) => match self.usb_step(&device, state) {
+                Some(stage) => self.usb_open(device, id, pc, stage, commands),
+                None => self.usb_answer(&device, id, true, commands),
+            },
+            _ => self.usb_answer(&device, id, false, commands),
         }
     }
 
@@ -1026,6 +1034,7 @@ impl Launcher {
             host,
             pc,
             stage,
+            once: !self.settings.usb_auto_forwarding,
         }));
     }
 
@@ -1057,7 +1066,7 @@ impl Launcher {
     pub fn usb_comes_along(&self, hosts: &crate::hosts::Hosts) -> bool {
         crate::device::HAS_USB_DEVICES
             && !self.tv
-            && (!self.usb.once.is_empty()
+            && (self.usb.once.values().any(|once| !once.is_empty())
                 || self.settings.usb_auto_forwarding && !self.settings.usb_auto.is_empty())
             && self.usb_host(hosts).is_some()
     }
@@ -1085,7 +1094,8 @@ impl Launcher {
             .usb_host(hosts)
             .map(|host| (host.id, host.display_name().to_owned()))?;
         let device = self.usb.plugged.iter().flatten().find(|device| {
-            table::asks(device.known.way, self.usb_answers(device), true, true) && ready(&device.at)
+            let said = self.usb_answers(device, host);
+            table::asks(device.known.way, said, true, true) && ready(&device.at)
         })?;
         let (device, at) = (device.clone(), device.at.clone());
         self.ask(Dialog::UsbQuestion(Question {
@@ -1093,6 +1103,7 @@ impl Launcher {
             host,
             pc,
             stage: Stage::Ask,
+            once: !self.settings.usb_auto_forwarding,
         }));
         Some(at)
     }
@@ -1130,7 +1141,7 @@ impl Launcher {
         let answer = question_card(ctx, question, focus_first.then_some(Answer::Yes));
         let go_on = match (&question.stage, answer) {
             (_, Some(Answer::No)) => {
-                self.usb_answer(&question.device, false, commands);
+                self.usb_answer(&question.device, question.host, false, commands);
                 return true;
             }
             (Stage::SetUp, Some(Answer::Yes)) => {
@@ -1141,7 +1152,6 @@ impl Launcher {
                 false
             }
             (_, Some(Answer::Yes)) => {
-                self.usb_answer(&question.device, true, commands);
                 if question.stage == Stage::Here {
                     commands.push(Command::LookAtUsb);
                 }
@@ -1168,13 +1178,11 @@ impl Launcher {
                 question.stage = stage;
                 false
             }
+            // Nothing is missing any more: from here on the yes counts.
             None => {
-                let name = &question.device.known.name;
-                self.toast(if question.device.known.kind.remembers() {
-                    trf("{} comes along when you play", &[name])
-                } else {
-                    trf("{} comes along next time you play", &[name])
-                });
+                self.usb_answer(&question.device, question.host, true, commands);
+                let said = self.usb_answers(&question.device, question.host);
+                self.toast(question.comes(said.along));
                 true
             }
         }

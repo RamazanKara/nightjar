@@ -463,7 +463,7 @@ fn the_json_call_answers_for_every_device_in_order() {
 fn an_answer_moves_the_model_between_the_lists() {
     let (mut along, mut once, mut keep) = (Vec::new(), Vec::new(), Vec::new());
     let mut say = |kind, key: &str, yes| {
-        answer(kind, key, yes, &mut along, &mut once, &mut keep);
+        answer(kind, key, yes, true, &mut along, &mut once, &mut keep);
         answers(key, &along, &once, &keep)
     };
     let is = |along, once, keep| Answers { along, once, keep };
@@ -482,9 +482,26 @@ fn an_answer_moves_the_model_between_the_lists() {
         Kind::Camera,
         "046d:0825",
         true,
+        true,
         &mut along,
         &mut once,
         &mut keep,
     );
     assert!(answers("046d:0825", &along, &once, &keep).along && once.is_empty());
+}
+
+/// "Automatic USB forwarding" is off: a yes is for the next stream, and the lasting mark waits.
+#[test]
+fn without_automatic_forwarding_a_yes_counts_once() {
+    let (mut along, mut once) = (vec!["046d:c24f".to_owned()], Vec::new());
+    let mut keep = vec!["044f:b10a".to_owned()];
+    let mut say = |key: &str, yes| {
+        let kind = Kind::Wheel;
+        answer(kind, key, yes, false, &mut along, &mut once, &mut keep);
+        answers(key, &along, &once, &keep)
+    };
+    let is = |along, once, keep| Answers { along, once, keep };
+    assert_eq!(say("044f:b10a", true), is(false, true, false));
+    assert_eq!(say("046d:c24f", true), is(true, true, false));
+    assert_eq!(say("046d:c24f", false), is(false, false, true));
 }

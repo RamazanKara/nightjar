@@ -150,7 +150,11 @@ public class UsbForwardingTest {
     public void setUp() {
         context = org.robolectric.RuntimeEnvironment.getApplication();
         usbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
-        forwarding = new UsbForwarding(context, usbManager, prefs, bridge, device -> {
+        forwarding = forwarding();
+    }
+
+    private UsbForwarding forwarding() {
+        return new UsbForwarding(context, usbManager, prefs, bridge, device -> {
             FakeConnection connection = new FakeConnection(40 + connections.size());
             connections.add(connection);
             return connection;
@@ -160,8 +164,8 @@ public class UsbForwardingTest {
     @org.junit.After
     public void tearDown() {
         forwarding.stop();
-        UsbAnswers.streamStarts(false);
-        UsbAnswers.beforeStream();
+        UsbAnswers.streamStarts(false, "pc");
+        UsbAnswers.before(context, "pc");
     }
 
     /** The device's row in the stream's list, as the shared table makes it. */
@@ -450,17 +454,15 @@ public class UsbForwardingTest {
         forwarding.answers().answer(UsbForwarding.autoKey(tablet), true, true);
         forwarding.answers().answer("056a:0375", true, true);
         assertEquals(Collections.singletonList(tablet), UsbForwarding.comingAlong(context, prefs));
-        forwarding.startAhead();
+        forwarding.startAhead(5);
         worker.runAll();
         assertEquals(1, bridge.attached.size());
-        long launch = bridge.ahead;
-        assertNotEquals(0, launch);
+        assertEquals(5, bridge.ahead);
         // A second look, as after "Quit and start", is still the same launch.
-        forwarding.startAhead();
+        forwarding.startAhead(5);
         worker.runAll();
         assertEquals(1, bridge.attached.size());
 
-        forwarding.connected();
         forwarding.startAuto();
         worker.runAll();
         assertEquals("it is there already", 1, bridge.attached.size());
@@ -469,10 +471,10 @@ public class UsbForwardingTest {
         plugIn(other);
         worker.runAll();
         assertEquals(2, bridge.attached.size());
-        assertEquals("the stream carries what follows", 0, bridge.ahead);
+        assertEquals("the engine knows whether its stream is up", 5, bridge.ahead);
         forwarding.stop();
         worker.runAll();
-        assertEquals(Collections.singletonList(launch), bridge.endedAhead);
+        assertEquals(Collections.singletonList(5L), bridge.endedAhead);
     }
 
     @Test
@@ -596,25 +598,31 @@ public class UsbForwardingTest {
     public void whatWasChosenOnceComesAlongWithOneStream() {
         UsbDevice key = device("/dev/bus/usb/001/005", "Security Key", 0, 0x1050, 0x0407);
         shadowUsb().addOrUpdateUsbDevice(key, true);
-        new UsbAnswers(context).answer(UsbForwarding.autoKey(key), false, true);
-        assertTrue(UsbForwarding.reservedForAuto(context, key, prefs));
+        UsbAnswers.before(context, "pc").answer(UsbForwarding.autoKey(key), false, true);
         assertFalse("not kept", UsbForwarding.isAutoForwarded(context, key));
-        UsbAnswers.streamStarts(false);
+        // A game on another PC comes first: the answer was not about that one.
+        UsbAnswers.streamStarts(false, "other");
+        assertFalse(UsbForwarding.reservedForAuto(context, key, prefs));
+        assertFalse(UsbAnswers.before(context, "other").once(UsbForwarding.autoKey(key)));
+        assertTrue(UsbAnswers.before(context, "PC").once(UsbForwarding.autoKey(key)));
+
+        UsbAnswers.streamStarts(false, "pc");
+        assertTrue(UsbForwarding.reservedForAuto(context, key, prefs));
+        forwarding = forwarding();
         forwarding.startAuto();
         assertTrue(forwarding.isForwarded(key));
         forwarding.stop();
 
         // A reconnect takes it along again; the next stream does not.
-        UsbAnswers.streamStarts(true);
+        UsbAnswers.streamStarts(true, "pc");
         assertTrue(new UsbAnswers(context).once(UsbForwarding.autoKey(key)));
-        UsbAnswers.streamStarts(false);
+        UsbAnswers.streamStarts(false, "pc");
         assertFalse(UsbForwarding.reservedForAuto(context, key, prefs));
         // An answer in the launcher counts for the stream after it, and says nothing about the one before.
         UsbDevice drive = device("/dev/bus/usb/001/006", "Ultra", 0, 0x0781, 0x5581);
         new UsbAnswers(context).answer(UsbForwarding.autoKey(key), false, true);
-        UsbAnswers.beforeStream();
-        new UsbAnswers(context).answer(UsbForwarding.autoKey(drive), false, true);
-        UsbAnswers.streamStarts(false);
+        UsbAnswers.before(context, "pc").answer(UsbForwarding.autoKey(drive), false, true);
+        UsbAnswers.streamStarts(false, "pc");
         assertTrue(new UsbAnswers(context).once(UsbForwarding.autoKey(drive)));
         assertFalse(new UsbAnswers(context).once(UsbForwarding.autoKey(key)));
     }

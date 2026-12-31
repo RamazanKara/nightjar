@@ -21,18 +21,18 @@ public final class UsbQuestionSheet {
     private static final int FOOT_DP = 40;
 
     private final ActionSheet sheet;
-    private final Crease crease;
+    private AdaptiveLayout layout;
     private final UsbQuestionCard card;
     private int width, height;
 
-    public UsbQuestionSheet(Activity activity, String device, String pc, Stage first, Consumer<Boolean> answer) {
+    /** {@code once}: what the question says where a yes is for the next stream alone; null where it lasts. */
+    public UsbQuestionSheet(Activity activity, String device, String pc, Stage first, String once, Consumer<Boolean> answer) {
         sheet = new ActionSheet(activity, device);
-        crease = new Crease(activity, this::reshaped);
         Context context = sheet.getContext();
         // A TV's card stands clear of the edge already: the same margin as at its sides.
         boolean television = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
                 == Configuration.UI_MODE_TYPE_TELEVISION;
-        card = new UsbQuestionCard(context, pc, television ? sheet.spacing() * 3
+        card = new UsbQuestionCard(context, pc, once, television ? sheet.spacing() * 3
                 : Math.round(FOOT_DP * context.getResources().getDisplayMetrics().density), answer);
         LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wide.setMargins(sheet.spacing(), 0, sheet.spacing(), 0);
@@ -53,10 +53,7 @@ public final class UsbQuestionSheet {
 
     /** Runs once it is gone, however it went. */
     public void setOnClosed(Runnable closed) {
-        sheet.setOnClosed(() -> {
-            crease.stop();
-            closed.run();
-        });
+        sheet.setOnClosed(closed);
     }
 
     public void dismiss() {
@@ -74,7 +71,8 @@ public final class UsbQuestionSheet {
     public void open() {
         sheet.show();
         sheet.getBehavior().setMaxWidth(Math.round(UsbQuestionCard.WIDTH_DP * sheet.getContext().getResources().getDisplayMetrics().density));
-        crease.start();
+        layout = sheet.layout();
+        layout.setCreaseObserver(this::reshaped);
         card.still();
         sheet.getWindow().getDecorView().addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l == width && b - t == height) return;
@@ -96,9 +94,7 @@ public final class UsbQuestionSheet {
     private void place() {
         View panel = sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
         if (panel == null || width == 0) return;
-        float density = panel.getResources().getDisplayMetrics().density;
-        Rect[] sides = Crease.sides(new Rect(0, 0, width, height), crease.bounds(), Math.round(Crease.CLEAR_DP * density),
-                panel.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+        Rect[] sides = layout.besideCrease(new Rect(0, 0, width, height), 0);
         Rect side = sides[sides.length - 1];
         CoordinatorLayout.LayoutParams at = (CoordinatorLayout.LayoutParams) panel.getLayoutParams();
         at.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;

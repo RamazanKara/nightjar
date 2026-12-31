@@ -438,11 +438,12 @@ pub(crate) fn connect(
     // gets it in the stream.
     let brings = role == AppRole::Stream && !plan.resume && !plan.reconnecting;
     let usb_began = Instant::now();
+    let usb_start = format!("{:016x}", u64::from_be_bytes(random_bytes()));
+    let native = plan.native.as_ref();
     let usb = brings
-        .then(|| {
-            crate::usb::Panel::ahead(&client, plan.native.as_ref(), settings, &plan.usb)
-        })
+        .then(|| crate::usb::Panel::ahead(&client, &usb_start, native, settings, &plan.usb))
         .flatten();
+    request.usb_start = usb.is_some().then_some(usb_start);
     let launched = preflight_then_launch(
         || match preflight {
             JumboPreflight::Probe { candidate } => {

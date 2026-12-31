@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android ti chiede il permesso.</string>
     <string name="usb_set_up_state">A %1$s manca un passaggio</string>
     <string name="usb_set_up_text">L’USB viene configurato lì una volta sola. Nel frattempo nessuno può essere in streaming.</string>
-    <string name="usb_administrator_text">Il suo amministratore installa il driver USB una volta. L’interfaccia web del PC mostra come, in Dispositivi.</string>
     <string name="usb_android_refused">Android non lo ha consentito.</string>
     <string name="usb_will_come">%1$s verrà con te quando giochi</string>
     <string name="usb_will_come_once">%1$s verrà con te la prossima volta che giochi</string>

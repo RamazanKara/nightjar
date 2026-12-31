@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android запитає дозвіл.</string>
     <string name="usb_set_up_state">%1$s: потрібен ще один крок</string>
     <string name="usb_set_up_text">USB налаштовується там один раз. У цей час ніхто не має вести трансляцію.</string>
-    <string name="usb_administrator_text">Адміністратор ПК один раз встановлює драйвер USB. Як це зробити, показано у вебінтерфейсі ПК в розділі «Пристрої».</string>
     <string name="usb_android_refused">Android не дозволив це.</string>
     <string name="usb_will_come">%1$s підключиться, коли ви гратимете</string>
     <string name="usb_will_come_once">%1$s підключиться, коли ви гратимете наступного разу</string>

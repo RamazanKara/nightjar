@@ -7,7 +7,65 @@ use egui::PointerButton::Primary;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-type Rows = BTreeMap<usize, Edges>;
+/// Where the parts of a row were drawn.
+#[derive(Clone, Debug)]
+struct Edges {
+    row: Rect,
+    icon: Rect,
+    name: Rect,
+    state: Rect,
+    act: Option<Rect>,
+    more: Option<Rect>,
+}
+
+/// What the last pass drew, the last of each where a part was drawn twice.
+fn parts(ctx: &egui::Context) -> Vec<(&'static str, Rect)> {
+    ctx.data(|d| d.get_temp::<Drawn>(drawn_id()))
+        .map(|(_, parts)| parts)
+        .unwrap_or_default()
+}
+
+fn rows(ctx: &egui::Context) -> Vec<Edges> {
+    let parts = parts(ctx);
+    let of_rows = parts.iter().filter(|(part, _)| !part.starts_with("card."));
+    let mut rows: Vec<BTreeMap<&str, Rect>> = Vec::new();
+    for (part, at) in of_rows {
+        if *part == "row" {
+            rows.push(BTreeMap::new());
+        }
+        rows.last_mut().expect("a row first").insert(part, *at);
+    }
+    let edges = |row: &BTreeMap<&str, Rect>| Edges {
+        row: row["row"],
+        icon: row["icon"],
+        name: row["name"],
+        state: row["state"],
+        act: row.get("act").copied(),
+        more: row.get("more").copied(),
+    };
+    rows.iter().map(edges).collect()
+}
+
+/// Where the parts of the card were drawn.
+#[derive(Clone, Copy, Debug)]
+struct Card {
+    title: Rect,
+    state: Rect,
+    text: Rect,
+    no: Rect,
+    yes: Rect,
+}
+
+fn card(ctx: &egui::Context) -> Card {
+    let parts: BTreeMap<_, _> = parts(ctx).into_iter().collect();
+    Card {
+        title: parts["card.title"],
+        state: parts["card.state"],
+        text: parts["card.text"],
+        no: parts["card.no"],
+        yes: parts["card.yes"],
+    }
+}
 
 /// Writes where the parts of the rows and of the card were drawn, in points, beside a picture.
 pub(crate) fn write_edges(ctx: &egui::Context, file: &std::path::Path) {
@@ -20,8 +78,7 @@ pub(crate) fn write_edges(ctx: &egui::Context, file: &std::path::Path) {
         )
         .unwrap();
     };
-    let rows = ctx.data(|d| d.get_temp::<Rows>(edges_id()));
-    for (index, edges) in rows.unwrap_or_default() {
+    for (index, edges) in rows(ctx).into_iter().enumerate() {
         line(&format!("row{index}.card"), edges.row);
         line(&format!("row{index}.icon"), edges.icon);
         line(&format!("row{index}.name"), edges.name);
@@ -33,12 +90,10 @@ pub(crate) fn write_edges(ctx: &egui::Context, file: &std::path::Path) {
             line(&format!("row{index}.more"), more);
         }
     }
-    if let Some(card) = ctx.data(|d| d.get_temp::<CardEdges>(card_edges_id())) {
-        line("card.title", card.title);
-        line("card.state", card.state);
-        line("card.text", card.text);
-        line("card.no", card.no);
-        line("card.yes", card.yes);
+    for (part, at) in parts(ctx) {
+        if part.starts_with("card.") {
+            line(part, at);
+        }
     }
     if !out.is_empty() {
         std::fs::write(file, out).expect("the edges");
@@ -70,15 +125,14 @@ fn draw<R>(
 }
 
 /// A list `width` wide with everything the demo has, and where its parts ended up.
-fn drawn(width: f32) -> Vec<Edges> {
+fn listed(width: f32) -> Vec<Edges> {
     let (ctx, lines) = (context(), demo_playing());
     for _ in 0..3 {
         draw(&ctx, vec2(width, 900.0), Vec::new(), |ui| {
             page_list(ui, &lines, &mut Vec::new());
         });
     }
-    let rows = ctx.data(|d| d.get_temp::<Rows>(edges_id()));
-    rows.expect("rows").into_values().collect()
+    rows(&ctx)
 }
 
 fn mouse(pos: Pos2, pressed: bool) -> egui::Event {
@@ -94,7 +148,7 @@ fn mouse(pos: Pos2, pressed: bool) -> egui::Event {
 #[test]
 fn the_rows_share_their_edges_at_every_width() {
     for width in [280.0, 343.0, 408.0, 720.0] {
-        let rows = drawn(width);
+        let rows = listed(width);
         assert_eq!(rows.len(), 5);
         let same = |what: &str, at: &dyn Fn(&Edges) -> Option<f32>| {
             let all: Vec<f32> = rows.iter().filter_map(at).collect();
@@ -123,7 +177,7 @@ fn the_rows_share_their_edges_at_every_width() {
 #[test]
 fn the_action_goes_under_the_words_for_the_whole_list_or_not_at_all() {
     let under = |width| -> Vec<bool> {
-        let rows = drawn(width);
+        let rows = listed(width);
         let act = |e: &Edges| e.act.map(|act| act.top() >= e.state.bottom());
         rows.iter().filter_map(act).collect()
     };
@@ -175,8 +229,7 @@ fn a_press_never_lands_on_the_device_that_moved_into_its_place() {
             |lines: &[Line], events| draw(&ctx, size, events, |ui| panel_list(ui, lines, false)).0;
         list(&lines, Vec::new());
         list(&lines, Vec::new());
-        let rows = ctx.data(|d| d.get_temp::<Rows>(edges_id())).unwrap();
-        let at = rows[&0].act.expect("an action").center();
+        let at = rows(&ctx)[0].act.expect("an action").center();
         list(&lines, vec![egui::Event::PointerMoved(at), mouse(at, true)]);
         list(after, Vec::new());
         list(after, vec![mouse(at, false)])
@@ -196,6 +249,7 @@ fn question(stage: Stage) -> Question {
         host: 1,
         pc: "Living Room PC".into(),
         stage,
+        once: false,
     }
 }
 
@@ -226,8 +280,7 @@ fn the_card_keeps_its_places_and_waits_half_a_second() {
                 answer = show(&ui.ctx().clone(), &question, None);
             });
             output.textures_delta.clear();
-            let card = ctx.data(|d| d.get_temp::<CardEdges>(card_edges_id()));
-            (answer, card.expect("a card"))
+            (answer, card(&ctx))
         };
         let ask = || Stage::Ask;
         for _ in 0..3 {
@@ -292,8 +345,7 @@ fn the_card_over_the_stream_is_whole_at_every_size() {
                 question_over_stream(&ui.ctx().clone(), &question(Stage::Ask), None);
             });
         }
-        let card = ctx.data(|d| d.get_temp::<CardEdges>(card_edges_id()));
-        let card = card.expect("a card");
+        let card = card(&ctx);
         let glass = card
             .title
             .union(card.yes)
@@ -377,6 +429,10 @@ fn the_card_goes_on_to_the_pcs_one_step_and_ends_when_it_is_done() {
     click(&mut f, "Use on PC");
     f.settle();
     assert!(shows(&f, "Couch PC needs one step"));
+    assert!(
+        f.l.settings.usb_auto.is_empty(),
+        "the PC cannot take it yet"
+    );
     let commands = click(&mut f, "Set up");
     assert!(
         commands
@@ -391,6 +447,47 @@ fn the_card_goes_on_to_the_pcs_one_step_and_ends_when_it_is_done() {
     assert_eq!(f.l.settings.usb_auto, ["046d:c24f"]);
 }
 
+/// Where the PC's step is not done, a yes promises nothing: neither in the settings nor in the list.
+#[test]
+fn a_yes_without_the_pcs_step_is_not_remembered() {
+    let mut f = plugged(UsbHostState::NeedsSetup);
+    let id = f.hosts.list[0].id;
+    f.l.open(Screen::UsbDevices(id));
+    f.settle();
+    let at = rows(&f.ctx)[1].act.expect("an action").center();
+    f.click_at(at, Primary);
+    f.settle();
+    assert!(shows(&f, "Couch PC needs one step"));
+    f.l.dialog = Dialog::None;
+    f.settle();
+    assert!(f.l.settings.usb_auto.is_empty() && f.l.usb.once(id).is_empty());
+    assert!(!shows(&f, "Comes along by itself"));
+}
+
+/// "Automatic USB forwarding" is off: the card asks for the next time only, and the list promises no more.
+#[test]
+fn without_automatic_forwarding_it_asks_for_once() {
+    let mut f = plugged(UsbHostState::Ready);
+    let id = f.hosts.list[0].id;
+    f.l.settings.usb_auto_forwarding = false;
+    f.l.settings.usb_auto = vec!["044f:b10a".into()];
+    assert_eq!(f.l.usb_ask(&f.hosts, |_| true).as_deref(), Some("1-1"));
+    f.settle();
+    let once = "Logitech G29 comes along next time you play";
+    assert!(shows(&f, once));
+    click(&mut f, "Use on PC");
+    assert!(matches!(&f.l.toast, Some((text, _)) if text == once));
+    assert_eq!(f.l.usb.once(id), ["046d:c24f"]);
+    assert_eq!(f.l.settings.usb_auto, ["044f:b10a"], "only set aside");
+    f.l.open(Screen::UsbDevices(id));
+    f.settle();
+    assert!(shows(&f, "Comes along next time") && !shows(&f, "Comes along by itself"));
+    let more = rows(&f.ctx)[0].more.expect("more").center();
+    f.click_at(more, Primary);
+    f.settle();
+    assert!(!shows(&f, "Bring it along by itself"));
+}
+
 /// The PC's page: a drive goes once, a wheel for good, and "Keep here" takes both off again.
 #[test]
 fn the_page_lists_what_is_plugged_in_with_one_button_each() {
@@ -401,18 +498,20 @@ fn the_page_lists_what_is_plugged_in_with_one_button_each() {
         assert!(shows(&f, words), "{words}");
     }
     let press = |f: &mut Frames, row: usize| {
-        let rows = f.ctx.data(|d| d.get_temp::<Rows>(edges_id())).unwrap();
-        f.click_at(rows[&row].act.expect("an action").center(), Primary);
+        let at = rows(&f.ctx)[row].act.expect("an action").center();
+        f.click_at(at, Primary);
         f.settle();
     };
     press(&mut f, 0);
     press(&mut f, 1);
     assert_eq!(f.l.settings.usb_auto, ["046d:c24f"]);
-    assert_eq!(f.l.usb.once, ["0781:5581"]);
+    let id = f.hosts.list[0].id;
+    assert_eq!(f.l.usb.once(id), ["0781:5581"]);
+    assert_eq!(f.l.usb.once(id + 1), [] as [&str; 0], "for that PC alone");
     assert!(shows(&f, "Comes along by itself") && shows(&f, "Comes along next time"));
     press(&mut f, 0);
     press(&mut f, 1);
-    assert!(f.l.settings.usb_auto.is_empty() && f.l.usb.once.is_empty());
+    assert!(f.l.settings.usb_auto.is_empty() && f.l.usb.once(id).is_empty());
     assert_eq!(
         f.l.settings.usb_ignored,
         ["046d:c24f"],
@@ -428,8 +527,8 @@ fn the_page_starts_with_the_pcs_own_step() {
         let mut f = plugged(state);
         f.l.open(Screen::UsbDevices(f.hosts.list[0].id));
         f.settle();
-        let rows = f.ctx.data(|d| d.get_temp::<Rows>(edges_id())).unwrap();
-        let acts = rows.values().filter(|row| row.act.is_some()).count();
+        let rows = rows(&f.ctx);
+        let acts = rows.iter().filter(|row| row.act.is_some()).count();
         (f, rows, acts)
     };
     let (_, rows, ready) = offers(UsbHostState::Ready);
@@ -438,7 +537,7 @@ fn the_page_starts_with_the_pcs_own_step() {
     assert_eq!((rows.len(), off), (devices + 1, 0));
     let (mut f, rows, acts) = offers(UsbHostState::NeedsSetup);
     assert_eq!((rows.len(), acts), (devices + 1, ready + 1));
-    f.click_at(rows[&0].act.expect("Set up").center(), Primary);
+    f.click_at(rows[0].act.expect("Set up").center(), Primary);
     assert!(matches!(f.l.dialog, Dialog::ConfirmUsbSetup { .. }));
     for state in [
         UsbHostState::SettingUp,

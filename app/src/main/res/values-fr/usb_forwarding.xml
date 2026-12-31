@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android vous demande l’autorisation.</string>
     <string name="usb_set_up_state">Il manque une étape à %1$s</string>
     <string name="usb_set_up_text">L’USB y est configuré une seule fois. Personne ne doit streamer pendant ce temps.</string>
-    <string name="usb_administrator_text">Son administrateur installe le pilote USB une seule fois. L’interface Web du PC montre comment faire, sous Appareils.</string>
     <string name="usb_android_refused">Android ne l’a pas autorisé.</string>
     <string name="usb_will_come">%1$s suivra quand vous jouez</string>
     <string name="usb_will_come_once">%1$s suivra la prochaine fois que vous jouez</string>

@@ -57,7 +57,7 @@ public final class UsbDeviceMore {
         for (CharSequence note : notes()) sheet.addNote(sheet.addGroup(), note, false);
         if (maySwitch()) {
             var toggle = sheet.addSwitchRow(sheet.addRowGroup(), context.getText(R.string.usb_by_itself), along);
-            toggle.setOnClickListener(view -> bringAlong.accept(toggle.isChecked()));
+            toggle.setOnCheckedChangeListener((view, on) -> bringAlong.accept(on));
         }
         if (lend) {
             sheet.addAction(R.drawable.ic_usb, context.getText(R.string.usb_use)).setOnClickListener(view -> {

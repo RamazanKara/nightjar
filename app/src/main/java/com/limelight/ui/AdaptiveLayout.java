@@ -38,6 +38,9 @@ public final class AdaptiveLayout {
         void onSafeInsetsChanged(int left, int top, int right, int bottom);
     }
 
+    /** Nothing to press stands nearer to a crease than this. */
+    private static final int CREASE_CLEAR_DP = 24;
+
     private final Activity activity;
     private final View root;
     private final boolean streaming;
@@ -47,6 +50,9 @@ public final class AdaptiveLayout {
     private final Runnable deferredUpdate = this::update;
     private WindowInsetsCompat windowInsets = WindowInsetsCompat.CONSUMED;
     private FoldingFeature fold;
+    /** Of the folding screen through this window, flat or half open; null on every other one. */
+    private FoldingFeature crease;
+    private Runnable creaseObserver;
     private Consumer<WindowInsetsCompat> insetsObserver;
 
     private AdaptiveLayout(Activity activity, View root, boolean handleSystemInsets) {
@@ -58,9 +64,12 @@ public final class AdaptiveLayout {
                 WindowInfoTracker.getOrCreate(activity));
         listener = info -> {
             fold = null;
+            FoldingFeature was = crease;
+            crease = null;
             for (DisplayFeature feature : info.getDisplayFeatures()) {
                 if (feature instanceof FoldingFeature) {
                     FoldingFeature candidate = (FoldingFeature) feature;
+                    crease = candidate;
                     // A flat panel is one screen for video: only a half-opened fold may move the stream
                     // to one side, so a fold reported as occluding while flat never splits or shrinks it.
                     if (streaming && candidate.getState() == FoldingFeature.State.FLAT) continue;
@@ -71,6 +80,7 @@ public final class AdaptiveLayout {
                 }
             }
             update();
+            if (creaseObserver != null && !java.util.Objects.equals(was, crease)) creaseObserver.run();
         };
         if (activity instanceof LifecycleOwner) {
             Lifecycle lifecycle = ((LifecycleOwner) activity).getLifecycle();
@@ -142,6 +152,20 @@ public final class AdaptiveLayout {
     public void setInsetsObserver(Consumer<WindowInsetsCompat> observer) {
         insetsObserver = observer;
         ViewCompat.requestApplyInsets(root);
+    }
+
+    /** Hears that a crease has come, folded further or gone. A page stands on both sides of it, a question wholly on the last one. */
+    public void setCreaseObserver(Runnable observer) {
+        creaseObserver = observer;
+    }
+
+    /**
+     * What the crease leaves of {@code within}, which is in the window's pixels: the side read first in front, or all of it where no
+     * crease passes. {@code gutter} is what the content keeps free at its own left and right already.
+     */
+    public Rect[] besideCrease(Rect within, int gutter) {
+        return besideCrease(within, crease == null ? null : crease.getBounds(), Math.round(CREASE_CLEAR_DP * root.getResources().getDisplayMetrics().density), gutter,
+                ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
     }
 
     public void start() {
@@ -380,6 +404,25 @@ public final class AdaptiveLayout {
     static Insets sheetSafeArea(Insets cutout, Insets bars, int materialTop) {
         return Insets.of(Math.max(0, cutout.left - bars.left), Math.max(0, cutout.top - Math.max(bars.top, materialTop)),
                 Math.max(0, cutout.right - bars.right), Math.max(0, cutout.bottom - bars.bottom));
+    }
+
+    static Rect[] besideCrease(Rect within, Rect crease, int clear, int gutter, boolean rtl) {
+        if (crease == null || !Rect.intersects(within, new Rect(crease.left - 1, crease.top - 1, crease.right + 1, crease.bottom + 1))) {
+            return new Rect[] {within};
+        }
+        boolean upright = crease.height() >= crease.width();
+        int off = upright ? clear - gutter : clear;
+        Rect first = new Rect(within), last = new Rect(within);
+        if (upright) {
+            (rtl ? last : first).right = crease.left - off;
+            (rtl ? first : last).left = crease.right + off;
+        } else {
+            first.bottom = crease.top - off;
+            last.top = crease.bottom + off;
+        }
+        // A page that stands on one side of a half-open fold already has nothing on the other.
+        if (first.isEmpty()) return new Rect[] {last};
+        return last.isEmpty() ? new Rect[] {first} : new Rect[] {first, last};
     }
 
     static Rect usablePane(Rect available, Rect hinge, boolean vertical, boolean rtl) {

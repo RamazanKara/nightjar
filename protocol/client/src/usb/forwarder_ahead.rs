@@ -11,12 +11,16 @@ type AskFn = dyn Fn(Option<&UsbMessage>) -> Result<Vec<UsbMessage>, String> + Se
 
 impl Forwarder {
     /// For the devices that should be there when the game starts. Only for a host whose
-    /// capabilities have `usb` with at least `ATTACH_VERSION`. Hand it to the stream with
-    /// [`Forwarder::join`], or drop it when none comes: that gives the devices back.
-    pub fn ahead(host: Arc<HostClient>, changed: impl Fn() + Send + Sync + 'static) -> Self {
+    /// capabilities have `usb` with at least `ATTACH_VERSION`. `start` is new for every launch,
+    /// which names it as well (`LaunchRequest::usb_start`): a device that comes when the stream is
+    /// up already belongs to that too. Hand it to the stream with [`Forwarder::join`], or drop it
+    /// when none comes: that gives the devices back.
+    pub fn ahead(
+        host: Arc<HostClient>,
+        start: String,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let cancel = Arc::new(crate::http::transport::Cancel::default());
-        let start =
-            crate::http::der::hex_encode(&crate::http::crypto::random::<8>()).to_ascii_lowercase();
         let open = opener(host.clone(), &cancel);
         let ask = move |message: Option<&UsbMessage>| {
             host.usb_ahead(&start, message).map_err(|e| e.to_string())

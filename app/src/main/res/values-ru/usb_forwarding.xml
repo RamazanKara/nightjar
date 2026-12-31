@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android запросит разрешение.</string>
     <string name="usb_set_up_state">%1$s: нужен ещё один шаг</string>
     <string name="usb_set_up_text">USB настраивается там один раз. В это время никто не должен вести трансляцию.</string>
-    <string name="usb_administrator_text">Администратор ПК один раз устанавливает драйвер USB. Как это сделать, показано в веб-интерфейсе ПК в разделе «Устройства».</string>
     <string name="usb_android_refused">Android не разрешил это.</string>
     <string name="usb_will_come">%1$s подключится, когда вы будете играть</string>
     <string name="usb_will_come_once">%1$s подключится, когда вы будете играть в следующий раз</string>

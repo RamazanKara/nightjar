@@ -157,6 +157,34 @@ fn an_answer_counts_for_the_model_at_the_port_alone() {
     assert_eq!(panel.take_ignored_change(), None);
 }
 
+/// A password that was not given, or a device that cannot be opened, is no yes for every stream after it.
+#[test]
+fn a_yes_counts_once_the_device_could_be_opened() {
+    use nightjar_core::usb::{Blocking, fake::FakeDevice};
+    let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});
+    let wheel = plugged("250-9", 0x046d, 0xc24f, None);
+    let key = auto_key(wheel.vid, wheel.pid);
+    let mut panel = Panel::new(forwarder, true, vec![], vec![key.clone()]);
+    panel.found(vec![wheel.clone()]);
+    // Nothing is plugged in at that port, so it cannot be opened.
+    panel.use_on_pc("250-9", Kind::Wheel);
+    let began = std::time::Instant::now();
+    while panel.stand("250-9").0 == Stand::OnItsWay && began.elapsed() < Duration::from_secs(20) {
+        assert_eq!(panel.take_auto_change(), None);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(panel.stand("250-9").0, Stand::Failed);
+    assert_eq!(panel.take_auto_change(), None);
+    assert_eq!(panel.answers(&key), Answers::default());
+
+    panel.opening().busids.push("250-9".into());
+    panel.said_yes.push((wheel, Kind::Wheel));
+    assert_eq!(panel.take_auto_change(), None, "the system still asks");
+    panel.forwarder.attach(Arc::new(Blocking::new(FakeDevice::new("250-9"))), "Wheel").unwrap();
+    panel.opening().finish("250-9");
+    assert_eq!(panel.take_auto_change(), Some(vec![key]));
+}
+
 #[test]
 fn a_game_that_keeps_the_marked_devices_here_leaves_the_lists_alone() {
     let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});

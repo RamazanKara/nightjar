@@ -21,6 +21,7 @@ import com.limelight.binding.usb.UsbTable;
 import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeCapabilities;
 import com.limelight.nativeapi.UsbHostState;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.ActionSheet;
 import com.limelight.ui.InputSource;
 import com.limelight.ui.NavigationDialogBuilder;
@@ -55,6 +56,8 @@ final class GameUsb {
     /** What the launch waits for; null once it went on. */
     private List<UsbDevice> coming;
     private volatile Coming ahead = Coming.ON_THEIR_WAY;
+    /** What this connection's launch brings devices under; 0 while it brings none. */
+    private volatile long launch;
     private final Runnable look = this::look;
     private final Runnable timeUp = this::closeQuestion;
 
@@ -96,21 +99,26 @@ final class GameUsb {
 
     /** A stream screen is made, before its controllers are taken. */
     void streamStarts() {
-        UsbAnswers.streamStarts(game.streamRecovery.isReconnect());
+        UsbAnswers.streamStarts(game.streamRecovery.isReconnect(), game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
     }
 
     /**
      * On the connection's thread, right before the PC is asked to start the game: who comes along is there when the game looks
-     * for it. Nothing is asked and nothing waits when nobody comes along or the PC takes devices only during a stream.
+     * for it. Nothing is asked and nothing waits when nobody comes along or the PC takes devices only during a stream. It runs
+     * again for the start after "Close the running game?", as the PC gave everything back while somebody thought about that.
+     * Answers what the launch names ({@link UsbForwarding#newLaunch}).
      */
-    void bringAhead(BooleanSupplier givenUp) {
+    long bringAhead(BooleanSupplier givenUp) {
+        if (!plays()) return 0;
         List<UsbDevice> plugged = UsbForwarding.comingAlong(game, game.prefConfig);
-        if (plugged.isEmpty() || !takesAhead(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID))) return;
+        if (plugged.isEmpty() || !takesAhead(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID))) return launch;
+        if (launch == 0) launch = UsbForwarding.newLaunch();
+        long named = launch;
         ahead = Coming.ON_THEIR_WAY;
         game.runOnUiThread(() -> {
             if (game.isFinishing()) return;
             coming = plugged;
-            forwarding().startAhead();
+            forwarding().startAhead(named);
             lookAhead();
         });
         long wait = AHEAD_MS, answer = ANSWER_MS;
@@ -136,6 +144,13 @@ final class GameUsb {
             }
             coming = null;
         });
+        return named;
+    }
+
+    /** A game or the desktop on this whole screen: input alone, a second monitor and one side of two bring nothing along. */
+    private boolean plays() {
+        return game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction()
+                && !game.app.isSmallStreamInputOnly() && !(game instanceof GameSplitSide);
     }
 
     private static boolean takesAhead(String pc) {
@@ -168,6 +183,7 @@ final class GameUsb {
     void stop() {
         closeQuestion();
         coming = null;
+        launch = 0;
         game.bitrateHandler.removeCallbacks(look);
         if (listening) game.unregisterReceiver(plugs);
         listening = false;

@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android が許可を求めます。</string>
     <string name="usb_set_up_state">%1$s であと 1 つ手順が必要です</string>
     <string name="usb_set_up_text">USB の設定は 1 回だけです。その間は誰もストリームできません。</string>
-    <string name="usb_administrator_text">PC の管理者が USB ドライバーを 1 回インストールします。方法は PC のウェブ UI の「デバイス」にあります。</string>
     <string name="usb_android_refused">Android で許可されませんでした。</string>
     <string name="usb_will_come">プレイするときに %1$s が PC に渡されます</string>
     <string name="usb_will_come_once">次にプレイするときに %1$s が PC に渡されます</string>

@@ -707,8 +707,8 @@ public class MoonBridge implements MoonBridgeConstants {
 
     /**
      * Asks the host to attach the device open on fd (a UsbDeviceConnection's, which the caller
-     * may close afterwards) at its usbfs path: a request id, or USB_*. {@code ahead} names a launch
-     * that is about to be asked for, whose stream goes on with the device; 0 with a stream.
+     * may close afterwards) at its usbfs path: a request id, or USB_*. {@code ahead} names the launch
+     * it comes along with ({@link #usbStartAhead}), whose stream it belongs to; 0 without one.
      */
     public static int usbAttach(int fd, String path, String name, HostEndpoint host, long ahead) {
         if (host == null) return USB_HOST_FAILED;
@@ -716,6 +716,14 @@ public class MoonBridge implements MoonBridgeConstants {
         return NightjarJni.usbAttach(fd, path, name, host.address, host.httpPort, host.httpsPort,
                 host.serverCertificatePem, host.uniqueId, host.clientCertificateDer,
                 host.clientPrivateKeyPkcs8, ahead);
+    }
+
+    /**
+     * Devices come along with the launch {@code ahead}, new for each, which the PC is about to be asked for and which has to
+     * name it as well. One that is late goes to its stream.
+     */
+    public static void usbStartAhead(long ahead) {
+        if (NightjarJni.isAvailable()) NightjarJni.usbStartAhead(ahead);
     }
 
     /** That launch ended without a stream: what was attached for it goes back. Nothing once its stream took over. */

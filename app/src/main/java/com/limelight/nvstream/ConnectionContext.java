@@ -60,6 +60,8 @@ public class ConnectionContext {
     public int startBitrateKbps;
     // Only on a fresh /launch. The route key stays inside Nightjar.
     public com.limelight.nvstream.jni.Json.Obj autoRate;
+    // The launch USB devices come along with (UsbForwarding.newLaunch); 0 when nothing does
+    public long usbLaunch;
     // This device's route toward the host, looked up once at launch: PyroWave's default stays within
     // its link, and the pacing hints tell the host about it
     public WiredLink.Hints linkHints;

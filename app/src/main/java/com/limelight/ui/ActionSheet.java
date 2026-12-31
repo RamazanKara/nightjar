@@ -572,6 +572,11 @@ public final class ActionSheet extends BottomSheetDialog {
                 && !insets.isVisible(WindowInsetsCompat.Type.navigationBars());
     }
 
+    /** Where a hinge or a crease leaves the shown sheet. */
+    AdaptiveLayout layout() {
+        return AdaptiveLayout.attachBottomSheet(getOwnerActivity(), body);
+    }
+
     @Override
     protected void onStart() {
         super.onStart();

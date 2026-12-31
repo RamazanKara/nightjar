@@ -2,8 +2,9 @@
 //! picked and allowed, as its usbfs descriptor; the stream's [`Forwarder`] asks the host and
 //! serves it there. The forwarder lives as long as the stream: the first attach makes it,
 //! [`end`] (the stream stopping) detaches everything. A device that comes along is attached
-//! before the launch, over HTTPS; the stream takes that forwarder over ([`join`]). Java hears of
-//! every change through `MoonBridge.bridgeClUsbChanged` and reads [`list_json`].
+//! before the launch, over HTTPS; the stream takes that forwarder over ([`join`]), and a device
+//! that is late is attached to the stream. Java hears of every change through
+//! `MoonBridge.bridgeClUsbChanged` and reads [`list_json`].
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -60,20 +61,20 @@ type Slot = Mutex<Option<(u64, Arc<Forwarder>)>>;
 /// Marks a session of ours before there is a stream: with the launch Java named.
 const AHEAD: u64 = 1 << 63;
 
-/// The launch whose forwarder the running stream took over, and that stream. Locked under the
+/// The launch that devices come along with, and its stream once that is up. Locked under the
 /// slot's lock.
-type Joined = Mutex<Option<(u64, u64)>>;
+type Launch = Mutex<Option<(u64, Option<u64>)>>;
 
-static JOINED: Joined = Mutex::new(None);
+static LAUNCH: Launch = Mutex::new(None);
 
 static FORWARDER: Slot = Mutex::new(None);
 
-fn lock(slot: &Slot) -> MutexGuard<'_, Option<(u64, Arc<Forwarder>)>> {
+fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// The stream's forwarder, made by `make` on first use, or the code to return without one.
-/// `session` names the running stream; it is asked under the slot's lock, so a stream that
+/// The stream's forwarder, made by `make` for its session on first use, or the code to return
+/// without one. `session` names the running stream; it is asked under the slot's lock, so a stream that
 /// stops meanwhile either ends this forwarder after it is stored or is gone before it is
 /// made. A forwarder of an earlier stream is replaced, never reused. Returns the replaced
 /// one too, to end out of the lock.
@@ -81,7 +82,7 @@ fn lock(slot: &Slot) -> MutexGuard<'_, Option<(u64, Arc<Forwarder>)>> {
 fn forwarder(
     slot: &Slot,
     session: impl FnOnce() -> Option<u64>,
-    make: impl FnOnce() -> Result<Forwarder, String>,
+    make: impl FnOnce(u64) -> Result<Forwarder, String>,
 ) -> Result<(Arc<Forwarder>, Option<Arc<Forwarder>>), i32> {
     let mut slot = lock(slot);
     let Some(session) = session() else {
@@ -100,7 +101,7 @@ fn forwarder(
         }
         None => None,
     };
-    match make() {
+    match make(session) {
         Ok(forwarder) => {
             let forwarder = Arc::new(forwarder);
             *slot = Some((session, forwarder.clone()));
@@ -121,7 +122,7 @@ fn forwarder(
 fn attach_in(
     slot: &Slot,
     session: impl FnOnce() -> Option<u64>,
-    make: impl FnOnce() -> Result<Forwarder, String>,
+    make: impl FnOnce(u64) -> Result<Forwarder, String>,
     device: Arc<dyn UsbDevice>,
     name: &str,
 ) -> i32 {
@@ -163,46 +164,44 @@ fn current(slot: &Slot) -> Option<Arc<Forwarder>> {
     lock(slot).as_ref().map(|(_, forwarder)| forwarder.clone())
 }
 
-/// The session a device belongs to: the running stream, or the launch that Java named with
-/// `ahead` until that has a stream.
-fn session_for(
-    ahead: u64,
-    joined: Option<(u64, u64)>,
-    running: impl FnOnce() -> Option<u64>,
-) -> Option<u64> {
-    match (ahead, joined) {
-        (0, _) => running(),
-        (ahead, Some((launch, stream))) if launch == ahead => Some(stream),
-        (ahead, _) => Some(AHEAD | ahead),
+/// The session a device belongs to: the running stream, or that of the launch Java named with
+/// `ahead`, which is the launch itself until its stream is up. None once that is over.
+fn session_for(ahead: u64, launch: &Launch, running: impl FnOnce() -> Option<u64>) -> Option<u64> {
+    if ahead == 0 {
+        return running();
     }
+    let (_, stream) = lock(launch).filter(|(of, _)| *of == ahead)?;
+    Some(stream.unwrap_or(AHEAD | ahead))
 }
 
-/// Attaches `device` to the running stream's host, or before the launch `ahead`; `make` builds the
+/// What the PC calls the launch `ahead` ([`Forwarder::ahead`]).
+pub fn start_name(ahead: u64) -> String {
+    format!("{ahead:x}")
+}
+
+/// Attaches `device` to the running stream's host, or for the launch `ahead`; `make` builds the
 /// forwarder the first time.
 pub fn attach(
     ahead: u64,
-    make: impl FnOnce() -> Result<Forwarder, String>,
+    make: impl FnOnce(u64) -> Result<Forwarder, String>,
     device: Arc<dyn UsbDevice>,
     name: &str,
 ) -> i32 {
     nightjar_core::usb::warn_with(record_diagnostic);
-    let session = || {
-        let joined = *JOINED.lock().unwrap_or_else(|p| p.into_inner());
-        session_for(ahead, joined, crate::engine::session_id)
-    };
+    let session = || session_for(ahead, &LAUNCH, crate::engine::session_id);
     attach_in(&FORWARDER, session, make, device, name)
 }
 
-/// Stream `session` is up: it goes on with what its launch attached.
+/// Stream `session` is up: it goes on with what its launch attached, and with what is still to come.
 pub fn join(session: u64) {
-    join_in(&FORWARDER, &JOINED, session, |message| {
+    join_in(&FORWARDER, &LAUNCH, session, |message| {
         crate::engine::with_session(Err(SendError::Stopped), |s| s.send(message))
     });
 }
 
 fn join_in(
     slot: &Slot,
-    joined: &Joined,
+    launch: &Launch,
     session: u64,
     send: impl Fn(nightjar_core::control::ClientMessage) -> Result<(), SendError>
     + Send
@@ -210,10 +209,14 @@ fn join_in(
     + 'static,
 ) {
     let mut slot = lock(slot);
-    if let Some((of, forwarder)) = slot.as_mut().filter(|(of, _)| of & AHEAD != 0) {
-        let launch = std::mem::replace(of, session) & !AHEAD;
+    let mut launch = lock(launch);
+    let Some((id, stream @ None)) = launch.as_mut() else {
+        return;
+    };
+    *stream = Some(session);
+    if let Some((of, forwarder)) = slot.as_mut().filter(|(of, _)| *of == AHEAD | *id) {
+        *of = session;
         forwarder.join(send);
-        *joined.lock().unwrap_or_else(|p| p.into_inner()) = Some((launch, session));
     }
 }
 
@@ -248,12 +251,13 @@ pub fn on_message(message: UsbMessage) {
 /// Session `session` stopped: everything attached in it detaches. The next stream's
 /// forwarder, should one be made already, stays.
 pub fn end(session: u64) {
-    end_in(&FORWARDER, session);
+    end_in(&FORWARDER, &LAUNCH, session);
 }
 
-fn end_in(slot: &Slot, session: u64) {
+fn end_in(slot: &Slot, launch: &Launch, session: u64) {
     let forwarder = {
         let mut slot = lock(slot);
+        lock(launch).take_if(|(id, stream)| stream.unwrap_or(AHEAD | *id) == session);
         match slot.take() {
             Some((of, forwarder)) if of == session => Some(forwarder),
             other => {
@@ -354,8 +358,8 @@ pub fn open(_: i32, _: &str) -> Result<Arc<dyn UsbDevice>, String> {
 }
 
 /// Attaches the device Java's `UsbDeviceConnection` has open (`fd`, its node `path`) to the
-/// stream's host: the request id, or a `USB_*` code. `ahead` names a launch that is about to be
-/// asked for, which the device should be there for; 0 with a stream.
+/// stream's host: the request id, or a `USB_*` code. `ahead` names the launch it comes along with
+/// ([`Java_com_limelight_nvstream_jni_NightjarJni_usbStartAhead`]); 0 without one.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
@@ -408,7 +412,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
             return DEVICE_FAILED;
         }
     };
-    let make = move || {
+    let make = move |session| {
         let host = crate::native_api::client(&endpoint).map_err(|e| e.to_string())?;
         let host = std::sync::Arc::new(host);
         let send = |message| {
@@ -421,12 +425,24 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
                 bridge.post(bridge.m.usb_changed, &[]);
             }
         };
-        Ok(match ahead {
+        Ok(match session & AHEAD {
             0 => Forwarder::for_host(host, send, changed),
-            _ => Forwarder::ahead(host, changed),
+            _ => Forwarder::ahead(host, start_name(ahead), changed),
         })
     };
     attach(ahead, make, device, &name)
+}
+
+/// Devices come along with the launch `ahead`, which the PC is about to be asked for.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbStartAhead(
+    _: JNIEnv,
+    _: JClass,
+    ahead: jlong,
+) {
+    if let Ok(ahead @ 1..) = u64::try_from(ahead) {
+        *lock(&LAUNCH) = Some((ahead, None));
+    }
 }
 
 /// The launch `ahead` ended without a stream: what was attached for it goes back.
@@ -527,6 +543,8 @@ mod tests {
         (fake.clone(), Arc::new(Blocking::new(fake)))
     }
 
+    static NONE: Launch = Mutex::new(None);
+
     fn in_stream_1() -> Option<u64> {
         Some(1)
     }
@@ -548,7 +566,7 @@ mod tests {
         let id = attach_in(
             &slot,
             session,
-            || Ok(sent_to(log.clone(), None)),
+            |_| Ok(sent_to(log.clone(), None)),
             device,
             "Pad",
         );
@@ -563,7 +581,7 @@ mod tests {
         attach_in(
             &slot,
             in_stream_1,
-            || Ok(sent_to(old_log.clone(), None)),
+            |_| Ok(sent_to(old_log.clone(), None)),
             first,
             "Pad",
         );
@@ -577,7 +595,7 @@ mod tests {
         let id = attach_in(
             &slot,
             || Some(2),
-            || {
+            |_| {
                 made.set(true);
                 Ok(sent_to(new_log.clone(), None))
             },
@@ -593,52 +611,86 @@ mod tests {
         assert!(!Arc::ptr_eq(&old, &new));
 
         // Stream 1's stop, late, leaves stream 2's forwarder alone; stream 2's ends it.
-        end_in(&slot, 1);
+        end_in(&slot, &NONE, 1);
         assert!(current(&slot).is_some_and(|f| Arc::ptr_eq(&f, &new)));
         assert_eq!(to_json(&new.list())[0]["phase"], "asking");
-        end_in(&slot, 2);
+        end_in(&slot, &NONE, 2);
         assert!(current(&slot).is_none());
         assert_eq!(to_json(&new.list())[0]["phase"], "ended");
     }
 
     #[test]
     fn a_stream_goes_on_with_what_its_launch_attached() {
-        let (slot, joined): (Slot, Joined) = (Mutex::new(None), Mutex::new(None));
+        let (slot, launch): (Slot, Launch) = (Mutex::new(None), Mutex::new(Some((7, None))));
         let before = Arc::new(Mutex::new(Vec::new()));
-        let launch = |running: Option<u64>| {
-            session_for(7, *joined.lock().unwrap(), move || running)
-        };
-        let made = || Ok(sent_to(before.clone(), None));
+        let session = |running: Option<u64>| session_for(7, &launch, move || running);
+        let made = |_| Ok(sent_to(before.clone(), None));
         // An earlier stream may still be stopping: this launch is not its business.
-        assert_eq!(launch(Some(1)), Some(AHEAD | 7));
+        assert_eq!(session(Some(1)), Some(AHEAD | 7));
         let (_, wheel) = device("1-5");
-        attach_in(&slot, || launch(None), made, wheel, "Wheel");
+        attach_in(&slot, || session(None), made, wheel, "Wheel");
         let forwarder = current(&slot).unwrap();
-        end_in(&slot, 1);
+        end_in(&slot, &launch, 1);
 
         let stream = Arc::new(Mutex::new(Vec::new()));
         let log = stream.clone();
-        join_in(&slot, &joined, 2, move |message| {
+        join_in(&slot, &launch, 2, move |message| {
             log.lock().unwrap().push(message);
             Ok(())
         });
         // One more, asked for before the stream was up, and the launch that ends late.
         let (_, stick) = device("1-6");
-        attach_in(&slot, || launch(None), made, stick, "Stick");
-        end_in(&slot, AHEAD | 7);
+        attach_in(&slot, || session(Some(2)), made, stick, "Stick");
+        end_in(&slot, &launch, AHEAD | 7);
         assert!(Arc::ptr_eq(&forwarder, &current(&slot).unwrap()));
         assert_eq!(before.lock().unwrap().len(), 1);
         assert_eq!(stream.lock().unwrap().len(), 1);
-        end_in(&slot, 2);
+        end_in(&slot, &launch, 2);
         assert!(forwarder.is_ended());
 
         // Another launch gets its own, which ends with it when no stream comes.
-        assert_eq!(session_for(8, *joined.lock().unwrap(), || None), Some(AHEAD | 8));
+        *lock(&launch) = Some((8, None));
+        let own = || session_for(8, &launch, || None);
+        assert_eq!(own(), Some(AHEAD | 8));
         let (fake, pedals) = device("1-7");
-        attach_in(&slot, || Some(AHEAD | 8), made, pedals, "Pedals");
-        end_in(&slot, AHEAD | 8);
+        attach_in(&slot, own, made, pedals, "Pedals");
+        end_in(&slot, &launch, AHEAD | 8);
         assert!(current(&slot).is_none());
         assert_eq!(fake.closes(), 1);
+        assert_eq!(own(), None, "what is still on its way for it stays here");
+    }
+
+    /// A device Android asked about for longer than the launch waits: nothing was attached when
+    /// the stream came up.
+    #[test]
+    fn a_device_that_arrives_late_is_the_running_streams() {
+        let (slot, launch): (Slot, Launch) = (Mutex::new(None), Mutex::new(Some((7, None))));
+        join_in(&slot, &launch, 2, |_| panic!("nothing to hand over"));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let made_for = std::cell::Cell::new(0);
+        let session = || session_for(7, &launch, || Some(2));
+        let (fake, wheel) = device("1-5");
+        let make = |session| {
+            made_for.set(session);
+            Ok(sent_to(log.clone(), None))
+        };
+        assert_eq!(attach_in(&slot, session, make, wheel, "Wheel"), 1);
+        assert_eq!(made_for.get(), 2, "it goes over the stream");
+        assert!(current(&slot).is_some_and(|f| f.detach(1)));
+        assert!(matches!(
+            log.lock().unwrap()[..],
+            [
+                UsbMessage::AttachRequest { .. },
+                UsbMessage::Detach { request_id: 1 }
+            ]
+        ));
+        assert_eq!(fake.closes(), 1);
+
+        // It ends with the stream, and nothing starts for a launch that is over.
+        let forwarder = current(&slot).unwrap();
+        end_in(&slot, &launch, 2);
+        assert!(forwarder.is_ended());
+        assert_eq!(session_for(7, &launch, || None), None);
     }
 
     #[test]
@@ -649,7 +701,7 @@ mod tests {
         let code = attach_in(
             &slot,
             no_stream,
-            || {
+            |_| {
                 made.set(true);
                 Err("unused".into())
             },
@@ -670,7 +722,7 @@ mod tests {
         let id = attach_in(
             &slot,
             in_stream_1,
-            || Ok(sent_to(log.clone(), None)),
+            |_| Ok(sent_to(log.clone(), None)),
             first,
             "Pad",
         );
@@ -681,11 +733,11 @@ mod tests {
         ));
         // The same device again is busy, and a second forwarder is never made.
         let (fake, again) = device("1-5");
-        let code = attach_in(&slot, in_stream_1, || panic!("made twice"), again, "Pad");
+        let code = attach_in(&slot, in_stream_1, |_| panic!("made twice"), again, "Pad");
         assert_eq!((code, fake.closes()), (BUSY, 1));
         let (_, other) = device("1-6");
         assert_eq!(
-            attach_in(&slot, in_stream_1, || panic!("made twice"), other, "Key"),
+            attach_in(&slot, in_stream_1, |_| panic!("made twice"), other, "Key"),
             2
         );
 
@@ -697,7 +749,7 @@ mod tests {
 
         // The stream ends: both end, and the next stream makes its own.
         let forwarder = current(&slot).unwrap();
-        end_in(&slot, 1);
+        end_in(&slot, &NONE, 1);
         assert!(lock(&slot).is_none());
         let ended = to_json(&forwarder.list());
         assert_eq!(ended[0]["phase"], "ended");
@@ -711,7 +763,7 @@ mod tests {
         let slot = Mutex::new(None);
         let log = Arc::new(Mutex::new(Vec::new()));
         let (fake, device) = device("1-5");
-        let make = || Ok(sent_to(log.clone(), Some(SendError::Unsupported)));
+        let make = |_| Ok(sent_to(log.clone(), Some(SendError::Unsupported)));
         assert_eq!(
             attach_in(&slot, in_stream_1, make, device, "Pad"),
             UNSUPPORTED
@@ -725,7 +777,7 @@ mod tests {
             attach_in(
                 &slot,
                 in_stream_1,
-                || Err("bad certificate".into()),
+                |_| Err("bad certificate".into()),
                 device,
                 "Pad"
             ),
@@ -743,7 +795,7 @@ mod tests {
         let id = attach_in(
             &slot,
             in_stream_1,
-            || Ok(sent_to(log.clone(), None)),
+            |_| Ok(sent_to(log.clone(), None)),
             device,
             "Pad",
         );
@@ -765,7 +817,7 @@ mod tests {
         let slot = Mutex::new(None);
         let log = Arc::new(Mutex::new(Vec::new()));
         let (fake, waiting) = device("1-5");
-        let make = || Ok(sent_to(log.clone(), None));
+        let make = |_| Ok(sent_to(log.clone(), None));
         let id = attach_in(&slot, in_stream_1, make, waiting, "Pad");
         let forwarder = current(&slot).unwrap();
         let phase = || to_json(&forwarder.list())[0]["phase"].clone();

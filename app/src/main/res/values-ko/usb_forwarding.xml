@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android가 권한을 요청합니다.</string>
     <string name="usb_set_up_state">%1$s에 한 단계가 더 필요합니다</string>
     <string name="usb_set_up_text">USB 설정은 그곳에서 한 번만 합니다. 그동안에는 아무도 스트리밍할 수 없습니다.</string>
-    <string name="usb_administrator_text">PC 관리자가 USB 드라이버를 한 번 설치해야 합니다. 방법은 PC 웹 UI의 ‘기기’에 있습니다.</string>
     <string name="usb_android_refused">Android에서 허용되지 않았습니다.</string>
     <string name="usb_will_come">플레이할 때 %1$s 장치가 함께 갑니다</string>
     <string name="usb_will_come_once">다음에 플레이할 때 %1$s 장치가 함께 갑니다</string>

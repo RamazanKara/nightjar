@@ -34,7 +34,7 @@ public final class UsbQuestionCard {
         SET_UP(R.string.usb_set_up_state, R.string.usb_set_up_text, R.string.usb_setup_action, false),
         SETTING_UP(R.string.usb_setup_started, R.string.usb_set_up_text, R.string.usb_setup_action, true),
         RESTART(R.string.usb_setup_restart_title, R.string.usb_setup_restart, R.string.usb_try_again, false),
-        ADMINISTRATOR(R.string.usb_set_up_state, R.string.usb_administrator_text, R.string.usb_try_again, false),
+        ADMINISTRATOR(R.string.usb_set_up_state, R.string.usb_state_needs_administrator, R.string.usb_try_again, false),
         FAILED(R.string.usb_failed_state, 0, R.string.usb_try_again, false);
 
         final int state, text, yes;
@@ -50,6 +50,8 @@ public final class UsbQuestionCard {
 
     private final Context context;
     private final String pc;
+    /** What it says instead of "from then on" where a yes is for the next stream alone; null elsewhere. */
+    private final String once;
     private final Consumer<Boolean> answer;
     /** The state line and the text. */
     final LinearLayout words;
@@ -60,9 +62,10 @@ public final class UsbQuestionCard {
     private String why = "";
     private long takesFrom;
 
-    UsbQuestionCard(Context context, String pc, int foot, Consumer<Boolean> answer) {
+    UsbQuestionCard(Context context, String pc, String once, int foot, Consumer<Boolean> answer) {
         this.context = context;
         this.pc = pc;
+        this.once = once;
         this.answer = answer;
         words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -106,6 +109,7 @@ public final class UsbQuestionCard {
     }
 
     private String words(Stage stage) {
+        if (stage == Stage.ASK && once != null) return once;
         return stage.text == 0 ? why : context.getString(stage.text, pc);
     }
 

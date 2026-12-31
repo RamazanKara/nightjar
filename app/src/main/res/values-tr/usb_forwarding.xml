@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android izninizi ister.</string>
     <string name="usb_set_up_state">%1$s için bir adım kaldı</string>
     <string name="usb_set_up_text">USB orada bir kez kurulur. Bu sırada kimse yayın yapıyor olmamalı.</string>
-    <string name="usb_administrator_text">Bilgisayarın yöneticisi USB sürücüsünü bir kez kurar. Nasıl yapılacağı bilgisayarın web arayüzünde Cihazlar altında yazar.</string>
     <string name="usb_android_refused">Android buna izin vermedi.</string>
     <string name="usb_will_come">%1$s oynadığınızda gelir</string>
     <string name="usb_will_come_once">%1$s bir sonraki oyununuzda gelir</string>

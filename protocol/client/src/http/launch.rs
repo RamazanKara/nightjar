@@ -101,6 +101,10 @@ pub struct LaunchRequest {
     /// Asks a host that offers [`Feature::MotionCover`] for the picture's moves
     /// (`rlMotionCover=1`, control message 0x5559). Only a stream with a picture asks.
     pub motion_cover: bool,
+    /// The start this stream's USB devices were brought under (`rlUsbStart`,
+    /// [`rubylight_native_api::usb::UsbAttach::start`]); `None` when nothing comes along. Only a
+    /// PC that takes devices before the launch gets one.
+    pub usb_start: Option<String>,
     /// The PC's headphone surround for this stream (`audioHeadphoneSurround=on` or `off`), for a
     /// host with [`Feature::HeadphoneSurround`]; `None` leaves it to the PC
     /// (`nightjar_policy::spatial_sound`).
@@ -180,6 +184,7 @@ impl Default for LaunchRequest {
             auto_rate: None,
             party_audio: false,
             motion_cover: false,
+            usb_start: None,
             headphone_surround: None,
             other_screen: None,
             display_luminance: None,
@@ -661,6 +666,13 @@ impl LaunchRequest {
             q.push_str(&format!(
                 "&{}=1",
                 rubylight_protocol::motion_cover::LAUNCH_PARAMETER
+            ));
+        }
+        if let Some(start) = &self.usb_start {
+            q.push_str(&format!(
+                "&{}={}",
+                rubylight_native_api::usb::START_OPTION,
+                encode_query(start)
             ));
         }
         if let Some(on) = self

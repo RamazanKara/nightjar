@@ -29,6 +29,11 @@ public final class UsbCards {
         return card(question).state.getText().toString();
     }
 
+    /** Whether a remote's choice stands on the yes or on the no of the card over a stream. */
+    public static boolean ring(UsbQuestionPanel question, boolean yes) {
+        return ReflectionHelpers.getField(yes ? card(question).buttons.yes : card(question).buttons.no, "chosen");
+    }
+
     /** Presses it at once. */
     public static void press(Object question, boolean yes) {
         (yes ? card(question).buttons.yes : card(question).buttons.no).performClick();

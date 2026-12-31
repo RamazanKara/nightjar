@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android 会请求授权。</string>
     <string name="usb_set_up_state">%1$s 还差一步</string>
     <string name="usb_set_up_text">USB 只需在那里设置一次，期间不能有人串流。</string>
-    <string name="usb_administrator_text">由电脑的管理员安装一次 USB 驱动程序。方法见电脑网页界面的“设备”。</string>
     <string name="usb_android_refused">Android 未允许。</string>
     <string name="usb_will_come">玩游戏时，%1$s 会跟随到电脑</string>
     <string name="usb_will_come_once">下次玩游戏时，%1$s 会跟随到电脑</string>

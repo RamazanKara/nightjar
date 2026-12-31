@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android fragt dich um Erlaubnis.</string>
     <string name="usb_set_up_state">%1$s braucht noch einen Schritt</string>
     <string name="usb_set_up_text">USB wird dort einmal eingerichtet. Währenddessen darf niemand streamen.</string>
-    <string name="usb_administrator_text">Sein Administrator installiert den USB-Treiber einmal. Die Web-UI des PCs zeigt unter „Geräte“, wie das geht.</string>
     <string name="usb_android_refused">Android hat es nicht erlaubt.</string>
     <string name="usb_will_come">%1$s kommt mit, wenn du spielst</string>
     <string name="usb_will_come_once">%1$s kommt mit, wenn du das nächste Mal spielst</string>

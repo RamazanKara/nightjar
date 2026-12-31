@@ -342,6 +342,7 @@ impl Launcher {
                                 .to_owned(),
                         ),
                     },
+                    once: false,
                 }));
             }
             Page::Settings => self.go(Screen::Settings),

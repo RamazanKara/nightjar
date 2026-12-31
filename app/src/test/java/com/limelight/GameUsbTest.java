@@ -69,8 +69,8 @@ public class GameUsbTest {
     public void leave() {
         if (game.usbForwarding != null) game.usbForwarding.stop();
         controller.pause().stop().destroy();
-        UsbAnswers.streamStarts(false);
-        UsbAnswers.beforeStream();
+        UsbAnswers.streamStarts(false, "pc");
+        UsbAnswers.before(context, "pc");
         idle(0);
     }
 
@@ -271,6 +271,17 @@ public class GameUsbTest {
     }
 
     @Test
+    public void theRingLeavesAYesThatTakesNoMorePresses() {
+        UsbQuestionPanel question = asked();
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_RIGHT, InputDevice.SOURCE_KEYBOARD));
+        assertTrue(UsbCards.ring(question, true));
+        assertTrue(press(KeyEvent.KEYCODE_ENTER, InputDevice.SOURCE_KEYBOARD));
+        assertEquals(Stage.WORKING, question.stage());
+        assertFalse(UsbCards.ring(question, true));
+        assertTrue("it stands on the answer that still counts", UsbCards.ring(question, false));
+    }
+
+    @Test
     public void backClosesItWithNothingDecided() {
         asked();
         assertTrue(press(KeyEvent.KEYCODE_ESCAPE, InputDevice.SOURCE_KEYBOARD));
@@ -306,7 +317,8 @@ public class GameUsbTest {
         assertEquals(game.getString(R.string.usb_android_refused), UsbCards.text(question));
         idle(UsbTable.CARD_IN_STREAM_MS + 1);
         assertNull(question());
-        assertTrue("the answer stands", game.usb.forwarding().answers().along(WHEEL));
+        assertFalse("Android's no is a no", game.usb.forwarding().answers().along(WHEEL));
+        assertFalse(game.usb.forwarding().answers().keep(WHEEL));
     }
 
     @Test

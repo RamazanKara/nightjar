@@ -25,8 +25,8 @@ pub(crate) struct Usb {
     arrivals: Arrivals,
     /// The stream that plays, once it can take devices.
     stream: Option<InStream>,
-    /// One has played since the devices that come along once were chosen.
-    played: bool,
+    /// The PC of the last stream, until what came along with it once is forgotten.
+    played: Option<u64>,
     next_look: Option<Instant>,
     /// A device the system is asked about before a stream (`Command::PrepareUsb`).
     preparing: Option<(String, Receiver<Result<(), String>>)>,
@@ -50,7 +50,7 @@ impl Usb {
             found: None,
             arrivals: Arrivals::default(),
             stream: None,
-            played: false,
+            played: None,
             next_look: None,
             preparing: None,
         }
@@ -86,7 +86,7 @@ impl Usb {
     }
 
     /// What is plugged in here and comes along with a stream of `settings`, as far as somebody
-    /// looked at the ports. `once`: the models that come along with the next stream only.
+    /// looked at the ports. `once`: the models that come along with this one stream only.
     pub(super) fn along(&self, settings: &config::Settings, once: &[String]) -> ports::Along {
         let auto: &[String] = if settings.usb_auto_forwarding {
             &settings.usb_auto
@@ -219,9 +219,11 @@ impl App {
         self.overlay.usb = OverStream::default();
         self.usb.stream = None;
         // A stream that comes back takes the same devices along again; the next one starts anew.
-        if self.usb.played && self.launcher_idle_for_question() {
-            self.usb.played = false;
-            self.launcher.usb.once.clear();
+        if let Some(host) = self.usb.played
+            && self.launcher_idle_for_question()
+        {
+            self.usb.played = None;
+            self.launcher.usb.once.remove(&host);
         }
         let mut changed = self.usb.news();
         if let Some((at, answered)) = &self.usb.preparing
@@ -309,10 +311,10 @@ impl App {
             return;
         }
         usb.next_look = Some(now + LOOK);
-        let once = &mut self.launcher.usb.once;
+        let once = self.launcher.usb.once.entry(s.host_id).or_default();
         let first = usb.stream.is_none();
         if first {
-            usb.played = true;
+            usb.played = Some(s.host_id);
             panel.bring_once(once.clone());
         } else {
             once.retain(|key| panel.answers(key).once);
@@ -409,6 +411,7 @@ impl App {
                     host: s.host_id,
                     pc: s.facts.host_name.clone(),
                     stage: Stage::Ask,
+                    once: false,
                 });
                 (over.since, over.answer, over.dismissed) = (Some(now), None, false);
             }

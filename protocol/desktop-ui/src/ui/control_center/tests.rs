@@ -293,6 +293,7 @@ impl Demo {
                     host: 1,
                     pc: "Living Room PC".into(),
                     stage: Stage::Ask,
+                    once: false,
                 };
                 question_over_stream(&ctx, &question, None);
                 return;

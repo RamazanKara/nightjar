@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android 會要求授權。</string>
     <string name="usb_set_up_state">%1$s 還差一步</string>
     <string name="usb_set_up_text">USB 只需在那裡設定一次，期間不能有人串流。</string>
-    <string name="usb_administrator_text">由電腦的管理員安裝一次 USB 驅動程式。方法請見電腦網頁 UI 的「裝置」。</string>
     <string name="usb_android_refused">Android 未允許。</string>
     <string name="usb_will_come">玩遊戲時，%1$s 會跟隨到電腦</string>
     <string name="usb_will_come_once">下次玩遊戲時，%1$s 會跟隨到電腦</string>

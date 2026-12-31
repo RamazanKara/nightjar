@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android sẽ hỏi quyền của bạn.</string>
     <string name="usb_set_up_state">%1$s còn thiếu một bước</string>
     <string name="usb_set_up_text">USB chỉ cần thiết lập ở đó một lần. Trong lúc đó không ai được stream.</string>
-    <string name="usb_administrator_text">Quản trị viên của PC cài trình điều khiển USB một lần. Giao diện web của PC hướng dẫn cách làm, ở mục Thiết bị.</string>
     <string name="usb_android_refused">Android không cho phép.</string>
     <string name="usb_will_come">%1$s sẽ đi cùng khi bạn chơi</string>
     <string name="usb_will_come_once">%1$s sẽ đi cùng lần tới khi bạn chơi</string>

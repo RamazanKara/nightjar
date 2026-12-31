@@ -66,6 +66,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -104,7 +105,7 @@ public class NvConnection {
     private NvConnectionPrefetch prefetch;
     private Thread connectionThread;
     volatile boolean stopRequested;
-    volatile Consumer<BooleanSupplier> beforeLaunch;
+    volatile ToLongFunction<BooleanSupplier> beforeLaunch;
     boolean nativeStarted;
     volatile boolean nativeConnected;
     RoamingNetworkWatch roamingWatch;
@@ -851,9 +852,10 @@ public class NvConnection {
 
     /**
      * What has to be there when the game starts. It runs on the connection's thread right before a launch, not before a
-     * resume, and hears whether the start was given up meanwhile.
+     * resume, hears whether the start was given up meanwhile, and answers what the launch names for the USB devices it
+     * brings ({@link ConnectionContext#usbLaunch}).
      */
-    public void setBeforeLaunch(Consumer<BooleanSupplier> work) { beforeLaunch = work; }
+    public void setBeforeLaunch(ToLongFunction<BooleanSupplier> work) { beforeLaunch = work; }
 
     public boolean offersUsbForwarding() { return nativeUsbForwarding; }
     /** What is missing before the PC takes USB devices ({@link NativeCapabilities#usbMissing}); 0 when nothing is. */

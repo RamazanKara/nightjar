@@ -73,8 +73,8 @@ public class UsbQuestionsTest {
     public void leave() {
         screen.close();
         KnownCapabilities.clear();
-        UsbAnswers.streamStarts(false);
-        UsbAnswers.beforeStream();
+        UsbAnswers.streamStarts(false, "pc");
+        UsbAnswers.before(context, "pc");
         ShadowLooper.idleMainLooper();
     }
 
@@ -89,7 +89,7 @@ public class UsbQuestionsTest {
     }
 
     private UsbAnswers answers() {
-        return new UsbAnswers(context);
+        return UsbAnswers.before(context, "pc");
     }
 
     @Test
@@ -219,8 +219,8 @@ public class UsbQuestionsTest {
             UsbCards.answer(questions.sheet(), true);
             assertTrue(pcSays[i], questions.isOpen());
             assertEquals(then[i], questions.sheet().stage());
-            assertTrue("the answer stands whatever comes of the step", answers().along(WHEEL));
             questions.sheet().dismiss();
+            assertFalse("nothing comes along that the PC cannot take yet", answers().along(WHEEL) || answers().once(WHEEL));
             UsbGear.unplug(context, wheel);
             idle(1000);
         }
@@ -236,9 +236,38 @@ public class UsbQuestionsTest {
         assertEquals(Stage.FAILED, questions.sheet().stage());
         assertEquals(context.getString(R.string.usb_android_refused), UsbCards.text(questions.sheet()));
         assertTrue(questions.isOpen());
+        assertFalse("Android's no is a no", answers().along(WHEEL) || answers().once(WHEEL));
         UsbCards.answer(questions.sheet(), false);
         assertFalse(questions.isOpen());
         assertTrue(answers().keep(WHEEL));
+
+        UsbGear.unplug(context, wheel);
+        context.getSharedPreferences("usb_forwarding", Context.MODE_PRIVATE).edit().clear().commit();
+        wheel = wheel(false);
+        idle(UsbTable.SETTLED_MS);
+        UsbCards.answer(questions.sheet(), true);
+        UsbGear.answered(context, PERMISSION, wheel, true);
+        assertTrue(answers().along(WHEEL));
+    }
+
+    /** "Automatic USB forwarding" is off: a yes is for the next stream, and nothing promises more. */
+    @Test
+    public void withoutAutomaticForwardingItIsAskedForOnce() {
+        answers().bringAlong("044f:b66e", true, true);
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean("checkbox_usb_auto_forwarding", false).commit();
+        wheel(true);
+        idle(UsbTable.SETTLED_MS);
+        String once = context.getString(R.string.usb_will_come_once, "Logitech G29");
+        assertEquals(once, UsbCards.text(questions.sheet()));
+        UsbCards.answer(questions.sheet(), true);
+        assertEquals(once, ShadowToast.getTextOfLatestToast());
+        assertFalse(answers().along(WHEEL));
+        assertTrue(answers().once(WHEEL));
+        assertFalse("the list does not say that it comes along by itself", answers().along("044f:b66e"));
+
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean("checkbox_usb_auto_forwarding", true).commit();
+        assertTrue("it was only set aside", answers().along("044f:b66e"));
+        assertFalse(answers().along(WHEEL));
     }
 
     @Test

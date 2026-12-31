@@ -352,6 +352,21 @@ fn motion_cover_is_asked_only_by_a_picture_stream_of_a_host_that_offers_it() {
 }
 
 #[test]
+fn a_launch_names_the_start_its_usb_devices_came_under() {
+    let caps = rubylight();
+    let brings = LaunchRequest {
+        usb_start: Some("a1b2".into()),
+        ..request()
+    };
+    assert_eq!(
+        brings.query(&caps, false),
+        request()
+            .query(&caps, false)
+            .replace("&corever=1", "&rlUsbStart=a1b2&corever=1")
+    );
+}
+
+#[test]
 fn a_picked_monitor_goes_only_to_a_host_that_offers_it_and_only_for_a_monitor_stream() {
     let native: super::super::NativeCapabilities = serde_json::from_str(
         r#"{"api_version":1,"host":{"name":"PC","version":"8.0.0","unique_id":"pc"},"features":["session.launch_monitor"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,

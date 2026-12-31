@@ -24,7 +24,6 @@
     <string name="usb_working_text">Android asks for your permission.</string>
     <string name="usb_set_up_state">%1$s needs one step</string>
     <string name="usb_set_up_text">USB is set up there once. Nobody may be streaming meanwhile.</string>
-    <string name="usb_administrator_text">Its administrator installs the USB driver once. The PC’s web UI shows how, under Devices.</string>
     <string name="usb_android_refused">Android did not allow it.</string>
     <string name="usb_will_come">%1$s comes along when you play</string>
     <string name="usb_will_come_once">%1$s comes along next time you play</string>

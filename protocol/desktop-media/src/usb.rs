@@ -718,6 +718,8 @@ pub struct Panel {
     once: Arc<Mutex<Vec<String>>>,
     /// The system may ask for a password or administrator rights: no stream runs yet ([`ahead`]).
     prompts: Arc<AtomicBool>,
+    /// "Use on PC" was said about these; it counts once the device could be opened.
+    said_yes: Vec<(Local, Kind)>,
     /// The devices (by [`auto_key`]) hidden from forwarding and never offered or auto-attached.
     ignored: Arc<Mutex<Vec<String>>>,
     /// Set when the user changed `ignored`, until the settings are saved.
@@ -739,6 +741,8 @@ pub struct Panel {
 #[derive(Default)]
 struct Opening {
     busids: Vec<String>,
+    /// What the automatic attach opens after them, one at a time. None until it has looked at the ports once.
+    due: Option<Vec<String>>,
     /// Why the last attach of the device at a port failed before the PC was asked, until the next one.
     failed: std::collections::HashMap<String, String>,
     /// What failed about no device in particular.
@@ -754,6 +758,16 @@ impl Opening {
         self.busids.push(busid.to_owned());
         self.failed.remove(busid);
         true
+    }
+
+    /// Whether `busid` is being opened, or will be by itself: also before anybody has looked.
+    fn is_coming(&self, busid: &str) -> bool {
+        self.busids.iter().any(|b| b == busid) || self.due.as_ref().is_none_or(|due| due.iter().any(|b| b == busid))
+    }
+
+    /// The turn of `busid` among those that are due.
+    fn is_next(&mut self, busid: &str) {
+        self.due.iter_mut().for_each(|due| due.retain(|b| b != busid));
     }
 
     fn finish(&mut self, busid: &str) {
@@ -801,7 +815,7 @@ impl Panel {
         let mut panel = Self {
             forwarder: Arc::new(forwarder), local: None, error: None, opening: Arc::default(),
             auto_enabled, auto: Arc::new(Mutex::new(auto)), auto_changed: false, once: Arc::new(Mutex::new(once)),
-            prompts: Arc::new(AtomicBool::new(prompts)),
+            prompts: Arc::new(AtomicBool::new(prompts)), said_yes: Vec::new(),
             ignored: Arc::new(Mutex::new(ignored)), ignored_changed: false,
             auto_thread: None, quiet: Arc::default(),
             owner: crate::usb_arbitration::Registry::global().owner(), usbipd_left: Arc::default(),
@@ -890,13 +904,37 @@ impl Panel {
     }
 
     /// "Use on PC" for the device at `busid`: it goes to the PC now, and `kind` says whether its model
-    /// comes along by itself from then on.
+    /// comes along by itself from then on, unless the system's question about it gets a no.
     pub fn use_on_pc(&mut self, busid: &str, kind: Kind) {
         let Some(device) = self.displayed(busid) else { return };
-        self.answer(&device, kind, true);
+        self.no_longer_kept(&auto_key(device.vid, device.pid));
         let route = auto::auto_route(&device).unwrap_or(Route::Direct);
         self.unhush(&device);
         self.start_attach(&device, route);
+        self.said_yes.push((device, kind));
+    }
+
+    /// Remembers the yes about each device that has been opened since. One that could not be is forgotten.
+    fn remember_opened(&mut self) {
+        for (device, kind) in std::mem::take(&mut self.said_yes) {
+            let opening = self.opening().busids.contains(&device.busid);
+            if opening {
+                self.said_yes.push((device, kind));
+            } else if self.active(&device).is_some() {
+                self.answer(&device, kind, true);
+            }
+        }
+    }
+
+    /// Takes "Keep here" back for the model `key`.
+    fn no_longer_kept(&mut self, key: &str) {
+        let kept = {
+            let mut ignored = self.ignored();
+            let before = ignored.len();
+            ignored.retain(|k| k != key);
+            ignored.len() != before
+        };
+        self.ignored_changed |= kept;
     }
 
     /// "Keep here" for the device at `busid`.
@@ -934,7 +972,7 @@ impl Panel {
             let before = (along.clone(), keep.clone());
             once.retain(|k| *k != key);
             if self.auto_enabled {
-                usb_devices::answer(kind, &key, yes, &mut along, &mut Vec::new(), &mut keep);
+                usb_devices::answer(kind, &key, yes, true, &mut along, &mut Vec::new(), &mut keep);
             } else if yes {
                 keep.retain(|k| *k != key);
             }

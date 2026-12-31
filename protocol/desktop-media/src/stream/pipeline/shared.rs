@@ -379,6 +379,12 @@ impl Shared {
         Ok(game)
     }
 
+    /// The devices that were attached before the launch. A PC that takes none after all gives them back at once.
+    pub fn take_usb_ahead(&self, offer: crate::usb::Offer) -> Option<crate::usb::Panel> {
+        let ahead = lock(&self.usb_ahead).take();
+        ahead.filter(|_| offer.availability.is_supported())
+    }
+
     pub fn new(waker: Waker, queue_limit: usize) -> Arc<Self> {
         Arc::new(Self {
             fps_millihz: AtomicU32::new(60_000),

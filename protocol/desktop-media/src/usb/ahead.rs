@@ -23,8 +23,6 @@ const LAUNCH_WAIT: Duration = Duration::from_secs(5);
 /// How long somebody has for the system's own question, which does not count as waiting: a game
 /// that starts under it would get the password.
 const PROMPT_WAIT: Duration = Duration::from_secs(60);
-/// A device that is not even being opened after this is not coming.
-const UNSEEN: Duration = Duration::from_millis(1500);
 const LOOK: Duration = Duration::from_millis(20);
 
 /// A device that is plugged in here and comes along with the next stream.
@@ -44,18 +42,20 @@ pub struct Along {
     pub once: Vec<String>,
 }
 
-/// Whether the PC takes devices before a launch.
+/// Whether the PC takes devices from here, and before a launch.
 fn takes_ahead(native: Option<&NativeCapabilities>) -> bool {
     native
+        .filter(|native| native.offers_usb_forwarding())
         .and_then(|native| native.capabilities.usb.as_ref())
         .is_some_and(|usb| usb.version >= ATTACH_VERSION && usb.state == UsbHostState::Ready)
 }
 
 impl Panel {
     /// Starts attaching what comes along, or None when nothing does or the PC takes devices only
-    /// in a stream: then nothing is asked and nothing waits.
+    /// in a stream: then nothing is asked and nothing waits. The launch has to name `start` too.
     pub fn ahead(
         host: &Arc<HostClient>,
+        start: &str,
         native: Option<&NativeCapabilities>,
         settings: &Settings,
         along: &Along,
@@ -64,7 +64,7 @@ impl Panel {
             return None;
         }
         Some(Self::bringing(
-            Forwarder::ahead(host.clone(), || {}),
+            Forwarder::ahead(host.clone(), start.to_owned(), || {}),
             settings.usb_auto_forwarding,
             (settings.usb_auto.clone(), settings.usb_ignored.clone()),
             along.once.clone(),
@@ -95,24 +95,28 @@ impl Panel {
         loop {
             let (mut pending, mut asking) = (false, false);
             for device in coming {
-                match self.stand(&device.busid).0 {
-                    Stand::OnItsWay => {
-                        pending = true;
-                        asking |= device.asks && self.opening().busids.contains(&device.busid);
-                    }
-                    Stand::Here => pending |= began.elapsed() < UNSEEN,
-                    _ => {}
-                }
+                // Read before where it stands: it may get there in between.
+                let (coming, open) = {
+                    let opening = self.opening();
+                    let open = opening.busids.contains(&device.busid);
+                    (opening.is_coming(&device.busid), open)
+                };
+                let stand = self.stand(&device.busid).0;
+                pending |= stand == Stand::OnItsWay || stand == Stand::Here && coming;
+                asking |= device.asks && open;
             }
             let left = if asking { &mut prompt } else { &mut wait };
             if !pending || left.is_zero() || stop() {
+                // Nothing asks from here on. What came up in this very moment keeps its time.
+                if self.prompts.swap(false, Ordering::AcqRel) && !asking {
+                    continue;
+                }
                 break;
             }
             let slept = Instant::now();
             std::thread::sleep(LOOK.min(*left));
             *left = left.saturating_sub(slept.elapsed());
         }
-        self.prompts.store(false, Ordering::Release);
         coming
             .iter()
             .filter_map(|device| self.missing(device))
@@ -174,6 +178,90 @@ mod tests {
         (missing, began.elapsed().as_millis() as u64)
     }
 
+    /// Two seconds in: longer than any look at the ports that went well.
+    fn settle_late(panel: &Panel, coming: &[Coming]) -> u64 {
+        let began = Instant::now();
+        let before = began.checked_sub(Duration::from_secs(2)).unwrap();
+        let limits = (Duration::from_millis(2_300), Duration::from_secs(5));
+        panel.settle_within(coming, before, limits, &|| false);
+        began.elapsed().as_millis() as u64
+    }
+
+    /// Devices are opened one after the other, and Windows may take seconds to say whose they are.
+    #[test]
+    fn the_launch_waits_for_every_device_it_announced() {
+        let both = [coming("1-2", false), coming("1-3", false)];
+        let panel = panel();
+        let took = settle_late(&panel, &both);
+        assert!(took >= 250, "nobody has looked at the ports yet: {took} ms");
+        // The first is open, the second is next.
+        panel.opening().due = Some(vec!["1-3".into()]);
+        let took = settle_late(&panel, &both);
+        assert!(took >= 250, "it was not its turn yet: {took} ms");
+        panel.opening().is_next("1-3");
+        let took = settle_late(&panel, &both);
+        assert!(took < 200, "neither is coming: {took} ms");
+    }
+
+    /// The first one's password prompt is up while the second waits for its turn.
+    #[test]
+    fn a_prompt_holds_the_launch_for_the_devices_behind_it_too() {
+        let panel = Arc::new(panel());
+        {
+            let mut opening = panel.opening();
+            opening.busids.push("1-2".into());
+            opening.due = Some(vec!["1-3".into()]);
+        }
+        let answered = panel.clone();
+        let person = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            let mut opening = answered.opening();
+            opening.finish("1-2");
+            opening.failed.insert("1-2".into(), "Cancelled.".into());
+            opening.is_next("1-3");
+            opening
+                .failed
+                .insert("1-3".into(), "Another program has it.".into());
+        });
+        let both = [coming("1-2", true), coming("1-3", false)];
+        let (missing, took) = settle(&panel, &both, 100, 5_000);
+        person.join().unwrap();
+        assert_eq!(
+            missing,
+            [
+                "Wheel 1-2: Cancelled.",
+                "Wheel 1-3: Another program has it."
+            ]
+        );
+        assert!(took >= 400, "{took} ms");
+    }
+
+    #[test]
+    fn what_the_pc_does_not_take_after_all_goes_back_at_once() {
+        use crate::stream::pipeline::{Shared, lock};
+        use nightjar_core::http::Availability;
+        let shared = Shared::new(Arc::new(|| {}), 2);
+        let bring = || {
+            let panel = panel();
+            let forwarder = panel.forwarder.clone();
+            *lock(&shared.usb_ahead) = Some(panel);
+            forwarder
+        };
+        let forwarder = bring();
+        assert!(shared.take_usb_ahead(crate::usb::Offer::NONE).is_none());
+        assert!(forwarder.is_ended());
+        let forwarder = bring();
+        let offer = crate::usb::Offer {
+            availability: Availability::Supported,
+            state: None,
+        };
+        assert!(
+            shared
+                .take_usb_ahead(offer)
+                .is_some_and(|_| !forwarder.is_ended())
+        );
+    }
+
     /// No panel is no request, no thread and no wait: the launch goes out as it always did.
     #[test]
     fn a_launch_without_usb_devices_asks_and_waits_for_nothing() {
@@ -187,7 +275,7 @@ mod tests {
             once: Vec::new(),
         };
         let ahead = |native: Option<&NativeCapabilities>, settings: &Settings, along: &Along| {
-            Panel::ahead(&host, native, settings, along).is_some()
+            Panel::ahead(&host, "a1", native, settings, along).is_some()
         };
         assert!(
             !ahead(Some(&ready), &settings, &nothing),
@@ -204,6 +292,10 @@ mod tests {
             let pc = native(usb);
             assert!(!ahead(Some(&pc), &settings, &wheel), "{usb}");
         }
+        // It has USB devices, but not from this device.
+        let mut refused = native(",\"usb\":{\"version\":3,\"state\":\"ready\"}");
+        refused.files.usb = false;
+        assert!(!ahead(Some(&refused), &settings, &wheel));
         let kept = Settings {
             no_usb_devices: true,
             ..Default::default()

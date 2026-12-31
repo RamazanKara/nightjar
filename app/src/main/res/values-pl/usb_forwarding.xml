@@ -68,7 +68,6 @@
     <string name="usb_working_text">Android pyta o zgodę.</string>
     <string name="usb_set_up_state">%1$s potrzebuje jeszcze jednego kroku</string>
     <string name="usb_set_up_text">USB konfiguruje się tam jeden raz. W tym czasie nikt nie może strumieniować.</string>
-    <string name="usb_administrator_text">Administrator komputera instaluje sterownik USB jeden raz. Interfejs WWW komputera pokazuje, jak to zrobić, w sekcji Urządzenia.</string>
     <string name="usb_android_refused">Android na to nie zezwolił.</string>
     <string name="usb_will_come">%1$s dołączy, gdy będziesz grać</string>
     <string name="usb_will_come_once">%1$s dołączy, gdy następnym razem będziesz grać</string>

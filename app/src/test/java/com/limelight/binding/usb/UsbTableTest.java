@@ -36,8 +36,8 @@ public class UsbTableTest {
 
     @After
     public void forget() {
-        UsbAnswers.streamStarts(false);
-        UsbAnswers.beforeStream();
+        UsbAnswers.streamStarts(false, "pc");
+        UsbAnswers.before(context, "pc");
     }
 
     private List<Row> rows(Stand stand, boolean ask, String pc, UsbDevice... devices) {

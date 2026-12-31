@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntUnaryOperator;
 
@@ -56,13 +57,13 @@ public final class UsbForwarding {
     /** Set once somebody handed a device over by hand: Android goes on offering to remember its answer. */
     static final String USED_KEY = "used";
     /** "Automatic USB forwarding" in Settings. */
-    private static final String AUTO_SWITCH = "checkbox_usb_auto_forwarding";
+    static final String AUTO_SWITCH = "checkbox_usb_auto_forwarding";
     /** The switch before 8.4. */
     static final String OLD_SWITCH = "checkbox_usb_forwarding";
 
     /** The Rust engine's forwarder; MoonBridge outside tests. */
     interface Bridge {
-        /** {@code ahead}: the launch it should be there for; 0 with a stream. */
+        /** {@code ahead}: the launch it comes along with, whose stream it belongs to; 0 without one. */
         int attach(int fd, String path, String name, long ahead);
         /** The device of {@code requestId}, given back while the PC was locked, is open again: the id, or USB_*. */
         int resume(int requestId, int fd, String path);
@@ -177,6 +178,8 @@ public final class UsbForwarding {
     private final Map<String, Forwarded> forwarded = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Set<String> asking = Collections.synchronizedSet(new HashSet<>());
     private final UsbAnswers answers;
+    /** By usbfs path, whose "Use on PC" counts once Android lets the app have the device. */
+    private final Map<String, UsbTable.Row> wanted = new HashMap<>();
     /** By usbfs path, why a device that was to go to the PC did not, until it is tried again or unplugged. */
     private final Map<String, String> failed = new HashMap<>();
     private Runnable changed = () -> { };
@@ -184,11 +187,8 @@ public final class UsbForwarding {
     private volatile boolean stopped;
     // Once the PC is known to take USB devices: who comes along is attached as it is plugged in.
     private volatile boolean autoActive;
-    private static final java.util.concurrent.atomic.AtomicLong launches = new java.util.concurrent.atomic.AtomicLong();
-    /** The launch that devices were attached ahead of; 0 without one. */
-    private long launch;
-    /** The same, until its stream is up. */
-    private volatile long ahead;
+    /** The launch that devices come along with; 0 without one. */
+    private volatile long launch;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -204,6 +204,7 @@ public final class UsbForwarding {
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     open(device);
                 } else {
+                    wanted.remove(device.getDeviceName());
                     returned(device);
                     failed.put(device.getDeviceName(), context.getString(R.string.usb_android_refused));
                     say(R.string.usb_forwarding_permission_denied, name(device));
@@ -418,17 +419,24 @@ public final class UsbForwarding {
     }
 
     /**
-     * "Use on PC": it goes to the PC now, and play gear comes along by itself from then on ({@link UsbTable.Row#remembers}).
-     * A game that keeps the others here leaves their answers alone.
+     * "Use on PC": it goes to the PC now, and play gear comes along by itself from then on ({@link UsbTable.Row#remembers}),
+     * unless Android's own question is answered with a no. A game that keeps the others here leaves their answers alone.
      */
     public void use(UsbTable.Row row) {
         if (stopped) return;
+        wanted.put(row.device.getDeviceName(), row);
+        if (isForwarded(row.device)) remember(row.device);
+        else if (!asking.contains(row.device.getDeviceName())) choose(row.device);
+        changed.run();
+    }
+
+    private void remember(UsbDevice device) {
+        UsbTable.Row row = wanted.remove(device.getDeviceName());
+        if (row == null) return;
         if (prefConfig.usbAutoForwarding) answers.answer(row.key, row.remembers, true);
         // What goes by hand goes this once.
         answers.givenBack(row.key);
-        if (!isForwarded(row.device) && !asking.contains(row.device.getDeviceName())) choose(row.device);
         listen();
-        changed.run();
     }
 
     /** "Keep here", also for the next time. */
@@ -451,6 +459,7 @@ public final class UsbForwarding {
     public void giveBack(UsbDevice device) {
         if (stopped) return;
         answers.givenBack(autoKey(device));
+        wanted.remove(device.getDeviceName());
         failed.remove(device.getDeviceName());
         if (asking.remove(device.getDeviceName())) {
             returned(device);
@@ -483,19 +492,21 @@ public final class UsbForwarding {
         attachComing();
     }
 
-    /**
-     * The game is about to be asked for: attaches those plugged in now that come along, so that they are there when it
-     * starts. The stream goes on with them ({@link #connected}).
-     */
-    public void startAhead() {
-        if (stopped) return;
-        if (launch == 0) ahead = launch = launches.incrementAndGet();
-        attachComing();
+    /** Names a launch that devices come along with, before the PC is asked for it: one that is late still finds its stream. */
+    public static long newLaunch() {
+        long launch = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        MoonBridge.usbStartAhead(launch);
+        return launch;
     }
 
-    /** The stream is up. */
-    public void connected() {
-        ahead = 0;
+    /**
+     * The game is about to be asked for with {@code launch}: attaches those plugged in now that come along, so that they are
+     * there when it starts. The stream goes on with them.
+     */
+    public void startAhead(long launch) {
+        if (stopped) return;
+        this.launch = launch;
+        attachComing();
     }
 
     /** Whether Android's own question about the device is up. */
@@ -689,13 +700,14 @@ public final class UsbForwarding {
     private void open(UsbDevice device) {
         String path = device.getDeviceName();
         String name = name(device);
+        remember(device);
         if (forwarded.containsKey(path)) return;
         DeviceReleaser releaser = deviceReleaser;
         if (releaser != null) releaser.release(device);
         Forwarded entry = new Forwarded(device, name);
         forwarded.put(path, entry);
         // Connects to the host's native API the first time, so not on the main thread.
-        handOver(path, entry, fd -> bridge.attach(fd, path, name, ahead));
+        handOver(path, entry, fd -> bridge.attach(fd, path, name, launch));
     }
 
     /** The PC is locked and takes the device later. Meanwhile a keyboard or controller must not be dead here. */
@@ -789,6 +801,7 @@ public final class UsbForwarding {
     private void unplugged(UsbDevice device) {
         String path = device.getDeviceName();
         asking.remove(path);
+        wanted.remove(path);
         failed.remove(path);
         Forwarded entry = forwarded.get(path);
         if (entry == null) {

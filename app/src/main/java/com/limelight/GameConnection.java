@@ -703,7 +703,6 @@ final class GameConnection {
             }
             dropConnectingCover();
             game.connected = true;
-            if (game.usbForwarding != null) game.usbForwarding.connected();
             GameClips.streamStarted();
             if (game.getIntent().getBooleanExtra(SplitScreen.EXTRA_OPEN_SETUP, false)) {
                 game.getIntent().removeExtra(SplitScreen.EXTRA_OPEN_SETUP);

@@ -126,9 +126,8 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         return device.getDeviceName() + "|" + device.getVendorId() + ":" + device.getProductId();
     }
 
-    private UsbAnswers answers() {
-        UsbAnswers.beforeStream();
-        return new UsbAnswers(activity);
+    private UsbAnswers answers(ComputerDetails pc) {
+        return UsbAnswers.before(activity, pc.uuid);
     }
 
     private UsbManager manager() {
@@ -199,7 +198,7 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         ComputerDetails taker = taker();
         if (taker == null) return;
         UsbHostState state = UsbHostState.known(taker.uuid);
-        for (UsbTable.Row due : UsbTable.rows(open, answers(), device -> UsbTable.Stand.HERE, true, state.id(), false)) {
+        for (UsbTable.Row due : UsbTable.rows(open, answers(taker), device -> UsbTable.Stand.HERE, true, state.id(), false)) {
             if (!due.asks) continue;
             long there = now - seen.get(plug(due.device));
             if (there < UsbTable.SETTLED_MS) main.postDelayed(look, UsbTable.SETTLED_MS - there);
@@ -234,7 +233,9 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
     }
 
     private void open(Stage stage) {
-        UsbQuestionSheet opened = new UsbQuestionSheet(activity, row.name, pc.displayName(), stage, this::answer);
+        // Where nothing comes along by itself the question is about the next stream alone.
+        String once = answers(pc).automatic() ? null : activity.getString(R.string.usb_will_come_once, row.name);
+        UsbQuestionSheet opened = new UsbQuestionSheet(activity, row.name, pc.displayName(), stage, once, this::answer);
         sheet = opened;
         opened.setOnClosed(() -> {
             if (sheet == opened) end();
@@ -252,13 +253,12 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
     private void answer(boolean yes) {
         if (row == null) return;
         if (!yes) {
-            answers().answer(row.key, row.remembers, false);
+            answers(pc).answer(row.key, row.remembers, false);
             drop();
             changed.run();
         } else if (sheet.stage() == Stage.SET_UP) {
             startSetUp();
         } else if (sheet.stage() == Stage.ASK) {
-            answers().answer(row.key, row.remembers, true);
             step(UsbHostState.known(pc.uuid));
         } else {
             // Try again: the PC may have been restarted or set up meanwhile.
@@ -273,8 +273,6 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         if (sheet != null || permission) return;
         this.row = row;
         this.pc = pc;
-        answers().answer(row.key, row.remembers, true);
-        changed.run();
         step(UsbHostState.known(pc.uuid));
     }
 
@@ -307,8 +305,11 @@ public final class UsbQuestions implements DefaultLifecycleObserver {
         else show(Stage.FAILED, activity.getString(R.string.usb_android_refused));
     }
 
+    /** Nothing is missing any more: from here on the yes counts. */
     private void done() {
-        String text = activity.getString(row.remembers ? R.string.usb_will_come : R.string.usb_will_come_once, row.name);
+        UsbAnswers answers = answers(pc);
+        answers.answer(row.key, row.remembers, true);
+        String text = activity.getString(answers.along(row.key) ? R.string.usb_will_come : R.string.usb_will_come_once, row.name);
         drop();
         Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
         changed.run();

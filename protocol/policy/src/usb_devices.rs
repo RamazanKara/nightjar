@@ -376,21 +376,26 @@ pub fn takes(state: Option<rubylight_native_api::usb::UsbHostState>) -> bool {
 
 /// Takes an answer about the model `key` into the lists of who comes along, who does so with the next
 /// stream only, and who stays. Play gear is remembered either way; everything else goes once, and "Keep
-/// here" only takes it off again.
+/// here" only takes it off again. Without "Automatic USB forwarding" (`automatic`) every yes is for the
+/// next stream, and what was to come along by itself is so again once that is back on.
 pub fn answer(
     kind: Kind,
     key: &str,
     yes: bool,
+    automatic: bool,
     along: &mut Vec<String>,
     once: &mut Vec<String>,
     keep: &mut Vec<String>,
 ) {
     let was_along = along.iter().any(|k| k == key);
-    for list in [&mut *along, &mut *once, &mut *keep] {
+    if automatic || !yes {
+        along.retain(|k| k != key);
+    }
+    for list in [&mut *once, &mut *keep] {
         list.retain(|k| k != key);
     }
     let into = match (yes, kind.remembers()) {
-        (true, remembers) if remembers || was_along => along,
+        (true, remembers) if automatic && (remembers || was_along) => along,
         (true, _) => once,
         (false, true) => keep,
         (false, false) => return,

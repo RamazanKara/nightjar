@@ -33,7 +33,7 @@ public final class UsbQuestionPanel extends FrameLayout {
     private static final int EDGE_DP = 24;
 
     private final Activity activity;
-    private final Crease crease;
+    private final AdaptiveLayout layout;
     private final UsbQuestionCard card;
     private final LinearLayout body;
     private final Consumer<Rect> placed;
@@ -50,8 +50,8 @@ public final class UsbQuestionPanel extends FrameLayout {
         this.placed = placed;
         Context context = StreamGlass.themed(activity);
         int pad = context.getResources().getDimensionPixelSize(R.dimen.space_l);
-        card = new UsbQuestionCard(context, pc, 0, answer);
-        crease = new Crease(activity, this::reshaped);
+        card = new UsbQuestionCard(context, pc, null, 0, answer);
+        layout = AdaptiveLayout.attach(activity, activity.findViewById(android.R.id.content));
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(pad, pad, pad, pad);
@@ -91,6 +91,8 @@ public final class UsbQuestionPanel extends FrameLayout {
 
     public void show(Stage stage, String why) {
         card.show(stage, why);
+        // The ring does not stay on an answer that takes no more presses.
+        if (stage == Stage.WORKING && Boolean.TRUE.equals(chosen)) choose(false);
     }
 
     public Stage stage() {
@@ -100,13 +102,13 @@ public final class UsbQuestionPanel extends FrameLayout {
     public void open() {
         ((ViewGroup) activity.getWindow().getDecorView()).addView(this,
                 new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        crease.start();
+        layout.setCreaseObserver(this::reshaped);
         card.still();
     }
 
     public void close() {
         if (getParent() == null) return;
-        crease.stop();
+        layout.setCreaseObserver(null);
         ((ViewGroup) getParent()).removeView(this);
         placed.accept(null);
     }
@@ -175,7 +177,7 @@ public final class UsbQuestionPanel extends FrameLayout {
                 : insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
         int margin = getResources().getDimensionPixelSize(R.dimen.space_l), edge = Math.round(EDGE_DP * density);
         Rect all = new Rect(0, 0, wide, high);
-        Rect[] sides = Crease.sides(all, crease.bounds(), Math.round(Crease.CLEAR_DP * density), getLayoutDirection() == LAYOUT_DIRECTION_RTL);
+        Rect[] sides = layout.besideCrease(all, 0);
         Rect side = new Rect(sides[sides.length - 1]);
         // The strip at the crease is wide enough by itself.
         if (side.left == 0) side.left = Math.max(margin, clear.left);

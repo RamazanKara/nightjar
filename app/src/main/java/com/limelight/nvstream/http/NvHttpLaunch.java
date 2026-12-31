@@ -138,6 +138,7 @@ final class NvHttpLaunch {
         }
         if (ctx.fecChoice != null) j.put("fec", ctx.fecChoice.wireValue);
         if (ctx.autoRate != null) j.put("auto_rate", ctx.autoRate);
+        if (ctx.usbLaunch != 0) j.put("usb_launch", ctx.usbLaunch);
         if (sc.getDisplayLuminance() != null) {
             j.put("display_luminance", Json.obj()
                     .put("max_nits", sc.getDisplayLuminance().maxNits)

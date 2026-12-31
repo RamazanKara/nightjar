@@ -241,13 +241,7 @@ impl Panel {
         if !self.auto_enabled { return; }
         let key = auto_key(local.vid, local.pid);
         self.unhush(local);
-        let kept = {
-            let mut ignored = self.ignored();
-            let before = ignored.len();
-            ignored.retain(|k| *k != key);
-            ignored.len() != before
-        };
-        self.ignored_changed |= kept;
+        self.no_longer_kept(&key);
         {
             let mut auto = self.auto();
             if auto.contains(&key) { return; }
@@ -259,6 +253,7 @@ impl Panel {
 
     /// The automatic list after the user changed it, once, for saving.
     pub fn take_auto_change(&mut self) -> Option<Vec<String>> {
+        self.remember_opened();
         std::mem::take(&mut self.auto_changed).then(|| self.auto().clone())
     }
 
@@ -343,7 +338,11 @@ impl Panel {
                                     return;
                                 }
                             }
-                            for (device, route) in auto_due(&local, &wanted, &hidden, &hushed, busy, &mut tried, now) {
+                            let due = auto_due(&local, &wanted, &hidden, &hushed, busy, &mut tried, now);
+                            // A launch waits for all of them, not only for the one whose turn it is.
+                            opening.lock().unwrap_or_else(PoisonError::into_inner).due =
+                                Some(due.iter().map(|(device, _)| device.busid.clone()).collect());
+                            for (device, route) in due {
                                 if stream_ended() {
                                     return;
                                 }
@@ -354,9 +353,15 @@ impl Panel {
                                     || ignored.lock().unwrap_or_else(PoisonError::into_inner).contains(&key)
                                 {
                                     tried.remove(&device.busid);
+                                    opening.lock().unwrap_or_else(PoisonError::into_inner).is_next(&device.busid);
                                     continue;
                                 }
-                                if !opening.lock().unwrap_or_else(PoisonError::into_inner).try_start(&device.busid) {
+                                let starts = {
+                                    let mut opening = opening.lock().unwrap_or_else(PoisonError::into_inner);
+                                    opening.is_next(&device.busid);
+                                    opening.try_start(&device.busid)
+                                };
+                                if !starts {
                                     continue;
                                 }
                                 eprintln!("nightjar: USB {}: attaching {} automatically", device.busid, device.name);

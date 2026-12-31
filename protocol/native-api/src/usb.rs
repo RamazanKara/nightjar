@@ -65,9 +65,16 @@ pub struct UsbSetup {
 }
 
 /// `POST` carries `0x553A` before there is a control stream to carry it: a
-/// [`UsbAttach`] in, a [`UsbAttachAnswer`] back. The device belongs to the next
-/// stream of the calling device, which goes on with it on the control stream.
+/// [`UsbAttach`] in, a [`UsbAttachAnswer`] back. The device belongs to the
+/// stream whose launch names the same start, which goes on with it on the control stream.
 pub const ATTACH_PATH: &str = "/usb/attach";
+/// The `/launch` and `/resume` parameter that names the [`UsbAttach::start`] whose devices the
+/// stream goes on with, those that come when it is up already as well.
+pub const START_OPTION: &str = "rlUsbStart";
+/// Whether `start` may name one: 1 to 32 letters or digits.
+pub fn valid_start(start: &str) -> bool {
+    (1..=32).contains(&start.len()) && start.bytes().all(|b| b.is_ascii_alphanumeric())
+}
 /// Seconds a device brought by [`ATTACH_PATH`] stays without a stream or a
 /// launch of the device that brought it.
 pub const AHEAD_SECS: u64 = 30;
@@ -76,8 +83,8 @@ pub const AHEAD_SECS: u64 = 30;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsbAttach {
     /// Names the start of a stream these devices belong to, picked by the
-    /// client: 1 to 32 letters or digits. A new one gives back what an earlier
-    /// start of the same device left.
+    /// client ([`valid_start`]) and named in its launch ([`START_OPTION`]). A new
+    /// one gives back what an earlier start of the same device left.
     pub start: String,
     /// One `0x553A` message, byte by byte. Without one the host only tells what
     /// it has to say since the last answer.

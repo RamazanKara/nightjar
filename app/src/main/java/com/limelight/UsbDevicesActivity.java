@@ -30,7 +30,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.preferences.RowPage;
 import com.limelight.preferences.SubPage;
 import com.limelight.ui.ActionSheet;
-import com.limelight.ui.Crease;
+import com.limelight.ui.AdaptiveLayout;
 import com.limelight.ui.NightjarActivity;
 import com.limelight.ui.TopAppBar;
 import com.limelight.ui.UsbDeviceList;
@@ -53,7 +53,6 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
     private ComputerManagerService.ComputerManagerBinder manager;
     private boolean bound, foreground, polling;
 
-    private Crease crease;
     private Sides sides;
     private UsbDeviceList list;
     private TextView none;
@@ -110,9 +109,6 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         }
         computer.alias = HostNames.get(this, computer.uuid);
         chosen = state == null ? null : state.getString(STATE_CHOSEN);
-        crease = new Crease(this, () -> {
-            if (sides != null) sides.requestLayout();
-        });
         fill();
         UiHelper.notifyNewRootView(this);
         bound = bindService(new Intent(this, ComputerManagerService.class), connection, Service.BIND_AUTO_CREATE);
@@ -121,16 +117,6 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(STATE_CHOSEN, chosen);
-    }
-
-    @Override protected void onStart() {
-        super.onStart();
-        if (crease != null) crease.start();
-    }
-
-    @Override protected void onStop() {
-        if (crease != null) crease.stop();
-        super.onStop();
     }
 
     @Override protected void onResume() {
@@ -213,10 +199,9 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
     /** The PC and the devices as they are now. Nothing is drawn anew while nothing changed. */
     private void refresh() {
         if (list == null) return;
-        UsbAnswers.beforeStream();
         UsbHostState state = UsbHostState.known(computer.uuid);
         boolean takes = state != null && state.takes();
-        UsbAnswers answers = new UsbAnswers(this);
+        UsbAnswers answers = UsbAnswers.before(this, computer.uuid);
         devices.clear();
         if (UsbQuestions.hasUsb(this)) {
             devices.addAll(UsbTable.rows(UsbForwarding.plugged((UsbManager) getSystemService(Context.USB_SERVICE)), answers,
@@ -246,11 +231,12 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
     private UsbDeviceMore more(UsbTable.Row row) {
         UsbHostState state = UsbHostState.known(computer.uuid);
         boolean takes = state != null && state.takes();
-        UsbAnswers answers = new UsbAnswers(this);
-        return new UsbDeviceMore(this, row, null, answers.along(row.key), takes ? () -> steps.use(row, computer) : null, on -> {
-            new UsbAnswers(this).bringAlong(row.key, row.remembers, on);
-            refresh();
-        });
+        UsbAnswers answers = UsbAnswers.before(this, computer.uuid);
+        return new UsbDeviceMore(this, row, null, answers.along(row.key), takes ? () -> steps.use(row, computer) : null,
+                !answers.automatic() ? null : on -> {
+                    UsbAnswers.before(this, computer.uuid).bringAlong(row.key, row.remembers, on);
+                    refresh();
+                });
     }
 
     /** What "…" says about the chosen device, on the other side of the crease. */
@@ -275,7 +261,7 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
             steps.use(row, computer);
             return;
         }
-        new UsbAnswers(this).answer(row.key, row.remembers, false);
+        UsbAnswers.before(this, computer.uuid).answer(row.key, row.remembers, false);
         refresh();
     }
 
@@ -294,11 +280,14 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
 
     /** One side for the list, or one on each side of a flat crease. A half-open fold leaves the page one half already. */
     private final class Sides extends ViewGroup {
+        private final AdaptiveLayout layout;
         private boolean both;
 
-        Sides(Context context) {
-            super(context);
+        Sides(Activity page) {
+            super(page);
             setClipChildren(false);
+            layout = AdaptiveLayout.attach(page, page.findViewById(android.R.id.content));
+            layout.setCreaseObserver(this::requestLayout);
         }
 
         boolean both() {
@@ -312,12 +301,8 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             int[] at = new int[2];
             getLocationInWindow(at);
-            Rect bounds = crease.bounds() == null || crease.halfOpen() ? null : new Rect(crease.bounds());
-            if (bounds != null) bounds.offset(-at[0], -at[1]);
-            // The scrolling body keeps a gutter for its rings, so the clear strip loses it at each side.
-            int gutter = bounds != null && bounds.height() >= bounds.width() ? getResources().getDimensionPixelSize(R.dimen.screen_gutter) : 0;
-            Rect[] parts = Crease.sides(new Rect(0, 0, r - l, b - t), bounds,
-                    Math.round(Crease.CLEAR_DP * getResources().getDisplayMetrics().density) - gutter, getLayoutDirection() == LAYOUT_DIRECTION_RTL);
+            Rect[] parts = layout.besideCrease(new Rect(at[0], at[1], at[0] + r - l, at[1] + b - t),
+                    getResources().getDimensionPixelSize(R.dimen.screen_gutter));
             both = parts.length == 2;
             int index = chosen();
             list.choose(both && index >= 0 ? index + (pcRow ? 1 : 0) : -1);
@@ -328,7 +313,7 @@ public final class UsbDevicesActivity extends NightjarActivity implements UsbDev
                 side.setVisibility(i < parts.length ? VISIBLE : INVISIBLE);
                 Rect part = i < parts.length ? parts[i] : new Rect();
                 side.measure(MeasureSpec.makeMeasureSpec(part.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(part.height(), MeasureSpec.EXACTLY));
-                side.layout(part.left, part.top, part.right, part.bottom);
+                side.layout(part.left - at[0], part.top - at[1], part.right - at[0], part.bottom - at[1]);
             }
         }
     }

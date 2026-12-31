@@ -346,7 +346,7 @@
             android:exported="false"
             android:resizeableActivity="true"
             android:enableOnBackInvokedCallback="true"
-            android:configChanges="screenLayout|orientation|screenSize|smallestScreenSize" />
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|orientation|screenSize|smallestScreenSize|layoutDirection" />
         <activity
             android:name=".pin.PinLockActivity"
             android:exported="false"

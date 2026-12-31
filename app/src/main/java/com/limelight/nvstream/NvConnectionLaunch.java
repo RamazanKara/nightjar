@@ -388,7 +388,7 @@ final class NvConnectionLaunch {
                 try {
                     if (conn != null && conn.beforeLaunch != null && "launch".equals(verb)
                             && !context.streamConfig.isAutomaticReconnect()) {
-                        conn.beforeLaunch.accept(() -> conn.stopRequested);
+                        context.usbLaunch = conn.beforeLaunch.applyAsLong(() -> conn.stopRequested);
                         if (conn.stopRequested) return "{\"error\":{\"kind\":\"cancelled\",\"message\":\"stopped\"}}";
                     }
                     context.autoRate = null;
