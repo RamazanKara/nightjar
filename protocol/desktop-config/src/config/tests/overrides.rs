@@ -273,6 +273,55 @@ fn a_usb_switch_that_was_off_keeps_the_marked_devices_here() {
     }
 }
 
+/// One PC, one of its games and one profile had USB on up to 8.3, and `all` was saved for the rest.
+#[test]
+fn automatic_that_was_off_for_all_stays_off_for_a_pc_with_usb_on() {
+    let dir = std::env::temp_dir().join(format!("nightjar-usb-layers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    let on = r#"{"usb_forwarding":true}"#;
+    let hosts = format!(
+        r#"[{{"name":"PC","unique_id":"a","address":"10.0.0.5","settings":{on},"app_settings":{{"id:7":{on}}}}},
+            {{"name":"Other","unique_id":"b","address":"10.0.0.6","settings":{{"usb_forwarding":true,"usb_auto_forwarding":true}}}}]"#
+    );
+    let profiles = format!(r#"{{"entries":[{{"id":1,"name":"TV","settings":{on}}}]}}"#);
+    for (all, automatic) in [
+        // Automatic itself was off for all: nothing starts to go by itself.
+        (
+            r#"{"usb_forwarding":false,"usb_auto_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        // Only USB was off for the others: this PC goes on taking its devices.
+        (
+            r#"{"usb_forwarding":false,"usb_auto_forwarding":true,"usb_auto":["28de:1304"]}"#,
+            true,
+        ),
+        (r#"{"usb_forwarding":false,"usb_auto":["28de:1304"]}"#, true),
+    ] {
+        std::fs::write(dir.join("settings.json"), all).unwrap();
+        std::fs::write(dir.join("hosts.json"), &hosts).unwrap();
+        std::fs::write(dir.join("profiles.json"), &profiles).unwrap();
+        let base = store.settings();
+        let read = store.hosts();
+        assert_eq!(read.len(), 2, "{all}");
+        let layers = [
+            &read[0].settings,
+            &read[0].app_settings["id:7"],
+            &store.profiles().entries[0].settings,
+        ];
+        for layer in layers {
+            assert_eq!(layer.apply(&base).usb_auto_forwarding, automatic, "{all}");
+        }
+        // One with a choice of its own keeps it.
+        assert!(read[1].settings.apply(&base).usb_auto_forwarding, "{all}");
+        // Saved, it stays that way.
+        store.save_hosts(&read).unwrap();
+        store.save_settings(&base).unwrap();
+        assert_eq!(store.hosts(), read, "{all}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn no_device_is_marked_automatic_by_default() {
     assert!(Settings::default().usb_auto.is_empty());
