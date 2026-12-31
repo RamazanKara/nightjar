@@ -314,6 +314,8 @@ final class GameVideoOutput {
         CharSequence[] choices = {
                 game.getString(enabled ? R.string.desktop_zoom_disable : R.string.desktop_zoom_enable),
                 game.getString(R.string.desktop_zoom_reset),
+                game.getString(game.prefConfig.zoomFollowsPointer ? R.string.desktop_zoom_follow_disable
+                        : R.string.desktop_zoom_follow_enable),
         };
         game.menuActions.showStreamDialog(new NavigationDialogBuilder(game)
                 .setTitle(R.string.stream_tile_zoom)
@@ -321,6 +323,8 @@ final class GameVideoOutput {
                     dialog.dismiss();
                     if (which == 0) {
                         toggleDesktopZoom();
+                    } else if (which == 2) {
+                        game.touchInput.setZoomFollowsPointer(!game.prefConfig.zoomFollowsPointer);
                     } else {
                         game.desktopGestures.reset();
                         if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();

@@ -60,4 +60,31 @@ public class DesktopViewportTest {
         view.pan(480, 0);
         assertEquals(240f, view.x(), 0);
     }
+
+    @Test
+    public void aFollowedPointIsCentredWithinThePicturesEdgesAndBordersStayEven() {
+        DesktopViewport viewport = new DesktopViewport();
+        // A 600x400 picture between two borders of an 800x400 screen, at twice its size.
+        viewport.setBounds(600, 400, 800, 400, 100, 0);
+        viewport.zoom(2, 0, 0, 1, 4);
+        assertEquals(400 - 100 - 600, viewport.centredX(0.5f), 0.01f);
+        assertEquals("the left edge meets the screen's", -100, viewport.centredX(0), 0.01f);
+        assertEquals("and so does the right", 800 - 100 - 1200, viewport.centredX(1), 0.01f);
+        assertEquals(-200, viewport.centredY(0.5f), 0.01f);
+        // Still narrower than the screen: the borders stay even, wherever the pointer is.
+        viewport.reset();
+        viewport.zoom(1.2f, 0, 0, 1, 4);
+        assertEquals((800 - 720) / 2f - 100, viewport.centredX(0), 0.01f);
+        assertEquals((800 - 720) / 2f - 100, viewport.centredX(1), 0.01f);
+        // What a keyboard covers does not count as the screen.
+        viewport.setCovered(200);
+        assertEquals(100 - 240, viewport.centredY(0.5f), 0.01f);
+        assertEquals("the lower edge ends above the keyboard", 200 - 480, viewport.centredY(1), 0.01f);
+        // A picture at the top of the screen grows downwards.
+        viewport.setCovered(0);
+        viewport.reset();
+        viewport.setBounds(400, 200, 400, 800, 0, 0);
+        viewport.zoom(2, 0, 0, 1, 4);
+        assertEquals(0, viewport.centredY(1), 0.01f);
+    }
 }

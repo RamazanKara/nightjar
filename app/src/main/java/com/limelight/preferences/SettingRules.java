@@ -624,6 +624,7 @@ final class SettingRules {
     static final String FINGER_TAPS = "checkbox_multi_touch_finger_taps";
     static final String FINGER_TAP_ON_CANCEL = "checkbox_finger_tap_on_cancel";
     static final String PINCH_TO_ZOOM = PreferenceConfiguration.PINCH_TO_ZOOM_PREF_STRING;
+    static final String ZOOM_FOLLOWS_POINTER = PreferenceConfiguration.ZOOM_FOLLOWS_POINTER_PREF_STRING;
     static final String TRACKPAD_SENSITIVITY_X = "seekbar_trackpad_sensitivity_x";
     static final String TRACKPAD_SENSITIVITY_Y = "seekbar_trackpad_sensitivity_y";
     static final String TRACKPAD_SWAP_AXIS = "checkbox_trackpad_swap_axis";
@@ -654,7 +655,7 @@ final class SettingRules {
             TRACKPAD_SPEED, LOCAL_CURSOR_SPEED, ACCELERATION_CURVE,
             PreferenceConfiguration.THREE_FINGER_TAP_PREF_STRING, PreferenceConfiguration.FOUR_FINGER_TAP_PREF_STRING,
             PreferenceConfiguration.TRACKPAD_SCROLL_SPEED_PREF_STRING, PreferenceConfiguration.RIGHT_ALT_AS_META_PREF_STRING,
-            MOMENTUM_GLIDE, TRACKPAD_AREA, FINGER_TAPS, FINGER_TAP_ON_CANCEL, PINCH_TO_ZOOM, TRACKPAD_SENSITIVITY_X, TRACKPAD_SENSITIVITY_Y, TRACKPAD_SWAP_AXIS, NATIVE_TOUCHPAD,
+            MOMENTUM_GLIDE, TRACKPAD_AREA, FINGER_TAPS, FINGER_TAP_ON_CANCEL, PINCH_TO_ZOOM, ZOOM_FOLLOWS_POINTER, TRACKPAD_SENSITIVITY_X, TRACKPAD_SENSITIVITY_Y, TRACKPAD_SWAP_AXIS, NATIVE_TOUCHPAD,
             STYLUS_BUTTON_PRIMARY, STYLUS_BUTTON_SECONDARY, STYLUS_BUTTON_TERTIARY, STYLUS_BUTTON_TAIL,
             BACK_AS_META, PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING, OVERLAY_POSITION, OVERLAY_SIZE, OVERLAY_OPACITY,
             SCREEN2_RESOLUTION,
@@ -756,6 +757,7 @@ final class SettingRules {
             case TRACKPAD_AREA:
             case FINGER_TAPS:
             case PINCH_TO_ZOOM:
+            case ZOOM_FOLLOWS_POINTER:
             case PreferenceConfiguration.THREE_FINGER_TAP_PREF_STRING:
             case PreferenceConfiguration.FOUR_FINGER_TAP_PREF_STRING:
                 // Not by the stored touch mode: an external display makes the screen a trackpad whatever it is

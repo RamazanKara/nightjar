@@ -72,4 +72,6 @@
     <string name="summary_multi_touch_finger_taps">Trigger three- and four-finger tap shortcuts during Multi-touch mode instead of sending those taps to the PC.</string>
     <string name="title_pinch_to_zoom">Pinch to zoom</string>
     <string name="summary_pinch_to_zoom">Pinch with two fingers to zoom and pan the stream anytime in Touch mode. Leave off to reserve two-finger gestures for scrolling.</string>
+    <string name="title_zoom_follows_pointer">Zoomed picture follows the pointer</string>
+    <string name="summary_zoom_follows_pointer">While zoomed in, the pointer stays in the middle and two fingers scroll on the PC instead of moving the picture. Needs a trackpad touch mode, a mouse or a controller mouse; with a PC that does not report its pointer, only the Local cursor modes.</string>
 </resources>

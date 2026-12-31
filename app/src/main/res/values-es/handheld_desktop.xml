@@ -68,4 +68,8 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
+    <string name="desktop_zoom_follow_enable">Seguir al puntero</string>
+    <string name="desktop_zoom_follow_disable">Dejar de seguir al puntero</string>
+    <string name="desktop_zoom_follow_help">Con zoom, la imagen mantiene el puntero en el centro. Dos dedos desplazan en el PC y pellizcar sigue haciendo zoom.</string>
+    <string name="desktop_zoom_follow_unavailable">Este PC no indica dónde está su puntero. Cambia el modo táctil a Cursor local y la imagen lo seguirá.</string>
 </resources>

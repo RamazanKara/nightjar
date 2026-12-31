@@ -137,6 +137,7 @@ public class SettingsCatalogGen {
     static final String MULTI_TOUCH_FINGER_TAPS_PREF_STRING = "checkbox_multi_touch_finger_taps";
     static final String FINGER_TAP_ON_CANCEL_PREF_STRING = "checkbox_finger_tap_on_cancel";
     static final String PINCH_TO_ZOOM_PREF_STRING = "checkbox_pinch_to_zoom";
+    public static final String ZOOM_FOLLOWS_POINTER_PREF_STRING = "checkbox_zoom_follows_pointer";
     static final String PC_KEYBOARD_LAYOUT_PREF_STRING = "list_pc_keyboard_layout";
     static final String PC_KEYBOARD_SIZE_PREF_STRING = "seekbar_pc_keyboard_size";
     static final String PC_KEYBOARD_OPACITY_PREF_STRING = "seekbar_pc_keyboard_opacity";
@@ -444,6 +445,7 @@ public class SettingsCatalogGen {
             {"seekbar_mouse_speed", "mouse sensitivity", "cursor speed", "pointer speed", "dpi"},
             {"checkbox_local_mouse_cursor", "mouse lag", "invisible cursor", "two cursors"},
             {"checkbox_pinch_to_zoom", "magnify", "small text", "zoom in"},
+            {"checkbox_zoom_follows_pointer", "follow cursor", "center cursor"},
             {"stream_hotkeys", "quit stream", "shortcuts", "key combo"},
             {"checkbox_capture_system_keys", "alt tab", "windows key", "super key", "keyboard grab"},
             {"list_work_shortcut_mode", "alt tab", "ctrl c"},

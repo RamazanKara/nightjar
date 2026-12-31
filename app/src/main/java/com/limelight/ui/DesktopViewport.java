@@ -9,6 +9,8 @@ public final class DesktopViewport {
     private float width = 1, height = 1;
     private float containerWidth = 1, containerHeight = 1;
     private float offsetX, offsetY;
+    /** What a keyboard or the controls below hide of the container's bottom; only a followed pointer keeps clear of it. */
+    private float covered;
     private float scale = 1, x, y;
 
     public float scale() { return scale; }
@@ -16,18 +18,21 @@ public final class DesktopViewport {
     public float y() { return y; }
     public boolean isTransformed() { return scale != 1f || x != 0f || y != 0f; }
 
-    public void resize(float width, float height) {
-        setBounds(width, height, width, height, 0, 0);
+    public boolean resize(float width, float height) {
+        return setBounds(width, height, width, height, 0, 0);
     }
 
-    public void setBounds(float width, float height, float containerWidth, float containerHeight,
+    /** False when they are the same as before. */
+    public boolean setBounds(float width, float height, float containerWidth, float containerHeight,
                           float offsetX, float offsetY) {
         if (!(width > 0 && height > 0 && containerWidth > 0 && containerHeight > 0) ||
                 !Float.isFinite(width) || !Float.isFinite(height) ||
                 !Float.isFinite(containerWidth) || !Float.isFinite(containerHeight) ||
                 !Float.isFinite(offsetX) || !Float.isFinite(offsetY)) {
-            return;
+            return false;
         }
+        boolean changed = width != this.width || height != this.height || containerWidth != this.containerWidth
+                || containerHeight != this.containerHeight || offsetX != this.offsetX || offsetY != this.offsetY;
         x *= width / this.width;
         y *= height / this.height;
         this.width = width;
@@ -37,6 +42,15 @@ public final class DesktopViewport {
         this.offsetX = offsetX;
         this.offsetY = offsetY;
         clamp();
+        return changed;
+    }
+
+    /** False when it is the same as before. */
+    boolean setCovered(float bottom) {
+        float next = Math.max(0, Math.min(containerHeight * 0.75f, bottom));
+        boolean changed = next != covered;
+        covered = next;
+        return changed;
     }
 
     public void reset() { scale = 1; x = y = 0; }
@@ -80,6 +94,41 @@ public final class DesktopViewport {
         y += dy;
         clamp();
     }
+
+    /**
+     * Where the picture goes so that the point at {@code fraction} of its width is in the middle of the container. The
+     * picture stops at its edges, and one narrower than the container keeps its place between the borders.
+     */
+    float centredX(float fraction) {
+        return centred(fraction, width, width * scale, containerWidth, containerWidth, offsetX);
+    }
+
+    /** {@link #centredX} for the height, in what {@link #setCovered} leaves free. */
+    float centredY(float fraction) {
+        return centred(fraction, height, height * scale, containerHeight, containerHeight - covered, offsetY);
+    }
+
+    private static float centred(float fraction, float laidOut, float size, float container, float room, float offset) {
+        if (size >= room) {
+            return Math.max(room - size, Math.min(0, room / 2 - fraction * size)) - offset;
+        }
+        float free = container - laidOut;
+        float share = free > 0 ? Math.max(0, Math.min(1, offset / free)) : 0.5f;
+        return share * (room - size) - offset;
+    }
+
+    /** False when the picture is there already. */
+    boolean place(float x, float y) {
+        if (x == this.x && y == this.y) return false;
+        this.x = x;
+        this.y = y;
+        clamp();
+        return true;
+    }
+
+    /** Where the point at {@code fraction} of the picture's width is now. */
+    float shownX(float fraction) { return x + fraction * width * scale; }
+    float shownY(float fraction) { return y + fraction * height * scale; }
 
     public float inputX(float screenX) { return Math.max(0, Math.min(width, (screenX - x) / scale)); }
     public float inputY(float screenY) { return Math.max(0, Math.min(height, (screenY - y) / scale)); }

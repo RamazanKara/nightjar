@@ -59,7 +59,7 @@ public final class HostCursorShapes {
     }
 
     private final Resources resources;
-    /** Automatic mouse mode: images at their size in the video (LocalCursorView.setStreamCursor), not by dp. */
+    /** Images at their size in the video (LocalCursorView.setStreamCursor), not by dp. */
     private final boolean atVideoSize;
     private final LocalCursorView cursorView;
     private final TrackpadPointer pointer;
@@ -94,7 +94,10 @@ public final class HostCursorShapes {
         this(resources, cursorView, pointer, rejected, false);
     }
 
-    /** {@code atVideoSize}: automatic mouse mode, whose pointer is as large as the PC's cursor in the video. */
+    /**
+     * {@code atVideoSize}: the pointer is as large as the PC's cursor in the video, as in automatic mouse mode and for
+     * the cursor drawn where the PC reports it.
+     */
     public HostCursorShapes(Resources resources, LocalCursorView cursorView, TrackpadPointer pointer, Runnable rejected,
                             boolean atVideoSize) {
         this.atVideoSize = atVideoSize;
@@ -104,6 +107,10 @@ public final class HostCursorShapes {
         this.rejected = rejected;
         thread.start();
         decoder = new Handler(thread.getLooper());
+    }
+
+    public boolean atVideoSize() {
+        return atVideoSize;
     }
 
     /** Any thread; the message is not copied, so the caller must not reuse it. */

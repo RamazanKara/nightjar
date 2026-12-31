@@ -417,10 +417,16 @@ final class GameHostTextInput {
             pan = hostKeyboard.pan(parent.getHeight(), keyboardInsetBottom, game.streamView.getTop() + game.streamView.pictureOffsetY(), game.streamView.getHeight(),
                     HostKeyboard.MARGIN_DP * game.getResources().getDisplayMetrics().density);
         }
-        if (pan == game.streamView.keyboardPan()) return;
+        if (pan == game.streamView.keyboardPan()) {
+            if (game.desktopGestures != null) game.desktopGestures.setKeyboardCover(keyboardInsetBottom);
+            return;
+        }
         LimeLog.info(pan == 0 ? "Stream moves back down" : "Stream moves " + Math.round(-pan) + " px up for the soft keyboard");
         game.streamView.setKeyboardPan(pan);
-        if (game.desktopGestures != null) game.desktopGestures.syncBounds();
+        if (game.desktopGestures != null) {
+            game.desktopGestures.setKeyboardCover(keyboardInsetBottom);
+            game.desktopGestures.syncBounds();
+        }
     }
 
     /**

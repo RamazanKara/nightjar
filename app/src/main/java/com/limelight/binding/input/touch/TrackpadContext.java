@@ -221,6 +221,7 @@ public class TrackpadContext implements TouchContext {
         if (x == 0 && y == 0) {
             return;
         }
+        if (localMousePointer != null) localMousePointer.noteSteered();
         if (localMousePointer != null && localMousePointer.isMouseLocalCursor()) {
             localMousePointer.moveMouseBy(x, y);
         } else if (referenceWidth > 0) {

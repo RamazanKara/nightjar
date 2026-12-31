@@ -268,6 +268,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** Three- and four-finger taps run their actions in Multi-touch too. */
     public boolean multiTouchFingerTaps;
     public boolean pinchToZoom;
+    public boolean zoomFollowsPointer;
     public boolean fingerTapOnCancel;
     public MoonBridge.AudioConfiguration audioConfiguration;
     /** Preferred Android audio output route: auto, hdmi, speaker, bluetooth, or usb (nightjar#285). */

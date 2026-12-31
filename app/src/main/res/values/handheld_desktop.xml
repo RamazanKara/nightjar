@@ -49,4 +49,8 @@
         <item>A</item><item>B</item><item>X</item><item>Y</item><item>LB</item><item>RB</item>
         <item>Left stick click</item><item>Right stick click</item><item>Start</item><item>Select</item><item>Guide</item>
     </string-array>
+    <string name="desktop_zoom_follow_enable">Follow the pointer</string>
+    <string name="desktop_zoom_follow_disable">Stop following the pointer</string>
+    <string name="desktop_zoom_follow_help">While zoomed in, the picture keeps the pointer in the middle. Two fingers scroll on the PC, and a pinch still zooms.</string>
+    <string name="desktop_zoom_follow_unavailable">This PC does not report where its pointer is. Switch the touch mode to Local cursor, and the picture follows it.</string>
 </resources>

@@ -68,4 +68,8 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
+    <string name="desktop_zoom_follow_enable">Đi theo con trỏ</string>
+    <string name="desktop_zoom_follow_disable">Ngừng đi theo con trỏ</string>
+    <string name="desktop_zoom_follow_help">Khi phóng to, hình luôn giữ con trỏ ở giữa. Hai ngón tay cuộn trên PC, còn chụm vẫn thu phóng.</string>
+    <string name="desktop_zoom_follow_unavailable">PC này không báo vị trí con trỏ. Hãy chuyển chế độ cảm ứng sang Con trỏ cục bộ, hình sẽ đi theo nó.</string>
 </resources>

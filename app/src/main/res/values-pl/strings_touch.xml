@@ -45,4 +45,6 @@
     <string name="summary_multi_touch_finger_taps">Uruchamiaj skróty stuknięcia trzema i czterema palcami w trybie wielodotyku zamiast wysyłać te stuknięcia do komputera.</string>
     <string name="title_pinch_to_zoom">Powiększanie szczypnięciem</string>
     <string name="summary_pinch_to_zoom">Rozsuwaj lub zsuwaj dwa palce, aby w dowolnej chwili powiększać i przesuwać obraz w trybie dotyku. Zostaw wyłączone, aby zarezerwować gest dwóch palców do przewijania.</string>
+    <string name="title_zoom_follows_pointer">Powiększony obraz podąża za kursorem</string>
+    <string name="summary_zoom_follows_pointer">Przy powiększeniu kursor pozostaje na środku, a dwa palce przewijają na komputerze zamiast przesuwać obraz. Wymaga trybu touchpada, myszy lub myszy z kontrolera; jeśli komputer nie podaje położenia kursora, działa tylko z lokalnym kursorem.</string>
 </resources>

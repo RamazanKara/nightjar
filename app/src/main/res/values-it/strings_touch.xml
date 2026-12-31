@@ -45,4 +45,6 @@
     <string name="summary_multi_touch_finger_taps">Attiva le scorciatoie a tre e quattro dita in modalità Multi-touch invece di inviare quei tocchi al PC.</string>
     <string name="title_pinch_to_zoom">Pizzica per ingrandire</string>
     <string name="summary_pinch_to_zoom">Pizzica con due dita per ingrandire e spostare lo stream in modalità Touch. Lascia disattivato per riservare i gesti a due dita allo scorrimento.</string>
+    <string name="title_zoom_follows_pointer">L’immagine ingrandita segue il puntatore</string>
+    <string name="summary_zoom_follows_pointer">Con lo zoom il puntatore resta al centro e due dita scorrono sul PC invece di spostare l’immagine. Serve una modalità trackpad, un mouse o il mouse con controller; se il PC non comunica il suo puntatore, funziona solo con i cursori locali.</string>
 </resources>

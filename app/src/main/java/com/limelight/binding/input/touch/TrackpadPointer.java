@@ -21,6 +21,14 @@ import com.limelight.ui.VideoScaling;
  * host's hide.
  */
 public final class TrackpadPointer {
+    /** The zoomed-in picture that moves with this pointer ({@link com.limelight.ui.PointerFollow}). */
+    public interface Follower {
+        /** {@code here}: this device moved it. Otherwise the PC placed it, or it was shown, hidden or taken over. */
+        void pointerChanged(boolean here);
+        /** A mouse, stick or trackpad finger moves the pointer again after a finger, pen or mouse pointed directly. */
+        void steeredAgain();
+    }
+
     private final NvConnection conn;
     private final View streamView;
     private final LocalCursorView cursorView;
@@ -30,6 +38,11 @@ public final class TrackpadPointer {
     private DesktopViewport viewport;
     private boolean touchLocalCursor;
     private boolean mouseLocalCursor;
+    // Drawn only where the PC reports its cursor, while its moves still go out as relative ones.
+    private boolean reportedCursor;
+    private boolean positionReported;
+    private boolean pointedDirectly;
+    private Follower follower;
     private boolean cursorShown;
     private boolean hostCursorHidden;
     private boolean systemCursorVisible;
@@ -85,6 +98,10 @@ public final class TrackpadPointer {
         this.viewport = viewport;
     }
 
+    public void setFollower(Follower follower) {
+        this.follower = follower;
+    }
+
     /** Null when acceleration is off. */
     public PointerAcceleration acceleration() {
         return acceleration;
@@ -92,7 +109,7 @@ public final class TrackpadPointer {
 
     /** Whether either touch or physical mouse local cursor rendering is active. */
     public boolean isLocalCursor() {
-        return touchLocalCursor || isMouseLocalCursor();
+        return touchLocalCursor || isMouseLocalCursor() || reportedCursor;
     }
 
     /** Whether touchscreen gestures drive the drawn local cursor. */
@@ -159,6 +176,23 @@ public final class TrackpadPointer {
         onLocalCursorModeChanged(wasActive);
     }
 
+    /**
+     * Draws the PC's cursor where the PC reports it, so the zoomed-in picture can follow it, and leaves the input as it
+     * is. Nothing is drawn before the first report. Local cursor and automatic mouse mode know the position themselves.
+     */
+    public void setReportedCursor(boolean enabled) {
+        if (enabled == reportedCursor) return;
+        boolean wasActive = isLocalCursor();
+        reportedCursor = enabled;
+        positionReported = false;
+        onLocalCursorModeChanged(wasActive);
+    }
+
+    /** Whether the pointer is drawn from the PC's reports alone. */
+    public boolean isReportedCursor() {
+        return reportedCursor && !touchLocalCursor && !isMouseLocalCursor();
+    }
+
     private void onLocalCursorModeChanged(boolean wasActive) {
         boolean active = isLocalCursor();
         if (active && !wasActive) {
@@ -178,6 +212,7 @@ public final class TrackpadPointer {
         if (lastCursorVisibility != visibility) {
             lastCursorVisibility = visibility;
             cursorView.setVisibility(visibility);
+            if (follower != null) follower.pointerChanged(false);
         }
         if (drawn) syncCursor();
     }
@@ -188,7 +223,7 @@ public final class TrackpadPointer {
      * and the shapes' hide plays no part.
      */
     private boolean hidesCursor() {
-        if (systemCursorVisible) return true;
+        if (systemCursorVisible || (isReportedCursor() && !positionReported)) return true;
         if (automatic != null && !touchLocalCursor) {
             return !AutomaticMouse.drawsLocalCursor(decision) && !AutomaticMouse.drawsSprite(decision);
         }
@@ -236,18 +271,57 @@ public final class TrackpadPointer {
      * 0..65535) when the user is not actively moving or flinging the local cursor.
      */
     public void syncHostPosition(boolean visible, int xNorm, int yNorm) {
-        if (!isLocalCursor() || automatic != null || !visible || isGliding()) return;
-        if (hasLocalMove && SystemClock.uptimeMillis() - lastLocalMoveMs < hostSyncIdleMs) return;
+        if (!isLocalCursor() || automatic != null || !visible) return;
+        if (!isReportedCursor() && (isGliding()
+                || (hasLocalMove && SystemClock.uptimeMillis() - lastLocalMoveMs < hostSyncIdleMs))) return;
         float clampedX = Math.max(0, Math.min(65535, xNorm)) / 65535f;
         float clampedY = Math.max(0, Math.min(65535, yNorm)) / 65535f;
         cursorX = clampedX * Math.max(0, referenceWidth - 1);
         cursorY = clampedY * Math.max(0, referenceHeight - 1);
+        if (reportedCursor && !positionReported) {
+            positionReported = true;
+            setCursorShown(cursorShown);
+        }
+        if (follower != null) follower.pointerChanged(false);
         syncCursor();
     }
+
+    /** A mouse, a stick or a finger on a trackpad moves the pointer from where it is: a zoomed-in picture may follow. */
+    public void noteSteered() {
+        if (!pointedDirectly) return;
+        pointedDirectly = false;
+        if (follower != null) follower.steeredAgain();
+    }
+
+    /** A finger, a pen or a mouse points at the picture itself, which must not move away under it. */
+    public void notePointedDirectly() {
+        if (pointedDirectly) return;
+        pointedDirectly = true;
+        if (follower != null) follower.pointerChanged(false);
+    }
+
+    public boolean isPointedDirectly() {
+        return pointedDirectly;
+    }
+
+    /** Whether the pointer is on the picture, its place is known and it is being steered rather than pointed. */
+    public boolean canBeFollowed() {
+        return cursorShown && !hidesCursor() && !pointedDirectly;
+    }
+
+    /** The PC runs something that hides its cursor, as most games do. */
+    public boolean isHiddenByHost() {
+        return isLocalCursor() && hostCursorHidden;
+    }
+
+    /** The pointer's place in the picture, 0 to 1. */
+    public float fractionX() { return cursorX / referenceWidth; }
+    public float fractionY() { return cursorY / referenceHeight; }
 
     /** The controller mouse moved the PC's cursor beside the physical mouse (automatic mouse mode). */
     public void noteStickMove(int dx, int dy) {
         noteOtherPointer();
+        noteSteered();
         if (automatic != null) automatic.stickMoved(SystemClock.uptimeMillis(), dx, dy);
     }
 
@@ -266,6 +340,7 @@ public final class TrackpadPointer {
 
     public void moveBy(int dx, int dy) {
         if (!touchLocalCursor) noteOtherPointer();
+        noteSteered();
         if (touchLocalCursor) {
             moveLocalClamped(dx, dy);
         } else if (absoluteMouseMode && referenceWidth > 1 && referenceHeight > 1) {
@@ -282,6 +357,7 @@ public final class TrackpadPointer {
      */
     public void moveMouseBy(int dx, int dy) {
         stopMomentum();
+        noteSteered();
         if (automatic != null) {
             moveAutomatic(dx, dy);
         } else if (mouseLocalCursor && !hostCursorHidden) {
@@ -297,6 +373,7 @@ public final class TrackpadPointer {
     public void moveMouseTo(float viewX, float viewY, int viewWidth, int viewHeight) {
         if (viewWidth <= 0 || viewHeight <= 0) return;
         stopMomentum();
+        notePointedDirectly();
         float clampedX = Math.max(0f, Math.min(viewX, viewWidth));
         float clampedY = Math.max(0f, Math.min(viewY, viewHeight));
         if (automatic != null ? AutomaticMouse.mode(decision) == AutomaticMouse.MODE_ABSOLUTE
@@ -318,6 +395,7 @@ public final class TrackpadPointer {
         cursorX = Math.max(0, Math.min(referenceWidth - 1, cursorX + dx));
         cursorY = Math.max(0, Math.min(referenceHeight - 1, cursorY + dy));
         sendCursorPosition();
+        if (follower != null) follower.pointerChanged(true);
         syncCursor();
     }
 
@@ -345,6 +423,7 @@ public final class TrackpadPointer {
             cursorX = Math.max(minX, Math.min(maxX, cursorX + dx));
             cursorY = Math.max(minY, Math.min(maxY, cursorY + dy));
             sendCursorPosition();
+            if (follower != null) follower.pointerChanged(true);
             syncCursor();
         } else {
             // Relative input, or Captured until the PC's first state.
@@ -443,6 +522,7 @@ public final class TrackpadPointer {
     private void placeAt(int xNorm, int yNorm) {
         cursorX = toPixels(xNorm, referenceWidth);
         cursorY = toPixels(yNorm, referenceHeight);
+        if (follower != null) follower.pointerChanged(false);
         syncCursor();
     }
 

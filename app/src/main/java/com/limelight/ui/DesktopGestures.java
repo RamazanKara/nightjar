@@ -29,6 +29,8 @@ public final class DesktopGestures {
     private float anchorSpan, anchorFocusX, anchorFocusY;
     private float prevSpan, prevFocusX, prevFocusY;
     private Runnable onTransformChanged;
+    private PointerFollow follow;
+    private float keyboardCover;
 
     public DesktopGestures(Context context, StreamView view, Runnable cancelInput, Runnable rightClick) {
         this.view = view;
@@ -73,20 +75,40 @@ public final class DesktopGestures {
             int cw = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
             int ch = parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom();
             if (cw > 0 && ch > 0) {
-                viewport.setBounds(vw, vh, cw, ch,
+                boolean changed = viewport.setBounds(vw, vh, cw, ch,
                         view.getLeft() + view.pictureOffsetX() - parent.getPaddingLeft(),
                         view.getTop() + Math.round(view.pictureOffsetY() + view.keyboardPan()) - parent.getPaddingTop());
+                // Above the on-screen controls the picture ends where they begin.
+                float controls = view.abovePad() ? ch - (view.getTop() + view.pictureOffsetY() + vh - parent.getPaddingTop()) : 0;
+                changed |= viewport.setCovered(Math.max(keyboardCover, controls));
+                if (changed && follow != null) follow.settle();
                 apply();
                 return;
             }
         }
-        viewport.resize(vw, vh);
+        boolean changed = viewport.resize(vw, vh);
+        changed |= viewport.setCovered(keyboardCover);
+        if (changed && follow != null) follow.settle();
         apply();
     }
 
     public DesktopViewport viewport() { return viewport; }
     public boolean enabled() { return enabled; }
     public void setOnTransformChanged(Runnable listener) { this.onTransformChanged = listener; }
+
+    /** The picture that moves with the pointer while zoomed in; {@code pointer} is what it follows. */
+    public PointerFollow followPointer(com.limelight.binding.input.touch.TrackpadPointer pointer) {
+        follow = new PointerFollow(viewport, this::apply, pointer);
+        pointer.setFollower(follow);
+        return follow;
+    }
+
+    /** How much of the bottom the system keyboard covers. */
+    public void setKeyboardCover(float px) {
+        if (px == keyboardCover) return;
+        keyboardCover = px;
+        syncBounds();
+    }
 
     public void setEnabled(boolean enabled) {
         cancelInput.run();
@@ -153,9 +175,9 @@ public final class DesktopGestures {
         hasBaseline = true;
     }
 
-    private void softResetIfNearUnity() {
+    private void softResetIfNearUnity(boolean passive) {
         float s = viewport.scale();
-        if (!enabled && viewport.isTransformed()
+        if (passive && viewport.isTransformed()
                 && s >= PASSIVE_RELEASE_RESET_LOW && s <= PASSIVE_RELEASE_RESET_HIGH) {
             viewport.reset();
             apply();
@@ -170,6 +192,10 @@ public final class DesktopGestures {
         return onTouch(event, 0f, 0f, allowRightClick, allowScrollThrough);
     }
 
+    /**
+     * {@code allowScrollThrough}: two fingers scroll on the PC, and only a clear pinch zooms. It is always so while
+     * Zoom is off, and with it on when the picture follows the pointer.
+     */
     public boolean onTouch(MotionEvent event, float offsetX, float offsetY,
                            boolean allowRightClick, boolean allowScrollThrough) {
         if ((!enabled && !allowScrollThrough) || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false;
@@ -185,8 +211,7 @@ public final class DesktopGestures {
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
             if (!hasBaseline && event.getPointerCount() >= 2) {
                 capturePair(event, -1, offsetX, offsetY);
-                boolean passive = allowScrollThrough && !enabled;
-                if (passive) {
+                if (allowScrollThrough) {
                     consuming = false;
                 } else if (!consuming) {
                     cancelInput.run();
@@ -202,8 +227,8 @@ public final class DesktopGestures {
                 }
             } else {
                 clearPair();
-                softResetIfNearUnity();
-                if (!enabled && !viewport.isTransformed()) {
+                softResetIfNearUnity(allowScrollThrough);
+                if (allowScrollThrough && !viewport.isTransformed()) {
                     consuming = false;
                 }
             }
@@ -226,13 +251,12 @@ public final class DesktopGestures {
                     float focusTravel = (float) Math.hypot(focusX - anchorFocusX, focusY - anchorFocusY);
                     boolean pinchDiverged = dSpan >= PASSIVE_PINCH_THRESHOLD_DP * density
                             && dSpan > focusTravel * PASSIVE_FOCUS_RATIO;
-                    boolean passive = allowScrollThrough && !enabled;
-                    if (!passive || pinchDiverged) {
+                    if (!allowScrollThrough || pinchDiverged) {
                         cancelInput.run();
                         consuming = true;
                         twoFingerTap.invalidate();
                         // Re-baseline when passive pinch threshold latches so the first move causes zero start jump.
-                        if (pinchDiverged && passive) {
+                        if (pinchDiverged && allowScrollThrough) {
                             prevSpan = span;
                             prevFocusX = focusX;
                             prevFocusY = focusY;
@@ -242,10 +266,12 @@ public final class DesktopGestures {
                 }
                 if (consuming && !twoFingerTap.isPossible() && !pictureHeld) {
                     float factor = (prevSpan > MIN_SPAN_PX && span > MIN_SPAN_PX) ? span / prevSpan : 1.0f;
-                    float minScale = enabled ? DesktopViewport.MIN_SCALE : 1.0f;
-                    viewport.zoomAndPan(factor, prevFocusX, prevFocusY, focusX - prevFocusX, focusY - prevFocusY,
-                            minScale, DesktopViewport.MAX_SCALE);
-                    if (!enabled && viewport.scale() <= 1.0f && factor < 1.0f) {
+                    float minScale = allowScrollThrough ? 1.0f : DesktopViewport.MIN_SCALE;
+                    if (!allowScrollThrough || follow == null || !follow.pinch(factor)) {
+                        viewport.zoomAndPan(factor, prevFocusX, prevFocusY, focusX - prevFocusX, focusY - prevFocusY,
+                                minScale, DesktopViewport.MAX_SCALE);
+                    }
+                    if (allowScrollThrough && viewport.scale() <= 1.0f && factor < 1.0f) {
                         viewport.reset();
                     }
                     apply();
@@ -258,7 +284,7 @@ public final class DesktopGestures {
 
         boolean handled = consuming || (action == MotionEvent.ACTION_POINTER_UP && wasConsuming);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            softResetIfNearUnity();
+            softResetIfNearUnity(allowScrollThrough);
             consuming = false;
             clearPair();
             if (handled && tapped && tapAllowed) rightClick.run();
