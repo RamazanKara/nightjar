@@ -1,5 +1,6 @@
 //! Report 0x36 against vectors from an independent CRC-32 (Python's zlib), the resampling and
-//! decimation, the Opus packet size, and the worker on a recording HID device.
+//! decimation, the Opus packet size, the haptics that go two blocks at a time, and the worker on
+//! a recording HID device.
 
 use super::*;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -684,4 +685,191 @@ fn prepare_runs_before_probe_on_worker_and_failure_aborts_without_probing() {
     );
     drop(ok);
     settle(Duration::from_secs(2));
+}
+
+#[test]
+fn a_paired_report_matches_the_golden_vector() {
+    let out = pair_report(0x13, 7, [&[0x22; 64], &[0x33; 64]]);
+    assert_eq!(out.len(), 142);
+    assert_eq!(
+        out[..10],
+        [0x32, 0x30, 0x91, 4, 0x66, 0x30, 0x30, 7, 0xD2, 64]
+    );
+    assert!(out[10..74].iter().all(|b| *b == 0x22), "first block first");
+    assert!(out[74..138].iter().all(|b| *b == 0x33));
+    assert_eq!(
+        u32::from_le_bytes(out[138..].try_into().unwrap()),
+        0x4293_2073
+    );
+}
+
+/// A player of haptics alone on a link that takes one report per `write`, on a clock of its own,
+/// for four seconds: the longest its queue was, and the share of the blocks offered that went out.
+fn on_a_slow_link(write: Duration, pairs: bool) -> (usize, f64) {
+    let mix = Arc::new(Mutex::new(Mix::default()));
+    let mut player = Player::new(mix.clone()).unwrap();
+    let start = Instant::now();
+    let (mut at, mut offered, mut blocks, mut longest) = (Duration::ZERO, 0u32, 0u32, 0);
+    while at < Duration::from_secs(4) {
+        while Duration::from_millis(5) * offered <= at {
+            let now = start + Duration::from_millis(5) * offered;
+            lock(&mix).haptics.offer(&pcm(offered, 3000), now);
+            longest = longest.max(lock(&mix).haptics.frames.len());
+            offered += 1;
+        }
+        let now = start + at;
+        let sent = match if pairs { player.pair(now) } else { Pair::No } {
+            Pair::Due(_) => 2,
+            Pair::Filling => {
+                at += PAIR_POLL;
+                continue;
+            }
+            Pair::No => u32::from(player.tick(now).is_some()),
+        };
+        blocks += sent;
+        at += write.max(PERIOD * sent);
+    }
+    let due = f64::from(offered) * 240.0 / REPORT_FRAMES as f64;
+    (longest, f64::from(blocks) / due)
+}
+
+#[test]
+fn a_link_with_45_reports_a_second_plays_haptics_through_in_pairs() {
+    // What a Mac's link was measured to take: a report per 22 ms or so.
+    let slow = Duration::from_micros(22_200);
+    let (longest, share) = on_a_slow_link(slow, true);
+    assert!(share > 0.93, "only {share:.2} of the haptics went out");
+    assert!(longest <= MAX_PAIR_FRAMES, "{longest} frames held");
+    let (_, single) = on_a_slow_link(slow, false);
+    assert!(single < 0.5, "single blocks cannot: {single:.2}");
+    // A link much slower still drops old frames instead of falling ever further behind.
+    let (longest, _) = on_a_slow_link(Duration::from_millis(60), true);
+    assert!(longest <= MAX_PAIR_FRAMES, "{longest} frames held");
+    // One that keeps up loses nothing.
+    let (_, share) = on_a_slow_link(Duration::from_millis(15), true);
+    assert!(share > 0.98, "{share:.2}");
+}
+
+#[test]
+fn pairs_hold_consecutive_frames_and_leave_the_speaker_and_short_tails_to_single_blocks() {
+    let mix = Arc::new(Mutex::new(Mix::default()));
+    let mut player = Player::new(mix.clone()).unwrap();
+    let now = Instant::now();
+    assert!(matches!(player.pair(now), Pair::No), "silence");
+    for sequence in 0..4 {
+        lock(&mix)
+            .haptics
+            .offer(&pcm(sequence, 0x100 * (sequence as i16 + 1)), now);
+    }
+    assert!(
+        matches!(player.pair(now), Pair::Filling),
+        "960 of 1024 frames"
+    );
+    lock(&mix).haptics.offer(&pcm(4, 0x500), now);
+    let Pair::Due(first) = player.pair(now) else {
+        panic!("1200 frames are a pair")
+    };
+    assert_eq!((first[1], first[7]), (0, 0));
+    // 240 host frames are 15 of the controller's: four packets and the start of the fifth.
+    for (i, frame) in first[10..138].as_chunks::<2>().0.iter().enumerate() {
+        assert_eq!(*frame, [(i / 15 + 1) as u8; 2], "frame {i}");
+    }
+
+    // 176 frames are left and nothing follows: they go as a single block.
+    let later = now + TAIL_FLUSH;
+    assert!(matches!(player.pair(later), Pair::No));
+    let tail = player.tick(later).unwrap();
+    assert_eq!((tail[0], tail[1], tail[10], tail[78]), (0x36, 0x10, 2, 5));
+
+    // Speaker sound: both go in report 0x36, though a pair's frames are held.
+    for sequence in 5..10 {
+        lock(&mix).haptics.offer(&pcm(sequence, 0x600), later);
+        lock(&mix).speaker.offer(&pcm(sequence, 1000), later);
+    }
+    assert!(matches!(player.pair(later), Pair::No));
+    let both = player.tick(later).unwrap();
+    assert_eq!((both[0], both[1], both[10]), (0x36, 0x20, 3));
+    assert_eq!((both[76], both[78], both[142]), (0x92, 6, 0x93));
+}
+
+/// A controller on a Mac that takes paired blocks or refuses each of them.
+struct Mac {
+    sent: Sender<Vec<u8>>,
+    takes_pairs: bool,
+}
+
+impl Output for Mac {
+    fn pairs(&self) -> bool {
+        true
+    }
+
+    fn write(&mut self, report: &[u8]) -> bool {
+        let _ = self.sent.send(report.to_vec());
+        self.takes_pairs || report[0] != 0x32
+    }
+}
+
+/// The reports `output` was given for `want` or more of them while haptics alone played.
+fn haptics_on(output: Mac, reports: &Receiver<Vec<u8>>, want: usize) -> Vec<Vec<u8>> {
+    let audio = BtAudio::start(output).unwrap();
+    assert_eq!(reports.recv_timeout(HANG).unwrap()[0], 0x36, "the probe");
+    let (mut sequence, mut played) = (0, Vec::new());
+    let deadline = Instant::now() + HANG;
+    while played.len() < want && Instant::now() < deadline {
+        audio.offer(&pcm(sequence, 2000), false);
+        sequence += 1;
+        if let Ok(out) = reports.recv_timeout(Duration::from_millis(5)) {
+            played.push(out);
+        }
+    }
+    assert!(audio.alive());
+    played
+}
+
+#[test]
+fn a_mac_gets_pairs_and_single_blocks_once_the_controller_refuses_them() {
+    let (sent, reports) = channel();
+    let taken = haptics_on(
+        Mac {
+            sent,
+            takes_pairs: true,
+        },
+        &reports,
+        6,
+    );
+    let pairs: Vec<_> = taken.iter().filter(|out| out[0] == 0x32).collect();
+    assert!(pairs.len() >= 3, "{} of {} pairs", pairs.len(), taken.len());
+    for out in pairs {
+        assert_eq!(out.len(), PAIR_BYTES);
+        let mut check = out.clone();
+        seal(&mut check);
+        assert_eq!(&check, out, "a valid checksum");
+    }
+
+    let (sent, reports) = channel();
+    let refused = haptics_on(
+        Mac {
+            sent,
+            takes_pairs: false,
+        },
+        &reports,
+        12,
+    );
+    let pairs = refused.iter().filter(|out| out[0] == 0x32).count();
+    assert_eq!(pairs, PAIR_TRIES as usize, "no more tries than that");
+    let last = refused.last().unwrap();
+    assert_eq!((last[0], last[76]), (0x36, 0x92), "single blocks play on");
+    settle(Duration::from_secs(2));
+}
+
+#[test]
+fn a_link_that_keeps_up_gets_no_pairs() {
+    let (sent, reports) = channel();
+    let audio = BtAudio::start(Recorder::new(sent, |_| false)).unwrap();
+    for sequence in 0..12 {
+        audio.offer(&pcm(sequence, 2000), false);
+    }
+    for _ in 0..3 {
+        assert_eq!(reports.recv_timeout(HANG).unwrap()[0], 0x36);
+    }
 }
