@@ -1027,4 +1027,6 @@ impl HostService {
 mod worker;
 
 #[cfg(test)]
+mod load_tests;
+#[cfg(test)]
 mod tests;

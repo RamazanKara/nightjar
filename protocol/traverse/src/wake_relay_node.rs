@@ -738,7 +738,7 @@ impl WakeRelayPeer {
             }
             self.serve_devices();
             self.drive_paths();
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(self.shared.node.wait(100));
         }
     }
 

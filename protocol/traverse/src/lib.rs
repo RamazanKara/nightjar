@@ -45,6 +45,8 @@ pub mod wake_relay_node;
 pub mod wire;
 
 #[cfg(test)]
+mod dht_sim;
+#[cfg(test)]
 mod sim;
 
 /// Milliseconds on a monotonic clock, as the sans-IO parts take time.

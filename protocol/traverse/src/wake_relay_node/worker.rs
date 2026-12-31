@@ -21,7 +21,7 @@ impl WakeRelayPeer {
             (status.public.clone(), status.nat)
         };
         let now = self.shared.node.now();
-        let window = record::window(unix_now());
+        let window = record::window(self.shared.node.unix());
         let connected: Vec<[u8; 8]> = self
             .shared
             .paths
@@ -82,7 +82,10 @@ impl WakeRelayPeer {
             let polling = self.clone();
             let spawned = thread::Builder::new()
                 .name("wake relay poll".into())
-                .spawn(move || polling.poll_device(tag, &keys, unix_now()));
+                .spawn(move || {
+                    let unix = polling.shared.node.unix();
+                    polling.poll_device(tag, &keys, unix);
+                });
             if spawned.is_err() {
                 self.done_polling(&[(tag, Keys::new([0; 32]))]);
             }
@@ -116,7 +119,7 @@ impl WakeRelayPeer {
             if self.stopped() {
                 return;
             }
-            let unix = unix_now();
+            let unix = self.shared.node.unix();
             let window = record::window(unix);
             let record = Record {
                 role: Role::WakeRelay,

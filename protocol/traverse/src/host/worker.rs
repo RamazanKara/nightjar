@@ -88,7 +88,7 @@ impl HostService {
                 if self.stopped() {
                     return;
                 }
-                thread::sleep(Duration::from_millis(100));
+                thread::sleep(self.shared.node.wait(100));
             }
         }
     }
@@ -148,7 +148,7 @@ impl HostService {
             let status = self.shared.status.lock().unwrap();
             (status.public.clone(), status.nat)
         };
-        let window = record::window(unix_now());
+        let window = record::window(self.shared.node.unix());
         let (open, healthy): (Vec<[u8; 8]>, Vec<[u8; 8]>) = {
             let tunnels = self.shared.tunnels.read().unwrap();
             let open = tunnels
@@ -218,7 +218,10 @@ impl HostService {
             let device = id.clone();
             let spawned = thread::Builder::new()
                 .name("internet play poll".into())
-                .spawn(move || polling.poll_device(&device, &keys, unix_now()));
+                .spawn(move || {
+                    let unix = polling.shared.node.unix();
+                    polling.poll_device(&device, &keys, unix);
+                });
             if spawned.is_err() {
                 let mut devices = self.shared.devices.lock().unwrap();
                 if let Some(state) = devices.iter_mut().find(|state| state.device.id == id) {
@@ -246,7 +249,7 @@ impl HostService {
             if self.stopped() {
                 return;
             }
-            let unix = unix_now();
+            let unix = self.shared.node.unix();
             let window = record::window(unix);
             let now = self.shared.node.now();
             let record = Record {

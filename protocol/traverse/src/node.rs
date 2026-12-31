@@ -34,7 +34,7 @@ pub const LOOKUP_DEADLINE: Millis = 20_000;
 pub const STUN_WAIT: Millis = 3_000;
 /// Once every query in one address family has answered, wait at most this long for the other
 /// family in case it is silently blackholed rather than failing immediately with unreachable.
-const STUN_FAMILY_GRACE: Duration = Duration::from_millis(400);
+const STUN_FAMILY_GRACE: Millis = 400;
 /// How long a put waits for the nodes' confirmations after its lookup.
 pub const PUT_WAIT: Millis = 3_000;
 /// The responsive DHT nodes kept to start later lookups from.
@@ -244,6 +244,12 @@ struct Shared {
     /// How many times the bootstrap names were resolved.
     #[cfg(test)]
     resolutions: AtomicU64,
+    /// What this node sent and got from the DHT and STUN servers.
+    #[cfg(test)]
+    pub(crate) traffic: crate::dht_sim::Traffic,
+    /// The simulated internet this node is on instead of its socket.
+    #[cfg(test)]
+    net: Option<Arc<crate::dht_sim::Net>>,
     /// How many poll waits the receive thread went through, for idle-spin tests.
     #[cfg(test)]
     receive_polls: AtomicU64,
@@ -289,6 +295,8 @@ impl Node {
             && socket2::SockRef::from(&socket)
                 .only_v6()
                 .is_ok_and(|only| !only);
+        #[cfg(test)]
+        let net = crate::dht_sim::Net::of(&bootstrap);
         let shared = Arc::new(Shared {
             socket,
             ipv6,
@@ -308,6 +316,10 @@ impl Node {
             #[cfg(test)]
             resolutions: AtomicU64::new(0),
             #[cfg(test)]
+            traffic: Default::default(),
+            #[cfg(test)]
+            net,
+            #[cfg(test)]
             receive_polls: AtomicU64::new(0),
         });
         let receiver = shared.clone();
@@ -319,7 +331,34 @@ impl Node {
 
     /// Milliseconds since the node started.
     pub fn now(&self) -> Millis {
+        #[cfg(test)]
+        if let Some(net) = &self.shared.net {
+            return net.now();
+        }
         self.shared.clock.elapsed().as_millis() as Millis
+    }
+
+    /// Unix time in seconds, as this node's records and windows take it.
+    pub(crate) fn unix(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(net) = &self.shared.net {
+            return net.unix();
+        }
+        unix_now()
+    }
+
+    /// How long to wait for `millis` of this node's clock, which runs faster in the simulation.
+    pub(crate) fn wait(&self, millis: Millis) -> Duration {
+        #[cfg(test)]
+        if let Some(net) = &self.shared.net {
+            return net.real(millis);
+        }
+        Duration::from_millis(millis)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn traffic(&self) -> &crate::dht_sim::Traffic {
+        &self.shared.traffic
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -351,6 +390,14 @@ impl Node {
     pub(crate) fn try_send(&self, to: SocketAddr, datagram: &[u8]) -> io::Result<usize> {
         if crate::overlay::is_virtual(to) {
             return crate::overlay::send(to, datagram);
+        }
+        #[cfg(test)]
+        {
+            self.shared.traffic.sent(self.now(), to, datagram);
+            if let Some(net) = &self.shared.net {
+                net.send(self.shared.id, to, datagram);
+                return Ok(datagram.len());
+            }
         }
         let to = self.map_destination(to);
         let result = self.shared.socket.send_to(datagram, to);
@@ -524,7 +571,7 @@ impl Node {
             }
         }
         drop(sender);
-        let mut deadline = Instant::now() + Duration::from_millis(STUN_WAIT);
+        let mut deadline = Instant::now() + self.wait(STUN_WAIT);
         let mut grace_applied = false;
         let mut found: HashMap<[u8; 12], SocketAddr> = HashMap::new();
         let mut next_send = Instant::now();
@@ -547,11 +594,11 @@ impl Node {
                 if found.len() >= asked.len() {
                     break;
                 }
-                next_send = Instant::now() + Duration::from_millis(500);
+                next_send = Instant::now() + self.wait(500);
             }
             let wait = deadline
                 .saturating_duration_since(Instant::now())
-                .min(Duration::from_millis(100));
+                .min(self.wait(100));
             if let Ok((transaction, address)) = answers.recv_timeout(wait) {
                 found.insert(transaction, address);
                 if !grace_applied && found.len() < asked.len() {
@@ -569,7 +616,7 @@ impl Node {
                         total > 0 && answered == total
                     };
                     if family_complete(false) || family_complete(true) {
-                        deadline = deadline.min(Instant::now() + STUN_FAMILY_GRACE);
+                        deadline = deadline.min(Instant::now() + self.wait(STUN_FAMILY_GRACE));
                         grace_applied = true;
                     }
                 }
@@ -694,7 +741,7 @@ impl Node {
                 cancelled = true;
                 break;
             }
-            match answers.recv_timeout(Duration::from_millis(100)) {
+            match answers.recv_timeout(self.wait(100)) {
                 Ok((tid, from, Message::Reply { reply, .. }))
                     if lookup.on_reply(tid, from, &reply) =>
                 {
@@ -884,10 +931,10 @@ impl Node {
                 &dht::put(*tid, &self.shared.id, target, token, value),
             );
         }
-        let deadline = Instant::now() + Duration::from_millis(PUT_WAIT);
+        let deadline = Instant::now() + self.wait(PUT_WAIT);
         let mut confirmed = 0;
         while confirmed < registered.len() && Instant::now() < deadline && !self.is_stopped() {
-            match answers.recv_timeout(Duration::from_millis(100)) {
+            match answers.recv_timeout(self.wait(100)) {
                 Ok((tid, from, Message::Reply { reply, .. }))
                     if expected.get(&tid) == Some(&from) && reply.value_id == Some(value.id) =>
                 {
@@ -1097,6 +1144,18 @@ fn receive(shared: Arc<Shared>) {
             version = current;
         }
     };
+    #[cfg(test)]
+    if let Some(net) = &shared.net {
+        while !shared.stop.load(Ordering::Acquire) {
+            refresh(&mut handler);
+            for (from, mut datagram) in net.receive(shared.id) {
+                shared.traffic.received(datagram.len());
+                dispatch(&shared, handler.as_ref(), &mut datagram, from);
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        return;
+    }
     while !shared.stop.load(Ordering::Acquire) {
         #[cfg(test)]
         shared.receive_polls.fetch_add(1, Ordering::Relaxed);
@@ -1141,44 +1200,53 @@ fn receive(shared: Arc<Shared>) {
             if crate::overlay::is_virtual(from) {
                 continue;
             }
-            let datagram = batch.datagram_mut(index);
-            if crate::wire::is_wire(datagram) {
-                if let Some(handler) = &handler {
-                    handler(datagram, from);
-                }
-            } else if stun::is_stun(datagram) {
-                let Some(transaction) = stun::transaction(datagram) else {
-                    continue;
-                };
-                let Some(address) = stun::mapped_address(datagram, &transaction) else {
-                    continue;
-                };
-                if let Some(sender) = shared.state.lock().unwrap().stun.remove(&transaction) {
-                    let _ = sender.send((transaction, address));
-                }
-            } else if dht::is_krpc(datagram) {
-                if shared.dht_pending.load(Ordering::Acquire) == 0 {
-                    continue;
-                }
-                let message = match dht::parse(datagram) {
-                    Some(
-                        message @ (Message::Reply { .. }
-                        | Message::ValueData { .. }
-                        | Message::Error { .. }),
-                    ) => message,
-                    _ => continue,
-                };
-                let tid = match &message {
-                    Message::Reply { tid, .. }
-                    | Message::ValueData { tid, .. }
-                    | Message::Error { tid, .. } => *tid,
-                    Message::Query => continue,
-                };
-                let sender = shared.state.lock().unwrap().dht.get(&(tid, from)).cloned();
-                if let Some(sender) = sender {
-                    let _ = sender.send((tid, from, message));
-                }
-            }
+            dispatch(&shared, handler.as_ref(), batch.datagram_mut(index), from);
+        }
+    }
+}
+
+/// Sorts one datagram by its first bytes, for whoever waits for it.
+fn dispatch(
+    shared: &Shared,
+    handler: Option<&Arc<Handler>>,
+    datagram: &mut [u8],
+    from: SocketAddr,
+) {
+    if crate::wire::is_wire(datagram) {
+        if let Some(handler) = handler {
+            handler(datagram, from);
+        }
+    } else if stun::is_stun(datagram) {
+        let Some(transaction) = stun::transaction(datagram) else {
+            return;
+        };
+        let Some(address) = stun::mapped_address(datagram, &transaction) else {
+            return;
+        };
+        if let Some(sender) = shared.state.lock().unwrap().stun.remove(&transaction) {
+            let _ = sender.send((transaction, address));
+        }
+    } else if dht::is_krpc(datagram) {
+        if shared.dht_pending.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        let message = match dht::parse(datagram) {
+            Some(
+                message @ (Message::Reply { .. }
+                | Message::ValueData { .. }
+                | Message::Error { .. }),
+            ) => message,
+            _ => return,
+        };
+        let tid = match &message {
+            Message::Reply { tid, .. }
+            | Message::ValueData { tid, .. }
+            | Message::Error { tid, .. } => *tid,
+            Message::Query => return,
+        };
+        let sender = shared.state.lock().unwrap().dht.get(&(tid, from)).cloned();
+        if let Some(sender) = sender {
+            let _ = sender.send((tid, from, message));
         }
     }
 }
