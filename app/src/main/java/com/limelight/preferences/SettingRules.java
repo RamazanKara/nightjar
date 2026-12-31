@@ -299,7 +299,7 @@ final class SettingRules {
         }
         // Fractional V-Sync needs two to four refreshes per frame. Below the requested
         // frame rate Android chooses the refresh, so leave the tag off.
-        if (!(refreshHz >= fps)) return null;
+        if (!(refreshHz >= fps || DisplayModeChoice.isRefreshRateEqualMatch(refreshHz, fps))) return null;
         if (FramePacingPolicy.refreshesPerFrame(refreshHz, fps, false, true) > 1) return null;
         boolean switched = Math.abs(refreshHz - current.getRefreshRate()) > 0.01f;
         return context.getString(switched ? R.string.tag_unused_refresh_switched : R.string.tag_unused_refresh,

@@ -125,6 +125,9 @@ pub struct Settings {
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
     pub windowed_launcher: bool,
     pub video_scaling: VideoScaling,
+    /// "Screen during a stream" (Android's `screen_timeout_minutes`): minutes without input after
+    /// which a stream lets go of the screen (`nightjar_policy::screen_rest`); 0 keeps it on.
+    pub screen_timeout_minutes: u32,
     pub align_video_top: bool,
     /// The display has variable refresh (G-Sync, FreeSync, HDMI VRR).
     pub vrr: bool,
@@ -161,6 +164,9 @@ pub struct Settings {
     /// Android's `performance_overlay_panel_opacity`): 100 is solid. Up to 8.1.1 `overlay_opacity` was
     /// a share of the panel's own 80 %.
     pub overlay_panel_opacity: u32,
+    /// The values Compact shows, bits of `nightjar_policy::overlay::METRICS` as Android's
+    /// `performance_overlay_metrics_mask` has them.
+    pub compact_overlay_metrics: u32,
     /// Append this device's battery percentage and local clock time to the compact performance overlay.
     pub compact_overlay_device_info: bool,
     pub mouse_mode: MouseMode,

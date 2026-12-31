@@ -5,7 +5,7 @@
 
 use nightjar_core::http::{HardwareMetrics, Readings};
 use nightjar_desktop_config::performance::Readings as DebugReadings;
-use nightjar_policy::overlay::{Health, faster_than_screen, health};
+use nightjar_policy::overlay::{self as metrics, Health, faster_than_screen, health};
 use nightjar_policy::power::{Heat, Meter, Part};
 use rubylight_protocol::capture_latency::CaptureLatencyStats;
 use std::fmt::Display;
@@ -121,19 +121,47 @@ impl Default for Compact {
 /// only one this device has, against the received rate but at most the display's refresh rate; a
 /// stream clearly faster than the display gets "60 Hz screen" after the fps instead of a warning.
 pub fn compact(m: &Measures) -> Compact {
+    chosen(m, metrics::COMPACT_METRICS, None)
+}
+
+/// [`compact`] with the values the player chose (`nightjar_policy::overlay::METRICS`), the host's
+/// readings among them where it sends them. While none of the chosen ones is known the frame rate stands
+/// in, so the overlay is never an empty mark.
+pub fn chosen(m: &Measures, saved: u32, hardware: Option<&HardwareMetrics>) -> Compact {
+    let shown = metrics::shown_metrics(saved);
+    let line = line(m, shown, hardware);
+    if line.text.is_empty() && shown & metrics::METRIC_FPS == 0 {
+        return self::line(m, metrics::METRIC_FPS, None);
+    }
+    line
+}
+
+fn line(m: &Measures, shown: u32, hardware: Option<&HardwareMetrics>) -> Compact {
+    let has = |metric: u32| shown & metric != 0;
     let mut values = Vec::new();
-    if let Some(fps) = m.rendered_fps {
+    if let Some(fps) = m.rendered_fps.filter(|_| has(metrics::METRIC_FPS)) {
         values.push(format!("{fps:.1} fps"));
         if faster_than_screen(m.received_fps, m.refresh_hz) {
             let hz = format!("{:.0}", m.refresh_hz.unwrap_or_default());
             values.push(trf("{} Hz screen", &[&hz]));
         }
     }
-    if let Some(ms) = m.network_ms {
-        values.push(trf("{} ms RTT", &[&format!("{ms:.0}")]));
+    if let Some(ms) = m.decode_ms.filter(|_| has(metrics::METRIC_DECODE)) {
+        values.push(trf("{} ms decode", &[&format!("{ms:.1}")]));
     }
-    if let Some(loss) = m.loss_percent {
-        values.push(trf("{}% loss", &[&format!("{loss:.1}")]));
+    if let Some(mbps) = m.video_mbps.filter(|_| has(metrics::METRIC_BITRATE)) {
+        values.push(trf("{} Mbps", &[&format!("{mbps:.1}")]));
+    }
+    if has(metrics::METRIC_RTT_LOSS) {
+        if let Some(ms) = m.network_ms {
+            values.push(trf("{} ms RTT", &[&format!("{ms:.0}")]));
+        }
+        if let Some(loss) = m.loss_percent {
+            values.push(trf("{}% loss", &[&format!("{loss:.1}")]));
+        }
+    }
+    if let Some(metrics) = hardware.filter(|_| has(metrics::METRIC_HOST_HW)) {
+        values.extend(hardware_token(metrics));
     }
     Compact {
         health: health(
@@ -147,6 +175,25 @@ pub fn compact(m: &Measures) -> Compact {
         ),
         text: values.join(" · "),
     }
+}
+
+/// "CPU 23% GPU 61% 64°C": the host's readings as one value of Compact, the first GPU's as on Android
+/// (`PerformanceHudConfig.compactHardwareToken`).
+fn hardware_token(metrics: &HardwareMetrics) -> Option<String> {
+    let whole = |readings: &Readings, key: &str| {
+        let value = readings.get(key).filter(|v| v.is_finite() && *v >= 0.0)?;
+        Some(format!("{value:.0}"))
+    };
+    let cpu = whole(&metrics.cpu, "cpu_usage_percent").map(|cpu| format!("CPU {cpu}%"));
+    let gpu = metrics.gpus.first().and_then(|gpu| {
+        let used = whole(&gpu.metrics, "gpu_usage_percent")?;
+        Some(match whole(&gpu.metrics, "gpu_temperature_c") {
+            Some(heat) => format!("GPU {used}% {heat}°C"),
+            None => format!("GPU {used}%"),
+        })
+    });
+    let tokens: Vec<String> = cpu.into_iter().chain(gpu).collect();
+    (!tokens.is_empty()).then(|| tokens.join(" "))
 }
 
 /// "120 · 8ms · 0%": Compact's values without their labels, behind the same mark, as Android's
@@ -762,6 +809,51 @@ mod tests {
                 .iter()
                 .any(|(k, _)| k == "Decoder drops")
         );
+    }
+
+    #[test]
+    fn compact_shows_the_values_the_player_chose() {
+        use nightjar_policy::overlay::{
+            METRIC_BITRATE, METRIC_DECODE, METRIC_FPS, METRIC_HOST_HW, METRIC_RTT_LOSS, METRICS,
+        };
+        let m = Measures {
+            rendered_fps: Some(119.94),
+            received_fps: Some(120.0),
+            refresh_hz: Some(120.0),
+            video_mbps: Some(45.04),
+            network_ms: Some(8.0),
+            loss_percent: Some(0.1),
+            decode_ms: Some(4.62),
+            ..Measures::default()
+        };
+        let pc = HardwareMetrics::parse(
+            r#"{"version":1,"sampled_at_unix_ms":1,"interval_ms":1000,"cpu":{"cpu_usage_percent":23.4},
+            "gpus":[{"id":0,"name":"GPU","metrics":{"gpu_usage_percent":61,"gpu_temperature_c":64.2}}]}"#,
+        )
+        .unwrap();
+        let line = |chosen_metrics| chosen(&m, chosen_metrics, Some(&pc)).text;
+        assert_eq!(
+            line(METRICS.iter().sum()),
+            "119.9 fps · 4.6 ms decode · 45.0 Mbps · 8 ms RTT · 0.1% loss · CPU 23% GPU 61% 64°C"
+        );
+        assert_eq!(line(METRIC_FPS), "119.9 fps");
+        assert_eq!(
+            line(METRIC_DECODE | METRIC_BITRATE),
+            "4.6 ms decode · 45.0 Mbps"
+        );
+        assert_eq!(line(METRIC_RTT_LOSS), "8 ms RTT · 0.1% loss");
+        assert_eq!(line(METRIC_HOST_HW), "CPU 23% GPU 61% 64°C");
+        assert_eq!(
+            compact(&m).text,
+            "119.9 fps · 8 ms RTT · 0.1% loss",
+            "a new install's"
+        );
+        assert_eq!(
+            chosen(&m, METRIC_HOST_HW, None).text,
+            "119.9 fps",
+            "a PC that sends no readings"
+        );
+        assert_eq!(chosen(&m, METRIC_FPS, None).health, compact(&m).health);
     }
 
     #[test]

@@ -30,6 +30,7 @@ use rusb::TransferType;
 use rusb::UsbContext;
 
 use crate::strings::{en, tr, trf};
+use crate::usb_arbitration::is_known_controller_vendor;
 
 mod auto;
 mod winusb;
@@ -439,32 +440,6 @@ const CLASS_SMART_CARD: u8 = 0x0B;
 const CLASS_VIDEO: u8 = 0x0E;
 #[cfg_attr(not(windows), allow(dead_code))]
 const CLASS_VENDOR_SPECIFIC: u8 = 0xFF;
-
-/// Vendors whose USB devices include gamepads/controllers (including composite pads that also
-/// expose USB Audio interfaces, such as DualSense / DualShock 4).
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn is_known_controller_vendor(vid: u16) -> bool {
-    matches!(
-        vid,
-        0x0079 // DragonRise / Mayflash
-            | 0x044F // Thrustmaster
-            | 0x045E // Microsoft (Xbox)
-            | 0x054C // Sony (DualShock / DualSense)
-            | 0x057E // Nintendo
-            | 0x0C12 // Brook / Zeroplus
-            | 0x0E6F // PDP
-            | 0x0EB7 // Fanatec
-            | 0x0F0D // Hori
-            | 0x10F5 // Turtle Beach
-            | 0x146B // BigBen / Nacon
-            | 0x1532 // Razer
-            | 0x20D6 // PowerA
-            | 0x28DE // Valve (Steam Controller / Steam Deck)
-            | 0x2DC8 // 8BitDo
-            | 0x3285 // Nacon
-            | 0x3537 // GameSir
-    )
-}
 
 /// Whether opening `vid:pid` on Windows should trigger full SDL gamepad subsystem teardown
 /// (`claim_opening`) to release HIDAPI/DirectInput handles.

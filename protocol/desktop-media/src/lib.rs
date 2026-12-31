@@ -57,6 +57,7 @@ pub mod mp4;
 pub mod native_decode;
 pub mod network;
 pub mod render_device;
+pub mod screen_rest;
 pub mod sdl;
 pub mod second_screen;
 pub mod shortcuts_runtime;

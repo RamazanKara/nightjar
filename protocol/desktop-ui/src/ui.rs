@@ -107,7 +107,7 @@ pub use library::{
     replacement_text, running_name,
 };
 use nightjar_policy::http::PcPower;
-pub use settings::{DISPLAY_CHOICES, overlay_size_list, pick_display_choice};
+pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
 use widgets::*;
 pub use widgets::{Combo, Tone};
 pub(crate) use widgets::{
@@ -494,6 +494,14 @@ impl Launcher {
     /// opt-in overriding a negative connector capability check).
     pub(in crate::ui) fn vrr_capable(&self) -> bool {
         Self::vrr_offered_for(self.tearing_supported)
+    }
+
+    /// Whether the settings have the row: also while the dock recovery may bring VRR back.
+    pub(in crate::ui) fn vrr_offered(&self) -> bool {
+        Self::vrr_offered_for(
+            self.tearing_supported
+                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
+        )
     }
 
     pub fn new(
@@ -1156,7 +1164,11 @@ impl Launcher {
         // closes on the pointer), so the next B leaves the page rather than closing a used menu.
         let activated = ctx.input(|i| i.key_pressed(Key::Enter)
             || i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click)));
-        if menu_open && activated && egui::Popup::is_any_open(&ctx) {
+        if menu_open
+            && activated
+            && egui::Popup::is_any_open(&ctx)
+            && !widgets::list_of_many_open(&ctx)
+        {
             egui::Popup::close_all(&ctx);
         }
         // A page action may just have opened a dialog, after the input check above.

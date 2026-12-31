@@ -58,6 +58,7 @@ public:
 
     void pollRenderedFrames();
     void setHdrMode(bool enabled, const uint8_t *metadata);
+    void setInView(bool visible) { inViewSinceNs.store(visible ? nowNs() : INT64_MAX, std::memory_order_relaxed); }
     void setTransfer(bool hlgTransfer);
     static constexpr int kLutStatusNone = 0;
     static constexpr int kLutStatusUploaded = 1;
@@ -346,6 +347,7 @@ private:
     // at once instead of each at its refresh with Ultra low latency. How many the swapchain has
     // shown since it was made, before the layer takes over.
     DirectScreen directScreen{vk};
+    std::atomic<int64_t> inViewSinceNs{0};  // INT64_MAX while the stream's window is hidden
     bool directAsked = false;
     bool directAtOnce = false;
     int swapchainPictures = 0;

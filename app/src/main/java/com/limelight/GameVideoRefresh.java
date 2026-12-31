@@ -227,7 +227,8 @@ final class GameVideoRefresh {
             }
             if (!game.streamHdr) hdrPin = null;  // The decoder has none.
             Display.Mode bestMode = hdrPin != null ? hdrPin : chooseMode(display);
-            if (hdrPin != null) {
+            // Only Android 14 and later tell the kinds of HDR of each mode, so only there is one pinned.
+            if (hdrPin != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 int pinned = Math.round(hdrPin.getRefreshRate()), expected = Math.round(expectedMode(display).getRefreshRate());
                 if (pinned < expected) {
                     game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),

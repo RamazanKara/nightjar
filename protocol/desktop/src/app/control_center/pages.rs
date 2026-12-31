@@ -1344,6 +1344,12 @@ impl Host<'_> {
                     let list = Combo::from_id_salt("stream-overlay-size").width(width);
                     ui::overlay_size_list(ui, list, &mut s.overlay_size, stats_on);
                 });
+                if s.overlay_mode == config::OverlayMode::Compact {
+                    cards::choice(ui, tr("Visible metrics"), |ui, width| {
+                        let salt = "stream-overlay-metrics";
+                        ui::overlay_metrics_list(ui, salt, Some(width), &mut s.compact_metrics);
+                    });
+                }
                 cards::choice(ui, tr("Overlay position"), |ui, width| {
                     Combo::from_id_salt("stream-overlay-corner")
                         .width(width)

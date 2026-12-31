@@ -4522,3 +4522,41 @@ fn sc26_plays_with_its_mapping() {
     sc.settings.dead_zones = zones;
     assert_eq!(apply(sc, report).right_stick, (0, 0));
 }
+
+/// Its reports pass SDL and the main loop by, and come all the time.
+#[test]
+fn a_steam_controller_counts_as_a_person_only_when_it_is_used() {
+    use crate::screen_rest::done_so_far;
+    let state = Arc::new(Mutex::new(MockState {
+        devices: vec![sc26_info(SC26_USB_PRODUCT_ID, "1-6")],
+        ..Default::default()
+    }));
+    let mut mgr = Sc26Manager::with_backend(Arc::new(MockBackend(state.clone())));
+    let mut q = sunshine_queue();
+    mgr.scan(&Registry::new(), &[], false, 16, true);
+    mgr.announce_all(mgr.active_mask(), true, &mut q);
+    let mut report = vec![0u8; INPUT_REPORT_SIZE];
+    report[0] = INPUT_REPORT_ID;
+    // What happened, the byte it changes with its new value, whether that is the player, and whether
+    // the controller is held as it is afterwards.
+    for (what, at, value, person, held) in [
+        ("at rest", 1, 1, false, false),
+        ("its motion sensor", 41, 0x40, false, false),
+        ("a stick's drift", 11, 0x08, false, false),
+        ("a hand on a grip", 5, 0x10, false, false),
+        ("a press", 2, 0x01, true, true),
+        ("held on", 1, 2, false, true),
+        ("the release", 2, 0, true, false),
+        ("a stick pushed", 11, 0x60, true, true),
+        ("a stick back", 11, 0, false, false),
+        ("the other stick pushed", 17, 0x60, true, true),
+        ("back too", 17, 0, false, false),
+    ] {
+        report[at] = value;
+        let done = done_so_far();
+        state.lock().unwrap().in_reports.push_back(report.clone());
+        let _ = mgr.drain_reports_at(true, Instant::now());
+        assert_eq!(done_so_far() != done, person, "{what}");
+        assert_eq!(mgr.held(), held, "{what}");
+    }
+}

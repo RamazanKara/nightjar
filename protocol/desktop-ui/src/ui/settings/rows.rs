@@ -10,6 +10,14 @@ pub(super) fn network_grace_name(seconds: u32) -> String {
     }
 }
 
+pub(super) fn screen_timeout_name(minutes: u32) -> String {
+    if minutes == 0 {
+        tr("Always on").to_owned()
+    } else {
+        trf("Turn off after {} minutes without input", &[&minutes])
+    }
+}
+
 pub(super) fn mobile_bitrate_name(kbps: u32) -> String {
     if kbps == 0 {
         tr("Off").to_owned()
@@ -243,6 +251,9 @@ pub(in crate::ui) fn value_text_for(
         "native_decoding" => tr(s.native_decoding.label()).to_owned(),
         "window_mode" => window_name(s.window_mode).to_owned(),
         "video_scaling" => tr(s.video_scaling.label()).to_owned(),
+        "screen_timeout_minutes" => screen_timeout_name(nightjar_policy::screen_rest::choice_min(
+            s.screen_timeout_minutes,
+        )),
         "host_display" => tr(display_choice_name(display_choice(s, true))).to_owned(),
         "virtual_display_scale" => format!("{}%", s.virtual_display_scale),
         "virtual_display_dpi" => display_scale_name(s.virtual_display_dpi),
@@ -298,6 +309,7 @@ pub(in crate::ui) fn value_text_for(
         "overlay_position" => tr(s.overlay_position.label()).to_owned(),
         "overlay_size" => overlay_size_name(s.overlay_size),
         "overlay_panel_opacity" => format!("{}%", s.overlay_panel_opacity),
+        "compact_overlay_metrics" => overlay_metrics_name(s.compact_overlay_metrics),
         "second_screen_width" | "second_screen_height" if s.second_screen_width == 0 => {
             tr("Second screen’s own size").to_owned()
         }
@@ -595,6 +607,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("wake_on_lan", "checkbox_wake_on_lan"),
     ("hide_connection_warnings", "checkbox_disable_warnings"),
     ("stream_tips", "stream_tips"),
+    ("compact_overlay_metrics", "performance_overlay_customize"),
     (
         "compact_overlay_device_info",
         "checkbox_compact_overlay_device_info",
@@ -635,11 +648,13 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), the graphics card and renderer beside Android's own
-/// Advanced main rows, and the two of Nightjar Root, which is there for them.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
+/// after a change to or from Own Space), how long a stream holds the screen on, the graphics
+/// card and renderer beside Android's own Advanced main rows, and the two of Nightjar Root,
+/// which is there for them.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 8] = [
     "siri_remote_use",
     "window_mode",
+    "screen_timeout_minutes",
     "restart_nightjar",
     "graphics_card",
     "renderer",
@@ -703,7 +718,7 @@ pub(in crate::ui) struct Answer {
 /// Whether a value for the setting `key` set on the page `screen` is ever read: the main settings
 /// have them all, a PC's, game's or profile's own only what can differ there. An action row, whose
 /// `key` is no setting, is up to the page.
-pub(super) fn page_offers(screen: Screen, key: &str) -> bool {
+pub(in crate::ui) fn page_offers(screen: Screen, key: &str) -> bool {
     use crate::config::{DESKTOP_OVERRIDE_KEYS, DESKTOP_SETTING_KEYS};
     let layered = matches!(
         screen,
@@ -724,6 +739,11 @@ pub(super) fn page_offers(screen: Screen, key: &str) -> bool {
         _ => DESKTOP_OVERRIDE_KEYS.contains(&key),
     };
     !layered || there || !DESKTOP_SETTING_KEYS.contains(&key)
+}
+
+/// Whether a TV, iPhone or iPad leaves out the row `id`.
+pub(super) fn hidden_here(tv: bool, apple_tv: bool, ios: bool, id: &str) -> bool {
+    tv && super::tv::hides_for(apple_tv, id) || ios && super::ios::hides(id)
 }
 
 /// Whether the setting `key` does nothing on this system, so its row is left out. A Mac always
@@ -763,6 +783,8 @@ pub(in crate::ui) struct Rows<'a> {
     pub(super) layer_id: Id,
     /// A PC without display modes shows only its physical/virtual choice.
     pub(super) display_modes: bool,
+    /// The profile whose values the main settings show (`profile_values`).
+    pub(super) profile: Option<&'a mut ProfileValues>,
     /// Where a row's inherited value comes from when not the main settings (`Launcher::inherited_from`).
     pub(super) sources: &'a [(Overrides, String)],
     /// The scope of a local change: "For this PC", "For this game" or "In this profile".
@@ -843,6 +865,10 @@ pub(in crate::ui) struct Rows<'a> {
     /// the row's own keys (used by Recommended's `simple_*` rows and individual stream buttons).
     pub(super) defer_reset: bool,
     pub(super) reset_clicked: bool,
+    /// The main settings' value under the profile's, for a row of its own Reset (`defer_reset`).
+    pub(super) under: Option<Under>,
+    /// The row drawn last says that it is the profile's (`settle`).
+    pub(super) of_profile: bool,
     /// Per-row default label and changed flag for rows that share one underlying map/setting key.
     pub(super) custom_reset: Option<(&'static str, bool)>,
     /// The next row's preview card, shown on deliberate interaction; search indexes its words too.
@@ -856,6 +882,13 @@ pub(in crate::ui) struct Rows<'a> {
     /// While "Customized only" is on, the rows it has listed so far
     /// ([`SettingsView::customized_kept`]).
     pub(super) customized: Option<&'a mut Vec<&'static str>>,
+}
+
+/// The main settings' value under a profile's.
+pub(super) struct Under {
+    pub(super) value: String,
+    /// Reset takes the setting out of the profile, so it shows for an equal value too.
+    pub(super) release: bool,
 }
 
 /// The fold row of the open section, drawn before its first folded row; its words come once the
@@ -1097,6 +1130,37 @@ impl Rows<'_> {
         std::mem::take(&mut self.reset_clicked)
     }
 
+    /// Saves what the row drawn last changed where that row says: in the profile or the main settings.
+    pub(super) fn settle(&mut self, s: &mut Settings) {
+        let of_profile = std::mem::take(&mut self.of_profile);
+        if let Some(profile) = self.profile.as_deref_mut() {
+            profile.settle(of_profile, s);
+        }
+    }
+
+    /// Whether the Quick settings row `id` is the profile's.
+    pub(super) fn quick_of_profile(&self, id: &str) -> bool {
+        self.profile.as_ref().is_some_and(|p| p.sets_quick(id))
+    }
+
+    /// Reset on the Quick settings row `id`: where it is the profile's, the main settings' values show
+    /// again. False where it is not.
+    pub(super) fn release(&mut self, id: &str, s: &mut Settings) -> bool {
+        let own = self.quick_of_profile(id);
+        if let Some(profile) = self.profile.as_deref_mut().filter(|_| own) {
+            profile.release(id, s);
+        }
+        own
+    }
+
+    /// The next row's Reset lets go of what the profile sets there, for the main settings' `value`.
+    pub(super) fn releases(&mut self, value: String) {
+        self.under = Some(Under {
+            value,
+            release: true,
+        });
+    }
+
     /// Overrides the Reset button's default tooltip text and differs flag on the next row.
     pub(super) fn custom_reset(&mut self, default: &'static str, differs: bool) {
         self.custom_reset = Some((default, differs));
@@ -1156,10 +1220,10 @@ impl Rows<'_> {
             && page_offers(self.screen, id)
             && !(nightjar_policy::client_commands::is_key(id) && !self.commands_offered)
             // A section the TV leaves out of its list has no rows for the search to find either.
-            && !(self.tv && (super::tv::hides_for(self.apple_tv, id) || super::tv::hides_section(self.apple_tv, self.section)))
+            && !(self.tv && super::tv::hides_section(self.apple_tv, self.section))
+            && !hidden_here(self.tv, self.apple_tv, self.ios, id)
             && !(id == "hdr_calibration"
                 && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
-            && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
             && (super::tv::is_rooted_app() || !super::tv::is_rooted_only(id))
             && (self.ios
@@ -1608,6 +1672,7 @@ mod tests {
                 commands_offered: true,
                 layer_id: Id::unique("test"),
                 display_modes: true,
+                profile: None,
                 sources: &[],
                 own: "",
                 tv: false,
@@ -1648,6 +1713,8 @@ mod tests {
                 defer_reset: false,
                 reset_clicked: false,
                 custom_reset: None,
+                under: None,
+                of_profile: false,
                 preview: None,
                 preview_override: None,
                 preview_matched: false,
