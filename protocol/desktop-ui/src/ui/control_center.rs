@@ -36,7 +36,7 @@ mod tile;
 
 pub use geometry::{Geometry, geometry, geometry_for};
 pub use line::{Scale, Tuning, Value, line, scale, values};
-pub use modules::{grid, tab_id, tab_label};
+pub use modules::{Opened, SETTINGS, grid, tab_id, tab_label};
 pub use pill::Vitals;
 pub use row::{Answer, Ask, Row, question, row};
 pub use side::{SideSwitch, side_id};

@@ -1699,6 +1699,16 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
             ("Max brightness in HDR", "hdr_max_brightness", ios),
             ("HDR white level", "hdr_white_nits", ios),
             (
+                "Home button shows the Home Screen",
+                "home_button_home_screen",
+                ios,
+            ),
+            (
+                "L3+R3 for the floating button",
+                "floating_button_stick_clicks",
+                ios,
+            ),
+            (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",
                 !ios && !tv,

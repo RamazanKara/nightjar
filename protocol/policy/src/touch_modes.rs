@@ -53,17 +53,19 @@ pub enum FingerTapAction {
     Keyboard,
     PcKeyboard,
     OnScreenControls,
+    FloatingButton,
     RightClick,
     Escape,
 }
 
 impl FingerTapAction {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::None,
         Self::ControlCenter,
         Self::Keyboard,
         Self::PcKeyboard,
         Self::OnScreenControls,
+        Self::FloatingButton,
         Self::RightClick,
         Self::Escape,
     ];

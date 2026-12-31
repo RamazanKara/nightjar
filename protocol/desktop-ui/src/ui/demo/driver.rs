@@ -551,7 +551,7 @@ impl Launcher {
             }
             DemoMenu::More => {
                 center::page(&ctx, &mut state, &dock, &frame, Some("B"), |ui, _| {
-                    center::grid(ui, &dock, |module| match module {
+                    center::grid(ui, &dock, false, |module| match module {
                         Module::Picture => Some(editor.standing(kbps).into()),
                         Module::Audio => Some("80%".into()),
                         _ => None,

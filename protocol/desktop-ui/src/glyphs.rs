@@ -460,6 +460,8 @@ pub enum Icon {
     More,
     Back,
     Leave,
+    /// The device's own apps: its Home Screen.
+    Apps,
     Magnifier,
     Camera,
     Muted,
@@ -495,6 +497,7 @@ pub(crate) fn shared_line(icon: Icon) -> Option<Line> {
         Icon::More => Line::Dots,
         Icon::Back => Line::Back,
         Icon::Leave => Line::Exit,
+        Icon::Apps => Line::Grid,
         Icon::Camera => Line::Camera,
         Icon::Muted => Line::SpeakerOff,
         Icon::Quick => Line::Bolt,
