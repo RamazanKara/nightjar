@@ -457,7 +457,7 @@ public class SettingsTiersTest {
     public void germanLabelsSayNoExperimentell() {
         Context german = context().createConfigurationContext(configuration("de"));
         assertEquals("Switch Pro per USB", german.getString(R.string.title_usb_switch_pro));
-        for (int id : new int[] {R.string.title_client_roaming, R.string.title_usb_forwarding,
+        for (int id : new int[] {R.string.title_client_roaming, R.string.title_usb_auto_forwarding,
                 R.string.files_menu}) {
             assertFalse(german.getString(id), german.getString(id).contains("xperiment"));
         }

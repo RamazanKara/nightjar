@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">Hình dạng con trỏ</string>
     <string name="host_feature_automatic_mouse">Chế độ chuột tự động</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">PC còn thiếu một bước để dùng thiết bị USB</string>
 </resources>

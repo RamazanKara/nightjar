@@ -262,6 +262,36 @@ public class PcViewHostActionsTest {
         }
     }
 
+    /** One that was set up again shows another certificate and counts as away. Its way back is a new PIN. */
+    @Test
+    public void aPcWithAnotherCertificateOffersToPairAgainInsteadOfWaking() throws Exception {
+        ActivityController<Library> controller = support.pairingScreen(new CountDownLatch(1), 47989);
+        try {
+            Library screen = controller.get();
+            ComputerDetails away = pc("host-uuid", "PC", ComputerDetails.State.OFFLINE, PairingManager.PairState.PAIRED);
+            away.macAddress = "02:00:00:00:00:01";
+            away.anotherCertificate = true;
+            support.report(away);
+            assertEquals(labels(screen, R.string.pair_again, R.string.pcview_menu_send_wol, R.string.pc_menu_settings,
+                    R.string.host_menu_manage), HostMenuFixture.titles(sheetFor(screen, "PC")));
+
+            GridView grid = screen.findViewById(R.id.fragmentView);
+            grid.performItemClick(null, 0, 0);
+            assertTrue(screen.woken.isEmpty());
+            AlertDialog reason = ReflectionHelpers.getField(screen.hostActions(), "errorDialog");
+            assertEquals(screen.getString(R.string.pc_another_answers), text(reason, android.R.id.message));
+            assertEquals(screen.getString(R.string.pair_again),
+                    reason.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+            assertFalse("only the player starts it", screen.hostActions().isPairing());
+            reason.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(screen.hostActions().isPairing());
+            screen.hostActions().cancelPairing();
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     @Test
     public void sleepTakesWakesPlaceWhileThePcIsOnAndSaysWhyWhenWithheld() {
         ActivityController<Library> controller = support.pairingScreen(new CountDownLatch(0), 47989);

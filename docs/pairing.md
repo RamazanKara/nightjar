@@ -122,7 +122,7 @@ Apollo, Vibepollo, Rubylight and other hosts with per-device permissions set the
 | Read clipboard | Request text from the PC. |
 | Server commands | Run a command configured by the host's administrator. |
 
-A Rubylight 3.0 host adds permissions for its extensions: **Host control** (closing games and changing Radeon settings, see [the session menu](console.md#session-and-graphics)), **Approve new devices** (see [above](#approve-from-a-paired-device)), **Upload files** and **Download files**, shared folders, USB forwarding, and **Can join co-op games** (see [sharing](sharing.md) and [Join co-op](console.md#join-co-op)). When an action needs a permission the device lacks, Nightjar names it and points to the Devices page of the host's web UI.
+A Rubylight 3.0 host adds permissions for its extensions: **Host control** (closing games and changing Radeon settings, see [the session menu](console.md#session-and-graphics)), **Approve new devices** (see [above](#approve-from-a-paired-device)), **Upload files** and **Download files**, shared folders, **USB devices** (your own devices have it with **Keyboard** and **Mouse** unless you say no), and **Can join co-op games** (see [sharing](sharing.md) and [Join co-op](console.md#join-co-op)). When an action needs a permission the device lacks, Nightjar names it and points to the Devices page of the host's web UI.
 
 For normal play, grant list, view, launch and the input permissions you use. A device with view permission only can watch without controlling.
 

@@ -536,11 +536,11 @@ fn ipv6_winning_mdns_checks_the_common_ipv4_for_copied_and_distinct_pins() {
     for (copied, incremental) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut hosts = Hosts::without_discovery(vec![saved("pc", FIRST)], Arc::new(|| {}));
         let v6 = "fd00::7";
-        let both = vec![v6.parse().unwrap(), OLD.parse().unwrap()];
+        let both = vec![v6.to_owned(), OLD.to_owned()];
         hosts.apply_discovery(
             "B".into(),
             if incremental {
-                vec![both[0]]
+                vec![both[0].clone()]
             } else {
                 both.clone()
             },
@@ -591,8 +591,8 @@ fn ipv6_winning_mdns_checks_the_common_ipv4_for_copied_and_distinct_pins() {
                 });
         // A partial repeat and a reordered announcement must not
         // invalidate the worker which already has both candidates.
-        hosts.apply_discovery("B".into(), vec![both[0]], SECOND);
-        hosts.apply_discovery("B".into(), vec![both[1], both[0]], SECOND);
+        hosts.apply_discovery("B".into(), vec![both[0].clone()], SECOND);
+        hosts.apply_discovery("B".into(), vec![both[1].clone(), both[0].clone()], SECOND);
         send(&mut hosts, checked);
         assert_eq!(hosts.list[0].record, saved("pc", FIRST));
         let sibling = hosts.get(id).unwrap();

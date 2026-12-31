@@ -111,6 +111,12 @@ impl HostCapabilities {
         self.evidence.as_ref()
     }
 
+    /// Where the host stands with USB devices from this device, once its native capabilities
+    /// said so ([`Self::with_native`]).
+    pub fn usb_state(&self) -> Option<rubylight_native_api::usb::UsbHostState> {
+        self.evidence()?.usb_state
+    }
+
     /// These capabilities with what the native API's `GET /capabilities` adds: the file
     /// transfer, USB, image clipboard, shared folder and co-op features and permissions. Read it
     /// again after every serverinfo refresh; until then those features are unknown. A host
@@ -128,6 +134,7 @@ impl HostCapabilities {
         evidence.file_download_permission = native.files.file_download;
         evidence.usb_offered = listed("usb");
         evidence.usb_permission = native.files.usb;
+        evidence.usb_state = native.capabilities.usb.as_ref().map(|usb| usb.state);
         evidence.image_clipboard_offered = listed("clipboard.image");
         evidence.folders_offered = listed("folders");
         evidence.folder_permission = native.files.shared_folders;

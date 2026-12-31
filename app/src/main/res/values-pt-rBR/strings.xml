@@ -455,6 +455,7 @@
     <string name="scut_unreadable">Não é possível ler este atalho. Inicie o jogo pela lista de PCs.</string>
     <string name="scut_which_pc">Qual PC?</string>
     <string name="pair_unverified">O PC não passou na verificação de identidade, então nada foi pareado. Outro dispositivo nesta rede pode estar se passando pelo seu PC: pareie somente em uma rede confiável.</string>
+    <string name="pair_older_way">Este PC não oferece mais a forma segura de parear. Atualize o Rubylight nele.</string>
     <string name="conn_stage_finding">Procurando o PC</string>
     <string name="conn_stage_setup">Configurando a transmissão</string>
     <string name="conn_stage_stream">Iniciando a transmissão</string>

@@ -189,6 +189,28 @@ impl Launcher {
                     });
                 });
             }
+            Dialog::ConfirmUsbSetup { host, name } => {
+                let id = *host;
+                modal(ctx, "confirm-usb-setup", |ui| {
+                    fit_width(ui, 440.0);
+                    dialog_title(ui, trf("Set up USB devices on {}?", &[&name]));
+                    ui.label(RichText::new(tr("This is needed once. It only runs while nobody streams from the PC, and USB devices plugged into it may stop for a moment.")).color(ON_SURFACE_VARIANT));
+                    dialog_buttons(ui, |ui| {
+                        if primary_button(ui, "Set up").clicked() {
+                            commands.push(Command::SetUpUsb { host: id });
+                            close = true;
+                        }
+                        let cancel = quiet_button(ui, "Cancel");
+                        if focus_first {
+                            cancel.request_focus();
+                            focused = true;
+                        }
+                        if cancel.clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            }
             Dialog::PairRequests { only } => {
                 let only = *only;
                 modal(ctx, "pair-requests", |ui| {

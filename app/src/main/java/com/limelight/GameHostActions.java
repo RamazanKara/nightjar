@@ -974,9 +974,20 @@ final class GameHostActions {
         }, "Host status").start();
     }
 
+    /** Whether the Control Center has "USB devices": the PC takes them, or it says what is missing. */
+    boolean showsUsbDevices() {
+        return (game.conn.offersUsbForwarding() || game.conn.usbMissing() != 0) && game.getPackageManager()
+                .hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST);
+    }
+
     // The devices plugged into this one that may go to the PC; picking a forwarded one detaches it.
     void showUsbDevices() {
         if (!game.connected) return;
+        if (!game.conn.offersUsbForwarding() && game.conn.usbMissing() != 0) {
+            menu.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.stream_usb_devices)
+                    .setMessage(game.conn.usbMissing()).setPositiveButton(android.R.string.ok, null).create());
+            return;
+        }
         com.limelight.binding.usb.UsbForwarding forwarding = usbForwarding();
         java.util.List<android.hardware.usb.UsbDevice> allDevices = forwarding.allCandidates();
         java.util.List<android.hardware.usb.UsbDevice> devices = forwarding.candidates();
@@ -1044,14 +1055,14 @@ final class GameHostActions {
         if (game.usbForwarding == null) {
             game.usbForwarding = new com.limelight.binding.usb.UsbForwarding(game, game.prefConfig, game.conn,
                     text -> game.messages.alert(text, Toast.LENGTH_LONG));
+            game.usbForwarding.setHeldInputReleaser(() -> game.keyboardInput.releaseKeyboardInput());
         }
         return game.usbForwarding;
     }
 
     /** Once the PC is known to take this device's USB devices: forwards the ones ticked to go automatically. */
     void startUsbAutoForwarding() {
-        if (!game.connected || game.isFinishing() || !game.prefConfig.usbForwarding
-                || !game.conn.offersUsbForwarding()) {
+        if (!game.connected || game.isFinishing() || !game.conn.offersUsbForwarding()) {
             return;
         }
         usbForwarding().startAuto();

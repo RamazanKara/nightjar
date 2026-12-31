@@ -36,6 +36,7 @@
     <string name="host_feature_reason_pairing_approve_permission">Needs “Approve new devices” on the PC’s Devices page</string>
     <string name="host_feature_reason_file_permission">This device lacks file access; allow it in the PC’s web UI</string>
     <string name="host_feature_reason_usb_permission">This device lacks USB access; allow it in the PC’s web UI</string>
+    <string name="host_feature_reason_usb_setup">The PC needs one step for USB devices</string>
     <string name="host_feature_reason_folder_permission">This device lacks shared folders; allow them in the web UI</string>
     <string name="host_feature_unknown">Applies if the PC supports it</string>
 

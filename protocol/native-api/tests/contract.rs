@@ -33,6 +33,8 @@ mod error_explained;
 mod fixtures;
 #[path = "contract/party_audio.rs"]
 mod party_audio;
+#[path = "contract/usb.rs"]
+mod usb;
 #[path = "contract/wake_audio.rs"]
 mod wake_audio;
 #[path = "contract/wake_relay.rs"]

@@ -59,6 +59,7 @@ impl<'a> App<'a> {
         self.release_stream_inputs();
         self.close_stream_keyboard();
         self.overlay.open = true;
+        self.pads.keep_rumbling(self.sdl, Instant::now(), true);
         if !self.launcher.settings.control_center_opened {
             self.launcher.settings.control_center_opened = true;
             let _ = self.store.save_settings(&self.launcher.settings);
@@ -371,6 +372,7 @@ impl<'a> App<'a> {
             return;
         }
         self.release_stream_inputs();
+        self.pads.stop_rumble(self.sdl);
         let Some(running) = self.running.take() else {
             return;
         };

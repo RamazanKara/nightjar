@@ -212,7 +212,7 @@
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_switch_filter" />
         </activity>
-        <!-- Any device, while USB forwarding is on: UsbForwarding enables it. -->
+        <!-- Any device, once one was handed to a PC: UsbForwarding enables it. -->
         <activity
             android:name=".binding.usb.UsbAttachedActivity$Forwarding"
             android:theme="@android:style/Theme.NoDisplay"
@@ -499,7 +499,7 @@
             android:exported="false"
             android:taskAffinity="com.butterpollo.client.split"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode|fontWeightAdjustment|grammaticalGender"
             android:supportsPictureInPicture="false"
             android:resizeableActivity="true"
             android:enableOnBackInvokedCallback="false"
@@ -513,7 +513,7 @@
             android:exported="false"
             android:taskAffinity="com.butterpollo.client.split"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode|fontWeightAdjustment|grammaticalGender"
             android:supportsPictureInPicture="false"
             android:resizeableActivity="true"
             android:enableOnBackInvokedCallback="false"
@@ -528,7 +528,7 @@
             android:exported="false"
             android:taskAffinity="com.butterpollo.client.split"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode|fontWeightAdjustment|grammaticalGender"
             android:supportsPictureInPicture="false"
             android:resizeableActivity="true"
             android:enableOnBackInvokedCallback="false"
@@ -544,7 +544,7 @@
             android:exported="false"
             android:taskAffinity="com.butterpollo.client.split"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode|fontWeightAdjustment|grammaticalGender"
             android:resizeableActivity="true"
             android:excludeFromRecents="true"
             android:theme="@style/SplitOverlayTheme" />
@@ -554,7 +554,7 @@
             android:exported="false"
             android:taskAffinity="com.butterpollo.client.split"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode|fontWeightAdjustment|grammaticalGender"
             android:resizeableActivity="true"
             android:excludeFromRecents="true"
             android:theme="@style/SplitOverlayTheme" />

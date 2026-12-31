@@ -299,7 +299,7 @@ final class SettingRules {
         }
         // Fractional V-Sync needs two to four refreshes per frame. Below the requested
         // frame rate Android chooses the refresh, so leave the tag off.
-        if (!(refreshHz >= fps)) return null;
+        if (!(refreshHz >= fps || DisplayModeChoice.isRefreshRateEqualMatch(refreshHz, fps))) return null;
         if (FramePacingPolicy.refreshesPerFrame(refreshHz, fps, false, true) > 1) return null;
         boolean switched = Math.abs(refreshHz - current.getRefreshRate()) > 0.01f;
         return context.getString(switched ? R.string.tag_unused_refresh_switched : R.string.tag_unused_refresh,
@@ -544,9 +544,6 @@ final class SettingRules {
                 "checkbox_usb_bind_all");
         rule((c, p) -> p.getBoolean("checkbox_usb_dualsense", false) ? null : needs("checkbox_usb_dualsense", R.string.title_usb_dualsense),
                 "checkbox_usb_dualsense_haptics");
-        rule((c, p) -> p.getBoolean(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, false) ? null
-                : needs(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, R.string.title_usb_forwarding),
-                PreferenceConfiguration.USB_AUTO_FORWARDING_PREF_STRING);
         rule((c, p) -> micOn(p) ? null : needs(PreferenceConfiguration.ENABLE_MIC_PREF_STRING, R.string.title_checkbox_enable_mic),
                 "checkbox_mic_button", PreferenceConfiguration.MIC_ECHO_PREF_STRING, PreferenceConfiguration.MIC_NOISE_PREF_STRING,
                 PreferenceConfiguration.MIC_AUTO_GAIN_PREF_STRING, "seekbar_mic_gain", PreferenceConfiguration.MIC_ALLOW_BLUETOOTH_PREF_STRING);

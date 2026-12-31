@@ -112,8 +112,17 @@ pub trait UsbDevice: Send + Sync {
     /// from the device once this returns; the server answers the unlink after. Its completion
     /// is ignored.
     fn unlink(&self, seqnum: u32);
-    /// The attachment ended: stop every transfer and let go of the device.
+    /// The attachment ended: stop every transfer and let go of the device. Nothing happens to
+    /// one that is closed already.
     fn close(&self);
+    /// The host takes the device later: let go of it, so that it works here meanwhile. The
+    /// attachment goes on with a device opened anew
+    /// ([`Forwarder::resume`](super::Forwarder::resume)), and [`UsbDevice::close`] still follows
+    /// at its end. False from one that stays as it is, because nobody misses it here meanwhile.
+    fn give_back(&self) -> bool {
+        self.close();
+        true
+    }
     /// A device a USB/IP server on this machine serves whole (Linux's usbip-host): the
     /// connection that server already serves the device on. The import is answered here with
     /// [`UsbDevice::describe`], as usbipd would, and every byte after is relayed to it. Taken

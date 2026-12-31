@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Проброс USB</string>
-    <string name="summary_usb_forwarding">Пробрасывайте подключённые USB-устройства (например, графические планшеты или ключи безопасности) на ПК из Центра управления. Требует поддержки ПК.</string>
     <string name="stream_usb_devices">USB-устройства</string>
     <string name="usb_forwarding_pick_title">Пробросить USB-устройство</string>
     <string name="usb_forwarding_auto_button">Автоматически</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Нет разрешения на использование %1$s</string>
     <string name="usb_forwarding_list_failed">Не удалось прочитать состояние USB-устройств</string>
     <string name="usb_forwarding_reason_permission">На ПК откройте «Устройства» и разрешите этому клиенту перенаправление USB.</string>
-    <string name="usb_forwarding_reason_disabled">Включите перенаправление USB в настройках ПК.</string>
     <string name="usb_forwarding_reason_limit">к ПК подключено максимально допустимое число USB-устройств</string>
     <string name="usb_forwarding_reason_driver">На ПК откройте «Устранение неполадок», чтобы установить или восстановить драйвер USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">время ожидания соединения для устройства истекло</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Все подключённые USB-устройства скрыты. Откройте «Скрытые устройства», чтобы снова показать их.</string>
     <string name="title_usb_auto_forwarding">Автоматическое перенаправление USB</string>
     <string name="summary_usb_auto_forwarding">Устройства с пометкой «Автоматически» подключаются при запуске трансляции или вставке в разъём. Отключите эту опцию, чтобы оставить их здесь и подключать вручную.</string>
+    <string name="usb_state_needs_setup">Для USB-устройств этому ПК нужен ещё один шаг. После трансляции выберите «Настроить USB-устройства» в меню ПК в Nightjar или нажмите «Настроить» в его веб-интерфейсе в разделе «Устройства».</string>
+    <string name="usb_state_setting_up">ПК настраивается для USB-устройств.</string>
+    <string name="usb_state_needs_restart">Перезагрузите ПК один раз, чтобы использовать на нём USB-устройства.</string>
+    <string name="usb_state_needs_administrator">Сначала администратор ПК должен установить драйвер USB. Как это сделать, показано в веб-интерфейсе ПК в разделе «Устройства».</string>
+    <string name="usb_state_off">USB-устройства на этом ПК выключены. Включите их в его веб-интерфейсе в разделе «Устройства».</string>
+    <string name="usb_forwarding_waiting">%1$s ждёт, пока кто-нибудь войдёт в систему на ПК</string>
+    <string name="usb_forwarding_reason_locked">ПК заблокирован. Войдите в систему на нём и подключите устройство ещё раз.</string>
+    <string name="usb_forwarding_reason_network_adapter">Сетевые адаптеры остаются здесь. ПК принимает их, только если в его настройках включено «Разрешить сетевые адаптеры USB».</string>
+    <string name="usb_forwarding_reason_too_many">Слишком много попыток. Подождите минуту и подключите устройство ещё раз.</string>
+    <string name="usb_setup_note_setting_up">Настраивается на ПК…</string>
+    <string name="usb_setup_note_restart">Перезагрузите ПК один раз</string>
+    <string name="usb_setup_note_administrator">Веб-интерфейс ПК показывает, как это сделать, в разделе «Устройства»</string>
+    <string name="usb_setup">Настроить USB-устройства</string>
+    <string name="usb_setup_started">Настройка USB-устройств на %1$s</string>
+    <string name="usb_setup_restart_title">Перезагрузите %1$s один раз</string>
+    <string name="usb_setup_restart">После этого USB-устройства будут на нём работать.</string>
+    <string name="usb_setup_ready">%1$s: всё готово для USB-устройств</string>
+    <string name="usb_setup_failed_title">Не удалось настроить USB-устройства на %1$s</string>
+    <string name="usb_setup_title">Настроить USB-устройства на %1$s?</string>
+    <string name="usb_setup_message">Это нужно один раз. Работает, только пока никто не ведёт трансляцию с ПК, а подключённые к нему USB-устройства могут ненадолго остановиться.</string>
+    <string name="usb_setup_timeout">ПК не закончил вовремя. Подробнее в его веб-интерфейсе в разделе «Устройства».</string>
+    <string name="usb_setup_action">Настроить</string>
 </resources>

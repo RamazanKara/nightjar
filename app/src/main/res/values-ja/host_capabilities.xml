@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">カーソルの形状</string>
     <string name="host_feature_automatic_mouse">自動マウスモード</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">PC で USB デバイスを使うには、あと 1 つ手順が必要です</string>
 </resources>

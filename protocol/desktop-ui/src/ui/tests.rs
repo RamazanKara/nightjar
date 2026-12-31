@@ -8,6 +8,7 @@ use crate::config::{HomeSort, HostRecord};
 use crate::host_page::CheckState;
 use crate::host_page::tests::{FakeProbe, info as host_answer};
 use crate::pads_view::PadsView;
+use rubylight_native_api::usb::UsbHostState;
 
 mod fixtures;
 mod harness;

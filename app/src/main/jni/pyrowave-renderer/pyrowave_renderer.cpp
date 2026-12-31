@@ -447,6 +447,13 @@ Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeSetColorLut(
 }
 
 JNIEXPORT void JNICALL
+Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeSetInView(
+        JNIEnv *, jclass, jlong handle, jboolean inView) {
+    auto *renderer = reinterpret_cast<Renderer *>(handle);
+    if (renderer != nullptr) renderer->setInView(inView == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeSetColorLutEnabled(
         JNIEnv *, jclass, jlong handle, jboolean enabled) {
     auto *renderer = reinterpret_cast<Renderer *>(handle);
