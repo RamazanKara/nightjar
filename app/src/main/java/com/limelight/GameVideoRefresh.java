@@ -20,6 +20,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.CompositorHeartbeat;
 import com.limelight.ui.StreamGlass;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -30,6 +31,9 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
+
+import androidx.annotation.ChecksSdkIntAtLeast;
+import androidx.annotation.RequiresApi;
 
 /** Display refresh-rate selection, surface and content-rate votes, refresh-switch/ARR/HDR/Vulkan status polling, and Vulkan HDR recomposition. */
 final class GameVideoRefresh {
@@ -83,6 +87,98 @@ final class GameVideoRefresh {
         this.output = output;
     }
 
+    private static DisplayModeChoice.Mode choiceOf(Display.Mode mode) {
+        return new DisplayModeChoice.Mode(mode.getPhysicalWidth(), mode.getPhysicalHeight(), mode.getRefreshRate());
+    }
+
+    private static DisplayModeChoice.Mode[] choicesOf(Display.Mode[] modes) {
+        DisplayModeChoice.Mode[] choices = new DisplayModeChoice.Mode[modes.length];
+        for (int i = 0; i < modes.length; i++) choices[i] = choiceOf(modes[i]);
+        return choices;
+    }
+
+    /**
+     * Whether HDR depends on the mode the stream picks: Android 14 and later list HDR for each mode, and only a TV or a
+     * screen on a cable has modes that differ in it. Not where the TV's own settings keep HDR off.
+     */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private boolean hdrDependsOnMode(Display display) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || game.prefConfig.vrr
+                || !(output.isTelevision() || game.externalPresentation != null)) {
+            return false;
+        }
+        boolean hdr = false, sdr = false;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (showsHdr10(mode)) hdr = true;
+            else sdr = true;
+        }
+        return hdr && sdr && (!showsHdr10(display.getMode()) || HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display)));
+    }
+
+    /**
+     * The mode the stream runs in when HDR has no say. One of the same size is only voted for, not pinned, and Android
+     * follows the vote where the switch is seamless or its "Match content frame rate" setting allows every switch.
+     */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private Display.Mode expectedMode(Display display) {
+        Display.Mode current = display.getMode();
+        Display.Mode chosen = chooseMode(display);
+        if (chosen.getPhysicalWidth() != current.getPhysicalWidth()
+                || chosen.getPhysicalHeight() != current.getPhysicalHeight()
+                || game.getSystemService(DisplayManager.class).getMatchContentFrameRateUserPreference()
+                        == DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS) {
+            return chosen;
+        }
+        for (float hz : current.getAlternativeRefreshRates()) {
+            if (Math.abs(hz - chosen.getRefreshRate()) < 0.01f) return chosen;
+        }
+        return current;
+    }
+
+    /** The kinds of HDR the screen shows in the stream's mode, which need not be the mode it is in now. */
+    int[] streamHdrTypes(Display display) {
+        return hdrDependsOnMode(display)
+                ? HdrPolicy.effectiveHdrTypes(expectedMode(display).getSupportedHdrTypes()) : HdrPolicy.displayHdrTypes(display);
+    }
+
+    /**
+     * The mode for an HDR stream where some of the screen's modes show HDR10 and others don't; null where all are alike or
+     * none fits. A lower refresh rate for the sake of HDR is only for a player who turned HDR on, never for Auto.
+     */
+    Display.Mode hdrMode(Display display) {
+        if (!hdrDependsOnMode(display)) return null;
+        Display.Mode expected = expectedMode(display);
+        if (showsHdr10(expected)) return expected;
+        Display.Mode[] supported = display.getSupportedModes();
+        boolean[] hdr = new boolean[supported.length];
+        for (int i = 0; i < supported.length; i++) hdr[i] = showsHdr10(supported[i]);
+        int chosen = DisplayModeChoice.chooseHdr(choiceOf(expected), choicesOf(supported), hdr,
+                game.prefConfig.width, game.prefConfig.height, game.prefConfig.fps,
+                PreferenceConfiguration.isNativeResolution(game.prefConfig.width, game.prefConfig.height),
+                output.mayReduceRefreshRate());
+        if (chosen < 0 || !game.prefConfig.hdrChosen && lowersRefresh(supported[chosen], expected)) return null;
+        return supported[chosen];
+    }
+
+    private static boolean lowersRefresh(Display.Mode mode, Display.Mode than) {
+        return Math.round(mode.getRefreshRate()) < Math.round(than.getRefreshRate());
+    }
+
+    /** The mode for the stream's size and rate, without a look at HDR. */
+    private Display.Mode chooseMode(Display display) {
+        Display.Mode[] supported = display.getSupportedModes();
+        int chosen = DisplayModeChoice.choose(choiceOf(display.getMode()), choicesOf(supported),
+                game.prefConfig.width, game.prefConfig.height, game.prefConfig.fps, game.prefConfig.vrr,
+                PreferenceConfiguration.isNativeResolution(game.prefConfig.width, game.prefConfig.height),
+                output.mayReduceRefreshRate());
+        return chosen >= 0 ? supported[chosen] : display.getMode();
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private static boolean showsHdr10(Display.Mode mode) {
+        return HdrPolicy.hasHdr10(HdrPolicy.effectiveHdrTypes(mode.getSupportedHdrTypes()));
+    }
+
     float prepareDisplayForRendering() {
         Display display = output.getVideoDisplay();
         boolean television = output.isTelevision();
@@ -107,29 +203,32 @@ final class GameVideoRefresh {
             displayRefreshRate = game.vrrRefreshRate;
         } else {
             Display.Mode currentMode = display.getMode();
-            Display.Mode bestMode = currentMode;
-            boolean isNativeResolutionStream = PreferenceConfiguration.isNativeResolution(game.prefConfig.width, game.prefConfig.height);
-            LimeLog.info("Current display mode: " + bestMode.getPhysicalWidth() + "x" +
-                    bestMode.getPhysicalHeight() + "x" + bestMode.getRefreshRate());
-            Display.Mode[] supported = display.getSupportedModes();
-            DisplayModeChoice.Mode[] candidates = new DisplayModeChoice.Mode[supported.length];
-            for (int i = 0; i < supported.length; i++) {
-                LimeLog.info("Examining display mode: " + supported[i].getPhysicalWidth() + "x" +
-                        supported[i].getPhysicalHeight() + "x" + supported[i].getRefreshRate());
-                candidates[i] = new DisplayModeChoice.Mode(
-                        supported[i].getPhysicalWidth(), supported[i].getPhysicalHeight(), supported[i].getRefreshRate());
+            LimeLog.info("Current display mode: " + currentMode.getPhysicalWidth() + "x" +
+                    currentMode.getPhysicalHeight() + "x" + currentMode.getRefreshRate());
+            for (Display.Mode mode : display.getSupportedModes()) {
+                LimeLog.info("Examining display mode: " + mode.getPhysicalWidth() + "x" +
+                        mode.getPhysicalHeight() + "x" + mode.getRefreshRate());
             }
-            int chosen = DisplayModeChoice.choose(
-                    new DisplayModeChoice.Mode(bestMode.getPhysicalWidth(),
-                            bestMode.getPhysicalHeight(), bestMode.getRefreshRate()),
-                    candidates, game.prefConfig.width, game.prefConfig.height, game.prefConfig.fps,
-                    game.prefConfig.vrr, isNativeResolutionStream, output.mayReduceRefreshRate());
-            if (chosen >= 0) bestMode = supported[chosen];
+            Display.Mode hdrMode = game.streamHdr ? hdrMode(display) : null;
+            // Auto on a screen that stays in its mode: nothing to pin, the vote goes out as ever.
+            if (hdrMode != null && !game.prefConfig.hdrChosen && hdrMode.getModeId() == currentMode.getModeId()) hdrMode = null;
+            Display.Mode bestMode = hdrMode != null ? hdrMode : chooseMode(display);
+            if (hdrMode != null && lowersRefresh(hdrMode, expectedMode(display))) {
+                game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),
+                        HostNotices.Notice.HDR_LOWERS_REFRESH, game.getString(R.string.stream_hdr_lowers_refresh,
+                                String.valueOf(Math.round(hdrMode.getRefreshRate())),
+                                String.valueOf(Math.round(expectedMode(display).getRefreshRate()))));
+            }
             LimeLog.info("Best display mode: " + bestMode.getPhysicalWidth() + "x" +
                     bestMode.getPhysicalHeight() + "x" + bestMode.getRefreshRate());
-            DisplayFrameRatePolicy.configureWindowDisplayMode(
-                    output.getVideoWindow(), currentMode, bestMode,
-                    television, game.externalPresentation != null);
+            if (hdrMode != null) {
+                // Pinned, since a vote names only a rate and could end in a mode without HDR.
+                DisplayFrameRatePolicy.applyWindowDisplayMode(output.getVideoWindow(), hdrMode.getModeId(), 0f, false);
+            } else {
+                DisplayFrameRatePolicy.configureWindowDisplayMode(
+                        output.getVideoWindow(), currentMode, bestMode,
+                        television, game.externalPresentation != null);
+            }
             displayRefreshRate = bestMode.getRefreshRate();
         }
         // VRR asks for the screen's top rate, or the rate chosen in Settings when that is higher,

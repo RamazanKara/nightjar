@@ -2,9 +2,11 @@ package com.limelight.preferences;
 
 import android.app.Application;
 import android.content.SharedPreferences;
+import android.view.Display;
 
 import com.limelight.R;
 import com.limelight.binding.video.DisplayFrameRatePolicy;
+import com.limelight.binding.video.RefreshSwitchMonitorTest;
 
 import org.junit.After;
 import org.junit.Before;
@@ -38,6 +40,7 @@ public class SettingsMigrationsAndChoicesTest {
     @After
     public void clear() {
         prefs().edit().clear().commit();
+        RuntimeEnvironment.getApplication().getSharedPreferences("StreamProfiles", 0).edit().clear().commit();
         DisplayFrameRatePolicy.vrrOfferedOverride = null;
     }
 
@@ -56,6 +59,43 @@ public class SettingsMigrationsAndChoicesTest {
         PreferenceConfiguration eac3 = PreferenceConfiguration.readPreferences(app);
         assertTrue(eac3.audioPassthrough);
         assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_EAC3, eac3.audioPassthroughCodec);
+    }
+
+    /** A TV's menu may run without HDR while the stream's mode has it. */
+    @Test
+    @Config(sdk = 35, shadows = RefreshSwitchMonitorTest.FakePanel.class)
+    public void hdrIsOfferedWhereOnlyAnotherModeOfTheScreenShowsIt() {
+        Application app = RuntimeEnvironment.getApplication();
+        Display.Mode menu = RefreshSwitchMonitorTest.mode(1, 1920, 1080, 60f, new int[0]);
+        Display.Mode hdr = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f);
+        try {
+            RefreshSwitchMonitorTest.FakePanel.set(menu, menu, hdr);
+            assertTrue(SimpleProfile.hdrOffered(app));
+            RefreshSwitchMonitorTest.FakePanel.set(menu, menu);
+            assertFalse("no mode shows HDR", SimpleProfile.hdrOffered(app));
+            RefreshSwitchMonitorTest.FakePanel.set(hdr, menu, hdr);
+            assertFalse("the TV's own settings keep it off", SimpleProfile.hdrOffered(app));
+        } finally {
+            RefreshSwitchMonitorTest.FakePanel.clear();
+        }
+    }
+
+    /** What the player turned on counts as their choice; HDR that Auto found possible does not. */
+    @Test
+    public void hdrIsThePlayersChoiceUnlessAutoSetIt() {
+        Application app = RuntimeEnvironment.getApplication();
+        prefs().edit().putBoolean("checkbox_enable_hdr", true).commit();
+        assertTrue(PreferenceConfiguration.readPreferences(app).hdrChosen);
+        prefs().edit().putBoolean(TipSettings.AUTO_HDR, true).commit();
+        PreferenceConfiguration automatic = PreferenceConfiguration.readPreferences(app);
+        assertTrue(automatic.enableHdr);
+        assertFalse(automatic.hdrChosen);
+        // Turned on for one profile, as for one PC or game.
+        app.getSharedPreferences("StreamProfiles", 0).edit().putString("order", "1").putString("name.1", "TV")
+                .putString("values.1", "v2;hdr=true").putString("active", "1").commit();
+        assertTrue(PreferenceConfiguration.readPreferences(app, "pc").hdrChosen);
+        app.getSharedPreferences("StreamProfiles", 0).edit().putString("values.1", "v2;hdr=false").commit();
+        assertFalse(PreferenceConfiguration.readPreferences(app, "pc").hdrChosen);
     }
 
     @Test

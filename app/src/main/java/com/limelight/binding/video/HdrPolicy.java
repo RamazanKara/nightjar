@@ -101,7 +101,7 @@ public final class HdrPolicy {
     }
 
     /** The screen's types as the policy sees them: HLG alone for an HDR screen under debug_hdr_hlg_only. */
-    static int[] effectiveHdrTypes(int[] types) {
+    public static int[] effectiveHdrTypes(int[] types) {
         if (!NightjarPolicyJni.hdrShouldForceHlgOnly(debugHlgOnly, displayTypesMask(types))) {
             return types;
         }
@@ -129,10 +129,14 @@ public final class HdrPolicy {
         return effectiveHdrTypes(all);
     }
 
-    public static Refusal displayRefusal(Display display, boolean enabled, int hostHdrFormats,
-                                         HdrFormatPolicy.DrawnSurface surface) {
-        return displayRefusal(Build.VERSION.SDK_INT, enabled, displayHdrTypes(display), anyModeHdrTypes(display),
-                hostHdrFormats, surface);
+    /**
+     * Whether the settings offer HDR: the screen shows HDR10 now, or in another mode than the one the menu runs in
+     * (Android 14 and later). Not where the current mode has it and the device's own settings keep HDR off.
+     */
+    public static boolean offersHdr10(Display display) {
+        if (hasHdr10(displayHdrTypes(display))) return true;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                && !hasHdr10(display.getMode().getSupportedHdrTypes()) && hasHdr10(anyModeHdrTypes(display));
     }
 
     /** HDR10 PQ is what the PC encodes; HLG and Dolby Vision on the panel do not stand in for it. */

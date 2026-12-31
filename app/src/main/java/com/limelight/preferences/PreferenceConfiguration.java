@@ -105,6 +105,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** The on-screen controls add a Steam Controller's trackpads, back buttons and grip touch. */
     public boolean oscSteamControls;
     public boolean enableHdr;
+    /** HDR is on because the player turned it on, here or for this PC or game, not because Auto found it possible. */
+    public boolean hdrChosen;
     /** Temporarily set the stream window to maximum screen brightness while streaming HDR. */
     public boolean hdrMaxBrightness;
     /** Ask Android 14+ for COLOR_MODE_HDR on the stream window while an HDR stream is active. */

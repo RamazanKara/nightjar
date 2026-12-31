@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Display;
@@ -11,6 +12,7 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
+import com.limelight.binding.video.HdrPolicy;
 
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
@@ -28,6 +30,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowDisplay;
 import org.robolectric.shadows.ShadowSurfaceView;
 import org.robolectric.shadows.ShadowSystemClock;
 import org.robolectric.util.ReflectionHelpers;
@@ -243,6 +246,71 @@ public class GameWindowRefreshModeTest {
             ReflectionHelpers.callInstanceMethod(fx.activity.videoOutput, "onDisplayModesChanged");
             assertEquals(60f, (float) ReflectionHelpers.getField(fx.activity, "vrrRefreshRate"), 0f);
             assertEquals(60f, vote.frameRate, 0f);
+        }
+    }
+
+    private static final int[] SDR = {};
+
+    /** A 4K TV whose 120 Hz mode has no HDR: only a player who turned HDR on gets the 60 Hz mode that has it. */
+    @Test
+    @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void hdrTurnedOnTakesTheTvModeThatShowsIt() {
+        Display.Mode sdr120 = RefreshSwitchMonitorTest.mode(1, 3840, 2160, 120f, SDR);
+        Display.Mode hdr60 = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f);
+        assertEquals("HDR, mode 2", tvStream(true, true, false, sdr120, sdr120, hdr60));
+        assertEquals("Auto keeps the rate", "SDR, mode 0", tvStream(true, false, false, sdr120, sdr120, hdr60));
+        assertEquals("a phone picks its modes itself", "SDR, mode 1", tvStream(false, true, false, sdr120, sdr120, hdr60));
+        assertEquals("VRR keeps the rate", "SDR, mode 0", tvStream(true, true, true, sdr120, sdr120, hdr60));
+        Display.Mode hdr24 = RefreshSwitchMonitorTest.mode(3, 3840, 2160, 24f);
+        assertEquals("not worth 24 Hz", "SDR, mode 0", tvStream(true, true, false, sdr120, sdr120, hdr24));
+    }
+
+    /** The menu's mode says nothing about HDR where the stream switches to another. */
+    @Test
+    @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void hdrGoesByTheModeTheStreamRunsIn() {
+        Display.Mode menu = RefreshSwitchMonitorTest.mode(1, 1920, 1080, 60f, SDR);
+        Display.Mode hdr60 = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f);
+        assertEquals("a menu without HDR", "HDR, mode 2", tvStream(true, false, false, menu, menu, hdr60));
+        // 120 Hz is a seamless switch here, so the vote for it is followed.
+        Display.Mode sdr120 = RefreshSwitchMonitorTest.mode(3, 3840, 2160, 120f, SDR, 60f);
+        Display.Mode near120 = RefreshSwitchMonitorTest.mode(4, 3840, 2160, 60f, 120f);
+        assertEquals("the 120 Hz mode has none", "SDR, mode 0", tvStream(true, false, false, near120, near120, sdr120));
+        assertEquals("HDR turned on", "HDR, mode 4", tvStream(true, true, false, near120, near120, sdr120));
+        assertEquals("the screen won't follow the vote: as ever", "HDR, mode 0",
+                tvStream(true, false, false, hdr60, hdr60, sdr120));
+        assertEquals("a single mode", "HDR, mode 0", tvStream(true, true, false, hdr60, hdr60));
+    }
+
+    /** Before Android 14 nobody can tell which mode shows HDR: the screen's word counts, and no mode is picked for it. */
+    @Test
+    @Config(sdk = 33, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void beforeAndroid14TheScreenDecidesOnHdr() {
+        Display.Mode hdr60 = RefreshSwitchMonitorTest.mode(1, 3840, 2160, 60f);
+        assertEquals("HDR, mode 0", tvStream(true, true, false, hdr60, hdr60, RefreshSwitchMonitorTest.mode(2, 3840, 2160, 120f)));
+    }
+
+    /** Whether a 4K stream at 120 fps is HDR, decided as GameStreamUiSetup does, and the mode the window asks for. */
+    private static String tvStream(boolean tv, boolean chosen, boolean vrr, Display.Mode current, Display.Mode... modes) {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(PackageManager.FEATURE_LEANBACK, tv);
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.width = 3840;
+        prefs.height = 2160;
+        prefs.fps = 120;
+        prefs.enableHdr = true;
+        prefs.hdrChosen = chosen;
+        prefs.vrr = vrr;
+        try (PanelFixture fx = PanelFixture.open(prefs, current, modes)) {
+            Display display = fx.activity.videoOutput.getVideoDisplay();
+            // As Android does: the screen's own list is that of its current mode.
+            int[] now = Build.VERSION.SDK_INT >= 34 ? current.getSupportedHdrTypes()
+                    : new int[] {Display.HdrCapabilities.HDR_TYPE_HDR10};
+            Shadow.<ShadowDisplay>extract(display).setDisplayHdrCapabilities(display.getDisplayId(), 1000f, 400f, 0f, now);
+            fx.activity.streamHdr = GameStreamUiSetup.hdrRefusal(fx.activity, 0) == HdrPolicy.Refusal.NONE;
+            fx.prepareDisplay();
+            return (fx.activity.streamHdr ? "HDR" : "SDR") + ", mode "
+                    + fx.activity.getWindow().getAttributes().preferredDisplayModeId;
         }
     }
 

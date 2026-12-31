@@ -111,6 +111,7 @@ final class PreferenceReader {
             config.baseLaunchRefreshRateX100 = config.launchRefreshRateX100;
             config.applyVrrAvailability(com.limelight.binding.video.DisplayFrameRatePolicy.vrrOffered(context));
             config.enableHdr &= !PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr();
+            if (layers.source(HostStreamProfile.Field.HDR) != StreamLayers.Source.MAIN) config.hdrChosen = config.enableHdr;
         }
         if (config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE
                 && !caps.mayHave(HostCapabilities.Feature.PYROWAVE)) {
@@ -368,6 +369,7 @@ final class PreferenceReader {
         config.oscSteamControls = prefs.getBoolean(OSC_STEAM_CONTROLS_PREF_STRING, OSC_STEAM_CONTROLS_DEFAULT);
         config.enableHdr = prefs.getBoolean(ENABLE_HDR_PREF_STRING, DEFAULT_ENABLE_HDR)
                 && !PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr();
+        config.hdrChosen = config.enableHdr && !prefs.getBoolean(TipSettings.AUTO_HDR, false);
         config.hdrMaxBrightness = prefs.getBoolean(HDR_MAX_BRIGHTNESS_PREF_STRING, false);
         config.hdrWindowColorMode = prefs.getBoolean(HDR_WINDOW_COLOR_MODE_PREF_STRING, false);
         config.hdrFormat = HdrFormatChoice.fromPreference(

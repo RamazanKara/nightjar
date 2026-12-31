@@ -52,7 +52,7 @@ On iPhone and iPad, **HDR white level** sets how many nits of the picture show a
 
 A [Rubylight](https://github.com/RamazanKara/Rubylight) 3.0 PC lists the HDR formats it can send, and Nightjar picks the best one this device's screen and decoder show. Other hosts send HDR10. The overlay names the format in use, and a format that fell back says why.
 
-On Android, HDR10+ adds up to about 10 ms of decoding time on newer Snapdragon devices, whose decoders drop its data in their fastest mode. Choose **HDR format → HDR10 only** for the shortest delay.
+On Android, HDR10+ adds up to about 10 ms of decoding time on newer Snapdragon devices, whose decoders drop its data in their fastest mode. Choose **HDR format → HDR10 only** for the shortest delay. If you turned HDR on yourself and a TV or an external display shows it only in another mode, Nightjar switches to that mode (Android 14 or later) and says so when it lowers the refresh rate.
 
 | Format | What it needs here | Notes |
 | --- | --- | --- |

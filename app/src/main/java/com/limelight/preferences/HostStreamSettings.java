@@ -804,7 +804,7 @@ public class HostStreamSettings extends NightjarActivity {
             row(video, "codec", R.string.title_video_format, this::showCodec);
             row(video, "upscaling", R.string.title_upscaling, this::showUpscaling);
             row(video, "sharpness", R.string.title_upscaling_sharpness, this::showSharpness);
-            if (HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(activity.getWindowManager().getDefaultDisplay()))) {
+            if (HdrPolicy.offersHdr10(activity.getWindowManager().getDefaultDisplay())) {
                 row(video, "hdr_format", R.string.title_hdr_format, this::showHdrFormat);
             }
             if (DisplayFrameRatePolicy.vrrOffered(activity)) {

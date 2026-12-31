@@ -13,6 +13,8 @@ public final class HostNotices {
         VIRTUAL_DISPLAY_UNAVAILABLE, AUTOMATIC_QUALITY_UNAVAILABLE, PYROWAVE_UNAVAILABLE,
         // HDR on this PC: the screen, Android, the decoder or the PC lacks it.
         HDR_UNAVAILABLE,
+        // HDR was turned on and the screen shows it only at a lower refresh rate.
+        HDR_LOWERS_REFRESH,
         // Experimental full chroma that cannot run in HDR on this device (the stream is 8-bit SDR).
         PACKED_HDR_UNAVAILABLE,
         // PyroWave HDR that this device cannot show although the PC offers it.
