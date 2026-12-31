@@ -1071,15 +1071,15 @@ impl Panel {
     #[must_use]
     pub fn on_message(&self, message: nightjar_core::usb::UsbMessage) -> Option<Attachment> {
         let request_id = message.request_id();
-        let takes = matches!(message, nightjar_core::usb::UsbMessage::TunnelReady { .. });
+        let ready = || {
+            self.attachments()
+                .into_iter()
+                .find(|a| a.request_id == request_id && a.phase == Phase::Ready)
+        };
+        let before = ready();
         self.forwarder.on_message(message);
-        takes
-            .then(|| {
-                self.attachments()
-                    .into_iter()
-                    .find(|a| a.request_id == request_id && a.phase == Phase::Ready)
-            })
-            .flatten()
+        // Once: a PC that says it again must not have the device opened twice.
+        if before.is_some() { None } else { ready() }
     }
 
     /// Opens the device of `waited` for the PC again, on a thread. One that can't be opened
