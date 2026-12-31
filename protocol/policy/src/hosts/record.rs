@@ -107,11 +107,13 @@ pub struct SharedHostFields {
     pub notices: BTreeSet<String>,
     pub full_chroma: full_chroma::Memory,
     pub internet_play: Option<String>,
-    /// On how many days this device looked for the PC since it last answered. Days on which the
-    /// app was not used say nothing about the PC, so they are not in it.
+    /// On how many days this device looked for the PC in its network since it last answered. Days
+    /// on which the app was not used, or used elsewhere, say nothing about the PC, so they are not
+    /// in it.
     #[serde(skip_serializing_if = "is_zero")]
     pub missed_days: u32,
-    /// The last of those days, counted from 1970.
+    /// The last day that was counted, from 1970. An answer leaves it, so a PC that comes and goes
+    /// is counted, and saved, once a day.
     #[serde(skip_serializing_if = "is_zero")]
     pub missed_day: u32,
     /// It was paired and lost its certificate: the player knows this PC.
@@ -150,7 +152,6 @@ impl SharedHostFields {
 
     pub fn answered(&mut self) {
         self.missed_days = 0;
-        self.missed_day = 0;
     }
 
     pub fn can_wake(&self) -> bool {
@@ -217,7 +218,9 @@ mod missed_day_tests {
         assert_eq!(pc.missed_days, 7);
         assert!(!pc.miss(day + 6), "back again: kept rather than dropped");
         pc.answered();
-        assert_eq!(pc, SharedHostFields::default());
-        assert!(pc.miss(day + 7), "and counted from now on");
+        assert_eq!(pc.missed_days, 0);
+        assert!(!pc.miss(day + 4_000), "that day was counted");
+        assert!(pc.miss(day + 4_001));
+        assert_eq!(pc.missed_days, 1);
     }
 }

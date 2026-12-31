@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use nightjar_policy::hosts::{
-    CandidateSlot, EndpointSlot, HostReachState, filter_probe_plan_for_vpn, has_non_wan_candidate,
-    is_tunnel_address, is_wan_candidate, path_plan, poll::is_wan_address, probe_plan_with_extras,
+    CandidateSlot, EndpointSlot, HostReachState, Whereabouts, filter_probe_plan_for_vpn,
+    has_non_wan_candidate, is_tunnel_address, is_wan_candidate, path_plan, poll::is_wan_address,
+    probe_plan_with_extras,
 };
 
 use crate::http::{ServerInfo, certificate_sha256_der};
@@ -1112,10 +1113,13 @@ impl HostManager {
                 let prev_vpn_stun = t.snapshot.needs_vpn_stun;
                 if offline_now {
                     t.snapshot.state = HostReachState::Offline;
-                    // Once a day, and not for a paired PC. The list does not show it.
+                    // Once a day, only where the PC could have answered, and not for a paired PC.
+                    // The list does not show it.
+                    let at_home = t.snapshot.entry.shared.server_certificate.is_none()
+                        && self.whereabouts(&t.snapshot.entry) == Whereabouts::MaybeHome;
                     let shared = &mut t.snapshot.entry.shared;
                     let today = today();
-                    if shared.server_certificate.is_none()
+                    if at_home
                         && shared.miss(today)
                         && let Ok(Some((days, day))) = self.inner.store.note_missed(uuid, today)
                     {

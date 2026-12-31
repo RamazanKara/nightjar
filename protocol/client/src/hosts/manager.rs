@@ -342,7 +342,7 @@ impl HostManager {
     /// never goes from a list on the screen.
     pub fn drop_stale_discoveries(config_dir: &Path) -> io::Result<usize> {
         let meta = HostMetaStore::open(config_dir);
-        let dropped = HostStore::open(config_dir).prune_stale_unpaired(&meta.used_hosts())?;
+        let dropped = HostStore::open(config_dir).prune_stale_unpaired(&meta.used_hosts()?)?;
         for uuid in &dropped {
             meta.forget(uuid)?;
         }

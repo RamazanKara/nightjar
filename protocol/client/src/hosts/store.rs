@@ -103,7 +103,10 @@ impl HostEntry {
             && shared.quit_on_leave.is_empty()
             && shared.notices.is_empty()
             && shared.full_chroma == Default::default()
-            && self.extra.keys().all(|key| key == SIBLING_OF)
+            && self
+                .extra
+                .iter()
+                .all(|(key, value)| key == SIBLING_OF || holds_nothing(value))
             && found_at.clone().next().is_some()
             && found_at
                 .chain(shared.other_addresses.iter().map(String::as_str))
@@ -140,6 +143,16 @@ pub struct HostStore {
     read_only: bool,
     lock: Arc<std::sync::Mutex<()>>,
     unreadable: Arc<UnreadableGuard>,
+}
+
+/// What a TV's save writes for the settings a PC does not have.
+fn holds_nothing(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Array(list) => list.is_empty(),
+        Value::Object(map) => map.is_empty(),
+        _ => false,
+    }
 }
 
 fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> HostEntry {

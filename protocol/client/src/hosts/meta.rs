@@ -375,17 +375,20 @@ impl HostMetaStore {
         Ok(true)
     }
 
-    /// The PCs the player did something with: everything here but what a poll alone keeps.
-    pub fn used_hosts(&self) -> BTreeSet<String> {
+    /// The PCs the player did something with: everything here but what a poll alone keeps. An
+    /// error when the file is there and cannot be read, as nobody knows then.
+    pub fn used_hosts(&self) -> io::Result<BTreeSet<String>> {
         let _guard = self.file.lock();
         let file = self.read_unlocked();
-        file.hosts
+        self.file.check_read()?;
+        Ok(file
+            .hosts
             .into_iter()
             .filter_map(|(uuid, mut entry)| {
                 entry.capabilities = None;
                 (!entry.is_empty()).then_some(uuid)
             })
-            .collect()
+            .collect())
     }
 
     /// Drops all metadata for `uuid` (notices, packed modes, capabilities, alias, pinned address,

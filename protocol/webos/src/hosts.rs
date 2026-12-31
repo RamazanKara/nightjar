@@ -240,6 +240,13 @@ impl CoverJob {
     }
 }
 
+/// The saved PCs, without those only ever discovered that are long gone.
+fn open_list(dir: &Path) -> std::io::Result<HostManager> {
+    // A list that can't be written stays as it is.
+    let _ = HostManager::drop_stale_discoveries(dir);
+    HostManager::open(dir, None)
+}
+
 // Explicit polls bypass the host manager's pause, even on a worker that was already running.
 fn refresh_if_visible(manager: &HostManager, uuid: &str) {
     if !crate::app::in_background() {
@@ -250,7 +257,7 @@ fn refresh_if_visible(manager: &HostManager, uuid: &str) {
 impl Hosts {
     pub fn open(events: Sender<Event>) -> Result<Self, String> {
         let dir = crate::paths::data_dir();
-        let manager = HostManager::open(&dir, None).map_err(|e| e.to_string())?;
+        let manager = open_list(&dir).map_err(|e| e.to_string())?;
         manager.pool().set_device_name("LG TV (Nightjar)");
         let tx = events.clone();
         manager.set_listener(Some(Arc::new(move |_snapshot: &HostSnapshot| {
@@ -1566,6 +1573,44 @@ mod tests {
             assert_eq!(later.quits_on_leave("game", 7), on);
             assert_eq!(later.own_wake_macs, pc.own_wake_macs);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The TV writes every PC with its settings, also those that have none.
+    #[test]
+    fn the_list_opens_without_long_gone_discoveries_but_keeps_typed_pcs() {
+        let dir = std::env::temp_dir().join(format!("nightjar-tv-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create dir");
+        let saved = nightjar_core::hosts::HostStore::open(&dir);
+        for id in ["found", "set up", "typed", "typed, then found"] {
+            let mut entry = HostEntry::default();
+            entry.shared.unique_id = id.into();
+            entry.shared.address = "192.168.1.10".into();
+            entry.shared.http_port = 47989;
+            entry.shared.manual = id.starts_with("typed");
+            entry.sync_slots_from_shared();
+            if id == "typed, then found" {
+                entry.local_endpoint = EndpointSlot::new("192.168.1.11", 47989);
+                entry.sync_shared_from_slots();
+            }
+            entry.shared.missed_days = 30;
+            saved.replace_entry(entry).expect("save");
+        }
+        let store = nightjar_desktop_config::config::Store::at(dir.clone()).expect("store");
+        let mut records = store.hosts();
+        for pc in records.iter_mut().filter(|pc| pc.unique_id == "set up") {
+            pc.settings = Some(serde_json::from_str(r#"{"fps":60}"#).expect("settings"));
+        }
+        store.save_hosts(&records).expect("save");
+        let manager = open_list(&dir).expect("open");
+        let mut ids: Vec<_> = manager
+            .snapshots()
+            .into_iter()
+            .map(|pc| pc.entry.shared.unique_id)
+            .collect();
+        ids.sort();
+        assert_eq!(ids, ["set up", "typed", "typed, then found"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

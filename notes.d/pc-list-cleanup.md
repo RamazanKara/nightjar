@@ -1,2 +1,2 @@
 ## en
-- PCs that were only found on the network once no longer stay in the list forever. One that did not answer on 30 days of use leaves it. PCs you paired, added by hand or gave a name stay. Thanks to **harleybong** (@harleybong, [#531](https://github.com/RamazanKara/nightjar/pull/531)).
+- On Android and LG TVs, a PC that was only found on the network now leaves the list after 30 days on which Nightjar looked for it in the PC's network and got no answer. PCs you paired, added by hand, named or changed a setting for stay. Thanks to **harleybong** (@harleybong, [#531](https://github.com/RamazanKara/nightjar/pull/531)).

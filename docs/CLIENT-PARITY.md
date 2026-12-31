@@ -26,7 +26,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Feature | Android | Windows | Linux | Notes |
 | --- | --- | --- | --- | --- |
 | Discovery, manual addresses, IPv6, Wake-on-LAN | Yes | Yes | Yes | |
-| Leave out PCs that were only discovered and did not answer on 30 days of use | Yes | No | No | `HostManager::drop_stale_discoveries` at the start of the list, counted by its polls. The desktop, iPhone and Apple TV apps poll and save a list of their own. |
+| Leave out PCs that were only discovered and did not answer on 30 days on which the app looked for them in their network | Yes | No | No | `HostManager::drop_stale_discoveries` at the start of the list, counted by its polls. LG TVs do the same. The desktop, iPhone and Apple TV apps poll and save a list of their own. |
 | Startup screen: PCs, last game or a chosen game, with countdown and guard | Yes | Yes | Yes | The decision is shared (`nightjar-policy`'s `open_play`). |
 | Launch at sign-in | No | Yes | Yes | Run value on Windows; a launch agent on a Mac; XDG autostart on Linux (a removed package leaves the per-user entry, which `TryExec` makes the desktop skip), the Background portal in a Flatpak. A start at sign-in waits up to a minute for the network. Android has no sign-in start. |
 | "Continue" with the last game on the app icon's long press | Yes | No | No | An Android launcher feature. |
