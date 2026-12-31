@@ -197,6 +197,11 @@ public class FullRangePolicyTest {
         assertEquals("2944x1840 color 2130708361 standard 1 transfer 3 range 1",
                 FullRangePolicy.outputDescription(full));
 
+        // The rate the decoder itself works with: MediaTek's TV decoders can put a guess in place of the stream's.
+        full.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+        assertEquals("2944x1840 color 2130708361 standard 1 transfer 3 range 1 rate 30",
+                FullRangePolicy.outputDescription(full));
+
         MediaFormat withoutRange = MediaFormat.createVideoFormat("video/raw", 1920, 1080);
         withoutRange.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
         assertEquals("1920x1080 color ? standard 1 transfer ? range ?",

@@ -558,10 +558,9 @@ final class GameVideoOutput {
      * no such TVs.
      */
     boolean keepsLayerOverVideo() {
-        boolean mt5896 = "mt5896".equalsIgnoreCase(Build.HARDWARE);
-        boolean mediaTek = mt5896 || "mtktv".equalsIgnoreCase(Build.HARDWARE);
+        boolean mediaTek = "mt5896".equalsIgnoreCase(Build.HARDWARE) || "mtktv".equalsIgnoreCase(Build.HARDWARE);
         if (!mediaTek || !isTelevision() || !"auto".equals(compositorDebugMode())) return false;
-        if (!mt5896 || !"TCL".equalsIgnoreCase(Build.MANUFACTURER)) return true;
+        if (!"TCL".equalsIgnoreCase(Build.MANUFACTURER)) return true;
         if (tclSoftwareVersion == null) tclSoftwareVersion = TclTvPolicy.readSoftwareVersion();
         return TclTvPolicy.keepsCompositorLayer(tclSoftwareVersion);
     }

@@ -401,7 +401,6 @@ public class GameTvDisplayCompatibilityTest {
     public void fixedTclFirmwareLeavesTheStartupLayerOffAndUnreadableKeepsIt() {
         String hardware = android.os.Build.HARDWARE, maker = android.os.Build.MANUFACTURER;
         try {
-            org.robolectric.shadows.ShadowBuild.setHardware("mt5896");
             org.robolectric.shadows.ShadowBuild.setManufacturer("TCL");
             shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
                     .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
@@ -413,14 +412,18 @@ public class GameTvDisplayCompatibilityTest {
                     {"", "true"},
                     {"V8-T653T01-unknown", "true"},
             };
-            for (String[] c : cases) {
-                org.robolectric.shadows.ShadowSystemProperties.override("persist.software.version_id", c[0]);
-                Game game = connecting();
-                start(game);
-                boolean kept = Boolean.parseBoolean(c[1]);
-                assertEquals("firmware '" + c[0] + "'", kept, game.videoOutput.keepsLayerOverVideo());
-                assertEquals("firmware '" + c[0] + "'", kept, game.videoOutput.compositorHeartbeat != null);
-                assertEquals("firmware '" + c[0] + "'", kept, !game.videoOutput.steadyLayerSummary().isEmpty());
+            for (String hw : new String[] {"mt5896", "mtktv"}) {
+                org.robolectric.shadows.ShadowBuild.setHardware(hw);
+                for (String[] c : cases) {
+                    org.robolectric.shadows.ShadowSystemProperties.override("persist.software.version_id", c[0]);
+                    Game game = connecting();
+                    start(game);
+                    boolean kept = Boolean.parseBoolean(c[1]);
+                    String tv = hw + " firmware '" + c[0] + "'";
+                    assertEquals(tv, kept, game.videoOutput.keepsLayerOverVideo());
+                    assertEquals(tv, kept, game.videoOutput.compositorHeartbeat != null);
+                    assertEquals(tv, kept, !game.videoOutput.steadyLayerSummary().isEmpty());
+                }
             }
         } finally {
             org.robolectric.shadows.ShadowBuild.setHardware(hardware);
