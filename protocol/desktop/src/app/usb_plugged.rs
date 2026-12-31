@@ -111,6 +111,21 @@ impl Usb {
         }
     }
 
+    /// Whether a start waits for `host`: something plugged in here comes along, and the PC has not
+    /// told yet whether it takes that before the game. The ports count until they were looked at.
+    fn awaits(&self, host: &hosts::Host, settings: &config::Settings, once: &[String]) -> bool {
+        let native = &host.native;
+        let known = native.capabilities.as_ref();
+        let (told, takes) = (known.is_some(), ports::takes_ahead(known));
+        if !host.native_api() || told && !takes || !told && native.error.is_some() {
+            return false;
+        }
+        match &self.found {
+            None => true,
+            Some(_) => !told && !self.along(settings, once).devices.is_empty(),
+        }
+    }
+
     fn plugged(&self) -> Option<Vec<Plugged>> {
         Some(self.found.as_ref()?.iter().map(plugged_in).collect())
     }
@@ -239,12 +254,47 @@ impl App {
         changed
     }
 
+    /// The PC a shortcut, Steam or the command line starts a game on, and its settings, while a model
+    /// may come along with it.
+    fn usb_start(&self) -> Option<(u64, config::Settings)> {
+        let id = self.cli.as_ref().filter(|cli| cli.brings_usb())?.host;
+        if !nightjar_desktop_ui::device::HAS_USB_DEVICES || self.launcher.tv {
+            return None;
+        }
+        let launcher = &self.launcher;
+        let network = launcher.network.kind(&launcher.profiles.home_wifi);
+        let base = launcher.profiles.settings(&launcher.settings, network);
+        let settings = self.hosts.get(id)?.record.settings(&base);
+        let marked = settings.usb_auto_forwarding && !settings.usb_auto.is_empty();
+        (marked || !launcher.usb.once(id).is_empty()).then_some((id, settings))
+    }
+
+    /// Whether that start waits to hear what the PC takes ([`Usb::awaits`]). The ports and the PC are
+    /// asked at once, so that it seldom has to.
+    pub(super) fn usb_awaited(&mut self) -> bool {
+        let Some((id, settings)) = self.usb_start() else {
+            return false;
+        };
+        self.usb.look(true);
+        let once = self.launcher.usb.once(id);
+        let Some(host) = self.hosts.get(id) else {
+            return false;
+        };
+        let waits = self.usb.awaits(host, &settings, once);
+        // Most often it is being asked already, as every PC that answers is.
+        if waits && host.native.capabilities.is_none() {
+            self.hosts.refresh_native(id, false);
+        }
+        waits
+    }
+
     /// Asks in the launcher about a device that was just plugged in.
     pub(crate) fn usb_ask(&mut self, hosts: &nightjar_desktop_ui::hosts::Hosts) {
         // One that comes along goes to the PC before the launch, so it has to be known then.
         let watched = self.launcher.usb_shown()
             || self.launcher.usb_may_ask(hosts)
-            || self.launcher.usb_comes_along(hosts);
+            || self.launcher.usb_comes_along(hosts)
+            || self.usb_start().is_some();
         self.usb.look(watched);
         if !watched {
             return;
@@ -499,6 +549,77 @@ mod tests {
             needs: None,
             asks: None,
         }
+    }
+
+    /// Nobody without a marked, plugged-in device waits, nor does a start on a PC that takes none.
+    #[test]
+    fn a_start_from_a_shortcut_waits_only_for_a_pc_that_has_not_told_what_it_takes() {
+        use crate::hosts::tests::{info_lands, native_caps, native_info, native_lands};
+        use nightjar_core::http::native_api::usb::{UsbHost, UsbHostState};
+        let usb_caps = |version, state| {
+            let mut caps = native_caps(&["usb"], false);
+            caps.files.usb = true;
+            caps.capabilities.usb = Some(UsbHost { version, state });
+            caps
+        };
+        let answered = |info| {
+            let record = crate::hosts::tests::paired_record("uid");
+            let mut hosts =
+                hosts::Hosts::without_discovery(vec![record], std::sync::Arc::new(|| {}));
+            let id = hosts.list[0].id;
+            info_lands(&mut hosts, id, info);
+            hosts
+        };
+        let marked = config::Settings {
+            usb_auto: vec!["046d:c24f".into()],
+            ..Default::default()
+        };
+        let mut usb = Usb::new(std::sync::Arc::new(|| {}));
+        let mut hosts = answered(native_info());
+        let id = hosts.list[0].id;
+        assert!(
+            usb.awaits(&hosts.list[0], &marked, &[]),
+            "the ports are read"
+        );
+        usb.found = Some(vec![found("1-3", 0x044f, 0xb10a, "T.16000M")]);
+        assert!(
+            !usb.awaits(&hosts.list[0], &marked, &[]),
+            "it is not plugged in"
+        );
+        usb.found = Some(vec![found("1-2", 0x046d, 0xc24f, "G29")]);
+        assert!(usb.awaits(&hosts.list[0], &marked, &[]));
+        assert!(
+            !usb.awaits(&hosts.list[0], &Default::default(), &[]),
+            "it is not marked"
+        );
+        hosts.list[0].native.error = Some("no answer".into());
+        assert!(!usb.awaits(&hosts.list[0], &marked, &[]), "it did not tell");
+        hosts.list[0].native.error = None;
+
+        // The PC has told: the wheel is what the launch brings.
+        native_lands(&mut hosts, id, usb_caps(3, UsbHostState::Ready));
+        assert!(!usb.awaits(&hosts.list[0], &marked, &[]));
+        assert_eq!(usb.along(&marked, &[]).devices[0].busid, "1-2");
+        usb.found = None;
+        assert!(
+            usb.awaits(&hosts.list[0], &marked, &[]),
+            "the ports are read"
+        );
+
+        // Nothing goes there before the game, so nothing waits, not even for the ports.
+        for caps in [
+            usb_caps(2, UsbHostState::Ready),
+            usb_caps(3, UsbHostState::NeedsSetup),
+            native_caps(&[], false),
+        ] {
+            let mut hosts = answered(native_info());
+            let id = hosts.list[0].id;
+            native_lands(&mut hosts, id, caps);
+            assert!(!usb.awaits(&hosts.list[0], &marked, &[]));
+        }
+        let mut old = native_info();
+        old.capabilities = nightjar_core::http::HostCapabilities::UNKNOWN;
+        assert!(!usb.awaits(&answered(old).list[0], &marked, &[]));
     }
 
     /// The launch waits for what is plugged in, comes along and can go; nothing else is worth a wait.

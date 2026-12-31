@@ -1506,6 +1506,11 @@ impl App {
             .probe
             .as_ref()
             .map_or(timeout, |probe| timeout.min(ceil_ms(probe.remaining())));
+        let timeout = self
+            .cli
+            .as_ref()
+            .and_then(cli::CliLaunch::usb_left)
+            .map_or(timeout, |left| timeout.min(ceil_ms(left)));
         let wake_before = LAUNCHER_WAKE_EVENTS.with(Cell::get);
         if self.wait_launcher_events(timeout, seen) {
             state_changed = true;

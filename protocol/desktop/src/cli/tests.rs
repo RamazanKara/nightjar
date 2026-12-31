@@ -638,6 +638,7 @@ fn seen(answered: bool, apps: AppsSeen) -> Seen {
         waking: false,
         busy: false,
         confirming: false,
+        usb: false,
     }
 }
 
@@ -724,6 +725,49 @@ fn the_running_app_is_resumed_and_another_one_is_an_error() {
         c.next(&running(vec![resume_tile], Some((1, None)), false)),
         Step::Launch(7, 8, false)
     );
+}
+
+/// A wheel that comes along holds the start until the PC has told what it takes, 2 seconds at most.
+#[test]
+fn a_start_waits_a_moment_for_the_pc_that_a_usb_device_comes_along_to() {
+    let apps = || AppsSeen::Loaded(vec![app(5, "", "Desktop")]);
+    let coming = |usb| Seen {
+        usb,
+        ..seen(true, apps())
+    };
+    let mut c = cli(Some("desktop"), false);
+    assert_eq!(c.usb_left(), None);
+    assert_eq!(c.next(&coming(false)), Step::Launch(7, 5, false));
+
+    for keep_open in [false, true] {
+        let start = || {
+            let mut c = cli(Some("desktop"), false);
+            c.launch.keep_open = keep_open;
+            assert_eq!(c.next(&coming(true)), Step::Wait);
+            assert!(c.usb_left().is_some_and(|left| left <= USB_LIMIT));
+            c
+        };
+        let launch = if keep_open {
+            Step::Play(7, 5)
+        } else {
+            Step::Launch(7, 5, false)
+        };
+        let mut told = start();
+        assert_eq!(told.next(&coming(false)), launch);
+        let mut silent = start();
+        silent.usb_since = Some(Instant::now() - USB_LIMIT);
+        assert_eq!(silent.usb_left().unwrap_or_default(), Duration::ZERO);
+        assert_eq!(silent.next(&coming(true)), launch);
+    }
+
+    let mut c = cli(Some("desktop"), false);
+    assert!(c.brings_usb());
+    c.next(&coming(false));
+    assert!(!c.brings_usb(), "launched");
+    assert!(!cli(None, false).brings_usb(), "only the app list opens");
+    let mut c = cli(Some("desktop"), false);
+    c.launch.join = Some(9);
+    assert!(!c.brings_usb(), "a second screen");
 }
 
 #[test]
@@ -1215,6 +1259,7 @@ fn second_screen_join_launches_immediately_via_host_seen_without_waiting_for_app
                 waking: false,
                 busy: false,
                 confirming: false,
+                usb: false,
             }),
             Step::Launch(id, 77, true),
             "--second-screen-join must launch immediately without stalling on LoadApps"

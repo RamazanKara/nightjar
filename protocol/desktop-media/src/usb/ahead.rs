@@ -43,7 +43,7 @@ pub struct Along {
 }
 
 /// Whether the PC takes devices from here, and before a launch.
-fn takes_ahead(native: Option<&NativeCapabilities>) -> bool {
+pub fn takes_ahead(native: Option<&NativeCapabilities>) -> bool {
     native
         .filter(|native| native.offers_usb_forwarding())
         .and_then(|native| native.capabilities.usb.as_ref())

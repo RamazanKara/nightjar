@@ -1413,7 +1413,7 @@ fn the_bandwidth_test_is_offered_only_where_the_pc_has_one() {
     );
 }
 
-pub(super) fn paired_record(unique_id: &str) -> HostRecord {
+pub(crate) fn paired_record(unique_id: &str) -> HostRecord {
     HostRecord {
         pace: None,
         unique_id: unique_id.into(),

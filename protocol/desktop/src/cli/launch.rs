@@ -11,6 +11,8 @@ pub(super) const START_LIMIT: Duration = Duration::from_secs(60);
 /// How long a launched stream gets to start: a backstop, the connection's own steps time out
 /// sooner.
 pub(super) const LAUNCH_LIMIT: Duration = Duration::from_secs(180);
+/// How long a start waits to hear whether the PC takes the USB devices that come along.
+pub(super) const USB_LIMIT: Duration = Duration::from_secs(2);
 
 /// A saved PC as `find_host` sees it.
 pub struct HostEntry<'a> {
@@ -168,6 +170,8 @@ pub struct Seen {
     pub busy: bool,
     /// The launcher asks the user to confirm closing the app the PC runs.
     pub confirming: bool,
+    /// A USB device comes along, and the PC has not told yet whether it takes one before the game.
+    pub usb: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -205,6 +209,8 @@ pub struct CliLaunch {
     apps_asked: bool,
     /// The PC was asked to wake up. Once is enough: the wake sends again by itself.
     wake_asked: bool,
+    /// Since when only [`Seen::usb`] holds the start up.
+    pub(super) usb_since: Option<Instant>,
     /// When the current phase began.
     pub(super) started: Instant,
     /// The user cancelled the launch, or the wake before it.
@@ -255,6 +261,7 @@ impl CliLaunch {
             phase: Phase::Starting,
             apps_asked: false,
             wake_asked: false,
+            usb_since: None,
             started: Instant::now(),
             cancelled: false,
             failed: None,
@@ -366,6 +373,7 @@ impl CliLaunch {
                 self.in_time(Step::Wait)
             }
             AppsSeen::Failed(e) => Step::Fail(format!("could not load the apps: {e}")),
+            AppsSeen::Loaded(_) if seen.usb && self.usb_in_time() => Step::Wait,
             AppsSeen::Loaded(apps) if self.launch.keep_open => match find_app(apps, &wanted) {
                 Ok(app) => Step::Play(self.host, app.id),
                 Err(why) => Step::Fail(why),
@@ -418,6 +426,26 @@ impl CliLaunch {
         } else {
             step
         }
+    }
+
+    fn usb_in_time(&mut self) -> bool {
+        self.usb_since.get_or_insert_with(Instant::now).elapsed() < USB_LIMIT
+    }
+
+    /// How long the start still waits for [`Seen::usb`], while it does.
+    pub fn usb_left(&self) -> Option<Duration> {
+        let since = self.usb_since.filter(|_| self.phase == Phase::Starting)?;
+        USB_LIMIT.checked_sub(since.elapsed())
+    }
+
+    /// Whether USB devices can come along before the game: a second screen brings none, and the
+    /// sides of a split screen take them once they run.
+    pub fn brings_usb(&self) -> bool {
+        self.phase == Phase::Starting
+            && self.waits()
+            && self.launch.app.is_some()
+            && self.launch.join.is_none()
+            && self.launch.split.is_none()
     }
 
     pub fn streaming_began(&mut self) {

@@ -19,6 +19,8 @@ import com.limelight.binding.usb.UsbAnswers;
 import com.limelight.binding.usb.UsbForwarding;
 import com.limelight.binding.usb.UsbTable;
 import com.limelight.nativeapi.KnownCapabilities;
+import com.limelight.nativeapi.NativeApiClient;
+import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativeCapabilities;
 import com.limelight.nativeapi.UsbHostState;
 import com.limelight.nvstream.http.NvApp;
@@ -43,6 +45,8 @@ import java.util.function.BooleanSupplier;
 final class GameUsb {
     /** How long the start of the game waits for the devices that come along, and for somebody in front of Android's question. */
     private static final long AHEAD_MS = 5000, ANSWER_MS = 60000, STEP_MS = 50;
+    /** How long it waits to hear what the PC takes, when nobody asked it yet: a shortcut or another app started the game. */
+    private static final long TOLD_MS = 2000;
     /** The question waits for a stream that is in front with nothing over it. A game that keeps the devices here asks nothing. */
     private static final long AGAIN_MS = 1000;
 
@@ -117,7 +121,10 @@ final class GameUsb {
     long bringAhead(BooleanSupplier givenUp) {
         if (!plays()) return 0;
         List<UsbDevice> plugged = UsbForwarding.comingAlong(game, game.prefConfig);
-        if (plugged.isEmpty() || !takesAhead(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID))) return launch;
+        String pc = game.getIntent().getStringExtra(Game.EXTRA_PC_UUID);
+        if (plugged.isEmpty()) return launch;
+        if (KnownCapabilities.of(pc) == null) hearFromPc(givenUp);
+        if (!takesAhead(pc)) return launch;
         if (launch == 0) launch = UsbForwarding.newLaunch();
         long named = launch;
         ahead = Coming.ON_THEIR_WAY;
@@ -151,6 +158,24 @@ final class GameUsb {
             coming = null;
         });
         return named;
+    }
+
+    private void hearFromPc(BooleanSupplier givenUp) {
+        NativeApiClient client = game.conn.nativeApiClient();
+        if (client == null) return;
+        Thread read = new Thread(() -> {
+            try {
+                client.capabilities();
+            } catch (NativeApiException e) {
+                LimeLog.warning("USB: the PC did not say what it takes: " + e.getMessage());
+            }
+        }, "USB before the launch");
+        read.start();
+        try {
+            for (long wait = TOLD_MS; wait > 0 && read.isAlive() && !givenUp.getAsBoolean(); wait -= STEP_MS) read.join(STEP_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** One side of two brings nothing before its launch: both would reach for the same device. It takes them once it runs. */

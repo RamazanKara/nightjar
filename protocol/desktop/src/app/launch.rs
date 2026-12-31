@@ -413,6 +413,7 @@ impl App {
     pub(crate) fn cli_step(&mut self) {
         let pending_reconnect = self.has_pending_device_reconnect();
         let starting = self.launch_pending();
+        let usb = self.usb_awaited();
         let Some(cli) = self.cli.as_mut() else { return };
         if cli.failed.is_some() {
             return;
@@ -431,6 +432,7 @@ impl App {
                 waking: self.waking.host() == Some(second.host),
                 busy: false,
                 confirming: false,
+                usb: false,
             };
             match second.next(&seen) {
                 cli::Step::Wait | cli::Step::OpenApps(_) => {}
@@ -490,6 +492,7 @@ impl App {
             waking: self.waking.host() == Some(cli.host),
             busy: self.streaming.is_some() || starting,
             confirming: self.pending_replace.is_some() || self.pin_pending.is_some(),
+            usb,
         };
         match cli.next(&seen) {
             cli::Step::Wait => {}

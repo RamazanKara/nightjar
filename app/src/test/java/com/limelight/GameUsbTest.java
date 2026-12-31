@@ -13,6 +13,8 @@ import android.view.KeyEvent;
 import com.limelight.binding.usb.UsbAnswers;
 import com.limelight.binding.usb.UsbGear;
 import com.limelight.binding.usb.UsbTable;
+import com.limelight.nativeapi.KnownCapabilities;
+import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.UsbCards;
 import com.limelight.ui.UsbQuestionCard.Stage;
@@ -32,7 +34,9 @@ import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.Assert.*;
@@ -47,6 +51,8 @@ public class GameUsbTest {
     private ActivityController<GameModernControlsTouchTest.StreamGame> controller;
     private Game game;
     private boolean takesUsb = true;
+    /** The PC, for a start that has to ask it first. */
+    private NativeApiClient pc;
 
     @Before
     public void stream() {
@@ -63,6 +69,7 @@ public class GameUsbTest {
         game.conn = new GameTouchInputTest.RecordingConnection() {
             @Override public boolean canSendInput() { return true; }
             @Override public boolean offersUsbForwarding() { return takesUsb; }
+            @Override public NativeApiClient nativeApiClient() { return pc; }
         };
     }
 
@@ -175,6 +182,42 @@ public class GameUsbTest {
         game.prefConfig.usbAutoForwarding = false;
         assertTrue("this game keeps them here", launch(() -> false, () -> { }) < 1000);
         assertNull(game.usbForwarding);
+    }
+
+    /** A shortcut's start can be the first to ask the PC. It asks only for a device that comes along, and not for long. */
+    @Test
+    public void aStartThatNobodyAskedThePcForHearsFromItFirst() throws Exception {
+        wheel();
+        KnownCapabilities.clear();
+        AtomicInteger asked = new AtomicInteger();
+        CountDownLatch over = new CountDownLatch(1);
+        pc = UsbGear.pc("pc", "ready", 3, () -> {
+            asked.incrementAndGet();
+            try {
+                over.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertTrue("one that stays here", launch(() -> false, () -> { }) < 1000);
+        assertEquals(0, asked.get());
+
+        comesAlong(true);
+        long took = launch(() -> false, () -> { });
+        assertEquals(1, asked.get());
+        assertTrue(took + " ms", took >= 1800 && took < 4000);
+        assertNull("the game starts without it", game.usbForwarding);
+        assertTrue("a stopped launch waits no longer", launch(() -> true, () -> { }) < 1000);
+        KnownCapabilities.clear();
+        over.countDown();
+
+        pc = null;
+        assertTrue("a PC without the native API", launch(() -> false, () -> { }) < 1000);
+        assertNull(game.usbForwarding);
+
+        pc = UsbGear.pc("pc", "ready", 3, () -> { });
+        launch(() -> game.usbForwarding != null, () -> { });
+        assertNotNull("it goes there before the game", game.usbForwarding);
     }
 
     @Test

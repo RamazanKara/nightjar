@@ -43,7 +43,7 @@ mod winusb;
 pub use nightjar_desktop_usb::busid;
 use nightjar_desktop_usb::{iso, libusb, plugged_in};
 
-pub use ahead::{Along, Coming};
+pub use ahead::{takes_ahead, Along, Coming};
 pub use auto::auto_key;
 #[cfg(target_os = "macos")]
 pub(crate) use auto::note_password_asked;
