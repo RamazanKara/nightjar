@@ -206,11 +206,12 @@ final class MediaCodecSession {
     /**
      * Newer Snapdragon decoders drop each picture's HDR10+ data once the output fence and decode-order output are both
      * on, however the data came in. Without the fence it arrives, but a picture takes longer: measured on one such chip,
-     * 13.4 instead of 6.3 ms at 1080p120, 16 instead of 6.5 ms at 60 fps. So the fence goes only where a PC that sends
-     * HDR10+ meets a screen that shows it. "HDR10 only" keeps the shorter delay.
+     * 13.4 instead of 6.3 ms at 1080p120, 16 instead of 6.5 ms at 60 fps. That is felt more than the data is seen, so
+     * the fence goes only for "HDR10+ (adds delay)", where a PC that sends HDR10+ meets a screen that shows it.
      */
     void keepHdr10PlusData(MediaFormat format, String mimeType) {
-        if (r.codecSelector.hostSendsHdr10Plus && !r.wantVulkan && !Boolean.FALSE.equals(r.currentHdrMode) &&
+        if (r.prefs != null && r.prefs.hdrFormat == HdrFormatChoice.HDR10_PLUS &&
+                r.codecSelector.hostSendsHdr10Plus && !r.wantVulkan && !Boolean.FALSE.equals(r.currentHdrMode) &&
                 directHdr10Plus(mimeType)) {
             VendorLowLatencyKeys.dropOutputFence(format);
         }
@@ -328,6 +329,11 @@ final class MediaCodecSession {
         r.configuredFormat = format;
         int hdr10PlusProfile = hdr10PlusProfileForMime(mimeType);
         boolean directHdr10Plus = directHdr10Plus(mimeType);
+        if (directHdr10Plus && VendorLowLatencyKeys.asksForFenceInDecodeOrder(format) &&
+                MediaCodecHelper.losesHdr10PlusWithFence(r.decoderFor(r.videoFormat).getName())) {
+            LimeLog.info("HDR10+ is left out, the stream is HDR10: this decoder needs longer for HDR10+");
+            directHdr10Plus = false;
+        }
         r.vulkanHelper.noteHdr10PlusSeen();
         r.directHdr10Plus = directHdr10Plus;
         r.directHdr10PlusProfileSupported = directHdr10Plus &&

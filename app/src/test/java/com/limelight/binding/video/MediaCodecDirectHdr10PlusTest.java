@@ -36,7 +36,9 @@ import org.robolectric.util.ReflectionHelpers;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -69,11 +71,15 @@ public class MediaCodecDirectHdr10PlusTest {
         static boolean refuseHdr10PlusProfile;
         static RuntimeException refuseParameters;
         static int dequeueIndex = 0;
+        static String lastName;
         static ByteBuffer inputBuffer = ByteBuffer.allocate(256);
 
         @Implementation public static MediaCodec createByCodecName(String name) throws IOException {
+            lastName = name;
             return MediaCodec.createDecoderByType("video/avc");
         }
+
+        @Implementation public String getName() { return lastName; }
 
         @Implementation public void configure(MediaFormat format, android.view.Surface surface,
                                               android.media.MediaCrypto crypto, int flags) {
@@ -246,14 +252,62 @@ public class MediaCodecDirectHdr10PlusTest {
 
     /** With the output fence a Snapdragon decoder hands pictures out without their HDR10+ data, but sooner. */
     @Test
-    public void theOutputFenceStaysExceptWhereItWouldCostHdr10Plus() {
+    public void theOutputFenceGoesOnlyWhereHdr10PlusWithMoreDelayIsChosen() {
         int[] plus = {Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS};
         int[] plain = {Display.HdrCapabilities.HDR_TYPE_HDR10};
-        assertFalse("HDR10+ from the PC to the screen", fenceAsked(plus, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, null));
-        assertTrue("a screen without HDR10+", fenceAsked(plain, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, null));
-        assertTrue("HDR10 only", fenceAsked(plus, HdrFormatChoice.HDR10, HdrFormatPolicy.PQ, null));
-        assertTrue("a PC that names no HDR formats", fenceAsked(plus, HdrFormatChoice.AUTO, 0, null));
-        assertTrue("the PC shows SDR", fenceAsked(plus, HdrFormatChoice.AUTO, HdrFormatPolicy.PQ, false));
+        HdrFormatChoice chosen = HdrFormatChoice.HDR10_PLUS;
+        assertFalse("HDR10+ from the PC to the screen", fenceAsked(plus, chosen, HdrFormatPolicy.PQ, null));
+        assertTrue("a screen without HDR10+", fenceAsked(plain, chosen, HdrFormatPolicy.PQ, null));
+        assertTrue("a PC that names no HDR formats", fenceAsked(plus, chosen, 0, null));
+        assertTrue("the PC shows SDR", fenceAsked(plus, chosen, HdrFormatPolicy.PQ, false));
+        for (HdrFormatChoice other : HdrFormatChoice.values()) {
+            if (other != chosen) assertTrue(other.name(), fenceAsked(plus, other, HdrFormatPolicy.PQ, null));
+        }
+    }
+
+    /** Automatic keeps the short delay on a decoder that loses HDR10+ for it, and the overlay says what is shown. */
+    @Test
+    @Config(sdk = 34)
+    public void automaticIsHdr10WhereTheDecoderLosesHdr10PlusAtItsFastest() {
+        Map<String, List<String>> declared = ReflectionHelpers.getStaticField(MediaCodecHelper.class, "vendorParameterCache");
+        List<String> older = Arrays.asList("vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable");
+        List<String> newer = Arrays.asList("vendor.qti-ext-dec-picture-order.enable",
+                "vendor.qti-ext-output-fence.enable", "vendor.qti-ext-output-fence.fence_type");
+        String[] decoders = {HEVC_HDR10, HEVC_HDR10_PLUS, AV1_HDR10, AV1_HDR10_PLUS};
+        try {
+            for (String decoder : decoders) declared.put(decoder, older);
+            assertFalse(MediaCodecHelper.hdr10PlusAddsDelay());
+            assertEquals("as before", "HDR10+", overlayWithHdr10PlusFromThePc(HdrFormatChoice.AUTO));
+
+            for (String decoder : decoders) declared.put(decoder, newer);
+            assertTrue(MediaCodecHelper.hdr10PlusAddsDelay());
+            assertEquals("HDR10", overlayWithHdr10PlusFromThePc(HdrFormatChoice.AUTO));
+            assertEquals("HDR10", overlayWithHdr10PlusFromThePc(HdrFormatChoice.NO_DOLBY_VISION));
+            assertEquals("HDR10+", overlayWithHdr10PlusFromThePc(HdrFormatChoice.HDR10_PLUS));
+        } finally {
+            for (String decoder : decoders) declared.remove(decoder);
+        }
+    }
+
+    private static String overlayWithHdr10PlusFromThePc(HdrFormatChoice choice) {
+        FakeCodec.parameters.clear();
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            setDisplayHdrTypes(activity.get(),
+                    Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS);
+            MediaCodecDecoderRenderer renderer = createRenderer(activity.get(), choice);
+            ReflectionHelpers.setField(renderer, "videoFormat", MoonBridge.VIDEO_FORMAT_H265_MAIN10);
+            ReflectionHelpers.setField(renderer, "initialWidth", 1920);
+            ReflectionHelpers.setField(renderer, "initialHeight", 1080);
+            ReflectionHelpers.setField(renderer, "refreshRate", 120);
+            ReflectionHelpers.setField(renderer, "currentHdrMode", Boolean.TRUE);
+            renderer.announcedHdrFormat = HdrFormatPolicy.PQ;
+            renderer.pickHdrFormat(HdrFormatPolicy.PQ, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false);
+            assertEquals(0, renderer.initializeDecoder(false));
+            byte[] picture = hevcAuWithHdr10Plus(HDR10_PLUS_T35_A);
+            MediaCodecHdrControl.noteDirectHdr10Plus(renderer, null, picture, picture.length);
+            return ReflectionHelpers.callStaticMethod(MediaCodecOverlayReport.class, "describeHdr",
+                    ReflectionHelpers.ClassParameter.from(MediaCodecDecoderRenderer.class, renderer));
+        }
     }
 
     private static boolean fenceAsked(int[] screen, HdrFormatChoice choice, int hostFormats, Boolean hdrNow) {

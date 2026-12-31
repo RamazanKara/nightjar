@@ -2436,7 +2436,7 @@ xml_default = "auto"
 scope = "layer"
 desktop_key = "hdr_format"
 shown_only = "while HDR is on"
-advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. On newer Snapdragon devices HDR10 only also saves the up to 10 ms of decoding time that HDR10+ costs there. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
+advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. On newer Snapdragon devices, whose decoders lose HDR10+ in their fastest mode, Automatic and No Dolby Vision show HDR10 instead of HDR10+; HDR10+ (adds delay) shows HDR10+ there for up to 10 ms more decoding time, never asks for Dolby Vision or HLG, and is listed only on such a device with an HDR10+ screen, or while it is selected. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
 
 [[android_setting]]
 key = "checkbox_hdr_window_color_mode"

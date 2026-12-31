@@ -46,11 +46,13 @@ final class StreamSettingsDisplayOptions {
         final List<int[]> modeSizes;
         final boolean foundHdr10;
         final boolean hasDolbyVision;
+        final boolean hasHdr10Plus;
         final boolean surround714Playable;
 
         DisplayCapabilities(int displayId, int pixelCount, String panelResolution, int maxSupportedResW,
                             float maxSupportedFps, int cutoutWidth, int cutoutHeight, List<int[]> modeSizes,
-                            boolean foundHdr10, boolean hasDolbyVision, boolean surround714Playable) {
+                            boolean foundHdr10, boolean hasDolbyVision, boolean hasHdr10Plus,
+                            boolean surround714Playable) {
             this.displayId = displayId;
             this.pixelCount = pixelCount;
             this.panelResolution = panelResolution;
@@ -61,6 +63,7 @@ final class StreamSettingsDisplayOptions {
             this.modeSizes = modeSizes;
             this.foundHdr10 = foundHdr10;
             this.hasDolbyVision = hasDolbyVision;
+            this.hasHdr10Plus = hasHdr10Plus;
             this.surround714Playable = surround714Playable;
         }
     }
@@ -135,7 +138,23 @@ final class StreamSettingsDisplayOptions {
         boolean hasDolbyVision = foundHdr10 && HdrPolicy.hasDolbyVision(hdrTypes);
         boolean surround714Playable = Surround714.playable(activity);
         return new DisplayCapabilities(displayId, pixelCount, panel, maxSupportedResW, maxSupportedFps,
-                cutoutWidth, cutoutHeight, modeSizes, foundHdr10, hasDolbyVision, surround714Playable);
+                cutoutWidth, cutoutHeight, modeSizes, foundHdr10, hasDolbyVision, HdrPolicy.hasHdr10Plus(hdrTypes), surround714Playable);
+    }
+
+    /** Lists "HDR10+ (adds delay)" only where that is so. Asking the decoder can take a while, so not on this thread. */
+    private static void offerHdr10Plus(StreamSettingsFragment fragment, Activity activity, boolean screenHasHdr10Plus) {
+        ListPreference formats = (ListPreference) fragment.findPreference(HdrFormatChoice.PREF_KEY);
+        CharSequence[] names = formats.getEntries();
+        CharSequence[] values = formats.getEntryValues();
+        removeValue(fragment, HdrFormatChoice.PREF_KEY, HdrFormatChoice.HDR10_PLUS.value, () -> { });
+        if (!screenHasHdr10Plus) return;
+        new Thread(() -> {
+            if (!MediaCodecHelper.hdr10PlusAddsDelay()) return;
+            activity.runOnUiThread(() -> {
+                formats.setEntries(names);
+                formats.setEntryValues(values);
+            });
+        }, "HDR10+ decoder probe").start();
     }
 
     static void configureDisplayAndMediaCapabilities(StreamSettingsFragment fragment, SwitchPreference hdr) {
@@ -192,12 +211,13 @@ final class StreamSettingsDisplayOptions {
             hdr.setSummary(R.string.summary_hdr_shield_firmware_update);
         }
 
-        if (foundHdr10 && !caps.hasDolbyVision) {
-            // A stored No Dolby Vision stays, listed: it counts again on a Dolby Vision screen.
+        if (foundHdr10) {
+            // A stored choice stays, listed: No Dolby Vision counts again on a Dolby Vision screen.
             String stored = ((ListPreference) fragment.findPreference(HdrFormatChoice.PREF_KEY)).getValue();
-            if (!HdrFormatChoice.NO_DOLBY_VISION.value.equals(stored)) {
+            if (!caps.hasDolbyVision && !HdrFormatChoice.NO_DOLBY_VISION.value.equals(stored)) {
                 removeValue(fragment, HdrFormatChoice.PREF_KEY, HdrFormatChoice.NO_DOLBY_VISION.value, () -> { });
             }
+            if (!HdrFormatChoice.HDR10_PLUS.value.equals(stored)) offerHdr10Plus(fragment, activity, caps.hasHdr10Plus);
         }
 
         // Add a listener to the FPS and resolution preference
