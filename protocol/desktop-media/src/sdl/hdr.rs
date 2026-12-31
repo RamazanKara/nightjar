@@ -278,6 +278,22 @@ pub fn window_screen_light(window: *mut SDL_Window) -> String {
     format!("{screen}, headroom {headroom:.2} by {by}")
 }
 
+/// Has the renderer of `window` read the HDR properties Nightjar wrote on the window, and tells the
+/// event loop, which knows the event by `mark` (`data2`). SDL's renderer hears only the window
+/// events SDL sends itself: one given to `SDL_PushEvent` never reaches it. SDL is linked in there,
+/// with the function it sends them by. The Linux test runs it on the same SDL.
+#[cfg(any(target_os = "ios", all(test, target_os = "linux")))]
+pub fn window_hdr_written(window: *mut SDL_Window, mark: i32) {
+    unsafe extern "C" {
+        fn SDL_SendWindowEvent(window: *mut SDL_Window, kind: SDL_EventType, data1: i32, data2: i32) -> bool;
+    }
+    // SAFETY: a live window on the main thread.
+    unsafe {
+        let hdr = SDL_GetBooleanProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_HDR_STATE_CHANGED, i32::from(hdr), mark);
+    }
+}
+
 /// Whether Windows can switch HDR on for the screen `window` is on.
 #[cfg(windows)]
 pub fn screen_hdr_switchable(window: *mut SDL_Window) -> bool {

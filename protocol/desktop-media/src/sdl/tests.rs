@@ -258,6 +258,41 @@ fn a_window_has_the_hdr_of_its_display_from_its_creation_on() {
     }
 }
 
+// iPhone Duo: the headroom written on the window never reached the renderer, which draws by its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_renderer_reads_the_hdr_written_on_its_window() {
+    const MARK: i32 = 0x4844;
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: on one thread under the lock; the window and its renderer go before SDL does.
+    unsafe {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, c"dummy".as_ptr());
+        assert!(SDL_InitSubSystem(SDL_INIT_VIDEO), "{}", error());
+        let window = SDL_CreateWindow(c"HDR written".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = SDL_CreateRenderer(window, c"software".as_ptr());
+        assert!(!renderer.is_null(), "{}", error());
+        let props = SDL_GetRendererProperties(renderer);
+        // SDL writes this one over whenever it reads the window again; its SDR output has 1.
+        SDL_SetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 9.0);
+        renderer::write_window_light(window, (1.0, 4.0));
+        let mut event: SDL_Event = std::mem::zeroed();
+        event.window.r#type = SDL_EVENT_WINDOW_HDR_STATE_CHANGED;
+        event.window.windowID = SDL_GetWindowID(window);
+        SDL_PushEvent(&mut event);
+        assert_eq!(SDL_GetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 0.0), 9.0, "a pushed event is lost on it");
+        SDL_FlushEvent(SDL_EVENT_WINDOW_HDR_STATE_CHANGED.0);
+        window_hdr_written(window, MARK);
+        assert_eq!(SDL_GetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 0.0), 1.0, "read again");
+        let kind = SDL_EVENT_WINDOW_HDR_STATE_CHANGED.0;
+        assert_eq!(SDL_PeepEvents(&mut event, 1, SDL_GETEVENT, kind, kind), 1, "and the event loop hears of it");
+        assert_eq!((event.window.data1, event.window.data2), (1, MARK));
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+    }
+}
+
 // nightjar#534: Windows switches a screen's HDR, and SDL is silent where its last report for the
 // window already said the same. Holds on a screen in HDR and on one in SDR.
 #[cfg(windows)]
