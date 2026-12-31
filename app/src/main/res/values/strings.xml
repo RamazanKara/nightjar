@@ -85,12 +85,12 @@
     <string name="error_usb_prohibited">Your device administrator has blocked USB access.</string>
     <string name="unable_to_pin_shortcut">Your launcher cannot add shortcuts.</string>
     <string name="video_decoder_init_failed">Video could not start on this device.</string>
-    <string name="no_video_received_error">The PC answered, but no video arrived. A firewall is probably blocking the stream.</string>
-    <string name="no_frame_received_error">No complete picture arrived from the PC.</string>
+    <string name="no_video_received_error">The PC answered, but no video arrived. A firewall is probably blocking the stream.\nAllow the streaming app in the PC’s firewall, then try again.</string>
+    <string name="no_frame_received_error">No complete picture arrived from the PC.\nThe network loses data. Connect this device or the PC by cable, or move closer to the router.</string>
     <string name="early_termination_error">The PC is showing protected video, which can’t be streamed. Close it on the PC, then start the stream again.</string>
     <string name="early_stop_error">The PC ended the stream before the first picture.\nThe game may have closed. Start it again.</string>
     <string name="host_failure_reason">The PC reported: %1$s</string>
-    <string name="frame_conversion_error">The PC couldn’t prepare the video.</string>
+    <string name="frame_conversion_error">The PC couldn’t prepare the video.\nTry again. If it keeps happening, restart the PC and update its graphics driver.</string>
     <string name="check_ports_msg">Ports to allow in the PC’s firewall, and to forward on the router if you play over the internet:</string>
 
     <!-- Start application messages -->
@@ -1190,7 +1190,7 @@
     <string name="low_latency_release_immediate">Immediate</string>
     <string name="custom_decoder_flags_hint" translatable="false">low-latency=1, operating-rate=120</string>
     <string name="tag_unused_fast_vsync_rate">Needs matching stream and display rate</string>
-    <string name="stream_ended_by_pc_error">The PC stopped the stream.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">The PC ended the stream unexpectedly.\nCheck the streaming app on the PC (%1$s).</string>
     <string name="library_unpaired">%1$s no longer knows this device. Pair with it again to see its games.</string>
     <string name="backup_restore_not_saved">Some settings could not be saved on this device, so the restore is incomplete. Free up storage, then restore the backup again.</string>
     <string name="applist_quit_other_device_confirm">Another device has this game open.\nQuit it on the PC? Unsaved progress is lost.</string>

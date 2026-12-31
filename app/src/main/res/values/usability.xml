@@ -1,7 +1,7 @@
 <resources>
     <string name="startup_connection_failed">Could not connect to the PC. Check that its streaming app is running, both devices can reach each other, and the PC firewall allows streaming. Then try again.</string>
     <string name="startup_permission_denied">The PC denied this request. In the PC’s web UI, enable this device and allow viewing or launching apps.</string>
-    <string name="startup_host_error">The PC could not start this stream.\n\nError %1$d</string>
+    <string name="startup_host_error">The PC could not start this stream.\nCheck the streaming app on the PC (error %1$d).</string>
     <string name="startup_invalid_host">The PC returned an invalid server version. Update or restart its streaming app and try again.</string>
     <string name="startup_virtual_display_unavailable">This PC has no virtual display, so it streams its own screen.</string>
     <string name="startup_not_paired">This device is no longer paired. Return to the PC list and pair it again.</string>
@@ -26,5 +26,5 @@
     <string name="pc_accessibility_actions">PC actions</string>
     <string name="app_details">Name: %1$s\nHDR supported: %2$s\nApp ID: %3$d</string>
     <string name="app_hdr_unknown">Unknown</string>
-    <string name="startup_stream_blocked">The PC answered, but the stream could not connect to it. A firewall is probably blocking the stream.</string>
+    <string name="startup_stream_blocked">The PC answered, but the stream could not connect to it. A firewall is probably blocking the stream.\nAllow the streaming app in the PC’s firewall, then try again.</string>
 </resources>

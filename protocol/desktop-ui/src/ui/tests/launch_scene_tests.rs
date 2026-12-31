@@ -429,22 +429,25 @@ fn only_a_missing_game_refreshes_the_original_pcs_loaded_list_and_keeps_details(
         let host = launch.host_id;
         f.connecting = None;
         let body = nightjar_desktop_config::failure_text::refused_text(404, reason);
-        let (summary, detail) = body.split_once("\n\n").unwrap();
         f.l.connection_failed(launch, body.clone(), None, failure);
         f.settle();
         let missing = failure == Failure::AppMissing;
-        assert!(shows(&f, summary) && !shows(&f, detail));
         assert_eq!(shows(&f, "Choose an app"), missing);
         assert_eq!(shows(&f, "Try again"), !missing);
-        click_text(&mut f, "Details");
-        f.settle();
-        assert!(shows(&f, detail));
         if missing {
+            // The library is read again: the PC's words only repeat why.
+            let (summary, detail) = body.split_once("\n\n").unwrap();
+            assert!(shows(&f, summary) && !shows(&f, detail));
+            click_text(&mut f, "Details");
+            f.settle();
+            assert!(shows(&f, detail));
             assert!(!shows(&f, "Test the network") && !shows(&f, "Stream settings"));
             let commands = click_in_dialog(&mut f, "Choose an app");
             assert!(matches!(commands.as_slice(),
                 [Command::ReadAppsAgain(read), Command::OpenApps(open)] if *read == host && *open == host));
         } else {
+            let page = body.lines().all(|said| shows(&f, said));
+            assert!(page, "the PC's reason stands on the page");
             assert!(matches!(
                 click_in_dialog(&mut f, "Try again").as_slice(),
                 [Command::RetryLaunch]
@@ -465,7 +468,7 @@ fn a_start_without_hdr_offers_this_one_stream_in_sdr() {
             let body = "On battery, Windows keeps HDR off. Plug in.\n\nHDR output unavailable";
             f.l.connection_failed(launch, body.into(), None, failure);
             f.settle();
-            assert!(shows(&f, "On battery, Windows keeps HDR off."));
+            assert!(shows(&f, "On battery, Windows keeps HDR off. Plug in."));
             assert!(shows(&f, "Try again"), "{size:?}");
             assert_eq!(shows(&f, "Play in SDR"), offered, "{size:?}");
             if offered {
@@ -744,6 +747,44 @@ fn wheel_scrolling_can_reveal_the_whole_diagnostic_without_moving_focus() {
     f.press(Key::Tab);
     let test = f.ctx.read_response(Id::unique("launch-test")).unwrap();
     assert!(test.has_focus() && f.ctx.content_rect().contains_rect(test.rect));
+}
+
+/// Why no picture came, the way to try again, back and to the details: all in sight without a scroll, on a
+/// phone held sideways and on a small screen too.
+#[test]
+fn a_start_without_a_picture_is_explained_at_one_look_in_a_low_window() {
+    for (size, ios, tv) in [
+        (vec2(844.0, 390.0), true, false),
+        (vec2(720.0, 480.0), false, false),
+        (vec2(960.0, 540.0), false, true),
+    ] {
+        for language in [Language::English, Language::German] {
+            let (mut f, launch) = launching();
+            f.size = size;
+            f.l.settings.language = language;
+            f.l.settings.reduce_motion = ReduceMotion::Reduce;
+            (f.l.ios, f.l.tv) = (ios, tv);
+            f.settle();
+            let timed_out = 0x8000_4005_u32 as i32;
+            let body = nightjar_desktop_config::failure_text::end_text(
+                timed_out,
+                47989,
+                Some(true),
+                Some("client video ping timed out"),
+            );
+            f.connecting = None;
+            let body = body.expect("words for it");
+            f.l.connection_failed(launch, body, None, Failure::Start);
+            f.settle();
+            for id in ["launch-retry", "launch-details", "launch-back"] {
+                let rect = f.ctx.read_response(Id::unique(id)).expect(id).rect;
+                assert!(
+                    f.ctx.content_rect().contains_rect(rect),
+                    "{size:?} {language:?} {id}: {rect:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

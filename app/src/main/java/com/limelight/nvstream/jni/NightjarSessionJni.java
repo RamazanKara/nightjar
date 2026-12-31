@@ -53,6 +53,18 @@ public final class NightjarSessionJni {
 
     public static native String terminationTextKey(int code);
 
+    /**
+     * Why a stream ended without a single picture ({@code connect_text::NoPicture}): blocked, pc_failed, lost, or null
+     * where {@link #terminationTextKey} says it best.
+     */
+    public static native String noPictureKey(int code, boolean keepsWhy, String reason);
+
+    /** What a page shows of a failure at once: its first paragraph, or a first sentence where that is a whole report. */
+    public static native String failureLead(String text);
+
+    /** {@code text} with what the PC {@code said} under what happened, ahead of any general advice. */
+    public static native String withPcWords(String text, String said);
+
     /** {@link #classifyStartupFailure}'s answers, {@code connect_text::StartupFailureKind} in order. */
     public static final int STARTUP_DECODER_FAILURE = 0;
     public static final int STARTUP_CONNECTION_MESSAGE = 1;

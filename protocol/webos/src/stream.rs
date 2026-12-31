@@ -468,7 +468,9 @@ struct EventListener {
     session_id: u64,
     /// The PC's HTTP port, which its stream's ports are counted from.
     http_port: u16,
-    /// Asks the PC why it ended the stream.
+    /// Whether the PC keeps why a stream failed; none for a stream that shows no picture.
+    keeps_why: Option<bool>,
+    /// Asks the PC why the stream ended.
     client: HostClient,
     /// What it answered [`Listener::host_failure`].
     said: Mutex<Option<String>>,
@@ -543,48 +545,44 @@ impl Listener for EventListener {
 
     fn connection_terminated(&self, error: i32) {
         logf!("the stream ended with code {error}");
-        let (events, session_id) = (self.events.clone(), self.session_id);
-        let ended = move |reason| {
+        let shown = self.media.frames.load(Ordering::Relaxed) > 0;
+        let no_picture_yet = self.keeps_why.filter(|_| !shown);
+        let (events, session_id, http_port) =
+            (self.events.clone(), self.session_id, self.http_port);
+        let ended = move |said: Option<String>| {
+            if let Some(said) = &said {
+                logf!("the PC reported: {said}");
+            }
             send_event(
                 &events,
                 Event::StreamEnded {
                     session_id,
                     code: error,
-                    reason,
+                    reason: end_text(error, http_port, no_picture_yet, said.as_deref()),
                 },
             );
         };
-        let text = termination_text(error, self.http_port);
-        // A stream the PC failed: it may say why, or that it was a guest's and the player ended it.
-        if let Some(text) = &text
-            && nightjar_policy::launch::host_ended_stream(error)
-        {
+        // The PC may say why it ended the stream or sent no picture, or that this was a guest's
+        // stream and the player ended it.
+        if nightjar_policy::launch::host_may_say_why(error, no_picture_yet == Some(true)) {
             // After a silence the session has asked already.
             let said = self.said.lock().unwrap_or_else(|p| p.into_inner()).take();
-            if let Some(said) = said {
-                logf!("the PC reported: {said}");
-                return ended(Some(failure_text::with_host_reason(
-                    text.clone(),
-                    Some(&said),
-                )));
+            if said.is_some() {
+                return ended(said);
             }
-            let (text, client, ended) = (text.clone(), self.client.detached(), ended.clone());
+            let (client, ended) = (self.client.detached(), ended.clone());
             let told = std::thread::Builder::new()
                 .name("stream-ended".into())
                 .spawn(move || {
-                    let said = answer_within(REASON_WAIT, move || {
+                    ended(answer_within(REASON_WAIT, move || {
                         client.server_info_https().ok()?.last_failure
-                    });
-                    if let Some(said) = &said {
-                        logf!("the PC reported: {said}");
-                    }
-                    ended(Some(failure_text::with_host_reason(text, said.as_deref())));
+                    }));
                 });
             if told.is_ok() {
                 return;
             }
         }
-        ended(text);
+        ended(None);
     }
 
     fn control_event(&self, event: ControlEvent) {
@@ -766,12 +764,18 @@ fn stage_words(stage: Stage) -> &'static str {
     }
 }
 
-/// Why a stream ended that nobody ended here; `None` when the PC ended it as asked.
-pub fn termination_text(code: i32, http_port: u16) -> Option<String> {
+/// Why a stream ended that nobody ended here ([`failure_text::end_text`]); `None` when the PC
+/// ended it as asked.
+fn end_text(
+    code: i32,
+    http_port: u16,
+    no_picture_yet: Option<bool>,
+    said: Option<&str>,
+) -> Option<String> {
     if code == nightjar_core::session::error::HOST_GONE {
         return Some(tr("The PC shut down, or its streaming app stopped.").into());
     }
-    failure_text::termination_text(code, http_port)
+    failure_text::end_text(code, http_port, no_picture_yet, said)
 }
 
 fn flow_error_text(e: LaunchFlowError) -> String {
@@ -1420,6 +1424,7 @@ fn connect(
         fec_gf16,
         ..Default::default()
     };
+    let keeps_why = info.capabilities.keeps_failure_reason();
     let config = SessionConfig {
         stream,
         location: Location::Auto,
@@ -1439,6 +1444,9 @@ fn connect(
         timeline,
         input_only: role == AppRole::InputOnly,
         remote_monitor: role == AppRole::RemoteMonitor,
+        first_video_wait: Duration::from_millis(u64::from(
+            nightjar_policy::launch::first_video_wait_ms(keeps_why, request.recovery.is_some()),
+        )),
         ..Default::default()
     };
     let host = HostInfo {
@@ -1462,6 +1470,7 @@ fn connect(
     let listener = Arc::new(EventListener {
         session_id,
         http_port: info.external_port,
+        keeps_why: (role != AppRole::InputOnly).then_some(keeps_why),
         client: client.detached(),
         said: Mutex::new(None),
         events: events.clone(),
@@ -1744,6 +1753,7 @@ mod tests {
         let listener = EventListener {
             session_id: 7,
             http_port: 47989,
+            keeps_why: Some(true),
             // Nothing listens here: a second question would have no answer to show.
             client: HostClient::new_unauthenticated("127.0.0.1", 1, "tv").unwrap(),
             said: Mutex::new(Some("The player removed you from the game".to_owned())),
@@ -1805,7 +1815,7 @@ mod tests {
         };
         assert_eq!(
             refused(503, "Encoder busy"),
-            "The PC could not start this stream.\n\nThe PC reported: Encoder busy (error 503)"
+            "The PC could not start this stream.\nThe PC reported: Encoder busy (error 503)"
         );
         assert!(refused(500, "").contains("(error 500)"));
         let unreachable = flow_error_text(LaunchFlowError::Http(HttpError::Io(
@@ -1821,9 +1831,9 @@ mod tests {
             assert_eq!(flow_error_text(gone), APP_GONE);
         }
         assert!(!flow_error_text(LaunchFlowError::InputOnlyOtherGame).contains("InputOnly"));
-        assert_eq!(termination_text(0, 47989), None);
+        assert_eq!(end_text(0, 47989, Some(true), None), None);
         for code in [-1, 104, 110, -100, -101, -102, -108, 0x8000_4005_u32 as i32] {
-            let text = termination_text(code, 47989).unwrap();
+            let text = end_text(code, 47989, None, None).unwrap();
             assert!(!text.contains("(1") && !text.contains("(-"), "{text}");
         }
     }

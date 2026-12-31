@@ -346,6 +346,19 @@ fn waking_a_pc_goes_on_until_it_answers_and_offers_to_retry() {
     );
 }
 
+/// The page then says "The stream could not start" and offers to try again, as on the other devices.
+#[test]
+fn an_end_without_a_picture_is_a_start_that_failed() {
+    use super::session::end_failure;
+    use nightjar_desktop_ui::ui::Failure;
+    assert!(end_failure(0, false) == Failure::Start);
+    assert!(end_failure(1, false) == Failure::Stream);
+    assert!(
+        end_failure(0, true) == Failure::Stream,
+        "Remote Input shows no picture at all"
+    );
+}
+
 #[test]
 fn stream_controls_hint_names_start_plus_back_not_quit_combo() {
     for capture in [false, true] {

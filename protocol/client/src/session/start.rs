@@ -630,6 +630,7 @@ pub(super) fn start(
             next_socket: parts.video_next_socket.clone(),
             fps: stream.fps,
             idr_request_interval: config.idr_request_interval,
+            first_video_wait: config.first_video_wait,
             uplink_keepawake: (outcome.wifi_keepawake_ms > 0).then_some(Duration::from_millis(
                 u64::from(rubylight_protocol::wifi_keepawake::UPLINK_INTERVAL_MS),
             )),

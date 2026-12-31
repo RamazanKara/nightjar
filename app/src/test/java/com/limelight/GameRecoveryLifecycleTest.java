@@ -288,10 +288,10 @@ public class GameRecoveryLifecycleTest {
         }
     }
 
-    /** Resume pressed in the library is a new start: nothing to reconnect to yet, but no reason to close either. */
+    /** Resume pressed in the library is a new start: it never came up, but that is no reason to close. */
     @Test
     @Config(shadows = RecoveryBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
-    public void aStartThatLosesThePcBeforeItsFirstPictureStaysWithItsReconnectButton() {
+    public void aStartThatLosesThePcBeforeItsFirstPictureStaysAndOffersAnotherTry() {
         for (boolean recoveryEnabled : new boolean[] {true, false}) {
             Game game = establishedGame();
             PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
@@ -306,7 +306,7 @@ public class GameRecoveryLifecycleTest {
                 assertNull(ReflectionHelpers.getField(game, "pendingRecovery"));
                 android.app.Dialog dialog = ReflectionHelpers.getField(game, "streamMenu");
                 assertNotNull(dialog);
-                assertEquals(game.getString(R.string.stream_reconnect),
+                assertEquals(game.getString(R.string.pair_try_again),
                         dialog.<android.widget.Button>findViewById(R.id.conn_retry).getText().toString());
                 String message = dialog.<android.widget.TextView>findViewById(R.id.conn_error_message).getText().toString();
                 assertTrue(message, message.startsWith(game.getString(R.string.lost_connection)));

@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">Quản trị viên thiết bị đã chặn quyền truy cập USB.</string>
     <string name="unable_to_pin_shortcut">Trình khởi chạy của bạn không thể thêm lối tắt.</string>
     <string name="video_decoder_init_failed">Không thể bắt đầu phát video trên thiết bị này.</string>
-    <string name="no_video_received_error">PC đã trả lời nhưng không có video nào đến. Có thể tường lửa đang chặn stream.</string>
-    <string name="no_frame_received_error">Không nhận được khung hình hoàn chỉnh nào từ PC.</string>
+    <string name="no_video_received_error">PC đã trả lời nhưng không có video nào đến. Có thể tường lửa đang chặn stream.\nHãy cho phép ứng dụng phát trong tường lửa của PC rồi thử lại.</string>
+    <string name="no_frame_received_error">Không nhận được khung hình hoàn chỉnh nào từ PC.\nMạng đang mất dữ liệu. Hãy nối thiết bị này hoặc PC bằng cáp, hoặc đến gần router hơn.</string>
     <string name="early_termination_error">PC đang hiển thị video được bảo vệ nên không thể stream. Hãy đóng video đó trên PC rồi bắt đầu lại stream.</string>
     <string name="early_stop_error">PC đã kết thúc stream trước khi có hình ảnh đầu tiên.\nCó thể trò chơi đã đóng. Hãy khởi động lại.</string>
     <string name="host_failure_reason">PC báo: %1$s</string>
-    <string name="frame_conversion_error">PC không thể chuẩn bị video.</string>
+    <string name="frame_conversion_error">PC không thể chuẩn bị video.\nHãy thử lại. Nếu vẫn xảy ra, hãy khởi động lại PC và cập nhật trình điều khiển đồ họa.</string>
     <string name="check_ports_msg">Các cổng cần cho phép trong tường lửa của PC, và cần chuyển tiếp trên router nếu bạn chơi qua Internet:</string>
     <string name="conn_establishing_title">Đang kết nối</string>
     <string name="conn_establishing_msg">Đang bắt đầu kết nối</string>
@@ -1116,7 +1116,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync nhanh</string>
     <string name="low_latency_release_immediate">Xuất ngay</string>
     <string name="tag_unused_fast_vsync_rate">Cần FPS stream khớp tần số màn hình</string>
-    <string name="stream_ended_by_pc_error">PC đã dừng luồng phát.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">PC đã bất ngờ kết thúc luồng phát.\nKiểm tra ứng dụng phát trên PC (%1$s).</string>
     <string name="library_unpaired">%1$s không còn nhận ra thiết bị này. Hãy ghép đôi lại để xem trò chơi.</string>
     <string name="backup_restore_not_saved">Không thể lưu một số cài đặt trên thiết bị này nên việc khôi phục chưa hoàn tất. Hãy giải phóng dung lượng rồi khôi phục lại bản sao lưu.</string>
     <string name="applist_quit_other_device_confirm">Một thiết bị khác đang mở trò chơi này.\nThoát trò chơi trên PC? Tiến trình chưa lưu sẽ bị mất.</string>

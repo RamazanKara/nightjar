@@ -339,7 +339,7 @@ fn balanced(
         for _ in 0..6 {
             let middle = (least + most) / 2.0;
             let tried = set(rows, middle);
-            if tried.elided || tried.size().x > middle + 0.5 {
+            if tried.elided || tried.size().x > middle + 0.5 || breaks_a_word(&tried) {
                 least = middle;
             } else {
                 most = middle;
@@ -360,6 +360,19 @@ fn balanced(
     } else {
         galley
     }
+}
+
+/// Whether a row ends inside a word, or starts with the space after one, which moves it in: egui does both in
+/// a width that is a little too small for the first row's word. Between ideographs any row may end.
+fn breaks_a_word(galley: &egui::Galley) -> bool {
+    let letter = |glyph: &egui::epaint::text::Glyph| {
+        glyph.chr.is_alphanumeric() && (glyph.chr as u32) < 0x1100
+    };
+    galley.rows.windows(2).any(|two| {
+        two[1].glyphs.first().is_some_and(|first| {
+            first.chr.is_whitespace() || letter(first) && two[0].glyphs.last().is_some_and(letter)
+        })
+    })
 }
 
 const DOT: f32 = 8.0;

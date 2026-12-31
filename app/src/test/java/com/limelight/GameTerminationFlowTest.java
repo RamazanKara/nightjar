@@ -129,6 +129,77 @@ public class GameTerminationFlowTest {
         }
     }
 
+    /**
+     * A start that never showed a picture, on a PC that keeps why a stream failed or one that can't say; asked why, it
+     * answers {@code reason}.
+     */
+    private static Game withoutAPicture(int code, boolean keepsWhy, String reason, java.util.concurrent.atomic.AtomicInteger asked) {
+        Game game = establishedGame();
+        org.robolectric.util.ReflectionHelpers.setField(game.decoderRenderer, "lastVideoFrameTimeMs", 0L);
+        game.conn = new MuteConnection() {
+            @Override public boolean hasEndedSession(boolean recoveryFollows) { return false; }
+            @Override public boolean keepsFailureReason() { return keepsWhy; }
+            @Override public String hostFailureReason() {
+                asked.incrementAndGet();
+                return reason;
+            }
+        };
+        game.connectionTerminated(code);
+        return game;
+    }
+
+    private static String shown(Game game, int view) {
+        return game.streamMenu.<android.widget.TextView>findViewById(view).getText().toString();
+    }
+
+    @Test
+    @Config(shadows = GameRecoveryTestSupport.BlockedPortsBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
+    public void aStartWithoutAPictureSaysWhyAndWhatToDoAsFarAsThePcKnows() {
+        String deaf = "client video ping timed out";
+        String capture = "the capture failed: the display went away";
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        Game game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, true, capture, asked);
+        try {
+            String[] lines = game.getString(R.string.no_picture_pc_failed).split("\n");
+            assertEquals(lines[0] + "\n" + game.getString(R.string.host_failure_reason, capture) + "\n" + lines[1],
+                    shown(game, R.id.conn_error_message));
+            assertEquals("never started, for the player", game.getString(R.string.conn_error_title), shown(game, R.id.conn_error_title));
+            assertEquals(1, asked.get());
+            String details = shown(game, R.id.conn_error_detail_text);
+            assertEquals("no port of a PC that says what went wrong there", "", details);
+        } finally {
+            cleanupRecovery(game);
+        }
+        // The PC never heard this device, whoever of the two gave up first: its ports, and its words only for a helper.
+        for (int code : new int[] {MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, 0x80004005}) {
+            game = withoutAPicture(code, true, deaf, asked);
+            try {
+                assertEquals(game.getString(R.string.no_picture_blocked), shown(game, R.id.conn_error_message));
+                String details = shown(game, R.id.conn_error_detail_text);
+                assertTrue(details, details.contains(game.getString(R.string.check_ports_msg)));
+                assertTrue(details, details.endsWith(game.getString(R.string.host_failure_reason, deaf)));
+            } finally {
+                cleanupRecovery(game);
+            }
+        }
+        // It would say so, and says nothing.
+        game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, true, null, asked);
+        try {
+            assertEquals(game.getString(R.string.no_picture_lost), shown(game, R.id.conn_error_message));
+        } finally {
+            cleanupRecovery(game);
+        }
+        // Any other PC is not asked, and it stays with the firewall.
+        asked.set(0);
+        game = withoutAPicture(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, false, capture, asked);
+        try {
+            assertEquals(game.getString(R.string.no_video_received_error), shown(game, R.id.conn_error_message));
+            assertEquals(0, asked.get());
+        } finally {
+            cleanupRecovery(game);
+        }
+    }
+
     /** The stream as the PC, silent for a while, ended it; asked why, it answers {@code reason}. */
     private static Game endedInASilence(String reason, java.util.concurrent.atomic.AtomicInteger asked) {
         Game game = establishedGame();

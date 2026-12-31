@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">기기 관리자가 USB 접근을 차단했습니다.</string>
     <string name="unable_to_pin_shortcut">런처에서 바로가기를 추가할 수 없습니다.</string>
     <string name="video_decoder_init_failed">이 기기에서 동영상을 시작할 수 없습니다.</string>
-    <string name="no_video_received_error">PC가 응답했지만 영상이 도착하지 않았습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.</string>
-    <string name="no_frame_received_error">PC에서 완전한 화면을 받지 못했습니다.</string>
+    <string name="no_video_received_error">PC가 응답했지만 영상이 도착하지 않았습니다. 방화벽이 스트림을 차단하고 있을 가능성이 큽니다.\nPC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요.</string>
+    <string name="no_frame_received_error">PC에서 완전한 화면을 받지 못했습니다.\n네트워크에서 데이터가 손실됩니다. 이 기기나 PC를 유선으로 연결하거나 공유기에 더 가까이 가세요.</string>
     <string name="early_termination_error">PC에 보호된 영상이 표시되고 있어 스트리밍할 수 없습니다. PC에서 해당 영상을 닫은 후 스트림을 다시 시작하세요.</string>
     <string name="early_stop_error">첫 화면이 나오기 전에 PC가 스트림을 종료했습니다.\n게임이 종료되었을 수 있습니다. 다시 시작하세요.</string>
     <string name="host_failure_reason">PC 보고: %1$s</string>
-    <string name="frame_conversion_error">PC에서 동영상을 준비할 수 없습니다.</string>
+    <string name="frame_conversion_error">PC에서 동영상을 준비할 수 없습니다.\n다시 시도하세요. 계속 발생하면 PC를 다시 시작하고 그래픽 드라이버를 업데이트하세요.</string>
     <string name="check_ports_msg">PC 방화벽에서 허용할 포트(인터넷으로 플레이하는 경우 공유기에서도 포워딩):</string>
     <string name="conn_establishing_title">연결 중</string>
     <string name="conn_establishing_msg">연결 시작 중</string>
@@ -1116,7 +1116,7 @@
     <string name="low_latency_release_fast_vsync">빠른 V-Sync</string>
     <string name="low_latency_release_immediate">즉시</string>
     <string name="tag_unused_fast_vsync_rate">스트림과 화면 주사율 일치 필요</string>
-    <string name="stream_ended_by_pc_error">PC가 스트림을 중지했습니다.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">PC가 예기치 않게 스트림을 종료했습니다.\nPC의 스트리밍 앱을 확인하세요(%1$s).</string>
     <string name="library_unpaired">%1$s에서 이 기기를 더 이상 인식하지 않습니다. 게임을 보려면 다시 페어링하세요.</string>
     <string name="backup_restore_not_saved">일부 설정을 이 기기에 저장할 수 없어 복원이 완료되지 않았습니다. 저장 공간을 확보한 뒤 백업을 다시 복원하세요.</string>
     <string name="applist_quit_other_device_confirm">다른 기기에서 이 게임을 열어 두었습니다.\nPC에서 종료할까요? 저장하지 않은 진행 상황은 사라집니다.</string>

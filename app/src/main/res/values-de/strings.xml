@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">Deine Geräteverwaltung hat den USB-Zugriff gesperrt.</string>
     <string name="unable_to_pin_shortcut">Dein Launcher unterstützt keine Verknüpfungen.</string>
     <string name="video_decoder_init_failed">Das Video konnte auf diesem Gerät nicht gestartet werden.</string>
-    <string name="no_video_received_error">Der PC hat geantwortet, aber es kam kein Video an. Wahrscheinlich blockiert eine Firewall den Stream.</string>
-    <string name="no_frame_received_error">Vom PC kam kein vollständiges Bild an.</string>
+    <string name="no_video_received_error">Der PC hat geantwortet, aber es kam kein Video an. Wahrscheinlich blockiert eine Firewall den Stream.\nErlaube die Streaming-App in der Firewall des PCs und versuche es erneut.</string>
+    <string name="no_frame_received_error">Vom PC kam kein vollständiges Bild an.\nIm Netzwerk gehen Daten verloren. Verbinde dieses Gerät oder den PC per Kabel oder geh näher an den Router.</string>
     <string name="early_termination_error">Auf dem PC läuft ein geschütztes Video, das nicht gestreamt werden kann. Schließe es auf dem PC und starte den Stream erneut.</string>
     <string name="early_stop_error">Der PC hat den Stream vor dem ersten Bild beendet.\nVielleicht wurde das Spiel geschlossen. Starte es erneut.</string>
     <string name="host_failure_reason">Der PC meldet: %1$s</string>
-    <string name="frame_conversion_error">Der PC konnte das Video nicht vorbereiten.</string>
+    <string name="frame_conversion_error">Der PC konnte das Video nicht vorbereiten.\nVersuche es erneut. Wenn es wieder passiert, starte den PC neu und aktualisiere seinen Grafiktreiber.</string>
     <string name="check_ports_msg">Diese Ports in der Firewall des PCs erlauben und beim Spielen über das Internet im Router weiterleiten:</string>
     <string name="conn_establishing_title">Verbindung wird aufgebaut</string>
     <string name="conn_establishing_msg">Verbindung wird gestartet</string>
@@ -1118,7 +1118,7 @@
     <string name="low_latency_release_fast_vsync">Schnelles V-Sync</string>
     <string name="low_latency_release_immediate">Sofort</string>
     <string name="tag_unused_fast_vsync_rate">Erfordert übereinstimmende Stream- und Displayrate</string>
-    <string name="stream_ended_by_pc_error">Der PC hat den Stream gestoppt.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Der PC hat den Stream unerwartet beendet.\nPrüfe die Streaming-App auf dem PC (%1$s).</string>
     <string name="library_unpaired">%1$s kennt dieses Gerät nicht mehr. Kopple es erneut, um die Spiele zu sehen.</string>
     <string name="backup_restore_not_saved">Einige Einstellungen konnten auf diesem Gerät nicht gespeichert werden, die Wiederherstellung ist daher unvollständig. Gib Speicherplatz frei und stelle die Sicherung dann erneut wieder her.</string>
     <string name="applist_quit_other_device_confirm">Ein anderes Gerät hat dieses Spiel geöffnet.\nAuf dem PC beenden? Nicht gespeicherter Fortschritt geht verloren.</string>

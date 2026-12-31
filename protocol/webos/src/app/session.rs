@@ -418,9 +418,14 @@ impl<'a> App<'a> {
             None
         };
         let quitting = quit.is_some();
+        let pictures = running
+            .media
+            .frames
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let failure = end_failure(pictures, running.role == AppRole::InputOnly);
         stream::stop(running, quit);
         if let Some(message) = message {
-            self.show_stream_end(app_name, mode, message);
+            self.show_stream_end(app_name, mode, message, failure);
         }
         // When quitting, the app list is refreshed by the `Event::Quit` answer once the
         // PC has actually closed the game; refreshing here would read the list while the
@@ -433,7 +438,7 @@ impl<'a> App<'a> {
     }
 
     /// A stream nobody ended: the card of a failed start says why and leads back into the game.
-    fn show_stream_end(&mut self, app: String, mode: String, message: String) {
+    fn show_stream_end(&mut self, app: String, mode: String, message: String, failure: Failure) {
         // The card's button starts what `failed` holds, so it never comes up under another prompt.
         match self.running_launch.map(LaunchSpec::again) {
             Some(spec) if matches!(self.launcher.dialog, Dialog::None) => {
@@ -448,7 +453,7 @@ impl<'a> App<'a> {
                     hint: None,
                 };
                 self.launcher
-                    .connection_failed(view, message, Some(mode), Failure::Stream);
+                    .connection_failed(view, message, Some(mode), failure);
             }
             _ => self.launcher.ask_after(Dialog::Message {
                 title: tr("The stream ended").into(),
@@ -976,6 +981,15 @@ pub(super) fn leaving_quits(
             true,
             false,
         )
+}
+
+/// How the page names a stream's end: without a single picture the player saw a start that failed.
+pub(super) fn end_failure(pictures: u64, input_only: bool) -> Failure {
+    if pictures == 0 && !input_only {
+        Failure::Start
+    } else {
+        Failure::Stream
+    }
 }
 
 /// Onboarding toast text when a stream starts, naming the real Control Center chord

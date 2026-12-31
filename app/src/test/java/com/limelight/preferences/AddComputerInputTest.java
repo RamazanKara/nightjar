@@ -593,22 +593,17 @@ public class AddComputerInputTest {
             android.app.Dialog connecting = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(connecting.isShowing());
             answer.countDown();
+            // What to do stands there at once: nothing of it waits behind another tap.
             String words = activity.getString(R.string.pc_another_answers);
-            String summary = "Another PC or program answers at this PC’s address.";
-            awaitMessage(summary);
-            android.app.Dialog explanation = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-            explanation.findViewById(R.id.conn_error_details).performClick();
             awaitMessage(words);
+            assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById(R.id.conn_error_details));
             assertFalse("the reply closes the replacement spinner", connecting.isShowing());
             assertFalse(activity.isFinishing());
             // Turned before it was read: the screen in its place says it again.
             android.app.Dialog first = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             controller.recreate();
-            awaitMessage(summary);
-            android.app.Dialog recreated = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-            assertNotSame(first, recreated);
-            recreated.findViewById(R.id.conn_error_details).performClick();
             awaitMessage(words);
+            assertNotSame(first, org.robolectric.shadows.ShadowDialog.getLatestDialog());
         }
     }
 

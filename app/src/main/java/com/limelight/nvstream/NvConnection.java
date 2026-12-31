@@ -824,6 +824,10 @@ public class NvConnection {
         return NvConnectionActions.hasEndedSession(this, recoveryFollows ? endedSessionWaitMs : 0);
     }
     public String hostFailureReason() { return NvConnectionActions.hostFailureReason(this); }
+    /** Whether {@link #hostFailureReason} would know: without a reason from such a PC, nothing went wrong there. */
+    public boolean keepsFailureReason() {
+        return (hostDetails.caps.nativeFeatures() & HostCapabilities.NATIVE_FAILURE_REASON) != 0;
+    }
     public int startFoundationAbr(int maxKbps) throws IOException { return NvConnectionActions.startFoundationAbr(this, maxKbps); }
     public void stopFoundationAbr() throws IOException { NvConnectionActions.stopFoundationAbr(this); }
     public JSONObject sendFoundationAbrFeedback(JSONObject feedback) throws IOException { return NvConnectionActions.sendFoundationAbrFeedback(this, feedback); }

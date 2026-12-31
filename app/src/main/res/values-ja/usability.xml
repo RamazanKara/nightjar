@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">PC に接続できませんでした。ストリーミングアプリが動作していること、両方のデバイスが互いに通信できること、PC のファイアウォールがストリーミングを許可していることを確認してから、もう一度お試しください。</string>
     <string name="startup_permission_denied">PC がこのリクエストを拒否しました。PC のウェブ UI で、このデバイスを有効にし、アプリの表示または起動を許可してください。</string>
-    <string name="startup_host_error">PC がこのストリームを開始できませんでした。\n\nエラー %1$d</string>
+    <string name="startup_host_error">PC がこのストリームを開始できませんでした。\nPC の配信アプリを確認してください（エラー %1$d）。</string>
     <string name="startup_invalid_host">PC が無効なサーバーバージョンを返しました。ストリーミングアプリを更新または再起動してから、もう一度お試しください。</string>
     <string name="startup_virtual_display_unavailable">この PC には仮想ディスプレイがないため、PC 自体の画面をストリーミングします。</string>
     <string name="startup_not_paired">このデバイスのペアリングは解除されています。PC 一覧に戻ってもう一度ペアリングしてください。</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">PC の操作</string>
     <string name="app_details">名前: %1$s\nHDR 対応: %2$s\nアプリ ID: %3$d</string>
     <string name="app_hdr_unknown">不明</string>
-    <string name="startup_stream_blocked">PC は応答しましたが、ストリームが接続できませんでした。ファイアウォールがストリームをブロックしている可能性があります。</string>
+    <string name="startup_stream_blocked">PC は応答しましたが、ストリームが接続できませんでした。ファイアウォールがストリームをブロックしている可能性があります。\nPC のファイアウォールで配信アプリを許可してから、もう一度お試しください。</string>
 </resources>

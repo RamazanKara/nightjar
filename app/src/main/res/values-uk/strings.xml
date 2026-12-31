@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">Адміністратор пристрою заблокував доступ до USB.</string>
     <string name="unable_to_pin_shortcut">Ваш лаунчер не може додавати ярлики.</string>
     <string name="video_decoder_init_failed">Не вдалося запустити відео на цьому пристрої.</string>
-    <string name="no_video_received_error">ПК відповів, але відео не надійшло. Імовірно, трансляцію блокує брандмауер.</string>
-    <string name="no_frame_received_error">З ПК не надійшло жодного повного кадру.</string>
+    <string name="no_video_received_error">ПК відповів, але відео не надійшло. Імовірно, трансляцію блокує брандмауер.\nДозвольте програму трансляції в брандмауері ПК і спробуйте ще раз.</string>
+    <string name="no_frame_received_error">З ПК не надійшло жодного повного кадру.\nМережа втрачає дані. Під’єднайте цей пристрій або ПК кабелем чи підійдіть ближче до роутера.</string>
     <string name="early_termination_error">На ПК відкрито захищене відео, яке не можна транслювати. Закрийте його на ПК і почніть трансляцію знову.</string>
     <string name="early_stop_error">ПК завершив трансляцію до першого кадру.\nМожливо, гра закрилася. Запустіть її знову.</string>
     <string name="host_failure_reason">ПК повідомляє: %1$s</string>
-    <string name="frame_conversion_error">ПК не вдалося підготувати відео.</string>
+    <string name="frame_conversion_error">ПК не вдалося підготувати відео.\nСпробуйте ще раз. Якщо це повторюється, перезавантажте ПК і оновіть графічний драйвер.</string>
     <string name="check_ports_msg">Порти, які треба дозволити в брандмауері ПК, а для гри через інтернет — ще й переадресувати на роутері:</string>
     <string name="conn_establishing_title">Підключення</string>
     <string name="conn_establishing_msg">Встановлення з’єднання</string>
@@ -1122,7 +1122,7 @@
     <string name="low_latency_release_fast_vsync">Швидкий V-Sync</string>
     <string name="low_latency_release_immediate">Негайно</string>
     <string name="tag_unused_fast_vsync_rate">Частота трансляції та екрана мають збігатися</string>
-    <string name="stream_ended_by_pc_error">ПК зупинив трансляцію.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">ПК несподівано завершив трансляцію.\nПеревірте програму трансляції на ПК (%1$s).</string>
     <string name="library_unpaired">%1$s більше не впізнає цей пристрій. Сполучіть знову, щоб побачити ігри.</string>
     <string name="backup_restore_not_saved">Деякі налаштування не вдалося зберегти на цьому пристрої, тому відновлення неповне. Звільніть місце, а потім відновіть резервну копію ще раз.</string>
     <string name="applist_quit_other_device_confirm">Ця гра відкрита на іншому пристрої.\nЗакрити її на ПК? Незбережений прогрес буде втрачено.</string>

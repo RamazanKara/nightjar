@@ -3,10 +3,14 @@
 //! the translations are shared. The desktop's stream engine and the webOS app both speak from here;
 //! the engine's own words go to the log. Also what makes the Wi-Fi pause in a rhythm, for the stream
 //! doctor's card and its report.
+//!
+//! A page shows a text's first paragraph and keeps the rest under Details
+//! ([`nightjar_policy::connect_text::split_failure`]). So that paragraph holds what happened, what
+//! the PC said and what to do; ports and whatever only helps a helper come after it.
 
 use nightjar_policy::connect_text::{
-    LaunchFailureKind, StartupFailureKind, TerminationTextKey, classify_launch_failure,
-    classify_startup_failure, classify_termination, format_error_code,
+    LaunchFailureKind, NoPicture, StartupFailureKind, TerminationTextKey, classify_launch_failure,
+    classify_startup_failure, classify_termination, format_error_code, no_picture, with_pc_words,
 };
 use nightjar_policy::doctor_v2::Platform;
 use nightjar_policy::hosts::DEFAULT_HTTP_PORT;
@@ -83,11 +87,29 @@ fn with_ports(lead: &str, ports: &[String]) -> String {
     )
 }
 
+/// `lead`, which blames a firewall, and the way past it.
+fn allow_text(lead: &str) -> String {
+    let allow = tr("Allow the streaming app in the PC’s firewall, then try again.");
+    format!("{lead}\n{allow}")
+}
+
+/// `lead`, a failure of the PC's own video, and what helps against most of them.
+fn restart_text(lead: &str) -> String {
+    let restart =
+        tr("Try again. If it keeps happening, restart the PC and update its graphics driver.");
+    format!("{lead}\n{restart}")
+}
+
+/// What the stream's video and sound come in on.
+const MEDIA_PORTS: [(&str, u16); 2] = [("UDP", 47998), ("UDP", 48000)];
+
 /// The stream started and no video packet ever came.
 pub fn no_video_text(http_port: u16) -> String {
     with_ports(
-        tr("The PC answered, but no video arrived. A firewall is probably blocking the stream."),
-        &ports(http_port, &[("UDP", 47998), ("UDP", 48000)]),
+        &allow_text(tr(
+            "The PC answered, but no video arrived. A firewall is probably blocking the stream.",
+        )),
+        &ports(http_port, &MEDIA_PORTS),
     )
 }
 
@@ -205,18 +227,19 @@ pub fn launch_refusal(code: i32, message: &str) -> (LaunchFailureKind, String) {
                 "The PC didn’t allow this device to start the stream. Check this device’s permissions on the PC.",
             );
             if has_reason {
-                format!("{denied}\n\n{message}")
+                with_pc_words(denied, &trf("The PC reported: {}", &[&message]))
             } else {
                 denied.to_owned()
             }
         }
-        LaunchFailureKind::HostMessage { .. } | LaunchFailureKind::AppMissing => format!(
+        LaunchFailureKind::HostMessage { .. } => with_pc_words(
+            tr("The PC could not start this stream."),
+            &trf("The PC reported: {} (error {})", &[&message, &code]),
+        ),
+        // Its own button reads the library again; the PC's words only repeat it.
+        LaunchFailureKind::AppMissing => format!(
             "{}\n\n{}",
-            if kind == LaunchFailureKind::AppMissing {
-                tr("This game is no longer in the PC’s library.")
-            } else {
-                tr("The PC could not start this stream.")
-            },
+            tr("This game is no longer in the PC’s library."),
             trf("The PC reported: {} (error {})", &[&message, &code]),
         ),
         LaunchFailureKind::HostError { code } => host_error_text(code),
@@ -227,7 +250,7 @@ pub fn launch_refusal(code: i32, message: &str) -> (LaunchFailureKind, String) {
 
 fn host_error_text(code: i32) -> String {
     format!(
-        "{}\n\n{}",
+        "{}\n{}",
         tr("The PC could not start this stream."),
         trf("Check the streaming app on the PC (error {}).", &[&code]),
     )
@@ -235,7 +258,7 @@ fn host_error_text(code: i32) -> String {
 
 fn not_started_text(code: i32) -> String {
     format!(
-        "{}\n\n{}",
+        "{}\n{}",
         tr("The stream could not start."),
         trf(
             "Check that Nightjar and the PC’s streaming app are up to date (error {}).",
@@ -262,9 +285,9 @@ pub fn stage_failed_text(
         // A PC that says why it gave up was reached: the ports are open.
         StartupFailureKind::StreamBlocked if reason.is_some() => not_started_text(code),
         StartupFailureKind::StreamBlocked => with_ports(
-            tr(
+            &allow_text(tr(
                 "The PC answered, but the stream could not connect to it. A firewall is probably blocking the stream.",
-            ),
+            )),
             &stage_ports(stage, http_port),
         ),
         StartupFailureKind::VideoStart => tr("Video could not start on this device.").to_owned(),
@@ -296,13 +319,16 @@ pub fn termination_text(code: i32, http_port: u16) -> Option<String> {
             no_video_text(http_port)
         }
         TerminationTextKey::NoVideoFrame => {
-            en("No complete picture arrived from the PC.").into()
+            let gaps = tr("The network loses data. Connect this device or the PC by cable, or move closer to the router.");
+            format!("{}\n{gaps}", tr("No complete picture arrived from the PC."))
         }
         TerminationTextKey::UnexpectedEarly => {
             en("The PC ended the stream before the first picture. The game may have closed; start it again.").into()
         }
         TerminationTextKey::ProtectedContent => en("The PC is showing protected video, which can’t be streamed. Close it on the PC, then start the stream again.").into(),
-        TerminationTextKey::FrameConversion => en("The PC couldn’t prepare the video.").into(),
+        TerminationTextKey::FrameConversion => {
+            restart_text(tr("The PC couldn’t prepare the video."))
+        }
         TerminationTextKey::HostGone | TerminationTextKey::Disconnected => {
             // Android has no disconnected case and falls back to its generic text with the
             // code; desktop keeps the explicit words (the follow-up is Android's case).
@@ -320,19 +346,49 @@ pub fn termination_text(code: i32, http_port: u16) -> Option<String> {
         }
         TerminationTextKey::Unexpected(_) => {
             let other = format_error_code(code);
-            format!("{}\n\n{}", tr("The PC ended the stream unexpectedly."), trf("Check the streaming app on the PC ({}).", &[&other]))
+            format!("{}\n{}", tr("The PC ended the stream unexpectedly."), trf("Check the streaming app on the PC ({}).", &[&other]))
         }
     })
 }
 
-/// The end-of-stream text with the PC's own reason for the failure, when it gave one. A guest
-/// whose place ended reads that alone: nothing failed.
+/// [`termination_text`] for a stream whose PC was asked why it ended, and answered `reason` or
+/// nothing. `no_picture_yet`: the stream never showed a picture, on a PC that keeps why a stream
+/// failed (`Some(true)`) or one that can't say (`Some(false)`).
+pub fn end_text(
+    code: i32,
+    http_port: u16,
+    no_picture_yet: Option<bool>,
+    reason: Option<&str>,
+) -> Option<String> {
+    let why = no_picture_yet.and_then(|keeps_why| no_picture(code, keeps_why, reason));
+    let body = match why {
+        Some(NoPicture::Blocked) => {
+            let lead = tr("The PC answered, but a firewall or router is blocking the stream.");
+            let blocked = with_ports(&allow_text(lead), &ports(http_port, &MEDIA_PORTS));
+            let said = trf("The PC reported: {}", &[&reason.unwrap_or_default()]);
+            return Some(format!("{blocked}\n\n{said}"));
+        }
+        Some(NoPicture::PcFailed) => restart_text(tr("The PC could not send a picture.")),
+        Some(NoPicture::Lost) => format!(
+            "{}\n{}",
+            tr("The PC reports no error, but no picture arrives here."),
+            tr(
+                "A VPN or the router may be blocking it. Try without the VPN, or on another network."
+            ),
+        ),
+        None => tr(&termination_text(code, http_port)?).to_owned(),
+    };
+    Some(with_host_reason(body, reason))
+}
+
+/// The end-of-stream text with the PC's own reason for the failure, when it gave one
+/// ([`with_pc_words`]). A guest whose place ended reads that alone: nothing failed.
 pub fn with_host_reason(body: String, reason: Option<&str>) -> String {
     if let Some(text) = reason.and_then(guest_text) {
         return text.to_owned();
     }
     match reason {
-        Some(reason) => format!("{body}\n\n{}", trf("The PC reported: {}", &[&reason])),
+        Some(reason) => with_pc_words(&body, &trf("The PC reported: {}", &[&reason])),
         None => body,
     }
 }
@@ -340,6 +396,7 @@ pub fn with_host_reason(body: String, reason: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nightjar_policy::connect_text::UNUSABLE_ANSWER;
 
     #[test]
     fn a_guest_reads_what_a_person_decided_and_no_advice_about_the_pcs_settings() {
@@ -409,9 +466,101 @@ mod tests {
 
     #[test]
     fn any_other_refusal_keeps_its_advice_and_the_pcs_words() {
-        let denied = refused_text(403, "Device disabled");
-        assert!(denied.contains("permissions on the PC") && denied.ends_with("Device disabled"));
+        // The PC names the switch that is off: a device paired later may only watch on some PCs.
+        let denied = refused_text(401, "Turn on Launch apps for this device.");
+        let denied = shown(&denied);
+        assert!(denied.contains("permissions on the PC") && denied.contains("Turn on Launch apps"));
         let ended = with_host_reason("It ended.".into(), Some("Encoder failed"));
         assert!(ended.starts_with("It ended.") && ended.contains("Encoder failed"));
+    }
+
+    /// What a page shows before anyone opens Details.
+    fn shown(text: &str) -> &str {
+        text.split("\n\n").next().unwrap()
+    }
+
+    const ENDED: i32 = 0x8000_4005_u32 as i32;
+
+    #[test]
+    fn a_failure_shows_what_to_do_and_keeps_ports_and_reports_for_later() {
+        let firewall = no_video_text(47989);
+        assert!(
+            shown(&firewall).contains("Allow the streaming app"),
+            "{firewall}"
+        );
+        assert!(!shown(&firewall).contains("47998"), "{firewall}");
+        let blocked = stage_failed_text("RTSP handshake", 110, 47989, || None);
+        assert!(
+            shown(&blocked).contains("Allow the streaming app"),
+            "{blocked}"
+        );
+        assert!(!shown(&blocked).contains("48010"), "{blocked}");
+        for (text, advice) in [
+            (refused_text(500, ""), "Check the streaming app"),
+            (refused_text(503, "Encoder busy"), "Encoder busy"),
+            (
+                stage_failed_text("RTSP handshake", 503, 47989, || None),
+                "Check the streaming app",
+            ),
+            (
+                stage_failed_text("RTSP handshake", UNUSABLE_ANSWER, 47989, || None),
+                "up to date",
+            ),
+            (
+                termination_text(ENDED, 47989).unwrap(),
+                "Check the streaming app",
+            ),
+            (termination_text(-101, 47989).unwrap(), "by cable"),
+            (termination_text(-104, 47989).unwrap(), "graphics driver"),
+        ] {
+            assert!(shown(&text).contains(advice), "{text}");
+        }
+        // A whole report of the PC's stays out of the way.
+        let report = refused_text(503, &"a long line of the log. ".repeat(20));
+        assert_eq!(shown(&report), "The PC could not start this stream.");
+    }
+
+    #[test]
+    fn the_pcs_reason_stands_before_what_to_do() {
+        let said = Some("the encoder kept failing");
+        let text = end_text(ENDED, 47989, None, said).unwrap();
+        assert_eq!(
+            text,
+            "The PC ended the stream unexpectedly.\nThe PC reported: the encoder kept failing\nCheck the streaming app on the PC (0x80004005)."
+        );
+        assert_eq!(end_text(0, 47989, None, None), None, "ended as asked");
+    }
+
+    #[test]
+    fn a_stream_without_a_picture_says_why_as_far_as_the_pc_knows() {
+        let ports = "UDP 47998\nUDP 48000";
+        // The PC never heard this device: a firewall, whoever of the two gave up first.
+        let deaf = Some(rubylight_protocol::control::VIDEO_PING_LOST);
+        for code in [-100, ENDED] {
+            let text = end_text(code, 47989, Some(true), deaf).unwrap();
+            assert!(shown(&text).contains("a firewall or router is"), "{text}");
+            assert!(shown(&text).contains("Allow the streaming app"), "{text}");
+            assert!(!shown(&text).contains("ping"), "{text}");
+            assert!(text.contains(ports), "{text}");
+        }
+        // It says what went wrong there: no firewall, no ports.
+        let failed = end_text(-100, 47989, Some(true), Some("the capture failed")).unwrap();
+        assert!(
+            shown(&failed).starts_with(
+                "The PC could not send a picture.\nThe PC reported: the capture failed\nTry again."
+            ),
+            "{failed}"
+        );
+        assert!(!failed.contains("firewall"), "{failed}");
+        // It would say so, and says nothing: its firewall let this device through.
+        let lost = end_text(-100, 47989, Some(true), None).unwrap();
+        assert!(shown(&lost).contains("VPN"), "{lost}");
+        assert!(!shown(&lost).contains("firewall"), "{lost}");
+        // Any other PC, as before.
+        let unknown = end_text(-100, 47989, Some(false), None).unwrap();
+        assert_eq!(unknown, no_video_text(47989));
+        // After a picture the same words are a lost connection's, not a firewall's.
+        let later = end_text(ENDED, 47989, None, deaf).unwrap();
+        assert!(!later.contains("firewall"), "{later}");
     }
 }

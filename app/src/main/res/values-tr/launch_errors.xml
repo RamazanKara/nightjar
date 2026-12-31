@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">Bilgisayar bu yayını başlatamadı.\n\n%1$s (hata %2$d)</string>
+    <string name="startup_host_message">Bilgisayar bu yayını başlatamadı.\nBilgisayarın bildirdiği: %1$s (hata %2$d)</string>
     <string name="startup_launch_cancelled">Başlatma iptal edildi.</string>
     <string name="startup_confirmation_timed_out">Zamanında onaylamadınız. Yeniden başlatın.</string>
     <string name="startup_confirmation_rejected">Siz onaylamadan önce bilgisayardaki oturum değişti. Yeniden başlatın.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Bu cihazda video başlatılamadı.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Bu cihaz bu videoyu oynatamıyor.\n\n%1$s</string>
     <string name="pyrowave_link_notice">%1$d × %2$d ve %3$d fps için PyroWave %4$d Mbps gerektirirken bu bağlantı %5$d Mbps destekliyor.</string>
-    <string name="startup_not_started">Yayın başlatılamadı.\n\nHata %1$s</string>
+    <string name="startup_not_started">Yayın başlatılamadı.\nNightjar ve bilgisayardaki yayın uygulamasının güncel olduğunu kontrol et (hata %1$s).</string>
     <string name="startup_audio_failed">Bu cihazda ses başlatılamadı. Ses çıkışını kontrol edip tekrar deneyin.</string>
+    <string name="no_picture_blocked">Bilgisayar yanıt verdi ama bir güvenlik duvarı veya yönlendirici yayını engelliyor.\nBilgisayarın güvenlik duvarında yayın uygulamasına izin verin ve yeniden deneyin.</string>
+    <string name="no_picture_pc_failed">Bilgisayar görüntü gönderemedi.\nYeniden deneyin. Tekrarlanırsa bilgisayarı yeniden başlatın ve grafik sürücüsünü güncelleyin.</string>
+    <string name="no_picture_lost">Bilgisayar hata bildirmiyor ama buraya görüntü gelmiyor.\nBir VPN veya yönlendirici engelliyor olabilir. VPN olmadan ya da başka bir ağda deneyin.</string>
 </resources>

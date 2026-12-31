@@ -149,10 +149,11 @@ fn the_link_notice_line_says_the_lowered_bitrate() {
 
 #[test]
 fn terminations_read_well() {
+    let termination_text = |code, http_port| end_text(code, http_port, None, None);
     assert!(termination_text(0, 47989).is_none());
     assert_eq!(
         termination_text(-100, 47989).unwrap(),
-        "The PC answered, but no video arrived. A firewall is probably blocking the stream.\n\nPorts to allow in the PC’s firewall, and to forward on the router if you play over the internet:\nUDP 47998\nUDP 48000"
+        "The PC answered, but no video arrived. A firewall is probably blocking the stream.\nAllow the streaming app in the PC’s firewall, then try again.\n\nPorts to allow in the PC’s firewall, and to forward on the router if you play over the internet:\nUDP 47998\nUDP 48000"
     );
     // A PC on another base port has its stream's ports there too.
     assert!(
@@ -168,7 +169,7 @@ fn terminations_read_well() {
     // Large (HRESULT-style) codes read in hex through the shared formatter, small ones decimal.
     assert_eq!(
         termination_text(0x8000_4005_u32 as i32, 47989).unwrap(),
-        "The PC ended the stream unexpectedly.\n\nCheck the streaming app on the PC (0x80004005)."
+        "The PC ended the stream unexpectedly.\nCheck the streaming app on the PC (0x80004005)."
     );
     // Every lost connection says so plainly: the core's DISCONNECTED (-1), the classifier's
     // disconnected code (-105) and a socket's own errors on Linux and Windows.
@@ -199,6 +200,7 @@ fn terminations_read_well() {
 #[test]
 fn only_terminations_the_pc_sent_ask_it_for_the_reason() {
     use nightjar_core::session::error;
+    use nightjar_policy::launch::host_ended_stream;
     for code in [
         0x8000_4005_u32 as i32,
         0xc000_0005_u32 as i32,
@@ -225,7 +227,7 @@ fn only_terminations_the_pc_sent_ask_it_for_the_reason() {
     );
     assert_eq!(
         body,
-        "The PC could not convert the picture for streaming.\n\nThe PC reported: HDR is on, but the display is not in HDR"
+        "The PC could not convert the picture for streaming.\nThe PC reported: HDR is on, but the display is not in HDR"
     );
     assert_eq!(doctor::with_host_reason("Ended.".into(), None), "Ended.");
 }

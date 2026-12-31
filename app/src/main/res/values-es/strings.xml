@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">El administrador del dispositivo ha bloqueado el acceso USB.</string>
     <string name="unable_to_pin_shortcut">Tu lanzador no puede añadir accesos directos.</string>
     <string name="video_decoder_init_failed">No se pudo iniciar el vídeo en este dispositivo.</string>
-    <string name="no_video_received_error">El PC ha respondido, pero no ha llegado vídeo. Probablemente un cortafuegos bloquea la transmisión.</string>
-    <string name="no_frame_received_error">No se recibió ninguna imagen completa del PC.</string>
+    <string name="no_video_received_error">El PC ha respondido, pero no ha llegado vídeo. Probablemente un cortafuegos bloquea la transmisión.\nPermite la aplicación de transmisión en el cortafuegos del PC e inténtalo de nuevo.</string>
+    <string name="no_frame_received_error">No se recibió ninguna imagen completa del PC.\nLa red pierde datos. Conecta este dispositivo o el PC por cable, o acércate al router.</string>
     <string name="early_termination_error">El PC muestra un vídeo protegido, que no se puede transmitir. Ciérralo en el PC y vuelve a iniciar la transmisión.</string>
     <string name="early_stop_error">El PC terminó la transmisión antes de la primera imagen.\nPuede que el juego se haya cerrado. Vuelve a iniciarlo.</string>
     <string name="host_failure_reason">El PC informó: %1$s</string>
-    <string name="frame_conversion_error">El PC no pudo preparar el vídeo.</string>
+    <string name="frame_conversion_error">El PC no pudo preparar el vídeo.\nInténtalo de nuevo. Si sigue pasando, reinicia el PC y actualiza su controlador gráfico.</string>
     <string name="check_ports_msg">Puertos que debes permitir en el cortafuegos del PC y redirigir en el router si juegas por Internet:</string>
     <string name="conn_establishing_title">Conectando</string>
     <string name="conn_establishing_msg">Iniciando conexión</string>
@@ -1118,7 +1118,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync rápido</string>
     <string name="low_latency_release_immediate">Inmediato</string>
     <string name="tag_unused_fast_vsync_rate">Requiere la misma tasa en la transmisión y la pantalla</string>
-    <string name="stream_ended_by_pc_error">El PC ha detenido la transmisión.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">El PC ha finalizado la transmisión de forma inesperada.\nComprueba la aplicación de transmisión del PC (%1$s).</string>
     <string name="library_unpaired">%1$s ya no reconoce este dispositivo. Vuelve a vincularlo para ver sus juegos.</string>
     <string name="backup_restore_not_saved">No se pudieron guardar algunos ajustes en este dispositivo, así que la restauración está incompleta. Libera espacio y vuelve a restaurar la copia de seguridad.</string>
     <string name="applist_quit_other_device_confirm">Otro dispositivo tiene abierto este juego.\n¿Cerrarlo en el PC? Se perderá el progreso no guardado.</string>

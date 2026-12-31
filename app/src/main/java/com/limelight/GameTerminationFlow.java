@@ -23,6 +23,9 @@ import com.limelight.utils.ServerHelper;
 final class GameTerminationFlow {
     private GameTerminationFlow() {}
 
+    /** {@link NightjarSessionJni#noPictureKey}'s answers: nothing from this device reaches the PC, or it says what failed. */
+    private static final String BLOCKED = "blocked", PC_FAILED = "pc_failed";
+
     /**
      * The PC's HTTP port, which its stream's ports are counted from: the one it names itself, as a router may forward
      * another port to it. Until it answered, the one dialled.
@@ -103,7 +106,8 @@ final class GameTerminationFlow {
                         ? game.getString(R.string.startup_not_started, Game.errorCodeText(errorCode))
                         : Game.startupFailureText(game, decoderFailure, stage, game.connectionErrorMessage, errorCode);
                 if (hostRefusal != null && !decoderFailed) {
-                    dialogText += "\n\n" + game.getResources().getString(R.string.host_failure_reason, hostRefusal);
+                    dialogText = NightjarSessionJni.withPcWords(dialogText,
+                            game.getResources().getString(R.string.host_failure_reason, hostRefusal));
                 }
                 if (portFlags != 0 && portsInQuestion && !anotherPc) {
                     dialogText += "\n\n" + game.getResources().getString(R.string.check_ports_msg) + "\n"
@@ -166,9 +170,12 @@ final class GameTerminationFlow {
         final String movedTo = mayHaveMoved ? game.conn.streamMovedTo(recoveryFollows) : null;
         final NativeApiClient moveClient = movedTo != null ? game.conn.nativeApiClient() : null;
         if (movedTo != null) LimeLog.info("Connection terminated: the stream moved to " + movedTo);
-        final String hostFailure = !exitRequested && NightjarPolicyJni.exitHostEndedStream(errorCode)
+        final boolean noPictureYet = !videoStarted && game.streamRecovery.waitsForFirstPicture();
+        final boolean keepsWhy = noPictureYet && game.conn != null && game.conn.keepsFailureReason();
+        final String hostFailure = !exitRequested && NightjarPolicyJni.exitHostMaySayWhy(errorCode, keepsWhy)
                 && game.conn != null ? silenceReason != null ? silenceReason : game.conn.hostFailureReason() : null;
         if (hostFailure != null) LimeLog.severe("The PC reported: " + hostFailure);
+        final String noPicture = noPictureYet ? NightjarSessionJni.noPictureKey(errorCode, keepsWhy, hostFailure) : null;
         final boolean guestEnded = NativeGuests.ended(hostFailure);
 
         int[] eval = NightjarSessionJni.sessionEvaluateTermination(
@@ -179,8 +186,11 @@ final class GameTerminationFlow {
                 && eval[3] != 0;
         final boolean skipPortTest = eval[4] != 0;
         final boolean keepRecoveryMediaFailure = eval[5] != 0;
-        final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
-        final int portTestResult = skipPortTest
+        // The PC was asked: its ports matter only where nothing reaches it, and there is nothing left to test.
+        final int portFlags = noPicture == null ? MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode)
+                : BLOCKED.equals(noPicture)
+                        ? MoonBridge.getPortFlagsFromTerminationErrorCode(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC) : 0;
+        final int portTestResult = skipPortTest || noPicture != null
                 ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
                 : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 
@@ -215,13 +225,14 @@ final class GameTerminationFlow {
                         if (game.isFinishing() || game.isDestroyed()) return;
                         endTerminatedStream(game, conn, errorCode, late, lateClient,
                                 NightjarPolicyJni.continueHereRecovers(transientFailure, late != null),
-                                recoveryExhausted && late == null, hostFailure, portFlags, portTestResult);
+                                recoveryExhausted && late == null, hostFailure, noPictureYet, noPicture,
+                                portFlags, portTestResult);
                     });
                 }, "Stream move").start();
                 return;
             }
-            endTerminatedStream(game, conn, errorCode, movedTo, moveClient,
-                    transientFailure, recoveryExhausted, hostFailure, portFlags, portTestResult);
+            endTerminatedStream(game, conn, errorCode, movedTo, moveClient, transientFailure, recoveryExhausted,
+                    hostFailure, noPictureYet, noPicture, portFlags, portTestResult);
         });
     }
 
@@ -291,9 +302,33 @@ final class GameTerminationFlow {
         return jumboUntested ? text + "\n\n" + context.getString(R.string.jumbo_untested_no_video) : text;
     }
 
+    /**
+     * What the page of an ended stream says. Its first paragraph, which it shows at once, holds what happened, the PC's own
+     * words and what to do; ports and tests come after it.
+     *
+     * @param noPicture {@link NightjarSessionJni#noPictureKey}, null where the code says it best
+     */
+    static String endText(Game game, int errorCode, String noPicture, String hostFailure, int portFlags, boolean portTestBlocked) {
+        int guestText = NativeGuests.noticeText(hostFailure);
+        if (guestText != 0) return game.getString(guestText);
+        boolean blocked = BLOCKED.equals(noPicture);
+        String text = noPicture == null ? terminationMessage(game, errorCode)
+                : game.getString(blocked ? R.string.no_picture_blocked
+                        : PC_FAILED.equals(noPicture) ? R.string.no_picture_pc_failed : R.string.no_picture_lost);
+        String said = hostFailure == null ? null : game.getString(R.string.host_failure_reason, hostFailure);
+        if (said != null && !blocked) text = NightjarSessionJni.withPcWords(text, said);
+        if (portTestBlocked) text += "\n\n" + game.getString(R.string.nettest_text_blocked);
+        if (portFlags != 0) {
+            text += "\n\n" + game.getString(R.string.check_ports_msg) + "\n"
+                    + MoonBridge.stringifyPortFlags(portFlags, "\n", httpPort(game));
+        }
+        // The text says it already, in words that help.
+        return said != null && blocked ? text + "\n\n" + said : text;
+    }
+
     private static void endTerminatedStream(Game game, GameConnection conn, int errorCode, String movedTo,
-            NativeApiClient moveClient, boolean transientFailure, boolean recoveryExhausted,
-            String hostFailure, int portFlags, int portTestResult) {
+            NativeApiClient moveClient, boolean transientFailure, boolean recoveryExhausted, String hostFailure,
+            boolean noPictureYet, String noPicture, int portFlags, int portTestResult) {
         if (!game.foreground && transientFailure) game.streamRecovery.rememberStreamForResume(false);
         game.screenHold.stop();
         if (game.controllerHandler != null) game.controllerHandler.stop();
@@ -308,19 +343,8 @@ final class GameTerminationFlow {
             }
             if (errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION) {
                 boolean portTestBlocked = portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0;
-                String message = terminationMessage(game, errorCode);
-                if (portTestBlocked) {
-                    message += "\n\n" + game.getResources().getString(R.string.nettest_text_blocked);
-                }
-                if (hostFailure != null) {
-                    message += "\n\n" + game.getResources().getString(R.string.host_failure_reason, hostFailure);
-                }
-                if (portFlags != 0) {
-                    message += "\n\n" + game.getResources().getString(R.string.check_ports_msg) + "\n"
-                            + MoonBridge.stringifyPortFlags(portFlags, "\n", httpPort(game));
-                }
+                String message = endText(game, errorCode, noPicture, hostFailure, portFlags, portTestBlocked);
                 int guestText = NativeGuests.noticeText(hostFailure);
-                if (guestText != 0) message = game.getString(guestText);
                 game.streamRecovery.lastFailureCause = message;
                 if (recoveryExhausted) message = game.streamRecovery.gaveUpText(message);
                 boolean graceGaveUp = game.prefConfig != null
@@ -338,7 +362,9 @@ final class GameTerminationFlow {
                 } else if (game.foreground && localVideoFailure(errorCode)) {
                     game.streamRecovery.showVideoFailure(message);
                 } else if (game.foreground && needsAction) {
-                    game.streamRecovery.showReconnectDialog(R.string.conn_terminated_title, message);
+                    // Without a single picture the stream never started, for the player.
+                    game.streamRecovery.showReconnectDialog(noPictureYet && !recoveryExhausted
+                            ? R.string.conn_error_title : R.string.conn_terminated_title, message);
                 } else if (game.foreground) {
                     // A stream-ending error is the stream's last word: it goes through the stream's
                     // messages (which keep a showing message past the screen going), warnings off

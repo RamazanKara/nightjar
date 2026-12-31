@@ -5,7 +5,7 @@ use super::*;
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
 mod runtime;
-pub(crate) use runtime::{PendingEnd, StreamDiskIo, TimerResolution};
+pub(crate) use runtime::{PendingEnd, StreamDiskIo, StreamEnd, TimerResolution};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
 fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
@@ -893,6 +893,7 @@ impl App {
         self.launcher.tip = None;
         let http_port = streaming.http_port();
         let jumbo_untested = streaming.facts.jumbo_untested;
+        let no_picture_yet = streaming.no_picture_yet();
         let host_reason = streaming.host_reason();
         let again = StreamAgain::of(&streaming).filter(|_| reconnect.is_none());
         eprintln!(
@@ -1049,12 +1050,16 @@ impl App {
             self.start_or_defer_reconnect(plan, teardown, renderer_lost);
         } else {
             self.push_teardown(teardown);
-            // A failure the PC ended the stream on: the message waits for the poll just started,
-            // which carries the PC's own words for it where it says them. After a silence the
-            // session has asked already.
+            // A failure the PC may explain, whether it ended the stream or sent no picture: the
+            // message waits for the poll just started, which carries the PC's own words for it
+            // where it says them. After a silence the session has asked already.
             let reason_poll = match exit {
                 Exit::Terminated(code)
-                    if host_reason.is_none() && stream::host_ended_stream(code) =>
+                    if host_reason.is_none()
+                        && nightjar_policy::launch::host_may_say_why(
+                            code,
+                            no_picture_yet == Some(true),
+                        ) =>
                 {
                     self.hosts.polling_seq(host)
                 }
@@ -1069,24 +1074,26 @@ impl App {
                     }
                     None
                 }
-                Exit::User | Exit::Reconnect | Exit::Ended(None) => None,
-                Exit::Terminated(nightjar_core::session::error::NO_VIDEO_TRAFFIC)
-                    if jumbo_untested =>
-                {
-                    stream::termination_text(
-                        nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-                        http_port,
-                    )
-                    .map(|text| format!("{text}\n\n{}", stream::jumbo_untested_text()))
-                }
-                Exit::Terminated(code) => stream::termination_text(code, http_port),
+                Exit::User
+                | Exit::Reconnect
+                | Exit::Ended(None)
+                | Exit::Terminated(nightjar_core::session::error::GRACEFUL) => None,
+                Exit::Terminated(code) => Some(StreamEnd::Code {
+                    code,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested,
+                }),
                 // Not reconnecting after all (minimized since the network came back): the connection is lost.
-                Exit::NetworkReturned => {
-                    stream::termination_text(nightjar_core::session::error::FAILED, http_port)
-                }
+                Exit::NetworkReturned => Some(StreamEnd::Code {
+                    code: nightjar_core::session::error::FAILED,
+                    http_port,
+                    no_picture_yet,
+                    jumbo_untested: false,
+                }),
                 Exit::RenderDeviceLost(message)
                 | Exit::DecoderFailed(message)
-                | Exit::Ended(Some(message)) => Some(message),
+                | Exit::Ended(Some(message)) => Some(StreamEnd::Words(message)),
             };
             if self.running && reason_poll.is_none() && ended.is_none() {
                 self.refresh_tip();
@@ -2161,15 +2168,8 @@ impl App {
                 &self.waker,
             );
         }
-        // No picture for 12 s after the start means the stream never came up.
-        if streaming.facts.role != nightjar_core::http::AppRole::InputOnly
-            && !streaming.has_picture()
-            && streaming.since_start() > Duration::from_secs(12)
-            && streaming.exit.is_none()
-        {
-            streaming.exit = Some(Exit::Terminated(
-                nightjar_core::session::error::NO_VIDEO_TRAFFIC,
-            ));
+        if streaming.exit.is_none() {
+            streaming.exit = streaming.first_picture_overdue();
         }
         if let Some(auto) = &self.autostream
             && streaming.exit.is_none()

@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Não foi possível conectar ao PC. Confira se o app de transmissão dele está em execução, se os dois dispositivos se alcançam na rede e se o firewall do PC permite a transmissão. Depois, tente novamente.</string>
     <string name="startup_permission_denied">O PC recusou esta solicitação. Na interface web do PC, ative este dispositivo e permita ver ou iniciar apps.</string>
-    <string name="startup_host_error">O PC não conseguiu iniciar esta transmissão.\n\nErro %1$d</string>
+    <string name="startup_host_error">O PC não conseguiu iniciar esta transmissão.\nConfira o app de transmissão no PC (erro %1$d).</string>
     <string name="startup_invalid_host">O PC retornou uma versão de servidor inválida. Atualize ou reinicie o app de transmissão dele e tente novamente.</string>
     <string name="startup_virtual_display_unavailable">Este PC não tem tela virtual, então transmite a própria tela.</string>
     <string name="startup_not_paired">Este dispositivo não está mais pareado. Volte à lista de PCs e pareie novamente.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Ações do PC</string>
     <string name="app_details">Nome: %1$s\nHDR compatível: %2$s\nID do app: %3$d</string>
     <string name="app_hdr_unknown">Desconhecido</string>
-    <string name="startup_stream_blocked">O PC respondeu, mas a transmissão não conseguiu se conectar. Provavelmente um firewall está bloqueando a transmissão.</string>
+    <string name="startup_stream_blocked">O PC respondeu, mas a transmissão não conseguiu se conectar. Provavelmente um firewall está bloqueando a transmissão.\nPermita o app de transmissão no firewall do PC e tente de novo.</string>
 </resources>

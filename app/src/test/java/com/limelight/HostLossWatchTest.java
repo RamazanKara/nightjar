@@ -169,7 +169,7 @@ public class HostLossWatchTest {
         int gone = MoonBridge.CLIENT_ERROR_HOST_GONE;
         assertFalse(NightjarPolicyJni.recoveryRecoversTermination(gone, true));
         assertFalse(NightjarPolicyJni.recoveryTransportTermination(gone));
-        assertFalse(NightjarPolicyJni.exitHostEndedStream(gone));
+        assertFalse(NightjarPolicyJni.exitHostMaySayWhy(gone, true));
         assertFalse("back to the list with a message, nothing to act on",
                 NightjarPolicyJni.exitTerminationNeedsAction(gone, false, false, false));
     }

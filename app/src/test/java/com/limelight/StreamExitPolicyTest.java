@@ -90,12 +90,16 @@ public class StreamExitPolicyTest {
         for (int code : new int[] {0x80004005, 0x80030020, 0xc0000005,
                 MoonBridge.ML_ERROR_UNEXPECTED_EARLY_TERMINATION, MoonBridge.ML_ERROR_PROTECTED_CONTENT,
                 MoonBridge.ML_ERROR_FRAME_CONVERSION}) {
-            assertTrue("code " + Integer.toHexString(code), NightjarPolicyJni.exitHostEndedStream(code));
+            assertTrue("code " + Integer.toHexString(code), NightjarPolicyJni.exitHostMaySayWhy(code, false));
         }
         for (int code : new int[] {MoonBridge.ML_ERROR_GRACEFUL_TERMINATION, -1, 32, 110, 10054, 503,
                 MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, MoonBridge.ML_ERROR_NO_VIDEO_FRAME,
                 MoonBridge.CLIENT_ERROR_VULKAN_RENDERER, MoonBridge.CLIENT_ERROR_DECODER}) {
-            assertFalse("code " + code, NightjarPolicyJni.exitHostEndedStream(code));
+            assertFalse("code " + code, NightjarPolicyJni.exitHostMaySayWhy(code, false));
+        }
+        // Without a picture, a PC that keeps why is asked as well.
+        for (int code : new int[] {MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC, MoonBridge.ML_ERROR_NO_VIDEO_FRAME}) {
+            assertTrue("code " + code, NightjarPolicyJni.exitHostMaySayWhy(code, true));
         }
     }
 

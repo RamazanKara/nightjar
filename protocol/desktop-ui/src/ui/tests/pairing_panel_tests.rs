@@ -387,7 +387,7 @@ fn a_wrong_pin_retries_the_same_pc_and_only_its_success_names_the_arrival() {
     let id = f.hosts.list[0].id;
     assert!(!f.l.pairing_finished(id, Err(crate::hosts::PAIR_PIN_WRONG.into())));
     f.settle();
-    assert!(shows(&f, "Pairing with Studio failed") && shows(&f, "PIN rejected."));
+    assert!(shows(&f, "Pairing with Studio failed") && shows(&f, crate::hosts::PAIR_PIN_WRONG));
     assert!(!shows(&f, ENTER_PIN));
     assert!(matches!(f.press(Key::Enter).as_slice(), [Command::Pair(target)] if *target == id));
     f.l.ask(Dialog::Pairing {
@@ -807,14 +807,11 @@ fn a_pairing_with_no_pin_to_show_waits_with_the_pcs_name_alone() {
 }
 
 #[test]
-fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
+fn a_failed_pairing_says_what_to_do_in_the_error_colour() {
     let (mut f, id) = failed(false);
-    let (title, why) = (
-        at(&f, "Pairing with Studio failed"),
-        at(&f, "PIN rejected."),
-    );
+    let (title, why) = (at(&f, "Pairing with Studio failed"), at(&f, WHY));
     assert_eq!(
-        own_inks(&f, "PIN rejected."),
+        own_inks(&f, WHY),
         vec![Color32::from(ERROR)],
         "the app's own message, in the error colour"
     );
@@ -829,8 +826,7 @@ fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
         .expect("Close in title")
         .rect;
     assert!(why.bottom() <= retry.top() && close.right() > title.right());
-    let advice = WHY.split_once(". ").unwrap().1;
-    assert!(shows(&f, "Details") && !shows(&f, advice));
+    assert!(!shows(&f, "Details"), "nothing is kept back");
     // Try again has the focus.
     let ring = focused(&f);
     assert!(ring.contains(retry.center()), "{ring:?} {retry:?}");
@@ -839,11 +835,17 @@ fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
         vec![glass::on_play()],
         "the words of a primary button"
     );
+    // A report of the PC's waits under Details, which the keys reach.
+    f.l.pair_failed(id, "The PC refused.\n\nIts whole report.", false);
+    for _ in 0..4 {
+        f.settle();
+    }
+    assert!(shows(&f, "The PC refused.") && !shows(&f, "Its whole report."));
     f.press(Key::ArrowUp);
     assert!(focus_shows(&f, "Details"));
     f.press(Key::Enter);
     f.settle();
-    assert!(shows(&f, advice) && focus_shows(&f, "Hide details"));
+    assert!(shows(&f, "Its whole report.") && focus_shows(&f, "Hide details"));
     f.press(Key::ArrowDown);
     assert!(focus_shows(&f, "Try again"));
     let commands = f.press(Key::Enter);
@@ -870,7 +872,7 @@ fn try_again_keeps_white_words_on_ruby_by_day() {
     );
     assert_eq!(own_inks(&f, "Try again"), vec![ob::RUBY_ON_FILL]);
     assert_eq!(
-        own_inks(&f, "PIN rejected."),
+        own_inks(&f, WHY),
         vec![ob::DAY_ERROR],
         "and the reason in the day's error colour"
     );

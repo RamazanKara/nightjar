@@ -282,13 +282,13 @@ public class PairingCinemaSheetTest {
     public void aFailureStandsWhereThePinStoodInTheDangerColourWithTryAgain() {
         try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
             int[] retried = {0};
-            String explanation = "The PIN was wrong. The PC refused the code.\nCode 403";
+            String explanation = "The PIN was wrong. Try again with the new one.\n\nCode 403";
             AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", explanation, () -> retried[0]++);
             idle();
             assertTrue(dialog.isShowing());
             assertEquals(Gravity.BOTTOM, dialog.getWindow().getAttributes().gravity & Gravity.VERTICAL_GRAVITY_MASK);
             TextView reason = dialog.findViewById(android.R.id.message);
-            assertEquals("The PIN was wrong.", reason.getText().toString());
+            assertEquals("The PIN was wrong. Try again with the new one.", reason.getText().toString());
             assertEquals(MaterialColors.getColor(reason, androidx.appcompat.R.attr.colorError), reason.getCurrentTextColor());
             assertNotEquals(MaterialColors.getColor(reason, com.google.android.material.R.attr.colorOnSurface), reason.getCurrentTextColor());
             assertEquals(controller.get().getString(R.string.pair_try_again), dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
@@ -299,7 +299,7 @@ public class PairingCinemaSheetTest {
             details.performClick();
             assertEquals(explanation, reason.getText().toString());
             details.performClick();
-            assertEquals("The PIN was wrong.", reason.getText().toString());
+            assertEquals("The PIN was wrong. Try again with the new one.", reason.getText().toString());
             assertEquals(0, retried[0]);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             idle();
@@ -311,7 +311,7 @@ public class PairingCinemaSheetTest {
     @Config(qualifiers = "w412dp-h915dp-port-notnight-xhdpi")
     public void showDetailsLooksLikeEveryOtherQuietButton() {
         try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
-            AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", "The PIN was wrong. Code 403", () -> { });
+            AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", "The PIN was wrong.\n\nCode 403", () -> { });
             idle();
             TextView details = dialog.findViewById(R.id.conn_error_details);
             assertEquals(MaterialColors.getColor(details, com.google.android.material.R.attr.colorOnSurface), details.getCurrentTextColor());

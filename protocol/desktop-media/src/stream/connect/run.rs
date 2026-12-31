@@ -731,6 +731,7 @@ pub(crate) fn connect(
         watch.is_some() && settings.client_roaming,
     );
     config.speakers_only = plan.speakers_only();
+    config.first_video_wait = plan.first_video_wait();
     config.frame_warp = frame_warp.clone();
     config.cursor_shape_large = plan.info.capabilities.cursor_shape_large();
     config.cursor_state = plan.info.capabilities.cursor_state();

@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">你的设备管理员已阻止 USB 访问。</string>
     <string name="unable_to_pin_shortcut">你的启动器无法添加快捷方式。</string>
     <string name="video_decoder_init_failed">此设备无法开始播放视频。</string>
-    <string name="no_video_received_error">电脑已响应，但没有收到视频。可能是防火墙阻止了串流。</string>
-    <string name="no_frame_received_error">未收到来自电脑的完整画面。</string>
+    <string name="no_video_received_error">电脑已响应，但没有收到视频。可能是防火墙阻止了串流。\n请在电脑的防火墙中允许串流应用，然后重试。</string>
+    <string name="no_frame_received_error">未收到来自电脑的完整画面。\n网络正在丢失数据。请用网线连接此设备或电脑，或靠近路由器。</string>
     <string name="early_termination_error">电脑正在显示受保护的视频，无法串流。请在电脑上关闭它，然后重新开始串流。</string>
     <string name="early_stop_error">电脑在第一帧画面之前结束了串流。\n游戏可能已关闭。请重新启动。</string>
     <string name="host_failure_reason">电脑报告：%1$s</string>
-    <string name="frame_conversion_error">电脑无法准备视频。</string>
+    <string name="frame_conversion_error">电脑无法准备视频。\n请重试。如果问题持续出现，请重启电脑并更新显卡驱动程序。</string>
     <string name="check_ports_msg">需要在电脑防火墙中放行的端口（通过互联网游玩时还需在路由器上转发）：</string>
     <string name="conn_establishing_title">正在连接</string>
     <string name="conn_establishing_msg">正在启动连接</string>
@@ -1116,7 +1116,7 @@
     <string name="low_latency_release_fast_vsync">快速 V-Sync</string>
     <string name="low_latency_release_immediate">即时输出</string>
     <string name="tag_unused_fast_vsync_rate">需要串流帧率与屏幕刷新率一致</string>
-    <string name="stream_ended_by_pc_error">电脑已停止串流。\n%1$s</string>
+    <string name="stream_ended_by_pc_error">电脑意外结束了串流。\n请检查电脑上的串流应用（%1$s）。</string>
     <string name="library_unpaired">%1$s 不再识别此设备。请重新配对以查看其游戏。</string>
     <string name="backup_restore_not_saved">部分设置无法保存到此设备，因此恢复不完整。请释放存储空间，然后重新恢复备份。</string>
     <string name="applist_quit_other_device_confirm">另一台设备已打开此游戏。\n要在电脑上退出吗？未保存的进度将会丢失。</string>

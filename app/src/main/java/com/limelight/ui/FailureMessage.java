@@ -1,4 +1,4 @@
-/** One localized sentence above the action. More context, including native PC diagnostics, stays available on demand. */
+/** What happened and what to do, above the action. Ports, codes and reports stay available on demand. */
 package com.limelight.ui;
 
 import android.content.Context;
@@ -10,40 +10,28 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import com.limelight.R;
+import com.limelight.nvstream.jni.NightjarSessionJni;
 
 import java.text.BreakIterator;
 
 public final class FailureMessage {
     private FailureMessage() { }
 
-    /** Respect explicit paragraphs as well as sentence boundaries in the current app language. */
-    static int summaryEnd(Context context, CharSequence message) {
-        if (TextUtils.isEmpty(message)) return 0;
-        int line = TextUtils.indexOf(message, '\n');
-        if (line < 1) line = message.length();
+    /** What {@code message} shows at once. A single sentence can end in a diagnostic after its colon, which waits too. */
+    private static String summary(Context context, CharSequence message) {
+        String lead = NightjarSessionJni.failureLead(message == null ? "" : message.toString());
         BreakIterator sentences = BreakIterator.getSentenceInstance(context.getResources().getConfiguration().locale);
-        sentences.setText(message.subSequence(0, line).toString());
-        int end = sentences.next();
-        if (end == BreakIterator.DONE) end = line;
-        while (end > 0 && Character.isWhitespace(message.charAt(end - 1))) end--;
-        return end;
-    }
-
-    /** PC and file errors can also carry a diagnostic after a localized colon. */
-    private static CharSequence explanation(Context context, CharSequence message) {
-        int end = summaryEnd(context, message);
-        if (end == 0) return message;
-        int detail = TextUtils.indexOf(message, ": ");
-        if (detail < 0) detail = TextUtils.indexOf(message, '：');
-        if (detail > 0 && detail < end) end = detail;
-        while (end > 0 && Character.isSpaceChar(message.charAt(end - 1))) end--;
-        return message.subSequence(0, end);
+        sentences.setText(lead);
+        if (sentences.next() < lead.length()) return lead;
+        int diagnostic = lead.indexOf(": ");
+        if (diagnostic < 0) diagnostic = lead.indexOf('：');
+        return diagnostic > 0 ? lead.substring(0, diagnostic).trim() : lead;
     }
 
     /** Use the dialog's own scrollable message so opening Details cannot cover the action on small screens. */
     public static NavigationDialogBuilder dialog(Context context, CharSequence message) {
         NavigationDialogBuilder builder = new NavigationDialogBuilder(context);
-        CharSequence summary = explanation(context, message);
+        String summary = summary(context, message);
         builder.setMessage(summary);
         if (!TextUtils.equals(summary, message)) builder.setView(disclosure(context, null, summary, message, messageInset(context)));
         return builder;
@@ -52,7 +40,7 @@ public final class FailureMessage {
     /** The clip and file pages show failures in place, keeping their own Retry action. */
     public static void inline(TextView label, ViewGroup column) {
         CharSequence message = label.getText();
-        CharSequence summary = explanation(label.getContext(), message);
+        String summary = summary(label.getContext(), message);
         if (TextUtils.equals(summary, message)) return;
         label.setText(summary);
         column.addView(disclosure(label.getContext(), label, summary, message,

@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">Không thể kết nối với PC. Hãy kiểm tra xem ứng dụng stream của PC có đang chạy, hai thiết bị có kết nối được với nhau và tường lửa của PC có cho phép stream không. Sau đó thử lại.</string>
     <string name="startup_permission_denied">PC đã từ chối yêu cầu này. Trong giao diện web của PC, hãy bật thiết bị này và cho phép xem hoặc mở ứng dụng.</string>
-    <string name="startup_host_error">PC không thể bắt đầu stream này.\n\nLỗi %1$d</string>
+    <string name="startup_host_error">PC không thể bắt đầu luồng phát này.\nKiểm tra ứng dụng phát trên PC (lỗi %1$d).</string>
     <string name="startup_invalid_host">PC trả về thông tin phiên bản không hợp lệ. Hãy cập nhật hoặc khởi động lại ứng dụng stream của PC rồi thử lại.</string>
     <string name="startup_virtual_display_unavailable">PC này không có màn hình ảo nên sẽ stream màn hình của chính nó.</string>
     <string name="startup_not_paired">Thiết bị này không còn được ghép đôi. Hãy quay lại danh sách PC và ghép đôi lại.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Thao tác với PC</string>
     <string name="app_details">Tên: %1$s\nHỗ trợ HDR: %2$s\nID ứng dụng: %3$d</string>
     <string name="app_hdr_unknown">Không xác định</string>
-    <string name="startup_stream_blocked">PC đã trả lời nhưng stream không thể kết nối. Có thể tường lửa đang chặn stream.</string>
+    <string name="startup_stream_blocked">PC đã trả lời nhưng stream không thể kết nối. Có thể tường lửa đang chặn stream.\nHãy cho phép ứng dụng phát trong tường lửa của PC rồi thử lại.</string>
 </resources>

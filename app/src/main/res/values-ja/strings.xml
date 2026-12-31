@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">デバイスの管理者が USB アクセスをブロックしています。</string>
     <string name="unable_to_pin_shortcut">お使いのランチャーはショートカットを追加できません。</string>
     <string name="video_decoder_init_failed">このデバイスでは映像を開始できませんでした。</string>
-    <string name="no_video_received_error">PC は応答しましたが、映像が届きませんでした。ファイアウォールがストリームをブロックしている可能性があります。</string>
-    <string name="no_frame_received_error">PC から完全なフレームが届きませんでした。</string>
+    <string name="no_video_received_error">PC は応答しましたが、映像が届きませんでした。ファイアウォールがストリームをブロックしている可能性があります。\nPC のファイアウォールで配信アプリを許可してから、もう一度お試しください。</string>
+    <string name="no_frame_received_error">PC から完全なフレームが届きませんでした。\nネットワークでデータが失われています。このデバイスか PC を有線で接続するか、ルーターに近づいてください。</string>
     <string name="early_termination_error">PC で保護された動画が表示されているため、ストリーミングできません。PC でその動画を閉じてから、ストリームをもう一度開始してください。</string>
     <string name="early_stop_error">最初の映像の前に PC がストリームを終了しました。\nゲームが終了した可能性があります。もう一度起動してください。</string>
     <string name="host_failure_reason">PC からの報告: %1$s</string>
-    <string name="frame_conversion_error">PC で映像を準備できませんでした。</string>
+    <string name="frame_conversion_error">PC で映像を準備できませんでした。\nもう一度お試しください。繰り返し起きる場合は、PC を再起動し、グラフィックスドライバーを更新してください。</string>
     <string name="check_ports_msg">PC のファイアウォールで許可するポート（インターネット経由でプレイする場合はルーターでも転送）：</string>
     <string name="conn_establishing_title">接続中</string>
     <string name="conn_establishing_msg">接続を開始しています</string>
@@ -1116,7 +1116,7 @@
     <string name="low_latency_release_fast_vsync">高速 V-Sync</string>
     <string name="low_latency_release_immediate">即時</string>
     <string name="tag_unused_fast_vsync_rate">ストリームと画面のレートの一致が必要</string>
-    <string name="stream_ended_by_pc_error">PC がストリームを停止しました。\n%1$s</string>
+    <string name="stream_ended_by_pc_error">PC が予期せずストリームを終了しました。\nPC の配信アプリを確認してください（%1$s）。</string>
     <string name="library_unpaired">%1$s はこのデバイスを認識しなくなりました。ゲームを表示するには、もう一度ペアリングしてください。</string>
     <string name="backup_restore_not_saved">一部の設定をこのデバイスに保存できなかったため、復元は完了していません。ストレージの空き容量を増やしてから、もう一度バックアップを復元してください。</string>
     <string name="applist_quit_other_device_confirm">別のデバイスがこのゲームを開いています。\nPC 上で終了しますか？保存していない進行状況は失われます。</string>

@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">Cihaz yöneticiniz USB erişimini engelledi.</string>
     <string name="unable_to_pin_shortcut">Başlatıcınız kısayol ekleyemiyor.</string>
     <string name="video_decoder_init_failed">Bu cihazda video başlatılamadı.</string>
-    <string name="no_video_received_error">Bilgisayar yanıt verdi ama video gelmedi. Büyük olasılıkla bir güvenlik duvarı yayını engelliyor.</string>
-    <string name="no_frame_received_error">Bilgisayardan tam bir görüntü alınamadı.</string>
+    <string name="no_video_received_error">Bilgisayar yanıt verdi ama video gelmedi. Büyük olasılıkla bir güvenlik duvarı yayını engelliyor.\nBilgisayarın güvenlik duvarında yayın uygulamasına izin verin ve yeniden deneyin.</string>
+    <string name="no_frame_received_error">Bilgisayardan tam bir görüntü alınamadı.\nAğ veri kaybediyor. Bu cihazı veya bilgisayarı kabloyla bağlayın ya da yönlendiriciye yaklaşın.</string>
     <string name="early_termination_error">Bilgisayarda yayınlanamayan korumalı bir video gösteriliyor. Bilgisayarda kapatıp yayını yeniden başlatın.</string>
     <string name="early_stop_error">Bilgisayar yayını ilk görüntüden önce sonlandırdı.\nOyun kapanmış olabilir. Yeniden başlatın.</string>
     <string name="host_failure_reason">Bilgisayarın bildirdiği: %1$s</string>
-    <string name="frame_conversion_error">Bilgisayar videoyu hazırlayamadı.</string>
+    <string name="frame_conversion_error">Bilgisayar videoyu hazırlayamadı.\nYeniden deneyin. Tekrarlanırsa bilgisayarı yeniden başlatın ve grafik sürücüsünü güncelleyin.</string>
     <string name="check_ports_msg">Bilgisayarın güvenlik duvarında izin verilecek, internet üzerinden oynuyorsanız yönlendiricide de yönlendirilecek portlar:</string>
     <string name="conn_establishing_title">Bağlanılıyor</string>
     <string name="conn_establishing_msg">Bağlantı başlatılıyor</string>
@@ -1118,7 +1118,7 @@
     <string name="low_latency_release_fast_vsync">Hızlı V-Sync</string>
     <string name="low_latency_release_immediate">Anında</string>
     <string name="tag_unused_fast_vsync_rate">Eşleşen yayın ve ekran yenileme hızı gerekir</string>
-    <string name="stream_ended_by_pc_error">Bilgisayar yayını durdurdu.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Bilgisayar yayını beklenmedik şekilde sonlandırdı.\nBilgisayardaki yayın uygulamasını kontrol et (%1$s).</string>
     <string name="library_unpaired">%1$s artık bu cihazı tanımıyor. Oyunlarını görmek için yeniden eşleştirin.</string>
     <string name="backup_restore_not_saved">Bazı ayarlar bu cihaza kaydedilemedi, bu yüzden geri yükleme eksik kaldı. Depolama alanı açın, sonra yedeği yeniden geri yükleyin.</string>
     <string name="applist_quit_other_device_confirm">Bu oyun başka bir cihazda açık.\nBilgisayarda oyundan çıkılsın mı? Kaydedilmemiş ilerleme kaybolur.</string>

@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">Administrator urządzenia zablokował dostęp do USB.</string>
     <string name="unable_to_pin_shortcut">Twój launcher nie może dodawać skrótów.</string>
     <string name="video_decoder_init_failed">Nie udało się uruchomić obrazu na tym urządzeniu.</string>
-    <string name="no_video_received_error">Komputer odpowiedział, ale nie dotarło żadne wideo. Prawdopodobnie zapora blokuje strumień.</string>
-    <string name="no_frame_received_error">Z komputera nie dotarła żadna pełna klatka obrazu.</string>
+    <string name="no_video_received_error">Komputer odpowiedział, ale nie dotarło żadne wideo. Prawdopodobnie zapora blokuje strumień.\nZezwól aplikacji do transmisji w zaporze komputera i spróbuj ponownie.</string>
+    <string name="no_frame_received_error">Z komputera nie dotarła żadna pełna klatka obrazu.\nSieć gubi dane. Podłącz to urządzenie lub komputer kablem albo podejdź bliżej routera.</string>
     <string name="early_termination_error">Komputer wyświetla chronione wideo, którego nie można strumieniować. Zamknij je na komputerze i uruchom strumień ponownie.</string>
     <string name="early_stop_error">Komputer zakończył strumień przed pierwszym obrazem.\nGra mogła zostać zamknięta. Uruchom ją ponownie.</string>
     <string name="host_failure_reason">Komputer zgłasza: %1$s</string>
-    <string name="frame_conversion_error">Komputer nie zdołał przygotować obrazu.</string>
+    <string name="frame_conversion_error">Komputer nie zdołał przygotować obrazu.\nSpróbuj ponownie. Jeśli to się powtarza, uruchom komputer ponownie i zaktualizuj sterownik grafiki.</string>
     <string name="check_ports_msg">Porty, które trzeba dopuścić w zaporze komputera, a przy grze przez internet także przekierować na routerze:</string>
     <string name="conn_establishing_title">Łączenie</string>
     <string name="conn_establishing_msg">Nawiązywanie połączenia</string>
@@ -1122,7 +1122,7 @@
     <string name="low_latency_release_fast_vsync">Szybki V-Sync</string>
     <string name="low_latency_release_immediate">Natychmiastowo</string>
     <string name="tag_unused_fast_vsync_rate">Wymaga zgodnej częstotliwości strumienia i ekranu</string>
-    <string name="stream_ended_by_pc_error">Komputer zatrzymał transmisję.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Komputer nieoczekiwanie zakończył transmisję.\nSprawdź aplikację do transmisji na komputerze (%1$s).</string>
     <string name="library_unpaired">%1$s nie rozpoznaje już tego urządzenia. Sparuj je ponownie, aby zobaczyć gry.</string>
     <string name="backup_restore_not_saved">Nie udało się zapisać niektórych ustawień na tym urządzeniu, więc przywracanie jest niepełne. Zwolnij miejsce, a następnie ponownie przywróć kopię zapasową.</string>
     <string name="applist_quit_other_device_confirm">Inne urządzenie ma otwartą tę grę.\nZamknąć ją na komputerze? Niezapisany postęp zostanie utracony.</string>

@@ -753,6 +753,9 @@ final class NvConnectionPreflight {
                     // Before the handshake, whose DESCRIBE says whether the host keeps the curtain.
                     CurtainBridge.begin(NvHTTP.asksLaunchCurtain(context));
                     Network streamNetwork = RoamingNetworkWatch.defaultNetwork(appContext);
+                    int hostFeatures = conn.hostDetails.caps.nativeFeatures();
+                    // It has a time limit of its own, so it doesn't wait longer for what the PC may say.
+                    if (context.streamConfig.isAutomaticReconnect()) hostFeatures &= ~HostCapabilities.NATIVE_FAILURE_REASON;
                     int ret = MoonBridge.startConnection(
                             context.streamAddress != null ? context.streamAddress : context.serverAddress.address,
                             context.serverAppVersion, context.rtspSessionUrl,
@@ -762,7 +765,7 @@ final class NvConnectionPreflight {
                             context.streamConfig.getAudioConfiguration().toInt(), context.negotiatedVideoFormats,
                             context.streamConfig.getClientRefreshRateX100(), context.riKey.getEncoded(), ib.array(),
                             context.videoCapabilities, context.streamConfig.getColorSpace(), context.streamConfig.getColorRange(),
-                            true, true, conn.hostDetails.caps.nativeFeatures(),
+                            true, true, hostFeatures,
                             context.streamConfig.getApp().getRole() == NvApp.Role.INPUT_ONLY
                                     && !context.streamConfig.getApp().isSmallStreamInputOnly(),
                             context.streamConfig.getApp().getRole() == NvApp.Role.REMOTE_MONITOR,

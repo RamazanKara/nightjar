@@ -38,10 +38,10 @@ final class GameRecoveryTestSupport {
 
     private GameRecoveryTestSupport() {}
 
-    /** Only the first sentence competes with the action. The rest must remain readable. */
+    /** What happened and what to do stand above the action. What only helps a helper must remain readable. */
     static void assertRecoveryMessage(android.app.Dialog dialog, String expected) {
-        int split = expected.indexOf(". ");
-        String first = split < 0 ? expected : expected.substring(0, split + 1);
+        int split = expected.indexOf("\n\n");
+        String first = split < 0 ? expected : expected.substring(0, split);
         assertEquals(first, dialog.<android.widget.TextView>findViewById(R.id.conn_error_message).getText().toString());
         if (split < 0) return;
         android.widget.TextView detail = dialog.findViewById(R.id.conn_error_detail_text);

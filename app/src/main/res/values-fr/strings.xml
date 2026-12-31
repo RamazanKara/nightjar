@@ -57,12 +57,12 @@
     <string name="error_usb_prohibited">L’administrateur de votre appareil a bloqué l’accès USB.</string>
     <string name="unable_to_pin_shortcut">Votre lanceur ne peut pas ajouter de raccourcis.</string>
     <string name="video_decoder_init_failed">La vidéo n’a pas pu démarrer sur cet appareil.</string>
-    <string name="no_video_received_error">Le PC a répondu, mais aucune vidéo n’est arrivée. Un pare-feu bloque probablement le stream.</string>
-    <string name="no_frame_received_error">Aucune image complète n’est parvenue du PC.</string>
+    <string name="no_video_received_error">Le PC a répondu, mais aucune vidéo n’est arrivée. Un pare-feu bloque probablement le stream.\nAutorisez l’application de diffusion dans le pare-feu du PC, puis réessayez.</string>
+    <string name="no_frame_received_error">Aucune image complète n’est parvenue du PC.\nLe réseau perd des données. Branchez cet appareil ou le PC par câble, ou rapprochez-vous du routeur.</string>
     <string name="early_termination_error">Le PC affiche une vidéo protégée, qui ne peut pas être diffusée. Fermez-la sur le PC, puis relancez le stream.</string>
     <string name="early_stop_error">Le PC a arrêté le stream avant la première image.\nLe jeu s\'est peut-être fermé. Relancez-le.</string>
     <string name="host_failure_reason">Le PC signale : %1$s</string>
-    <string name="frame_conversion_error">Le PC n’a pas pu préparer la vidéo.</string>
+    <string name="frame_conversion_error">Le PC n’a pas pu préparer la vidéo.\nRéessayez. Si cela se reproduit, redémarrez le PC et mettez à jour son pilote graphique.</string>
     <string name="check_ports_msg">Ports à autoriser dans le pare-feu du PC, et à rediriger sur le routeur si vous jouez par Internet :</string>
     <string name="conn_establishing_title">Connexion</string>
     <string name="conn_establishing_msg">Démarrage de la connexion</string>
@@ -1118,7 +1118,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync rapide</string>
     <string name="low_latency_release_immediate">Immédiat</string>
     <string name="tag_unused_fast_vsync_rate">Nécessite des fréquences de stream et d’écran identiques</string>
-    <string name="stream_ended_by_pc_error">Le PC a arrêté le flux.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">Le PC a arrêté le flux de façon inattendue.\nVérifiez l’application de diffusion sur le PC (%1$s).</string>
     <string name="library_unpaired">%1$s ne reconnaît plus cet appareil. Associez-le à nouveau pour voir ses jeux.</string>
     <string name="backup_restore_not_saved">Certains réglages n’ont pas pu être enregistrés sur cet appareil, la restauration est donc incomplète. Libérez de l’espace de stockage, puis restaurez à nouveau la sauvegarde.</string>
     <string name="applist_quit_other_device_confirm">Un autre appareil a ce jeu ouvert.\nLe quitter sur le PC ? La progression non enregistrée est perdue.</string>

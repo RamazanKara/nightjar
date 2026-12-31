@@ -17,9 +17,9 @@ import com.limelight.R;
 public final class HostFailureDialog {
     private HostFailureDialog() { }
 
-    /** These English test messages use a full stop before any extra instructions. */
+    /** What happened and what to do stand there at once; what follows a blank line waits under Details. */
     public static void check(AlertDialog dialog, String full) {
-        check(dialog, full.split("(?<=\\.)\\s+", 2)[0], full);
+        check(dialog, full.split("\\n\\n", 2)[0], full);
     }
 
     static void check(AlertDialog dialog, String summary, String full) {

@@ -275,6 +275,14 @@ impl LaunchPlan {
         self.record.stream_layers(&self.app, Some(&self.info))
     }
 
+    /// How long the engine waits for the PC's first video
+    /// ([`nightjar_policy::launch::first_video_wait_ms`]).
+    pub fn first_video_wait(&self) -> Duration {
+        let keeps_why = self.info.capabilities.keeps_failure_reason();
+        let ms = nightjar_policy::launch::first_video_wait_ms(keeps_why, self.recovery.is_some());
+        Duration::from_millis(ms.into())
+    }
+
     /// The HTTP port the PC names itself, which its stream's ports are counted from: a router may
     /// forward another one to it.
     pub fn http_port(&self) -> u16 {
