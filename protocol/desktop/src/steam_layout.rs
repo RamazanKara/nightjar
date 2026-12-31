@@ -5,16 +5,17 @@
 //! Only for a Nightjar that Steam started: no other one gets Steam's virtual controller. Steam is
 //! never started and nothing is opened: without a running Steam the link goes nowhere.
 //!
-//! In Game Mode Steam's own menus don't take a controller with a game's layout. So while Steam has
-//! one, a second Nightjar waits for the end of this one and gives it back if this one could not
-//! ([`guard_requested`]). Where Steam or the player ends that one too, the next start does ([`mend`]).
+//! In Game Mode Steam's own menus don't take a controller with a game's layout. So Steam is only told
+//! of a game while a second Nightjar waits for the end of this one ([`guard`]). However this one
+//! ends, that one then gives Steam its choice back. Who has the lock on the note of what is held does
+//! it: where the second one was ended too, that is the next stream or the next start ([`mend`]).
 
 use std::collections::VecDeque;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, PipeWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -37,10 +38,8 @@ const WATCH: Duration = Duration::from_millis(500);
 /// The end of Steam's log that says what holds now.
 const TAIL: u64 = 64 * 1024;
 const MAX_LAYOUT: u64 = 4 * 1024 * 1024;
-/// `nightjar --give-steam-back <record>`: the second Nightjar. The first one writes [`DONE`] to it
-/// when nothing is left to do.
+/// `nightjar --give-steam-back <record> [game-mode]`: the second Nightjar.
 const GUARD: &str = "--give-steam-back";
-const DONE: &[u8] = b"done";
 
 /// Nightjar's number in the Steam that started it.
 fn own() -> Option<u32> {
@@ -51,23 +50,16 @@ fn own() -> Option<u32> {
     )
 }
 
-enum Message {
-    Now(Now),
-    Stream,
-    End(Place),
-}
-
 /// The app's side: what is in front goes to the worker, and its words for the player come back.
 #[derive(Default)]
 pub(crate) struct SteamLayout {
-    worker: Option<(Sender<Message>, Receiver<&'static str>)>,
+    worker: Option<(Sender<Now>, Receiver<&'static str>)>,
     told: Option<Now>,
-    streaming: bool,
 }
 
 impl SteamLayout {
     /// Follows the state of this pass. Returns what the player should read.
-    pub(crate) fn follow(&mut self, now: Now, streaming: bool, dir: &Path) -> Option<&'static str> {
+    pub(crate) fn follow(&mut self, now: Now, dir: &Path) -> Option<&'static str> {
         if self.worker.is_none() {
             if !now.on || now.game.is_none() || !crate::gamepad::launched_in_steam() {
                 return None;
@@ -75,51 +67,43 @@ impl SteamLayout {
             self.worker = start(dir);
         }
         let (tell, notices) = self.worker.as_ref()?;
-        if streaming != std::mem::replace(&mut self.streaming, streaming) && streaming {
-            let _ = tell.send(Message::Stream);
-        }
         if self.told.replace(now) != Some(now) {
-            let _ = tell.send(Message::Now(now));
+            let _ = tell.send(now);
         }
         notices.try_recv().ok()
     }
-
-    /// Nightjar quits. What comes to the front then is `place`. Quitting doesn't wait: what is not
-    /// done by then is left to the second Nightjar.
-    pub(crate) fn end(&mut self, place: Place) {
-        if let Some((tell, _)) = self.worker.take() {
-            let _ = tell.send(Message::End(place));
-        }
-    }
 }
 
-fn start(dir: &Path) -> Option<(Sender<Message>, Receiver<&'static str>)> {
+fn start(dir: &Path) -> Option<(Sender<Now>, Receiver<&'static str>)> {
     let (tell, messages) = channel();
     let (say, notices) = channel();
     let record = dir.join(RECORD);
     std::thread::Builder::new()
         .name("steam-layout".into())
-        .spawn(move || Worker::new(Steam::here(), record, own(), start_guard).run(&messages, &say))
+        .spawn(move || {
+            let guards = Box::new(start_guard);
+            Worker::new(Steam::here(), record, own(), guards).run(&messages, &say);
+        })
         .inspect_err(|e| eprintln!("nightjar: Steam's layouts stay as they are: {e}"))
         .ok()?;
     Some((tell, notices))
 }
 
-/// Gives back what an earlier Nightjar left behind.
+/// Gives back what an earlier Nightjar left behind. As good as always there is nothing, and then
+/// nothing runs and nothing of Steam's is read.
 pub(crate) fn mend(dir: &Path) {
     let record = dir.join(RECORD);
-    // As good as always there is nothing.
     if !record.exists() {
         return;
     }
+    let Some(mut kept) = Kept::take(&record).filter(|kept| kept.record.held.is_some()) else {
+        return;
+    };
     let mending = move || {
         let mut steam = Steam::here();
-        let forced = steam.forced_now();
-        let own = own();
+        let (forced, own) = (steam.forced_now(), own());
         let place = own.map_or_else(behind, |_| Place::Nightjar);
-        if let Some(kept) = Kept::take(&record) {
-            kept.clear(&mut steam, forced, place, own);
-        }
+        kept.give_back(&mut steam, forced, place, own);
     };
     if let Err(e) = std::thread::Builder::new()
         .name("steam-layout".into())
@@ -143,34 +127,41 @@ pub(crate) fn guard_requested() -> bool {
         unsafe { libc::signal(signal, libc::SIG_IGN) };
     }
     if let Some(record) = args.next() {
-        guard(io::stdin().lock(), Path::new(&record), &mut Steam::here());
+        let place = args.next().map_or(Place::Desktop, |_| Place::SteamMenu);
+        let first = io::stdin().lock();
+        guard(first, record.as_ref(), place, &mut Steam::here());
     }
     true
 }
 
 /// Waits until `first`, the other Nightjar's end of the pipe, closes, however that one ended.
-fn guard(mut first: impl Read, record: &Path, steam: &mut Steam) {
-    let mut said = Vec::new();
-    let _ = first.read_to_end(&mut said);
-    if said == DONE {
-        return;
-    }
-    // Its lock may go a moment after the pipe.
+fn guard(mut first: impl Read, record: &Path, place: Place, steam: &mut Steam) {
+    let _ = io::copy(&mut first, &mut io::sink());
+    // The lock may go a moment after the pipe. If it stays, another window has it by now, and a
+    // second Nightjar of its own.
     for _ in 0..20 {
-        if let Some(kept) = Kept::take(record) {
-            // The other one read Steam's log until its end, so there is nothing to add.
-            return kept.clear(steam, None, behind(), None);
+        if let Some(mut kept) = Kept::take(record) {
+            // Not by Steam's log, which may not have the last number yet.
+            return kept.give_back(steam, None, place, None);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
-fn start_guard(record: &Path) -> io::Result<Child> {
-    let mut command = Command::new(std::env::current_exe()?);
+/// Starts the second Nightjar, which waits for the end of what this returns.
+fn start_guard(record: &Path) -> io::Result<PipeWriter> {
+    let (waits, pipe) = io::pipe()?;
+    let program = std::env::current_exe()?;
+    let mut args = vec![OsString::from(GUARD), record.into()];
+    args.extend(gamescope().then(|| "game-mode".into()));
+    #[cfg(target_os = "linux")]
+    if Path::new("/.flatpak-info").exists() {
+        return start_outside(&program, &args, waits).map(|()| pipe);
+    }
+    let mut command = Command::new(program);
     command
-        .arg(GUARD)
-        .arg(record)
-        .stdin(Stdio::piped())
+        .args(args)
+        .stdin(waits)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -178,7 +169,42 @@ fn start_guard(record: &Path) -> io::Result<Child> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
     }
-    command.spawn()
+    let mut second = command.spawn()?;
+    // Only so that nothing of it stays in the system's list once it has ended.
+    let _ = std::thread::Builder::new().spawn(move || second.wait());
+    Ok(pipe)
+}
+
+/// Starts it in a sandbox of its own, as an app may ask of Flatpak. A sandbox that is ended by force
+/// takes everything in it along.
+#[cfg(target_os = "linux")]
+fn start_outside(program: &Path, args: &[OsString], waits: io::PipeReader) -> io::Result<()> {
+    use std::collections::HashMap;
+    use std::os::{fd::OwnedFd, unix::ffi::OsStrExt};
+    use zbus::zvariant::{Fd, Value};
+
+    let text = |text: &OsStr| [text.as_bytes(), b"\0"].concat();
+    let command: Vec<Vec<u8>> = std::iter::once(program.as_os_str())
+        .chain(args.iter().map(OsString::as_os_str))
+        .map(text)
+        .collect();
+    let folder = text(OsStr::new("/"));
+    let files = HashMap::from([(0u32, Fd::from(OwnedFd::from(waits)))]);
+    let environment = HashMap::<&str, &str>::new();
+    let options = HashMap::<&str, Value<'_>>::new();
+    zbus::blocking::connection::Builder::session()
+        .and_then(|bus| bus.method_timeout(Duration::from_secs(3)).build())
+        .and_then(|bus| {
+            bus.call_method(
+                Some("org.freedesktop.portal.Flatpak"),
+                "/org/freedesktop/portal/Flatpak",
+                Some("org.freedesktop.portal.Flatpak"),
+                "Spawn",
+                &(folder, command, files, environment, 0u32, options),
+            )
+        })
+        .map(drop)
+        .map_err(io::Error::other)
 }
 
 /// What the controller is for without Nightjar.
@@ -212,17 +238,10 @@ impl App {
                 .and_then(crate::stream::Streaming::steam_game),
             steam_pad: self.pads.has_steam_virtual(),
         };
-        let notice = self
-            .steam_layout
-            .follow(now, streaming.is_some(), self.store.dir());
+        let notice = self.steam_layout.follow(now, self.store.dir());
         if let Some((notice, (streaming, _))) = notice.zip(self.streaming.as_mut()) {
             streaming.show_toast(notice.to_owned());
         }
-    }
-
-    /// Nightjar quits: Steam chooses again before the window goes.
-    pub(crate) fn end_steam_layout(&mut self) {
-        self.steam_layout.end(behind());
     }
 }
 
@@ -263,16 +282,16 @@ impl Kept {
     }
 
     /// Gives back what the Nightjar before held. `forced` is what Steam's log says.
-    fn clear(
-        mut self,
+    fn give_back(
+        &mut self,
         steam: &mut Steam,
-        forced: Option<Option<u32>>,
+        forced: Option<u32>,
         place: Place,
         own: Option<u32>,
     ) {
         let left = self.record.left_over(forced, place, own);
         if !left.is_empty() {
-            eprintln!("nightjar: Steam chooses the controller layout again after an earlier run");
+            eprintln!("nightjar: Steam chooses the controller layout again after Nightjar's end");
         }
         for app in left {
             steam.name(app);
@@ -283,52 +302,51 @@ impl Kept {
     }
 }
 
+type StartGuard = Box<dyn FnMut(&Path) -> io::Result<PipeWriter> + Send>;
+
 struct Worker {
     steam: Steam,
     path: PathBuf,
-    start_guard: fn(&Path) -> io::Result<Child>,
-    guard: Option<Child>,
-    kept: Option<Kept>,
+    own: Option<u32>,
+    start_guard: StartGuard,
     layout: Layout,
     now: Now,
+    /// While the stream is in front, so that another window may have its turn. Goes before the
+    /// guard, which needs the lock.
+    kept: Option<Kept>,
+    /// From a stream's first game until the end of the stream.
+    guard: Option<PipeWriter>,
 }
 
 impl Worker {
-    fn new(
-        steam: Steam,
-        path: PathBuf,
-        own: Option<u32>,
-        start_guard: fn(&Path) -> io::Result<Child>,
-    ) -> Self {
+    fn new(steam: Steam, path: PathBuf, own: Option<u32>, start_guard: StartGuard) -> Self {
         Self {
             steam,
             path,
+            own,
             start_guard,
-            guard: None,
-            kept: None,
             layout: Layout::new(own),
             now: Now::default(),
+            kept: None,
+            guard: None,
         }
     }
 
-    fn run(mut self, messages: &Receiver<Message>, say: &Sender<&'static str>) {
+    fn run(mut self, messages: &Receiver<Now>, say: &Sender<&'static str>) {
         loop {
             let message = if self.layout.waits() {
                 messages.recv_timeout(TICK)
-            } else if self.layout.held().is_some() || self.wants() {
+            } else if self.layout.held().is_some() || self.wanted().is_some() && self.kept.is_none()
+            {
                 messages.recv_timeout(WATCH)
             } else {
                 messages.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match message {
-                Ok(Message::Now(now)) => self.now = now,
-                Ok(Message::Stream) => self.layout.new_stream(),
-                Ok(Message::End(place)) => return self.leave(place),
+                Ok(now) => self.now = now,
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    let place = self.now.place;
-                    return self.leave(place);
-                }
+                // Nightjar quits, and the second one does the rest.
+                Err(RecvTimeoutError::Disconnected) => return,
             }
             for outcome in self.pass(Instant::now()) {
                 let _ = say.send(tr(notice(outcome)));
@@ -336,27 +354,48 @@ impl Worker {
         }
     }
 
-    /// A game's layout may be of use right now.
-    fn wants(&self) -> bool {
+    /// The game whose layout may be of use right now.
+    fn wanted(&self) -> Option<u32> {
         let Now {
             on,
             place,
             game,
             steam_pad,
         } = self.now;
-        on && steam_pad && place == Place::Stream && game.is_some()
+        game.filter(|_| on && steam_pad && place == Place::Stream)
     }
 
     fn pass(&mut self, at: Instant) -> Vec<Outcome> {
-        if self.wants() {
-            self.take_record();
+        // First what Steam wrote: a number that another program named since stays.
+        let mut outcomes = self.read_log();
+        if let Some(app) = self.wanted().filter(|app| self.layout.held() != Some(*app)) {
+            outcomes.extend(self.prepare(app));
         }
         let mut now = self.now;
         // Another window of Nightjar has Steam's ear.
         now.on &= self.kept.is_some();
         let links = self.layout.update(now, at);
         self.name(&links);
+        let (links, outcome) = self.layout.overdue(at);
+        self.name(&links);
+        outcomes.extend(outcome);
+        self.note_held();
+        if self.layout.held().is_none() {
+            if self.wanted().is_none() {
+                self.kept = None;
+            }
+            if self.now.game.is_none() || !self.now.on {
+                self.guard = None;
+            }
+        }
+        outcomes
+    }
+
+    fn read_log(&mut self) -> Vec<Outcome> {
         let mut outcomes = Vec::new();
+        if self.kept.is_none() {
+            return outcomes;
+        }
         for line in self.steam.new_lines() {
             match read_line(&line) {
                 Some(Line::Forced(app)) => self.layout.forced(app),
@@ -372,34 +411,45 @@ impl Worker {
                 _ => {}
             }
         }
-        let (links, outcome) = self.layout.overdue(at);
-        self.name(&links);
-        outcomes.extend(outcome);
-        self.note_held();
-        if !self.wants() && self.layout.held().is_none() {
-            self.kept = None;
-        }
         outcomes
     }
 
-    /// Takes the record for this window, with what it knows of the game.
-    fn take_record(&mut self) {
+    /// Before Steam is told of `app`: the record for this window, with what it knows of the game,
+    /// and a second Nightjar. Without that one nobody might give Steam its choice back.
+    fn prepare(&mut self, app: u32) -> Option<Outcome> {
         if self.kept.is_none() {
-            self.kept = Kept::take(&self.path);
+            let mut kept = Kept::take(&self.path)?;
+            let forced = self.steam.forced_now();
+            if let Some(other) = forced.filter(|app| kept.record.held != Some(*app)) {
+                self.layout.forced(other);
+            }
+            kept.give_back(&mut self.steam, forced, self.now.place, self.own);
             // What Steam wrote before is not about this game.
             self.steam.skip_log();
-            if let Some(kept) = &self.kept
-                && let Some(app) = self.steam.forced_now().flatten()
-                && kept.record.held != Some(app)
-            {
-                self.layout.forced(app);
+            self.kept = Some(kept);
+        }
+        if self.layout.refuses(app) {
+            return None;
+        }
+        let record = &self.kept.as_ref()?.record;
+        if record.refuses(app, |file| self.steam.state(file)) {
+            self.layout.refuse(app);
+        } else if self
+            .guard
+            .as_mut()
+            .is_none_or(|pipe| pipe.write_all(b".").is_err())
+        {
+            // There was none yet, or somebody ended it.
+            match (self.start_guard)(&self.path) {
+                Ok(guard) => self.guard = Some(guard),
+                Err(e) => {
+                    eprintln!("nightjar: nobody could give Steam's layout back, so it stays: {e}");
+                    self.layout.refuse(app);
+                    return Some(Outcome::Unknown(app));
+                }
             }
         }
-        if let (Some(kept), Some(app)) = (&self.kept, self.now.game)
-            && kept.record.refuses(app, |file| self.steam.state(file))
-        {
-            self.layout.refuse(app);
-        }
+        None
     }
 
     fn name(&mut self, links: &[u32]) {
@@ -409,13 +459,7 @@ impl Worker {
         // Before Steam has it. Its end is noted once Steam chooses again.
         if self.layout.held().is_some() {
             self.note_held();
-            if self.guard.is_none() {
-                self.guard = (self.start_guard)(&self.path)
-                    .inspect_err(|e| eprintln!("nightjar: nobody watches Steam's layout: {e}"))
-                    .ok();
-            }
         }
-        self.steam.skip_log();
         for app in links {
             self.steam.name(*app);
         }
@@ -444,16 +488,6 @@ impl Worker {
         };
         if old != new {
             kept.save();
-        }
-    }
-
-    fn leave(mut self, place: Place) {
-        let links = self.layout.leave(place);
-        self.name(&links);
-        self.note_held();
-        if let Some(mut guard) = self.guard.take() {
-            let _ = guard.stdin.take().map(|mut pipe| pipe.write_all(DONE));
-            let _ = wait_a_little(guard);
         }
     }
 }
@@ -506,15 +540,15 @@ impl Steam {
         File::open(self.root.as_ref()?.join("logs").join("controller_ui.txt")).ok()
     }
 
-    /// [`still_forced`], or None without a log.
-    fn forced_now(&self) -> Option<Option<u32>> {
+    /// [`still_forced`] of its log.
+    fn forced_now(&self) -> Option<u32> {
         let mut log = self.log()?;
         let length = log.metadata().ok()?.len();
         log.seek(SeekFrom::Start(length.saturating_sub(TAIL)))
             .ok()?;
         let mut text = Vec::new();
         log.take(TAIL).read_to_end(&mut text).ok()?;
-        Some(still_forced(&String::from_utf8_lossy(&text)))
+        still_forced(&String::from_utf8_lossy(&text))
     }
 
     /// Only what Steam writes from here on counts.
@@ -556,10 +590,13 @@ impl Steam {
         Some(self.root.as_ref()?.join(name))
     }
 
-    /// [`sends_input`] of a layout file, None for one that can't be read.
+    /// [`sends_input`] of a layout file. One that is out of reach is taken as it is, since Steam says
+    /// that it loaded it: in a Flatpak those are the layouts in the player's own Steam folder.
     fn sends_input(&self, name: &str) -> Option<bool> {
+        let Some(file) = self.file(name).and_then(|path| File::open(path).ok()) else {
+            return Some(true);
+        };
         let mut text = Vec::new();
-        let file = File::open(self.file(name)?).ok()?;
         file.take(MAX_LAYOUT).read_to_end(&mut text).ok()?;
         sends_input(&String::from_utf8_lossy(&text))
     }
@@ -687,7 +724,8 @@ fn root() -> Option<PathBuf> {
     Some(home.join("Library/Application Support/Steam"))
 }
 
-/// `open` hands the link to the Steam that runs, and `-g` leaves Nightjar in front.
+/// `open` hands the link to the Steam that runs, and `-g` leaves Nightjar in front. It has no way to
+/// leave a Steam alone that ended since the look.
 #[cfg(target_os = "macos")]
 fn follow_link(app: u32) -> io::Result<()> {
     let runs = Command::new("/usr/bin/pgrep")
@@ -700,11 +738,15 @@ fn follow_link(app: u32) -> io::Result<()> {
     Command::new("/usr/bin/open")
         .args(["-g", &format!("{LINK}{app}")])
         .spawn()
-        .and_then(wait_a_little)
+        .and_then(wait_a_little)?;
+    // It is back before Steam has the link, and the next one must not come first.
+    std::thread::sleep(Duration::from_millis(100));
+    Ok(())
 }
 
 /// For programs that end in about a second unless something is wrong.
-fn wait_a_little(mut child: Child) -> io::Result<()> {
+#[cfg(any(windows, target_os = "macos"))]
+fn wait_a_little(mut child: std::process::Child) -> io::Result<()> {
     let until = Instant::now() + Duration::from_secs(3);
     while child.try_wait()?.is_none() {
         if Instant::now() >= until {

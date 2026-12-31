@@ -5,7 +5,8 @@
 //! here:
 //!
 //! - It stays until Steam quits, whatever becomes of the program that asked. So it is given back at
-//!   every way out ([`Layout::update`]), and [`Record`] says after a crash that it still has to be.
+//!   every way out ([`Layout::update`]), and [`Record`] says after Nightjar's end that it still has
+//!   to be.
 //! - `0` ("choose again") only counts from the next change of focus. So a layout that fits what is
 //!   in front now goes before it ([`Place`]).
 //! - A layout may drive a game's own actions instead of a gamepad's buttons. Only a game on this
@@ -62,7 +63,7 @@ pub struct Now {
 pub enum Outcome {
     /// Its game reads actions, not buttons: Nightjar's layout stays.
     NoButtons(u32),
-    /// Steam did not say which layout it loaded: Nightjar's stays until the next stream.
+    /// Steam did not say which layout it loaded: Nightjar's stays until the game's end.
     Unknown(u32),
 }
 
@@ -78,7 +79,7 @@ pub struct Layout {
     held: Option<Held>,
     /// Games whose layout is of no use here, or that Steam said nothing about.
     refused: Vec<u32>,
-    /// Another program named an app: Steam is left alone until the next stream.
+    /// Another program named an app: Steam is left alone until the game's end.
     foreign: bool,
     /// Every game named so far. Steam's log may still speak of the one before.
     named: Vec<u32>,
@@ -104,17 +105,15 @@ impl Layout {
         self.held.map(|held| held.app)
     }
 
-    /// Another stream begins: what an earlier one found out is asked again.
-    pub fn new_stream(&mut self) {
-        self.refused.clear();
-        self.foreign = false;
-    }
-
-    /// The game's layout is known to be of no use here ([`Record::refuses`]).
+    /// The game's layout is of no use here ([`Record::refuses`]), or can't be asked for.
     pub fn refuse(&mut self, app: u32) {
-        if !self.refused.contains(&app) {
+        if !self.refuses(app) {
             self.refused.push(app);
         }
+    }
+
+    pub fn refuses(&self, app: u32) -> bool {
+        self.refused.contains(&app)
     }
 
     /// Whether something is due by the clock alone, without news from the stream.
@@ -125,8 +124,13 @@ impl Layout {
     /// The numbers to name to Steam now, in this order.
     pub fn update(&mut self, now: Now, at: Instant) -> Vec<u32> {
         self.now = now;
+        if now.game.is_none() {
+            // The game or the stream is over: what this one found out is asked again.
+            self.refused.clear();
+            self.foreign = false;
+        }
         let wanted = now.game.filter(|app| {
-            now.on && now.place == Place::Stream && !self.foreign && !self.refused.contains(app)
+            now.on && now.place == Place::Stream && !self.foreign && !self.refuses(*app)
         });
         // A controller may come and go while the layout is held. Only its start needs one.
         let wanted = wanted.filter(|_| self.held.is_some() || now.steam_pad);
@@ -160,12 +164,6 @@ impl Layout {
         if let Some(by) = self.held.as_mut().and_then(|held| held.answer_by.as_mut()) {
             *by = (*by).max(at + ANSWER);
         }
-    }
-
-    /// Nightjar ends, and `place` is what comes to the front then.
-    pub fn leave(&mut self, place: Place) -> Vec<u32> {
-        self.now.place = place;
-        self.give_back()
     }
 
     fn give_back(&mut self) -> Vec<u32> {
@@ -208,15 +206,26 @@ impl Layout {
     }
 
     /// Steam follows the number `app` that some program named. Another one than Nightjar's means
-    /// that the layout is no longer Nightjar's to give back.
+    /// that the layout is no longer Nightjar's to give back, until Steam comes to a game that
+    /// Nightjar had named a moment later.
     pub fn forced(&mut self, app: u32) {
-        let ours = [Some(STEAM_MENU), Some(DESKTOP), self.own].contains(&Some(app))
-            || self.named.contains(&app);
-        if !ours {
+        if self.named.contains(&app) {
+            if self.foreign && self.held.is_none() {
+                self.held = Some(Held {
+                    app,
+                    answer_by: None,
+                });
+            }
+        } else if !fits_a_place(app, self.own) {
             self.held = None;
             self.foreign = true;
         }
     }
+}
+
+/// Whether `app` is a number that [`back_to`] names.
+fn fits_a_place(app: u32, own: Option<u32>) -> bool {
+    [Some(STEAM_MENU), Some(DESKTOP), own].contains(&Some(app))
 }
 
 /// The numbers that end a hold: the layout that fits what is in front now, then Steam's own choice.
@@ -284,7 +293,8 @@ pub fn read_line(line: &str) -> Option<Line<'_>> {
     let (_, file) = controller.split_once(": ")?;
     let file = file.trim();
     // A controller that Steam Input is off for goes past every layout.
-    (!file.ends_with("controller_base/empty.vdf")).then_some(Line::Loaded {
+    let empty = file.replace('\\', "/").to_ascii_lowercase();
+    (!empty.ends_with("controller_base/empty.vdf")).then_some(Line::Loaded {
         app: app.parse().ok()?,
         file,
     })
@@ -360,19 +370,14 @@ impl Record {
             .is_some_and(|(file, known)| state(file) == *known)
     }
 
-    /// What to name to Steam for a Nightjar that ended without giving the layout back. `forced` is
-    /// [`still_forced`] of Steam's log, None when there is no such log.
-    pub fn left_over(
-        &self,
-        forced: Option<Option<u32>>,
-        place: Place,
-        own: Option<u32>,
-    ) -> Vec<u32> {
-        match (self.held, forced) {
-            (Some(_), None) => back_to(place, own),
-            (Some(held), Some(Some(app))) if app == held => back_to(place, own),
-            // Steam was started again since, or another program named an app.
-            _ => Vec::new(),
+    /// What to name to Steam for a Nightjar that ended without giving the layout back. Nothing if
+    /// another program named an app since: `forced` is [`still_forced`] of Steam's log.
+    pub fn left_over(&self, forced: Option<u32>, place: Place, own: Option<u32>) -> Vec<u32> {
+        let ours = |app| Some(app) == self.held || fits_a_place(app, own);
+        if self.held.is_some() && forced.is_none_or(ours) {
+            back_to(place, own)
+        } else {
+            Vec::new()
         }
     }
 }

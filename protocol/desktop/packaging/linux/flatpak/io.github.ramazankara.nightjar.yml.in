@@ -43,8 +43,11 @@ finish-args:
   # (adapted from Nonary/moonlight-qt, GPL-3.0).
   - --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro
   # "Use the game's Steam controller layout" (steam_layout.rs) names the streamed game through the
-  # pipe that Steam reads links from. A named pipe can be written on a read-only mount.
+  # pipe that Steam reads links from. A named pipe can be written on a read-only mount. Flatpak
+  # refuses to share the pipe alone ("unsupported type"), so it is its folder, without the whole
+  # Steam that Debian's package keeps in there.
   - --filesystem=~/.steam:ro
+  - --nofilesystem=~/.steam/debian-installation
   # Its log says which layout it loaded, and those files whether that has gamepad buttons. Nothing
   # else of Steam's folder, which also holds the player's sign-in.
   - --filesystem=xdg-data/Steam/logs:ro

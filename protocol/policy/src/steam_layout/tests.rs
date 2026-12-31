@@ -13,6 +13,13 @@ fn playing(game: u32) -> Now {
     }
 }
 
+fn over() -> Now {
+    Now {
+        game: None,
+        ..playing(PORTAL)
+    }
+}
+
 /// A layout, and a clock that only the tests turn.
 struct Test {
     layout: Layout,
@@ -78,10 +85,6 @@ fn every_way_out_puts_a_fitting_layout_before_steams_choice() {
         };
         assert_eq!(test.after(1, now), expected);
     }
-    // Quitting: Nightjar is in front, but not for long.
-    let mut test = Test::holding(PORTAL);
-    assert_eq!(test.layout.leave(Place::SteamMenu), [STEAM_MENU, 0]);
-    assert!(test.layout.leave(Place::SteamMenu).is_empty());
 }
 
 #[test]
@@ -146,7 +149,7 @@ fn nothing_happens_without_the_setting_a_game_or_steams_controller() {
         let mut test = Test::new();
         assert!(test.after(0, now).is_empty());
         assert!(test.after(5000, now).is_empty());
-        assert!(test.layout.leave(Place::Nightjar).is_empty());
+        assert_eq!(test.layout.held(), None);
     }
     // A keyboard layout has no virtual controller, and one may be away for a moment.
     let mut test = Test::holding(PORTAL);
@@ -176,8 +179,7 @@ fn a_layout_without_buttons_goes_back_at_once_and_is_not_tried_again() {
         test.after(0, playing(HADES));
         assert_eq!(test.after(300, playing(HADES)), [HADES]);
         // And so is this one in the next stream, unless the record knows it.
-        test.layout.leave(Place::Nightjar);
-        test.layout.new_stream();
+        test.after(0, over());
         test.after(0, playing(PORTAL));
         assert_eq!(test.after(300, playing(PORTAL)), [PORTAL]);
     }
@@ -228,11 +230,23 @@ fn an_app_that_another_program_named_is_never_taken_back() {
     assert_eq!(test.layout.held(), Some(PORTAL));
     test.layout.forced(440);
     assert_eq!(test.layout.held(), None);
-    assert!(test.layout.leave(Place::Nightjar).is_empty());
     assert!(test.after(5000, playing(PORTAL)).is_empty());
-    test.layout.new_stream();
+    test.after(0, over());
     test.after(0, playing(PORTAL));
     assert_eq!(test.after(300, playing(PORTAL)), [PORTAL]);
+}
+
+#[test]
+fn a_game_that_steam_comes_to_after_another_programs_app_is_given_back() {
+    let mut test = Test::holding(PORTAL);
+    test.after(0, playing(HADES));
+    assert_eq!(test.after(300, playing(HADES)), [HADES]);
+    // The other program was a moment earlier than Nightjar, and Steam's log says both.
+    test.layout.forced(440);
+    test.layout.forced(HADES);
+    assert_eq!(test.layout.held(), Some(HADES));
+    test.after(0, playing(HADES));
+    assert_eq!(test.after(300, playing(HADES)), [OWN, 0]);
 }
 
 #[test]
@@ -311,12 +325,12 @@ fn the_lines_of_steams_log_are_read() {
         })
     );
     // Steam Input is off for this controller.
-    assert_eq!(
-        line(
-            "[t] Loaded Config for Local Override Path for App ID 620, Controller 0: C:\\games\\Steam/controller_base/empty.vdf"
-        ),
-        None
-    );
+    for off in [
+        r"[t] Loaded Config for Local Override Path for App ID 620, Controller 0: C:\games\Steam/controller_base/empty.vdf",
+        r"[t] Loaded Config for Local Override Path for App ID 620, Controller 1: c:\games\steam\Controller_Base\empty.vdf",
+    ] {
+        assert_eq!(line(off), None, "{off}");
+    }
     for other in [
         "",
         "Controller 0 disconnected",
@@ -382,10 +396,10 @@ fn a_crash_is_made_good_unless_somebody_else_named_an_app_since() {
     };
     let left = |forced| record.left_over(forced, Place::Nightjar, Some(OWN));
     assert_eq!(left(None), [OWN, 0]);
-    assert_eq!(left(Some(Some(PORTAL))), [OWN, 0]);
-    assert!(left(Some(Some(440))).is_empty());
-    // Steam chose by itself since: it was started again.
-    assert!(left(Some(None)).is_empty());
+    assert_eq!(left(Some(PORTAL)), [OWN, 0]);
+    // The one that gave it back ended between the two numbers.
+    assert_eq!(left(Some(STEAM_MENU)), [OWN, 0]);
+    assert!(left(Some(440)).is_empty());
     assert!(
         Record::default()
             .left_over(None, Place::Nightjar, None)

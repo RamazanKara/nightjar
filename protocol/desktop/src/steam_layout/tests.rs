@@ -1,6 +1,8 @@
-//! A Steam of files and a closure: what it is told, and what its log says about it.
+//! A Steam of files and a closure: what it is told, and what its log says about it. The second
+//! Nightjar is a thread.
 
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 use super::*;
 use crate::tests::Folder;
@@ -8,6 +10,8 @@ use crate::tests::Folder;
 const OWN: u32 = 3_000_000_000;
 const PORTAL: u32 = 620;
 const DESKTOP: u32 = 413_080;
+const FORCED: &str = "OnFocusWindowChanged URL Forcing to window type: k_EWindowTypeGame, ";
+const LOADED: &str = "Loaded Config for Local Selection Path for App ID 620, Controller 0: ";
 const BUTTONS: &str = "\"controller_mappings\" { \"binding\" \"xinput_button A, , \" }";
 const ACTIONS: &str = "\"controller_mappings\" { \"binding\" \"game_action InGame jump, \" }";
 
@@ -15,6 +19,7 @@ const ACTIONS: &str = "\"controller_mappings\" { \"binding\" \"game_action InGam
 struct Desk {
     dir: Folder,
     told: Arc<Mutex<Vec<u32>>>,
+    guards: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
 impl Desk {
@@ -25,6 +30,7 @@ impl Desk {
         let desk = Self {
             dir,
             told: Arc::default(),
+            guards: Arc::default(),
         };
         // Another program's app, long given back, and a line that Steam still writes.
         desk.log("OnFocusWindowChanged URL Forcing to window type: k_EWindowTypeGame, 440\n");
@@ -43,28 +49,8 @@ impl Desk {
         log(&self.dir, text);
     }
 
-    /// Follows links as Steam does: a game's layout is loaded at once, if there is one.
     fn steam(&self) -> Steam {
-        let (told, dir) = (self.told.clone(), self.dir.to_path_buf());
-        let link = move |app| {
-            told.lock().unwrap().push(app);
-            if app != 0 {
-                log(
-                    &dir,
-                    &format!(
-                        "\n[12:00:00] OnFocusWindowChanged URL Forcing to window type: k_EWindowTypeGame, {app}\n"
-                    ),
-                );
-            }
-            if app == PORTAL && dir.join("controller_base/portal.vdf").exists() {
-                log(
-                    &dir,
-                    "[12:00:00] Loaded Config for Local Selection Path for App ID 620, Controller 0: controller_base/portal.vdf\n",
-                );
-            }
-            Ok(())
-        };
-        Steam::at(Some(self.dir.to_path_buf()), Box::new(link))
+        steam(&self.dir, &self.told)
     }
 
     fn record(&self) -> PathBuf {
@@ -83,14 +69,62 @@ impl Desk {
     }
 
     fn worker(&self) -> Worker {
-        Worker::new(self.steam(), self.record(), Some(OWN), |_| {
-            Err(io::ErrorKind::Unsupported.into())
-        })
+        let (dir, told) = (self.dir.to_path_buf(), self.told.clone());
+        let guards = self.guards.clone();
+        let start = move |record: &Path| {
+            let (waits, pipe) = io::pipe()?;
+            let (record, mut steam) = (record.to_path_buf(), steam(&dir, &told));
+            let second = move || guard(waits, &record, Place::SteamMenu, &mut steam);
+            guards.lock().unwrap().push(std::thread::spawn(second));
+            Ok(pipe)
+        };
+        Worker::new(self.steam(), self.record(), Some(OWN), Box::new(start))
+    }
+
+    /// How many second Nightjars there were, once all have ended.
+    fn guards(&self) -> usize {
+        let guards = std::mem::take(&mut *self.guards.lock().unwrap());
+        guards
+            .into_iter()
+            .map(|guard| guard.join().unwrap())
+            .count()
+    }
+
+    /// The note of a Nightjar that was killed while Steam had `held`.
+    fn killed(&self, held: u32) {
+        let record = Record {
+            held: Some(held),
+            ..Record::default()
+        };
+        std::fs::write(self.record(), serde_json::to_vec(&record).unwrap()).unwrap();
     }
 
     fn told(&self) -> Vec<u32> {
         std::mem::take(&mut self.told.lock().unwrap())
     }
+}
+
+/// The folder goes only after everybody who writes to it.
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.guards();
+    }
+}
+
+/// Follows links as Steam does: a game's layout is loaded at once, if there is one.
+fn steam(dir: &Path, told: &Arc<Mutex<Vec<u32>>>) -> Steam {
+    let (told, folder) = (told.clone(), dir.to_path_buf());
+    let link = move |app| {
+        told.lock().unwrap().push(app);
+        if app != 0 {
+            log(&folder, &format!("\n{FORCED}{app}\n"));
+        }
+        if app == PORTAL && folder.join("controller_base/portal.vdf").exists() {
+            log(&folder, &format!("{LOADED}controller_base/portal.vdf\n"));
+        }
+        Ok(())
+    };
+    Steam::at(Some(dir.to_path_buf()), Box::new(link))
 }
 
 fn log(dir: &Path, text: &str) {
@@ -146,9 +180,77 @@ fn steam_is_told_the_game_and_has_its_choice_back_when_the_stream_leaves_the_fro
     assert_eq!(desk.saved().held, None);
     live(&mut second, playing());
     assert_eq!(desk.told(), [PORTAL]);
-    second.leave(Place::SteamMenu);
+    // Both quit, or are killed: the second Nightjar of the one that had Steam's ear does it.
+    drop((worker, second));
+    assert_eq!(desk.guards(), 2);
     assert_eq!(desk.told(), [769, 0]);
     assert_eq!(desk.saved().held, None);
+}
+
+#[test]
+fn a_second_nightjar_waits_for_as_long_as_the_stream_and_is_replaced_when_it_is_gone() {
+    let desk = Desk::new(Some(BUTTONS));
+    let mut worker = desk.worker();
+    let nightjar = Now {
+        place: Place::Nightjar,
+        ..playing()
+    };
+    for now in [playing(), nightjar, playing()] {
+        live(&mut worker, now);
+    }
+    assert_eq!(desk.told(), [PORTAL, OWN, 0, PORTAL]);
+    // The stream is over, and nothing waits any more.
+    live(
+        &mut worker,
+        Now {
+            game: None,
+            ..nightjar
+        },
+    );
+    assert_eq!(desk.guards(), 1);
+    assert_eq!(desk.told(), [OWN, 0]);
+    // One that somebody ended.
+    worker.guard = Some(io::pipe().unwrap().1);
+    live(&mut worker, playing());
+    drop(worker);
+    assert_eq!(desk.guards(), 1);
+    assert_eq!(desk.told(), [PORTAL, 769, 0]);
+}
+
+#[test]
+fn steam_is_told_of_no_game_when_nobody_could_give_its_choice_back() {
+    let desk = Desk::new(Some(BUTTONS));
+    let mut worker = desk.worker();
+    worker.start_guard = Box::new(|_| Err(io::ErrorKind::NotFound.into()));
+    assert_eq!(live(&mut worker, playing()), [Outcome::Unknown(PORTAL)]);
+    assert!(desk.told().is_empty());
+}
+
+#[test]
+fn a_stream_first_gives_back_what_a_crash_left() {
+    let desk = Desk::new(Some(BUTTONS));
+    desk.killed(730);
+    desk.log(&format!("\n{FORCED}730\n"));
+    let mut worker = desk.worker();
+    worker.now = playing();
+    worker.pass(Instant::now());
+    assert_eq!(desk.told(), [OWN, 0]);
+    assert_eq!(Desk::saved_by(&worker).held, None);
+    live(&mut worker, playing());
+    assert_eq!(desk.told(), [PORTAL]);
+}
+
+#[test]
+fn a_layout_out_of_reach_is_steams_word() {
+    let desk = Desk::new(None);
+    let mut worker = desk.worker();
+    worker.now = playing();
+    let at = Instant::now();
+    worker.pass(at);
+    worker.pass(at + Duration::from_millis(300));
+    desk.log(&format!("{LOADED}/home/a/Steam/userdata/1/mine.vdf\n"));
+    assert!(live(&mut worker, playing()).is_empty());
+    assert_eq!(desk.told(), [PORTAL]);
 }
 
 #[test]
@@ -158,19 +260,24 @@ fn a_layout_without_buttons_goes_back_and_is_remembered_until_it_changes() {
     assert_eq!(live(&mut worker, playing()), [Outcome::NoButtons(PORTAL)]);
     assert_eq!(desk.told(), [PORTAL, OWN, 0]);
     drop(worker);
+    desk.guards();
     // The next start doesn't try, and says nothing again.
     let mut worker = desk.worker();
     assert!(live(&mut worker, playing()).is_empty());
     assert!(desk.told().is_empty());
     // Another layout for it, which has buttons.
     desk.layout(&[BUTTONS, " "].concat());
-    worker.layout.new_stream();
+    let over = Now {
+        game: None,
+        ..playing()
+    };
+    live(&mut worker, over);
     assert!(live(&mut worker, playing()).is_empty());
     assert_eq!(desk.told(), [PORTAL]);
     assert!(Desk::saved_by(&worker).no_buttons.is_empty());
     // The player takes the first one again, while the stream runs.
     desk.layout(ACTIONS);
-    desk.log("Loaded Config for Local Selection Path for App ID 620, Controller 0: controller_base/portal.vdf\n");
+    desk.log(&format!("{LOADED}controller_base/portal.vdf\n"));
     assert_eq!(live(&mut worker, playing()), [Outcome::NoButtons(PORTAL)]);
     assert_eq!(desk.told(), [OWN, 0]);
 }
@@ -182,6 +289,7 @@ fn without_an_answer_from_steam_nightjars_layout_comes_back() {
         live(&mut desk.worker(), playing()),
         [Outcome::Unknown(PORTAL)]
     );
+    desk.guards();
     assert_eq!(desk.told(), [PORTAL, OWN, 0]);
     // A log that can't be read is no answer either.
     std::fs::remove_dir_all(desk.dir.join("logs")).unwrap();
@@ -195,42 +303,42 @@ fn without_an_answer_from_steam_nightjars_layout_comes_back() {
 #[test]
 fn an_app_another_program_named_is_left_alone() {
     let desk = Desk::new(Some(BUTTONS));
-    desk.log("\nOnFocusWindowChanged URL Forcing to window type: k_EWindowTypeGame, 440\n");
+    desk.log(&format!("\n{FORCED}440\n"));
     let mut worker = desk.worker();
     assert!(live(&mut worker, playing()).is_empty());
+    drop(worker);
+    desk.guards();
     assert!(desk.told().is_empty());
-    worker.leave(Place::Desktop);
+    // Named while the game's layout is on, just before the stream ends.
+    std::fs::remove_file(desk.dir.join("logs/controller_ui.txt")).unwrap();
+    let mut worker = desk.worker();
+    live(&mut worker, playing());
+    assert_eq!(desk.told(), [PORTAL]);
+    desk.log(&format!("{FORCED}440\n"));
+    let off = Now {
+        on: false,
+        ..playing()
+    };
+    live(&mut worker, off);
+    drop(worker);
+    desk.guards();
     assert!(desk.told().is_empty());
 }
 
 #[test]
 fn a_nightjar_that_was_killed_leaves_nothing_behind() {
     let desk = Desk::new(Some(BUTTONS));
-    let killed = |held: Option<u32>| {
-        let record = Record {
-            held,
-            ..Record::default()
-        };
-        std::fs::write(desk.record(), serde_json::to_vec(&record).unwrap()).unwrap();
-    };
-    // The second Nightjar: the pipe ends without a word.
-    killed(Some(PORTAL));
-    guard(io::empty(), &desk.record(), &mut desk.steam());
-    assert_eq!(desk.told().last(), Some(&0));
-    assert_eq!(desk.saved().held, None);
-    // One that ended well said so.
-    killed(Some(PORTAL));
-    guard(DONE, &desk.record(), &mut desk.steam());
-    assert!(desk.told().is_empty());
-    // The next start, when Steam still has the number and when it doesn't.
+    // The next start, when Steam still has the number, when its log says nothing of one, and when
+    // another program named an app since.
     for (forced, told) in [
-        (Some(Some(PORTAL)), vec![OWN, 0]),
-        (Some(None), vec![]),
+        (Some(PORTAL), vec![OWN, 0]),
         (None, vec![OWN, 0]),
+        (Some(440), vec![]),
     ] {
-        killed(Some(PORTAL));
-        let kept = Kept::take(&desk.record()).unwrap();
-        kept.clear(&mut desk.steam(), forced, Place::Nightjar, Some(OWN));
+        desk.killed(PORTAL);
+        let mut kept = Kept::take(&desk.record()).unwrap();
+        kept.give_back(&mut desk.steam(), forced, Place::Nightjar, Some(OWN));
+        drop(kept);
         assert_eq!(desk.told(), told);
         assert_eq!(desk.saved().held, None);
     }

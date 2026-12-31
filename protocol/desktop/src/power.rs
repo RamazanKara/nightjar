@@ -351,6 +351,7 @@ mod tests {
             "- --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro",
             // What steam_layout.rs needs, and nothing else of Steam's.
             "- --filesystem=~/.steam:ro",
+            "- --nofilesystem=~/.steam/debian-installation",
             "- --filesystem=xdg-data/Steam/logs:ro",
             "- --filesystem=xdg-data/Steam/controller_base:ro",
             "- --filesystem=xdg-data/Steam/steamapps/common/Steam Controller Configs:ro",
