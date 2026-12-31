@@ -35,6 +35,7 @@ public class HdrFormatPolicyTest {
         assertEquals(offered, HdrFormatPolicy.masked(offered, HdrFormatChoice.AUTO));
         int noDolbyVision = HdrFormatPolicy.masked(offered, HdrFormatChoice.NO_DOLBY_VISION);
         int hdr10 = HdrFormatPolicy.masked(offered, HdrFormatChoice.HDR10);
+        assertEquals("HDR10+ rides on HDR10", hdr10, HdrFormatPolicy.masked(offered, HdrFormatChoice.HDR10_PLUS));
         assertEquals(HdrFormatPolicy.PQ | HdrFormatPolicy.HLG | HdrFormatPolicy.PYROWAVE_HLG, noDolbyVision);
         assertEquals(HdrFormatPolicy.PQ | HdrFormatPolicy.PYROWAVE_HLG, hdr10);
         int[] hlgOnly = {HLG};

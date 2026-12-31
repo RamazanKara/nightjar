@@ -617,6 +617,18 @@ pub enum HdrRefusal {
     ReopenHere,
 }
 
+impl HdrRefusal {
+    /// Which case it is, for the log.
+    pub fn case(self) -> &'static str {
+        match self {
+            Self::TurnHdrOn => "no display has HDR on",
+            Self::RendererSdr => "the renderer has no HDR",
+            Self::MoveWindow => "another display has HDR on",
+            Self::ReopenHere => "HDR is on here, unseen since the window moved",
+        }
+    }
+}
+
 /// `unseen_here`: Windows says HDR is on where the window is, SDL's flag for the window does not.
 pub fn hdr_refusal(swapchain_hdr: bool, display_hdr: bool, unseen_here: bool) -> HdrRefusal {
     if unseen_here {

@@ -2,10 +2,11 @@
 <!-- During calls: Settings > Audio, the line over the stream and the Control Center (GameLifecycle.followCall). -->
 <resources>
     <string name="title_list_during_calls">During calls</string>
-    <string name="summary_list_during_calls">Keep playing leaves the game’s sound and microphone on during calls in other apps, such as voice chat, though Android may give the microphone only to the call. A phone call always pauses both.</string>
+    <string name="summary_list_during_calls">Keep playing leaves the game’s sound and microphone on during calls in other apps, such as voice chat, though Android may give the microphone only to the call. A phone call always pauses both. The game’s sound also goes down while the assistant or a navigation app speaks, unless Keep playing is chosen.</string>
     <string name="during_calls_pause">Pause sound and microphone</string>
     <string name="during_calls_keep">Keep playing</string>
     <string name="call_paused_stream">Game sound and microphone are paused during your call</string>
+    <string name="spoken_over_stream">The game is quieter while the assistant or navigation speaks. “During calls” in the audio settings turns that off.</string>
     <string-array name="during_calls_names">
         <item>@string/during_calls_pause</item>
         <item>@string/during_calls_keep</item>

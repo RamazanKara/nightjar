@@ -62,6 +62,31 @@ public final class DisplayModeChoice {
      */
     public static int choose(Mode current, Mode[] candidates, int streamWidth, int streamHeight, int fps,
                              boolean vrr, boolean nativeResolutionStream, boolean mayReduceRefreshRate) {
+        return choose(current, true, candidates, null, streamWidth, streamHeight, fps, vrr, nativeResolutionStream,
+                mayReduceRefreshRate);
+    }
+
+    /**
+     * The mode for HDR where {@code expected}, the one the stream would run in, doesn't show it: the best of those that
+     * do ({@code hdr}, one for each candidate) at the same size, even at a lower rate. Never one under 50 Hz, or under
+     * the stream's rate if that is lower: HDR isn't worth a game at 24 or 30 Hz. Without VRR only.
+     * From Moonlight V+ (qiin2333, GPL-3.0), commit ff50acee (#502).
+     */
+    public static int chooseHdr(Mode expected, Mode[] candidates, boolean[] hdr, int streamWidth, int streamHeight,
+                                int fps, boolean nativeResolutionStream, boolean mayReduceRefreshRate) {
+        boolean[] usable = new boolean[candidates.length];
+        for (int i = 0; i < candidates.length; i++) {
+            usable[i] = hdr[i] && candidates[i].width == expected.width && candidates[i].height == expected.height
+                    && Math.round(candidates[i].refreshHz) >= Math.min(50, fps);
+        }
+        return choose(expected, false, candidates, usable, streamWidth, streamHeight, fps, false,
+                nativeResolutionStream, mayReduceRefreshRate);
+    }
+
+    // Without currentUsable the first usable mode is taken whatever its rate, and the others are measured against it.
+    private static int choose(Mode current, boolean currentUsable, Mode[] candidates, boolean[] usable, int streamWidth,
+                              int streamHeight, int fps, boolean vrr, boolean nativeResolutionStream,
+                              boolean mayReduceRefreshRate) {
         Mode bestMode = current;
         int best = -1;
         boolean refreshRateIsGood = isRefreshRateGoodMatch(bestMode.refreshHz, fps);
@@ -69,6 +94,7 @@ public final class DisplayModeChoice {
 
         for (int i = 0; i < candidates.length; i++) {
             Mode candidate = candidates[i];
+            if (usable != null && !usable[i]) continue;
             boolean refreshRateReduced = candidate.refreshHz < bestMode.refreshHz;
             boolean resolutionReduced = candidate.width < bestMode.width ||
                     candidate.height < bestMode.height;
@@ -107,7 +133,10 @@ public final class DisplayModeChoice {
                 continue;
             }
 
-            if (mayReduceRefreshRate && refreshRateIsEqual && !isRefreshRateEqualMatch(candidate.refreshHz, fps)) {
+            if (!currentUsable && best < 0) {
+                // The first of them.
+            }
+            else if (mayReduceRefreshRate && refreshRateIsEqual && !isRefreshRateEqualMatch(candidate.refreshHz, fps)) {
                 // If we had an equal refresh rate and this one is not, skip it. In min latency
                 // mode, we want to always prefer the highest frame rate even though it may cause
                 // microstuttering.

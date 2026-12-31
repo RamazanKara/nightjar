@@ -4,17 +4,22 @@ import android.app.Application;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.MediaCodecInfo;
+import android.media.MediaFormat;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
 import android.preference.PreferenceScreen;
 import android.preference.TwoStatePreference;
+import android.view.Display;
 
 import androidx.appcompat.app.AlertDialog;
 
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
 import com.limelight.binding.input.WheelSlots;
+import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PerformanceHudConfig;
 
 import org.junit.After;
@@ -26,12 +31,16 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.MediaCodecInfoBuilder;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowMediaCodecList;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -344,6 +353,48 @@ public class SettingsCustomizedTest {
             prefs.edit().putBoolean("checkbox_usb_dualsense", true).commit();
             assertTrue(haptics.isEnabled());
             assertEquals(app.getString(R.string.settings_needs_host_support), haptics.getSummary());
+        }
+    }
+
+    /** HDR10+ is a choice of its own only on a screen that shows it with a decoder that needs longer for it. */
+    @Test
+    public void hdr10PlusIsListedOnlyWhereItAddsDelay() throws Exception {
+        SimpleProfileTest.hdrDisplay(app);
+        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("c2.qti.hevc.decoder").setIsHardwareAccelerated(true)
+                .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
+                        .setMediaFormat(MediaFormat.createVideoFormat("video/hevc", 1920, 1080))
+                        .setProfileLevels(new MediaCodecInfo.CodecProfileLevel[0]).setColorFormats(new int[] {21}).build()).build());
+        MediaCodecHelper.forgetCodecList();
+        Map<String, List<String>> declared = ReflectionHelpers.getStaticField(MediaCodecHelper.class, "vendorParameterCache");
+        declared.put("c2.qti.hevc.decoder", Arrays.asList("vendor.qti-ext-dec-picture-order.enable", "vendor.qti-ext-output-fence.enable"));
+        try {
+            assertEquals(Arrays.asList("auto", "hdr10"), hdrFormatsListed(false));
+            assertEquals(Arrays.asList("auto", "hdr10", "hdr10_plus"), hdrFormatsListed(true));
+            prefs.edit().putString(HdrFormatChoice.PREF_KEY, "hdr10_plus").commit();
+            assertEquals("a stored choice stays", Arrays.asList("auto", "hdr10", "hdr10_plus"), hdrFormatsListed(false));
+        } finally {
+            declared.remove("c2.qti.hevc.decoder");
+            MediaCodecHelper.forgetCodecList();
+        }
+    }
+
+    private List<String> hdrFormatsListed(boolean hdr10PlusScreen) throws Exception {
+        Display display = PreferenceConfiguration.defaultDisplay(app);
+        shadowOf(display).setDisplayHdrCapabilities(display.getDisplayId(), 1000f, 500f, 0.0001f, hdr10PlusScreen ?
+                new int[] {Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS} :
+                new int[] {Display.HdrCapabilities.HDR_TYPE_HDR10});
+        prefs.edit().putBoolean("checkbox_enable_hdr", true).commit();
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            StreamSettingsFragment advanced = open(controller.get(), "advanced");
+            for (Thread thread : Thread.getAllStackTraces().keySet()) {
+                if ("HDR10+ decoder probe".equals(thread.getName())) thread.join(5000);
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            List<String> listed = new ArrayList<>();
+            for (CharSequence value : ((ListPreference) advanced.findPreference(HdrFormatChoice.PREF_KEY)).getEntryValues()) {
+                listed.add(value.toString());
+            }
+            return listed;
         }
     }
 

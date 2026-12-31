@@ -12,6 +12,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.OverlaySizeChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.StreamMessages;
+import com.limelight.utils.UiHelper;
 import android.content.Intent;
 import android.content.Context;
 import android.content.ClipData;
@@ -751,33 +752,8 @@ final class GameOverlays {
     }
 
     private void updateCachedBattery(android.content.Intent battery) {
-        if (battery != null && battery.hasExtra(android.os.BatteryManager.EXTRA_PRESENT)
-                && !battery.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, true)) {
-            cachedBatteryText = null;
-            return;
-        }
-        if (battery != null && battery.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, false)) {
-            int level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
-            int scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
-            if (level >= 0 && scale > 0) {
-                int pct = Math.max(0, Math.min(100, (level * 100) / scale));
-                cachedBatteryText = pct + "%";
-                return;
-            }
-        }
-        android.os.BatteryManager bm = (android.os.BatteryManager) game.getSystemService(android.content.Context.BATTERY_SERVICE);
-        if (bm != null) {
-            int cap = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-            if (cap > 0 && cap <= 100) {
-                cachedBatteryText = cap + "%";
-                return;
-            }
-            if (cap == 0 && battery != null && battery.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, false)) {
-                cachedBatteryText = "0%";
-                return;
-            }
-        }
-        cachedBatteryText = null;
+        int percent = UiHelper.batteryPercent(battery);
+        cachedBatteryText = percent < 0 ? null : percent + "%";
     }
 
     private String compactClockText() {
