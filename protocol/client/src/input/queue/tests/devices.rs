@@ -67,6 +67,45 @@ fn touchpad_contacts_go_only_to_a_host_that_takes_them() {
     assert!(out.iter().all(|p| p.channel == crate::control::wire::channel::TOUCH));
 }
 
+/// The others' states name a controller before it arrives, once and where they are: a host
+/// unplugs whom a later packet leaves out.
+#[test]
+fn the_other_controllers_name_one_that_joins_before_its_arrival() {
+    let mut q = queue(&sunshine());
+    let sent = |q: &mut InputQueue| -> Vec<(u16, u16, i16)> {
+        let mut out = Vec::new();
+        q.poll(Instant::now(), false, &mut out);
+        out.iter()
+            .map(|packet| match classify(&packet.data) {
+                Sent::Host(Input::Arrival { id, .. }) => (u16::from(id), 0, 0),
+                Sent::Host(Input::Controller { id, active, sticks, .. }) => (id, active, sticks[0]),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    q.send_controller_arrival(0, 1, 1, 0, 0).unwrap();
+    assert_eq!(sent(&mut q), [(0, 0, 0), (0, 1, 0)]);
+    q.send_controller(0, 1, 0, 0, 0, (700, 0), (0, 0)).unwrap();
+    assert_eq!(sent(&mut q), [(0, 1, 700)]);
+    q.send_controller_arrival(1, 3, 2, 0, 0).unwrap();
+    assert_eq!(sent(&mut q), [(0, 3, 700), (1, 0, 0), (1, 3, 0)]);
+    // One that still waits in the queue is changed there.
+    q.send_controller(0, 3, 0, 0, 0, (800, 0), (0, 0)).unwrap();
+    q.send_controller_arrival(2, 7, 2, 0, 0).unwrap();
+    assert_eq!(
+        sent(&mut q),
+        [(0, 7, 800), (1, 7, 0), (2, 0, 0), (2, 7, 0)]
+    );
+    // Announced again it is no news, and one that left is not named.
+    q.send_controller_arrival(2, 7, 2, 0, 0).unwrap();
+    q.send_controller(1, 5, 0, 0, 0, (0, 0), (0, 0)).unwrap();
+    q.send_controller_arrival(3, 13, 2, 0, 0).unwrap();
+    assert_eq!(
+        sent(&mut q),
+        [(2, 0, 0), (2, 15, 0), (1, 13, 0), (0, 13, 800), (3, 0, 0), (3, 13, 0)]
+    );
+}
+
 #[test]
 fn controllers_batch_until_buttons_change() {
     let mut q = queue(&sunshine());
