@@ -817,7 +817,8 @@ def main():
     parser.add_argument(
         "--app-store",
         action="store_true",
-        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz, an undocumented interface",
+        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz and the iPhone's Home Screen button, "
+             "both undocumented interfaces",
     )
     args = parser.parse_args()
     if args.top_shelf is not None and not args.tvos:

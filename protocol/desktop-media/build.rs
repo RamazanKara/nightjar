@@ -51,7 +51,8 @@ fn main() {
     // the store leaves out the file that names it, and the app finds no such mode.
     println!("cargo:rustc-check-cfg=cfg(tv_120hz)");
     println!("cargo:rerun-if-env-changed=NIGHTJAR_APP_STORE");
-    let tv_120hz = tvos && std::env::var("NIGHTJAR_APP_STORE").as_deref() != Ok("1");
+    let app_store = std::env::var("NIGHTJAR_APP_STORE").as_deref() == Ok("1");
+    let tv_120hz = tvos && !app_store;
     if target_os == "macos" {
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
         let arch = if target_arch == "aarch64" { "arm64" } else { "x86_64" };
@@ -215,6 +216,9 @@ fn main() {
             let obj = out.join(format!("{name}.o"));
             let mut cmd = std::process::Command::new(&clang_bin);
             cmd.args(["-fobjc-arc", "-arch", arch, "-isysroot", &sysroot, &min_flag, "-c"]);
+            if app_store {
+                cmd.arg("-DNIGHTJAR_APP_STORE=1");
+            }
             if objc_opt {
                 cmd.arg("-O2");
             }

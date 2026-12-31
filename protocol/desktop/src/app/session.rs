@@ -1657,6 +1657,9 @@ impl App {
         if self.pads.take_stick_clicks() && (cfg!(target_os = "ios") || self.overlay.finger) {
             self.turn_floating_button("L3+R3");
         }
+        if self.pads.take_home_press() {
+            crate::ios_bridge::go_home();
+        }
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };

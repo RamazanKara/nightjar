@@ -27,6 +27,7 @@
 #import <Security/Security.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #include <arpa/inet.h>
 #include <net/if.h>
@@ -470,6 +471,20 @@ bool nj_ios_reduces_motion(void) {
 }
 
 #if !TARGET_OS_TV
+// Leaves Nightjar for the Home Screen, as a swipe up does. False where it cannot: iOS has no public
+// call for it, and Apple's App Store refuses this one, so NIGHTJAR_APP_STORE=1 leaves it out.
+bool nj_ios_go_home(void) {
+#if !NIGHTJAR_APP_STORE
+    UIApplication *app = UIApplication.sharedApplication;
+    SEL suspend = NSSelectorFromString(@"suspend");
+    if ([app respondsToSelector:suspend]) {
+        ((void (*)(id, SEL))objc_msgSend)(app, suspend);
+        return true;
+    }
+#endif
+    return false;
+}
+
 static bool g_brightness_boosted = false;
 static CGFloat g_saved_brightness = -1.0;
 

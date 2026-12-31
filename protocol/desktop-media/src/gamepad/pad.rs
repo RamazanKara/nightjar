@@ -65,6 +65,9 @@ pub struct Pad {
     pub(super) back_waiting: bool,
     /// Both sticks were clicked together, until [`super::Gamepads::take_stick_clicks`] reads it.
     pub(super) sticks_clicked: bool,
+    /// Its home button was pressed for the Home Screen, until [`super::Gamepads::take_home_press`]
+    /// reads it.
+    pub(super) home_pressed: bool,
     /// Physical button bitmask SDL expects `set_motion` not to churn redundantly on repeated state.
     pub(super) motion_rates: [std::cell::Cell<u16>; 2],
     /// A game chose the light's colour ([`super::Gamepads::set_led`]).

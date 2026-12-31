@@ -154,6 +154,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],
+        &["home_button_home_screen"],
         &["back_opens_menu", "back_as_guide"],
         &["gamepad_quit_combo"],
         &["controller_mouse"],

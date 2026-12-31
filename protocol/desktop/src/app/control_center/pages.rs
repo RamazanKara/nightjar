@@ -121,6 +121,13 @@ pub(crate) fn run_action(
             s.settings_after = Some(strings::en("Quick settings"));
             s.exit = Some(Exit::User);
         }
+        "home_screen" => {
+            if s.menu_visible {
+                s.toggle_menu(window, pads);
+                s.menu_turn.is_gone();
+            }
+            crate::ios_bridge::go_home();
+        }
         "clipboard_send" => s.clipboard(true),
         "clipboard_receive" => s.clipboard(false),
         SCREENSHOT => {
