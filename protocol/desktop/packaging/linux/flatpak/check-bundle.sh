@@ -80,9 +80,16 @@ for name in org.freedesktop.login1 org.freedesktop.NetworkManager org.freedeskto
 done
 flatpak info --show-permissions "$app_id" | grep -q 'xdg-run/gamescope-0' || { echo "error: the bundle cannot reach gamescope's socket (xdg-run/gamescope-0)" >&2; exit 1; }
 flatpak info --show-permissions "$app_id" | grep -q 'xdg-data/Steam/config/virtualgamepadinfo.txt:ro' || { echo "error: the bundle lacks read-only Steam Input controller identity permission" >&2; exit 1; }
-for path in '~/.steam:ro' '!~/.steam/debian-installation' xdg-data/Steam/logs:ro xdg-data/Steam/controller_base:ro 'xdg-data/Steam/steamapps/common/Steam Controller Configs:ro' xdg-data/Steam/steamapps/workshop/content/241100:ro; do
+for path in '~/.steam:ro' xdg-data/Steam/logs:ro xdg-data/Steam/controller_base:ro 'xdg-data/Steam/steamapps/common/Steam Controller Configs:ro' xdg-data/Steam/steamapps/workshop/content/241100:ro; do
 	flatpak info --show-permissions "$app_id" | grep -qF "$path" || { echo "error: the bundle cannot tell Steam whose controller layout to use ($path)" >&2; exit 1; }
 done
+# What is denied is in no list `--show-permissions` prints, so this one looks from inside: Steam's pipe
+# is there, the Steam that Debian's package keeps beside it is not.
+mkdir -p "$HOME/.steam/debian-installation"
+echo private >"$HOME/.steam/debian-installation/nightjar-check"
+[[ -e $HOME/.steam/steam.pipe ]] || mkfifo "$HOME/.steam/steam.pipe"
+seen=$(flatpak run --command=sh "$app_id" -c 'test -p ~/.steam/steam.pipe && echo pipe; test -e ~/.steam/debian-installation/nightjar-check && echo private; true')
+[[ $seen == pipe ]] || { echo "error: of ~/.steam the bundle should see Steam's pipe alone, not: ${seen:-nothing}" >&2; exit 1; }
 flatpak info --show-permissions "$app_id" | grep -q 'host-os:ro' || { echo "error: the bundle lacks host-os:ro for host Gamescope WSI probing" >&2; exit 1; }
 if flatpak info --show-permissions "$app_id" | grep -q 'xdg-run/gamescope-stats'; then
 	echo "error: the bundle must not export xdg-run/gamescope-stats (stale symlink aborts SteamOS launches)" >&2
