@@ -110,14 +110,14 @@ pub(super) struct Field {
 }
 
 /// The focused field. Only the tree for screen readers holds it in every frame: `None` without it.
-pub(super) fn field(output: &egui::PlatformOutput) -> Option<Field> {
+pub(super) fn field(ctx: &egui::Context, output: &egui::PlatformOutput) -> Option<Field> {
     output.ime?;
     let tree = output.accesskit_update.as_ref()?;
     let (_, field) = tree.nodes.iter().find(|(id, _)| *id == tree.focus)?;
     // A number that is edited as text keeps its own role.
     Some(Field {
         text: field.value().unwrap_or_default().to_owned(),
-        title: field.label().map(str::to_owned),
+        title: crate::ui::field_name(ctx).or_else(|| field.label().map(str::to_owned)),
         password: field.role() == egui::accesskit::Role::PasswordInput,
     })
 }
@@ -249,7 +249,7 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let (mut name, mut rate) = (String::from("living room"), 63);
-        let mut full = |password| field(&frame(&ctx, &mut name, &mut rate, password));
+        let mut full = |password| field(&ctx, &frame(&ctx, &mut name, &mut rate, password));
         let mut step = |password| full(password).map(|field| field.text);
         assert_eq!(step(false), None, "nothing has the focus");
         ctx.memory_mut(|m| m.request_focus(egui::Id::unique("name")));

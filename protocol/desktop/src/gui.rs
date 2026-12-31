@@ -1403,7 +1403,7 @@ impl Gui {
         } else {
             output.ime
         };
-        let field = ime::field(output).filter(|_| cfg!(target_os = "tvos"));
+        let field = ime::field(&self.ctx, output).filter(|_| cfg!(target_os = "tvos"));
         let field = field.as_ref();
         // SAFETY: a live window.
         let started = unsafe {

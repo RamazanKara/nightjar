@@ -454,9 +454,11 @@ pub(super) fn draw_video_sections(
             "Width and height in pixels.",
             |ui, s| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    step_value(ui, &mut s.width, 320..=7680, 16.0, |d| d);
+                    let width = step_value(ui, &mut s.width, 320..=7680, 16.0, |d| d);
+                    name_for_readers(ui, &width, en("Width"), "");
                     ui.label("×");
-                    step_value(ui, &mut s.height, 240..=4320, 16.0, |d| d);
+                    let height = step_value(ui, &mut s.height, 240..=4320, 16.0, |d| d);
+                    name_for_readers(ui, &height, en("Height"), "");
                 })
                 .response
             },
