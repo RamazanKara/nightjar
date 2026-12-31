@@ -518,6 +518,28 @@ fn lg_pointer_hides_on_mode_change_and_focus_but_never_puts_a_moving_remote_to_s
 }
 
 #[test]
+fn a_usb_mouse_is_taken_only_while_a_stream_captures_it_on_webos_24() {
+    let mode = |active, mouse, newer| StreamInputMode::for_state(active, mouse, true, newer);
+    assert!(mode(true, MouseMode::Capture, true).takes_usb_mouse());
+    assert!(mode(true, MouseMode::Automatic, true).takes_usb_mouse());
+    // The Control Center, the TV's keyboard and the end of a stream give it back.
+    assert!(!mode(false, MouseMode::Capture, true).takes_usb_mouse());
+    assert!(!mode(true, MouseMode::Absolute, true).takes_usb_mouse());
+    // Older TVs hide the pointer with SDL's empty cursor.
+    assert!(!mode(true, MouseMode::Capture, false).takes_usb_mouse());
+}
+
+#[test]
+fn pointer_hides_are_logged_ten_times_then_once_a_minute() {
+    let mut pointer = super::input::PointerHide::default();
+    let start = Instant::now();
+    let logged = (0..180)
+        .filter(|s| pointer.logs(start + Duration::from_secs(*s)))
+        .collect::<Vec<_>>();
+    assert_eq!(logged, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 69, 129]);
+}
+
+#[test]
 fn duration_to_wait_ms_avoids_sub_ms_busy_spin() {
     assert_eq!(duration_to_wait_ms(Duration::ZERO), 0);
     assert_eq!(duration_to_wait_ms(Duration::from_micros(250)), 1);

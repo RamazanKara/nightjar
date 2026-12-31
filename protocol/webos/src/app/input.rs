@@ -146,6 +146,9 @@ impl<'a> App<'a> {
         if desired == current {
             return;
         }
+        if !desired.takes_usb_mouse() {
+            self.usb_mouse = None;
+        }
         desired.apply_pointer(current, |action| match action {
             PointerAction::Show(show) => self.sdl.show_cursor(show),
             PointerAction::Relative(relative) => {
@@ -157,16 +160,12 @@ impl<'a> App<'a> {
                 }
             }
             PointerAction::Hide => {
-                let result = self.sdl.hide_pointer();
-                if !self.overlay.pointer.logged {
-                    self.overlay.pointer.logged = true;
-                    logf!(
-                        "LG pointer: SDL_webOSCursorVisibility present={}, hide result={result:?}, relative requested={}, relative active={:?}",
-                        result.is_some(),
-                        desired.relative_mouse,
-                        self.sdl.relative_mouse_active(),
-                    );
-                }
+                let why = if desired.relative_mouse {
+                    "captured mouse"
+                } else {
+                    "desktop pointer"
+                };
+                self.overlay.pointer.hide(self.sdl, why);
             }
         });
         if desired.capture_meta != current.capture_meta {
@@ -180,6 +179,16 @@ impl<'a> App<'a> {
             );
         }
         self.applied_input_mode = desired;
+        if desired.takes_usb_mouse() && self.usb_mouse.is_none() {
+            self.usb_mouse = crate::usb_mouse::UsbMouse::take(self.tx.clone());
+        }
+    }
+
+    /// The TV sees nothing of this mouse any more, so its pointer stays away once it is hidden.
+    pub(super) fn usb_mouse_taken(&mut self) {
+        if self.applied_input_mode.takes_usb_mouse() {
+            self.overlay.pointer.hide(self.sdl, "USB mouse taken");
+        }
     }
 
     fn egui_key(&mut self, key: Key, pressed: bool, repeat: bool) {
@@ -283,6 +292,10 @@ impl<'a> App<'a> {
     }
 
     pub fn sdl_event(&mut self, e: &SdlEvent) {
+        // Still queued when the mouse went back to the TV: it has no place on a page.
+        if e.is_from_taken_mouse() && !self.applied_input_mode.takes_usb_mouse() {
+            return;
+        }
         let background = background_after(self.background, e);
         if self.background != background {
             self.background = background;
@@ -297,7 +310,7 @@ impl<'a> App<'a> {
             }
         }
         if !self.background && self.overlay.pointer.rehide(self.applied_input_mode, e) {
-            let _ = self.sdl.hide_pointer();
+            self.overlay.pointer.hide(self.sdl, "focus is back");
         }
         match e.kind() {
             sdl::USEREVENT => {}
@@ -977,13 +990,37 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
 /// SDL-webOS redraws the cursor on pointer enter and recenters it on relative motion.
 /// Its Wayland visibility callback does not forward visibility changes to the app.
 /// Never hide on motion: hiding puts the Magic Remote to sleep, and it only wakes by motion
-/// (nightjar#491).
+/// (nightjar#491). A USB mouse is kept from the TV instead (`crate::usb_mouse`).
 #[derive(Default)]
 pub(super) struct PointerHide {
-    logged: bool,
+    logged: u32,
+    last_logged: Option<Instant>,
 }
 
 impl PointerHide {
+    fn hide(&mut self, sdl: &sdl::Sdl, why: &str) {
+        let result = sdl.hide_pointer();
+        if self.logs(Instant::now()) {
+            logf!(
+                "LG pointer: hide ({why}), sent={result:?}, relative active={:?}",
+                sdl.relative_mouse_active(),
+            );
+        }
+    }
+
+    /// The first ten attempts, then one a minute.
+    pub(super) fn logs(&mut self, now: Instant) -> bool {
+        let due = self.logged < 10
+            || self
+                .last_logged
+                .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(60));
+        if due {
+            self.logged = self.logged.saturating_add(1);
+            self.last_logged = Some(now);
+        }
+        due
+    }
+
     pub(super) fn rehide(&self, mode: StreamInputMode, event: &SdlEvent) -> bool {
         if !mode.rehide_on_enter() {
             return false;
@@ -1040,6 +1077,12 @@ impl StreamInputMode {
     /// Older TVs retain their transparent cursor across those redraws.
     pub(super) fn rehide_on_enter(self) -> bool {
         self.pointer_hidden && !self.cursor_hidden
+    }
+
+    /// Where asking the TV to hide its pointer does not last, a captured USB mouse is read
+    /// directly. The Desktop pointer needs the TV's pointer for its place.
+    pub(super) fn takes_usb_mouse(self) -> bool {
+        self.relative_mouse && self.rehide_on_enter()
     }
 
     pub(super) fn needs_pointer_hide(self, previous: Self) -> bool {

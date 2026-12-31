@@ -104,6 +104,9 @@ pub mod pad {
     pub const TYPE_PS5: i32 = 7;
 }
 
+/// The `which` of the mouse events [`crate::usb_mouse`] sends: no pointer of SDL's has it.
+const TAKEN_MOUSE: u32 = 0x4E4A_4D53;
+
 /// `SDL_Event`: 56 bytes, read through the typed views below.
 #[repr(C, align(8))]
 #[derive(Clone, Copy)]
@@ -174,6 +177,43 @@ impl Event {
     /// `SDL_MouseWheelEvent`: (x, y).
     pub fn wheel(&self) -> (i32, i32) {
         (self.i32_at(16), self.i32_at(20))
+    }
+
+    fn of_taken(kind: u32) -> Self {
+        let mut event = Self::default();
+        event.bytes[..4].copy_from_slice(&kind.to_ne_bytes());
+        event.bytes[12..16].copy_from_slice(&TAKEN_MOUSE.to_ne_bytes());
+        event
+    }
+
+    fn with_i32(mut self, at: usize, value: i32) -> Self {
+        self.bytes[at..at + 4].copy_from_slice(&value.to_ne_bytes());
+        self
+    }
+
+    pub fn of_taken_motion(xrel: i32, yrel: i32) -> Self {
+        Self::of_taken(MOUSEMOTION)
+            .with_i32(28, xrel)
+            .with_i32(32, yrel)
+    }
+
+    pub fn of_taken_button(button: u8, down: bool) -> Self {
+        let mut event = Self::of_taken(if down { MOUSEBUTTONDOWN } else { MOUSEBUTTONUP });
+        event.bytes[16] = button;
+        event.bytes[17] = u8::from(down);
+        event
+    }
+
+    pub fn of_taken_wheel(x: i32, y: i32) -> Self {
+        Self::of_taken(MOUSEWHEEL).with_i32(16, x).with_i32(20, y)
+    }
+
+    /// Whether [`crate::usb_mouse`] sent this mouse event.
+    pub fn is_from_taken_mouse(&self) -> bool {
+        matches!(
+            self.kind(),
+            MOUSEMOTION | MOUSEBUTTONDOWN | MOUSEBUTTONUP | MOUSEWHEEL
+        ) && self.u32_at(12) == TAKEN_MOUSE
     }
 
     /// The `which` of a controller event: the device index for an added controller, the
@@ -375,12 +415,17 @@ pub fn enable_audio() {
 
 /// Wakes the main thread's `SDL_WaitEventTimeout` from any thread, if SDL is active.
 pub fn wake() {
+    let mut event = Event::default();
+    event.bytes[0..4].copy_from_slice(&USEREVENT.to_ne_bytes());
+    push(event);
+}
+
+/// Puts `event` into SDL's queue from any thread, if SDL is active.
+pub fn push(mut event: Event) {
     let guard = WAKE_PUSH.lock().unwrap_or_else(|p| p.into_inner());
     let Some(push) = *guard else {
         return;
     };
-    let mut event = Event::default();
-    event.bytes[0..4].copy_from_slice(&USEREVENT.to_ne_bytes());
     // SAFETY: `SDL_PushEvent` is thread-safe while SDL is initialised, and `WAKE_PUSH` is cleared
     // under this mutex before `SDL_Quit`.
     unsafe {

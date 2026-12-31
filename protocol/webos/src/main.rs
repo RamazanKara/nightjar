@@ -87,6 +87,8 @@ mod ten_bit;
 mod text_follow;
 #[cfg(target_os = "linux")]
 mod trouble;
+#[cfg(target_os = "linux")]
+mod usb_mouse;
 // As above.
 #[cfg(any(target_os = "linux", test))]
 mod vdec_guard;
