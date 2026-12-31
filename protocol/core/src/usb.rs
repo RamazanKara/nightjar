@@ -21,6 +21,8 @@
 //! [`UsbMessage::for_version`]. A client whose device the host lets wait ([`UsbState::Waiting`])
 //! uses it for the stream until the tunnel is ready: it may be what signs in at the PC.
 
+pub mod network;
+
 use alloc::string::String;
 use alloc::vec::Vec;
 

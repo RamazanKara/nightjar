@@ -1,6 +1,7 @@
 //! USB devices of a client on the host: whether the host takes them and the
-//! one step before it does (`/usb/setup`), and `GET /usb/tunnel`, the byte
-//! pipe of one forwarded USB device (feature `usb`).
+//! one step before it does (`/usb/setup`), `POST /usb/attach`, which brings a
+//! device there before the stream starts, and `GET /usb/tunnel`, the byte pipe
+//! of one forwarded USB device (feature `usb`).
 //!
 //! The client asks for a device on the `0x553A` control channel and gets a
 //! token back in its `TUNNEL_READY` message. It then opens this path on the
@@ -12,8 +13,11 @@
 use serde::{Deserialize, Serialize};
 
 /// What the host speaks about USB devices: 2 adds [`UsbHost`], [`SETUP_PATH`]
-/// and the waiting state of `0x553A`. A host before that has no [`UsbHost`].
-pub const USB_VERSION: u32 = 2;
+/// and the waiting state of `0x553A`; 3 adds [`ATTACH_PATH`]. A host before 2
+/// has no [`UsbHost`].
+pub const USB_VERSION: u32 = 3;
+/// The first [`USB_VERSION`] with [`ATTACH_PATH`].
+pub const ATTACH_VERSION: u32 = 3;
 
 /// `GET` tells where the PC stands, `POST` with an empty body starts the one
 /// fixed installation. Both answer with a [`UsbSetup`].
@@ -58,6 +62,35 @@ pub struct UsbSetup {
     /// Why the last installation failed.
     #[serde(default)]
     pub error: Option<String>,
+}
+
+/// `POST` carries `0x553A` before there is a control stream to carry it: a
+/// [`UsbAttach`] in, a [`UsbAttachAnswer`] back. The device belongs to the next
+/// stream of the calling device, which goes on with it on the control stream.
+pub const ATTACH_PATH: &str = "/usb/attach";
+/// Seconds a device brought by [`ATTACH_PATH`] stays without a stream or a
+/// launch of the device that brought it.
+pub const AHEAD_SECS: u64 = 30;
+
+/// The body of [`ATTACH_PATH`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbAttach {
+    /// Names the start of a stream these devices belong to, picked by the
+    /// client: 1 to 32 letters or digits. A new one gives back what an earlier
+    /// start of the same device left.
+    pub start: String,
+    /// One `0x553A` message, byte by byte. Without one the host only tells what
+    /// it has to say since the last answer.
+    #[serde(default)]
+    pub message: Option<Vec<u8>>,
+}
+
+/// What the host says, in order: `0x553A` messages, byte by byte. Empty once
+/// the stream runs, whose control stream carries them then.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbAttachAnswer {
+    #[serde(default)]
+    pub messages: Vec<Vec<u8>>,
 }
 
 /// Path under [`crate::PREFIX`].
