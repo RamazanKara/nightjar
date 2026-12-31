@@ -69,6 +69,7 @@ pub const WINDOWEVENT_MINIMIZED: u8 = 7;
 pub const WINDOWEVENT_RESTORED: u8 = 9;
 pub const WINDOWEVENT_ENTER: u8 = 10;
 pub const WINDOWEVENT_FOCUS_GAINED: u8 = 12;
+pub const WINDOWEVENT_FOCUS_LOST: u8 = 13;
 pub const WINDOWEVENT_CLOSE: u8 = 14;
 
 // Game controller buttons and axes (SDL_GameControllerButton, SDL_GameControllerAxis).
@@ -103,6 +104,10 @@ pub mod pad {
     pub const TYPE_NINTENDO_SWITCH_PRO: i32 = 5;
     pub const TYPE_PS5: i32 = 7;
 }
+
+/// The upper half of the `which` in the mouse events [`crate::usb_mouse`] sends, above the id of
+/// the sender: no pointer of SDL's has it.
+const TAKEN_MOUSE: u32 = 0x4E4A_0000;
 
 /// `SDL_Event`: 56 bytes, read through the typed views below.
 #[repr(C, align(8))]
@@ -174,6 +179,45 @@ impl Event {
     /// `SDL_MouseWheelEvent`: (x, y).
     pub fn wheel(&self) -> (i32, i32) {
         (self.i32_at(16), self.i32_at(20))
+    }
+
+    fn of_taken(kind: u32, id: u16) -> Self {
+        let mut event = Self::default();
+        event.bytes[..4].copy_from_slice(&kind.to_ne_bytes());
+        event.bytes[12..16].copy_from_slice(&(TAKEN_MOUSE | u32::from(id)).to_ne_bytes());
+        event
+    }
+
+    fn with_i32(mut self, at: usize, value: i32) -> Self {
+        self.bytes[at..at + 4].copy_from_slice(&value.to_ne_bytes());
+        self
+    }
+
+    pub fn of_taken_motion(id: u16, xrel: i32, yrel: i32) -> Self {
+        Self::of_taken(MOUSEMOTION, id)
+            .with_i32(28, xrel)
+            .with_i32(32, yrel)
+    }
+
+    pub fn of_taken_button(id: u16, button: u8, down: bool) -> Self {
+        let mut event = Self::of_taken(if down { MOUSEBUTTONDOWN } else { MOUSEBUTTONUP }, id);
+        event.bytes[16] = button;
+        event.bytes[17] = u8::from(down);
+        event
+    }
+
+    pub fn of_taken_wheel(id: u16, x: i32, y: i32) -> Self {
+        Self::of_taken(MOUSEWHEEL, id).with_i32(16, x).with_i32(20, y)
+    }
+
+    /// Which [`crate::usb_mouse::UsbMouse`] sent this mouse event, if one did.
+    pub fn taken_mouse(&self) -> Option<u16> {
+        let which = self.u32_at(12);
+        (matches!(
+            self.kind(),
+            MOUSEMOTION | MOUSEBUTTONDOWN | MOUSEBUTTONUP | MOUSEWHEEL
+        ) && which & 0xFFFF_0000 == TAKEN_MOUSE)
+            .then_some(which as u16)
     }
 
     /// The `which` of a controller event: the device index for an added controller, the
@@ -375,17 +419,20 @@ pub fn enable_audio() {
 
 /// Wakes the main thread's `SDL_WaitEventTimeout` from any thread, if SDL is active.
 pub fn wake() {
-    let guard = WAKE_PUSH.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(push) = *guard else {
-        return;
-    };
     let mut event = Event::default();
     event.bytes[0..4].copy_from_slice(&USEREVENT.to_ne_bytes());
+    push(event);
+}
+
+/// Puts `event` into SDL's queue from any thread, if SDL is active. False when the queue is full.
+pub fn push(mut event: Event) -> bool {
+    let guard = WAKE_PUSH.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(push) = *guard else {
+        return true;
+    };
     // SAFETY: `SDL_PushEvent` is thread-safe while SDL is initialised, and `WAKE_PUSH` is cleared
     // under this mutex before `SDL_Quit`.
-    unsafe {
-        push(&mut event);
-    }
+    unsafe { push(&mut event) >= 0 }
 }
 
 /// Whether [`wake`] can wake `SDL_WaitEventTimeout` immediately on worker events.

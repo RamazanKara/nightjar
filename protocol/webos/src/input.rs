@@ -458,6 +458,15 @@ impl ButtonSource {
     }
 }
 
+/// Lets go of what the mouse holds; the buttons nobody else holds, whose release the PC needs.
+pub fn release_mouse(held: &mut MouseButtons) -> Vec<u8> {
+    let buttons: Vec<u8> = held.keys().copied().collect();
+    buttons
+        .into_iter()
+        .filter(|b| ButtonSource::Mouse.changed(held, *b, false))
+        .collect()
+}
+
 /// `nav_buttons`: the side buttons go to the PC as Back and Forward.
 pub fn mouse_button_for(sdl_button: u8, nav_buttons: bool) -> Option<u8> {
     Some(match sdl_button {
