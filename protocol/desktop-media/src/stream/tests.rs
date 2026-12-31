@@ -1249,6 +1249,29 @@ fn overlay_capture_state_restores_capture_when_captured_before_nested_vk_and_men
 }
 
 #[test]
+fn only_a_menu_that_gives_the_mouse_back_has_it() {
+    let mut state = OverlayCaptureState::default();
+    assert!(!state.menu_has_mouse());
+    let _ = state.set_menu(true, true, false);
+    assert!(state.menu_has_mouse());
+    // An agent moves the PC's mouse: its cursor has to be seen.
+    let _ = state.set_agent_banner(true, false, false);
+    assert!(!state.menu_has_mouse());
+    let _ = state.set_agent_banner(false, false, false);
+    assert!(state.menu_has_mouse());
+    // The player freed the mouse from the menu.
+    state.note_explicit_capture(false);
+    assert!(!state.menu_has_mouse());
+    let _ = state.set_menu(false, false, false);
+
+    // Already free before the menu opened.
+    let _ = state.set_menu(true, false, false);
+    assert!(!state.menu_has_mouse());
+    let _ = state.set_menu(false, false, false);
+    assert!(!state.menu_has_mouse());
+}
+
+#[test]
 fn overlay_capture_state_releases_and_restores_across_radial_wheel_and_nested_menu() {
     let mut state = OverlayCaptureState::default();
 

@@ -630,19 +630,31 @@ impl Streaming {
     /// Synchronizes the host cursor shape/position request (`0x5540`) with the current input
     /// capture, mouse mode, and KMS direct-scanout state. In automatic mouse mode it asks once,
     /// for shapes, positions and state, and keeps that across its switches.
+    ///
+    /// While a menu has the mouse the stream's cursor is off here as after any release, but the PC
+    /// is not told so ([`mouse_mode::keeps_cursor_out`]): it would draw its cursor into the video,
+    /// a second one beside this device's. Closing the menu asks anew, which starts the PC over.
     pub(super) fn sync_cursor_mode(&mut self, window: *mut SDL_Window) {
         let (ask, request) = self.cursor_request(window);
         self.note_automatic_blocked(mouse_mode::automatic_blocked(ask));
-        if request != self.cursor_asked()
-            && self
-                .session
+        let asked = self.cursor_asked();
+        let kept_out = mouse_mode::keeps_cursor_out(
+            ask,
+            asked.enabled || self.cursor_kept_out,
+            self.overlay_capture.menu_has_mouse(),
+        );
+        let changed = request != asked || (self.cursor_kept_out && !kept_out);
+        let ask_pc = || {
+            self.session
                 .send(ClientMessage::CursorShapeRequest {
                     enabled: request.enabled,
                     want_position: request.want_position,
                     want_state: request.automatic,
                 })
                 .is_ok()
-        {
+        };
+        if changed && (kept_out || ask_pc()) {
+            self.cursor_kept_out = kept_out;
             let was_automatic = self.cursor.automatic;
             self.cursor.clear();
             if ask.overlay_only {

@@ -368,6 +368,8 @@ impl Streaming {
             .overlay_capture
             .set_menu(false, false, self.curtain_down())
             .unwrap_or(false);
+        // The menu that stands in for this PC's cursor is gone: it draws its own again.
+        self.sync_cursor_mode(window);
         other.menu_visible = true;
         other.menu_turn.goes_on(&mut self.menu_turn);
         other.refresh_host_audio();

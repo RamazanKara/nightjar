@@ -515,6 +515,16 @@ impl OverlayCaptureState {
         self.pre_overlay_capture
     }
 
+    /// Whether only the Control Center or the quick wheel has the mouse, which the stream gets
+    /// back once it closes. Not while the PC keyboard or an agent's banner is up as well: there
+    /// the PC's own cursor matters.
+    pub fn menu_has_mouse(&self) -> bool {
+        (self.menu_open || self.radial_wheel_open)
+            && !self.virtual_keyboard_open
+            && !self.agent_banner_release
+            && self.pre_overlay_capture == Some(true)
+    }
+
     /// Records an explicit user capture toggle or click-to-capture while an overlay is open so
     /// closing the overlay later preserves the user's explicit choice.
     pub fn note_explicit_capture(&mut self, captured: bool) {

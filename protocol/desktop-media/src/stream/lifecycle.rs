@@ -445,6 +445,7 @@ impl Streaming {
             agent_approval_holds_cursor: false,
             agent_banner_pointer_active: false,
             overlay_capture: OverlayCaptureState::default(),
+            cursor_kept_out: false,
             #[cfg(target_os = "linux")]
             kms: None,
             overlay_mode: settings.overlay_mode,
