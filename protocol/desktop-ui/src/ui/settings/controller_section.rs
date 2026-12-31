@@ -345,6 +345,17 @@ fn controller_rows(
             )
         },
     );
+    if rows.ios && !crate::config::APP_STORE {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["home_button_home_screen"],
+            "Home button shows the Home Screen",
+            "A short press of the controller’s home button (PS, Xbox) shows this device’s Home Screen instead of going to the PC. It needs Guide hold for Control Center on. iOS decides whether Nightjar gets the button.",
+            |ui, s| toggle(ui, &mut s.home_button_home_screen),
+        );
+    }
     setting_row(
         ui,
         s,

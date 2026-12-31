@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * wait for the fence themselves.
  *
  * <p>The overlay's and the CSV's own times stay the decoder's; this one has a line of its own in Debug and in the log.
+ * Only a decode time that says nothing without it takes it in ({@link MediaCodecTelemetry#realDecodeMs}).
  */
 class WrittenTimes {
     /** {@code setprop debug.nightjar.written_times 0} leaves all of it out for a comparison. */
@@ -253,6 +254,11 @@ class WrittenTimes {
             logged = true;
             LimeLog.info(describe());
         }
+    }
+
+    /** As {@link #lagNs}, from this stream's own pictures only; -1 while too few were asked about. */
+    long measuredLagNs() {
+        return answered >= ENOUGH ? lagNs() : -1;
     }
 
     /** How long after the decoder gave a picture out it is written; 0 for at once or not known. */

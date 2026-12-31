@@ -373,8 +373,18 @@ impl Updates {
             return false;
         }
         self.beta = beta;
-        // Off: a beta found a moment ago is not offered any more. One already on its way finishes.
-        if !beta
+        // A Check for updates now still waiting asked for the other kind of release.
+        if self.asked.take().is_some() {
+            self.last_check_status = crate::ui::UpdateCheckStatus::Idle;
+        }
+        self.withdraw_beta();
+        beta
+    }
+
+    /// With Beta releases off, a beta found earlier is not offered any more. One already on its way
+    /// finishes; if it stops or fails, its notice goes too.
+    fn withdraw_beta(&mut self) {
+        if !self.beta
             && self.job.is_none()
             && (self.found.as_ref()).is_some_and(|found| !is_final(&found.version))
         {
@@ -382,7 +392,6 @@ impl Updates {
             self.failure = None;
             self.last_check_status = crate::ui::UpdateCheckStatus::Idle;
         }
-        beta
     }
 
     /// Check for updates now: one check, asked for by the user. False when this copy doesn't check
@@ -561,6 +570,7 @@ impl Updates {
         {
             eprintln!("nightjar: update: leftover {}: {e}", part.display());
         }
+        self.withdraw_beta();
     }
 
     /// Takes in what the threads finished, once per pass of the main loop. A verified download that
@@ -638,6 +648,7 @@ impl Updates {
             Err(failure) => {
                 eprintln!("nightjar: update: {failure:?}");
                 self.failure = Some(failure);
+                self.withdraw_beta();
                 None
             }
         }

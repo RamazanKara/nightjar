@@ -75,6 +75,20 @@ public class UpdatePolicyTest {
     }
 
     @Test
+    public void the_daily_betas_lead_from_a_release_candidate_to_the_next_release() {
+        String[] line = {"8.3.1-rc.70", "8.3.2-beta.1", "8.3.2-beta.2", "8.3.2-beta.10", "8.3.2"};
+        for (int i = 1; i < line.length; i++) {
+            ReleaseInfo next = release("v" + line[i], false, line[i].contains("-"));
+            assertTrue(line[i], UpdatePolicy.shouldOffer(next, line[i - 1], "", true));
+            assertFalse(line[i], UpdatePolicy.shouldOffer(next, line[i], "", true));
+        }
+        // 8.3.0 gets one only with the switch on.
+        assertFalse(UpdatePolicy.shouldOffer(release("v8.3.2-beta.1", false, true), "8.3.0", "", false));
+        assertTrue(UpdatePolicy.shouldOffer(release("v8.3.2-beta.1", false, true), "8.3.0", "", true));
+        assertTrue(UpdatePolicy.shouldOffer(release("v8.3.2", false, false), "8.3.2-beta.10", "", false));
+    }
+
+    @Test
     public void google_play_updates_the_app_itself() {
         assertTrue(UpdatePolicy.isSelfUpdateAvailable(null, true));
         assertTrue(UpdatePolicy.isSelfUpdateAvailable("com.android.shell", true));

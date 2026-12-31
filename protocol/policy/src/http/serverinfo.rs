@@ -288,6 +288,7 @@ impl ServerInfo {
             controller_identity_version: -1,
             pipeline_rates_version: -1,
             display_scale_version: -1,
+            scroll_points_per_notch: -1,
             second_screen_version: -1,
             internet_play_version: -1,
             current_game_uuid: true,

@@ -230,4 +230,45 @@ public class UpdateFlowSafetyTest {
             UpdateFlow.source = real;
         }
     }
+
+    @Test
+    public void aBetaSwitchTurnedOffWhileGitHubAnswersIsAskedAgainWithoutBetas() throws Exception {
+        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<Boolean> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        UpdateFlow.Source real = UpdateFlow.source;
+        UpdateFlow.source = beta -> {
+            asked.add(beta);
+            asking.countDown();
+            answer.await();
+            return beta ? release("v99.0.0-rc.1", true) : release("v0.0.1", false);
+        };
+        android.content.SharedPreferences settings = android.preference.PreferenceManager
+                .getDefaultSharedPreferences(org.robolectric.RuntimeEnvironment.getApplication());
+        settings.edit().putBoolean(UpdatePrefs.BETA_PREF_STRING, true).commit();
+        ShadowDialog.reset();
+        ShadowToast.reset();
+        try (ActivityController<SettingsScreen> screen = Robolectric.buildActivity(SettingsScreen.class).setup()) {
+            UpdateFlow.checkNow(screen.get());
+            assertTrue("The update check never started", asking.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            settings.edit().putBoolean(UpdatePrefs.BETA_PREF_STRING, false).commit();
+            answer.countDown();
+            for (int i = 0; i < 500 && ShadowToast.getTextOfLatestToast() == null
+                    && ShadowDialog.getLatestDialog() == null; i++) {
+                Thread.sleep(10);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertNull("the beta is not offered", ShadowDialog.getLatestDialog());
+            assertEquals(screen.get().getString(R.string.update_up_to_date), ShadowToast.getTextOfLatestToast());
+            assertEquals(java.util.Arrays.asList(true, false), asked);
+        } finally {
+            answer.countDown();
+            settings.edit().clear().commit();
+            UpdateFlow.source = real;
+        }
+    }
+
+    private static ReleaseInfo release(String tag, boolean prerelease) {
+        return new ReleaseInfo(tag, "", false, prerelease, java.util.Collections.emptyList());
+    }
 }

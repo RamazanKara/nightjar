@@ -615,6 +615,9 @@ pub struct Streaming {
     render_device_lost: bool,
     /// The Settings section to open once the stream has ended, as the Control Center's Controller settings asks.
     pub settings_after: Option<&'static str>,
+    /// The player hid the floating button where its setting shows it, or the other way around, until
+    /// the Control Center opens or the stream ends.
+    pub floating_button_turned: bool,
     /// The Control Center's Controller settings was chosen once: the second choice leaves the stream.
     pub settings_asked: bool,
     /// Nightjar closes once this stream ends (a command-line start that quits on exit, an autostream
@@ -1214,9 +1217,10 @@ impl Streaming {
         self.ime_guard.sync(want_suspended);
     }
 
-    /// Whether the optional floating Control Center button is enabled for this stream.
+    /// Whether the optional floating Control Center button is on now: its setting, or the other way
+    /// around while the player has [turned](Self::floating_button_turned) it.
     pub fn floating_button_enabled(&self) -> bool {
-        self.settings.floating_stream_button
+        self.settings.floating_stream_button != self.floating_button_turned
     }
 
     /// Whether the floating button stands in for the tap that opens the Control Center, which the
