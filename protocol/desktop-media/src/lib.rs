@@ -12,6 +12,7 @@ pub use hosts_types as hosts;
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod amd_decode;
+mod av1_join;
 pub mod client_commands;
 pub mod clipboard;
 pub mod clipboard_files;

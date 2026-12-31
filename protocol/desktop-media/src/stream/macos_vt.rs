@@ -7,6 +7,7 @@
 
 use std::sync::OnceLock;
 
+use crate::av1_join::{join_split_frame, read_leb128};
 use crate::native_decode::{Codec, SeiMetadata, framing::nal_units, hdr};
 
 /// Environment switch to disable the direct VideoToolbox decode path (`=0`).
@@ -755,13 +756,18 @@ pub fn extract_dynamic_metadata(codec: VtCodec, bitstream: &[u8]) -> VtDynamicMe
 }
 
 /// CoreMedia copies these bytes during submission. AV1 usually needs only a
-/// borrowed slice, while H.264 and HEVC need their start codes rewritten.
+/// borrowed slice, while H.264 and HEVC need their start codes rewritten and an
+/// AV1 frame in two parts is joined (`av1_join`).
 pub(super) fn prepare_sample<'a>(
     codec: VtCodec,
     bitstream: &'a [u8],
     scratch: &'a mut Vec<u8>,
 ) -> Result<(&'a [u8], VtDynamicMetadata), &'static str> {
     if codec == VtCodec::Av1 {
+        if let Some(picture) = join_split_frame(bitstream, scratch) {
+            scratch.extend_from_slice(picture);
+            return Ok((scratch, VtDynamicMetadata::default()));
+        }
         let bytes = av1_sample(bitstream, scratch).unwrap_or(scratch);
         return Ok((bytes, VtDynamicMetadata::default()));
     }
@@ -849,18 +855,6 @@ pub struct Av1ConfigRecord {
     /// The header's colour primaries, transfer and matrix (CICP codes; 2 where it names none).
     pub color: [u8; 3],
     pub bytes: Vec<u8>,
-}
-
-/// Reads an unsigned LEB128 integer from `data` (at most 8 bytes, per AV1 spec §4.10.5).
-fn read_leb128(data: &[u8]) -> Option<(usize, usize)> {
-    let mut value: u64 = 0;
-    for (i, &byte) in data.iter().take(8).enumerate() {
-        value |= u64::from(byte & 0x7F) << (i * 7);
-        if byte & 0x80 == 0 {
-            return usize::try_from(value).ok().map(|v| (v, i + 1));
-        }
-    }
-    None
 }
 
 /// MSB-first bounds-checked bit reader for AV1 Sequence Header OBUs (§5.5.1 / §5.5.2).
