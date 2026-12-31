@@ -204,7 +204,7 @@ final class PreferenceReader {
         config.mobileBitrateLimit = PreferenceResolution.mobileBitrateLimit(prefs.getString(MOBILE_BITRATE_PREF_STRING, "0"));
         config.setFramePacing(PreferenceResolution.storedFramePacing(context));
         config.analogStickForScrolling = PreferenceResolution.getAnalogStickForScrollingValue(context);
-        config.deadzonePercentage = Math.max(-20, Math.min(20,
+        config.deadzonePercentage = Math.max(PreferenceConfiguration.MIN_STICK_DEADZONE, Math.min(20,
                 safeInt(prefs, DEADZONE_PREF_STRING, DEFAULT_DEADZONE)));
         config.stickOuterDeadzonePercentage = Math.max(0, Math.min(MAX_STICK_OUTER_DEADZONE,
                 prefs.getInt(STICK_OUTER_DEADZONE_PREF_STRING, DEFAULT_STICK_OUTER_DEADZONE)));

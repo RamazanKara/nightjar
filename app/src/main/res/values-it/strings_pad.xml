@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Area personalizzata</string>
     <string name="pad_zone_auto_sprint">Sprint automatico</string>
     <string name="pad_zone_deadzone">Zona morta</string>
+    <string name="pad_zone_game_deadzone">Salta la zona morta del gioco</string>
+    <string name="pad_zone_game_deadzone_hint">Aumenta finché uno scorrimento lento gira appena la visuale.</string>
     <string name="pad_zone_sensitivity">Sensibilità</string>
     <string name="pad_zone_invert_y">Inverti Y</string>
     <string name="pad_zone_accel_linear">Curva: Lineare</string>

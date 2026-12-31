@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">Własne pole</string>
     <string name="pad_zone_auto_sprint">Auto-sprint po wychyleniu</string>
     <string name="pad_zone_deadzone">Martwa strefa</string>
+    <string name="pad_zone_game_deadzone">Pomiń martwą strefę gry</string>
+    <string name="pad_zone_game_deadzone_hint">Zwiększaj, aż powolne przesunięcie zacznie lekko obracać kamerę.</string>
     <string name="pad_zone_sensitivity">Czułość</string>
     <string name="pad_zone_invert_y">Odwróć oś Y</string>
     <string name="pad_zone_accel_linear">Krzywa: Liniowa</string>

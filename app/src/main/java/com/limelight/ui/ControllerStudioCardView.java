@@ -33,6 +33,7 @@ import com.limelight.binding.input.ControllerTestModel;
 import com.limelight.binding.input.RumblePolicy;
 import com.limelight.binding.input.RumbleTest;
 import com.limelight.nvstream.input.ControllerPacket;
+import com.limelight.preferences.PreferenceConfiguration;
 
 /**
  * Interactive Visual Controller Studio header card for the Controller and Controls settings
@@ -1074,7 +1075,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     public void syncFromPreferences(SharedPreferences prefs) {
         if (prefs == null) return;
         resolveThemeColors();
-        stickDeadzonePercent = percentage(prefs, PREF_STICK_DZ, 7, -20, 20);
+        stickDeadzonePercent = percentage(prefs, PREF_STICK_DZ, 7, PreferenceConfiguration.MIN_STICK_DEADZONE, 20);
         stickOuterDeadzonePercent = percentage(prefs, PREF_STICK_OUTER_DZ, 0, 0, 50);
         triggerDeadzonePercent = percentage(prefs, PREF_TRIGGER_DZ, 2, 0, 30);
         swapFaceButtons = prefs.getBoolean(PREF_SWAP_FACE, false);
