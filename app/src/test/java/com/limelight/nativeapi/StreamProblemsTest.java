@@ -118,7 +118,7 @@ public class StreamProblemsTest {
     }
 
     @Test
-    public void onlyAPictureThatStoppedOrLostItsDisplayIsAStrugglingStream() {
+    public void onlyAMissingPictureIsAStrugglingStream() {
         String answer = "{\"schema_version\":1,\"session_active\":true,\"caller_is_owner\":true,\"window_seconds\":30,"
                 + "\"encoder\":null,\"host_stages\":null,\"active_trials\":[],\"eligible_remedies\":[],\"problems\":[\"%s\"]}";
         for (String name : List.of("picture_stopped", "display_lost", "sound_stopped", "controller_admin", "input_blocked", "games_on_monitor")) {
@@ -127,6 +127,9 @@ public class StreamProblemsTest {
             assertEquals(List.of(name), page.names);
             assertEquals(name, name.equals("picture_stopped") || name.equals("display_lost"), page.pictureGone());
         }
+        assertTrue("a lost window has no picture either, though no text here names it",
+                StreamProblems.of(NativeStreamDoctor.parse(com.limelight.nvstream.jni.Json.parseObject(
+                        String.format(answer, "window_lost"))), true, true, true, true).pictureGone());
         assertFalse(StreamProblems.NONE.pictureGone());
     }
 

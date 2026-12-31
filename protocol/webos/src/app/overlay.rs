@@ -502,7 +502,8 @@ impl<'a> App<'a> {
             Some((health, now)) => (*health, format!("{now} · {}", running.codec)),
             None => (Health::Unknown, line),
         };
-        let health_dot = match health {
+        let vitals = center::Vitals::new(health, &problems.pc, None, false);
+        let health_dot = match vitals.health {
             Health::Good => Some(*theme::OK),
             Health::Fair => Some(*theme::WARN),
             Health::Poor => Some(*theme::ERROR),
@@ -591,10 +592,6 @@ impl<'a> App<'a> {
             self.overlay.edits = Edits::default();
         }
         let edits = &mut self.overlay.edits;
-        let vitals = center::Vitals {
-            health,
-            ..Default::default()
-        };
         let notice = problems.lines.first().map(String::as_str);
         let now = stream_menu::Now {
             picture: runtime_bitrate.then(|| bitrate_label(kbps)),

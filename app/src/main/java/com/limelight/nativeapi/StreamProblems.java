@@ -19,7 +19,7 @@ import java.util.Objects;
  * button for the PC's remedy or its undo.
  */
 public final class StreamProblems {
-    public static final StreamProblems NONE = new StreamProblems(Collections.emptyList(), false, Collections.emptyList());
+    public static final StreamProblems NONE = new StreamProblems(Collections.emptyList(), false, false, Collections.emptyList());
 
     /** The problems by the PC's names, in the order to show them. */
     public final List<String> names;
@@ -28,9 +28,12 @@ public final class StreamProblems {
     /** The lines about a controller's type and the picture's colours, after the others. */
     public final List<Colour> colours;
 
-    private StreamProblems(List<String> names, boolean reconnect, List<Colour> colours) {
+    private final boolean pictureGone;
+
+    private StreamProblems(List<String> names, boolean reconnect, boolean pictureGone, List<Colour> colours) {
         this.names = names;
         this.reconnect = reconnect;
+        this.pictureGone = pictureGone;
         this.colours = colours;
     }
 
@@ -132,14 +135,15 @@ public final class StreamProblems {
             Colour colour = line == null ? null : new Colour(line);
             if (colour != null && colour.textId() != 0) colours.add(colour);
         }
-        if (names.isEmpty() && colours.isEmpty()) return NONE;
-        return new StreamProblems(Collections.unmodifiableList(names), !names.isEmpty() && json.optBoolean("reconnect"),
+        boolean pictureGone = json.optBoolean("picture_gone");
+        if (names.isEmpty() && colours.isEmpty() && !pictureGone) return NONE;
+        return new StreamProblems(Collections.unmodifiableList(names), !names.isEmpty() && json.optBoolean("reconnect"), pictureGone,
                 Collections.unmodifiableList(colours));
     }
 
     /** The PC says there is no picture to stream. The other problems leave the picture and the connection alone. */
     public boolean pictureGone() {
-        return names.contains("picture_stopped") || names.contains("display_lost");
+        return pictureGone;
     }
 
     /** One paragraph for each problem but the colours, or null for none. */
@@ -178,7 +182,8 @@ public final class StreamProblems {
 
     @Override public boolean equals(Object other) {
         return other instanceof StreamProblems && names.equals(((StreamProblems) other).names)
-                && reconnect == ((StreamProblems) other).reconnect && colours.equals(((StreamProblems) other).colours);
+                && reconnect == ((StreamProblems) other).reconnect && pictureGone == ((StreamProblems) other).pictureGone
+                && colours.equals(((StreamProblems) other).colours);
     }
 
     @Override public int hashCode() {

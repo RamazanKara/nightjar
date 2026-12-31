@@ -210,7 +210,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_doctorD
 
 /// The problems to show of the host's `snapshot`, whether a reconnect helps, and the lines about
 /// the picture's colours with what their button sends (`remedy` null without one):
-/// `{"problems": [names], "reconnect": bool, "colour": [{"name", "display", "remedy", "undo",
+/// `{"problems": [names], "reconnect": bool, "picture_gone": bool, "colour": [{"name", "display", "remedy", "undo",
 /// "trial_id"}]}`. A snapshot that does not parse has none.
 pub fn problems(snapshot: &str, uses: stream_problems::Uses) -> String {
     let snapshot = serde_json::from_str::<DoctorSnapshot>(snapshot).ok();
@@ -237,6 +237,7 @@ pub fn problems(snapshot: &str, uses: stream_problems::Uses) -> String {
         .collect();
     json!({
         "reconnect": page.reconnect,
+        "picture_gone": stream_problems::picture_gone(&page.problems),
         "problems": page.problems.into_iter().map(stream_problems::key).collect::<Vec<_>>(),
         "colour": colour,
     })

@@ -7,6 +7,8 @@ use std::sync::Arc;
 use egui::{Color32, Galley, Id, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind};
 use egui::{Ui, pos2, vec2};
 use nightjar_policy::overlay::Health;
+use nightjar_policy::stream_problems;
+use rubylight_native_api::doctor::HostProblem;
 
 use super::super::control_center_cards::{inks, line, lines};
 use super::super::{design_tokens as tokens, focus_ring, glass, lift_shapes, space};
@@ -37,6 +39,21 @@ impl Default for Vitals {
 }
 
 impl Vitals {
+    /// The light of a stream `measured` so while the PC says `problems` of it. `can_ease` as the
+    /// field: no bitrate brings a missing picture back.
+    pub fn new(
+        measured: Health,
+        problems: &[HostProblem],
+        battery: Option<u8>,
+        can_ease: bool,
+    ) -> Self {
+        Self {
+            health: stream_problems::light(measured, problems),
+            battery,
+            can_ease: can_ease && !stream_problems::picture_gone(problems),
+        }
+    }
+
     pub(super) fn relief(&self) -> bool {
         self.can_ease && self.health == Health::Poor
     }
