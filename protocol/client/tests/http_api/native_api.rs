@@ -28,7 +28,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native-api/tests/fixtures");
-const NAMES: [&str; 45] = [
+const NAMES: [&str; 47] = [
     "auto_rate_check",
     "capabilities",
     "library",
@@ -52,6 +52,8 @@ const NAMES: [&str; 45] = [
     "pairing_requests",
     "power",
     "update",
+    "usb_attach",
+    "usb_attach_answer",
     "usb_setup",
     "quick_suspend",
     "quick_suspend_refused",
@@ -127,6 +129,8 @@ fn the_hosts_fixtures_parse_and_write_back() {
     assert_eq!(wake.targets[0].broadcasts, ["192.168.6.255"]);
     let usb: nightjar_core::http::native_api::usb::UsbSetup = round_trip("usb_setup");
     assert!(usb.error.is_some());
+    let _: rubylight_native_api::usb::UsbAttach = round_trip("usb_attach");
+    let _: rubylight_native_api::usb::UsbAttachAnswer = round_trip("usb_attach_answer");
     let _: Audio = round_trip("audio");
     let _: AudioWrite = round_trip("audio_write");
     let _: PartyAudioState = round_trip("party_audio");
