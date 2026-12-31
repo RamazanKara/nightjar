@@ -36,14 +36,32 @@ final class PluginLibrary {
         return false;
     }
 
-    static float width(Context context) {
-        PluginContext plugin = PluginContext.of(context);
-        if (plugin == null) return 1f;
-        switch (plugin.home.optString("covers")) {
-            case "wide": return plugin.getResources().getConfiguration().screenHeightDp < 480 ? 1.35f : 1.9f;
-            case "square": return com.limelight.ui.GlassForm.of(plugin) == com.limelight.ui.GlassForm.TELEVISION ? 1f : 1.12f;
-            default: return 1f;
-        }
+    /** A look's button at the end of a heading: its sign ends where the covers under it do, on a TV as well. */
+    static void endHead(View button) {
+        if (PluginContext.of(button.getContext()) == null) return;
+        ((ViewGroup.MarginLayoutParams) button.getLayoutParams()).setMarginEnd(-button.getPaddingEnd());
+    }
+
+    /**
+     * As many columns as the page's grid has, in a list whose content is {@code width} pixels wide, a cover's own space on both sides
+     * included: a look has one grid for its shelves, All games and a search.
+     */
+    static int columns(Context context, int width, int height, float scale, PluginPlace.Part part) {
+        PluginPlace place = place(context, width, height, scale, part);
+        return place == null ? HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(context, scale)) : place.columns;
+    }
+
+    /** How many lines the words under such a grid's covers have. */
+    static int nameLines(Context context, int width, int height, float scale, PluginPlace.Part part) {
+        PluginPlace place = place(context, width, height, scale, part);
+        return place == null ? 1 : place.names;
+    }
+
+    private static PluginPlace place(Context context, int width, int height, float scale, PluginPlace.Part part) {
+        PluginContext look = PluginContext.of(context);
+        if (look == null) return null;
+        int inset = context.getResources().getDimensionPixelSize(com.limelight.R.dimen.cover_inset);
+        return PluginPlace.of(look, false, Math.max(1, width - 2 * inset), height, scale, part);
     }
 
     static int height(Context context, int width) {
@@ -62,22 +80,8 @@ final class PluginLibrary {
         PluginContext plugin = PluginContext.of(item.getContext());
         if (plugin == null || frame == null) return false;
         PageMetrics m = PageMetrics.of(plugin);
-        if (subtitle != null) {
-            if ("list".equals(plugin.home.optString("library"))) {
-                item.setMinimumHeight(m.px(m.phone() ? 58 : 50));
-                frame.setVisibility(View.GONE);
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) ((View) title.getParent()).getLayoutParams();
-                lp.setMarginStart(0);
-                if (!m.phone() && plugin.getResources().getConfiguration().fontScale <= 1.3f) {
-                    LinearLayout words = (LinearLayout) title.getParent();
-                    words.setOrientation(LinearLayout.HORIZONTAL);
-                    words.setGravity(Gravity.CENTER_VERTICAL);
-                    title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-                    subtitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-                }
-            }
-            return false;
-        }
+        // A line of a list has its name beside the cover.
+        if (subtitle != null) return false;
         if (!"over".equals(plugin.home.optString("names"))) return false;
         ((ViewGroup) title.getParent()).removeView(title);
         ((FrameLayout) frame).addView(title, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));

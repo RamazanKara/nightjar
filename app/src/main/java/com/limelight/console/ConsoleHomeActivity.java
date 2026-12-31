@@ -384,12 +384,37 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 search.restore(state, findViewById(R.id.home_search));
             });
         }
+        KeptHome.Page kept = KeptHome.of(this).take(KeptHome.Page.class);
+        if (kept != null && state != null) takeOver(kept);
         feed.bind();
+    }
+
+    /** The page this one replaces had its games: they are there from the first frame, at the same place. */
+    private void takeOver(KeptHome.Page kept) {
+        settled = true;
+        atStart = kept.atStart;
+        feed.start(kept.hosts);
+        openCovers(kept.uniqueId);
+        if (shelves != null) shelves.setHero(kept.heroKey);
+        else adapter.setHero(kept.heroKey);
+        // Who had chosen something gets it back below: Play must not take the focus first.
+        if (kept.place != null) focusPending = false;
+        apply(kept.snapshot, kept.model, false, true);
+        loading.setVisibility(View.GONE);
+        focus.returnTo(kept.place);
+    }
+
+    private void keep() {
+        if (!isChangingConfigurations() || model.isEmpty() || feed == null || feed.uniqueId() == null) return;
+        ShelfAdapter.Item hero = shelves != null ? shelves.heroItem() : adapter.heroItem();
+        KeptHome.of(this).put(new KeptHome.Page(model, shownSnapshot, feed.hosts(), feed.uniqueId(), hero == null ? null : hero.key, focus.place(), atStart));
+        KeptHome.holdPcs(this);
     }
 
     @Override
     protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle out) {
         super.onSaveInstanceState(out);
+        keep();
         if (search != null) search.save(out);
         out.putString(EXTRA_WORK_PC, workPc);
     }
@@ -590,6 +615,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         View top = chrome == null ? null : chrome.topRow();
         if (destinations != null && destinations.downFromHeader(event, top)) return true;
         if (passCard(event)) return true;
+        if (focus != null && focus.steer(event)) return true;
         // Up from the top of the page goes to the current destination, whatever the focus search would pick. A phone has its
         // destinations at the foot: there it stays in the page's top row.
         if (chrome != null && chrome.form() != GlassForm.PHONE) {
@@ -864,16 +890,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             }
             return;
         }
-        if (currentRepository() == null && covers == null) {
-            covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
-            covers.setArtListener(focus::onArt);
-            if (searchEnv != null) searchEnv.covers = covers;
-            if (shelves != null) {
-                shelves.setCovers(covers);
-            } else {
-                adapter.setCovers(covers);
-            }
-        }
+        if (currentRepository() == null) openCovers(uniqueId);
         final List<ComputerDetails> hosts = feed.hosts();
         final boolean refresh = needsRefresh(hosts, feed.waiting());
         final int mine = ++generation;
@@ -905,49 +922,59 @@ public class ConsoleHomeActivity extends LibraryActivity {
         });
     }
 
+    private void openCovers(String uniqueId) {
+        if (covers != null) return;
+        covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
+        covers.setArtListener(focus::onArt);
+        if (searchEnv != null) searchEnv.covers = covers;
+        if (shelves != null) shelves.setCovers(covers);
+        else adapter.setCovers(covers);
+    }
+
     private void show(int mine, ConsoleSnapshot snapshot, HomeModel model, boolean noHosts, boolean done) {
         runOnUiThread(() -> {
-            if (mine != generation || !shown || isFinishing() || isDestroyed()) {
-                return;
-            }
-            shownSnapshot = snapshot;
-            clips.offerRecent();
-            this.model = model;
-            rateTargetReady();
-            if (capsule != null) {
-                capsule.show(model);
-                capsule.showSplitScreen(findViewById(R.id.home_split));
-            }
-            destinations.refresh();
-            focus.submitKeepingFocus(model);
-            chrome.onContent();
-            if (search != null) search.onModel();
-            // Keep loading visible while Home is empty and still waiting for hosts or settling, so it never flashes blank black,
-            // or while background reachability checks for saved paired PCs are still in flight (with cached greyed apps already rendered).
-            boolean waitingEmpty = model.isEmpty() && ((noHosts && feed.waiting()) || !settled);
-            if (waitingEmpty || feed.waiting() || feed.rechecking()) {
-                loading.setVisibility(View.VISIBLE);
-            } else if (done) {
-                loading.setVisibility(View.GONE);
-            }
-            boolean hadFocus = list.hasFocus() || empty.hasFocus();
-            boolean searching = search != null && search.isOpen();
-            boolean showEmpty = !waitingEmpty && bindRecovery(noHosts, done);
-            boolean stateChanged = (empty.getVisibility() == View.VISIBLE) != showEmpty;
-            empty.setVisibility(showEmpty ? (searching ? View.INVISIBLE : View.VISIBLE) : View.GONE);
-            list.setVisibility(showEmpty || searching ? View.INVISIBLE : View.VISIBLE);
-            if (stateChanged && !searching && !destinations.showingWork()) {
-                com.limelight.ui.Motion.arrive(showEmpty ? empty : list);
-            }
-            if (showEmpty) {
-                if (ambience != null) ambience.clear();
-                if (hints != null) hints.onFocus(null, null);
-            }
-            if (hadFocus && !list.hasFocus() && !empty.hasFocus()) focusPending = true;
-            if (!searching && !destinations.showingWork() && !destinations.tabs().hasFocus()
-                    && !empty.hasFocus()) focusFirstCard(showEmpty);
-            if (showEmpty || !model.isEmpty()) AppStart.homeUsable(this, model.library.size());
+            if (mine == generation && shown && !isFinishing() && !isDestroyed()) apply(snapshot, model, noHosts, done);
         });
+    }
+
+    private void apply(ConsoleSnapshot snapshot, HomeModel model, boolean noHosts, boolean done) {
+        shownSnapshot = snapshot;
+        clips.offerRecent();
+        this.model = model;
+        rateTargetReady();
+        if (capsule != null) {
+            capsule.show(model);
+            capsule.showSplitScreen(findViewById(R.id.home_split));
+        }
+        destinations.refresh();
+        focus.submitKeepingFocus(model);
+        chrome.onContent();
+        if (search != null) search.onModel();
+        // Keep loading visible while Home is empty and still waiting for hosts or settling, so it never flashes blank black,
+        // or while background reachability checks for saved paired PCs are still in flight (with cached greyed apps already rendered).
+        boolean waitingEmpty = model.isEmpty() && ((noHosts && feed.waiting()) || !settled);
+        if (waitingEmpty || feed.waiting() || feed.rechecking()) {
+            loading.setVisibility(View.VISIBLE);
+        } else if (done) {
+            loading.setVisibility(View.GONE);
+        }
+        boolean hadFocus = list.hasFocus() || empty.hasFocus();
+        boolean searching = search != null && search.isOpen();
+        boolean showEmpty = !waitingEmpty && bindRecovery(noHosts, done);
+        boolean stateChanged = (empty.getVisibility() == View.VISIBLE) != showEmpty;
+        empty.setVisibility(showEmpty ? (searching ? View.INVISIBLE : View.VISIBLE) : View.GONE);
+        list.setVisibility(showEmpty || searching ? View.INVISIBLE : View.VISIBLE);
+        if (stateChanged && !searching && !destinations.showingWork()) {
+            com.limelight.ui.Motion.arrive(showEmpty ? empty : list);
+        }
+        if (showEmpty) {
+            if (ambience != null) ambience.clear();
+            if (hints != null) hints.onFocus(null, null);
+        }
+        if (hadFocus && !list.hasFocus() && !empty.hasFocus()) focusPending = true;
+        if (!searching && !destinations.showingWork() && !destinations.tabs().hasFocus()
+                && !empty.hasFocus()) focusFirstCard(showEmpty);
+        if (showEmpty || !model.isEmpty()) AppStart.homeUsable(this, model.library.size());
     }
 
     /** A single empty PC gets a way forward. Multiple PCs and cached games keep their own cards. */

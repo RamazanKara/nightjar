@@ -17,6 +17,7 @@ import java.util.function.IntConsumer;
  */
 public final class PageScroll extends ScrollView {
     private int over, under, first;
+    private boolean pane;
     private final int reach;
     private IntConsumer listener;
 
@@ -35,6 +36,31 @@ public final class PageScroll extends ScrollView {
     public void setCovered(int over, int under) {
         this.over = over;
         this.under = under;
+    }
+
+    /** In one half of a folded screen the page ends where the scroll does, and fades at the top, where no bar covers it. */
+    public void setPane(boolean pane) {
+        if (this.pane == pane) return;
+        this.pane = pane;
+        setVerticalFadingEdgeEnabled(pane);
+        setFadingEdgeLength(Math.round(16 * getResources().getDisplayMetrics().density));
+        clip();
+    }
+
+    private void clip() {
+        setClipBounds(pane ? new Rect(0, 0, getWidth(), getHeight()) : null);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        clip();
+    }
+
+    /** The foot stands under the frame's bar: a fade there would lie as a band over the page. */
+    @Override
+    protected float getBottomFadingEdgeStrength() {
+        return pane ? 0f : super.getBottomFadingEdgeStrength();
     }
 
     /** The page's first part, the stage, ends here: its controls are shown with everything over them. */

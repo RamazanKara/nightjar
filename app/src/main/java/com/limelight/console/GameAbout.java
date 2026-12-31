@@ -28,6 +28,8 @@ import java.util.List;
  */
 final class GameAbout {
     private static final int LINES = 8, TV_LINES = 3;
+    /** Between a look's fact boxes, in dp: where a page has one column, its second half begins after this. */
+    static final int BETWEEN_TILES = 12;
 
     private final Context context;
     private final PageMetrics metrics;
@@ -107,6 +109,7 @@ final class GameAbout {
         }
         boolean says = lookup != null || !known.isEmpty() || details != null && !details.isEmpty();
         view.setVisibility(says ? View.VISIBLE : View.GONE);
+        if (plugin != null && !says) plugin.show(false);
         if (!says) return;
         synopsis.setText(summary);
         synopsis.setVisibility(TextUtils.isEmpty(summary) ? View.GONE : View.VISIBLE);
@@ -115,6 +118,7 @@ final class GameAbout {
         ratings.setVisibility(rated || reviewed ? View.VISIBLE : View.GONE);
         if (plugin != null) plugin.splitTime(known, this);
         fill(known);
+        if (plugin != null) plugin.show(true);
     }
 
     void loading(boolean busy) {
@@ -175,7 +179,10 @@ final class GameAbout {
     private void fill(List<Fact> known) {
         facts.removeAllViews();
         facts.setVisibility(known.isEmpty() ? View.GONE : View.VISIBLE);
-        if (plugin != null && plugin.fill(facts, known, this)) return;
+        if (plugin != null) {
+            plugin.fill(facts, known, this);
+            return;
+        }
         int across = metrics.px(24), down = metrics.px(12);
         if (metrics.form == GlassForm.TELEVISION) {
             WrapRow line = new WrapRow(context);
@@ -201,10 +208,7 @@ final class GameAbout {
             LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             View cell = cell(known.get(i));
             // The gap is inside the first half, so an odd last fact is as wide as those above it.
-            if (plugin != null) {
-                PluginChip.tile(cell, metrics);
-                if (first) half.setMarginEnd(down);
-            } else if (first) cell.setPaddingRelative(0, 0, across, 0);
+            if (first) cell.setPaddingRelative(0, 0, across, 0);
             row.addView(cell, half);
         }
     }

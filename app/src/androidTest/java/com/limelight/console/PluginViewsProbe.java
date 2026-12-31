@@ -18,6 +18,11 @@ import com.limelight.ui.PluginSession;
 public final class PluginViewsProbe {
     private PluginViewsProbe() {}
 
+    /** The page's height under its bar, and where the stage's half of a folded screen ends; 0 for a flat page. */
+    public static void room(GameStage stage, int height, int paneFoot) {
+        stage.setRoom(height, paneFoot);
+    }
+
     public static void verifyBanners(Context c) throws IOException {
         File file = File.createTempFile("wide", ".png", c.getCacheDir());
         try {

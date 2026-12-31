@@ -4,6 +4,7 @@ package com.limelight.ui;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.format.Formatter;
@@ -35,6 +36,7 @@ import java.util.concurrent.Executors;
 
 public class PluginsActivity extends NightjarActivity {
     private static final String DETAIL = "detail", RETURN = "return", PALETTE = "palette", FOCUS = "focusedPalette";
+    private static final int WIDE_DP = 720;
     private final ExecutorService pictures = Executors.newSingleThreadExecutor();
     private PageMetrics metrics;
     private LinearLayout body;
@@ -58,7 +60,6 @@ public class PluginsActivity extends NightjarActivity {
             return;
         }
         metrics = PageMetrics.of(this);
-        wide = getResources().getConfiguration().screenWidthDp >= 720;
         FrameLayout root = SubPage.inFrame(this, R.string.plugin_title, this::finish);
         UiHelper.notifyNewRootView(this);
         ((ContentFrame) root.getParent().getParent()).setMaxContentWidth(metrics.px(1400));
@@ -70,6 +71,38 @@ public class PluginsActivity extends NightjarActivity {
         int gutter = getResources().getDimensionPixelSize(R.dimen.screen_gutter);
         body.setPadding(gutter, metrics.px(10), gutter, metrics.px(36));
         scroll.addView(body, -1, -2);
+        fill(state);
+        // Folded half, the page has one half's width. The window learns of the fold after its first page.
+        Object layout = findViewById(android.R.id.content).getTag(R.id.adaptive_layout);
+        if (layout instanceof AdaptiveLayout) ((AdaptiveLayout) layout).onFold(this::refit, true);
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL) v.post(this::refit);
+        });
+    }
+
+    /** Whether the page has the width for three pictures in a row, or for a look's pictures beside its words. */
+    private boolean roomy() {
+        Object layout = findViewById(android.R.id.content).getTag(R.id.adaptive_layout);
+        Rect half = layout instanceof AdaptiveLayout ? ((AdaptiveLayout) layout).half() : null;
+        return half == null ? getResources().getConfiguration().screenWidthDp >= WIDE_DP : half.width() >= metrics.px(WIDE_DP);
+    }
+
+    /** Lays the page out again where folding or opening the screen changed its room. The colour and the focus stay. */
+    private void refit() {
+        if (isFinishing() || isDestroyed() || roomy() == wide) return;
+        Bundle now = new Bundle();
+        keep(now);
+        View focused = getCurrentFocus();
+        Object card = focused == null ? null : focused.getTag();
+        body.removeAllViews();
+        colors.clear();
+        fill(now);
+        View again = card == null ? null : body.findViewWithTag(card);
+        if (again != null) again.requestFocus();
+    }
+
+    private void fill(Bundle state) {
+        wide = roomy();
         String id = getIntent().getStringExtra(DETAIL);
         try {
             JSONArray cards = PluginSession.cards(this);
@@ -93,6 +126,10 @@ public class PluginsActivity extends NightjarActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        keep(state);
+    }
+
+    private void keep(Bundle state) {
         state.putString(PALETTE, palette);
         if (use != null && use.hasFocus()) state.putBoolean("focusedUse", true);
         for (GlassButton chip : colors) {
@@ -199,6 +236,7 @@ public class PluginsActivity extends NightjarActivity {
         text(box, title, 16, 9, true);
         text(box, summary, 14, 1, false);
         box.setContentDescription(title + ". " + summary + " " + getString(active ? R.string.plugin_active : R.string.plugin_inactive));
+        box.setTag(id);
         box.setFocusable(true);
         box.setForeground(getDrawable(R.drawable.focus_ring_control));
         box.setEnabled(available);

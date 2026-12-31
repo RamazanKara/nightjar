@@ -74,7 +74,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     private String heroKey;
     private String heroLead;
     private HomeStage stage;
-    private int stageLeft, stageTop, stageRight, barFoot;
+    private int stageLeft, stageTop, stageRight, barFoot, room;
+    /** The stage while it stands in its own half of a folded screen instead of in the list, else null. */
+    private HomeStage apart;
     /** The list's side padding, which the stage runs over. */
     private int listLeft, listRight;
 
@@ -102,24 +104,63 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     }
 
     /** Where the stage stands under the frame's bar and inside the window's insets, in pixels. */
-    void placeStage(int left, int windowTop, int right, int barFoot, int listLeft, int listRight) {
+    void placeStage(int left, int windowTop, int right, int barFoot, int room, int listLeft, int listRight) {
         stageLeft = left;
         stageTop = windowTop;
         stageRight = right;
         this.barFoot = barFoot;
+        this.room = room;
         this.listLeft = listLeft;
         this.listRight = listRight;
-        if (stage != null) place(stage.view);
+        if (stage != null && stage != apart) place(stage.view);
+    }
+
+    /** The stage goes to its own half of a folded screen, or with null back to the start of the list. */
+    void setApart(HomeStage apart) {
+        if (this.apart == apart) return;
+        this.apart = apart;
+        stage = apart;
+        boolean row = !rows.isEmpty() && rows.get(0).type == STAGE;
+        if (row && apart != null) rows.remove(0);
+        else if (!row && apart == null && withStage && hero != null) rows.add(0, front());
+        showApart();
+        notifyDataSetChanged();
+    }
+
+    private Row front() {
+        return new Row(STAGE, "stage", null, 0, hero.games.get(hero.indexOf(heroKey)), null);
+    }
+
+    private void showApart() {
+        if (apart == null) return;
+        if (hero == null) apart.clear();
+        else apart.show(hero.games.get(hero.indexOf(heroKey)), true, false);
+    }
+
+    /** What its PC says has changed: the stage in its own half is written again. False while it is a row of the list. */
+    boolean refreshApart() {
+        showApart();
+        return apart != null;
+    }
+
+    /** Whether the list starts with the stage. */
+    boolean hasStageRow() {
+        return withStage && hero != null && apart == null;
+    }
+
+    /** The stage spans the window, also in a list that keeps its sides free. */
+    static void runOver(View stage, int listLeft, int listRight) {
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) stage.getLayoutParams();
+        if (params.leftMargin == -listLeft && params.rightMargin == -listRight) return;
+        params.leftMargin = -listLeft;
+        params.rightMargin = -listRight;
+        stage.setLayoutParams(params);
     }
 
     private void place(GameStage view) {
-        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
-        if (params.leftMargin != -listLeft || params.rightMargin != -listRight) {
-            params.leftMargin = -listLeft;
-            params.rightMargin = -listRight;
-            view.setLayoutParams(params);
-        }
+        runOver(view, listLeft, listRight);
         view.place(stageLeft, stageTop, stageRight, barFoot, 0);
+        view.setRoom(room, 0);
     }
 
     /** The cover loaders exist once the app's client identity is known. */
@@ -129,10 +170,12 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     }
 
     /** A cover's width is its column's, the space to its neighbours included, and its height half again as much as what is left. */
-    void setCardWidth(int px) {
+    void setCardWidth(int px, int page, int nameLines) {
         int height = ShelfAdapter.coverHeight(context, !env.names, px);
-        if (px == env.cardWidthPx && height == env.coverHeightPx) return;
+        if (px == env.cardWidthPx && height == env.coverHeightPx && page == env.pageWidthPx && nameLines == env.nameLines) return;
         env.cardWidthPx = px;
+        env.nameLines = nameLines;
+        env.pageWidthPx = page;
         env.coverHeightPx = height;
         notifyDataSetChanged();
     }
@@ -145,6 +188,11 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     /** True while a key is held down along the cards, or the next one is a moment away from the last. */
     boolean isFastTravel() {
         return env.travel.isActive(SystemClock.uptimeMillis());
+    }
+
+    /** The stage starts with this game again, if it is still one to continue. */
+    void setHero(String key) {
+        heroKey = key;
     }
 
     /** The game on the stage row, or null without one. */
@@ -160,7 +208,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
     }
 
     void destroy() {
-        if (stage != null) stage.destroy();
+        if (stage != null && stage != apart) stage.destroy();
     }
 
     /** The item of the card at the position, or null for anything else. */
@@ -184,8 +232,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
             HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
             heroKey = shown.key;
             heroLead = hero.games.get(0).key;
-            if (withStage) rows.add(new Row(STAGE, "stage", null, 0, shown, null));
+            if (hasStageRow()) rows.add(front());
         }
+        showApart();
         com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(context);
         part("favourites", context.getString(R.string.console_section_favourites), model.favourites,
                 plugin == null ? COVER_GAME : libraryType());
@@ -425,6 +474,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
             count = line.findViewById(R.id.section_count);
             view = line.findViewById(R.id.shelf_view);
             ((com.limelight.ui.GlassIconButton) view).setRingInside();
+            PluginLibrary.endHead(view);
         }
 
         void bind(Row row, boolean first) {

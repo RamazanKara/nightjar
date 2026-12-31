@@ -56,8 +56,15 @@ public class TopFadeRecyclerView extends RecyclerView {
         invalidate();
     }
 
+    private boolean footFades;
+
+    /** Something stands right under the list, which ends there without a padding: its rows fade out over it. */
+    void setFootFades(boolean fades) {
+        footFades = fades;
+    }
+
     @Override
     protected float getBottomFadingEdgeStrength() {
-        return 0f;
+        return footFades ? super.getBottomFadingEdgeStrength() : 0f;
     }
 }

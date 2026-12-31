@@ -140,8 +140,19 @@ final class HomeStage {
         updateVisibility();
     }
 
+    /** Whether there is a game or a PC to show. */
+    boolean shows() {
+        return game != null || host != null;
+    }
+
+    /** What the stage takes of a page {@code width} pixels wide. */
+    int height(int width) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
+    }
+
     private void updateVisibility() {
-        view.setVisibility(!searching && (game != null || host != null) ? View.VISIBLE : View.INVISIBLE);
+        view.setVisibility(!searching && shows() ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void words() {

@@ -29,6 +29,9 @@ final class PluginAbout {
     private final LinearLayout time;
     private final JSONArray blocks;
 
+    /** What stands in the second column of a wide page, over the stream's rows; on a narrow one it follows the description. */
+    private final LinearLayout more;
+
     PluginAbout(PluginContext plugin, LinearLayout body) {
         context = body.getContext();
         metrics = PageMetrics.of(context);
@@ -40,16 +43,26 @@ final class PluginAbout {
         alike = new LinearLayout(context);
         alike.setOrientation(LinearLayout.VERTICAL);
         alike.setVisibility(View.GONE);
-        // Keep the existing synopsis, rings and Steam controls. Order optional sections after the synopsis.
-        View ratings = body.findViewById(R.id.detail_ratings);
-        if (PluginLibrary.has(blocks, "ratings")) body.removeView(ratings);
-        for (int i = 0; blocks != null && i < blocks.length(); i++) {
-            switch (blocks.optString(i)) {
-                case "ratings": body.addView(ratings); break;
-                case "time": body.addView(time); break;
-                case "alike": body.addView(alike); break;
-            }
+        more = new LinearLayout(context);
+        more.setId(R.id.detail_more);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setClipChildren(false);
+        more.setVisibility(View.GONE);
+        // What may be asked for online stands clear of the facts.
+        ((ViewGroup.MarginLayoutParams) body.findViewById(R.id.detail_steam).getLayoutParams()).topMargin = metrics.px(16);
+        // The description and its rings keep their column, everything known in short goes into the other one.
+        for (View part : new View[] {body.findViewById(R.id.detail_facts), time, alike, body.findViewById(R.id.detail_steam)}) {
+            if (part.getParent() != null) body.removeView(part);
+            more.addView(part);
         }
+        ((ViewGroup) body.getParent()).addView(more);
+    }
+
+    /** The other column is there while it has something to say. */
+    void show(boolean says) {
+        boolean any = false;
+        for (int i = 0; i < more.getChildCount(); i++) any |= more.getChildAt(i).getVisibility() == View.VISIBLE;
+        more.setVisibility(says && any ? View.VISIBLE : View.GONE);
     }
 
     boolean wantsSimilar() { return PluginLibrary.has(blocks, "alike"); }
@@ -57,6 +70,7 @@ final class PluginAbout {
     void similar(GameDetailActivity activity, List<ConsoleSnapshot.Source> list) {
         alike.removeAllViews();
         alike.setVisibility(list.isEmpty() ? View.GONE : View.VISIBLE);
+        show(more.getVisibility() == View.VISIBLE || !list.isEmpty());
         if (list.isEmpty()) return;
         RowPage page = new RowPage(alike);
         ViewGroup group = page.group(context.getString(R.string.plugin_alike));
@@ -96,24 +110,20 @@ final class PluginAbout {
         }
     }
 
-    boolean fill(LinearLayout body, List<GameAbout.Fact> facts, GameAbout about) {
+    void fill(LinearLayout body, List<GameAbout.Fact> facts, GameAbout about) {
         if ("chips".equals(kind)) {
             WrapRow line = new WrapRow(context);
             for (GameAbout.Fact fact : facts) PluginChip.add(line, fact.name + " · " + fact.value, metrics);
             body.addView(line);
         } else if ("table".equals(kind) || "line".equals(kind)) {
-            for (GameAbout.Fact fact : facts) {
-                LinearLayout row = (LinearLayout) about.cell(fact);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, metrics.px(8), 0, metrics.px(8));
-                row.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 2));
-                LinearLayout.LayoutParams value = new LinearLayout.LayoutParams(0, -2, 3);
-                value.setMarginStart(metrics.px(12));
-                row.getChildAt(1).setLayoutParams(value);
-                body.addView(row);
-            }
-        } else return false;
-        return true;
+            List<LinearLayout> rows = new ArrayList<>();
+            for (GameAbout.Fact fact : facts) rows.add((LinearLayout) about.cell(fact));
+            body.addView(new PluginFacts(context, rows, metrics));
+        } else {
+            List<View> boxes = new ArrayList<>();
+            for (GameAbout.Fact fact : facts) boxes.add(about.cell(fact));
+            for (View box : boxes) PluginChip.tile(box, metrics);
+            body.addView(new PluginFacts(context, boxes, metrics.px(GameAbout.BETWEEN_TILES)));
+        }
     }
 }

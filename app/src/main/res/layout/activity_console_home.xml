@@ -3,10 +3,10 @@
      Work in the same place, and Search over the list. ShellFrame brings the bar, HomeChrome places everything under it. -->
 <com.limelight.ui.ShellFrame xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/glass_host"
-    android:layout_width="match_parent" android:layout_height="match_parent" app:shellOverStage="true" app:shellPhoneTop="picker">
+    android:layout_width="match_parent" android:layout_height="match_parent" app:shellOverStage="true" app:shellSplits="true" app:shellPhoneTop="picker">
     <FrameLayout android:id="@+id/home_content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:clipChildren="false" android:clipToPadding="false">
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/console_list"
+        <com.limelight.console.TopFadeRecyclerView android:id="@+id/console_list"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:clipToPadding="false" android:clipChildren="false" android:scrollbars="none" android:overScrollMode="never"
             android:focusable="false" android:descendantFocusability="afterDescendants" />

@@ -14,10 +14,57 @@ import androidx.appcompat.widget.AppCompatImageView;
  */
 public class PosterImageView extends AppCompatImageView {
     private int placeholder;
-    private boolean cropBelowTitle;
+    private boolean whole;
+    /** The blurred copies of the covers that stand whole in a frame of another shape, made once each. Only the main thread asks. */
+    private static final java.util.Map<Bitmap, Bitmap> BEHIND = new java.util.WeakHashMap<>();
+    private static final java.util.concurrent.Executor WORKER = worker();
+    private static final int BEHIND_LONG = 24;
+    private Bitmap behind;
+    private final android.graphics.Paint soft = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.DITHER_FLAG);
 
-    /** A square tile already prints its name below the art. Keep the lower portion of a tall poster. */
-    public void cropBelowTitle() { cropBelowTitle = true; }
+    private static java.util.concurrent.Executor worker() {
+        java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 15, java.util.concurrent.TimeUnit.SECONDS,
+                new java.util.concurrent.LinkedBlockingQueue<>(), task -> new Thread(task, "cover-behind"));
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    /**
+     * A square or a wide frame shows a tall cover whole, over a blurred copy of itself. Games print their names at a cover's top or foot,
+     * and a cut would go through them.
+     */
+    public void showWhole() {
+        whole = true;
+    }
+
+    /** The cover while it is taller than its frame and has to stand whole in it, else null. */
+    private Bitmap tall() {
+        Drawable art = getDrawable();
+        if (!whole || !(art instanceof android.graphics.drawable.BitmapDrawable) || getScaleType() != ScaleType.CENTER_CROP || getWidth() == 0) return null;
+        Bitmap cover = ((android.graphics.drawable.BitmapDrawable) art).getBitmap();
+        // A cover a little off its frame's shape is cropped by a few pixels as everywhere.
+        return cover == null || (long) cover.getHeight() * getWidth() < 1.15f * cover.getWidth() * getHeight() ? null : cover;
+    }
+
+    private Bitmap behind(Bitmap cover) {
+        Bitmap ready = BEHIND.get(cover);
+        if (ready != null || BEHIND.containsKey(cover)) return ready;
+        BEHIND.put(cover, null);
+        int w = getWidth(), h = getHeight(), across = w >= h ? BEHIND_LONG : Math.max(4, BEHIND_LONG * w / h), down = w >= h ? Math.max(4, BEHIND_LONG * h / w) : BEHIND_LONG;
+        int canvas = com.google.android.material.color.MaterialColors.getColor(this, com.limelight.R.attr.glassCanvas, 0xFF000000);
+        WORKER.execute(() -> {
+            try {
+                Bitmap blurred = BackdropBlur.ambient(cover, canvas, across, down, 3f, .72f);
+                post(() -> {
+                    BEHIND.put(cover, blurred);
+                    invalidate();
+                });
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                // The cover stands on its plain tile.
+            }
+        });
+        return null;
+    }
 
     public PosterImageView(Context context) {
         super(context);
@@ -48,19 +95,48 @@ public class PosterImageView extends AppCompatImageView {
     @Override
     protected void onDraw(Canvas canvas) {
         if (needsPlaceholder()) canvas.drawColor(placeholder);
-        Drawable art = getDrawable();
-        if (cropBelowTitle && art != null && art.getIntrinsicWidth() > 0
-                && art.getIntrinsicHeight() > art.getIntrinsicWidth() && getScaleType() == ScaleType.CENTER_CROP) {
-            float overflow = (float) getWidth() * art.getIntrinsicHeight() / art.getIntrinsicWidth() - getHeight();
-            if (overflow > 0) {
-                int save = canvas.save();
-                canvas.translate(0, -overflow / 2);
-                super.onDraw(canvas);
-                canvas.restoreToCount(save);
-                return;
-            }
+        Bitmap cover = tall();
+        if (cover == null) {
+            sidesOf = null;
+            sides = null;
+            super.onDraw(canvas);
+            return;
         }
-        super.onDraw(canvas);
+        Bitmap back = behind(cover);
+        android.graphics.RectF at = new android.graphics.RectF(0, 0, getWidth(), getHeight());
+        soft.setColorFilter(getColorFilter());
+        float wide = (float) getHeight() * cover.getWidth() / cover.getHeight();
+        if (back == null) {
+            at.inset((getWidth() - wide) / 2, 0);
+            canvas.drawBitmap(cover, null, at, soft);
+            return;
+        }
+        canvas.drawBitmap(back, null, at, soft);
+        at.inset((getWidth() - wide) / 2, 0);
+        faded.setShader(softSides(cover, at));
+        faded.setColorFilter(getColorFilter());
+        canvas.drawRect(at, faded);
+    }
+
+    /** The part of a whole cover at each side that fades into what is behind it. */
+    private static final float SIDE = .07f;
+    private final android.graphics.Paint faded = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.DITHER_FLAG);
+    private android.graphics.Shader sides;
+    private Bitmap sidesOf;
+    private final android.graphics.RectF sidesAt = new android.graphics.RectF();
+
+    private android.graphics.Shader softSides(Bitmap cover, android.graphics.RectF at) {
+        if (sidesOf == cover && sidesAt.equals(at)) return sides;
+        android.graphics.BitmapShader art = new android.graphics.BitmapShader(cover, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+        android.graphics.Matrix fit = new android.graphics.Matrix();
+        fit.setRectToRect(new android.graphics.RectF(0, 0, cover.getWidth(), cover.getHeight()), at, android.graphics.Matrix.ScaleToFit.FILL);
+        art.setLocalMatrix(fit);
+        android.graphics.LinearGradient ends = new android.graphics.LinearGradient(at.left, 0, at.right, 0, new int[] {0, 0xff000000, 0xff000000, 0},
+                new float[] {0, SIDE, 1 - SIDE, 1}, android.graphics.Shader.TileMode.CLAMP);
+        sides = new android.graphics.ComposeShader(art, ends, android.graphics.PorterDuff.Mode.DST_IN);
+        sidesOf = cover;
+        sidesAt.set(at);
+        return sides;
     }
 
     /** Shows a decoded cover, cropped to fill the frame. */

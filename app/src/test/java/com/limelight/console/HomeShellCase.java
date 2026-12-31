@@ -59,6 +59,9 @@ abstract class HomeShellCase {
     protected Context context;
     protected final List<String> renamed = new ArrayList<>();
     protected final List<ComputerDetails> removed = new ArrayList<>();
+    /** What {@link #showHosts} showed last. */
+    protected ConsoleSnapshot snapshot;
+    protected HomeModel model;
 
     @Before
     public void setUp() throws Exception {
@@ -141,8 +144,8 @@ abstract class HomeShellCase {
                     rig.repository.refresh(Collections.singletonList(nativeHost(host.uuid, host.name, true)));
                 }
             }
-            ConsoleSnapshot snapshot = rig.repository.refresh(Arrays.asList(hosts));
-            HomeModel model = HomeModel.of(snapshot, online);
+            snapshot = rig.repository.refresh(Arrays.asList(hosts));
+            model = HomeModel.of(snapshot, online);
             // A phone's Home is the list of cards; a TV's is the shelves.
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             if (shelves != null) {

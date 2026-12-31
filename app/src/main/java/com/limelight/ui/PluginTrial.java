@@ -35,6 +35,8 @@ final class PluginTrial {
     private final PageMetrics metrics;
     private final View content;
     private final int barWidth;
+    /** A page up to this wide has the bar from margin to margin, in dp. */
+    private static final int PAGE_WIDE = 840;
 
     PluginTrial(NightjarActivity host) {
         this.host = host;
@@ -46,8 +48,7 @@ final class PluginTrial {
         boolean tv = metrics.form == GlassForm.TELEVISION;
         // A second line of buttons takes the shelf's space at large text sizes on a TV.
         barWidth = tv ? Math.max(640, Math.round(570 * config.fontScale)) : 640;
-        boolean column = !tv && config.screenWidthDp < 570 * config.fontScale;
-        bar.setOrientation(column ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
         int space = metrics.px(12);
         bar.setPadding(space, space, space, space);
         GradientDrawable bg = new GradientDrawable();
@@ -73,17 +74,18 @@ final class PluginTrial {
         } else {
             words.addView(hint);
         }
-        bar.addView(words, new LinearLayout.LayoutParams(column ? -1 : 0, -2, column ? 0 : 1));
+        bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout actions = line();
-        keep = button(actions, true, column);
-        button(actions, false, column);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(column ? -1 : -2, -2);
-        if (column) lp.topMargin = space;
-        else lp.setMarginStart(space);
+        keep = button(actions, true);
+        button(actions, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginStart(space);
         bar.addView(actions, lp);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        int insetStart = Math.max(space, metrics.px((config.screenWidthDp - barWidth) / 2));
+        // Its margins are its edges. A centred view would be moved once more by the difference between them, half open off the page.
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.LEFT);
+        int insetStart = inset(metrics.px(config.screenWidthDp));
         params.setMargins(insetStart, 0, insetStart, space);
+        stack(metrics.px(config.screenWidthDp) - 2 * insetStart);
         root.addView(bar, params);
         ViewCompat.setAccessibilityPaneTitle(bar, title.getText());
         // A shell may consume insets before this sibling sees them. The root still knows about
@@ -108,7 +110,15 @@ final class PluginTrial {
         if (insets == null || root.getWidth() == 0) return;
         androidx.core.graphics.Insets edges = insets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-        int inset = Math.max(space, (root.getWidth() - edges.left - edges.right - metrics.px(barWidth)) / 2);
+        // Half open like a book, it stands on the page of the games and leaves the fold and Play alone.
+        android.graphics.Rect hinge = content instanceof GlassHost ? ((GlassHost) content).hinge() : null;
+        int left = edges.left, right = edges.right;
+        if (GlassHost.isBook(hinge)) {
+            android.graphics.Rect half = FoldHalf.of(hinge, root.getWidth(), root.getHeight(), root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+            left = Math.max(left, half.left);
+            right = Math.max(right, root.getWidth() - half.right);
+        }
+        int inset = inset(root.getWidth() - left - right);
         int bottom = edges.bottom;
         View tabs = host.findViewById(R.id.shell_bottom);
         if (tabs != null && tabs.isShown() && tabs.getHeight() > 0) {
@@ -121,10 +131,37 @@ final class PluginTrial {
         if (content instanceof ShellFrame && bar.getHeight() != 0) {
             ((ShellFrame) content).trialFoot(bottom + bar.getHeight() + 2 * space);
         }
-        if (params.leftMargin == inset + edges.left && params.rightMargin == inset + edges.right
+        if (params.leftMargin == inset + left && params.rightMargin == inset + right
                 && params.bottomMargin == bottom + space) return;
-        params.setMargins(inset + edges.left, 0, inset + edges.right, bottom + space);
+        params.setMargins(inset + left, 0, inset + right, bottom + space);
+        stack(root.getWidth() - 2 * inset - left - right);
         bar.setLayoutParams(params);
+    }
+
+    /** It ends at the page's own margins, and on a page much wider than itself it stands in the middle. */
+    private int inset(int width) {
+        int margin = metrics.marginPx();
+        boolean tv = metrics.form == GlassForm.TELEVISION;
+        return !tv && width - 2 * margin <= metrics.px(PAGE_WIDE) ? margin : Math.max(margin, (width - metrics.px(barWidth)) / 2);
+    }
+
+    /** The two buttons under the words where they would leave them no room beside. */
+    private void stack(int width) {
+        boolean column = metrics.form != GlassForm.TELEVISION && width < metrics.px(530 * host.getResources().getConfiguration().fontScale);
+        if (column == (bar.getOrientation() == LinearLayout.VERTICAL)) return;
+        bar.setOrientation(column ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        View words = bar.getChildAt(0), actions = bar.getChildAt(1);
+        LinearLayout.LayoutParams of = (LinearLayout.LayoutParams) words.getLayoutParams(), at = (LinearLayout.LayoutParams) actions.getLayoutParams();
+        of.width = column ? -1 : 0;
+        of.weight = column ? 0 : 1;
+        at.width = column ? -1 : -2;
+        at.topMargin = column ? metrics.px(12) : 0;
+        at.setMarginStart(column ? 0 : metrics.px(12));
+        for (int i = 0; i < ((LinearLayout) actions).getChildCount(); i++) {
+            LinearLayout.LayoutParams button = (LinearLayout.LayoutParams) ((LinearLayout) actions).getChildAt(i).getLayoutParams();
+            button.width = column ? 0 : -2;
+            button.weight = column ? 1 : 0;
+        }
     }
 
     void back() {
@@ -140,13 +177,13 @@ final class PluginTrial {
         return line;
     }
 
-    private TextView button(LinearLayout actions, boolean save, boolean fill) {
+    private TextView button(LinearLayout actions, boolean save) {
         TextView button = (TextView) host.getLayoutInflater().inflate(
                 save ? R.layout.settings_button_main : R.layout.settings_button, actions, false);
         button.setText(save ? R.string.plugin_keep : R.string.plugin_back);
         button.setMinHeight(metrics.px(48));
         button.setOnClickListener(v -> PluginSession.event(host, save ? "keep" : "back", null));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(fill ? 0 : -2, -2, fill ? 1 : 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         if (!save) lp.setMarginStart(metrics.px(14));
         actions.addView(button, lp);
         return button;

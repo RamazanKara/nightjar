@@ -4,6 +4,8 @@
     <dimen name="shell_overscan_vertical">27dp</dimen>
     <dimen name="shelf_head_side">0dp</dimen>
     <dimen name="shelf_view_end">0dp</dimen>
+    <dimen name="section_head_end">@dimen/cover_inset</dimen>
+    <dimen name="section_head_out">0dp</dimen>
     <dimen name="shelf_head_look_side">-6dp</dimen>
     <dimen name="shelf_head_ring_edge">9dp</dimen>
     <integer name="shelf_head_lines">1</integer>

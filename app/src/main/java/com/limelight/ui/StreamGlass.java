@@ -100,7 +100,7 @@ public final class StreamGlass {
             // Shown first, so it stands under the dialog: it blurs the stream, not the panel.
             blur = MenuBlurWindow.openIfAllowed(owner, radius, glass::setOverBlur);
             glass.setOverBlur(blur != null);
-            if (blur != null) follow(dialog, owner, window.getDecorView(), window.getDecorView().getBackground(), blur);
+            if (blur != null) follow(dialog, owner, window.getDecorView(), blur);
         }
         if (opened != null) opened.accept(blur);
         if (owner != null && (owner.isFinishing() || owner.isDestroyed())) {
@@ -117,13 +117,15 @@ public final class StreamGlass {
         }
     }
 
-    private static void follow(Dialog dialog, Activity owner, View decor, Drawable background, MenuBlurWindow blur) {
+    private static void follow(Dialog dialog, Activity owner, View decor, MenuBlurWindow blur) {
         int[] at = new int[2];
         Rect insets = new Rect();
         Runnable sync = () -> {
             decor.getLocationOnScreen(at);
             // The panel is the window less the background's insets; its bounds are set only when it draws.
-            background.getPadding(insets);
+            // Folding half gives it other ones.
+            Drawable background = decor.getBackground();
+            if (background != null) background.getPadding(insets);
             blur.cover(at[0] + insets.left, at[1] + insets.top,
                     decor.getWidth() - insets.left - insets.right, decor.getHeight() - insets.top - insets.bottom);
         };

@@ -1,6 +1,7 @@
 package com.limelight.ui;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.widget.FrameLayout;
 
@@ -23,6 +24,23 @@ public class GlassHost extends FrameLayout {
         void onSafeArea(int left, int top, int right, int bottom);
     }
 
+    /** The fold of a half-open screen in this view's own pixels, or null on a flat one. */
+    private Rect hinge;
+
+    void setHinge(Rect hinge) {
+        this.hinge = hinge;
+    }
+
+    /** Where a half-open screen folds, in this view's own pixels; null on a flat one. Nothing important stands on it. */
+    public final Rect hinge() {
+        return hinge;
+    }
+
+    /** The fold runs from the top to the foot: the screen is held like a book. */
+    public static boolean isBook(Rect hinge) {
+        return hinge != null && hinge.height() > hinge.width();
+    }
+
     private SafeAreaListener safeAreaListener;
     private final int[] safeArea = new int[4];
 
@@ -32,6 +50,26 @@ public class GlassHost extends FrameLayout {
     }
 
     void setSafeArea(int left, int top, int right, int bottom) {
+        tellSafeArea(left, top, right, bottom);
+    }
+
+    /** Hands the page its room: on a half-open screen a page that is not laid out for two halves has the one nearer to the hands. */
+    final void tellSafeArea(int left, int top, int right, int bottom) {
+        if (hinge != null && !splits()) {
+            Rect half = FoldHalf.of(hinge, getWidth(), getHeight(), getLayoutDirection() == LAYOUT_DIRECTION_RTL);
+            left = Math.max(left, half.left);
+            top = Math.max(top, half.top);
+            right = Math.max(right, getWidth() - half.right);
+        }
+        report(left, top, right, bottom);
+    }
+
+    /** Whether the page puts its stage in one half and the rest in the other itself. */
+    boolean splits() {
+        return false;
+    }
+
+    private void report(int left, int top, int right, int bottom) {
         safeArea[0] = left;
         safeArea[1] = top;
         safeArea[2] = right;

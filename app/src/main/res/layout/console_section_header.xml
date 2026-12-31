@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="@dimen/touch_target"
     android:layout_marginTop="12dp" android:layout_marginBottom="@dimen/section_head_gap"
-    android:paddingStart="@dimen/cover_inset" android:paddingEnd="@dimen/cover_inset"
+    android:layout_marginEnd="@dimen/section_head_out" android:paddingStart="@dimen/cover_inset" android:paddingEnd="@dimen/section_head_end"
     android:orientation="horizontal" android:gravity="center_vertical" android:clipChildren="false" android:clipToPadding="false">
     <!-- A long name gives way, as on a shelf: its count stays beside it and the button on the page. -->
     <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">

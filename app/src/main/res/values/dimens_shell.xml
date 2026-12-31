@@ -12,6 +12,9 @@
          keep out of the overscan. -->
     <dimen name="shelf_head_side">10dp</dimen>
     <dimen name="shelf_view_end">-13dp</dimen>
+    <!-- A grid's heading reaches as far as that button does, past the list's own side: a finger gets all of it. -->
+    <dimen name="section_head_end">13dp</dimen>
+    <dimen name="section_head_out">-5dp</dimen>
     <!-- Where the look of a heading's target starts inside it: past its words at the sides, and clear of its neighbours above and below. -->
     <dimen name="shelf_head_look_side">0dp</dimen>
     <dimen name="shelf_head_look_edge">7dp</dimen>

@@ -279,6 +279,30 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         // Only the start that opened this page: a page recreated later does nothing by itself.
         if (state == null && getIntent().getBooleanExtra(EXTRA_OPEN_PLAY, false)) auto = Auto.WAITING;
         wakePressedOnHome = state == null && auto == Auto.OFF && getIntent().getBooleanExtra(EXTRA_WAKE_PLAY, false);
+        KeptHome.Game kept = KeptHome.of(this).take(KeptHome.Game.class);
+        if (kept != null && state != null) takeOver(kept);
+    }
+
+    /** The page this one replaces had its game: it is there from the first frame, and the next read of the PC brings the news. */
+    private void takeOver(KeptHome.Game kept) {
+        savedDrawn = true;
+        feed.start(kept.hosts);
+        loadCovers(kept.uniqueId);
+        similarHost = kept.similar;
+        favouriteCache = kept.favourite;
+        hiddenCache = kept.hidden;
+        render(kept.model, kept.computer);
+        if (kept.facts != null) views.applyFacts(kept.facts);
+        views.setLoading(false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        ComputerDetails computer = currentHost();
+        if (!isChangingConfigurations() || model == null || computer == null || feed.uniqueId() == null) return;
+        KeptHome.of(this).put(new KeptHome.Game(model, new ComputerDetails(computer), feed.hosts(), feed.uniqueId(), similarHost, views.facts(), favouriteCache, hiddenCache));
+        KeptHome.holdPcs(this);
     }
 
     private String gameKey() {

@@ -72,6 +72,12 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         int coverHeightPx;
         /** A game card's width where a grid sets it (All games); 0 keeps a shelf's width. */
         int cardWidthPx;
+        /** Lines for the words under a look's covers: small ones have two. */
+        int nameLines = 1;
+        /** This many covers at a shelf's start are a pixel wider, so that its columns end where the page ends. */
+        int widerCards;
+        /** The width of a line that spans the page. */
+        int pageWidthPx;
         FocusListener focus;
         /** Covers have their names under them; not on a TV, whose stage names the one the keys are on. */
         final boolean names;
@@ -162,6 +168,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
     @Override
     public void onBindViewHolder(@NonNull CardHolder holder, int position) {
         Item item = items.get(position);
+        holder.wider = position < env.widerCards ? 1 : 0;
         if (item.game != null) holder.bindGame(shelf, item, stateLine);
         else holder.bindHost(shelf, item);
     }
@@ -234,14 +241,16 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         /** The host's three dots while the D-pad has marked them; the card keeps focus. */
         private boolean moreMarked;
 
-        private final boolean nameOver, banner;
+        private final boolean nameOver, banner, plugin;
         private BannerTile tile;
+        private int wider;
 
         void releaseTile() {
             if (tile != null) tile.cancel();
             tile = null;
         }
-        private final boolean compact;
+        /** A line of a look's table, else null. */
+        private final PluginLine line;
 
         CardHolder(Env env, View view, boolean cover) {
             super(view);
@@ -255,12 +264,13 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             badge = view.findViewById(R.id.console_badge);
             more = view.findViewById(R.id.console_more);
             nameOver = cover && PluginLibrary.decorate(view, frame, title, subtitle);
-            compact = cover && subtitle != null && frame.getVisibility() == View.GONE;
-            com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(view.getContext());
-            banner = cover && subtitle == null && plugin != null && ("wide".equals(plugin.home.optString("covers"))
-                    || "square".equals(plugin.home.optString("covers")));
+            line = cover ? PluginLine.create(view, frame, title, subtitle, badge) : null;
+            com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(view.getContext());
+            plugin = look != null;
+            banner = cover && subtitle == null && plugin && ("wide".equals(look.home.optString("covers"))
+                    || "square".equals(look.home.optString("covers")));
             if (banner && image instanceof com.limelight.ui.PosterImageView) {
-                ((com.limelight.ui.PosterImageView) image).cropBelowTitle();
+                ((com.limelight.ui.PosterImageView) image).showWhole();
             }
             view.setOnHoverListener((card, event) -> {
                 card.setHovered(event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT);
@@ -311,8 +321,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
 
         private void setFrameHeight() {
             ViewGroup.LayoutParams card = itemView.getLayoutParams();
-            if (env.cardWidthPx > 0 && card != null && card.width != innerWidth(env.cardWidthPx, card)) {
-                card.width = innerWidth(env.cardWidthPx, card);
+            if (env.cardWidthPx > 0 && card != null && card.width != innerWidth(env.cardWidthPx, card) + wider) {
+                card.width = innerWidth(env.cardWidthPx, card) + wider;
                 itemView.setLayoutParams(card);
             }
             if (env.coverHeightPx > 0 && frame != null) {
@@ -336,6 +346,23 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             badge.setMaxLines(grid ? 2 : 1);
         }
 
+        /** Every cover of a look's row has as many lines for its words: a name alone has them all, else the last one says what the game does. */
+        private void setNameLines(boolean said, boolean keepLine) {
+            int lines = Math.max(env.nameLines, keepLine ? 2 : 1);
+            if (said && env.names) lines = 1;
+            title.setMinLines(lines);
+            title.setMaxLines(lines);
+        }
+
+        /** The name as its lines hold it: under a look's covers it ends at a word. */
+        private CharSequence fitted(String name) {
+            if (!plugin || !cover || subtitle != null || env.cardWidthPx <= 0) return name;
+            int width = innerWidth(env.cardWidthPx, itemView.getLayoutParams()) - title.getPaddingLeft() - title.getPaddingRight();
+            // A word wider than the cover is not broken over two lines. Its place for the second one stays free.
+            if (!com.limelight.ui.NameFit.words(title, name, width)) title.setMaxLines(1);
+            return com.limelight.ui.NameFit.of(name, title.getPaint(), width, title.getMaxLines());
+        }
+
         /** The line under a game's name: offline, running, suspended, not installed or not added; null when there is nothing to say. */
         static CharSequence lineOf(Env env, HomeModel.GameCard card) {
             if (OfflineLook.allAway(card.hostUuids, env.hosts)) return env.context.getString(R.string.console_host_offline);
@@ -355,6 +382,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 ((com.limelight.ui.CoverCard) itemView).reset();
                 setFrameHeight();
                 if (largeType(context)) setLargeLines();
+                else if (plugin && cover && !nameOver && subtitle == null) setNameLines(lineOf(env, card) != null, keepLine);
             }
             image.setImageTintList(null);
             // Set once here, never animated: the art that loads later is drawn through it.
@@ -369,7 +397,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 image.setImageDrawable(null);
                 imageText.setText(card.title);
                 imageText.setVisibility(View.VISIBLE);
-            } else if (!compact && env.covers != null) {
+            } else if (env.covers != null) {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
                 ComputerDetails pc = env.hosts.apply(card.hostUuid);
                 env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
@@ -377,7 +405,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                         image, imageText, itemView.getLayoutParams().width, frame.getLayoutParams().height);
             }
             String where = whereOf(context, card);
-            title.setText(card.title);
+            title.setText(fitted(card.title));
             // A TV's posters carry their own titles. A square or wide crop of the banner does not.
             title.setVisibility((env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
             boolean away = OfflineLook.allAway(card.hostUuids, env.hosts);
@@ -385,10 +413,15 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             CharSequence state = away ? null : stateOf(context, card);
             CharSequence line = lineOf(env, card);
             badge.setText(line);
-            badge.setVisibility(nameOver || !env.names || line == null && !keepLine ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
+            // Under a look's cover the name has the free line.
+            boolean keep = keepLine && (!plugin || largeType(context));
+            badge.setVisibility(nameOver || !env.names || line == null && !keep ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
             badge.setActivated(state != null && card.badge == HomeModel.Badge.RUNNING);
             badge.setCompoundDrawablesRelativeWithIntrinsicBounds(away ? R.drawable.dot_off : state == null ? 0
                     : card.badge == HomeModel.Badge.RUNNING ? R.drawable.dot_ok : R.drawable.dot_warn, 0, 0, 0);
+            if (plugin && cover && line != null && subtitle == null && env.cardWidthPx > 0) {
+                com.limelight.ui.NameFit.squeeze(badge, innerWidth(env.cardWidthPx, itemView.getLayoutParams()));
+            }
             itemView.setContentDescription(away ? describe(context, card, where, null) + ", " + context.getString(R.string.console_host_offline)
                     : describe(context, card, where, state));
             CoverGlide.mark(itemView, card);
@@ -435,9 +468,10 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             bindGame(shelf, item, false);
             title.setVisibility(View.VISIBLE);
             String said = ConsoleHomeListAdapter.listLine(env.context, card.storeName(), card.lastPlayed, System.currentTimeMillis() / 1000);
-            subtitle.setText(compact ? HomeStage.join(said, HomeStage.playtime(env.context, card.playtimeMinutes())) : said);
+            subtitle.setText(said);
             subtitle.setVisibility(subtitle.length() == 0 ? View.GONE : View.VISIBLE);
             badge.setVisibility(badge.length() == 0 ? View.GONE : View.VISIBLE);
+            if (line != null) line.bind(card, env.pageWidthPx);
             if (!said.isEmpty()) itemView.setContentDescription(itemView.getContentDescription() + ", " + said);
         }
 

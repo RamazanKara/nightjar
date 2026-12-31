@@ -2,6 +2,7 @@ package com.limelight.console;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -107,6 +108,35 @@ public class GameDetailShellTest {
             page.findViewById(R.id.detail_options).performClick();
             assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());
             assertNull(shadowOf(page).getNextStartedActivity());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    /** Folded, opened, turned or split, Android makes the page anew: it has its game before the PC has answered again. */
+    @Test
+    public void aPageMadeAnewHasItsGameFromTheFirstFrame() throws Exception {
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            HostFeed feed = org.robolectric.util.ReflectionHelpers.getField(page, "feed");
+            org.robolectric.util.ReflectionHelpers.setField(feed, "binder", new com.limelight.computers.ComputerManagerService().new ComputerManagerBinder() {
+                @Override public String getUniqueId() { return "test-device"; }
+                @Override public void stopPolling() { }
+                @Override public void waitForPollingStopped() { }
+            });
+            feed.start(Collections.singletonList(towerRunning()));
+            org.robolectric.util.ReflectionHelpers.setField(page, "model", running());
+            page.render(running(), towerRunning());
+            controller.recreate();
+            Detail next = controller.get();
+            assertNotSame(page, next);
+            assertNull("no PC service has answered", org.robolectric.util.ReflectionHelpers.<HostFeed>getField(next, "feed").binder());
+            assertEquals(next.getString(R.string.console_running_on, "Tower"), text(next, R.id.stage_status));
+            View play = next.findViewById(R.id.hero_play);
+            assertTrue(play.isShown() && play.isEnabled());
+            assertEquals(next.getString(R.string.applist_menu_resume), text(next, R.id.hero_play));
+            assertNull("used once", KeptHome.of(next).take(KeptHome.Game.class));
         } finally {
             controller.pause().stop().destroy();
         }
@@ -246,6 +276,80 @@ public class GameDetailShellTest {
         } finally {
             controller.pause().stop().destroy();
         }
+    }
+
+    /** Side by side in their own widths, the facts of a TV's page began wherever the ones before them ended. */
+    @Test
+    @Config(sdk = 33, qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
+    public void aLooksFactsStandInTwoEqualColumnsOnATelevision() throws Exception {
+        com.limelight.ui.PluginSession.choose(context, "use", "almanac", "");
+        ActivityController<Detail> controller = detail();
+        try {
+            Detail page = loaded(controller);
+            page.render(portal(",\"installed\":true,\"playtime_minutes\":150,"
+                    + "\"collections\":[\"Puzzle night\"],\"last_played\":1761300000"), tower());
+            layOut(page, 1920);
+            android.view.ViewGroup facts = page.findViewById(R.id.detail_facts);
+            android.view.ViewGroup row = (android.view.ViewGroup) ((android.view.ViewGroup) facts.getChildAt(0)).getChildAt(0);
+            assertEquals(2, row.getChildCount());
+            assertEquals(row.getChildAt(0).getWidth(), row.getChildAt(1).getWidth(), 1);
+            assertEquals("the second column ends with the page's", row.getWidth(), row.getChildAt(1).getRight(), 1);
+        } finally {
+            controller.pause().stop().destroy();
+            com.limelight.ui.PluginSession.choose(context, "own", "", "");
+        }
+    }
+
+    /** Half open like a table, the stage with the largest letters may need more than its half: the page begins under it. */
+    @Test
+    @Config(sdk = 33, shadows = PluginHomeTest.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void onATableThePageBeginsUnderAStageOfTheLargestLetters() throws Exception {
+        for (int[] dp : new int[][] {{832, 750}, {360, 780}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) for (float letters : new float[] {1, 2}) {
+            RuntimeEnvironment.setQualifiers("w" + dp[0] + "dp-h" + dp[1] + "dp-" + (dp[0] > dp[1] ? "land" : "port") + "-320dpi");
+            RuntimeEnvironment.setFontScale(letters);
+            com.limelight.ui.PluginSession.choose(context, "own".equals(look) ? "own" : "use", "own".equals(look) ? "" : look, "");
+            ActivityController<Detail> controller = detail();
+            try {
+                Detail page = loaded(controller);
+                page.render(running(), towerRunning());
+                android.graphics.Rect hinge = new android.graphics.Rect(0, dp[1] - 10, 2 * dp[0], dp[1] + 10);
+                Object layout = page.findViewById(android.R.id.content).getTag(R.id.adaptive_layout);
+                androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> listener = org.robolectric.util.ReflectionHelpers.getField(layout, "listener");
+                listener.accept(new androidx.window.layout.WindowLayoutInfo(Collections.singletonList(new androidx.window.layout.FoldingFeature() {
+                    @Override public android.graphics.Rect getBounds() { return new android.graphics.Rect(hinge); }
+                    @Override public boolean isSeparating() { return true; }
+                    @Override public State getState() { return State.HALF_OPENED; }
+                    @Override public Orientation getOrientation() { return Orientation.HORIZONTAL; }
+                    @Override public OcclusionType getOcclusionType() { return OcclusionType.NONE; }
+                })));
+                assertEquals("own".equals(look) ? "" : look, com.limelight.ui.PluginSession.id());
+                View decor = page.getWindow().getDecorView(), root = page.findViewById(R.id.detail_root);
+                for (int i = 0; i < 4; i++) {
+                    decor.measure(View.MeasureSpec.makeMeasureSpec(2 * dp[0], View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2 * dp[1], View.MeasureSpec.EXACTLY));
+                    decor.layout(0, 0, 2 * dp[0], 2 * dp[1]);
+                    shadowOf(android.os.Looper.getMainLooper()).idle();
+                }
+                android.graphics.Rect rest = in(root, page.findViewById(R.id.detail_scroll));
+                String at = dp[0] + " " + look + " " + letters + ", page " + rest;
+                assertTrue(at, rest.top >= in(root, page.findViewById(android.R.id.content)).top + hinge.bottom);
+                for (int id : new int[] {R.id.hero_play, R.id.detail_favourite, R.id.detail_options, R.id.detail_end}) {
+                    android.graphics.Rect button = in(root, page.findViewById(id));
+                    assertTrue(at + ", button " + button, button.height() > 0 && button.bottom <= rest.top);
+                }
+            } finally {
+                controller.pause().stop().destroy();
+                com.limelight.ui.PluginSession.choose(context, "own", "", "");
+                RuntimeEnvironment.setFontScale(1);
+            }
+        }
+    }
+
+    private static android.graphics.Rect in(View root, View view) {
+        int[] at = new int[2], from = new int[2];
+        view.getLocationInWindow(at);
+        root.getLocationInWindow(from);
+        return new android.graphics.Rect(at[0] - from[0], at[1] - from[1], at[0] - from[0] + view.getWidth(), at[1] - from[1] + view.getHeight());
     }
 
     private static void expandControls(Detail page) {
