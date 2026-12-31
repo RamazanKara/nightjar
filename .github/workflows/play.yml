@@ -13,7 +13,9 @@ name: Google Play
 # GitHub releases while still allowing manual workflow_dispatch runs. Commits use
 # changesInReviewBehavior=ERROR_IF_IN_REVIEW by default so an active Play review is
 # never silently cancelled; automatic runs skip with a warning, and manual runs can
-# opt in to cancel_in_review for urgent hotfixes. It needs the
+# opt in to cancel_in_review for urgent hotfixes. Play Console shows the form for a new
+# permission only once it has a bundle that asks for it, and takes no release without the
+# form: upload the tag with draft to the internal track first. It needs the
 # PLAY_SERVICE_ACCOUNT_JSON secret, see "Google Play" in docs/building.md; without it
 # the run only leaves a notice.
 
@@ -61,6 +63,10 @@ on:
         description: Track (empty uses the PLAY_TRACK variable or beta; production only takes promote)
         type: string
         required: false
+      draft:
+        description: Upload as a draft nobody gets, so that Play Console asks for the forms a new permission needs
+        type: boolean
+        default: false
       cancel_in_review:
         description: Cancel the open Play review and submit its changes again with this one (urgent hotfixes only)
         type: boolean
@@ -88,6 +94,7 @@ jobs:
       PLAY_AUTO_UPLOAD: ${{ vars.PLAY_AUTO_UPLOAD }}
       IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'Google Play' }}
       CANCEL_IN_REVIEW: ${{ inputs.cancel_in_review }}
+      DRAFT: ${{ inputs.draft }}
       PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
       - name: Check auto-upload and service account
@@ -181,6 +188,9 @@ jobs:
             extra_args+=(--cancel-in-review)
           elif [ "$IS_MANUAL" != "true" ]; then
             extra_args+=(--skip-if-in-review)
+          fi
+          if [ "$DRAFT" = "true" ]; then
+            extra_args+=(--status draft)
           fi
           python3 scripts/play_upload.py \
             --bundle "$RUNNER_TEMP/play/nightjar-$VERSION.aab" \
