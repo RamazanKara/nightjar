@@ -33,7 +33,8 @@ fn a_display_change_reaches_both_sides_before_a_swap() {
     }
     assert_eq!((second, first), (120, 120));
     assert_eq!(display_targets(Some(1), None).collect::<Vec<_>>(), [1]);
-    let source = include_str!("session.rs");
+    // Windows may check the file out with its own line ends.
+    let source = include_str!("session.rs").replace("\r\n", "\n");
     // With the line's start, or it finds this test.
     let change = &source[source.find("\n    fn stream_display_changed(").unwrap()..];
     let change = &change[..change.find("\n    }\n").unwrap()];
