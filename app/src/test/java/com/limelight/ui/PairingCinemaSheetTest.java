@@ -318,6 +318,8 @@ public class PairingCinemaSheetTest {
             ViewGroup room = (ViewGroup) details.getParent();
             assertFalse("its focus ring is drawn around it", room.getClipChildren() || room.getClipToPadding());
             assertTrue(Math.min(room.getPaddingTop(), room.getPaddingStart()) >= PageMetrics.ringReach(controller.get()));
+            assertEquals("the button starts where the message does",
+                    dialog.<TextView>findViewById(android.R.id.message).getPaddingStart(), room.getPaddingStart());
             dialog.dismiss();
         }
     }

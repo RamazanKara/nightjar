@@ -3,6 +3,7 @@ package com.limelight.ui;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -44,7 +45,7 @@ public final class FailureMessage {
         NavigationDialogBuilder builder = new NavigationDialogBuilder(context);
         CharSequence summary = explanation(context, message);
         builder.setMessage(summary);
-        if (!TextUtils.equals(summary, message)) builder.setView(disclosure(context, null, summary, message));
+        if (!TextUtils.equals(summary, message)) builder.setView(disclosure(context, null, summary, message, messageInset(context)));
         return builder;
     }
 
@@ -54,12 +55,19 @@ public final class FailureMessage {
         CharSequence summary = explanation(label.getContext(), message);
         if (TextUtils.equals(summary, message)) return;
         label.setText(summary);
-        column.addView(disclosure(label.getContext(), label, summary, message));
+        column.addView(disclosure(label.getContext(), label, summary, message,
+                label.getResources().getDimensionPixelSize(R.dimen.row_padding)));
     }
 
-    private static FrameLayout disclosure(Context context, TextView label, CharSequence summary, CharSequence message) {
+    /** Where a dialog starts its message, so the button below starts at the same edge. */
+    private static int messageInset(Context context) {
+        TypedValue padding = new TypedValue();
+        context.getTheme().resolveAttribute(androidx.appcompat.R.attr.dialogPreferredPadding, padding, true);
+        return TypedValue.complexToDimensionPixelSize(padding.data, context.getResources().getDisplayMetrics());
+    }
+
+    private static FrameLayout disclosure(Context context, TextView label, CharSequence summary, CharSequence message, int inset) {
         FrameLayout disclosure = new FrameLayout(context);
-        int inset = context.getResources().getDimensionPixelSize(R.dimen.row_padding);
         disclosure.setPaddingRelative(inset, PageMetrics.ringReach(context), inset, PageMetrics.ringReach(context));
         // The padding is the room of the button's focus ring.
         disclosure.setClipToPadding(false);
