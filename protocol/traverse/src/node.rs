@@ -490,6 +490,15 @@ impl Node {
     }
 
     fn resolve(&self, entry: &str) -> Vec<SocketAddr> {
+        #[cfg(test)]
+        if self
+            .shared
+            .net
+            .as_ref()
+            .is_some_and(|net| net.is_nameless())
+        {
+            return Vec::new();
+        }
         // A dual-stack socket is bound at the unspecified IPv6 address with `IPV6_V6ONLY=0`:
         // it resolves both families (two per family, so one dead address never hides the other).
         // Any other socket resolves only its own family, as before; an IPv4-mapped IPv6 bind
@@ -679,11 +688,12 @@ impl Node {
     }
 
     /// Runs one lookup towards `target`, sending `make(tid)` to each node, and hands every
-    /// decoded value (inline or reassembled from `ValueData` fragments) to `on_value`, stopping
-    /// early if `should_stop` returns `true`.
+    /// decoded value (inline or reassembled from `ValueData` fragments) to `on_value`, until
+    /// `deadline` at the latest, stopping early if `should_stop` returns `true`.
     fn lookup_until(
         &self,
         target: Id,
+        deadline: Millis,
         make: impl Fn(Tid) -> Vec<u8>,
         mut on_value: impl FnMut(StoredValue),
         should_stop: impl Fn() -> bool,
@@ -726,7 +736,7 @@ impl Node {
             for (to, tid) in queries {
                 self.send(to, &make(tid));
             }
-            if now - start > LOOKUP_DEADLINE {
+            if now > deadline {
                 break;
             }
             if lookup.done() {
@@ -818,6 +828,7 @@ impl Node {
         let mut values: Vec<StoredValue> = Vec::new();
         let mut lookup = self.lookup_until(
             *target,
+            self.now() + LOOKUP_DEADLINE,
             |tid| dht::get(tid, &id, target),
             |value| {
                 if !values.iter().any(|known| known.id == value.id) {
@@ -891,7 +902,20 @@ impl Node {
         if self.is_stopped() {
             return 0;
         }
-        let (_, writable) = self.get(target);
+        let deadline = self.now() + LOOKUP_DEADLINE;
+        let id = self.shared.id;
+        let get = |tid| dht::get(tid, &id, target);
+        let mut lookup = self.lookup_until(*target, deadline, get, |_| {}, || false);
+        let mut writable = lookup.writable();
+        if lookup.interrupted() {
+            // Whoever looks for the value asks the closest nodes, not those that happened to
+            // answer once the connection was back.
+            let mut again = self.lookup_until(*target, deadline, get, |_| {}, || false);
+            let closest = again.writable();
+            if !closest.is_empty() {
+                writable = closest;
+            }
+        }
         if self.is_stopped() || writable.is_empty() {
             return 0;
         }

@@ -383,7 +383,7 @@ fn stun_retry_backs_off_on_failure_and_resets_on_success() {
     assert_eq!(worker::stun_retry_delay(false, 0), (5_000, 1));
     assert_eq!(worker::stun_retry_delay(false, 1), (10_000, 2));
     assert_eq!(worker::stun_retry_delay(false, 2), (20_000, 3));
-    assert_eq!(worker::stun_retry_delay(false, 10), (STUN_EVERY, 11));
+    assert_eq!(worker::stun_retry_delay(false, 10), (30_000, 11));
     assert_eq!(worker::stun_retry_delay(true, 4), (STUN_EVERY, 0));
 }
 

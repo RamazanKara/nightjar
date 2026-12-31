@@ -559,8 +559,15 @@ pub(crate) fn closer(target: &Id, a: &Id, b: &Id) -> Ordering {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     Fresh,
-    Asked { tid: Tid, at: Millis },
-    Answered { token: Option<Vec<u8>> },
+    /// `heard`: how many answers the lookup had by then.
+    Asked {
+        tid: Tid,
+        at: Millis,
+        heard: usize,
+    },
+    Answered {
+        token: Option<Vec<u8>>,
+    },
     Failed,
 }
 
@@ -570,6 +577,10 @@ struct Candidate {
     id: Option<Id>,
     address: SocketAddr,
     state: State,
+    /// It answered an earlier lookup.
+    known: bool,
+    /// Its query timed out while no answer to any came: the connection may be at fault.
+    lost: bool,
 }
 
 /// An iterative lookup towards `target`: query the closest nodes known, learn closer ones from
@@ -583,6 +594,10 @@ pub struct Lookup {
     avoid: HashSet<SocketAddr>,
     /// How many queries to send while nobody answers.
     unanswered: usize,
+    /// When it set out, for whoever learns from it.
+    pub(crate) began: Millis,
+    /// How many answers came.
+    heard: usize,
 }
 
 impl Lookup {
@@ -611,6 +626,8 @@ impl Lookup {
                 id: Some(node.id),
                 address: node.address,
                 state: State::Fresh,
+                known: true,
+                lost: false,
             })
             .collect();
         for &address in seeds {
@@ -622,6 +639,8 @@ impl Lookup {
                     id: None,
                     address,
                     state: State::Fresh,
+                    known: false,
+                    lost: false,
                 });
             }
         }
@@ -632,6 +651,8 @@ impl Lookup {
             queries_sent: 0,
             avoid,
             unanswered,
+            began: 0,
+            heard: 0,
         }
     }
 
@@ -667,9 +688,10 @@ impl Lookup {
     /// The queries to send now: (address, transaction id). Queries past [`QUERY_TIMEOUT`] fail.
     pub fn poll(&mut self, now: Millis) -> Vec<(SocketAddr, Tid)> {
         for candidate in &mut self.candidates {
-            if let State::Asked { at, .. } = candidate.state
+            if let State::Asked { at, heard, .. } = candidate.state
                 && now.saturating_sub(at) >= QUERY_TIMEOUT
             {
+                candidate.lost = self.heard == heard;
                 candidate.state = State::Failed;
             }
         }
@@ -691,7 +713,11 @@ impl Lookup {
                 State::Fresh => {
                     let tid = self.next_tid;
                     self.next_tid = self.next_tid.wrapping_add(1);
-                    self.candidates[index].state = State::Asked { tid, at: now };
+                    self.candidates[index].state = State::Asked {
+                        tid,
+                        at: now,
+                        heard: self.heard,
+                    };
                     out.push((self.candidates[index].address, tid));
                     in_flight += 1;
                     self.queries_sent += 1;
@@ -711,6 +737,7 @@ impl Lookup {
         }) else {
             return false;
         };
+        self.heard += 1;
         let candidate = &mut self.candidates[index];
         candidate.state = State::Answered {
             token: reply.token.clone(),
@@ -740,6 +767,8 @@ impl Lookup {
                 id: Some(node.id),
                 address: node.address,
                 state: State::Fresh,
+                known: false,
+                lost: false,
             });
         }
         // Bounded memory: never let unverified `Fresh` entries from a hostile reply evict
@@ -774,6 +803,7 @@ impl Lookup {
         }) {
             Some(candidate) => {
                 candidate.state = State::Failed;
+                self.heard += 1;
                 true
             }
             None => false,
@@ -831,13 +861,21 @@ impl Lookup {
             .collect()
     }
 
-    /// The addresses that did not answer in time, or with an error.
-    pub(crate) fn failed(&self) -> Vec<SocketAddr> {
+    /// The addresses that did not answer in time, or with an error, and whether that leaves a
+    /// doubt: they answered before, or the connection may have been gone.
+    pub(crate) fn failed(&self) -> impl Iterator<Item = (SocketAddr, bool)> {
         self.candidates
             .iter()
             .filter(|c| c.state == State::Failed)
-            .map(|c| c.address)
-            .collect()
+            .map(|c| (c.address, c.known || c.lost))
+    }
+
+    /// Whether the connection seems to have been gone for a part of it: as many nodes as are
+    /// ever asked at once answered before but not now, while no answer came at all, and yet
+    /// others did answer. The nodes closest to the target may be missing then.
+    pub(crate) fn interrupted(&self) -> bool {
+        let lost = self.candidates.iter().filter(|c| c.known && c.lost);
+        self.heard > 0 && lost.count() >= ALPHA
     }
 
     /// How many queries it sent.

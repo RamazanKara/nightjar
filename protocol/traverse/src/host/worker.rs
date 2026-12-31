@@ -4,6 +4,9 @@ use super::*;
 use crate::{directory::SPARE, stun};
 
 const STUN_RETRY_MIN: Millis = 5_000;
+/// A PC or a relay often starts before the router does, after a power cut above all: a question
+/// this often weighs nothing, and its record is out soon after the internet is there.
+const STUN_RETRY_MAX: Millis = 30_000;
 const PUBLISH_RETRY_MIN: Millis = 5_000;
 const PUBLISH_RETRY_MAX: Millis = 60_000;
 
@@ -13,7 +16,7 @@ pub(crate) fn stun_retry_delay(ok: bool, failures: u32) -> (Millis, u32) {
     } else {
         let delay = STUN_RETRY_MIN
             .saturating_mul(1 << failures.min(6))
-            .min(STUN_EVERY);
+            .min(STUN_RETRY_MAX);
         (delay, failures.saturating_add(1))
     }
 }
@@ -169,6 +172,12 @@ impl HostService {
         };
         let now = self.shared.node.now();
         let mut devices = self.shared.devices.lock().unwrap();
+        // A device looks in this window and the last one. Without a record there it cannot find
+        // this host, so that comes before any look for a device; a renewal can wait for those.
+        let first = devices.iter().any(|state| {
+            let published = state.published.as_ref();
+            published.is_none_or(|(at_window, ..)| at_window + 1 < window)
+        });
         let publish: Vec<(String, Keys)> = devices
             .iter()
             .filter(|state| {
@@ -210,7 +219,7 @@ impl HostService {
             if poll.len() >= free {
                 break;
             }
-            let queries = self.lookups_allowed(&devices[index].keys, unix);
+            let queries = self.lookups_allowed(&devices[index].keys, unix, first);
             if queries.is_empty() {
                 continue;
             }
@@ -248,7 +257,7 @@ impl HostService {
             let spawned = thread::Builder::new()
                 .name("internet play publish".into())
                 .spawn(move || {
-                    publishing.publish(publish);
+                    publishing.publish(publish, first);
                     publishing.shared.publishing.store(false, Ordering::Release);
                 });
             if spawned.is_err() {
@@ -259,21 +268,23 @@ impl HostService {
 
     /// Where a device's record may be now, as far as the DHT may be asked for it: the current
     /// window, and the previous one while a record in it is still fresh.
-    fn lookups_allowed(&self, keys: &Keys, unix: u64) -> Vec<(u64, crate::dht::Id)> {
+    fn lookups_allowed(&self, keys: &Keys, unix: u64, first: bool) -> Vec<(u64, crate::dht::Id)> {
         let mut queries = keys.lookup_targets(Role::Client, unix, true);
         let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
-        if !self.shared.node.may_ask(&targets, 0) {
-            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], 0));
+        let spare = if first { SPARE } else { 0 };
+        if !self.shared.node.may_ask(&targets, spare) {
+            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], spare));
         }
         queries
     }
 
     /// Publishes the host's record for each device in `due`, one after another.
-    fn publish(&self, due: Vec<(String, Keys)>) {
+    fn publish(&self, due: Vec<(String, Keys)>, first: bool) {
+        let spare = if first { 0 } else { SPARE };
         for (id, keys) in due {
             let node = &self.shared.node;
             let target = |unix| keys.target(Role::Host, record::window(unix));
-            while !self.stopped() && !node.may_ask(&[target(node.unix())], SPARE) {
+            while !self.stopped() && !node.may_ask(&[target(node.unix())], spare) {
                 thread::sleep(node.wait(200));
             }
             let (public, nat) = {

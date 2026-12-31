@@ -3,7 +3,7 @@
 //! A home router keeps an entry, and behind many providers one of a home's few hundred or
 //! thousand ports, for every address a datagram goes to, for minutes. So a lookup starts at the
 //! nodes that answered closest to its key before, and one that was made lately asks those
-//! again, which the router still knows. Nodes that did not answer are left alone for a while,
+//! again, which the router still knows. Nodes that keep silent are left alone for a while,
 //! a service that runs for days starts lookups of new keys one after another, and while nobody
 //! answers it hardly asks at all.
 
@@ -20,7 +20,9 @@ use std::{
 const KEPT_NODES: usize = 512;
 /// How many of them a lookup starts with, the closest to its key first.
 const SEEDS: usize = 32;
-/// A node that did not answer while others did is not asked again for this long.
+/// A node that did not answer while others did is not asked again for this long. For one that
+/// answered before that takes two lookups, one after the other: once, the connection may have
+/// been gone for a moment, and the nodes closest to a key, asked first, keep its record.
 const FAILED_FOR: Millis = 5 * 60_000;
 const KEPT_FAILED: usize = 1024;
 /// A key looked up this lately costs the router nothing new: it keeps an entry that long.
@@ -28,12 +30,14 @@ const FAMILIAR_FOR: Millis = 2 * 60_000;
 /// About how many new addresses the first lookup of a key asks. What it did ask counts once it
 /// ends.
 const LOOKUP_COST: u64 = 16;
-/// How many new addresses may come at once,
-const BURST: u64 = 8 * LOOKUP_COST;
+/// How many new addresses may come at once: enough for the first lookups of ten devices, whose
+/// addresses the router has to hold in the end anyway,
+const BURST: u64 = 16 * LOOKUP_COST;
 /// and how many a second after that. However many keys there are, a router that keeps each for
-/// two minutes never holds much more than half of a thousand ports for them.
+/// two minutes never holds more than some seven hundred ports for them.
 const PER_SECOND: u64 = 4;
-/// What a publication leaves for the look for a device that may be waiting.
+/// What a look for a device leaves for a publication, or the other way round, whichever has to
+/// wait.
 pub(crate) const SPARE: u64 = LOOKUP_COST;
 /// While nobody answers, lookups wait this long at first, then twice as long each time,
 const QUIET_MIN: Millis = 5_000;
@@ -49,6 +53,11 @@ struct Known {
     answered: Millis,
 }
 
+struct Failed {
+    at: Millis,
+    twice: bool,
+}
+
 /// Nobody answered the last lookup.
 struct Quiet {
     next: Millis,
@@ -58,7 +67,7 @@ struct Quiet {
 #[derive(Default)]
 pub(crate) struct Directory {
     known: Vec<Known>,
-    failed: HashMap<SocketAddr, Millis>,
+    failed: HashMap<SocketAddr, Failed>,
     /// The keys whose closest nodes answered, and when.
     familiar: HashMap<Id, Millis>,
     quiet: Option<Quiet>,
@@ -77,16 +86,18 @@ impl Directory {
         let avoid: HashSet<SocketAddr> = self
             .failed
             .iter()
-            .filter(|(_, at)| now.saturating_sub(**at) < FAILED_FOR)
+            .filter(|(_, failed)| failed.twice && now.saturating_sub(failed.at) < FAILED_FOR)
             .map(|(address, _)| *address)
             .collect();
-        let nodes = known.iter().take(SEEDS).map(|known| known.node);
-        if self.quiet.is_none() {
-            return Lookup::from_nodes(target, nodes, bootstrap, avoid, UNANSWERED);
-        }
         // Any node will do to learn that the internet is back: two of them, and the bootstrap.
-        let nodes = nodes.take(UNANSWERED_QUIET / 2);
-        Lookup::from_nodes(target, nodes, bootstrap, avoid, UNANSWERED_QUIET)
+        let (seeds, unanswered) = match self.quiet {
+            None => (SEEDS, UNANSWERED),
+            Some(_) => (UNANSWERED_QUIET / 2, UNANSWERED_QUIET),
+        };
+        let nodes = known.iter().take(seeds).map(|known| known.node);
+        let mut lookup = Lookup::from_nodes(target, nodes, bootstrap, avoid, unanswered);
+        lookup.began = now;
+        lookup
     }
 
     /// Learns from a lookup that ended, whether by itself or because it was `cancelled`.
@@ -98,10 +109,15 @@ impl Directory {
         let answered = lookup.answered();
         if answered.is_empty() {
             // That may be the connection or the nodes: others get their turn next time.
-            let failed = lookup.failed();
+            let failed: Vec<SocketAddr> = lookup.failed().map(|(address, _)| address).collect();
             self.known
                 .retain(|known| !failed.contains(&known.node.address));
-            if !cancelled && lookup.asked() > 0 && self.quiet.is_none() {
+            if cancelled || lookup.asked() == 0 {
+                return;
+            }
+            // Those that failed just before may have done so for the same reason.
+            self.failed.retain(|_, failed| failed.twice);
+            if self.quiet.is_none() {
                 self.quiet = Some(Quiet {
                     next: now + QUIET_MIN,
                     wait: 2 * QUIET_MIN,
@@ -109,9 +125,21 @@ impl Directory {
             }
             return;
         }
-        for address in lookup.failed() {
-            self.known.retain(|known| known.node.address != address);
-            self.failed.insert(address, now);
+        self.failed
+            .retain(|_, failed| now.saturating_sub(failed.at) < FAILED_FOR);
+        for (address, doubt) in lookup.failed() {
+            let first = self.failed.entry(address).or_insert(Failed {
+                at: now,
+                twice: false,
+            });
+            // Lookups that run at once fail at the same moment of the connection.
+            if !doubt || first.at <= lookup.began {
+                *first = Failed {
+                    at: now,
+                    twice: true,
+                };
+                self.known.retain(|known| known.node.address != address);
+            }
         }
         for node in answered {
             self.failed.remove(&node.address);
@@ -125,8 +153,6 @@ impl Directory {
         self.known.sort_by_key(|known| known.answered);
         let excess = self.known.len().saturating_sub(KEPT_NODES);
         self.known.drain(..excess);
-        self.failed
-            .retain(|_, at| now.saturating_sub(*at) < FAILED_FOR);
         if self.failed.len() > KEPT_FAILED {
             self.failed.clear();
         }
@@ -230,6 +256,63 @@ mod tests {
     }
 
     #[test]
+    fn a_node_that_answered_before_is_left_alone_once_it_failed_twice() {
+        let all: Vec<u8> = (1..=12).chain([200]).collect();
+        let but_3: Vec<u8> = all.iter().copied().filter(|&byte| byte != 3).collect();
+        let mut directory = Directory::default();
+        let mut asks_3 =
+            |alive: &[u8], now| run(&mut directory, [0; 20], alive, now).contains(&node(3).address);
+        assert!(asks_3(&all, 0));
+        // One packet got lost.
+        assert!(asks_3(&but_3, 10_000));
+        assert!(asks_3(&all, 20_000));
+        // It is gone.
+        assert!(asks_3(&but_3, 30_000));
+        assert!(asks_3(&but_3, 40_000));
+        assert!(!asks_3(&but_3, 50_000));
+    }
+
+    /// The nodes closest to a key keep its record: those must not be left alone because the
+    /// connection was gone for a moment, in however many lookups at once.
+    #[test]
+    fn a_connection_that_drops_out_loses_no_nodes() {
+        let all: Vec<u8> = (1..=12).chain([200]).collect();
+        let far = &all[8..];
+        let mut directory = Directory::default();
+        run(&mut directory, [0; 20], &all, 0);
+        // Three lookups at once, whose first eight nodes time out until the others answer.
+        let bootstrap = [node(200).address];
+        let mut lookups: Vec<Lookup> = (0..3)
+            .map(|_| directory.lookup([0; 20], &bootstrap, 10_000))
+            .collect();
+        for lookup in &mut lookups {
+            let mut time = 10_000;
+            while !lookup.done() {
+                for (to, tid) in lookup.poll(time) {
+                    if let Some(&byte) = far.iter().find(|&&byte| node(byte).address == to) {
+                        let id = Some(node(byte).id);
+                        assert!(lookup.on_reply(
+                            tid,
+                            to,
+                            &Reply {
+                                id,
+                                ..Reply::default()
+                            }
+                        ));
+                    }
+                }
+                time += 500;
+            }
+            assert!(lookup.interrupted());
+            directory.learn(lookup, false, time);
+        }
+        let next = run(&mut directory, [0; 20], &all, 30_000);
+        let closest = (1..=8).map(|byte| node(byte).address);
+        assert!(closest.clone().all(|to| next.contains(&to)), "{next:?}");
+        assert_eq!(next.len(), closest.count(), "{next:?}");
+    }
+
+    #[test]
     fn new_keys_are_looked_up_a_few_at_once_and_known_ones_always() {
         let mut directory = Directory::default();
         run(&mut directory, [0; 20], &[1, 2, 200], 0);
@@ -240,7 +323,7 @@ mod tests {
         assert_eq!(started, BURST / LOOKUP_COST);
         assert!(directory.may_ask(&[[0; 20]], 0, now));
         assert!(!directory.may_ask(&[[0; 20], [99; 20]], 0, now));
-        // A publication leaves room for a look, which needs none.
+        // The one that waits leaves room for the other.
         let later = now + LOOKUP_COST * 1_000 / PER_SECOND;
         assert!(!directory.may_ask(&[[99; 20]], SPARE, later));
         assert!(directory.may_ask(&[[99; 20]], 0, later));

@@ -83,6 +83,24 @@ fn a_relay_is_as_light_on_the_router_as_the_host_and_gets_quiet_like_it() {
     relay.stop();
 }
 
+/// After a power cut the relay is up before the router: once that is, its records follow soon.
+#[test]
+fn a_relay_that_starts_before_the_router_is_found_soon_after() {
+    let net = Net::new(6);
+    net.set_down(true);
+    net.set_nameless(true);
+    let relay = start(&net);
+    let node = &relay.shared.node;
+    wait_until(node, 80_000);
+    net.set_nameless(false);
+    net.set_down(false);
+    while relay.status().published == 0 {
+        assert!(node.now() < 120_000, "nothing published after 40 s");
+        thread::sleep(node.wait(200));
+    }
+    relay.stop();
+}
+
 /// The relay's lines of the table (`host::load_tests::load_table`).
 #[test]
 #[ignore = "a measurement"]
