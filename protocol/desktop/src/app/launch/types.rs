@@ -478,7 +478,7 @@ pub(crate) fn audio_only_settings(settings: &mut config::Settings, direction: st
     settings.controllers = false;
     settings.play_audio_on_host = true;
     settings.clipboard_sync = false;
-    settings.usb_forwarding = false;
+    settings.no_usb_devices = true;
 }
 
 /// An audio-only launch names no app, and the PC starts none.

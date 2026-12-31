@@ -16,7 +16,7 @@ use super::files::{Files, Kind, LAST_WAIT, turn};
 use super::kinds::{
     COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS, OSC_BELOW,
     OSC_BELOW_PORTRAIT, OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS,
-    SHORTCUTS,
+    SHORTCUTS, each_hosts_settings,
 };
 use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
 use crate::notify_internet_enabled;
@@ -558,8 +558,38 @@ impl Store {
         kind: &'static Kind,
         keep_readable: fn(&mut serde_json::Value),
     ) -> T {
+        self.read_layers(kind, keep_readable, |_, _| {})
+    }
+
+    /// [`Self::read_shared`] for the PCs and the profiles, which have settings of their own (`each`
+    /// goes through them). Up to 8.3 USB forwarding could be on for one of them while Automatic was
+    /// off for all. The fold of that switch (`migrate::fold_usb_forwarding`) turns Automatic on for
+    /// it, so the switch goes before.
+    fn read_layers<T: Default + Serialize + for<'de> Deserialize<'de>>(
+        &self,
+        kind: &'static Kind,
+        keep_readable: fn(&mut serde_json::Value),
+        each: fn(&mut serde_json::Value, fn(&mut serde_json::Value)),
+    ) -> T {
         let text = read_text(&self.dir.join(kind.name));
-        let value = self.readable(kind.name, &text, keep_readable);
+        let old = |text: &&String| text.contains("\"usb_forwarding\"");
+        let without = text.as_ref().ok().filter(old).and_then(|text| {
+            let settings = read_text(&self.dir.join(SETTINGS.name)).ok()?;
+            let settings: serde_json::Value = serde_json::from_str(&settings).ok()?;
+            // Saved since: an "off" there may be the fold of its own switch.
+            let off = settings.get("usb_forwarding").is_some()
+                && settings["usb_auto_forwarding"] == serde_json::Value::Bool(false);
+            let mut layers = serde_json::from_str(text).ok().filter(|_| off)?;
+            each(&mut layers, |layer| {
+                if let Some(layer) = layer.as_object_mut()
+                    && layer.get("usb_forwarding") == Some(&serde_json::Value::Bool(true))
+                {
+                    layer.remove("usb_forwarding");
+                }
+            });
+            Some(Ok(layers.to_string()))
+        });
+        let value = self.readable(kind.name, without.as_ref().unwrap_or(&text), keep_readable);
         self.files.has_read(kind, &value, text.ok());
         value
     }
@@ -705,7 +735,8 @@ impl Store {
     }
 
     pub fn profiles(&self) -> Profiles {
-        let mut profiles: Profiles = self.read_shared(&PROFILES, keep_readable_profiles);
+        let mut profiles: Profiles =
+            self.read_layers(&PROFILES, keep_readable_profiles, each_profiles_settings);
         // Another window or an older client may have deleted the bound profile.
         profiles.external = profiles
             .external
@@ -1255,7 +1286,7 @@ impl Store {
     }
 
     pub fn hosts(&self) -> Vec<HostRecord> {
-        self.read_shared(&HOSTS, keep_readable_hosts)
+        self.read_layers(&HOSTS, keep_readable_hosts, each_hosts_settings)
     }
 
     pub fn save_hosts(&self, hosts: &[HostRecord]) -> std::io::Result<()> {

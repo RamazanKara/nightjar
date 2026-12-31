@@ -118,13 +118,16 @@ pub struct Host {
     /// The listed PC that was known by the address this one was added by. Nobody knows yet whether
     /// it is that PC or another one, so it is not saved, and it goes if nothing answers.
     pub(super) instead_of: Option<u64>,
+    /// "Pair again" found this very PC at its address, with another certificate than the saved
+    /// one. The next pairing asks it without that pin, which stays until the PIN was right.
+    pub(super) renewed: bool,
     /// Until then the PC is polled every second (see `RECHECK_WINDOW`).
     pub(super) recheck_until: Option<Instant>,
     /// A plain HTTP answer for this paired PC was taken in for its address only: ask it again over
     /// pinned HTTPS (`Hosts::drain` starts that poll).
     pub(super) pinned_check: bool,
     /// The remote address, when the last poll reached the PC only there (this device is away
-    /// from the PC's network). Never saved: the address the PC is stored under stays its own.
+    /// from the PC's network), or a link-local one. Never saved: the address the PC is stored under stays its own.
     pub(super) via_remote: Option<String>,
     /// Whether a paired Sunshine-family PC has Foundation Sunshine's bandwidth test, asked once
     /// (`/api/network/capabilities`); None until it answered.
@@ -159,8 +162,14 @@ impl Host {
         self.native.hub = Default::default();
     }
 
-    /// The address requests and streams go to: the remote address while only it answers,
-    /// else the PC's own.
+    /// Whether requests go to the PC's remote address, not to one in this network.
+    pub(super) fn is_afar(&self) -> bool {
+        let via = self.via_remote.as_deref();
+        via.is_some_and(|a| !nightjar_policy::hosts::is_link_local(a))
+    }
+
+    /// The address requests and streams go to: the remote or link-local address while only it
+    /// answers, else the PC's own.
     pub fn connect_address(&self) -> &str {
         match self.via_remote.as_deref() {
             Some(remote) if self.record.pinned_address.is_none() => remote,
@@ -174,10 +183,11 @@ impl Host {
         if self.reach != Reach::Online {
             return None;
         }
-        let address: IpAddr = self.connect_address().parse().ok()?;
+        use nightjar_policy::hosts::literal_ip;
+        let address = literal_ip(self.connect_address())?;
         let lan: Vec<IpAddr> = std::iter::once(&self.record.address)
             .chain(&self.record.other_addresses)
-            .filter_map(|a| a.parse().ok())
+            .filter_map(|a| literal_ip(a))
             .collect();
         let info = internet_reply(&self.record);
         let path = nightjar_core::internet::path_for_host(
@@ -187,7 +197,7 @@ impl Host {
             info.as_ref(),
         );
         // An address that is neither the PC's own nor from its reply is the remote one.
-        if self.via_remote.is_some() && path == nightjar_core::internet::InternetPath::Lan {
+        if self.is_afar() && path == nightjar_core::internet::InternetPath::Lan {
             return Some(nightjar_core::internet::InternetPath::MappedIpv4);
         }
         Some(path)

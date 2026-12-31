@@ -1970,6 +1970,9 @@ impl App {
                 HostEvent::HostUpdate { id, name, result } => {
                     self.launcher.update_answered(id, &name, result)
                 }
+                HostEvent::UsbSetup { id, name, result } => {
+                    self.launcher.usb_setup_answered(id, &name, result)
+                }
                 HostEvent::PairingAnswer {
                     id,
                     request,
@@ -1989,7 +1992,12 @@ impl App {
                         self.forget_library(id);
                     }
                     if let Err(e) = result {
-                        self.launcher.notify(tr("Could not unpair"), e);
+                        let title = if e == crate::hosts::UNPAIR_HERE_ONLY {
+                            tr("Unpaired on this device")
+                        } else {
+                            tr("Could not unpair")
+                        };
+                        self.launcher.notify(title, e);
                     }
                 }
                 HostEvent::Session {

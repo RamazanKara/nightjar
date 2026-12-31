@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="title_usb_forwarding">Redirection USB</string>
-    <string name="summary_usb_forwarding">Redirige vers le PC, depuis le Centre de contrôle, des périphériques USB branchés (tablettes graphiques, clés de sécurité…). Nécessite un PC compatible.</string>
     <string name="stream_usb_devices">Périphériques USB</string>
     <string name="usb_forwarding_pick_title">Rediriger un périphérique USB</string>
     <string name="usb_forwarding_auto_button">Automatique</string>
@@ -17,7 +15,6 @@
     <string name="usb_forwarding_permission_denied">Aucune autorisation pour utiliser %1$s</string>
     <string name="usb_forwarding_list_failed">Impossible de lire l’état des périphériques USB</string>
     <string name="usb_forwarding_reason_permission">Sur le PC, ouvre Appareils et autorise la redirection USB pour ce client.</string>
-    <string name="usb_forwarding_reason_disabled">Active la redirection USB dans les paramètres du PC.</string>
     <string name="usb_forwarding_reason_limit">le PC a déjà autant de périphériques USB connectés qu’il en autorise</string>
     <string name="usb_forwarding_reason_driver">Sur le PC, ouvre Dépannage pour installer ou réparer le pilote USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">la connexion du périphérique a expiré</string>
@@ -35,4 +32,26 @@
     <string name="usb_forwarding_all_hidden">Tous les périphériques USB branchés sont masqués. Ouvrez Périphériques masqués pour les afficher à nouveau.</string>
     <string name="title_usb_auto_forwarding">Redirection USB automatique</string>
     <string name="summary_usb_auto_forwarding">Connecte les appareils marqués « Automatique » au démarrage du flux ou dès leur branchement. Désactivez cette option pour les garder ici et les connecter manuellement.</string>
+    <string name="usb_state_needs_setup">Il manque une étape à ce PC pour les périphériques USB. Après le stream, choisissez « Configurer les périphériques USB » dans le menu du PC dans Nightjar, ou appuyez sur Configurer dans son interface Web, sous Appareils.</string>
+    <string name="usb_state_setting_up">Le PC est en cours de configuration pour les périphériques USB.</string>
+    <string name="usb_state_needs_restart">Redémarrez le PC une fois pour y utiliser des périphériques USB.</string>
+    <string name="usb_state_needs_administrator">L’administrateur du PC doit d’abord installer son pilote USB. L’interface Web du PC montre comment, sous Appareils.</string>
+    <string name="usb_state_off">Les périphériques USB sont désactivés sur ce PC. Activez-les dans son interface Web, sous Appareils.</string>
+    <string name="usb_forwarding_waiting">%1$s attend que quelqu’un ouvre une session sur le PC</string>
+    <string name="usb_forwarding_reason_locked">Le PC est verrouillé. Ouvrez-y une session, puis connectez de nouveau le périphérique.</string>
+    <string name="usb_forwarding_reason_network_adapter">Les cartes réseau restent ici. Le PC ne les accepte qu’avec « Autoriser les cartes réseau USB » activé dans ses paramètres.</string>
+    <string name="usb_forwarding_reason_too_many">Trop de tentatives. Attendez une minute, puis connectez de nouveau le périphérique.</string>
+    <string name="usb_setup_note_setting_up">Configuration en cours sur le PC…</string>
+    <string name="usb_setup_note_restart">Redémarrez le PC une fois</string>
+    <string name="usb_setup_note_administrator">L’interface Web du PC montre comment, sous Appareils</string>
+    <string name="usb_setup">Configurer les périphériques USB</string>
+    <string name="usb_setup_started">Configuration des périphériques USB sur %1$s</string>
+    <string name="usb_setup_restart_title">Redémarrez %1$s une fois</string>
+    <string name="usb_setup_restart">Les périphériques USB y fonctionneront ensuite.</string>
+    <string name="usb_setup_ready">%1$s est prêt pour les périphériques USB</string>
+    <string name="usb_setup_failed_title">Impossible de configurer les périphériques USB sur %1$s</string>
+    <string name="usb_setup_title">Configurer les périphériques USB sur %1$s ?</string>
+    <string name="usb_setup_message">Une seule fois suffit. Cela ne fonctionne que si personne ne streame depuis le PC, et les périphériques USB qui y sont branchés peuvent s’arrêter un instant.</string>
+    <string name="usb_setup_timeout">Le PC n’a pas terminé à temps. Son interface Web en montre plus, sous Appareils.</string>
+    <string name="usb_setup_action">Configurer</string>
 </resources>

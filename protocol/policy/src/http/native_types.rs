@@ -178,9 +178,17 @@ impl NativeCapabilities {
             && self.has_feature(FEATURE_SESSION_CONTINUE_HERE)
     }
 
-    /// Whether USB forwarding is offered: both `usb` feature and `permissions.usb` grant.
+    /// Whether USB forwarding is offered: both `usb` feature and `permissions.usb` grant, and
+    /// nothing missing on a host that says so.
     pub fn offers_usb_forwarding(&self) -> bool {
-        self.files.usb && self.has_feature(FEATURE_USB)
+        use rubylight_native_api::usb::UsbHostState;
+        self.files.usb
+            && self.has_feature(FEATURE_USB)
+            && self
+                .capabilities
+                .usb
+                .as_ref()
+                .is_none_or(|usb| matches!(usb.state, UsbHostState::Ready | UsbHostState::Unknown))
     }
 
     /// Whether paired Work controller workspace sync is offered: the current native

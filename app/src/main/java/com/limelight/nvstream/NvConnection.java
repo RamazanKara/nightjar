@@ -78,6 +78,7 @@ public class NvConnection {
 
     NativeApiTransport nativeApiTransport = new JniNativeApiTransport();
     volatile boolean nativeHostControl, nativeRestorePc, nativeCouchMenu, nativeUsbForwarding;
+    volatile int nativeUsbMissing;
     volatile boolean nativeMayInvite;
     volatile boolean nativeImageClipboard, nativeSessionGuests, nativeNightMode, nativeHeadphoneSurround;
     volatile boolean nativeQuickSuspend;
@@ -847,6 +848,8 @@ public class NvConnection {
     public com.limelight.binding.audio.SpatialSound spatialSound() { return context.spatialSound; }
 
     public boolean offersUsbForwarding() { return nativeUsbForwarding; }
+    /** What is missing before the PC takes USB devices ({@link NativeCapabilities#usbMissing}); 0 when nothing is. */
+    public int usbMissing() { return nativeUsbMissing; }
     /** Whether the launch named a foldable's other screen (0x555E). */
     public boolean askedForScreenChange() { return NvHTTP.asksScreenChange(context); }
     public boolean askedForClipboardSync() { return context.hostCaps != null && NvHTTP.asksClipboardSync(context); }

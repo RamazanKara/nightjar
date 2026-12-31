@@ -4,10 +4,14 @@ import static org.junit.Assert.*;
 
 import com.limelight.nvstream.jni.MoonBridge;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.MediaCodecInfoBuilder;
+import org.robolectric.shadows.ShadowMediaCodecList;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.io.ByteArrayOutputStream;
@@ -18,6 +22,12 @@ import java.util.Random;
 /** Made-up HEVC access units shaped like the Rubylight host's: slice, then the RPU, then FEC padding. */
 @RunWith(RobolectricTestRunner.class)
 public class HdrBitstreamTest {
+    @Before
+    @After
+    public void forgetTheDecoders() {
+        MediaCodecHelper.forgetCodecList();
+    }
+
     /** NAL type 62, layer 0, TemporalId 0; an RPU ends with 0x80. */
     private static byte[] rpu() {
         ByteArrayOutputStream nal = new ByteArrayOutputStream();
@@ -285,6 +295,38 @@ public class HdrBitstreamTest {
             ReflectionHelpers.setStaticField(android.os.Build.class, "SOC_MANUFACTURER", maker);
             assertFalse(maker, HdrBitstream.dropsVivid("c2.dolby.vision.decoder", hevc));
         }
+    }
+
+    /** Fire TV sticks and older TVs: Android names no chip there, but MediaTek's own decoders are listed beside Dolby's. */
+    @Test
+    @Config(sdk = {28, 30, 34})
+    public void dolbysOwnDecoderLosesVividBesideMediaTeksDecoders() {
+        int hevc = MoonBridge.VIDEO_FORMAT_H265_MAIN10;
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            ReflectionHelpers.setStaticField(android.os.Build.class, "SOC_MANUFACTURER", "unknown");
+        }
+        String[] dolbys = {"c2.dolby.decoder.hevc", "c2.dolby.vision.decoder", "OMX.dolby.vision.dvhe.st.decoder"};
+        for (String chip : new String[] {"c2.qti.hevc.decoder", "OMX.amlogic.hevc.decoder.awesome2", "c2.exynos.hevc.decoder"}) {
+            listDecoder(chip);
+            for (String dolby : dolbys) assertFalse(dolby + " beside " + chip, HdrBitstream.dropsVivid(dolby, hevc));
+        }
+        listDecoder("OMX.MTK.VIDEO.DECODER.HEVC");
+        for (String dolby : dolbys) {
+            assertTrue(dolby, HdrBitstream.dropsVivid(dolby, hevc));
+            assertFalse(dolby, HdrBitstream.dropsVivid(dolby, MoonBridge.VIDEO_FORMAT_AV1_MAIN10));
+        }
+        assertFalse(HdrBitstream.dropsVivid("OMX.google.hevc.decoder", hevc));
+    }
+
+    /** This decoder as the only one; Android keeps the first list it read until the shadow's reset. */
+    private static void listDecoder(String name) {
+        ShadowMediaCodecList.reset();
+        android.media.MediaFormat format = android.media.MediaFormat.createVideoFormat("video/hevc", 3840, 2160);
+        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(name).setCapabilities(
+                MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
+                        .setColorFormats(new int[] {android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible})
+                        .build()).build());
+        MediaCodecHelper.forgetCodecList();
     }
 
     /** A VPS and an SPS, as a fused IDR frame puts them first. */

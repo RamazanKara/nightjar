@@ -223,8 +223,8 @@ impl<'a> App<'a> {
         self.pads_view = self.pads.view();
     }
 
-    /// Releases every held gamepad button/axis/touch, keyboard key, mouse button and rumble motor
-    /// on the PC (when opening the Control Center, ending a stream, or shutting down).
+    /// Releases every held gamepad button/axis/touch, keyboard key and mouse button on the PC
+    /// (when opening the Control Center, ending a stream, or shutting down).
     pub(super) fn release_stream_inputs(&mut self) {
         self.release_shortcut();
         let keys = std::mem::take(&mut self.held_keys);
@@ -239,7 +239,6 @@ impl<'a> App<'a> {
         } else {
             self.pads.held_mouse_buttons.clear();
         }
-        self.pads.stop_rumble(self.sdl);
     }
 
     /// A navigation press for the interface: through the launcher, which focuses a page's first

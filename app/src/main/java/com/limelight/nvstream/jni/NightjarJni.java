@@ -393,6 +393,8 @@ public final class NightjarJni {
             int httpsPort, String serverCertificatePem, String uniqueId,
             byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8);
 
+    public static native int usbResume(int requestId, int fd, String path);
+
     public static native boolean usbDetach(int requestId);
 
     public static native String usbList();

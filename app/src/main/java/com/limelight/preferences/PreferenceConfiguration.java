@@ -83,7 +83,6 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean smallIconMode, multiController, usbDriver, usbDualSense, usbDualSenseHaptics, usbSwitchPro, flipFaceButtons;
     /** Opt-in: convert authored DualSense waveform PCM into standard gamepad rumble on non-waveform pads. */
     public volatile boolean waveformRumbleFallback;
-    public boolean usbForwarding;
     public boolean usbAutoForwarding = true;
     /** Preferred Android microphone input mode ("auto", "builtin", "wired", "usb", "bluetooth"). */
     public String micInputDevice = "auto";

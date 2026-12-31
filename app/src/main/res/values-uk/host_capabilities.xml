@@ -49,4 +49,5 @@
     <string name="host_feature_cursor_shape">Форми курсора</string>
     <string name="host_feature_automatic_mouse">Автоматичний режим миші</string>
     <string name="host_feature_frame_warp">Frame Warp</string>
+    <string name="host_feature_reason_usb_setup">Для USB-пристроїв ПК потрібен ще один крок</string>
 </resources>

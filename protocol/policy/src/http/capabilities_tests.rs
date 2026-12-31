@@ -408,6 +408,55 @@ fn reading_the_native_capabilities_again_drops_what_the_host_stopped_offering() 
 }
 
 #[test]
+fn the_host_says_itself_what_is_missing_for_usb_devices() {
+    use Availability::{Supported, Unsupported};
+    let native = |usb: &str, listed: bool, permission: bool| {
+        let features = if listed { r#""usb""# } else { "" };
+        serde_json::from_str(&format!(
+            r#"{{"api_version":1,"host":{{"name":"PC","version":"8.4.0","unique_id":"1"}},
+            "features":[{features}],"permissions":{{"list":true,"view":true,"launch":true,
+            "host_control":false,"usb":{permission}}}{usb}}}"#
+        ))
+        .unwrap()
+    };
+    let caps = HostCapabilities::from_server_info_xml(
+        r#"<root status_code="200"><PairStatus>1</PairStatus><RustHostVersion>8.4.0</RustHostVersion><NativeApiVersion>1</NativeApiVersion></root>"#,
+    )
+    .unwrap();
+    let setup = Unsupported(Some(Reason::UsbSetup));
+    let permission = Unsupported(Some(Reason::UsbPermission));
+    let state = |name: &str| format!(r#","usb":{{"version":2,"state":"{name}"}}"#);
+    for (usb, listed, permitted, expected) in [
+        (state("ready"), true, true, Supported),
+        (state("needs_setup"), false, true, setup),
+        (state("setting_up"), false, true, setup),
+        (state("needs_restart"), true, true, setup),
+        (state("needs_administrator"), false, true, setup),
+        (state("off"), false, true, setup),
+        (state("not_allowed"), true, false, permission),
+        // A newer host's state: what it lists decides, as with a host that tells none.
+        (state("next_year"), true, true, Supported),
+        (state("next_year"), false, true, Unsupported(None)),
+        (String::new(), true, true, Supported),
+        (String::new(), true, false, permission),
+        (String::new(), false, true, Unsupported(None)),
+    ] {
+        let read = caps.with_native(&native(&usb, listed, permitted));
+        assert_eq!(
+            read.availability(Feature::UsbForwarding),
+            expected,
+            "{usb} listed={listed}"
+        );
+        // Android keeps the evidence as JSON between its calls.
+        let evidence = read.evidence().unwrap();
+        assert_eq!(
+            Evidence::from_versioned_json(&evidence.to_versioned_json()).as_ref(),
+            Some(evidence)
+        );
+    }
+}
+
+#[test]
 fn quit_uses_paired_evidence_and_never_chooses_another_game() {
     let identity = "42.30e6ba23-1050-46c1-8c28-994183afe3e0.2";
     let caps = |paired: u8, value: &str| {
