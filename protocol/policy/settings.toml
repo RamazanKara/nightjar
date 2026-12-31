@@ -3125,7 +3125,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. Controllers that already report their own battery are unaffected."
+advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. SHIELD controllers and controllers that Nightjar reads over USB keep showing their own battery."
 
 [[android_setting]]
 key = "list_steam_haptics_target"

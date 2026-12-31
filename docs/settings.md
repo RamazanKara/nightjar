@@ -92,7 +92,7 @@ Tier: Main rows show when a section opens; More rows fold behind the section's l
 | Steam haptics output<br>`list_steam_haptics_target` | More | Controller | Device motor; Controller; Both | Selects where Steam Controller haptics play: the controller itself, this Android device's motor, or both simultaneously. |
 | Emulated controller<br>`list_emulated_controller` | More | Automatic | Automatic; Xbox; PlayStation; Nintendo; Steam Controller; Xbox One; Xbox 360 (ViGEmBus); DualShock 4; DualSense (USB/IP); Switch 2 Pro (USB/IP); DualShock 4 (ViGEmBus) | Overrides the virtual controller type the PC emulates for this stream (including Steam Controller and per-game overrides). Automatic follows the PC's own controller setting and per-controller mapping. |
 | Controller touchpad as mouse<br>`checkbox_gamepad_touchpad_as_mouse` | More | Off | On; Off | Enable to always move the host pointer with the controller touchpad instead of forwarding native touchpad input. |
-| Report device battery<br>`checkbox_report_device_battery` | More | Off | On; Off | Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. Controllers that already report their own battery are unaffected. |
+| Report device battery<br>`checkbox_report_device_battery` | More | Off | On; Off | Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. SHIELD controllers and controllers that Nightjar reads over USB keep showing their own battery. |
 
 #### Control Center
 
