@@ -301,10 +301,11 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 rememberSteamDevice(device);
 
                 long now = android.os.SystemClock.uptimeMillis();
+                boolean returned = receivers.attached(device, android.os.SystemClock.elapsedRealtime());
                 if (prefConfig.usbDriver && (AbstractXboxController.hasSeparateHid(device)
                         || EightBitDoReceiver.isXboxMode(device))) {
                     checkReceiver(device, now + 1000);
-                } else if (receivers.attached(device, now)) {
+                } else if (returned && prefConfig.usbDriver && prefConfig.usbSwitchPro) {
                     takeOncePermitted(device, now + 1000);
                 } else {
                     handler.postDelayed(() -> handleUsbDeviceState(device), 1000);
@@ -312,7 +313,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             }
             else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 steamDevices.remove(device);
-                receivers.detached(device, android.os.SystemClock.uptimeMillis());
+                receivers.detached(device, android.os.SystemClock.elapsedRealtime());
                 String key = deviceKey(device);
                 forwardedDevices.remove(key);
                 waveformPermittedDevices.remove(key);
@@ -748,8 +749,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                         enableWaveform ? usbManager : null);
             }
             else if (SwitchProController.canClaimDevice(device)) {
+                // Without the Xbox driver nothing here would answer the mode it is waited for.
                 controller = new SwitchProController(device, connection, nextDeviceId++, this,
-                        receivers.quietMs(device, android.os.SystemClock.uptimeMillis()));
+                        prefConfig.usbDriver ? receivers.quietMs(device, android.os.SystemClock.elapsedRealtime()) : 0);
             }
             else if (XboxOneController.canClaimDevice(device)) {
                 controller = new XboxOneController(device, connection, nextDeviceId++, this);

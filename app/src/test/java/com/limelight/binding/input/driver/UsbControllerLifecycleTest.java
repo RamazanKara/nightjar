@@ -41,6 +41,7 @@ import org.robolectric.util.ReflectionHelpers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -281,12 +282,62 @@ public class UsbControllerLifecycleTest {
         assertEquals(EightBitDoReceiver.QUIET_MS, receivers.quietMs(asSwitch, 3000));
         assertEquals("Access came late", EightBitDoReceiver.QUIET_MS - 2500, receivers.quietMs(asSwitch, 5500));
         assertEquals(0, receivers.quietMs(asSwitch, 3000 + EightBitDoReceiver.QUIET_MS));
-        receivers.detached(xbox, 8000);
-        assertTrue(receivers.attached(asSwitch, 9000));
-        receivers.detached(xbox, 14_000);
-        assertFalse("The third time within a minute", receivers.attached(asSwitch, 15_000));
-        receivers.detached(xbox, 80_000);
-        assertTrue(receivers.attached(asSwitch, 81_000));
+        assertTrue(comesBackAsSwitch(receivers, xbox, asSwitch, 7000));
+        assertFalse("The third time within a minute", comesBackAsSwitch(receivers, xbox, asSwitch, 14_000));
+        assertTrue(comesBackAsSwitch(receivers, xbox, asSwitch, 80_000));
+    }
+
+    /** The receiver changes to its Xbox mode and back again. */
+    private static boolean comesBackAsSwitch(EightBitDoReceiver receivers, UsbDevice xbox, UsbDevice asSwitch, long ms) {
+        receivers.detached(asSwitch, ms);
+        assertFalse(receivers.attached(xbox, ms + 1000));
+        receivers.detached(xbox, ms + 2000);
+        return receivers.attached(asSwitch, ms + 3000);
+    }
+
+    @Test
+    public void eachOfSeveralReceiversGetsItsTime() {
+        EightBitDoReceiver receivers = new EightBitDoReceiver();
+        UsbDevice[] xbox = new UsbDevice[4], asSwitch = new UsbDevice[4];
+        for (int i = 0; i < 4; i++) {
+            xbox[i] = UsbPads.device("/dev/bus/usb/001/04" + i, 0x2dc8, 0x3109);
+            asSwitch[i] = UsbPads.switchPro("/dev/bus/usb/001/05" + i);
+            receivers.detached(xbox[i], 1000 + i);
+        }
+        for (int i = 0; i < 4; i++) assertTrue("Receiver " + i, receivers.attached(asSwitch[i], 3000 + i * 100));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(EightBitDoReceiver.QUIET_MS - 500 + i * 100, receivers.quietMs(asSwitch[i], 3500));
+        }
+        assertFalse("Not one of them", receivers.attached(UsbPads.switchPro("/dev/bus/usb/001/060"), 3600));
+
+        // One that came back in its Xbox mode is not away any more.
+        receivers.detached(asSwitch[0], 5000);
+        assertFalse(receivers.attached(xbox[0], 6000));
+        assertFalse("A Pro Controller", receivers.attached(UsbPads.switchPro("/dev/bus/usb/001/061"), 6500));
+    }
+
+    @Test
+    public void withoutTheXboxDriverAReceiverIsNotWaitedFor() throws Exception {
+        getsItsHandshakeAfterASecond(() ->
+                ReflectionHelpers.<PreferenceConfiguration>getField(service.get(), "prefConfig").usbDriver = false);
+    }
+
+    @Test
+    public void sleepCountsToTheTimeAReceiverWasAway() throws Exception {
+        getsItsHandshakeAfterASecond(() ->
+                org.robolectric.shadows.ShadowSystemClock.simulateDeepSleep(java.time.Duration.ofMinutes(1)));
+    }
+
+    private void getsItsHandshakeAfterASecond(Runnable meanwhile) throws Exception {
+        allowSwitchPro();
+        bind(UsbPads.device("/dev/bus/usb/001/001", 1, 1)).start();
+        detach(xboxReceiver());
+        shadowOf(Looper.getMainLooper()).idle();
+        meanwhile.run();
+        attach(UsbPads.switchPro("/dev/bus/usb/001/036"));
+        assertEquals(0, UsbPads.Connection.claims.get());
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
+        UsbPads.await(() -> !UsbPads.Connection.outputs.isEmpty());
     }
 
     @Test
@@ -294,12 +345,12 @@ public class UsbControllerLifecycleTest {
         UsbDevice pad = UsbPads.switchPro("/dev/bus/usb/001/034");
         UsbDeviceConnection connection = Shadow.newInstanceOf(UsbDeviceConnection.class);
         SwitchProController controller = new SwitchProController(pad, connection, 1, listener, 1500);
-        Thread start = new Thread(() -> assertFalse("This pad never answers", controller.start()));
-        start.start();
+        FutureTask<Boolean> started = new FutureTask<>(controller::start);
+        new Thread(started).start();
         UsbPads.await(() -> UsbPads.Connection.claims.get() == 1);
         Thread.sleep(300);
         assertTrue("Claimed, but still left alone", UsbPads.Connection.outputs.isEmpty());
-        start.join();
+        assertFalse("This pad never answers", started.get(10, TimeUnit.SECONDS));
         assertFalse(UsbPads.Connection.outputs.isEmpty());
         controller.stop();
         UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
