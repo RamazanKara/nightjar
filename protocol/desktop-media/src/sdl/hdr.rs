@@ -231,9 +231,15 @@ pub fn refollow_screen_hdr(window: *mut SDL_Window) {
 }
 
 /// `window` (`handle` is its `HWND`) moved, and SDL does not know yet: on another monitor it has
-/// that one's light before SDL's renderer reads it, which is as SDL sees the move.
+/// that one's light before SDL's renderer reads it, which is as SDL sees the move. A minimized
+/// window is on no monitor: Windows puts it far to the left, where the nearest one is not its own.
 #[cfg(windows)]
 pub(crate) fn window_moved(handle: *mut std::ffi::c_void, window: *mut SDL_Window) {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::IsIconic};
+    // SAFETY: a query on a window of this process.
+    if unsafe { IsIconic(HWND(handle)) }.as_bool() {
+        return;
+    }
     let monitor = monitor_under(handle);
     if LAST_MONITOR.swap(monitor, std::sync::atomic::Ordering::Relaxed) != monitor {
         refollow_screen_hdr(window);
