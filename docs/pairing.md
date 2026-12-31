@@ -73,7 +73,7 @@ In Rubylight, choose **Pair a device** on Home or in **Devices**. The QR code an
 - **Android:** choose **Add PC**, then **Scan QR code**, and point the camera at the code; the viewfinder's corners light up when they read a pairing code. Nightjar asks for camera access only at this point; without it, enter the address instead. Devices without a camera do not show the button.
 - **iPhone and iPad:** choose **Add PC**, then **Scan QR code**, and point the camera at the code. The first time, iOS asks for camera access.
 - **Windows, Mac and Linux:** choose **Copy pairing link** under the code on the PC, then **Paste link** in Nightjar's **Add PC** dialog, or paste the link into its address field.
-- **Any device with Nightjar:** choose **Open in Nightjar** under the code, or scan the code with another QR reader and open the link. See [Open a pairing link](#open-a-pairing-link).
+- **Any device with Nightjar:** open the console in that device's browser and choose **Open in Nightjar** under the code, or scan the code with another QR reader and open the link. See [Open a pairing link](#open-a-pairing-link).
 
 Scanned in Nightjar or pasted there, Nightjar adds the PC at the code's address and pairs immediately. It refuses to pair if the PC presents a certificate other than the one named in the code, so a code only pairs with the PC that showed it. A code is consumed by a failed attempt as well as a successful one; scanning a used or expired code again reports that and asks for a new code.
 
