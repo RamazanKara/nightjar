@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import plistlib
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -229,6 +230,43 @@ def check_undocumented(data, *, app_store):
         raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
     if not app_store and not set(UNDOCUMENTED) <= set(found):
         raise ValueError("The Apple TV app lacks its switch to 120 Hz: built with NIGHTJAR_APP_STORE=1?")
+
+
+# What an iPhone's and iPad's way to the Home Screen leaves in a program: the undocumented call and its function
+# (ios_bridge/home_screen.m), and the name of its setting. Ours is quick_suspend, a word of its own.
+HOME_SCREEN = {
+    "suspend": rb"(?<!\w)suspend\0",
+    "nj_ios_go_home": rb"nj_ios_go_home\0",
+    "Home button shows the Home Screen": rb"Home button shows the Home Screen",
+}
+
+
+def loaded_part(data):
+    """A program without its link table (__LINKEDIT, always last): there an unstripped build has the names of
+    Nightjar's own functions, cut into pieces such as "suspend"."""
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        return data
+    at = 32
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        command, size = struct.unpack_from("<II", data, at)
+        if command == 0x19 and data[at + 8 : at + 24].rstrip(b"\0") == b"__LINKEDIT":
+            return data[: struct.unpack_from("<Q", data, at + 40)[0]]
+        at += size
+    return data
+
+
+def check_home_screen(data, *, app_store):
+    """As check_undocumented, for iPhone and iPad."""
+    loaded = loaded_part(data)
+    found = [
+        name
+        for name, pattern in HOME_SCREEN.items()
+        if re.search(pattern, data if name == "nj_ios_go_home" else loaded)
+    ]
+    if app_store and found:
+        raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
+    if not app_store and "suspend" not in found:
+        raise ValueError("The iPhone app lacks its way to the Home Screen: built with NIGHTJAR_APP_STORE=1?")
 
 
 def check_top_shelf_info(info, extension):
@@ -456,6 +494,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         bundle = check_tvos_extensions(app, info, top_shelf=top_shelf, platform=platform, arch=arch,
                                        max_minos=max_minos)
     else:
+        check_home_screen((app / info["CFBundleExecutable"]).read_bytes(), app_store=app_store)
         bundle = app / "PlugIns/NightjarWidget.appex"
         if not (bundle / "Info.plist").is_file():
             raise ValueError("Missing NightjarWidget.appex or its Info.plist")

@@ -7,7 +7,7 @@
     body --version X.Y.Z --body <file>     adds "they follow" to a new release's text (release.yml)
 
 `plan` without a tag takes the latest release. With --wait-for-tests, which is how it starts without a person, a
-release candidate gets one try, and one whose tests failed only a warning. The tests ran in the Rubylight repository, where Nightjar is
+beta gets one try, and one whose tests failed only a warning. The tests ran in the Rubylight repository, where Nightjar is
 developed: a tag's commit has the same files there as the commit it was mirrored from. A package that a
 published release already has is never replaced.
 """
@@ -26,7 +26,7 @@ WORKFLOWS = {"nightjar-macos.yml": "Mac", "nightjar-ios.yml": "iPhone, iPad and 
 # The code of the Apple apps and their version. nightjar-macos.yml and nightjar-ios.yml run for a few shared
 # Android files as well, but a release that changes only its Android app gets no Mac run.
 MAC_FILES = ("client/protocol/", "client/scripts/", "client/app/build.gradle")
-TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?")
+TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(-beta\.[0-9]+)?")
 BEGIN, END = "<!-- apple -->", "<!-- /apple -->"
 # Published with every stable release, so that AltStore's address keeps answering; only this one is replaced.
 IOS_SOURCE = "nightjar-source.json"
@@ -134,9 +134,9 @@ class Untested(Exception):
     """The Mac run that started this did not test the release."""
 
 
-def tests(tag, rc, tested=""):
+def tests(tag, beta, tested=""):
     commit = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{tag}")
-    if rc:  # Its tag is one commit on top of main that only sets the version.
+    if beta:  # Its tag is one commit on top of main that only sets the version and adds its text.
         commit = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{commit['parents'][0]['sha']}")
     tree = commit["commit"]["tree"]["sha"]
     origin = next((c["oid"] for c in client_commits() if c["file"] and c["file"]["oid"] == tree), None)
@@ -171,7 +171,7 @@ def release(tag):
 
 
 def gone(tag):
-    """Whether a full release has deleted this candidate."""
+    """Whether this beta was deleted, because a full release replaced it."""
     try:
         release(tag)
     except subprocess.CalledProcessError as error:
@@ -180,7 +180,7 @@ def gone(tag):
 
 
 def tried(tag):
-    """The page of an earlier run that needed a Mac for this candidate. release-apple.yml names its runs after the tag."""
+    """The page of an earlier run that needed a Mac for this beta. release-apple.yml names its runs after the tag."""
     repository = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions"
     for run in api(f"{repository}/workflows/release-apple.yml/runs?per_page=100")["workflow_runs"]:
         # One that ended well built everything, or nothing because the tests still ran.
@@ -219,8 +219,8 @@ def plan(args):
     # A release from before this workflow has no such text and is left alone.
     body = found["body"].replace("\r\n", "\n")
     repair = bool(present) and BEGIN in body and text(version, present) not in body
-    candidate = bool(match[2]) and args.wait_for_tests
-    if candidate and any(missing.values()) and (run := tried(tag)):
+    by_itself = bool(match[2]) and args.wait_for_tests
+    if by_itself and any(missing.values()) and (run := tried(tag)):
         print(f"::notice::{tag} had its try, and only a person starts another: {run}")
         missing = dict.fromkeys(missing, False)
     elif any(missing.values()):
@@ -230,8 +230,8 @@ def plan(args):
             print(f"::notice::the Mac run on {args.tested} tested other code than {tag}'s; nothing to do")
             results, missing = {}, dict.fromkeys(missing, False)
         failed = [WORKFLOWS[name] for name, result in results.items() if result == "failed"]
-        if failed and candidate:
-            # Nobody has to act: Rubylight shows the failed run, and the next candidate gets its own.
+        if failed and by_itself:
+            # Nobody has to act: Rubylight shows the failed run, and the next beta gets its own.
             print(f"::warning::{tag} gets no Apple packages: the tests for {' and '.join(failed)} failed or were cancelled")
             missing = dict.fromkeys(missing, False)
         elif failed:
@@ -317,7 +317,7 @@ def main():
         try:
             (plan if args.command == "plan" else publish)(args)
         except subprocess.CalledProcessError:
-            if "-rc." not in args.tag or not gone(args.tag):
+            if "-beta." not in args.tag or not gone(args.tag):
                 raise
             print(f"::notice::{args.tag} is gone: a full release replaced it")
     else:

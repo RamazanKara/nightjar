@@ -15,6 +15,7 @@ fn rules(desktop_pointer: bool) -> Rules {
         clicks: Some(ClickRules {
             nav_buttons: true,
             shift_wheel_vertical: false,
+            scroll_speed: 100,
             pointer: desktop_pointer.then_some(PointerMap {
                 rect: (0.0, 0.0, 1920.0, 1080.0),
                 flipped: false,
