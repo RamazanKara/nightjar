@@ -675,9 +675,11 @@ def build_widget(app, info, sdk, arch):
 
 
 def check_extension_entry(binary):
-    """A widget that starts at its own main crashes at launch, though it builds, signs and installs."""
-    if "_NSExtensionMain" not in output("nm", "-u", binary).split():
-        raise RuntimeError(f"{binary.name} does not start at _NSExtensionMain")
+    """The verifier's check, for the builds nothing verifies afterwards."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+    import verify_ios_bundle
+
+    verify_ios_bundle.check_extension_entry(binary)
 
 
 def write_app_group(path, info):
@@ -713,6 +715,7 @@ def build_top_shelf(app, info, sdk, arch, entitlements):
         str(DESKTOP / "packaging/tvos/NightjarTopShelf.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "tvos", simulator, deploy)
+    check_extension_entry(binary)
     check_principal_class(binary, TOP_SHELF_CLASS)
     subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements", str(entitlements), str(bundle)], check=True)
 
