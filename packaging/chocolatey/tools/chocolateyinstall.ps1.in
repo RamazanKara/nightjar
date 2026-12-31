@@ -1,9 +1,12 @@
 $ErrorActionPreference = 'Stop'
 
-# Nightjar updates itself too: never put an older or the same version over it.
+# Nightjar updates itself too: never put an older or the same version over it. Only a beta (8.3.2-beta.1)
+# makes room for the release of its own number.
 $installed = Get-UninstallRegistryKey -SoftwareName 'Nightjar' | Select-Object -First 1
-$present = "$($installed.DisplayVersion)" -as [version]
-if ($present -and $present -ge [version]'@VERSION@' -and -not $env:ChocolateyForce) {
+$present = "$($installed.DisplayVersion)"
+$number = ($present -split '[-+]')[0] -as [version]
+$newer = $number -gt [version]'@VERSION@' -or ($number -eq [version]'@VERSION@' -and $present -notlike '*-*')
+if ($newer -and -not $env:ChocolateyForce) {
   Write-Host "Nightjar $present is already installed."
   return
 }

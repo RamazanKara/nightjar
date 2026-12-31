@@ -158,6 +158,7 @@ public class WrittenTimesTest {
         system.whileAsking = () -> { };
         times.tick(nowNs += 100 * MS);
         assertNull(times.describe());
+        assertEquals("nothing measured yet", -1, times.measuredLagNs());
         // One has just left: it is not even asked.
         int asked = system.asked.size();
         system.answer(0, 0);
@@ -379,6 +380,7 @@ public class WrittenTimesTest {
             times.tick(nowNs += 100 * MS);
         }
         assertEquals(2 * MS, times.lagNs());
+        assertEquals(2 * MS, times.measuredLagNs());
     }
 
     @Test @Config(sdk = 32) public void upToAndroid12AnOpenPictureNeedsAllOfTheTime() {

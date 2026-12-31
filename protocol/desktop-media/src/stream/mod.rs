@@ -576,6 +576,10 @@ pub struct Streaming {
     pub overlay_size: u32,
     /// The size as last kept in the settings; see `take_overlay_size_change`.
     overlay_size_kept: u32,
+    /// The values Compact shows; the Control Center's list changes them.
+    pub compact_metrics: u32,
+    /// Those as last kept in the settings; see `take_compact_metrics_change`.
+    compact_metrics_kept: u32,
     /// The overlay as last kept in the settings; see `take_overlay_change`.
     overlay_kept: (bool, OverlayMode, OverlayCorner),
     /// The stream menu's other settings as last kept; see `keep_menu_changes`.
@@ -615,6 +619,9 @@ pub struct Streaming {
     render_device_lost: bool,
     /// The Settings section to open once the stream has ended, as the Control Center's Controller settings asks.
     pub settings_after: Option<&'static str>,
+    /// The player hid the floating button where its setting shows it, or the other way around, until
+    /// the Control Center opens or the stream ends.
+    pub floating_button_turned: bool,
     /// The Control Center's Controller settings was chosen once: the second choice leaves the stream.
     pub settings_asked: bool,
     /// Nightjar closes once this stream ends (a command-line start that quits on exit, an autostream
@@ -874,6 +881,31 @@ pub struct Streaming {
 }
 
 impl Streaming {
+    /// Compact's line with the player's own choice of values; None while that is a new install's
+    /// ([`Overlay::compact`]). Made when the overlay is drawn, once per window.
+    pub fn compact_choice(&self) -> Option<overlay::Compact> {
+        (self.compact_metrics != nightjar_policy::overlay::COMPACT_METRICS).then(|| {
+            overlay::chosen(
+                &self.last_measures,
+                self.compact_metrics,
+                self.hardware.as_ref(),
+            )
+        })
+    }
+
+    /// When the PC took the readings the overlay has now.
+    pub fn hardware_sampled_at(&self) -> Option<i64> {
+        self.hardware.as_ref().map(|pc| pc.sampled_at_unix_ms)
+    }
+
+    /// Whether the overlay in view shows the host's readings, which are only asked for then.
+    fn shows_hardware(&self) -> bool {
+        self.overlay_visible
+            && (!self.overlay_mode.one_line()
+                || self.overlay_mode == OverlayMode::Compact
+                    && self.compact_metrics & nightjar_policy::overlay::METRIC_HOST_HW != 0)
+    }
+
     /// Whether the compact overlay appends device battery percentage and local clock time.
     pub fn compact_overlay_device_info(&self) -> bool {
         // An Apple TV has no battery and shows the time itself: the row is hidden there too.
@@ -1214,9 +1246,10 @@ impl Streaming {
         self.ime_guard.sync(want_suspended);
     }
 
-    /// Whether the optional floating Control Center button is enabled for this stream.
+    /// Whether the optional floating Control Center button is on now: its setting, or the other way
+    /// around while the player has [turned](Self::floating_button_turned) it.
     pub fn floating_button_enabled(&self) -> bool {
-        self.settings.floating_stream_button
+        self.settings.floating_stream_button != self.floating_button_turned
     }
 
     /// Whether the floating button stands in for the tap that opens the Control Center, which the

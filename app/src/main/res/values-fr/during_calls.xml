@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">Pendant les appels</string>
-    <string name="summary_list_during_calls">« Continuer à jouer » garde le son du jeu et le micro pendant les appels d’autres applications, comme un chat vocal, mais Android peut réserver le micro à l’appel. Un appel téléphonique met toujours les deux en pause.</string>
+    <string name="summary_list_during_calls">« Continuer à jouer » garde le son du jeu et le micro pendant les appels d’autres applications, comme un chat vocal, mais Android peut réserver le micro à l’appel. Un appel téléphonique met toujours les deux en pause. Le son du jeu baisse aussi pendant que l’assistant ou une application de navigation parle, sauf avec « Continuer à jouer ».</string>
     <string name="during_calls_pause">Mettre en pause le son et le micro</string>
     <string name="during_calls_keep">Continuer à jouer</string>
     <string name="call_paused_stream">Le son du jeu et le micro sont en pause pendant votre appel</string>
+    <string name="spoken_over_stream">Le son du jeu baisse pendant que l’assistant ou la navigation parle. « Pendant les appels », dans les réglages audio, désactive cela.</string>
 </resources>

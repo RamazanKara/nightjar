@@ -21,6 +21,7 @@ fn choices(ios: bool) -> impl Iterator<Item = FingerTapAction> {
         A::Keyboard,
         A::PcKeyboard,
         A::OnScreenControls,
+        A::FloatingButton,
         A::RightClick,
         A::Escape,
         A::None,

@@ -8,7 +8,7 @@ use nightjar_policy::control_center::{Dock, Module};
 
 use super::super::{design_tokens as tokens, space};
 use super::geometry;
-use super::tile::{self, Item, Look};
+use super::tile::{self, Item, Look, item_id};
 use crate::glyphs::Icon;
 use crate::strings::{en, tr};
 
@@ -52,16 +52,32 @@ pub fn tab_id(tab: Module) -> Id {
     Id::unique(("control-center-tab", tab.key()))
 }
 
-/// The modules `dock` holds, as tiles that open them. `state` is what stands under a module's name.
+/// The grid's tile that leaves the stream for Nightjar's settings.
+pub const SETTINGS: &str = "app_settings";
+
+/// What a tile of the grid opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opened {
+    Module(Module),
+    Settings,
+}
+
+/// The modules `dock` holds, as tiles that open them, and Settings last where the stream can be left for
+/// them. `state` is what stands under a module's name.
 pub fn grid<'a>(
     ui: &mut Ui,
     dock: &Dock,
+    settings: bool,
     state: impl Fn(Module) -> Option<Cow<'a, str>>,
-) -> Option<Module> {
+) -> Option<Opened> {
     let least = geometry::room(ui.ctx()).target();
     let width = ui.available_width();
     let cell = ((width - GAP * (COLUMNS as f32 - 1.0)) / COLUMNS as f32).floor();
-    let items: Vec<(Module, Item<'_>)> = dock
+    let settings = settings.then(|| {
+        let item = Item::new(SETTINGS, Icon::Sliders, tr("Settings"));
+        (Opened::Settings, item_id(SETTINGS), item)
+    });
+    let items: Vec<(Opened, Id, Item<'_>)> = dock
         .pages
         .iter()
         .map(|page| {
@@ -70,15 +86,16 @@ pub fn grid<'a>(
                 state: state(module),
                 ..Item::new(module.key(), icon(module), tab_label(module))
             };
-            (module, item)
+            (Opened::Module(module), tab_id(module), item)
         })
+        .chain(settings)
         .collect();
     let font = [14.0, 13.0, 12.0]
         .into_iter()
         .find(|font| {
             items
                 .iter()
-                .all(|(_, item)| tile::need(ui, item, *font) <= cell)
+                .all(|(_, _, item)| tile::need(ui, item, *font) <= cell)
         })
         .unwrap_or(12.0);
     let look = Look { font, filled: true };
@@ -87,20 +104,20 @@ pub fn grid<'a>(
     let size = vec2(width, rows * (height + GAP) - GAP);
     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
     let mut opened = None;
-    for (place, (module, item)) in items.iter().enumerate() {
+    for (place, (opens, id, item)) in items.iter().enumerate() {
         let (column, row) = ((place % COLUMNS) as f32, (place / COLUMNS) as f32);
         let min = pos2(
             area.left() + column * (cell + GAP),
             area.top() + row * (height + GAP),
         );
         let rect = Rect::from_min_size(min, vec2(cell, height));
-        let response = tile::tile(ui, rect, tab_id(*module), item, look);
+        let response = tile::tile(ui, rect, *id, item, look);
         if place == 0 && ui.ctx().memory(|m| m.focused().is_none()) {
             response.request_focus();
         }
         if response.clicked() {
             response.request_focus();
-            opened = Some(*module);
+            opened = Some(*opens);
         }
     }
     opened

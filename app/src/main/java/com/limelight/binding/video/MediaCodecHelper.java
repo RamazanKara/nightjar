@@ -115,6 +115,27 @@ public class MediaCodecHelper {
         return MediaCodecCapabilities.hasAv1Decoder();
     }
 
+    /**
+     * Whether HDR10+ takes longer than HDR10 on an HEVC or AV1 decoder of this device, so that it is the player's
+     * choice. Opens a decoder the first time it is asked about it. Needs no {@link #initialize}.
+     */
+    public static boolean hdr10PlusAddsDelay() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        for (MediaCodecInfo decoder : MediaCodecDiscovery.getMediaCodecList()) {
+            if (decoder.isEncoder() || decoder.isAlias() || !VendorLowLatencyKeys.isQualcommDecoder(decoder.getName())) continue;
+            for (String mime : decoder.getSupportedTypes()) {
+                if (("video/hevc".equals(mime) || "video/av01".equals(mime)) && losesHdr10PlusWithFence(decoder.getName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static boolean losesHdr10PlusWithFence(String decoderName) {
+        return VendorLowLatencyKeys.losesHdr10PlusWithFence(decoderName, getIntegerVendorParameters(decoderName));
+    }
+
     static boolean isMediaTekDecoder(String decoderName) {
         return MediaCodecCapabilities.isMediaTekDecoder(decoderName);
     }

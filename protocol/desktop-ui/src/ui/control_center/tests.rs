@@ -100,6 +100,8 @@ struct Demo {
     guests: nightjar_policy::http::SessionGuests,
     lang: Option<crate::strings::Lang>,
     chosen: Option<Chosen>,
+    /// More's grid has the tile that leaves for the settings.
+    settings_tile: bool,
     shown: Shown,
     /// The tiles that were pressed, and what the last question was answered with.
     pressed: Vec<&'static str>,
@@ -177,6 +179,7 @@ impl Demo {
             guests: Default::default(),
             lang: None,
             chosen: None,
+            settings_tile: false,
             shown: Shown::default(),
             pressed: Vec::new(),
             answer: None,
@@ -373,12 +376,16 @@ impl Demo {
                 })
             }
             View::More => page(ctx, state, &dock, &frame, back, |ui, _| {
-                let opened = grid(ui, &dock, |module| match module {
+                let opened = grid(ui, &dock, self.settings_tile, |module| match module {
                     Module::Picture => Some(self.editor().standing(self.kbps).into()),
                     Module::Audio => Some("75%".into()),
                     _ => None,
                 });
-                self.chosen = opened.map(|module| Chosen::Tile(module.key()));
+                match opened {
+                    Some(Opened::Module(module)) => self.chosen = Some(Chosen::Tile(module.key())),
+                    Some(Opened::Settings) => self.pressed.push(SETTINGS),
+                    None => {}
+                }
             }),
             View::Module => page(ctx, state, &dock, &frame, back, |ui, tab| {
                 if self.editing_favorites {

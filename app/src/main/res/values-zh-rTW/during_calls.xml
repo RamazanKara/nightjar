@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">通話期間</string>
-    <string name="summary_list_during_calls">選擇「繼續玩」後，在語音聊天等其他應用程式的通話中，遊戲聲音和麥克風會保持開啟，但 Android 可能只將麥克風分配給通話。電話通話一律會暫停兩者。</string>
+    <string name="summary_list_during_calls">選擇「繼續玩」後，在語音聊天等其他應用程式的通話中，遊戲聲音和麥克風會保持開啟，但 Android 可能只將麥克風分配給通話。電話通話一律會暫停兩者。除非選擇「繼續玩」，否則語音助理或導航應用程式說話時，遊戲聲音也會變小。</string>
     <string name="during_calls_pause">暫停聲音和麥克風</string>
     <string name="during_calls_keep">繼續玩</string>
     <string name="call_paused_stream">通話期間，遊戲聲音和麥克風已暫停</string>
+    <string name="spoken_over_stream">語音助理或導航說話時，遊戲聲音會變小。可在音訊設定的「通話期間」中關閉。</string>
 </resources>

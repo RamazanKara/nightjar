@@ -988,12 +988,28 @@ impl<'a> Combo<'a> {
         Self(self.0.width(width))
     }
 
+    /// The button never grows past the width it has: a longer choice ends in "…" there.
+    pub fn truncate(self) -> Self {
+        Self(self.0.truncate())
+    }
+
     pub fn show_ui<R>(
         self,
         ui: &mut Ui,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
-        self.show(ui, None, add)
+        self.show(ui, None, false, add)
+    }
+
+    /// [`Self::show_ui`] for a list to choose several options from ([`many_option`]): a pick, by pointer,
+    /// key, controller or remote, leaves it open and the focus where it is, until Escape or B.
+    pub fn show_many_ui<R>(
+        self,
+        ui: &mut Ui,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        let outside = egui::PopupCloseBehavior::CloseOnClickOutside;
+        Self(self.0.close_behavior(outside)).show(ui, None, true, add)
     }
 
     /// [`Self::show_ui`] with a search over its options: `add` lists those that `words` finds, and closes
@@ -1006,14 +1022,16 @@ impl<'a> Combo<'a> {
     ) -> egui::InnerResponse<Option<R>> {
         let typed = std::cell::RefCell::new(words);
         let outside = egui::PopupCloseBehavior::CloseOnClickOutside;
-        Self(self.0.close_behavior(outside))
-            .show(ui, Some(&typed), |ui| add(ui, typed.borrow().as_str()))
+        Self(self.0.close_behavior(outside)).show(ui, Some(&typed), false, |ui| {
+            add(ui, typed.borrow().as_str())
+        })
     }
 
     fn show<R>(
         self,
         ui: &mut Ui,
         search: Option<&std::cell::RefCell<&mut String>>,
+        many: bool,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
         let under = ui.painter().add(egui::Shape::Noop);
@@ -1087,7 +1105,8 @@ impl<'a> Combo<'a> {
                     // egui closes the list only on the pointer's click. Enter (a controller's A) and
                     // Space pick an option too. Close only when it was pressed inside the list, so
                     // the same key on the button can still open it.
-                    if ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space))
+                    if !many
+                        && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space))
                         && option.clicked()
                     {
                         ui.close();
@@ -1097,7 +1116,7 @@ impl<'a> Combo<'a> {
             })
         });
         let response = &shown.inner.response;
-        combo_focus(ui, response, first_option, typing);
+        combo_focus(ui, response, first_option, typing, many);
         if super::safe_area::duo(ui.ctx()).is_some()
             && ui.layer_id().order == egui::Order::Background
             && egui::ComboBox::is_open(ui.ctx(), response.id)
@@ -1133,6 +1152,19 @@ impl<'a> Combo<'a> {
     }
 }
 
+/// An option of a list to choose several from ([`Combo::show_many_ui`]), with a check mark while it is on.
+pub(super) fn many_option(ui: &mut Ui, on: bool, name: &str) -> Response {
+    const MARK: f32 = 18.0;
+    let mark = egui::IdSalt::new("chosen");
+    let atoms = (egui::Atom::custom(mark, Vec2::splat(MARK)), name);
+    let drawn = egui::Button::selectable(on, atoms).atom_ui(ui);
+    if let Some(rect) = drawn.rect(mark).filter(|_| on) {
+        let ink = ui.style().visuals.selection.stroke.color;
+        icons::paint(ui.painter(), Icon::Check, rect, ink);
+    }
+    drawn.response
+}
+
 /// egui's options in a drop-down's list as rows of the menu: tall enough for a finger, the current
 /// one on the neutral selected fill.
 fn combo_list_style(ui: &mut Ui) {
@@ -1152,12 +1184,25 @@ fn combo_list_style(ui: &mut Ui) {
     }
 }
 
+/// Whether the list open now is one of [`Combo::show_many_ui`], which no choice closes.
+pub(super) fn list_of_many_open(ctx: &egui::Context) -> bool {
+    let drawn = ctx.data(|d| d.get_temp::<u64>(Id::unique("list-of-many")));
+    drawn == Some(ctx.cumulative_frame_nr())
+}
+
 /// egui leaves focus on the combo button when its list opens, so a controller or the keyboard has
 /// to press Down once before the first option is highlighted, as if an empty option sat above it.
 /// When the list opens from a key press (not a pointer click), move focus onto its first option at
 /// once. On Escape or acceptance, return to the button before the focused option disappears.
-/// `typing`: the keys were for the search over the options.
-fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>, typing: bool) {
+/// `typing`: the keys were for the search over the options. `many`: accepting an option keeps the list
+/// and the focus in it.
+fn combo_focus(
+    ui: &Ui,
+    button: &Response,
+    first_option: Option<egui::Id>,
+    typing: bool,
+    many: bool,
+) {
     let open = egui::ComboBox::is_open(ui.ctx(), button.id);
     let was_open = ui.data_mut(|d| {
         let key = button.id.with("combo-was-open");
@@ -1165,6 +1210,10 @@ fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>, typin
         d.insert_temp(key, open);
         was
     });
+    if many && open {
+        let frame = ui.ctx().cumulative_frame_nr();
+        ui.data_mut(|d| d.insert_temp(Id::unique("list-of-many"), frame));
+    }
     let Some(first) = first_option.filter(|_| !(open && typing)) else {
         return;
     };
@@ -1172,9 +1221,9 @@ fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>, typin
     if open && !was_open && by_key {
         ui.ctx().memory_mut(|m| m.request_focus(first));
         ui.ctx().request_repaint();
-    } else if was_open && (by_key || ui.input(|i| {
+    } else if was_open && (by_key && !many || ui.input(|i| {
         i.key_pressed(Key::Escape)
-            || i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click))
+            || !many && i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click))
     })) {
         // Escape clears egui focus. Enter and a screen reader's click close the popup after
         // the page draws. Return to this control so the next D-pad press carries on here.

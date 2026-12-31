@@ -190,3 +190,40 @@ fn windows_device_path_extracts_pnp_instance_id() {
     );
     assert_eq!(windows_instance_id_from_device_path("/dev/hidraw3"), None);
 }
+
+/// A forwarded controller's presses are not seen here, so the screen's timer has to know of it.
+#[test]
+fn a_forwarded_controller_counts_as_input_as_long_as_it_is_forwarded() {
+    struct Classed(u16, u8);
+    impl UsbDevice for Classed {
+        fn describe(&self) -> wire::Device {
+            wire::Device { vendor: self.0, ..Default::default() }
+        }
+        fn class(&self) -> u8 {
+            self.1
+        }
+        fn submit(&self, _: Transfer, _: Completion) {}
+        fn unlink(&self, _: u32) {}
+        fn close(&self) {}
+    }
+    for (vendor, class, input) in [
+        (0x1234, 0x03, true),  // HID
+        (0x045E, 0xFF, true),  // An Xbox controller
+        (0x054C, 0x01, true),  // A DualSense, whose first interface is its sound
+        (0x1234, 0x00, true),  // Not told
+        (0x1234, 0x01, false), // A headset
+        (0x1234, 0x08, false), // A drive
+        (0x1234, 0x0E, false), // A camera
+    ] {
+        let registry = Registry::new();
+        let done = crate::screen_rest::done_so_far();
+        let device = Arbitrated::wrap(
+            Arc::new(Classed(vendor, class)),
+            registry.claim(1, self::device("1-2", vendor, 2)),
+        );
+        assert_eq!(registry.takes_input(), input, "{vendor:04x} {class:02x}");
+        assert_eq!(crate::screen_rest::done_so_far() != done, input, "attaching it");
+        device.close();
+        assert!(!registry.takes_input());
+    }
+}

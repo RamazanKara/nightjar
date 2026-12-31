@@ -464,6 +464,27 @@ fn preview_look(ctx: &Context, settings: &crate::config::Settings, ui_zoom: u32)
     )
 }
 
+/// Compact's line with the chosen values, as a good stream has them.
+fn compact_sample(saved: u32) -> String {
+    use crate::strings::trf;
+    use nightjar_policy::overlay::{
+        METRIC_BITRATE, METRIC_DECODE, METRIC_FPS, METRIC_RTT_LOSS, METRICS, shown_metrics,
+    };
+    let shown = shown_metrics(saved);
+    let values = METRICS.into_iter().filter(|metric| shown & metric != 0);
+    let words = values.map(|metric| match metric {
+        METRIC_FPS => "119.9 fps".to_owned(),
+        METRIC_DECODE => trf("{} ms decode", &[&"4.6"]),
+        METRIC_BITRATE => trf("{} Mbps", &[&"45.0"]),
+        METRIC_RTT_LOSS => {
+            let loss = trf("{}% loss", &[&"0.0"]);
+            format!("{} · {loss}", trf("{} ms RTT", &[&8]))
+        }
+        _ => "CPU 23% GPU 61% 64°C".to_owned(),
+    });
+    words.collect::<Vec<_>>().join(" · ")
+}
+
 /// A short sample at the size and opacity the player will see in the stream.
 pub(super) fn preview(ui: &mut Ui, settings: &crate::config::Settings, ui_zoom: u32) {
     use crate::config::OverlayMode;
@@ -487,11 +508,7 @@ pub(super) fn preview(ui: &mut Ui, settings: &crate::config::Settings, ui_zoom: 
                 },
             ),
             OverlayMode::Compact => {
-                let mut text = format!(
-                    "119.9 fps · {} · {}",
-                    trf("{} ms RTT", &[&8]),
-                    trf("{}% loss", &[&"0.0"])
-                );
+                let mut text = compact_sample(settings.compact_overlay_metrics);
                 if settings.compact_overlay_device_info {
                     text.push_str(" · 71% · 18:30");
                 }

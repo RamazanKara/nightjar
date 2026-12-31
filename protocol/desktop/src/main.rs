@@ -205,6 +205,12 @@ struct App {
     network_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// Until when the start in `network_launch` waits for the window's HDR report.
     hdr_wait: Option<Instant>,
+    /// "Play in SDR" on the card of a start refused for want of HDR: this start, and its next
+    /// tries from that card, leave HDR out.
+    sdr_once: bool,
+    /// The screen's own HDR over an HDR stream.
+    #[cfg(windows)]
+    hdr_switch: nightjar_desktop_media::hdr_switch::HdrSwitch,
     /// The start a failed start's card offers to make again (`Command::RetryLaunch`).
     failed_launch: Option<(u64, i32, bool, LaunchKind)>,
     /// What the player chose in the stream `failed_launch` goes back to.
@@ -243,6 +249,8 @@ struct App {
     hdr_note: Option<String>,
     /// The launcher keeps the screen awake for a while after controller input or a stream.
     screen_awake: sdl::LauncherAwake,
+    /// A stream lets go of the screen after a time without input ("Screen during a stream").
+    stream_screen: nightjar_desktop_media::screen_rest::StreamScreen,
     /// What the stream being started plays without, straight to the display without the GPU renderer
     /// (`kms::without_gpu`): its start says so.
     kms_notes: Vec<String>,
@@ -1167,6 +1175,10 @@ fn init_app_inner(
     // The Apple TV app draws the webOS app's TV interface: a remote or a controller, no touch.
     launcher.tv = cfg!(target_os = "tvos");
     launcher.hdr_display = sdl::display_hdr_capable(window, renderer);
+    #[cfg(windows)]
+    {
+        launcher.hdr_switchable = sdl::screen_hdr_switchable(window);
+    }
     launcher.profiles.screen = screen_of(window);
     external_display::refresh(&mut launcher.profiles, true);
     launcher.hdr_calibration_store = store.hdr_calibrations();
@@ -1435,6 +1447,8 @@ fn init_app_inner(
     {
         return Err(error.clone());
     }
+    #[cfg(windows)]
+    let hdr_screens = store.dir().join("hdr-screens");
     let mut app = App {
         window,
         renderer,
@@ -1499,6 +1513,13 @@ fn init_app_inner(
         rate_page: Default::default(),
         network_launch: None,
         hdr_wait: None,
+        sdr_once: false,
+        #[cfg(windows)]
+        hdr_switch: nightjar_desktop_media::hdr_switch::HdrSwitch::new(
+            hdr_screens,
+            Arc::new(nightjar_desktop_media::hdr_switch::windows::Desktop),
+            waker.clone(),
+        ),
         failed_launch: None,
         kept: Default::default(),
         links,
@@ -1522,6 +1543,7 @@ fn init_app_inner(
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: None,
         screen_awake: sdl::LauncherAwake::default(),
+        stream_screen: Default::default(),
         kms_notes: Vec::new(),
         packed_note: None,
         pyrowave_note: None,
@@ -1644,6 +1666,13 @@ impl App {
 fn finish_app(mut app: App) -> Result<(), String> {
     eprintln!("nightjar: leaving");
     app.shutdown();
+    // The window is gone, and a fullscreen mode with it: the screen goes back last, after the
+    // second screen has put back its own.
+    #[cfg(windows)]
+    {
+        nightjar_desktop_media::second_screen::wait_ended();
+        app.hdr_switch.finish();
+    }
     if app.autostream.as_ref().is_some_and(|a| a.failed) {
         logpipe::shutdown();
         std::process::exit(2);

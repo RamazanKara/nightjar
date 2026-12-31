@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">自動</string>
     <string name="audio_passthrough_ac3">Dolby Digital (AC3) のみ</string>
     <string name="audio_passthrough_eac3">Dolby Digital Plus (E-AC3) のみ</string>
+    <string name="audio_passthrough_ac3_spdif">光デジタル／ARC 向け Dolby Digital (AC3)</string>
     <string name="audio_passthrough_output_fallback">この出力先またはスピーカー構成は %1$s に対応していないため、Opus を使用します。</string>
     <string name="audio_passthrough_host_fallback">PC で %1$s を確認できなかったため、Opus を使用します。</string>
     <string name="audio_output_stereo_only">この出力先はステレオのみのため、サラウンド音声は 2 チャンネルにまとめて再生されます。</string>

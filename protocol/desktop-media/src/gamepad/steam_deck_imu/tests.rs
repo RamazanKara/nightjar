@@ -542,6 +542,44 @@ fn parses_trackpads_and_back_grips_with_exact_host_roundtrip() {
     assert_eq!((sample.pads[1].pressure * 32767.0).round() as u16, 32767);
 }
 
+/// The screen's timer (`screen_rest`) hears of a finger and of a back button, one at a time, and
+/// not of the motion sensor.
+#[test]
+fn a_finger_or_a_back_button_counts_as_a_person_and_the_motion_sensor_does_not() {
+    use crate::screen_rest::done_so_far;
+    let shared = DeckImuShared::default();
+    shared.sending.store(true, Ordering::Release);
+    shared.host_requested.store(true, Ordering::Release);
+    shared.accel_rate_hz.store(250, Ordering::Release);
+    shared.gyro_rate_hz.store(250, Ordering::Release);
+    let (mut ag, mut gg) = (RateGate::default(), RateGate::default());
+    let mut tracker = DeckTouchTracker::default();
+    let mut now_us = 0;
+    let mut counted = |grips: u32, right_pad: (i16, i16, u16), gyro: [i16; 3]| {
+        let packet = full_deck_packet(
+            DECK_BTN_L_RIGHT_PAD_TOUCH,
+            grips,
+            (0, 0, 0),
+            right_pad,
+            [100, 200, 300],
+            gyro,
+        );
+        let done = done_so_far();
+        shared.prepare_hid(&packet, now_us, &mut ag, &mut gg, &mut tracker);
+        now_us += 4_000;
+        done_so_far() != done
+    };
+    let (here, there) = ((16384, 8192, 20000), (20000, 8192, 20000));
+    assert!(counted(0, here, [0; 3]), "a finger comes down");
+    assert!(!counted(0, here, [400, 500, 600]), "only the sensor moves");
+    assert!(counted(0, there, [0; 3]), "the finger moves");
+    assert!(counted(DECK_BTN_H_R4, there, [0; 3]), "a back button");
+    assert!(
+        !counted(DECK_BTN_H_R4, there, [600, 500, 400]),
+        "held still"
+    );
+}
+
 #[test]
 fn host_requested_automatic_mode_emits_motion_trackpads_and_back_grips() {
     let shared = DeckImuShared::default();

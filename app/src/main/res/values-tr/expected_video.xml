@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">Ekran istenen %1$s Hz yerine %2$s Hz’de kalıyor. Android bir neden belirtmiyor (modlar: %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">Ekran %2$d fps’nin yalnızca %1$d kadarını gösteriyor: Android onu yayın hızının yarısında tutuyor.</string>
     <string name="stream_hdr_mode_unsupported">Bu ekran modu HDR gösteremez, bu yüzden yayın SDR.</string>
+    <string name="stream_hdr_lowers_refresh">Bu ekran HDR’yi yalnızca %1$s Hz’de gösteriyor, bu yüzden yayın %2$s Hz yerine %1$s Hz’de çalışıyor. Daha yüksek hız için HDR’yi kapat.</string>
     <string name="stream_hdr_not_negotiated">HDR istendi ancak bilgisayar HDR video göndermedi, bu yüzden yayın SDR.</string>
     <string name="stream_hdr_host_sdr">HDR istendi ancak bilgisayar SDR bildiriyor. Windows’ta yayınlanan ekran için HDR’yi açın.</string>
     <string name="stream_hdr_no_metadata">HDR açık ancak bilgisayar mastering verisi göndermedi, bu yüzden parlaklık yanlış görünebilir.</string>

@@ -34,8 +34,8 @@ use crate::strings::{tr, trf};
 use crate::update_net::{Native, Transport};
 
 const LATEST: &str = "https://api.github.com/repos/RamazanKara/nightjar/releases/latest";
-/// Beta releases: the newest ten, pre-releases among them.
-const RELEASES: &str = "https://api.github.com/repos/RamazanKara/nightjar/releases?per_page=10";
+/// Beta releases: the newest 30, pre-releases among them.
+const RELEASES: &str = "https://api.github.com/repos/RamazanKara/nightjar/releases?per_page=30";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -73,25 +73,37 @@ pub fn offer(json: &str, current: &str, copy: &CopyKind) -> Result<Option<Releas
     }))
 }
 
-/// Beta releases: the newest version in GitHub's list, a pre-release or a final one, if it is an
-/// update for `current`. A pre-release without this copy's package makes room for the next release
+/// Beta releases: the newest version in GitHub's list, a pre-release or a final one, that this copy
+/// can take. A pre-release without this copy's package makes room for the next release
 /// (`nightjar_policy::update::Release::newest`).
-pub fn offer_beta(json: &str, current: &str, copy: &CopyKind) -> Result<Option<Release>, String> {
+fn newest_listed(
+    json: &str,
+    copy: &CopyKind,
+) -> Result<Option<nightjar_policy::update::Release>, String> {
     let mut releases = nightjar_policy::update::Release::parse_list(json)?;
     releases.retain(has_page);
-    let newest =
-        nightjar_policy::update::Release::newest(releases, copy.waits_for_package(), |release| {
+    Ok(nightjar_policy::update::Release::newest(
+        releases,
+        copy.waits_for_package(),
+        |release| {
             // A copy that only links to the release page needs no package.
             copy.asset_names(&version(release)).is_empty()
                 || asset_for(release, copy) != Err(Failure::NoInstaller)
-        });
-    Ok(newest
-        .filter(|release| release.is_offered_to(current, true))
-        .map(|release| Release {
-            version: version(&release),
-            asset: asset_for(&release, copy),
-            url: release.html_url,
-        }))
+        },
+    ))
+}
+
+/// The `newest` of the list, if it is an update for `current`.
+fn offer_beta(
+    newest: nightjar_policy::update::Release,
+    current: &str,
+    copy: &CopyKind,
+) -> Option<Release> {
+    newest.is_offered_to(current, true).then(|| Release {
+        version: version(&newest),
+        asset: asset_for(&newest, copy),
+        url: newest.html_url,
+    })
 }
 
 fn has_page(release: &nightjar_policy::update::Release) -> bool {
@@ -373,8 +385,18 @@ impl Updates {
             return false;
         }
         self.beta = beta;
-        // Off: a beta found a moment ago is not offered any more. One already on its way finishes.
-        if !beta
+        // A Check for updates now still waiting asked for the other kind of release.
+        if self.asked.take().is_some() {
+            self.last_check_status = crate::ui::UpdateCheckStatus::Idle;
+        }
+        self.withdraw_beta();
+        beta
+    }
+
+    /// With Beta releases off, a beta found earlier is not offered any more. One already on its way
+    /// finishes; if it stops or fails, its notice goes too.
+    fn withdraw_beta(&mut self) {
+        if !self.beta
             && self.job.is_none()
             && (self.found.as_ref()).is_some_and(|found| !is_final(&found.version))
         {
@@ -382,7 +404,6 @@ impl Updates {
             self.failure = None;
             self.last_check_status = crate::ui::UpdateCheckStatus::Idle;
         }
-        beta
     }
 
     /// Check for updates now: one check, asked for by the user. False when this copy doesn't check
@@ -561,6 +582,7 @@ impl Updates {
         {
             eprintln!("nightjar: update: leftover {}: {e}", part.display());
         }
+        self.withdraw_beta();
     }
 
     /// Takes in what the threads finished, once per pass of the main loop. A verified download that
@@ -638,6 +660,7 @@ impl Updates {
             Err(failure) => {
                 eprintln!("nightjar: update: {failure:?}");
                 self.failure = Some(failure);
+                self.withdraw_beta();
                 None
             }
         }
@@ -767,9 +790,10 @@ fn failed_attempt(marker: &Path, current: &str) -> Option<Attempt> {
         .filter(|attempt| nightjar_policy::update::newer_release_tag(&attempt.version, current))
 }
 
-/// Asks GitHub once, with `beta` for its list of releases instead of the latest one. Its answer
-/// counts as a check in `last_check_file`, also a refusal for asking too often. Offline, or with GitHub out of reach, nothing was checked: the next launch asks
-/// again, as on Android.
+/// Asks GitHub, with `beta` for its list of releases, and for the latest full one only when nothing
+/// in the list is for this copy. Its answer counts as a check in `last_check_file`, also a refusal
+/// for asking too often. Offline, or with GitHub out of reach, nothing was checked: the next launch
+/// asks again, as on Android.
 fn check(
     net: &dyn Transport,
     copy: &CopyKind,
@@ -781,7 +805,19 @@ fn check(
     if !online() {
         return Err("skipped, offline".into());
     }
-    let address = if beta { RELEASES } else { LATEST };
+    let ask = |address| ask(net, address, beta, last_check_file);
+    if beta && let Some(newest) = newest_listed(&ask(RELEASES)?, copy)? {
+        return Ok(offer_beta(newest, current, copy));
+    }
+    offer(&ask(LATEST)?, current, copy)
+}
+
+fn ask(
+    net: &dyn Transport,
+    address: &str,
+    beta: bool,
+    last_check_file: Option<&Path>,
+) -> Result<String, String> {
     let response = self_update::open(net, address, self_update::api_host, true)
         .map_err(|e| format!("{e:?}"))?;
     let status = response.status;
@@ -795,14 +831,7 @@ fn check(
         write_last_check(file, now_ms(), beta);
     }
     match status {
-        200 => {
-            let json = std::str::from_utf8(&body).map_err(|_| "the answer is not UTF-8")?;
-            if beta {
-                offer_beta(json, current, copy)
-            } else {
-                offer(json, current, copy)
-            }
-        }
+        200 => String::from_utf8(body).map_err(|_| "the answer is not UTF-8".into()),
         403 | 429 => Err(format!("GitHub rate limit (HTTP {status})")),
         _ => Err(format!("GitHub answered HTTP {status}")),
     }

@@ -59,6 +59,11 @@ pub const BURST_RUN_VOTES: u32 = 2;
 /// A run of late samples longer than this is no transition and votes in full.
 pub const BURST_LONG_RUN: u32 = 10;
 
+/// Slow decoding beside late frames says nothing about the decoder: the pictures a burst brings
+/// together wait for one another. Next to late seconds [`Finding::Decoder`] needs this many slow
+/// seconds, and three quarters of all: a decoder that can't keep up is slow without a burst too.
+pub const DECODER_MIN_SLOW: u32 = 10;
+
 /// The [`Finding::Bursts`] votes of a run of `run` consecutive late samples.
 fn run_votes(run: u32) -> u32 {
     if run > BURST_LONG_RUN {
@@ -229,7 +234,11 @@ impl StreamHealth {
         let mut host_includes_send = false;
         // Burst votes per run of late samples (`late_samples` keeps every late sample).
         let (mut burst_votes, mut run) = (0u32, 0u32);
-        for s in &self.samples {
+        let mut slow_beside_bursts = 0u32;
+        let late = |at: usize| {
+            (self.samples.get(at)).is_some_and(|s| s.late_frames.is_some_and(|late| late > 0))
+        };
+        for (at, s) in self.samples.iter().enumerate() {
             let budget = budget_ms(s);
             if !s.recent_video || !budget.is_finite() {
                 continue;
@@ -265,7 +274,11 @@ impl StreamHealth {
                     throughput_behind || queue_backed_up
                 }
             };
-            if decoder_slow {
+            // The decoder's window and the late frames' one end apart, and a frame waits for its
+            // timing report: the seconds beside a burst can carry its trace too.
+            if decoder_slow && (late(at) || late(at + 1) || at > 0 && late(at - 1)) {
+                slow_beside_bursts += 1;
+            } else if decoder_slow {
                 votes[Finding::Decoder as usize] += 1;
             }
             // The PC's steps overlap: a long way through them is delay. It falls behind only when
@@ -296,6 +309,10 @@ impl StreamHealth {
             }
         }
         burst_votes += run_votes(run);
+        let slow = votes[Finding::Decoder as usize] + slow_beside_bursts;
+        if slow >= DECODER_MIN_SLOW && slow as usize * 4 >= valid * 3 {
+            votes[Finding::Decoder as usize] = slow;
+        }
         let bursts = BURST_MIN_VOTES.max(valid.div_ceil(3) as u32);
         let mut findings: Vec<Finding> = Finding::ALL
             .into_iter()

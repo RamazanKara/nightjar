@@ -732,6 +732,14 @@ impl Launcher {
                             tr("New profile")
                         },
                     );
+                    if self.screen == Screen::Settings {
+                        ui.label(
+                            RichText::new(tr(
+                                "Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.",
+                            ))
+                            .color(ON_SURFACE_VARIANT),
+                        );
+                    }
                     ui.add_space(space::S);
                     let edit = dialog_field(
                         ui,
@@ -771,7 +779,11 @@ impl Launcher {
                             match result {
                                 Ok(saved) => {
                                     commands.push(Command::SaveProfiles);
-                                    if id.is_none() {
+                                    if self.screen == Screen::Settings {
+                                        // "Save as a profile": it holds its values already, and closing
+                                        // leads to its card.
+                                        self.focused_key = Some(settings::own_key(saved));
+                                    } else if id.is_none() {
                                         commands.push(Command::ProfileSettings(saved));
                                     }
                                     close = true;

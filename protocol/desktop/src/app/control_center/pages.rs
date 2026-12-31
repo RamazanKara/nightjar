@@ -117,6 +117,17 @@ pub(crate) fn run_action(
         "onscreen_controls" => s.toggle_onscreen_controls(pads),
         "controls_below" => s.settings.osc_below = !s.settings.osc_below,
         "video_output" => s.settings.external_display = !s.on_monitor(),
+        ui::control_center::SETTINGS => {
+            s.settings_after = Some(strings::en("Quick settings"));
+            s.exit = Some(Exit::User);
+        }
+        "home_screen" => {
+            if s.menu_visible {
+                s.toggle_menu(window, pads);
+                s.menu_turn.is_gone();
+            }
+            crate::ios_bridge::go_home();
+        }
         "clipboard_send" => s.clipboard(true),
         "clipboard_receive" => s.clipboard(false),
         SCREENSHOT => {
@@ -273,7 +284,10 @@ impl Controls<'_> {
                 }
                 chosen.map_or(Choice::Stay, Choice::of)
             }
-            Page::Confirm(_) | Page::ConfirmDisconnect | Page::ConfirmUpdateHost { .. } => {
+            Page::Confirm(_)
+            | Page::ConfirmDisconnect
+            | Page::ConfirmSettings
+            | Page::ConfirmUpdateHost { .. } => {
                 unreachable!("answered by the drawer")
             }
             Page::Shortcuts => match stream_menu::shortcuts_page_for_platform(
@@ -1330,6 +1344,12 @@ impl Host<'_> {
                     let list = Combo::from_id_salt("stream-overlay-size").width(width);
                     ui::overlay_size_list(ui, list, &mut s.overlay_size, stats_on);
                 });
+                if s.overlay_mode == config::OverlayMode::Compact {
+                    cards::choice(ui, tr("Visible metrics"), |ui, width| {
+                        let salt = "stream-overlay-metrics";
+                        ui::overlay_metrics_list(ui, salt, Some(width), &mut s.compact_metrics);
+                    });
+                }
                 cards::choice(ui, tr("Overlay position"), |ui, width| {
                     Combo::from_id_salt("stream-overlay-corner")
                         .width(width)

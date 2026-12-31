@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">Khi có cuộc gọi</string>
-    <string name="summary_list_during_calls">“Chơi tiếp” vẫn bật âm thanh trò chơi và micrô trong cuộc gọi của ứng dụng khác, như trò chuyện thoại, nhưng Android có thể chỉ dành micrô cho cuộc gọi. Cuộc gọi điện thoại luôn tạm dừng cả hai.</string>
+    <string name="summary_list_during_calls">“Chơi tiếp” vẫn bật âm thanh trò chơi và micrô trong cuộc gọi của ứng dụng khác, như trò chuyện thoại, nhưng Android có thể chỉ dành micrô cho cuộc gọi. Cuộc gọi điện thoại luôn tạm dừng cả hai. Âm thanh trò chơi cũng nhỏ lại khi trợ lý hoặc ứng dụng dẫn đường đang nói, trừ khi chọn “Chơi tiếp”.</string>
     <string name="during_calls_pause">Tạm dừng âm thanh và micrô</string>
     <string name="during_calls_keep">Chơi tiếp</string>
     <string name="call_paused_stream">Âm thanh trò chơi và micrô đang tạm dừng trong cuộc gọi của bạn</string>
+    <string name="spoken_over_stream">Trò chơi nhỏ tiếng hơn khi trợ lý hoặc ứng dụng dẫn đường đang nói. Tắt tại “Khi có cuộc gọi” trong cài đặt âm thanh.</string>
 </resources>

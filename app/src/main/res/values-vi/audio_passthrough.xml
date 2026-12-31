@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Tự động</string>
     <string name="audio_passthrough_ac3">Chỉ Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Chỉ Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) cho cổng quang hoặc ARC</string>
     <string name="audio_passthrough_output_fallback">Đầu ra hoặc cách bố trí loa này không hỗ trợ %1$s. Đang dùng Opus.</string>
     <string name="audio_passthrough_host_fallback">PC không xác nhận %1$s. Đang dùng Opus.</string>
     <string name="audio_output_stereo_only">Đầu ra này chỉ phát stereo, nên âm thanh vòm được trộn xuống còn hai kênh.</string>

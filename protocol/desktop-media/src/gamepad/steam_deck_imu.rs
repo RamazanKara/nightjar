@@ -518,6 +518,7 @@ impl DeckImuShared {
     fn update_extra_buttons(&self, buttons: u32) {
         let prev = self.extra_buttons.swap(buttons, Ordering::AcqRel);
         if prev != buttons {
+            crate::screen_rest::person_did_something();
             {
                 let mut queue = self
                     .extra_transitions
@@ -677,6 +678,9 @@ impl DeckImuShared {
             (None, None)
         };
         let has_touch = touch_events.iter().any(Option::is_some);
+        if has_touch {
+            crate::screen_rest::person_did_something();
+        }
         (accel.is_some() || gyro.is_some() || has_touch).then(|| ReadyHid {
             sent_as: self.sent_as.load(Ordering::Acquire),
             accel,

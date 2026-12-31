@@ -8,6 +8,7 @@
     <string name="refresh_diag_unexplained">화면이 요청한 %1$s Hz가 아닌 %2$s Hz로 유지됩니다.Android가 이유를 알려주지 않습니다(모드: %3$s Hz).</string>
     <string name="stream_vrr_arr_half_rate">화면에 %2$d fps 중 %1$d fps만 표시됩니다. Android가 스트림 속도의 절반으로 제한하고 있습니다.</string>
     <string name="stream_hdr_mode_unsupported">이 화면 모드는 HDR을 표시할 수 없어 스트림은 SDR입니다.</string>
+    <string name="stream_hdr_lowers_refresh">이 화면은 %1$s Hz에서만 HDR을 표시하므로 스트림이 %2$s Hz 대신 %1$s Hz로 실행됩니다. 더 높은 주사율을 사용하려면 HDR을 끄세요.</string>
     <string name="stream_hdr_not_negotiated">HDR을 요청했지만 PC가 HDR 영상을 보내지 않아 스트림은 SDR입니다.</string>
     <string name="stream_hdr_host_sdr">HDR을 요청했지만 PC가 SDR로 보고합니다. Windows에서 스트리밍하는 디스플레이의 HDR을 켜세요.</string>
     <string name="stream_hdr_no_metadata">HDR은 켜져 있지만 PC가 마스터링 데이터를 보내지 않아 밝기가 이상하게 보일 수 있습니다.</string>
