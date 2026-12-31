@@ -189,6 +189,12 @@ fn held(any_button: bool, axes: [i16; 6]) -> bool {
 }
 
 impl super::Gamepads {
+    /// Whether the player holds any controller as it is, the Steam Controllers read without SDL
+    /// included.
+    pub fn in_hand(&self) -> bool {
+        self.held() || self.sc26.held()
+    }
+
     /// The triggers held now were not pulled for the PC: Steam's menu or another window takes the
     /// controllers, or Nightjar's menu gives them back (`nightjar#471`). Letting a button go sends
     /// nothing then, but a trigger tells its position with every change.

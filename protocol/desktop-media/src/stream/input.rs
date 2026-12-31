@@ -373,7 +373,8 @@ impl Streaming {
 
     /// "Mute in background" and session-lock muting: silences playback while the OS session is
     /// locked (regardless of `mute_on_focus_loss` or window focus) or while unfocused with
-    /// `mute_on_focus_loss` enabled. Audio keeps playing as silence so it stays in step.
+    /// `mute_on_focus_loss` enabled. Audio keeps playing as silence so it stays in step; with
+    /// that setting the output closes after a moment (`Audio::follow_background`).
     pub fn audio_follows_focus(&self, focused: bool) {
         let muted = audio_should_mute(
             self.session_locked,
@@ -381,6 +382,12 @@ impl Streaming {
             focused,
         );
         self.shared.background_muted.store(muted, Ordering::Relaxed);
+        // iOS and tvOS hand the sound on by themselves, and an output opened again behind another
+        // app would take it back.
+        let unused = self.settings.mute_on_focus_loss
+            && !focused
+            && !cfg!(any(target_os = "ios", target_os = "tvos"));
+        output_unused(&self.shared.output_unused_us, unused, nightjar_core::session::now_us());
     }
 
     /// The computer was locked or unlocked: the microphone and the sound are muted meanwhile, and
@@ -1745,6 +1752,15 @@ fn audio_should_mute(session_locked: bool, mute_on_focus_loss: bool, focused: bo
     session_locked || (mute_on_focus_loss && !focused)
 }
 
+/// Notes since when the sound output has no use (`Shared::output_unused_us`).
+fn output_unused(since_us: &std::sync::atomic::AtomicU64, unused: bool, now_us: u64) {
+    if !unused {
+        since_us.store(0, Ordering::Release);
+    } else if since_us.load(Ordering::Relaxed) == 0 {
+        since_us.store(now_us.max(1), Ordering::Release);
+    }
+}
+
 #[test]
 fn only_the_apple_tv_remote_keeps_global_keyboard_events_local() {
     assert!(remote_key(true, SDL_KeyboardID(0)));
@@ -2117,5 +2133,15 @@ mod mic_only_tests {
         assert!(audio_should_mute(true, true, true));
         assert!(audio_should_mute(false, true, false));
         assert!(!audio_should_mute(false, true, true));
+    }
+
+    /// Focus events repeat: the output counts from the first one.
+    #[test]
+    fn an_unused_output_counts_from_when_the_window_went_to_the_background() {
+        let since = std::sync::atomic::AtomicU64::new(0);
+        for (unused, now, kept) in [(true, 5, 5), (true, 9, 5), (false, 10, 0), (true, 12, 12)] {
+            output_unused(&since, unused, now);
+            assert_eq!(since.load(Ordering::Relaxed), kept);
+        }
     }
 }

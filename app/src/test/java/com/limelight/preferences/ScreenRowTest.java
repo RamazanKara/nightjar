@@ -2,6 +2,7 @@ package com.limelight.preferences;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
@@ -145,6 +146,38 @@ public class ScreenRowTest {
         StreamProfiles.setActive(app, StreamProfiles.create(app, "Desk",
                 HostStreamProfile.deserialize("v2;res=native;refresh=12000")));
         assertEquals("a profile that asks for the screen's own", OWN, row());
+    }
+
+    /** nightjar#525: Video's rows keep the main settings' values and say what the profile uses instead. */
+    @Test
+    public void theRowsOfVideoSayWhatTheProfileUses() {
+        choose("2560x1440", "60");
+        StreamProfiles.setActive(app, StreamProfiles.create(app, "Travel",
+                HostStreamProfile.deserialize("v2;res=1280x720;refresh=3000;hdr=true")));
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            StreamSettings.SettingsFragment video = SettingsStructureTest.open(controller.get(), "video");
+            assertEquals("Profile Travel uses 1280 × 720 instead. Change it under Profiles.", note(video, "list_resolution"));
+            assertEquals("Profile Travel uses 30 fps instead. Change it under Profiles.", note(video, "list_fps"));
+            // This screen has no HDR, so the page leaves its row out.
+            assertEquals("Profile Travel uses On instead. Change it under Profiles.",
+                    ProfileNotes.of(app).at("checkbox_enable_hdr"));
+            assertNull(ProfileNotes.of(app).at("video_format"));
+            assertFalse(note(video, "seekbar_bitrate_kbps"), note(video, "seekbar_bitrate_kbps").contains("Travel"));
+            assertEquals("2560x1440", ((ListPreference) video.findPreference("list_resolution")).getValue());
+            controller.pause();
+            StreamProfiles.setActive(app, null);
+            controller.resume();
+            SettingsStructureTest.settle(controller.get());
+            for (String key : new String[] {"list_resolution", "list_fps"}) {
+                assertFalse(key, note(video, key).contains("Travel"));
+            }
+        }
+    }
+
+    private static String note(StreamSettings.SettingsFragment page, String key) {
+        CharSequence summary = page.findPreference(key).getSummary();
+        String text = summary == null ? "" : summary.toString();
+        return text.substring(text.lastIndexOf('\n') + 1);
     }
 
     @Test

@@ -124,6 +124,17 @@ fn av1_borrows_contiguous_samples_and_gathers_only_split_payloads() {
 }
 
 #[test]
+fn av1_frames_in_two_parts_reach_videotoolbox_as_one() {
+    let mut scratch = vec![9; 40];
+    let parts = [
+        0x12, 0, 0x0a, 1, 0x55, 0x1a, 2, 0x10, 0x88, 0x2a, 2, 1, 0x80, 0x22, 3, 7, 0, 0x80,
+    ];
+    let (bytes, _) = prepare_sample(VtCodec::Av1, &parts, &mut scratch).unwrap();
+    let joined = [0x0a, 1, 0x55, 0x2a, 2, 1, 0x80, 0x32, 5, 0x10, 0x80, 7, 0, 0x80];
+    assert_eq!(bytes, joined);
+}
+
+#[test]
 fn sample_preparation_resets_metadata_and_skips_header_only_frames() {
     let mut scratch = Vec::new();
     let mut hdr = hevc_hdr10plus_sei_au([9200, 100, 100]);
@@ -1222,5 +1233,44 @@ fn required_hardware_session_decodes_hevc_and_reports_hardware() {
         assert_eq!(session.take_last_error(), None);
         assert!(Instant::now() < deadline, "no decoded picture within 5 s");
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Four HDR frames in two parts with their metadata in between, on both ways to VideoToolbox.
+/// Passed on as they come, it answers every one with -12911 (macOS 27.3, M5).
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs a Mac with a hardware AV1 decoder"]
+fn av1_frames_in_two_parts_decode_directly_and_through_ffmpeg() {
+    use crate::media::{Codec, Hardware, Received, VideoDecoder};
+    use crate::stream::macos_vt::native::VtSession;
+    use std::time::{Duration, Instant};
+
+    let stream = include_bytes!("../../tests/fixtures/av1-hdr-two-parts.obu");
+    let mut starts: Vec<_> =
+        (0..stream.len() - 1).filter(|&at| stream[at..].starts_with(&[0x12, 0])).collect();
+    starts.push(stream.len());
+    let units: Vec<_> = starts.windows(2).map(|w| &stream[w[0]..w[1]]).collect();
+    assert_eq!(units.len(), 4);
+
+    let format = VtPixelFormat::P010Video;
+    let mut session =
+        VtSession::from_keyframe(VtCodec::Av1, 0, 0, units[0], format, true).expect("AV1 session");
+    for (pts, unit) in (1..).zip(&units) {
+        assert_eq!(session.decode(unit, pts), Ok(true));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while session.take_latest().is_none_or(|(got, _)| got != pts) {
+            assert_eq!(session.take_last_error(), None, "frame {pts}");
+            assert!(Instant::now() < deadline, "no picture for frame {pts}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    let mut decoder =
+        VideoDecoder::open(Codec::Av1, Hardware::VideoToolbox, 1, true).expect("FFmpeg's decoder");
+    for (pts, unit) in (1..).zip(&units) {
+        assert_eq!(decoder.send(unit, pts), 0, "frame {pts}");
+        let Received::Frame(frame) = decoder.receive() else { panic!("no picture for frame {pts}") };
+        assert_eq!(frame.info().pts, pts);
     }
 }

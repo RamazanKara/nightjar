@@ -465,6 +465,8 @@ impl Streaming {
             overlay_opacity_kept: settings.overlay_panel_opacity,
             overlay_size: settings.overlay_size,
             overlay_size_kept: settings.overlay_size,
+            compact_metrics: settings.compact_overlay_metrics,
+            compact_metrics_kept: settings.compact_overlay_metrics,
             overlay_kept: (settings.overlay, settings.overlay_mode, settings.overlay_position),
             menu_kept: MenuSettings::of(&settings),
             overlay: Overlay::default(),

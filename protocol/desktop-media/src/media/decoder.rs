@@ -170,6 +170,19 @@ impl SwDecoder {
     }
 }
 
+/// Whether this decoder takes an AV1 frame only as one `OBU_FRAME` (`av1_join`).
+fn joins_frames(codec: Codec, hardware: Hardware) -> bool {
+    #[cfg(target_vendor = "apple")]
+    {
+        codec == Codec::Av1 && hardware == Hardware::VideoToolbox
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        let _ = (codec, hardware);
+        false
+    }
+}
+
 pub struct VideoDecoder {
     pub(super) context: *mut AVCodecContext,
     /// The codec `context` was opened for: kept to open a new context after a failure, on the
@@ -196,6 +209,9 @@ pub struct VideoDecoder {
     pub hardware: Hardware,
     /// HEVC access units go to FFmpeg without the last shard's zero padding (`access_unit`).
     pub(super) trims_padding: bool,
+    /// AV1 frames in two parts go to VideoToolbox joined (`av1_join`): what precedes the picture
+    /// data of the frame being sent. `None` for every other decoder.
+    pub(super) joined_head: Option<Vec<u8>>,
     /// VAAPI pictures go to the presenter as DMA-BUFs until the flag says the presenter cannot
     /// import them (`export_dmabuf`).
     // Linux and macOS (unix): DMA-BUF export opt-out flag.
@@ -512,6 +528,7 @@ impl VideoDecoder {
                 name: CStr::from_ptr((*found).name).to_string_lossy().into_owned(),
                 hardware,
                 trims_padding: codec == Codec::Hevc,
+                joined_head: joins_frames(codec, hardware).then(Vec::new),
                 // Linux and macOS (unix): platform DMA-BUF / Vulkan / CUDA mapper state.
                 #[cfg(unix)]
                 dmabuf: None,
@@ -818,6 +835,7 @@ impl VideoDecoder {
             name: name.into(),
             hardware: Hardware::None,
             trims_padding: false,
+            joined_head: None,
             // Linux and macOS (unix): dmabuf frame state exists only on unix targets.
             #[cfg(unix)]
             dmabuf: None,
