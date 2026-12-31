@@ -1,5 +1,5 @@
 name: Release
-# rc.yml looks for the dry run by this name. A tag's run keeps GitHub's own.
+# release-build.yml looks for the dry run by this name. A tag's run keeps GitHub's own.
 run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.refresh_repositories && 'Refresh the feeds' || inputs.dry_run && 'Release dry run') || '' }}
 
 # A pushed v* tag builds the signed release APKs and bundle, the LG webOS .ipk and the desktop client
@@ -9,7 +9,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.refresh_reposi
 # side by side, and the release job publishes only once all of them passed. Nothing here waits for a
 # Mac: the macOS, iOS and Apple TV packages follow into the same release from release-apple.yml.
 # Main's own CI (android.yml) already tested the commit: tag a commit whose
-# main run is green. rc.yml runs this for every green main run with a release candidate tag. The signing key and passwords are repository secrets,
+# main run is green. Rubylight's daily beta (beta.yml there) pushes a tag vX.Y.Z-beta.N whose commit sets that version. The signing key and passwords are repository secrets,
 # see "Releasing from CI" in docs/building.md.
 #
 # Run it by hand with dry_run (the default) on main to build, sign and verify without
@@ -48,7 +48,7 @@ jobs:
     if: ${{ !inputs.refresh_repositories }}
     # Seconds, not an hour: a tag that does not match versionName fails here, before the
     # desktop builds start. The release job checks it again next to the signing steps.
-    # For stable tags (non-prerelease, never dry_run and never RCs), also checks whether a
+    # For stable tags (never a beta or a dry run), also checks whether a
     # verified dry_run=true build from main on this exact commit SHA can be promoted safely.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -126,7 +126,7 @@ jobs:
           PY
       - name: Check for a verified dry-run build to promote
         id: promote
-        # Never promote prereleases / RCs. Only stable tag publications may promote a verified main
+        # Never promote a beta. Only stable tag publications may promote a verified main
         # dry run when one exists; otherwise the tag run builds directly.
         if: github.ref_type == 'tag' && !inputs.dry_run && !contains(steps.version.outputs.version, '-')
         env:
@@ -773,7 +773,7 @@ jobs:
     needs: [preflight, desktop-windows]
     if: needs.preflight.outputs.promote_run == ''
     # One login at a time, whatever the run is for. All of them wait in line (queue): by default a newer
-    # one would cancel the one that waits, and a candidate must never push out a release's dry run.
+    # one would cancel the one that waits, and a beta must never push out a release's dry run.
     concurrency:
       group: simplysign-login
       cancel-in-progress: false
@@ -1168,7 +1168,7 @@ jobs:
 
   release:
     needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, decky]
-    # Runs either after all build/sign jobs succeed (normal/dry-run/RC/fallback) OR when
+    # Runs either after all build/sign jobs succeed (normal/dry-run/beta/fallback) OR when
     # preflight selected a verified main dry_run build to promote (all build/sign jobs skipped).
     if: >-
       ${{ !cancelled() && needs.preflight.result == 'success' && (
@@ -1208,7 +1208,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/scripts
             RELEASE_NOTES.md
             app/build.gradle
             fastlane/metadata/android/en-US/changelogs
@@ -1680,10 +1679,10 @@ jobs:
             --version-code "$VERSION_CODE" \
             --signing-note "$SIGNING_NOTE" \
             --out release-notes.md
+          # Says that the Mac, iPhone and Apple TV apps follow; release-apple.yml rewrites it.
+          python3 scripts/apple_release.py body --version "$VERSION" --body release-notes.md
           if [[ $VERSION != *-* ]]; then
-            # Says that the Mac, iPhone and Apple TV apps follow; release-apple.yml rewrites it. AltStore reads
-            # its source from the latest release, so it keeps offering the previous version until then.
-            python3 scripts/apple_release.py body --version "$VERSION" --body release-notes.md
+            # AltStore reads its source from the latest release, so it keeps offering the previous version until then.
             gh release download --pattern nightjar-source.json --dir previous ||
               echo "::warning::the latest release has no nightjar-source.json to carry over"
           fi
@@ -1691,15 +1690,6 @@ jobs:
           if [[ -s previous/nightjar-source.json ]]; then cp previous/nightjar-source.json out/; fi
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease --latest=false); fi
-          # rc.yml made a release candidate's release as a draft with its text: publish it now, and say there as well
-          # that the Apple packages follow.
-          if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
-            flags+=(--draft=false)
-            if gh release view "$GITHUB_REF_NAME" --json body --jq .body > candidate.md 2> /dev/null; then
-              python3 scripts/apple_release.py body --version "$VERSION" --body candidate.md
-              flags+=(--notes-file candidate.md)
-            fi
-          fi
           published_here=false
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # CI replaces assets only on a draft; a published release keeps what it has.
@@ -1741,23 +1731,40 @@ jobs:
         with:
           name: packages
           path: packages
-      # A full release removes the RCs it replaces; an RC drops failed RC drafts (rc.mjs prune).
-      - name: Remove replaced release candidates
-        if: ${{ env.PUBLISH == 'true' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/scripts/rc.mjs prune
       - name: Dry run result
         if: ${{ env.PUBLISH != 'true' }}
         run: echo "::notice::dry run of $VERSION built and verified (APKs, bundle, desktop client, LG webOS .ipk); nothing was published"
 
+  # A beta that was not published leaves no tag, no draft and no signed files: any account could download those.
+  # The next day's beta doesn't need it, and running failed jobs again here can't publish it any more.
+  clean:
+    needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, decky, release]
+    if: ${{ always() && github.ref_type == 'tag' && contains(github.ref_name, '-beta.') && needs.release.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # deletes the tag and the draft
+      actions: write # deletes the artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: repos/${{ github.repository }}
+    steps:
+      - run: |
+          made=$(gh api "$REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | \"\(.id) \(.draft)\"")
+          if [[ $made == *false* ]]; then echo "::notice::$GITHUB_REF_NAME is published, so nothing of it is deleted"; exit 0; fi
+          while read -r id _; do [ -z "$id" ] || gh api -X DELETE "$REPO/releases/$id"; done <<< "$made"
+          gh api "$REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id' |
+            while read -r id; do gh api -X DELETE "$REPO/actions/artifacts/$id"; done
+          gh api -X DELETE "$REPO/git/refs/tags/$GITHUB_REF_NAME"
+          echo "::notice::deleted what $GITHUB_REF_NAME left, which was not published"
+
   apple:
-    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release or candidate.
+    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release or beta.
     needs: [preflight, release]
     if: >-
       ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' &&
         github.ref_type == 'tag' && !inputs.dry_run &&
-        (!contains(needs.preflight.outputs.version, '-') || contains(needs.preflight.outputs.version, '-rc.')) }}
+        (!contains(needs.preflight.outputs.version, '-') || contains(needs.preflight.outputs.version, '-beta.')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
