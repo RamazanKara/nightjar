@@ -263,6 +263,14 @@ impl Streaming {
             session.input_handle(),
             facts.touch || cfg!(target_os = "ios"),
             cfg!(target_os = "macos") && settings.raw_mouse,
+            crate::sdl::ScrollAxisLock::for_host(
+                connecting
+                    .plan
+                    .info
+                    .capabilities
+                    .evidence()
+                    .map_or(-1, |e| e.scroll_points_per_notch),
+            ),
         );
         let warp_presenter = facts.frame_warp.clone().map(|warp| {
             if facts.fps > 0 {
@@ -550,6 +558,7 @@ impl Streaming {
             export_statistics: false,
             export_problem_report: false,
             settings_after: None,
+            floating_button_turned: false,
             settings_asked: false,
             closes_app: false,
             sound_unsaved: false,
@@ -863,8 +872,7 @@ impl Streaming {
         }
         #[cfg(target_os = "ios")]
         self.shared.microphone_route_forwarded();
-        if route_gen != self.mobile.last_mic_route_gen
-            && !crate::ios_bridge::audio_is_interrupted()
+        if route_gen != self.mobile.last_mic_route_gen && !crate::ios_bridge::audio_is_interrupted()
         {
             self.mobile.last_mic_route_gen = route_gen;
             if let Some(mic) = &mut self.microphone {
@@ -894,6 +902,9 @@ impl Streaming {
         let device_gyro = !physical_pad_has_gyro && !self.menu_visible && self.sends_controllers();
         let host_touch = self.facts.touch;
         let rumble_allowed = self.rumble_allowed();
+        self.mobile.scroll_run_on = self.scroll_run_on();
+        self.mobile
+            .heed_other_input(self.direct_motion.human_press_epoch(), self.focused);
         let settings = &self.settings;
         let mobile = &mut self.mobile;
         self.session.input(|q| {
@@ -914,11 +925,13 @@ impl Streaming {
 
     /// Manually opens the system on-screen keyboard for stream text input.
     pub fn open_screen_keyboard(&mut self, window: *mut SDL_Window) {
+        self.mobile.touch_sm.stop_scroll();
         self.text_field.open_manual(window);
     }
 
     /// Toggles the system on-screen keyboard open or closed for stream text input.
     pub fn toggle_screen_keyboard(&mut self, window: *mut SDL_Window) {
+        self.mobile.touch_sm.stop_scroll();
         self.text_field.toggle_manual(window);
     }
 

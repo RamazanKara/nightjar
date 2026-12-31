@@ -711,6 +711,7 @@ fn playing() -> direct_motion::Rules {
         clicks: Some(direct_motion::ClickRules {
             nav_buttons: true,
             shift_wheel_vertical: false,
+            scroll_speed: 100,
             pointer: None,
         }),
         pads: true,

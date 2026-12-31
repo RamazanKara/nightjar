@@ -32,7 +32,7 @@ For the PC’s own menu, choose **More → PC → Couch menu**. Moonlight player
 
 **Settings → Controller → Controller shortcuts** (under **More settings**, Android and desktop alike) holds every controller shortcut: how a controller opens the Control Center (**Buttons to show/hide the Control Center**, **Guide hold for Control Center** and **Back button**), the **Stream exit shortcut**, **Controller mouse mode**, the **Hold Start radial wheel**, **Keyboard shortcuts on controller combos** and the four quick controller buttons below. By default hold **Start+Back+LB+RB** and let go (**Start+Back** on Windows, Linux and macOS), or hold **Guide** for a second; PlayStation controllers call Start **Options** and Back **Create** (**Share** on PS4). **Settings → Controller → Control Center** holds the Control Center's size and, on Android, the **Floating menu button**. The floating button is off by default: once on, a round button over the stream opens the Control Center with a tap, and dragging it moves it; it keeps its place across sessions and rotations. **Show menu button** under **More → Controller** turns it on or off during a stream. The desktop has no floating button, since a window has a pointer and keys to open the Control Center.
 
-**More** remembers your last section and only shows the sections available for this stream. On Android, changing a setting keeps you on the same page. For example, after choosing a **Video scaling** mode or cancelling the choice, you can adjust another setting on **Picture**. Android-only controls are marked below.
+**More** remembers your last section and only shows the sections available for this stream. On Android, changing a setting keeps you on the same page. For example, after choosing a **Video scaling** mode or cancelling the choice, you can adjust another setting on **Picture**. Android-only controls are marked below. On iPhone and iPad, **Settings** after the sections opens Nightjar's settings. It asks before it leaves the stream; the game keeps running on the PC.
 
 | Section | What it holds |
 | --- | --- |
@@ -314,7 +314,7 @@ The panel follows **Local cursor** and **Mouse mode**, using its own pointer-spe
 
 The gear opens customization: key and panel size, background opacity, pointer speed, scrolling direction, tap-to-click, mouse buttons (including optional middle/Back/Forward), trackpad side, visible banks, and modifiers that stay selected for several keys. **Edit keyboard shortcuts** adds, edits, deletes or reorders saved chords inside the stream. Apply saves panel settings for this device; Reset panel restores defaults while keeping saved shortcuts. Closing the panel, changing modes, losing focus or disconnecting releases held mouse buttons and clears modifiers. The host's input permissions still apply.
 
-On macOS, and on Linux under Wayland, scrolling follows the system's natural scrolling setting, in Nightjar's menus and in a stream.
+On macOS, and on Linux under Wayland, scrolling follows the system's natural scrolling setting, in Nightjar's menus and in a stream. **Settings → Mouse & keyboard → Scroll speed** (1–300%, default 100%) sets how far the PC scrolls for a mouse wheel or a trackpad on computers, iPhone and iPad. An iPad's trackpad scrolls much further than a wheel, so try 2–5% there.
 
 ### Mouse modes
 
