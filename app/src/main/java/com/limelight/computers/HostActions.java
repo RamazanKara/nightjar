@@ -690,7 +690,7 @@ public final class HostActions {
 
     public void speakersOnly(final ComputerDetails computer) {
         ComputerManagerService.ComputerManagerBinder binder = binderForOnline(computer, R.string.speakers_only_action, false);
-        if (binder != null && !MicOnlyService.startSpeakers(activity, computer, binder.getUniqueId())) {
+        if (binder != null && !MicOnlyActivity.startSpeakers(activity, computer, binder.getUniqueId())) {
             showError(R.string.speakers_only_action, activity.getString(R.string.mic_only_failed, computer.displayName()), null);
         }
     }

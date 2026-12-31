@@ -92,12 +92,29 @@ public class MicOnlyService extends Service {
         }
     }
 
-    /** Started by a visible PC menu. Playback needs no microphone permission. */
+    /** Started by a visible PC menu, through {@link MicOnlyActivity}. Playback needs no microphone permission. */
     public static boolean startSpeakers(Context context, ComputerDetails computer, String uniqueId) {
+        Intent service = speakersIntent(context, computer, uniqueId);
+        return service != null && startSpeakers(context, service);
+    }
+
+    static Intent speakersIntent(Context context, ComputerDetails computer, String uniqueId) {
         Intent service = startIntent(context, computer, uniqueId);
-        if (service == null) return false;
+        return service == null ? null : service.putExtra(EXTRA_SPEAKERS, true);
+    }
+
+    static String pcName(Intent service) {
+        String name = service.getStringExtra(EXTRA_PC_NAME);
+        return name == null ? "" : name;
+    }
+
+    static boolean isSpeakers(Intent service) {
+        return service != null && service.getBooleanExtra(EXTRA_SPEAKERS, false);
+    }
+
+    static boolean startSpeakers(Context context, Intent service) {
         try {
-            ContextCompat.startForegroundService(context, service.putExtra(EXTRA_SPEAKERS, true));
+            ContextCompat.startForegroundService(context, service);
             return true;
         } catch (RuntimeException e) {
             LimeLog.warning("Speakers only: the playback service was refused: " + e);
@@ -190,8 +207,7 @@ public class MicOnlyService extends Service {
         // Another PC, or the same again: the old session closes, the service stays.
         teardown(null);
         lastMessage = null;
-        pcName = intent.getStringExtra(EXTRA_PC_NAME);
-        if (pcName == null) pcName = "";
+        pcName = pcName(intent);
         speakers = intent.getBooleanExtra(EXTRA_SPEAKERS, false);
         session = new MicOnlySession();
         if (!enterForeground()) {
