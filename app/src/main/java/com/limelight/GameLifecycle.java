@@ -76,6 +76,8 @@ final class GameLifecycle {
     // abandoned on leaving it), never for the whole stream.
     private boolean transientFocusHeld;
     private AudioManager.OnModeChangedListener modeListener;
+    private com.limelight.binding.audio.SpokenSound spokenSound;
+    private boolean spokenOver;
     private final AudioManager.OnAudioFocusChangeListener focusListener = this::onAudioFocusChange;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     // Android reported the unlock (ACTION_USER_PRESENT) since the device last went to sleep.
@@ -492,6 +494,10 @@ final class GameLifecycle {
         } else {
             mainHandler.post(callPoll);
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && (game.prefConfig == null || !game.prefConfig.keepPlayingDuringCalls)) {
+            spokenSound = new com.limelight.binding.audio.SpokenSound(audioManager, mainHandler, this::onSpokenOver);
+        }
         int mode = audioManager.getMode();
         // Ringing hides the call that the old screen knows of and that still goes on.
         if (mode == AudioManager.MODE_RINGTONE && replaced != null && replaced != this && replaced.inCall) {
@@ -501,6 +507,24 @@ final class GameLifecycle {
         // The old screen may have silenced the engine for a call that is over. It no longer gives the sound back, and
         // before Android 10 nothing tells this one that it is in front.
         if (replaced != null) applyAudioFrontState(replaced.lastInFront);
+    }
+
+    /** The game's sound goes down while the assistant or a navigation app speaks, and comes back after it. */
+    private void onSpokenOver(boolean speaking) {
+        spokenOver = speaking;
+        com.limelight.binding.audio.AndroidAudioRenderer audio = game.audioRenderer;
+        if (audio == null) return;
+        audio.setLocalVolume(streamVolume());
+        // Dolby Digital goes to the receiver as it is: nothing here can lower it.
+        if (speaking && audio.supportsLocalGain()) {
+            game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), com.limelight.computers.HostNotices.Notice.SPOKEN_OVER,
+                    game.getString(R.string.spoken_over_stream));
+        }
+    }
+
+    /** The stream's volume on this device, from 0 to 1. */
+    float streamVolume() {
+        return game.localStreamVolumePct / 100f * (spokenOver ? com.limelight.binding.audio.SpokenSound.GAME_VOLUME : 1f);
     }
 
     /** Releases the call watch: focus abandoned, mode listener/poll stopped, call mutes undone. */
@@ -514,6 +538,8 @@ final class GameLifecycle {
             audioManager.removeOnModeChangedListener(modeListener);
         }
         modeListener = null;
+        if (spokenSound != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) spokenSound.stop();
+        spokenSound = null;
         abandonTransientAudioFocus();
         audioManager = null;
         if (tearingDown) {

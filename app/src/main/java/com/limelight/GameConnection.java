@@ -916,7 +916,7 @@ final class GameConnection {
             if (androidAudio != null) {
                 androidAudio.rememberSound(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
                 androidAudio.noteVideoMode(game.videoOutput.getVideoDisplay().getMode().getModeId());
-                androidAudio.setLocalVolume(game.localStreamVolumePct / 100f);
+                androidAudio.setLocalVolume(game.lifecycle.streamVolume());
                 androidAudio.setLocalMuted(game.localStreamMuted);
             }
             game.audioRenderer = androidAudio;

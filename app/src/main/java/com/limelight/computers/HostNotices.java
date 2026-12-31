@@ -15,6 +15,8 @@ public final class HostNotices {
         HDR_UNAVAILABLE,
         // HDR was turned on and the screen shows it only at a lower refresh rate.
         HDR_LOWERS_REFRESH,
+        // The game's sound went down while the assistant or a navigation app spoke.
+        SPOKEN_OVER,
         // Experimental full chroma that cannot run in HDR on this device (the stream is 8-bit SDR).
         PACKED_HDR_UNAVAILABLE,
         // PyroWave HDR that this device cannot show although the PC offers it.
