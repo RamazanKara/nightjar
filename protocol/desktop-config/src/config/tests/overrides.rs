@@ -305,7 +305,7 @@ fn automatic_that_was_off_for_all_stays_off_for_a_pc_with_usb_on() {
         let read = store.hosts();
         assert_eq!(read.len(), 2, "{all}");
         let layers = [
-            &read[0].settings,
+            read[0].settings.as_ref().unwrap(),
             &read[0].app_settings["id:7"],
             &store.profiles().entries[0].settings,
         ];
@@ -313,7 +313,8 @@ fn automatic_that_was_off_for_all_stays_off_for_a_pc_with_usb_on() {
             assert_eq!(layer.apply(&base).usb_auto_forwarding, automatic, "{all}");
         }
         // One with a choice of its own keeps it.
-        assert!(read[1].settings.apply(&base).usb_auto_forwarding, "{all}");
+        let own = read[1].settings.as_ref().unwrap();
+        assert!(own.apply(&base).usb_auto_forwarding, "{all}");
         // Saved, it stays that way.
         store.save_hosts(&read).unwrap();
         store.save_settings(&base).unwrap();
