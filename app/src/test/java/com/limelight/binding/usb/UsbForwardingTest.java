@@ -308,7 +308,8 @@ public class UsbForwardingTest {
         for (int code : codes) texts.add(UsbForwarding.codeReason(code));
         assertEquals(codes.length, texts.size());
         assertFalse(texts.contains(R.string.usb_forwarding_reason_unknown));
-        String[] reasons = {"permission", "disabled", "limit", "driver", "tunnel_timeout", "device_error", "session_end"};
+        String[] reasons = {"permission", "disabled", "limit", "driver", "tunnel_timeout", "device_error", "session_end",
+                "locked", "network_adapter", "too_many", "restart"};
         texts.clear();
         for (String reason : reasons) texts.add(UsbForwarding.reasonString(reason));
         assertEquals(reasons.length, texts.size());

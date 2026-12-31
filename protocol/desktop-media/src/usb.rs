@@ -1311,6 +1311,7 @@ pub fn phase_label(phase: &Phase) -> String {
             (_, UsbReason::Locked) => tr("The PC is locked. Sign in there, then attach the device again.").to_owned(),
             (_, UsbReason::NetworkAdapter) => tr("Network adapters stay here. The PC takes them only with “Allow USB network adapters” on in its Settings.").to_owned(),
             (_, UsbReason::TooMany) => tr("Too many tries. Wait a minute, then attach the device again.").to_owned(),
+            (_, UsbReason::Restart) => tr("Restart the PC once to use USB devices on it.").to_owned(),
             (UsbState::Refused, _) => tr("The PC refused the device.").to_owned(),
             (UsbState::Failed, _) => tr("Attaching failed on the PC.").to_owned(),
             _ => tr("Detached").to_owned(),

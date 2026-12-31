@@ -358,6 +358,10 @@ fn a_locked_pc_and_the_pcs_new_reasons_have_words_of_their_own() {
     for reason in [UsbReason::Locked, UsbReason::NetworkAdapter, UsbReason::TooMany] {
         assert_ne!(refused(reason), refused(UsbReason::None), "{reason:?}");
     }
+    // The first thing to do once the driver failed before Windows restarted.
+    let failed = |reason| phase_label(&Phase::Ended { state: UsbState::Failed, reason, error: None });
+    assert!(failed(UsbReason::Restart).starts_with("Restart the PC once"));
+    assert_ne!(failed(UsbReason::Restart), failed(UsbReason::Driver));
 }
 
 #[test]
