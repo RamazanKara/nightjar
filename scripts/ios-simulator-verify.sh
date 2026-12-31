@@ -14,8 +14,9 @@ if [ -n "${CARGO_TARGET_DIR:-}" ]; then
 fi
 # iOS keeps what it knows of an app it already has and may not start its widget again. Removing the app deletes its
 # settings and pairings, so only CI does it unasked.
-if xcrun simctl get_app_container "$udid" io.github.ramazankara.nightjar.ios >/dev/null 2>&1; then
-  if [ "${GITHUB_ACTIONS:-}" != true ]; then
+# A Simulator shut down right after a removal still lists the app, without its files.
+if installed=$(xcrun simctl get_app_container "$udid" io.github.ramazankara.nightjar.ios 2>/dev/null); then
+  if [ -d "$installed" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
     echo "Nightjar is already on this Simulator. Remove it first, which deletes its data:" >&2
     echo "  xcrun simctl uninstall $udid io.github.ramazankara.nightjar.ios" >&2
     exit 1
@@ -94,4 +95,6 @@ xcrun simctl io "$udid" screenshot --display=internal "$RUNNER_TEMP/ios-artifact
   || xcrun simctl io "$udid" screenshot --display=1 "$RUNNER_TEMP/ios-artifacts/ios-simulator-launch.png" 2>/dev/null \
   || xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/ios-artifacts/ios-simulator-launch.png"
 xcrun simctl terminate "$udid" io.github.ramazankara.nightjar.ios || true
+# This run installed it, and the next one needs a Simulator without it.
+xcrun simctl uninstall "$udid" io.github.ramazankara.nightjar.ios || true
 xcrun simctl shutdown "$udid" || true
