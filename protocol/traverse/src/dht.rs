@@ -6,7 +6,7 @@
 use crate::{Millis, msgpack::Value as MsgValue};
 use std::{
     cmp::Ordering,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
 };
 
@@ -546,7 +546,7 @@ impl FragmentAssembler {
     }
 }
 
-fn closer(target: &Id, a: &Id, b: &Id) -> Ordering {
+pub(crate) fn closer(target: &Id, a: &Id, b: &Id) -> Ordering {
     for i in 0..20 {
         let (x, y) = (a[i] ^ target[i], b[i] ^ target[i]);
         if x != y {
@@ -579,13 +579,40 @@ pub struct Lookup {
     candidates: Vec<Candidate>,
     next_tid: Tid,
     queries_sent: usize,
+    /// Addresses not to ask: they did not answer lately.
+    avoid: HashSet<SocketAddr>,
+    /// How many queries to send while nobody answers.
+    unanswered: usize,
 }
 
 impl Lookup {
-    /// Starts from `seeds`: bootstrap routers and nodes known from earlier lookups. `first_tid`
-    /// keeps transaction ids apart between lookups sharing a socket.
+    /// Starts from `seeds`, bootstrap routers. `first_tid` keeps transaction ids apart between
+    /// lookups sharing a socket.
     pub fn new(target: Id, seeds: &[SocketAddr], first_tid: Tid) -> Self {
-        let mut candidates: Vec<Candidate> = Vec::new();
+        Self {
+            next_tid: first_tid,
+            ..Self::from_nodes(target, [], seeds, HashSet::new(), MAX_LOOKUP_QUERIES)
+        }
+    }
+
+    /// Starts from `nodes` known from earlier lookups and, once too few of those answer, from
+    /// `seeds`. It never asks the addresses in `avoid`, unless they are seeds, and gives up
+    /// after `unanswered` queries that nobody answered.
+    pub(crate) fn from_nodes(
+        target: Id,
+        nodes: impl IntoIterator<Item = Node>,
+        seeds: &[SocketAddr],
+        avoid: HashSet<SocketAddr>,
+        unanswered: usize,
+    ) -> Self {
+        let mut candidates: Vec<Candidate> = nodes
+            .into_iter()
+            .map(|node| Candidate {
+                id: Some(node.id),
+                address: node.address,
+                state: State::Fresh,
+            })
+            .collect();
         for &address in seeds {
             if !candidates
                 .iter()
@@ -601,9 +628,25 @@ impl Lookup {
         Self {
             target,
             candidates,
-            next_tid: first_tid,
+            next_tid: 0,
             queries_sent: 0,
+            avoid,
+            unanswered,
         }
+    }
+
+    pub(crate) fn set_first_tid(&mut self, tid: Tid) {
+        self.next_tid = tid;
+    }
+
+    /// Whether as many queries went out as may.
+    fn spent(&self) -> bool {
+        self.queries_sent >= MAX_LOOKUP_QUERIES
+            || self.queries_sent >= self.unanswered
+                && !self
+                    .candidates
+                    .iter()
+                    .any(|c| matches!(c.state, State::Answered { .. }))
     }
 
     pub fn target(&self) -> &Id {
@@ -640,7 +683,7 @@ impl Lookup {
         // Only the K closest that have not failed are worth asking.
         let mut considered = 0;
         for index in 0..self.candidates.len() {
-            if in_flight >= ALPHA || considered >= K || self.queries_sent >= MAX_LOOKUP_QUERIES {
+            if in_flight >= ALPHA || considered >= K || self.spent() {
                 break;
             }
             match self.candidates[index].state {
@@ -672,11 +715,10 @@ impl Lookup {
         candidate.state = State::Answered {
             token: reply.token.clone(),
         };
-        if candidate.id.is_none() {
-            candidate.id = reply.id;
-        }
+        // A node known from before may have started again under another id.
+        candidate.id = reply.id.or(candidate.id);
         for node in reply.nodes.iter().take(MAX_REPLY_NODES) {
-            if node.address.is_ipv4() != from.is_ipv4() {
+            if node.address.is_ipv4() != from.is_ipv4() || self.avoid.contains(&node.address) {
                 continue;
             }
             if self
@@ -748,7 +790,7 @@ impl Lookup {
         {
             return false;
         }
-        if self.queries_sent >= MAX_LOOKUP_QUERIES {
+        if self.spent() {
             return true;
         }
         self.sort();
@@ -776,12 +818,31 @@ impl Lookup {
     }
 
     /// Nodes that answered, to seed later lookups.
-    pub fn responsive(&self) -> Vec<SocketAddr> {
+    pub(crate) fn answered(&self) -> Vec<Node> {
         self.candidates
             .iter()
-            .filter(|c| c.id.is_some() && matches!(c.state, State::Answered { .. }))
+            .filter(|c| matches!(c.state, State::Answered { .. }))
+            .filter_map(|c| {
+                Some(Node {
+                    id: c.id?,
+                    address: c.address,
+                })
+            })
+            .collect()
+    }
+
+    /// The addresses that did not answer in time, or with an error.
+    pub(crate) fn failed(&self) -> Vec<SocketAddr> {
+        self.candidates
+            .iter()
+            .filter(|c| c.state == State::Failed)
             .map(|c| c.address)
             .collect()
+    }
+
+    /// How many queries it sent.
+    pub(crate) fn asked(&self) -> usize {
+        self.queries_sent
     }
 
     pub fn next_tid(&self) -> Tid {

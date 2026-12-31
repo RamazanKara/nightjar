@@ -25,6 +25,7 @@
 pub mod client;
 pub mod crypto;
 pub mod dht;
+mod directory;
 pub mod host;
 pub mod invite;
 pub mod msgpack;

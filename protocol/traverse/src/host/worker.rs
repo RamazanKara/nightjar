@@ -1,13 +1,13 @@
 //! Background rendezvous worker loop: STUN discovery, record publishing, and device polling.
 
 use super::*;
-use crate::stun;
+use crate::{directory::SPARE, stun};
 
 const STUN_RETRY_MIN: Millis = 5_000;
 const PUBLISH_RETRY_MIN: Millis = 5_000;
 const PUBLISH_RETRY_MAX: Millis = 60_000;
 
-pub(super) fn stun_retry_delay(ok: bool, failures: u32) -> (Millis, u32) {
+pub(crate) fn stun_retry_delay(ok: bool, failures: u32) -> (Millis, u32) {
     if ok {
         (STUN_EVERY, 0)
     } else {
@@ -68,13 +68,19 @@ impl HostService {
     pub(super) fn run(&self) {
         let mut next_stun: Millis = 0;
         let mut stun_failures = 0;
+        let mut quiet = false;
         while !self.stopped() {
             let now = self.shared.node.now();
+            // The internet is back: the public address may be another one now.
+            if std::mem::replace(&mut quiet, self.shared.node.is_quiet()) && !quiet {
+                next_stun = now;
+            }
             if now >= next_stun {
                 let ok = self.discover() || self.shared.config.stun_servers.is_empty();
                 let (delay, next_failures) = stun_retry_delay(ok, stun_failures);
                 stun_failures = next_failures;
                 next_stun = now + delay;
+                quiet = self.shared.node.is_quiet();
             }
             self.serve_devices();
             self.prune_closed();
@@ -144,11 +150,9 @@ impl HostService {
     /// Starts the publications and the looks for devices' records that are due; both run on
     /// threads of their own, so a slow DHT never holds this loop or another device back.
     pub(super) fn serve_devices(&self) {
-        let (public, nat) = {
-            let status = self.shared.status.lock().unwrap();
-            (status.public.clone(), status.nat)
-        };
-        let window = record::window(self.shared.node.unix());
+        let public = self.shared.status.lock().unwrap().public.clone();
+        let unix = self.shared.node.unix();
+        let window = record::window(unix);
         let (open, healthy): (Vec<[u8; 8]>, Vec<[u8; 8]>) = {
             let tunnels = self.shared.tunnels.read().unwrap();
             let open = tunnels
@@ -182,11 +186,16 @@ impl HostService {
             })
             .map(|state| (state.device.id.clone(), state.keys.clone()))
             .collect();
-        // The longest waiting first, while threads are free.
+        // The longest waiting first, while threads are free. A device's record names this
+        // host's session, which it learns from the host's record: that one goes out first.
         let mut due: Vec<usize> = (0..devices.len())
             .filter(|&index| {
                 let state = &devices[index];
                 !state.polling
+                    && (public.is_empty()
+                        || state.published.is_some()
+                        || state.publish_failures > 0
+                        || state.last_poll.is_some())
                     && poll_interval(state, &open, &healthy, now).is_some_and(|every| {
                         state
                             .last_poll
@@ -197,13 +206,21 @@ impl HostService {
         due.sort_by_key(|&index| devices[index].last_poll);
         let free = MAX_POLLS.saturating_sub(devices.iter().filter(|state| state.polling).count());
         let mut poll = Vec::new();
-        for index in due.into_iter().take(free) {
+        for index in due {
+            if poll.len() >= free {
+                break;
+            }
+            let queries = self.lookups_allowed(&devices[index].keys, unix);
+            if queries.is_empty() {
+                continue;
+            }
             // The interval counts from the poll's start, so a slow lookup does not stretch it.
             devices[index].last_poll = Some(now);
             devices[index].polling = true;
             poll.push((
                 devices[index].device.id.clone(),
                 devices[index].keys.clone(),
+                queries,
             ));
         }
         let published = devices
@@ -213,15 +230,12 @@ impl HostService {
         drop(devices);
         self.shared.status.lock().unwrap().published = published;
 
-        for (id, keys) in poll {
+        for (id, keys, queries) in poll {
             let polling = self.clone();
             let device = id.clone();
             let spawned = thread::Builder::new()
                 .name("internet play poll".into())
-                .spawn(move || {
-                    let unix = polling.shared.node.unix();
-                    polling.poll_device(&device, &keys, unix);
-                });
+                .spawn(move || polling.poll_device(&device, &keys, unix, &queries));
             if spawned.is_err() {
                 let mut devices = self.shared.devices.lock().unwrap();
                 if let Some(state) = devices.iter_mut().find(|state| state.device.id == id) {
@@ -234,7 +248,7 @@ impl HostService {
             let spawned = thread::Builder::new()
                 .name("internet play publish".into())
                 .spawn(move || {
-                    publishing.publish(publish, public, nat);
+                    publishing.publish(publish);
                     publishing.shared.publishing.store(false, Ordering::Release);
                 });
             if spawned.is_err() {
@@ -243,15 +257,40 @@ impl HostService {
         }
     }
 
+    /// Where a device's record may be now, as far as the DHT may be asked for it: the current
+    /// window, and the previous one while a record in it is still fresh.
+    fn lookups_allowed(&self, keys: &Keys, unix: u64) -> Vec<(u64, crate::dht::Id)> {
+        let mut queries = keys.lookup_targets(Role::Client, unix, true);
+        let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
+        if !self.shared.node.may_ask(&targets, 0) {
+            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], 0));
+        }
+        queries
+    }
+
     /// Publishes the host's record for each device in `due`, one after another.
-    fn publish(&self, due: Vec<(String, Keys)>, public: Vec<SocketAddr>, nat: Nat) {
+    fn publish(&self, due: Vec<(String, Keys)>) {
         for (id, keys) in due {
-            if self.stopped() {
+            let node = &self.shared.node;
+            let target = |unix| keys.target(Role::Host, record::window(unix));
+            while !self.stopped() && !node.may_ask(&[target(node.unix())], SPARE) {
+                thread::sleep(node.wait(200));
+            }
+            let (public, nat) = {
+                let status = self.shared.status.lock().unwrap();
+                (status.public.clone(), status.nat)
+            };
+            if self.stopped() || public.is_empty() {
                 return;
             }
-            let unix = self.shared.node.unix();
+            let devices = self.shared.devices.lock().unwrap();
+            if !devices.iter().any(|state| state.device.id == id) {
+                continue;
+            }
+            drop(devices);
+            let unix = node.unix();
             let window = record::window(unix);
-            let now = self.shared.node.now();
+            let now = node.now();
             let record = Record {
                 role: Role::Host,
                 time: unix,
@@ -261,9 +300,8 @@ impl HostService {
                 endpoints: public.clone(),
                 ports: Some(self.shared.config.ports),
             };
-            let target = keys.target(Role::Host, window);
             let value = record.stored_value(&keys, crate::crypto::random());
-            let confirmed = self.shared.node.put(&target, &value);
+            let confirmed = node.put(&target(unix), &value);
             let mut devices = self.shared.devices.lock().unwrap();
             if let Some(state) = devices.iter_mut().find(|state| state.device.id == id) {
                 if confirmed > 0 {
@@ -285,11 +323,16 @@ impl HostService {
         }
     }
 
-    pub(super) fn poll_device(&self, id: &str, keys: &Keys, unix: u64) {
+    pub(super) fn poll_device(
+        &self,
+        id: &str,
+        keys: &Keys,
+        unix: u64,
+        queries: &[(u64, crate::dht::Id)],
+    ) {
         // Current window (plus the previous window during its freshness overlap) runs
         // concurrently so an idle poll never exceeds one LOOKUP_DEADLINE, and any fresh record
         // for this session cancels the sibling lookup immediately.
-        let queries = keys.lookup_targets(Role::Client, unix, true);
         let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
         let is_fresh_match = |record: &Record| {
             unix.abs_diff(record.time) <= record::CLIENT_FRESH_SECONDS

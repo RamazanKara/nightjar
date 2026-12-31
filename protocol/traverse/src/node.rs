@@ -9,6 +9,7 @@
 use crate::{
     Millis,
     dht::{self, FragmentAssembler, Id, Lookup, Message, StoredValue, Tid},
+    directory::Directory,
     stun, udp,
 };
 use std::{
@@ -37,8 +38,6 @@ pub const STUN_WAIT: Millis = 3_000;
 const STUN_FAMILY_GRACE: Millis = 400;
 /// How long a put waits for the nodes' confirmations after its lookup.
 pub const PUT_WAIT: Millis = 3_000;
-/// The responsive DHT nodes kept to start later lookups from.
-const KEPT_NODES: usize = 64;
 /// The bootstrap names' addresses are kept this long: hostnames of DHT routers change rarely, and
 /// a lookup that reached no node resolves them again at once.
 const BOOTSTRAP_KEPT: Millis = 30 * 60_000;
@@ -262,7 +261,7 @@ struct State {
     stun: HashMap<[u8; 12], mpsc::Sender<([u8; 12], SocketAddr)>>,
     dht: HashMap<(Tid, SocketAddr), mpsc::Sender<DhtAnswer>>,
     next_tid: Tid,
-    known: Vec<SocketAddr>,
+    directory: Directory,
     handler: Option<Arc<Handler>>,
 }
 
@@ -633,16 +632,23 @@ impl Node {
             .collect()
     }
 
-    fn seeds(&self) -> Vec<SocketAddr> {
-        self.seeds_at(self.now())
+    /// Whether a service that runs for days may look `targets` up now ([`Directory::may_ask`]).
+    pub(crate) fn may_ask(&self, targets: &[Id], spare: u64) -> bool {
+        let now = self.now();
+        let mut state = self.shared.state.lock().unwrap();
+        state.directory.may_ask(targets, spare, now)
     }
 
-    /// The nodes a lookup starts from: those that answered before, and the bootstrap names'
-    /// addresses. The names resolve once and are kept ([`BOOTSTRAP_KEPT`]): resolving them for
+    /// Whether nobody on the internet answered the last lookup, nor since.
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.shared.state.lock().unwrap().directory.is_quiet()
+    }
+
+    /// The bootstrap names' addresses, which a lookup asks once too few nodes that answered
+    /// before do. The names resolve once and are kept ([`BOOTSTRAP_KEPT`]): resolving them for
     /// every lookup put a DNS query on every poll of every device, which cannot help a lookup
     /// that the known nodes serve.
-    fn seeds_at(&self, now: Millis) -> Vec<SocketAddr> {
-        let mut seeds = self.shared.state.lock().unwrap().known.clone();
+    fn bootstrap_at(&self, now: Millis) -> Vec<SocketAddr> {
         let kept = {
             let resolved = self.shared.resolved.lock().unwrap();
             resolved.as_ref().and_then(|(at, addresses)| {
@@ -655,7 +661,7 @@ impl Node {
                 (age < keep).then(|| addresses.clone())
             })
         };
-        let bootstrap = kept.unwrap_or_else(|| {
+        kept.unwrap_or_else(|| {
             // Resolved with no lock held: a slow DNS answer holds no other lookup back.
             #[cfg(test)]
             self.shared.resolutions.fetch_add(1, Ordering::Relaxed);
@@ -669,13 +675,7 @@ impl Node {
             }
             *self.shared.resolved.lock().unwrap() = Some((now, addresses.clone()));
             addresses
-        });
-        for address in bootstrap {
-            if !seeds.contains(&address) {
-                seeds.push(address);
-            }
-        }
-        seeds
+        })
     }
 
     /// Runs one lookup towards `target`, sending `make(tid)` to each node, and hands every
@@ -692,17 +692,18 @@ impl Node {
             return Lookup::new(target, &[], 0);
         }
         let (sender, answers) = mpsc::channel::<DhtAnswer>();
-        let first = {
+        let start = self.now();
+        let bootstrap = self.bootstrap_at(start);
+        let mut lookup = {
             let mut state = self.shared.state.lock().unwrap();
-            let first = state.next_tid;
+            let mut lookup = state.directory.lookup(target, &bootstrap, start);
+            lookup.set_first_tid(state.next_tid);
             state.next_tid = state.next_tid.wrapping_add(dht::MAX_LOOKUP_QUERIES as u32);
-            first
+            lookup
         };
-        let mut lookup = Lookup::new(target, &self.seeds(), first);
         let mut assembler = FragmentAssembler::default();
         let mut parts_deadline: Option<Millis> = None;
         let mut registered: Vec<(Tid, SocketAddr)> = Vec::new();
-        let start = self.now();
         let mut cancelled = false;
         loop {
             if self.is_stopped() || should_stop() {
@@ -791,16 +792,10 @@ impl Node {
         self.shared
             .dht_pending
             .store(state.dht.len(), Ordering::Release);
-        let responsive = lookup.responsive();
-        for &address in &responsive {
-            if !state.known.contains(&address) {
-                state.known.push(address);
-            }
-        }
-        let excess = state.known.len().saturating_sub(KEPT_NODES);
-        state.known.drain(..excess);
+        cancelled |= self.is_stopped() || should_stop();
+        state.directory.learn(&mut lookup, cancelled, self.now());
         drop(state);
-        if responsive.is_empty() && !cancelled && !self.is_stopped() && !should_stop() {
+        if lookup.answered().is_empty() && !cancelled {
             // Nothing answered: the kept addresses may be stale, so the next lookup resolves
             // the names again.
             *self.shared.resolved.lock().unwrap() = None;
@@ -1223,7 +1218,9 @@ fn dispatch(
         let Some(address) = stun::mapped_address(datagram, &transaction) else {
             return;
         };
-        if let Some(sender) = shared.state.lock().unwrap().stun.remove(&transaction) {
+        let mut state = shared.state.lock().unwrap();
+        if let Some(sender) = state.stun.remove(&transaction) {
+            state.directory.heard();
             let _ = sender.send((transaction, address));
         }
     } else if dht::is_krpc(datagram) {
@@ -1244,8 +1241,9 @@ fn dispatch(
             | Message::Error { tid, .. } => *tid,
             Message::Query => return,
         };
-        let sender = shared.state.lock().unwrap().dht.get(&(tid, from)).cloned();
-        if let Some(sender) = sender {
+        let mut state = shared.state.lock().unwrap();
+        if let Some(sender) = state.dht.get(&(tid, from)).cloned() {
+            state.directory.heard();
             let _ = sender.send((tid, from, message));
         }
     }
@@ -1385,11 +1383,11 @@ mod tests {
         let resolutions = |node: &Node| node.shared.resolutions.load(Ordering::Relaxed);
         let dead: SocketAddr = "127.0.0.1:9".parse().unwrap();
         let node = Node::bind("127.0.0.1:0".parse().unwrap(), vec![dead.to_string()]).unwrap();
-        assert_eq!(node.seeds_at(0), vec![dead]);
-        assert_eq!(node.seeds_at(1_000), vec![dead]);
-        assert_eq!(node.seeds_at(BOOTSTRAP_KEPT - 1), vec![dead]);
+        assert_eq!(node.bootstrap_at(0), vec![dead]);
+        assert_eq!(node.bootstrap_at(1_000), vec![dead]);
+        assert_eq!(node.bootstrap_at(BOOTSTRAP_KEPT - 1), vec![dead]);
         assert_eq!(resolutions(&node), 1);
-        assert_eq!(node.seeds_at(BOOTSTRAP_KEPT), vec![dead]);
+        assert_eq!(node.bootstrap_at(BOOTSTRAP_KEPT), vec![dead]);
         assert_eq!(resolutions(&node), 2);
         // A lookup that reached nobody (nothing listens there) makes the next one resolve again,
         // while one that is served by the kept addresses does not resolve at all.
@@ -1397,7 +1395,7 @@ mod tests {
         let (values, _) = node.get(&[1; 20]);
         assert!(values.is_empty());
         assert_eq!(resolutions(&node), before);
-        node.seeds();
+        node.bootstrap_at(node.now());
         assert_eq!(resolutions(&node), before + 1);
         node.stop();
 
@@ -1407,10 +1405,10 @@ mod tests {
             vec!["no port in this name".into()],
         )
         .unwrap();
-        assert!(node.seeds_at(0).is_empty());
-        assert!(node.seeds_at(BOOTSTRAP_RETRY - 1).is_empty());
+        assert!(node.bootstrap_at(0).is_empty());
+        assert!(node.bootstrap_at(BOOTSTRAP_RETRY - 1).is_empty());
         assert_eq!(resolutions(&node), 1);
-        assert!(node.seeds_at(BOOTSTRAP_RETRY).is_empty());
+        assert!(node.bootstrap_at(BOOTSTRAP_RETRY).is_empty());
         assert_eq!(resolutions(&node), 2);
         node.stop();
     }

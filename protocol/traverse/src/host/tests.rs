@@ -726,7 +726,8 @@ fn poll_device_finds_previous_window_record_concurrently_without_waiting_on_dead
 
     host.set_devices(vec![device.clone()]);
     let started = std::time::Instant::now();
-    host.poll_device(&device.id, &keys, unix);
+    let queries = keys.lookup_targets(Role::Client, unix, true);
+    host.poll_device(&device.id, &keys, unix, &queries);
     assert!(
         started.elapsed() < Duration::from_secs(5),
         "poll_device serialized or waited on dead current-window query: {:?}",

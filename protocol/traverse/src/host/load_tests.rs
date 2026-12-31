@@ -173,6 +173,108 @@ fn report(net: Option<&Net>, devices: u8, minutes: Millis, tries: u8) {
     host.stop();
 }
 
+/// The first minutes with 4 and 10 devices, and what is left once every key is known: eight
+/// nodes a device, which the router knows by then.
+#[test]
+fn a_start_and_the_time_after_are_light_on_the_router() {
+    thread::scope(|scope| {
+        for (devices, minute, held, steady) in [(4, 130, 150, 40), (10, 260, 300, 100)] {
+            scope.spawn(move || {
+                let net = Net::new(1);
+                let host = start(Some(&net), devices);
+                host.wait_until(3 * MINUTE + 30_000);
+                let traffic = host.shared.node.traffic();
+                let first = traffic.between(0, MINUTE);
+                assert!(first.destinations <= minute, "{devices} devices: {first:?}");
+                let most = traffic.most_ports(0, 5 * MINUTE);
+                assert!(most <= held, "{devices} devices: {most} ports");
+                let later = traffic.between(2 * MINUTE + 30_000, 3 * MINUTE + 30_000);
+                assert!(later.destinations <= steady, "{devices} devices: {later:?}");
+                // Light, not idle: every device is still looked for four times a minute.
+                assert!(later.packets >= usize::from(devices) * 3 * 8, "{later:?}");
+                assert_eq!(host.status().published, usize::from(devices));
+                host.stop();
+            });
+        }
+    });
+}
+
+/// How long the host may take to find a device's record: its slower rate, its loop, the time
+/// the record takes to be stored, and some for this machine.
+const FOUND: Millis = POLL_IDLE + punch::HOST_LOOP + 6_000;
+
+#[test]
+fn a_device_is_found_as_soon_as_the_hosts_record_is_out() {
+    let net = Net::new(2);
+    let host = start(Some(&net), 4);
+    let first = host
+        .took(MINUTE, |state| state.published.is_some(), "0")
+        .unwrap();
+    assert!(first < 15_000, "published after {first} ms");
+    let (_, found, heard) = connect(&host, net.bootstrap(), "0");
+    assert!(found, "the device did not find the host's record");
+    let heard = heard.expect("the host never found the device's record");
+    assert!(heard < FOUND, "found after {heard} ms");
+    host.stop();
+}
+
+/// The nodes that hold the records go away: the next ones take their place at once.
+#[test]
+fn a_device_is_found_after_the_nodes_closest_to_its_key_are_gone() {
+    let net = Net::new(3);
+    let host = start(Some(&net), 1);
+    host.wait_until(MINUTE);
+    let window = record::window(host.shared.node.unix());
+    let keys = Keys::new(device(&[7; 16], 0).secret);
+    net.vanish(&keys.target(Role::Client, window), 12);
+    let (_, _, heard) = connect(&host, net.bootstrap(), "0");
+    let heard = heard.expect("the host never found the device's record");
+    assert!(heard < FOUND + 6_000, "found after {heard} ms");
+    host.stop();
+}
+
+/// At the full hour every key changes: the old ones are still looked at meanwhile, and the new
+/// ones do not all come at once.
+#[test]
+fn a_new_hour_is_light_and_finds_devices() {
+    let hour = 1_800_003_600;
+    let net = Net::at(4, hour - 120);
+    let host = start(Some(&net), 10);
+    host.wait_until(2 * MINUTE + 5_000);
+    let (_, found, heard) = connect(&host, net.bootstrap(), "9");
+    assert!(found, "the device did not find the host's record");
+    let heard = heard.expect("the host never found the device's record");
+    assert!(heard < 2 * FOUND, "found after {heard} ms");
+    host.wait_until(5 * MINUTE);
+    let change = host.shared.node.traffic().between(2 * MINUTE, 3 * MINUTE);
+    assert!(change.destinations <= 320, "{change:?}");
+    host.stop();
+}
+
+/// A router that lets nothing through gets a few packets a minute, and once it does again a
+/// device is found as if nothing had been.
+#[test]
+fn nobody_answers_and_the_host_gets_quiet_until_somebody_does() {
+    let net = Net::new(5);
+    let host = start(Some(&net), 4);
+    host.wait_until(MINUTE + 30_000);
+    net.set_down(true);
+    host.wait_until(4 * MINUTE);
+    // Both STUN servers for three seconds each time, ever less often, and a few lookups' first
+    // queries.
+    let quiet = host.shared.node.traffic().between(2 * MINUTE, 4 * MINUTE);
+    assert!(quiet.packets <= 2 * 40, "{quiet:?}");
+    assert!(quiet.destinations <= 40, "{quiet:?}");
+    net.set_down(false);
+    let (_, _, heard) = connect(&host, net.bootstrap(), "2");
+    let heard = heard.expect("the host never found the device's record");
+    assert!(
+        heard < crate::directory::QUIET_MAX + FOUND,
+        "found after {heard} ms"
+    );
+    host.stop();
+}
+
 fn number(name: &str, default: Millis) -> Millis {
     std::env::var(name).map_or(default, |value| value.parse().unwrap())
 }

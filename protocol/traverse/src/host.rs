@@ -145,6 +145,11 @@ const ACTIVE_FOR: Millis = 10 * 60_000;
 // once), and the punches.
 const _: () =
     assert!(POLL_IDLE + punch::HOST_LOOP + crate::node::LOOKUP_DEADLINE < punch::AFTER_PUBLISH);
+// So is one published while the internet was gone and nobody answered the host.
+const _: () = assert!(
+    crate::directory::QUIET_MAX + punch::HOST_LOOP + crate::node::LOOKUP_DEADLINE
+        < punch::AFTER_PUBLISH
+);
 /// A device's path problem shows this long after the device last tried: one still trying
 /// renews it with every punch or record.
 const PATH_ERROR_FOR: Millis = 30_000;
@@ -1025,6 +1030,7 @@ impl HostService {
 }
 
 mod worker;
+pub(crate) use worker::stun_retry_delay;
 
 #[cfg(test)]
 mod load_tests;

@@ -3,6 +3,7 @@
 //! holds the relay's loop.
 
 use super::*;
+use crate::directory::SPARE;
 
 /// A connected wake path silent for longer than this is treated as unhealthy (requesters send
 /// keepalives every 10 s), allowing DHT polling and record replacement without waiting for
@@ -16,12 +17,10 @@ fn path_is_healthy(path: &Path, now: Millis) -> bool {
 
 impl WakeRelayPeer {
     pub(super) fn serve_devices(&self) {
-        let (public, nat) = {
-            let status = self.shared.status.lock().unwrap();
-            (status.public.clone(), status.nat)
-        };
+        let public = self.shared.status.lock().unwrap().public.clone();
         let now = self.shared.node.now();
-        let window = record::window(self.shared.node.unix());
+        let unix = self.shared.node.unix();
+        let window = record::window(unix);
         let connected: Vec<[u8; 8]> = self
             .shared
             .paths
@@ -50,10 +49,16 @@ impl WakeRelayPeer {
             .map(|state| (state.tag, state.keys.clone()))
             .collect();
         let busy = devices.iter().filter(|state| state.polling).count();
+        // A request names this relay's session, which the device learns from the relay's
+        // record: that one goes out first.
         let mut due: Vec<usize> = (0..devices.len())
             .filter(|&index| {
                 let state = &devices[index];
                 !state.polling
+                    && (public.is_empty()
+                        || state.published.is_some()
+                        || state.publish_retry_at.is_some()
+                        || state.last_poll.is_some())
                     && !connected.contains(&state.tag)
                     && state
                         .last_poll
@@ -62,10 +67,17 @@ impl WakeRelayPeer {
             .collect();
         due.sort_by_key(|&index| devices[index].last_poll);
         let mut poll = Vec::new();
-        for index in due.into_iter().take(MAX_POLLS.saturating_sub(busy)) {
+        for index in due {
+            if poll.len() + busy >= MAX_POLLS {
+                break;
+            }
+            let queries = self.lookups_allowed(&devices[index].keys, unix);
+            if queries.is_empty() {
+                continue;
+            }
             devices[index].last_poll = Some(now);
             devices[index].polling = true;
-            poll.push((devices[index].tag, devices[index].keys.clone()));
+            poll.push((devices[index].tag, devices[index].keys.clone(), queries));
         }
         let published = devices
             .iter()
@@ -75,19 +87,18 @@ impl WakeRelayPeer {
         self.shared.status.lock().unwrap().published = published;
         // Without a bootstrap there is no DHT: a relay on a test's loopback answers punches only.
         if self.shared.config.bootstrap.is_empty() {
-            self.done_polling(&poll);
+            for (tag, ..) in poll {
+                self.done_polling(tag);
+            }
             return;
         }
-        for (tag, keys) in poll {
+        for (tag, keys, queries) in poll {
             let polling = self.clone();
             let spawned = thread::Builder::new()
                 .name("wake relay poll".into())
-                .spawn(move || {
-                    let unix = polling.shared.node.unix();
-                    polling.poll_device(tag, &keys, unix);
-                });
+                .spawn(move || polling.poll_device(tag, &keys, unix, &queries));
             if spawned.is_err() {
-                self.done_polling(&[(tag, Keys::new([0; 32]))]);
+                self.done_polling(tag);
             }
         }
         if !publish.is_empty() && !self.shared.publishing.swap(true, Ordering::AcqRel) {
@@ -95,7 +106,7 @@ impl WakeRelayPeer {
             let spawned = thread::Builder::new()
                 .name("wake relay publish".into())
                 .spawn(move || {
-                    publishing.publish(publish, public, nat);
+                    publishing.publish(publish);
                     publishing.shared.publishing.store(false, Ordering::Release);
                 });
             if spawned.is_err() {
@@ -104,22 +115,45 @@ impl WakeRelayPeer {
         }
     }
 
-    fn done_polling(&self, polled: &[([u8; 8], Keys)]) {
+    fn done_polling(&self, tag: [u8; 8]) {
         let mut devices = self.shared.devices.lock().unwrap();
-        for state in devices.iter_mut() {
-            if polled.iter().any(|(tag, _)| *tag == state.tag) {
-                state.polling = false;
-            }
+        if let Some(state) = devices.iter_mut().find(|state| state.tag == tag) {
+            state.polling = false;
         }
     }
 
-    fn publish(&self, due: Vec<([u8; 8], Keys)>, public: Vec<SocketAddr>, nat: Nat) {
+    /// Where a device's request may be now, as far as the DHT may be asked for it: the current
+    /// window, and the previous one while a request in it is still fresh.
+    fn lookups_allowed(&self, keys: &Keys, unix: u64) -> Vec<(u64, crate::dht::Id)> {
+        let mut queries = keys.lookup_targets(Role::WakeRequester, unix, true);
+        let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
+        if !self.shared.node.may_ask(&targets, 0) {
+            queries.retain(|&(_, target)| self.shared.node.may_ask(&[target], 0));
+        }
+        queries
+    }
+
+    fn publish(&self, due: Vec<([u8; 8], Keys)>) {
         let mut failed = false;
         for (tag, keys) in due {
-            if self.stopped() {
+            let node = &self.shared.node;
+            let target = |unix| keys.target(Role::WakeRelay, record::window(unix));
+            while !self.stopped() && !node.may_ask(&[target(node.unix())], SPARE) {
+                thread::sleep(node.wait(200));
+            }
+            let (public, nat) = {
+                let status = self.shared.status.lock().unwrap();
+                (status.public.clone(), status.nat)
+            };
+            if self.stopped() || public.is_empty() {
                 return;
             }
-            let unix = self.shared.node.unix();
+            let devices = self.shared.devices.lock().unwrap();
+            if !devices.iter().any(|state| state.tag == tag) {
+                continue;
+            }
+            drop(devices);
+            let unix = node.unix();
             let window = record::window(unix);
             let record = Record {
                 role: Role::WakeRelay,
@@ -130,10 +164,9 @@ impl WakeRelayPeer {
                 endpoints: public.clone(),
                 ports: None,
             };
-            let target = keys.target(Role::WakeRelay, window);
             let value = record.stored_value(&keys, crate::crypto::random());
-            let confirmed = self.shared.node.put(&target, &value);
-            let now = self.shared.node.now();
+            let confirmed = node.put(&target(unix), &value);
+            let now = node.now();
             let mut devices = self.shared.devices.lock().unwrap();
             if let Some(state) = devices.iter_mut().find(|state| state.tag == tag) {
                 if confirmed > 0 {
@@ -152,8 +185,7 @@ impl WakeRelayPeer {
 
     /// Looks for a device's request record; a fresh one naming this relay's session starts
     /// punching toward the device.
-    fn poll_device(&self, tag: [u8; 8], keys: &Keys, unix: u64) {
-        let queries = keys.lookup_targets(Role::WakeRequester, unix, true);
+    fn poll_device(&self, tag: [u8; 8], keys: &Keys, unix: u64, queries: &[(u64, crate::dht::Id)]) {
         let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
         let is_fresh_match = |record: &Record| {
             unix.abs_diff(record.time) <= record::CLIENT_FRESH_SECONDS
@@ -180,7 +212,7 @@ impl WakeRelayPeer {
             .into_iter()
             .flatten()
             .max_by_key(|record| record.time);
-        self.done_polling(&[(tag, keys.clone())]);
+        self.done_polling(tag);
         let Some(record) = found else { return };
         self.apply_polled_record(tag, &record);
     }

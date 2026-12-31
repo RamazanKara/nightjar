@@ -134,6 +134,8 @@ struct World {
     ports: HashMap<(Id, SocketAddr), (u16, Millis)>,
     next_port: u16,
     in_air: Vec<InAir>,
+    /// The router lets nothing out.
+    down: bool,
 }
 
 pub(crate) struct Net {
@@ -223,6 +225,7 @@ impl Net {
                 ports: HashMap::new(),
                 next_port: 0,
                 in_air: Vec::new(),
+                down: false,
             }),
         });
         let mut nets = NETS.lock().unwrap();
@@ -254,9 +257,31 @@ impl Net {
         Duration::from_micros(millis * 1_000 / SPEED)
     }
 
+    /// Whether the router lets anything out.
+    pub(crate) fn set_down(&self, down: bool) {
+        self.world.lock().unwrap().down = down;
+    }
+
+    /// The `count` nodes closest to `target` go away, and everybody forgets them.
+    pub(crate) fn vanish(&self, target: &Id, count: usize) {
+        let mut world = self.world.lock().unwrap();
+        let mut near: Vec<usize> = (0..NODES).filter(|&i| world.peers[i].alive).collect();
+        near.sort_by_key(|&index| prefix(&world.peers[index].id) ^ prefix(target));
+        near.truncate(count);
+        for &index in &near {
+            world.peers[index].alive = false;
+        }
+        for peer in &mut world.peers {
+            peer.table.retain(|index| !near.contains(index));
+        }
+    }
+
     pub(crate) fn send(&self, sender: Id, to: SocketAddr, datagram: &[u8]) {
         let now = self.now();
         let mut world = self.world.lock().unwrap();
+        if world.down {
+            return;
+        }
         let port = {
             world
                 .ports
