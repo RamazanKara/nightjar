@@ -275,6 +275,36 @@ fn nobody_answers_and_the_host_gets_quiet_until_somebody_does() {
     host.stop();
 }
 
+/// A PC wakes before its network does: everything is due while nobody answers, and the internet
+/// is back in the middle of the lookups. Both records still end up where the other side looks.
+#[test]
+fn a_connection_that_comes_back_during_a_lookup_hides_nobody() {
+    thread::scope(|scope| {
+        for seed in 10..18 {
+            scope.spawn(move || {
+                let net = Net::new(seed);
+                let host = start(Some(&net), 1);
+                host.wait_until(20_000);
+                assert_eq!(host.status().published, 1);
+                net.set_down(true);
+                net.expire();
+                for state in host.shared.devices.lock().unwrap().iter_mut() {
+                    state.published.as_mut().unwrap().0 -= 1;
+                    state.last_poll = Some(0);
+                }
+                host.wait_until(23_500);
+                net.set_down(false);
+                host.wait_until(40_000);
+                let (_, found, heard) = connect(&host, net.bootstrap(), "0");
+                assert!(found, "{seed}: the device did not find the host's record");
+                let heard = heard.expect("the host never found the device's record");
+                assert!(heard < FOUND, "{seed}: found after {heard} ms");
+                host.stop();
+            });
+        }
+    });
+}
+
 /// After a power cut the PC is up before the router: once that is, the record follows soon.
 #[test]
 fn a_host_that_starts_before_the_router_is_found_soon_after() {

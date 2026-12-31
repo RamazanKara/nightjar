@@ -274,6 +274,11 @@ impl Net {
         self.world.lock().unwrap().nameless
     }
 
+    /// Every value anybody stored has expired.
+    pub(crate) fn expire(&self) {
+        self.world.lock().unwrap().stored.clear();
+    }
+
     /// The `count` nodes closest to `target` go away, and everybody forgets them.
     pub(crate) fn vanish(&self, target: &Id, count: usize) {
         let mut world = self.world.lock().unwrap();
