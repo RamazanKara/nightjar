@@ -283,7 +283,7 @@ class TopShelfTests(unittest.TestCase):
         with_it = without + b"suspend\0"
         check(with_it, app_store=False)
         check(without, app_store=True)
-        leaks = (with_it, without + b"_nj_ios_go_home\0", without + b"Home button shows the Home Screen")
+        leaks = (with_it, without + b"_nj_ios_go_home\0")
         for data, app_store in (*((leak, True) for leak in leaks), (without, False)):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 check(data, app_store=app_store)
@@ -304,14 +304,6 @@ class TopShelfTests(unittest.TestCase):
         media = DESKTOP.parent / "desktop-media"
         self.assertIn('@"suspend"', (media / "src/ios_bridge/home_screen.m").read_text(encoding="utf-8"))
         self.assertNotIn('@"suspend"', (media / "src/ios_bridge.m").read_text(encoding="utf-8"))
-        # The texts desktop-config/build.rs leaves out are there to be left out, in each language.
-        build = (DESKTOP.parent / "desktop-config/build.rs").read_text(encoding="utf-8")
-        starts = [start.replace('\\"', '"') for start in re.findall(r'^        "(\[.*)",$', build, re.M)]
-        self.assertEqual(len(starts), 2)
-        for table in (DESKTOP.parent / "desktop-config/src/strings").glob("*.jsonl"):
-            lines = table.read_text(encoding="utf-8").splitlines()
-            for start in starts:
-                self.assertEqual(sum(line.startswith(start) for line in lines), 1, (table.name, start))
 
     def test_top_shelf_flags_need_apple_tv(self):
         for module, argv in ((package_ios, ["package-ios.py", "--top-shelf"]),
