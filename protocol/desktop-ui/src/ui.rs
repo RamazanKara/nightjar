@@ -107,7 +107,7 @@ pub use library::{
     replacement_text, running_name,
 };
 use nightjar_policy::http::PcPower;
-pub use settings::{DISPLAY_CHOICES, overlay_size_list, pick_display_choice};
+pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
 use widgets::*;
 pub use widgets::{Combo, Tone};
 pub(crate) use widgets::{
@@ -355,6 +355,9 @@ pub struct Launcher {
     /// A display of this computer shows HDR, read once when SDL starts (`sdl::any_display_hdr`).
     /// The simple layer's HDR Auto turns HDR on only when this is true; a test's launcher has none.
     pub hdr_display: bool,
+    /// Windows can switch HDR on for the screen this window is on (`hdr_switch`): "Turn on this
+    /// screen's HDR for HDR streams" shows.
+    pub hdr_switchable: bool,
     /// Re-reads `hdr_display` when the settings page opens (SDL is live; a test leaves this None).
     pub hdr_display_probe: Option<fn() -> bool>,
     /// `hdr_display` was read again for Home's setup card, once a run.
@@ -493,6 +496,14 @@ impl Launcher {
         Self::vrr_offered_for(self.tearing_supported)
     }
 
+    /// Whether the settings have the row: also while the dock recovery may bring VRR back.
+    pub(in crate::ui) fn vrr_offered(&self) -> bool {
+        Self::vrr_offered_for(
+            self.tearing_supported
+                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
+        )
+    }
+
     pub fn new(
         settings: Settings,
         profiles: Profiles,
@@ -629,6 +640,7 @@ impl Launcher {
             tearing_supported: false,
             lowest_latency_paced: false,
             hdr_display: false,
+            hdr_switchable: false,
             hdr_display_probe: None,
             setup_card_probed: false,
             setup_card_from: None,
@@ -1152,7 +1164,11 @@ impl Launcher {
         // closes on the pointer), so the next B leaves the page rather than closing a used menu.
         let activated = ctx.input(|i| i.key_pressed(Key::Enter)
             || i.events.iter().any(|e| matches!(e, egui::Event::AccessKitActionRequest(r) if r.action == egui::accesskit::Action::Click)));
-        if menu_open && activated && egui::Popup::is_any_open(&ctx) {
+        if menu_open
+            && activated
+            && egui::Popup::is_any_open(&ctx)
+            && !widgets::list_of_many_open(&ctx)
+        {
             egui::Popup::close_all(&ctx);
         }
         // A page action may just have opened a dialog, after the input check above.

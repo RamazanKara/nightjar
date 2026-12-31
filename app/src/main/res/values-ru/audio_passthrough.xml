@@ -7,6 +7,7 @@
     <string name="audio_passthrough_auto">Автоматически</string>
     <string name="audio_passthrough_ac3">Только Dolby Digital (AC3)</string>
     <string name="audio_passthrough_eac3">Только Dolby Digital Plus (E-AC3)</string>
+    <string name="audio_passthrough_ac3_spdif">Dolby Digital (AC3) для оптики или ARC</string>
     <string name="audio_passthrough_output_fallback">Этот аудиовыход или конфигурация динамиков не поддерживает %1$s. Используется Opus.</string>
     <string name="audio_passthrough_host_fallback">ПК не подтвердил формат %1$s. Используется Opus.</string>
     <string name="audio_output_stereo_only">Этот выход воспроизводит только стерео, поэтому объёмный звук сводится в два канала.</string>

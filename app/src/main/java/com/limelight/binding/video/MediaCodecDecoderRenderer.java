@@ -155,6 +155,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     final PyroWaveDisplayClock pyroWaveDisplayClock = new PyroWaveDisplayClock();
     Display streamDisplay;
     final Display outputDisplay;
+    // The HDR of the mode the stream runs in, where the screen still has to switch to it; null asks the screen.
+    private final int[] modeHdrTypes;
     final boolean outputVsyncAvailable;
     final DecoderPerformanceHints.SubmitWork submitWork = new DecoderPerformanceHints.SubmitWork();
     ByteBuffer directInput;
@@ -191,13 +193,28 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                      CrashListener crashListener, int consecutiveCrashCount,
                                      boolean meteredData, boolean requestedHdr,
                                      String glRenderer, PerfOverlayListener perfListener, Display outputDisplay) {
+        this(activity, prefs, crashListener, consecutiveCrashCount, meteredData, requestedHdr,
+                glRenderer, perfListener, outputDisplay, null);
+    }
+
+    public MediaCodecDecoderRenderer(Activity activity, PreferenceConfiguration prefs,
+                                     CrashListener crashListener, int consecutiveCrashCount,
+                                     boolean meteredData, boolean requestedHdr,
+                                     String glRenderer, PerfOverlayListener perfListener, Display outputDisplay,
+                                     int[] modeHdrTypes) {
         this.outputDisplay = outputDisplay;
+        this.modeHdrTypes = modeHdrTypes;
         this.outputVsyncAvailable = outputDisplay.getDisplayId() == Display.DEFAULT_DISPLAY;
         telemetry.recording = new LatencyRecording(activity);
         this.frameLatencyStats = new FrameLatencyStats(prefs.vrr);
         this.frameLatencyStats.setCompositorWatch(this.compositorWatch);
         codecSelector.init(activity, prefs, crashListener, consecutiveCrashCount, requestedHdr,
                 glRenderer, perfListener, outputDisplay);
+    }
+
+    /** The kinds of HDR the screen shows in the stream's mode. */
+    int[] displayHdrTypes() {
+        return modeHdrTypes != null ? modeHdrTypes : HdrPolicy.displayHdrTypes(outputDisplay);
     }
 
     public interface StreamSizeListener {
@@ -590,6 +607,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean hdr10PlusProfileApplied = MediaCodecSession.isHdr10PlusProfile(mediaFormat);
             boolean newFormat = MediaCodecSession.lowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber, prefs,
                     session.wantsAndroidLowLatency, vendorLowLatency);
+            session.keepHdr10PlusData(mediaFormat, mimeType);
             boolean autoRate = MediaCodecReconfigure.streamRateIsOperatingRate(mediaFormat);
             CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
             boolean customRate = customResult != null && customResult.operatingRateApplied;
@@ -937,6 +955,32 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private static boolean hostAnnouncesClockSync() { return MediaCodecSession.hostAnnouncesClockSync(); }
     private float maxDisplayRefreshRate() { return session.maxDisplayRefreshRate(); }
+    // When the picture last came into view, in uptime milliseconds; Long.MAX_VALUE while it is hidden.
+    private volatile long inViewSinceMs;
+    // The same on System.nanoTime, for the GPU's work.
+    volatile long inViewSinceNs = Long.MIN_VALUE;
+
+    /**
+     * Whether the stream's picture can be seen. Hidden, Android may give no buffer back, and everything before the
+     * screen waits: that is no hang of the decoder, the GPU or the layer, and none of them may lose anything for it.
+     */
+    public void setInView(boolean inView) {
+        inViewSinceMs = inView ? SystemClock.uptimeMillis() : Long.MAX_VALUE;
+        inViewSinceNs = inView ? System.nanoTime() : Long.MAX_VALUE;
+        PyroWaveDecoderRenderer pyroWave = pyroWaveRenderer;
+        if (pyroWave != null) pyroWave.setInView(inView);
+    }
+
+    /** False while the decoder's pictures wait for a hidden view, or a full-color path that has stopped, to take them. */
+    boolean takesPictures() { return inViewSinceMs != Long.MAX_VALUE && !vulkanHelper.packingFailed; }
+
+    /** How much of the time since {@code sinceMs} something took the decoder's pictures. */
+    long tookPicturesForMs(long sinceMs) {
+        long inView = inViewSinceMs;
+        if (inView == Long.MAX_VALUE || vulkanHelper.packingFailed) return 0;
+        return SystemClock.uptimeMillis() - Math.max(sinceMs, inView);
+    }
+
     public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }

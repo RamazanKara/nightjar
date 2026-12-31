@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">Bei Anrufen</string>
-    <string name="summary_list_during_calls">„Weiterspielen“ lässt Spielton und Mikrofon bei Anrufen in anderen Apps an, etwa bei Sprachchats; Android gibt das Mikrofon dann aber eventuell nur dem Anruf. Ein Telefonanruf pausiert immer beides.</string>
+    <string name="summary_list_during_calls">„Weiterspielen“ lässt Spielton und Mikrofon bei Anrufen in anderen Apps an, etwa bei Sprachchats; Android gibt das Mikrofon dann aber eventuell nur dem Anruf. Ein Telefonanruf pausiert immer beides. Außerdem wird der Spielton leiser, solange der Assistent oder eine Navigations-App spricht, außer bei „Weiterspielen“.</string>
     <string name="during_calls_pause">Ton und Mikrofon pausieren</string>
     <string name="during_calls_keep">Weiterspielen</string>
     <string name="call_paused_stream">Spielton und Mikrofon sind während deines Anrufs pausiert</string>
+    <string name="spoken_over_stream">Das Spiel ist leiser, solange der Assistent oder die Navigation spricht. „Bei Anrufen“ in den Audioeinstellungen schaltet das ab.</string>
 </resources>

@@ -1,12 +1,12 @@
 name: Release Apple
-# scripts/apple_release.py finds a candidate's earlier runs by this name. The others keep GitHub's own.
+# scripts/apple_release.py finds a beta's earlier runs by this name. The others keep GitHub's own.
 run-name: ${{ inputs.tag && !inputs.build_only && format('Apple packages for {0}', inputs.tag) || '' }}
 
 # Adds the Mac, iPhone, iPad and Apple TV packages to a release that is already out, so that nobody
-# waits for a Mac runner. release.yml starts this for a stable tag and for a release candidate. It builds only what the release still
+# waits for a Mac runner. release.yml starts this for a stable tag and for a beta. It builds only what the release still
 # lacks, and only once the Mac tests of the same code passed in RamazanKara/Rubylight; if they are still
 # running, Rubylight's nightjar-apple.yml starts it again when they end. A failed Mac test stops these packages only.
-# Candidates have a group of their own: one builds at a time, and only the newest one waits. Each gets one try without
+# Betas have a group of their own: one builds at a time, and only the newest one waits. Each gets one try without
 # a person, once its tests have passed. A full release neither waits for them nor stops them.
 # scripts/apple_release.py decides and publishes; the workflow and its scripts come from main, the
 # app from the tag. Nightjar for Mac offers an update, and Homebrew gets it, once its disk image is there.
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag such as v8.1.0 or v8.1.0-rc.12 (empty takes the latest release)
+        description: Release tag such as v8.1.0 or v8.1.0-beta.12 (empty takes the latest release)
         type: string
         default: ''
       wait_for_tests:
@@ -36,9 +36,9 @@ permissions:
   contents: read
 
 # One group for each release or tested commit: GitHub keeps a single waiting run in a group, and a Mac run of
-# other code must not push out the one a release waits for. That is what candidates want, so they share one. Publishing has a group of its own below.
+# other code must not push out the one a release waits for. That is what betas want, so they share one. Publishing has a group of its own below.
 concurrency:
-  group: release-apple-${{ contains(inputs.tag, '-rc.') && 'candidate' || inputs.tag || github.event.client_payload.sha || 'latest' }}${{ inputs.build_only && '-build' || '' }}
+  group: release-apple-${{ contains(inputs.tag, '-beta.') && 'beta' || inputs.tag || github.event.client_payload.sha || 'latest' }}${{ inputs.build_only && '-build' || '' }}
   cancel-in-progress: false
 
 defaults:
@@ -46,8 +46,8 @@ defaults:
     shell: bash # -e -o pipefail
 
 jobs:
-  candidate:
-    # The Mac tests that ended may be those the newest candidate waits for: its own run looks.
+  beta:
+    # The Mac tests that ended may be those the newest beta waits for: its own run looks.
     if: github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -59,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag=$(gh release list --exclude-drafts --json tagName --jq '[.[].tagName | select(contains("-rc."))][0] // empty')
+          tag=$(gh release list --exclude-drafts --json tagName --jq '[.[].tagName | select(contains("-beta."))][0] // empty')
           if [ -n "$tag" ]; then gh workflow run release-apple.yml --ref main -f "tag=$tag" -f wait_for_tests=true; fi
 
   plan:
@@ -67,7 +67,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # `gh release view` of a draft
-      actions: read # a candidate's earlier runs
+      actions: read # a beta's earlier runs
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       ref: ${{ steps.plan.outputs.tag || github.sha }}
@@ -186,6 +186,7 @@ jobs:
           name: mac-release
           path: dist/nightjar-desktop-*-macos-universal.dmg
           if-no-files-found: error
+          retention-days: 7
 
   ios:
     # The universal iOS & iPadOS 16+ client (arm64): protocol/desktop/package-ios.py --ipa builds
@@ -260,6 +261,7 @@ jobs:
           name: ios-release
           path: dist/nightjar-ios-*-arm64.ipa
           if-no-files-found: error
+          retention-days: 7
 
   tvos:
     # The Apple TV 4K client (tvOS 17+, arm64), ad-hoc signed for sideloading like the iOS package.
@@ -325,6 +327,7 @@ jobs:
           name: tvos-release
           path: dist/nightjar-tvos-*-arm64.ipa
           if-no-files-found: error
+          retention-days: 7
 
   publish:
     # Publishes what was built, also when another package failed: a rerun of the failed job adds that one.

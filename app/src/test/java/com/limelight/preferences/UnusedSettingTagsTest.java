@@ -245,6 +245,8 @@ public class UnusedSettingTagsTest {
         prefs.edit().putString(PreferenceConfiguration.FPS_PREF_STRING, "60").commit();
         screenAt(60f);
         assertEquals("the stream's own rate", "Not used at this screen’s 60 Hz: that isn’t 2 to 4 times the frame rate", reason(key));
+        screenAt(59.94f);
+        assertEquals("its broadcast rate", "Not used at this screen’s 60 Hz: that isn’t 2 to 4 times the frame rate", reason(key));
         screenAt(144f);
         assertEquals("Not used at this screen’s 144 Hz: that isn’t 2 to 4 times the frame rate", reason(key));
         screenAt(119.88f);

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">Durante las llamadas</string>
-    <string name="summary_list_during_calls">«Seguir jugando» mantiene el sonido del juego y el micrófono en las llamadas de otras apps, como un chat de voz, aunque Android puede reservar el micrófono para la llamada. Una llamada telefónica siempre pausa ambos.</string>
+    <string name="summary_list_during_calls">«Seguir jugando» mantiene el sonido del juego y el micrófono en las llamadas de otras apps, como un chat de voz, aunque Android puede reservar el micrófono para la llamada. Una llamada telefónica siempre pausa ambos. El sonido del juego también baja mientras habla el asistente o una app de navegación, salvo con «Seguir jugando».</string>
     <string name="during_calls_pause">Pausar sonido y micrófono</string>
     <string name="during_calls_keep">Seguir jugando</string>
     <string name="call_paused_stream">El sonido del juego y el micrófono están en pausa durante tu llamada</string>
+    <string name="spoken_over_stream">El juego suena más bajo mientras habla el asistente o la navegación. «Durante las llamadas», en los ajustes de audio, lo desactiva.</string>
 </resources>

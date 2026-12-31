@@ -518,6 +518,7 @@ impl DeckImuShared {
     fn update_extra_buttons(&self, buttons: u32) {
         let prev = self.extra_buttons.swap(buttons, Ordering::AcqRel);
         if prev != buttons {
+            crate::screen_rest::person_did_something();
             {
                 let mut queue = self
                     .extra_transitions
@@ -677,6 +678,9 @@ impl DeckImuShared {
             (None, None)
         };
         let has_touch = touch_events.iter().any(Option::is_some);
+        if has_touch {
+            crate::screen_rest::person_did_something();
+        }
         (accel.is_some() || gyro.is_some() || has_touch).then(|| ReadyHid {
             sent_as: self.sent_as.load(Ordering::Acquire),
             accel,
@@ -802,7 +806,7 @@ impl DeckImu {
                 held |= trigger;
             }
         }
-        self.grips.borrow_mut().resume(held);
+        self.grips.borrow_mut().resume(held, now_us());
     }
 
     /// A button of Steam's virtual gamepad, with the time of its SDL event.
@@ -849,7 +853,11 @@ impl DeckImu {
         };
         for (at, buttons) in transitions {
             grips.deck(buttons, &physical, at);
-            touchpad = buttons & button::TOUCHPAD;
+            touchpad = if grips.pressed_here(&physical, grips::RIGHT_PAD_CLICK) {
+                buttons & button::TOUCHPAD
+            } else {
+                0
+            };
             note(grips.sent() | touchpad);
         }
         grips.settle(&mut physical, now_us);

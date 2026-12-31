@@ -542,6 +542,44 @@ fn parses_trackpads_and_back_grips_with_exact_host_roundtrip() {
     assert_eq!((sample.pads[1].pressure * 32767.0).round() as u16, 32767);
 }
 
+/// The screen's timer (`screen_rest`) hears of a finger and of a back button, one at a time, and
+/// not of the motion sensor.
+#[test]
+fn a_finger_or_a_back_button_counts_as_a_person_and_the_motion_sensor_does_not() {
+    use crate::screen_rest::done_so_far;
+    let shared = DeckImuShared::default();
+    shared.sending.store(true, Ordering::Release);
+    shared.host_requested.store(true, Ordering::Release);
+    shared.accel_rate_hz.store(250, Ordering::Release);
+    shared.gyro_rate_hz.store(250, Ordering::Release);
+    let (mut ag, mut gg) = (RateGate::default(), RateGate::default());
+    let mut tracker = DeckTouchTracker::default();
+    let mut now_us = 0;
+    let mut counted = |grips: u32, right_pad: (i16, i16, u16), gyro: [i16; 3]| {
+        let packet = full_deck_packet(
+            DECK_BTN_L_RIGHT_PAD_TOUCH,
+            grips,
+            (0, 0, 0),
+            right_pad,
+            [100, 200, 300],
+            gyro,
+        );
+        let done = done_so_far();
+        shared.prepare_hid(&packet, now_us, &mut ag, &mut gg, &mut tracker);
+        now_us += 4_000;
+        done_so_far() != done
+    };
+    let (here, there) = ((16384, 8192, 20000), (20000, 8192, 20000));
+    assert!(counted(0, here, [0; 3]), "a finger comes down");
+    assert!(!counted(0, here, [400, 500, 600]), "only the sensor moves");
+    assert!(counted(0, there, [0; 3]), "the finger moves");
+    assert!(counted(DECK_BTN_H_R4, there, [0; 3]), "a back button");
+    assert!(
+        !counted(DECK_BTN_H_R4, there, [600, 500, 400]),
+        "held still"
+    );
+}
+
 #[test]
 fn host_requested_automatic_mode_emits_motion_trackpads_and_back_grips() {
     let shared = DeckImuShared::default();
@@ -924,6 +962,40 @@ fn a_grip_steam_maps_to_a_button_reaches_the_pc_only_as_that_button() {
     // Pausing lets go of it.
     imu.set_sending(false);
     assert_eq!(imu.extra_buttons(), 0);
+}
+
+/// The right trackpad's click or a grip that went down between the last look and the menu's close.
+#[test]
+fn what_is_held_on_the_deck_as_a_menu_closes_waits_until_it_is_let_go() {
+    let imu = DeckImu::new(PathBuf::from("test-deck-hidraw"));
+    imu.shared.host_requested.store(true, Ordering::Release);
+    let (mut ag, mut gg) = (RateGate::default(), RateGate::default());
+    let mut touches = DeckTouchTracker::default();
+    let mut report = |low: u32, high: u32| {
+        let packet = full_deck_packet(low, high, (0, 0, 0), (0, 0, 0), [0; 3], [0; 3]);
+        imu.shared
+            .prepare_hid(&packet, now_us(), &mut ag, &mut gg, &mut touches);
+    };
+    let later = || now_us() + 2 * grips::HOLD_US;
+    imu.set_sending(false);
+    std::thread::sleep(Duration::from_millis(1));
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    std::thread::sleep(Duration::from_millis(1));
+    imu.resume(0, [0; 6]);
+    imu.set_sending(true);
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    assert!(imu.step_extra(now_us()).is_empty());
+    assert!(imu.step_extra(later()).is_empty());
+    report(0, 0);
+    assert!(imu.step_extra(later()).is_empty());
+
+    std::thread::sleep(Duration::from_millis(1));
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    assert_eq!(imu.step_extra(now_us()), [button::TOUCHPAD]);
+    assert_eq!(
+        imu.step_extra(later()),
+        [button::TOUCHPAD | button::PADDLE2]
+    );
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 212;
+pub const DESKTOP_SETTING_COUNT: usize = 218;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -50,6 +50,8 @@ pub const QUALITY_MIN_SHORT_EDGES: [u32; 5] = [360, 540, 720, 1080, 1440];
 pub const QUALITY_MIN_FPS: [u32; 5] = [30, 45, 60, 90, 120];
 /// Shared network dropout grace period choices in seconds.
 pub const NETWORK_GRACE_CHOICES_S: [u32; 5] = [0, 15, 20, 30, 60];
+/// Minutes without input after which a stream lets go of the screen; 0 keeps it on.
+pub const SCREEN_TIMEOUT_CHOICES_MIN: [u32; 5] = [0, 5, 10, 20, 30];
 /// The PC render resolution range in percent.
 pub const RENDER_SCALE: RangeInclusive<u32> = 50..=200;
 /// The global stick dead zone range in percent.
@@ -895,6 +897,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         tier: "more",
         scope: "global",
     },
+    SharedSetting {
+        android_key: "performance_overlay_customize",
+        desktop_key: "compact_overlay_metrics",
+        tier: "more",
+        scope: "global",
+    },
     SharedSetting { android_key: "theme", desktop_key: "theme", tier: "main", scope: "global" },
     SharedSetting {
         android_key: "list_languages",
@@ -1206,6 +1214,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["blocky picture", "blurry", "bandwidth", "mbps", "automatic bitrate", "adaptive bitrate"],
     ),
     ("codec", &["h265", "h264", "hevc", "av1", "pyrowave"]),
+    ("hdr_screen_switch", &["use hdr", "windows hdr", "auto hdr"]),
     ("prefer_yuv444", &["blurry text", "chroma", "yuv444", "remote desktop", "text clarity"]),
     ("sdr_10bit", &["banding", "gradient", "stripes in the sky", "10 bit"]),
     ("audio", &["surround sound", "5.1", "7.1", "stereo", "home theater"]),
@@ -1223,6 +1232,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "video_scaling",
         &["black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"],
     ),
+    (
+        "screen_timeout_minutes",
+        &["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"],
+    ),
     ("vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     ("vsync", &["vsync", "screen tearing", "input lag", "torn picture"]),
     ("frame_pacing", &["input lag", "stutter", "judder", "lowest latency"]),
@@ -1234,11 +1247,23 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     ("overlay_panel_opacity", &["solid overlay", "transparent overlay", "game shines through"]),
     (
+        "compact_overlay_metrics",
+        &[
+            "customize performance hud",
+            "decode time",
+            "round trip",
+            "packet loss",
+            "cpu usage",
+            "gpu usage",
+        ],
+    ),
+    (
         "mouse_mode",
         &["relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"],
     ),
     ("right_drag_camera", &["right click", "relative mouse", "camera"]),
     ("mouse_speed", &["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]),
+    ("scroll_speed", &["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]),
     ("exclusive_trackpad", &["trackpad", "mission control", "swipe"]),
     ("swap_macos_modifiers", &["cmd key", "command key"]),
     ("shift_wheel_vertical", &["shift scroll", "horizontal scroll", "scroll wheel"]),

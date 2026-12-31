@@ -410,9 +410,9 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     void checkHealth() {
         long nowNs = System.nanoTime();
         long startNs = workStartNs;
-        if (startNs != 0) policy.checkStall(nowNs - startNs);
+        if (startNs != 0) policy.checkStall(startNs, nowNs);
         long oldestNs = frames.oldestReleaseNs();
-        if (oldestNs != 0) policy.checkStall(nowNs - oldestNs);
+        if (oldestNs != 0) policy.checkStall(oldestNs, nowNs);
     }
 
     private void initialize(Context context, Surface output, int width, int height,
@@ -1197,7 +1197,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             GLES30.glDeleteSync(fence);
             fence = 0;
             workStartNs = 0;
-            policy.recordFrame(submitDurationNs, pendingDrops);
+            policy.recordFrame(gpuStartNs, submitDurationNs, pendingDrops);
             return true;
         }
         return false;
@@ -1218,7 +1218,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     }
 
     private void checkFence(int status, long waitedNs) {
-        long elapsed = System.nanoTime() - workStartNs;
+        long startNs = workStartNs, nowNs = System.nanoTime(), elapsed = nowNs - startNs;
         if (status == GLES30.GL_ALREADY_SIGNALED || status == GLES30.GL_CONDITION_SATISFIED) {
             GLES30.glDeleteSync(fence);
             fence = 0;
@@ -1226,13 +1226,13 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             // Record submit time when GPU already finished during the inter-frame gap, or full
             // wall time when we actually waited on an overloaded GPU.
             long gpuNs = status == GLES30.GL_ALREADY_SIGNALED ? submitDurationNs : (System.nanoTime() - gpuStartNs);
-            policy.recordFrame(gpuNs, pendingDrops);
+            policy.recordFrame(gpuStartNs, gpuNs, pendingDrops);
             if (!closed && !paused && frameAvailable && policy.getReason() == UpscalingPolicy.Reason.NONE) drawFrame();
         } else if (status == GLES30.GL_WAIT_FAILED) {
             if (failureDetail == null) failureDetail = "GPU fence wait failed";
             policy.fail(UpscalingPolicy.Reason.GPU_ERROR);
         } else {
-            policy.checkStall(elapsed);
+            policy.checkStall(startNs, nowNs);
             if (!closed && !paused && policy.getReason() == UpscalingPolicy.Reason.NONE) {
                 handler.postDelayed(pollCompletion, repostDelayMs(waitedNs));
             }

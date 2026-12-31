@@ -393,6 +393,8 @@ pub struct ClickRules {
     pub nav_buttons: bool,
     /// A Mac's wheel stays vertical while Shift is held (the setting of that name).
     pub shift_wheel_vertical: bool,
+    /// Scroll speed, in percent.
+    pub scroll_speed: u32,
     /// Desktop pointer mode: where the picture is, so the pointer's positions leave from the
     /// filter as well. None with a relative pointer, whose motion always does.
     pub(super) pointer: Option<PointerMap>,
@@ -842,6 +844,9 @@ impl<I: InputSink> Shared<I> {
         if !self.raw_now() {
             return;
         }
+        if dx != 0.0 || dy != 0.0 {
+            crate::screen_rest::person_did_something();
+        }
         *lock(&self.other_pointer) = OtherPointer::default();
         let mut pending = lock(&self.raw_pending);
         pending.0 += dx;
@@ -1010,7 +1015,9 @@ fn direct_key(
     mods: SDL_Keymod,
     down: bool,
 ) -> Option<KeyInput> {
-    if is_panic_kill_chord(scancode, mods, down) || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some()) {
+    if is_panic_kill_chord(scancode, mods, down)
+        || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some())
+    {
         return None;
     }
     let keys = rules?.keys.filter(|_| held == (0, 0))?;
@@ -1252,6 +1259,7 @@ unsafe fn route_for_platform<I: InputSink>(
             {
                 return false;
             }
+            crate::screen_rest::note_event(event);
             if apple_tv {
                 shared.track_mouse_motion(m);
             }
@@ -1307,6 +1315,7 @@ unsafe fn route_for_platform<I: InputSink>(
             }
             return true;
         }
+        crate::screen_rest::note_event(event);
         let held = (
             ordered,
             shared
@@ -1346,6 +1355,7 @@ unsafe fn route_for_platform<I: InputSink>(
                         send_wheel(
                             &event.wheel,
                             clicks.shift_wheel_vertical,
+                            clicks.scroll_speed,
                             |t| shared.filter_wheel(t),
                             q,
                         )
@@ -2058,8 +2068,14 @@ pub struct DirectMotion {
 impl DirectMotion {
     /// Installs the filter, unless `NIGHTJAR_DIRECT_MOTION=0` (measurement only) keeps all input
     /// on the main loop; `NIGHTJAR_DIRECT_INPUT=0` (measurement only) keeps keys, clicks and
-    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS).
-    pub fn new(input: InputHandle, touch: bool, raw_mouse: bool) -> Self {
+    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS);
+    /// `wheel` filters the wheel's turns for this PC.
+    pub fn new(
+        input: InputHandle,
+        touch: bool,
+        raw_mouse: bool,
+        wheel: crate::sdl::ScrollAxisLock,
+    ) -> Self {
         let shared = Arc::new(Shared {
             input,
             active: AtomicBool::new(false),
@@ -2074,7 +2090,7 @@ impl DirectMotion {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
-            wheel_axis: Mutex::default(),
+            wheel_axis: Mutex::new(wheel),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2731,6 +2747,7 @@ mod sc26_warp_echo_tests {
             clicks: Some(ClickRules {
                 nav_buttons: true,
                 shift_wheel_vertical: false,
+                scroll_speed: 100,
                 pointer: None,
             }),
             ..Default::default()
@@ -3030,12 +3047,15 @@ mod split_screen_filter_tests {
         shared.active.store(true, Ordering::Release);
 
         // Zero motion does not spuriously bump preemption epoch or counters.
+        let done = crate::screen_rest::done_so_far();
         shared.raw_moved(0.0, 0.0);
+        assert_eq!(crate::screen_rest::done_so_far(), done);
         assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 0);
         assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 0);
 
         // Non-zero raw motion sent immediately updates both human preemption epoch and sent_direct.
         shared.raw_moved(4.0, -2.0);
+        assert_eq!(crate::screen_rest::done_so_far(), done + 1);
         assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 1);
         assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 1);
 

@@ -188,6 +188,22 @@ public class FrameWarpHdrFormatTest {
         assertFalse(next.frameGenerationReconnects(FrameGenerationChoice.OFF));
     }
 
+    /** A codec restarted behind another app sets this up anew: what is made there knows that nobody sees it. */
+    @Test
+    public void whatIsSetUpOutOfViewCountsNoStallUntilTheReturn() {
+        MediaCodecDecoderRenderer renderer = renderer(prefs(false, false));
+        renderer.setInView(false);
+        renderer.vulkanHelper.setupUpscaling();
+        UpscalingPolicy policy = renderer.upscalingPolicy;
+        ReflectionHelpers.setField(policy, "reason", UpscalingPolicy.Reason.NONE);
+        long now = System.nanoTime(), limit = UpscalingPolicy.STALL_LIMIT_NS;
+        policy.checkStall(now, now + 60 * limit);
+        assertEquals(UpscalingPolicy.Reason.NONE, policy.getReason());
+        renderer.setInView(true);
+        policy.checkStall(now, System.nanoTime() + 2 * limit);
+        assertEquals(UpscalingPolicy.Reason.SLOW, policy.getReason());
+    }
+
     @Test
     public void dolbyVisionStaysWhereNothingDrawsThroughVulkan() {
         assertEquals("the PC does not list Frame Warp", HdrFormatPolicy.DV_81,

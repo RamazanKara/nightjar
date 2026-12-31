@@ -18,6 +18,28 @@ pub(crate) const NO_OUTPUT: &str = crate::strings::en(
     "No audio output device: this stream plays without sound. Connect an output device or choose one in Settings › Audio.",
 );
 
+/// How long "Mute in background" keeps the sound output open: a look at another window must not
+/// make a headset start anew.
+const LET_GO_US: u64 = 2_000_000;
+/// Back from the background, the output is tried this often until one opens: a headset connected
+/// to two devices can take a while to come back.
+const COME_BACK_US: u64 = 500_000;
+/// So long only the output that fits the stream best is tried, and nothing is said.
+const PATIENT_US: u64 = 2_000_000;
+
+/// Opening SDL's output can itself be told as a changed device. CoreAudio, which has to close it
+/// first, is not tried again for that.
+#[cfg(target_vendor = "apple")]
+const SDL_SETTLES_US: u64 = 5_000_000;
+
+/// The window is back from the background and no output is open yet.
+#[derive(Clone, Copy)]
+struct Back {
+    since_us: u64,
+    next_us: u64,
+    tries: u32,
+}
+
 /// Computes the effective linear playback gain in `0.0..=1.0` from atomic `f32` bits and mute flag.
 /// Non-finite values fall back to unity (`1.0`).
 pub(crate) fn effective_stream_gain(gain_bits: u32, muted: bool) -> f32 {
@@ -815,10 +837,17 @@ pub struct Audio {
     /// Until when `core_audio` had a reason not to ask for sound.
     #[cfg(target_vendor = "apple")]
     core_audio_excused_us: u64,
+    /// When SDL's output last opened.
+    #[cfg(target_vendor = "apple")]
+    sdl_opened_us: Option<u64>,
     #[cfg(target_vendor = "apple")]
     microphone_check: MicrophoneCheck,
     /// The callback's reference to `playout`, released after the stream is destroyed.
     callback: *const Mutex<Playout>,
+    /// "Mute in background" closed the output (`follow_background`).
+    let_go: bool,
+    /// Set while the output is to open again after that (`come_back`).
+    back: Option<Back>,
     /// The no-output-device toast was shown: once per stream, not per reopen attempt.
     no_output_noted: bool,
     /// The same for the toast about an output with two channels.
@@ -869,8 +898,12 @@ impl Audio {
             #[cfg(target_vendor = "apple")]
             core_audio_excused_us: 0,
             #[cfg(target_vendor = "apple")]
+            sdl_opened_us: None,
+            #[cfg(target_vendor = "apple")]
             microphone_check: MicrophoneCheck::default(),
             callback: std::ptr::null(),
+            let_go: false,
+            back: None,
             no_output_noted: false,
             stereo_noted: false,
             controller_sinks: Vec::new(),
@@ -923,11 +956,18 @@ impl Audio {
     /// `EchoCancelOff` notice channel is the generic toast-only notice). Silent continuation
     /// left users with a silent stream and no reason.
     fn note_no_output(&mut self) {
-        eprintln!("nightjar: no audio output ({})", crate::sdl::error());
+        if !self.tried_before() {
+            eprintln!("nightjar: no audio output ({})", crate::sdl::error());
+        }
         self.say_no_output();
     }
 
     fn say_no_output(&mut self) {
+        // `next_us` is a step after the try that runs now.
+        let patient = |back: Back| back.next_us < back.since_us + PATIENT_US + COME_BACK_US;
+        if self.back.is_some_and(patient) {
+            return;
+        }
         self.output_open(false);
         if !self.no_output_noted {
             self.no_output_noted = true;
@@ -979,7 +1019,7 @@ impl Audio {
         self.opened_device_id = SDL_AudioDeviceID(0);
         let spec = SDL_AudioSpec {
             format: SDL_AUDIO_F32,
-            channels: self.channels as i32,
+            channels: sdl_channels(self.channels) as i32,
             freq: self.sample_rate as i32,
         };
         let own_channels = sdl_device_channels(device_id);
@@ -995,6 +1035,10 @@ impl Audio {
                 return;
             }
             self.opened_device_id = device_id;
+            #[cfg(target_vendor = "apple")]
+            {
+                self.sdl_opened_us = Some(now_us());
+            }
             self.output_open(true);
             self.opened_device_name = sdl_device_name(self.stream);
             log_sdl_audio_device(self.stream, self.channels, self.sample_rate);
@@ -1063,29 +1107,158 @@ impl Audio {
         self.output_device = output;
         self.no_output_noted = false;
         self.stereo_noted = false;
-        if self.channels == 0 {
+        if self.channels == 0 || self.is_away() {
             return;
         }
-        let Some(playout) = self.playout.clone() else {
+        self.open_picked_output();
+    }
+
+    /// "Mute in background": closes the output once the window was in the background for a moment,
+    /// so that a headset connected to two devices can play the other one, and opens it again with
+    /// the first packet after the window is back. The decoder goes on meanwhile, so the sound is
+    /// in step at once. Follows Moonlight V+ PC (see NOTICE).
+    fn follow_background(&mut self, now_us: u64) {
+        let since = self.shared.output_unused_us.load(Ordering::Acquire);
+        let unused = since != 0 && now_us.saturating_sub(since) >= LET_GO_US;
+        if unused && !self.let_go && self.channels != 0 {
+            eprintln!("nightjar: audio: muted in the background, the output is free for others");
+            self.let_go = true;
+            self.back = None;
+            self.close_output();
+        } else if since == 0 && std::mem::take(&mut self.let_go) {
+            eprintln!("nightjar: audio: back from the background, opening the output");
+            self.back = Some(Back {
+                since_us: now_us,
+                next_us: now_us,
+                tries: 0,
+            });
+        }
+        self.come_back(now_us, Self::open_again);
+    }
+
+    /// Tries to open an output every [`COME_BACK_US`] until one is open. `open` learns whether the
+    /// window has only just come back.
+    fn come_back(&mut self, now_us: u64, open: impl FnOnce(&mut Self, bool)) {
+        let Some(back) = self.back.as_mut().filter(|back| now_us >= back.next_us) else {
             return;
         };
-        #[cfg(windows)]
-        if self.wasapi.is_some() || self.channels == super::super::wasapi::CHANNELS {
-            // The old one first: its thread lets go of the playout as it ends.
-            drop(self.wasapi.take());
-            lock(&playout).stop();
-            if self.open_wasapi(playout) || self.channels == super::super::wasapi::CHANNELS {
-                return;
-            }
-            // The decoder gives WASAPI's rate, whatever plays it.
-            self.sample_rate = WASAPI_RATE;
+        back.next_us = now_us + COME_BACK_US;
+        back.tries += 1;
+        let just_back = now_us.saturating_sub(back.since_us) < PATIENT_US;
+        // What changed meanwhile is part of this opening.
+        self.last_device_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
+        open(self, just_back);
+        if self.has_output() {
+            self.back = None;
         }
-        #[cfg(target_vendor = "apple")]
-        if self.switch_to_direct(Self::open_core_audio) {
+    }
+
+    /// An output that was there before the window left mostly comes back in a moment, so SDL takes
+    /// the place of a direct one only after that.
+    fn open_again(&mut self, just_back: bool) {
+        #[cfg(any(windows, target_vendor = "apple"))]
+        if just_back && self.wants_direct() {
+            self.open_direct();
             return;
         }
+        #[cfg(not(any(windows, target_vendor = "apple")))]
+        let _ = just_back;
+        self.open_picked_output();
+    }
+
+    /// "Mute in background" closed the output, and it isn't open again yet.
+    fn is_away(&self) -> bool {
+        self.let_go || self.back.is_some()
+    }
+
+    /// The log has the reason already: only the first of a run of tries says it.
+    fn tried_before(&self) -> bool {
+        self.back.is_some_and(|back| back.tries > 1)
+    }
+
+    fn has_output(&self) -> bool {
+        #[cfg(target_vendor = "apple")]
+        if self.core_audio.is_some() {
+            return true;
+        }
+        self.on_wasapi() || !self.stream.is_null()
+    }
+
+    /// Whether this stream plays through WASAPI or CoreAudio directly wherever that opens.
+    #[cfg(any(windows, target_vendor = "apple"))]
+    fn wants_direct(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.channels == super::super::wasapi::CHANNELS || (self.place && self.channels == 8)
+        }
+        #[cfg(target_vendor = "apple")]
+        {
+            use super::super::coreaudio::{CHANNELS, RATE, places, switched_off};
+            (self.channels == CHANNELS || (self.place && places(self.channels)))
+                && self.sample_rate == RATE
+                && self.output_device.trim().is_empty()
+                && !switched_off()
+        }
+    }
+
+    /// Opens the direct output. On Windows whatever plays goes on until it is open.
+    #[cfg(any(windows, target_vendor = "apple"))]
+    fn open_direct(&mut self) -> bool {
+        #[cfg(windows)]
+        {
+            // The old one first: its thread lets go of the playout as it ends.
+            drop(self.wasapi.take());
+            let playout = self.playout.clone();
+            playout.is_some_and(|playout| self.open_wasapi(playout))
+        }
+        #[cfg(target_vendor = "apple")]
+        self.switch_to_direct(Self::open_core_audio)
+    }
+
+    /// Whether WASAPI plays, not SDL.
+    fn on_wasapi(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.wasapi.is_some()
+        }
         #[cfg(not(windows))]
-        drop(playout);
+        {
+            false
+        }
+    }
+
+    /// Closes whatever plays, and with it its hold on the playout.
+    fn close_output(&mut self) {
+        // Joins the render thread, which then holds no reference to the playout.
+        #[cfg(windows)]
+        drop(self.wasapi.take());
+        // Stops its callback, which then holds no reference to the playout.
+        #[cfg(target_vendor = "apple")]
+        drop(self.core_audio.take());
+        self.close_sdl_stream();
+        self.shared.sound_placed.store(false, Ordering::Release);
+    }
+
+    /// Opens the picked output for the stream that already plays.
+    fn open_picked_output(&mut self) {
+        if self.playout.is_none() {
+            return;
+        }
+        self.close_output();
+        #[cfg(any(windows, target_vendor = "apple"))]
+        if self.wants_direct() {
+            if self.open_direct() {
+                return;
+            }
+            #[cfg(windows)]
+            {
+                if self.channels == super::super::wasapi::CHANNELS {
+                    return;
+                }
+                // The decoder gives WASAPI's rate, whatever plays it.
+                self.sample_rate = WASAPI_RATE;
+            }
+        }
         self.open_sdl();
     }
 
@@ -1102,15 +1275,18 @@ impl Audio {
     /// Re-evaluates SDL playback device routing when an audio device was added or removed.
     fn maybe_reopen_on_hotplug(&mut self) {
         self.reopen_on_hotplug(
-            #[cfg(windows)]
-            Self::open_wasapi,
+            #[cfg(any(windows, target_vendor = "apple"))]
+            Self::open_direct,
         );
     }
 
     fn reopen_on_hotplug(
         &mut self,
-        #[cfg(windows)] open: impl FnOnce(&mut Self, Arc<Mutex<Playout>>) -> bool,
+        #[cfg(any(windows, target_vendor = "apple"))] open: impl FnOnce(&mut Self) -> bool,
     ) {
+        if self.is_away() {
+            return;
+        }
         #[cfg(windows)]
         if self.wasapi.is_some() {
             // The WASAPI thread reopens on its own: a default-endpoint change, and (for a named
@@ -1129,13 +1305,29 @@ impl Audio {
         if self.channels == 0 || self.playout.is_none() {
             return;
         }
-        // 7.1.4 is WASAPI's alone (SDL stops at eight channels): try it again where it never opened.
+        // The output that fits the stream best may be there again, whatever made it leave.
+        #[cfg(target_vendor = "apple")]
+        let settles = self
+            .sdl_opened_us
+            .is_some_and(|at| now_us().saturating_sub(at) < SDL_SETTLES_US);
         #[cfg(windows)]
-        if self.channels == super::super::wasapi::CHANNELS {
-            if let Some(playout) = self.playout.clone() {
-                open(self, playout);
+        let settles = false;
+        #[cfg(any(windows, target_vendor = "apple"))]
+        if !settles && self.wants_direct() {
+            if open(self) {
+                return;
             }
-            return;
+            // 7.1.4 is WASAPI's alone on Windows, where no 7.1 is made of it.
+            #[cfg(windows)]
+            if self.channels == super::super::wasapi::CHANNELS {
+                return;
+            }
+            // Apple's needed SDL's closed first.
+            #[cfg(target_vendor = "apple")]
+            if self.stream.is_null() {
+                self.open_sdl();
+                return;
+            }
         }
         let named = !self.output_device.trim().is_empty();
         // SAFETY: `self.stream` is checked non-null before querying its bound device.
@@ -1222,6 +1414,7 @@ impl Audio {
         } else {
             Sink::Sdl {
                 stream: self.stream,
+                channels: self.channels,
                 _locked: StreamLock::new(self.stream),
             }
         }
@@ -1262,8 +1455,11 @@ impl Audio {
                 // Its thread follows the system's default output by itself: which one that is stays
                 // unknown here, so only a picked one has a level.
                 let level_us = self.known.level_at(self.output_device.trim());
+                // SDL may have played until now: only one output takes from the playout.
+                self.close_sdl_stream();
                 {
                     let mut playout = lock(&playout);
+                    playout.stop();
                     playout.set_device_frames(period);
                     playout.start_at(level_us);
                 }
@@ -1282,10 +1478,12 @@ impl Audio {
                 true
             }
             Err(e) => {
-                eprintln!(
-                    "nightjar: no WASAPI output for {} channels ({e})",
-                    self.channels
-                );
+                if !self.tried_before() {
+                    eprintln!(
+                        "nightjar: no WASAPI output for {} channels ({e})",
+                        self.channels
+                    );
+                }
                 if self.channels == super::super::wasapi::CHANNELS {
                     self.say_no_output();
                 }
@@ -1297,23 +1495,19 @@ impl Audio {
     /// Plays `self.playout` through CoreAudio directly. False leaves it to SDL.
     #[cfg(target_vendor = "apple")]
     fn open_core_audio(&mut self) -> bool {
-        use super::super::coreaudio::{CHANNELS, Output, PLACED_CHANNELS, RATE};
+        use super::super::coreaudio::{CHANNELS, Output, RATE};
         self.shared.sound_placed.store(false, Ordering::Release);
-        let place = self.place && self.channels == PLACED_CHANNELS;
+        if !self.wants_direct() {
+            return false;
+        }
+        let place = self.channels != CHANNELS;
         let Some(playout) = self.playout.clone() else {
             return false;
         };
-        if (self.channels != CHANNELS && !place)
-            || self.sample_rate != RATE
-            || !self.output_device.trim().is_empty()
-            || super::super::coreaudio::switched_off()
-        {
-            return false;
-        }
         // The old one first: it stops its callback before the playout starts over.
         self.core_audio = None;
         let opened = if place {
-            Output::open_placed()
+            Output::open_placed(self.channels)
         } else {
             Output::open()
         };
@@ -1335,17 +1529,20 @@ impl Audio {
                 match output.placed() {
                     None => eprintln!("nightjar: audio: stereo through CoreAudio, {RATE} Hz"),
                     Some(placed) => {
-                        eprintln!("nightjar: audio: 7.1 through Apple's spatial mixer, {placed}");
+                        eprintln!(
+                            "nightjar: audio: {} channels through Apple's spatial mixer, {placed}",
+                            self.channels
+                        );
                         self.shared
                             .sound_placed
                             .store(placed.around_the_player(), Ordering::Release);
                     }
                 }
+                // Starting the unit can itself block. Measure from when it
+                // actually opened, on the new route (including Bluetooth).
+                self.core_audio_excused_us = now_us();
                 #[cfg(target_os = "ios")]
                 {
-                    // Starting the unit can itself block. Measure from when it
-                    // actually opened, on the new route (including Bluetooth).
-                    self.core_audio_excused_us = now_us();
                     self.microphone_check.route = crate::ios_bridge::audio_route();
                 }
                 self.core_audio = Some(output);
@@ -1357,7 +1554,9 @@ impl Audio {
                 true
             }
             Err(e) => {
-                eprintln!("nightjar: audio: no direct CoreAudio output ({e}); playing through SDL");
+                if !self.tried_before() {
+                    eprintln!("nightjar: audio: no direct CoreAudio output ({e})");
+                }
                 false
             }
         }
@@ -1493,7 +1692,8 @@ impl Audio {
             playout.set_muted(self.shared.background_muted.load(Ordering::Relaxed));
             let channels = playout.channels();
             let bytes_per_sample = 4 * channels as i32;
-            let routed = any_controller_routed && channels > 0;
+            // Without an output the packets are only decoded, as they are for a controller's.
+            let routed = (any_controller_routed || self.is_away()) && channels > 0;
             apply_external_route_transition(&mut playout, routed, || sink.clear());
             let queued = sink.queued();
             let fed = playout.packet(packet, (queued / bytes_per_sample) as usize, now_us());
@@ -1536,8 +1736,10 @@ impl Audio {
                 }
                 if routed {
                     let active = &pcm[lead * channels..];
-                    scale_pcm_into(active, local_gain, &mut headphone_scratch);
-                    headphone_channels = channels;
+                    if any_controller_routed {
+                        scale_pcm_into(active, local_gain, &mut headphone_scratch);
+                        headphone_channels = channels;
+                    }
                     counters.audio_queued_us.store(0, Ordering::Relaxed);
                 } else if !sink.is_none() {
                     sink.put(pcm);
@@ -1594,6 +1796,8 @@ enum Sink<'a> {
     None,
     Sdl {
         stream: *mut SDL_AudioStream,
+        /// The playout's; SDL's own are [`sdl_channels`].
+        channels: usize,
         _locked: StreamLock,
     },
     #[cfg(any(windows, target_vendor = "apple"))]
@@ -1611,11 +1815,17 @@ impl Sink<'_> {
         matches!(self, Self::None)
     }
 
-    /// Bytes waiting for the device.
+    /// Bytes waiting for the device, counted in the playout's channels.
     fn queued(&self) -> i32 {
         match self {
-            // SAFETY: the stream is open until cleanup, which runs on this thread.
-            Self::Sdl { stream, .. } => unsafe { SDL_GetAudioStreamQueued(*stream) }.max(0),
+            Self::Sdl {
+                stream, channels, ..
+            } => {
+                // SAFETY: the stream is open until cleanup, which runs on this thread.
+                let bytes = unsafe { SDL_GetAudioStreamQueued(*stream) }.max(0);
+                let channels = (*channels).max(1);
+                bytes / sdl_channels(channels) as i32 * channels as i32
+            }
             #[cfg(any(windows, target_vendor = "apple"))]
             Self::Pulled(queue) => (queue.pcm.len() * 4) as i32,
             _ => 0,
@@ -1637,20 +1847,60 @@ impl Sink<'_> {
     fn put(&mut self, pcm: &[f32]) {
         match self {
             // SAFETY: as above; pcm is valid for the call.
-            Self::Sdl { stream, .. } => {
-                unsafe {
-                    SDL_PutAudioStreamData(
-                        *stream,
-                        pcm.as_ptr().cast::<c_void>(),
-                        (pcm.len() * 4) as i32,
-                    )
-                };
+            Self::Sdl {
+                stream, channels, ..
+            } => {
+                unsafe { put_sdl(*stream, pcm, *channels) };
             }
             #[cfg(any(windows, target_vendor = "apple"))]
             Self::Pulled(queue) => queue.pcm.extend(pcm),
             _ => {}
         }
     }
+}
+
+/// The channels SDL plays of a stream's: it has no more than 7.1.
+fn sdl_channels(channels: usize) -> usize {
+    channels.min(8)
+}
+
+/// Hands SDL `pcm` of a stream with so many `channels`. 7.1.4, which only another output than
+/// Apple's mixer or WASAPI gets here, goes as 7.1 in pieces on the stack: SDL's callback must not
+/// allocate.
+///
+/// # Safety
+/// `stream` is open.
+unsafe fn put_sdl(stream: *mut SDL_AudioStream, pcm: &[f32], channels: usize) {
+    let put = |pcm: &[f32]| {
+        // SAFETY: the caller's stream; pcm is valid for the call.
+        unsafe {
+            SDL_PutAudioStreamData(
+                stream,
+                pcm.as_ptr().cast::<c_void>(),
+                (pcm.len() * 4) as i32,
+            )
+        };
+    };
+    if channels != 12 {
+        put(pcm);
+        return;
+    }
+    let mut below = [[0.0; 8]; 128];
+    for piece in pcm.as_chunks::<12>().0.chunks(below.len()) {
+        for (out, frame) in below.iter_mut().zip(piece) {
+            *out = fold_heights(frame);
+        }
+        put(below[..piece.len()].as_flattened());
+    }
+}
+
+/// Each height channel in the one below it at -3 dB.
+fn fold_heights(frame: &[f32; 12]) -> [f32; 8] {
+    let [fl, fr, fc, lfe, bl, br, sl, sr, tfl, tfr, tbl, tbr] = *frame;
+    let with = |below: f32, above: f32| {
+        (below + above * std::f32::consts::FRAC_1_SQRT_2).clamp(-1.0, 1.0)
+    };
+    [with(fl, tfl), with(fr, tfr), fc, lfe, with(bl, tbl), with(br, tbr), sl, sr]
 }
 
 /// Holds an audio stream's lock (none for a null stream) until dropped.
@@ -1690,17 +1940,12 @@ unsafe extern "C" fn conceal(
     if additional <= 0 {
         return;
     }
-    let frame_bytes = 4 * playout.channels();
+    let channels = playout.channels();
+    let frame_bytes = 4 * sdl_channels(channels);
     let pcm = playout.starve(additional as usize / frame_bytes, now);
     if !pcm.is_empty() {
-        // SAFETY: the stream is the one this callback was set on; pcm is valid for the call.
-        unsafe {
-            SDL_PutAudioStreamData(
-                stream,
-                pcm.as_ptr().cast::<c_void>(),
-                (pcm.len() * 4) as i32,
-            )
-        };
+        // SAFETY: the stream is the one this callback was set on.
+        unsafe { put_sdl(stream, pcm, channels) };
     }
 }
 
@@ -1775,7 +2020,7 @@ impl AudioRenderer for Audio {
         self.sample_rate = sample_rate;
         self.last_device_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
         #[cfg(windows)]
-        if channels == super::super::wasapi::CHANNELS || (self.place && channels == 8) {
+        if self.wants_direct() {
             if self.init_wasapi(decoder, setup.samples_per_frame as usize) {
                 self.shared
                     .counters
@@ -1808,6 +2053,7 @@ impl AudioRenderer for Audio {
                 .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         }
         self.follow_picked_output();
+        self.follow_background(now_us());
         self.maybe_reopen_on_hotplug();
         #[cfg(target_vendor = "apple")]
         if let Some(output) = &self.core_audio {
@@ -1836,24 +2082,13 @@ impl AudioRenderer for Audio {
         // SDL has one device object per output for the whole process: opening that output again and
         // SDL_Quit both wait for a close that hangs. Without an output now, one plugged in later
         // opens through SDL too. Only the WASAPI output is this stream's own.
-        #[cfg(windows)]
-        {
-            self.wasapi.is_some()
-        }
-        #[cfg(not(windows))]
-        {
-            false
-        }
+        self.on_wasapi()
     }
 
     fn cleanup(&mut self) {
-        // Joins the render thread, which then holds no reference to the playout.
-        #[cfg(windows)]
-        drop(self.wasapi.take());
-        // Stops its callback, which then holds no reference to the playout.
-        #[cfg(target_vendor = "apple")]
-        drop(self.core_audio.take());
-        self.close_sdl_stream();
+        self.close_output();
+        self.let_go = false;
+        self.back = None;
         self.playout = None;
     }
 }
@@ -2174,28 +2409,53 @@ mod drop_tests {
         }));
     }
 
+    /// A stream left its direct output once: every change of the devices tries it again.
+    #[cfg(any(windows, target_vendor = "apple"))]
+    #[test]
+    fn a_device_change_tries_the_direct_output_again() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(windows)]
+        let streams = [(8, true), (12, false)];
+        #[cfg(target_vendor = "apple")]
+        let streams = [(2, false), (8, true), (12, true)];
+        for (channels, place) in streams {
+            let shared = Shared::new(Arc::new(|| {}), 4);
+            let mut audio = Audio::new(shared.clone(), 0, String::new()).placing(place);
+            (audio.channels, audio.sample_rate) = (channels, 48_000);
+            let playout = Playout::new(AudioDecoder::Pcm { channels }, 5, 0);
+            audio.playout = Some(Arc::new(Mutex::new(playout)));
+            let mut tried = 0;
+            for opened in [false, false, true] {
+                shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+                audio.reopen_on_hotplug(|_| {
+                    tried += 1;
+                    opened
+                });
+            }
+            assert_eq!(tried, 3, "{channels} channels");
+            audio.reopen_on_hotplug(|_| panic!("nothing changed"));
+            #[cfg(target_vendor = "apple")]
+            {
+                // SDL's own opening tells of a change too.
+                audio.sdl_opened_us = Some(now_us());
+                shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+                audio.reopen_on_hotplug(|_| panic!("SDL has only just opened"));
+            }
+        }
+    }
+
+    /// 7.1.4 on Windows never goes to SDL.
     #[cfg(windows)]
     #[test]
-    fn a_device_change_tries_wasapi_again_for_7_1_4_and_never_sdl() {
+    fn height_channels_stay_wasapis_on_windows() {
         let shared = Shared::new(Arc::new(|| {}), 4);
         let mut audio = Audio::new(shared.clone(), 0, String::new());
-        audio.channels = crate::stream::wasapi::CHANNELS;
-        audio.sample_rate = 48_000;
-        audio.playout = Some(Arc::new(Mutex::new(Playout::new(
-            AudioDecoder::Pcm { channels: 12 },
-            5,
-            0,
-        ))));
-        for opened in [false, true] {
-            shared.audio_devices_changed.fetch_add(1, Ordering::Release);
-            let mut tried = false;
-            audio.reopen_on_hotplug(|audio, playout| {
-                assert!(Arc::ptr_eq(&playout, audio.playout.as_ref().unwrap()));
-                tried = true;
-                opened
-            });
-            assert!(tried && audio.stream.is_null());
-        }
+        (audio.channels, audio.sample_rate) = (crate::stream::wasapi::CHANNELS, 48_000);
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 12 }, 5, 0);
+        audio.playout = Some(Arc::new(Mutex::new(playout)));
+        shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+        audio.reopen_on_hotplug(|_| false);
+        assert!(audio.stream.is_null());
     }
 
     /// Split screen's Control Center picks another output while the stream plays.
@@ -2212,6 +2472,144 @@ mod drop_tests {
         *lock(&shared.audio_output_picked) = Some(String::new());
         audio.follow_picked_output();
         assert_eq!(audio.output_device, "", "back to the system's default");
+    }
+
+    /// A headset can take a while to come back. SDL has no audio here at first, so nothing opens.
+    #[test]
+    fn back_from_the_background_the_output_is_tried_until_it_opens() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe { SDL_QuitSubSystem(SDL_INIT_AUDIO) };
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        // A named output is SDL's on every system.
+        let mut audio = Audio::new(shared.clone(), 0, "Headset".into());
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 2 }, 5, 0);
+        (audio.channels, audio.playout) = (2, Some(Arc::new(Mutex::new(playout))));
+        audio.let_go = true;
+        let no_output = || shared.counters.audio_no_output.load(Ordering::Relaxed);
+        let start = 10_000_000;
+        let mut tries = 0;
+        for at in (0..2_400).map(|ms| start + ms * 1_000) {
+            let next = audio.back.map_or(start, |back| back.next_us);
+            audio.follow_background(at);
+            tries += u32::from(at >= next);
+            let back = audio.back.expect("nothing opened");
+            assert_eq!(back.tries, tries);
+            assert!(audio.is_away() && !audio.has_output());
+            assert_eq!(audio.no_output_noted, at >= start + PATIENT_US, "at {at}");
+            assert_eq!(no_output(), audio.no_output_noted);
+        }
+        assert_eq!(tries, 5, "every half second");
+
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe {
+            let dummy = c"dummy".as_ptr();
+            assert!(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, dummy, SDL_HINT_OVERRIDE));
+            assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+        }
+        audio.follow_background(start + 2_499_999);
+        assert!(audio.is_away(), "not before its time");
+        audio.follow_background(start + 2_500_000);
+        assert!(!audio.is_away() && audio.has_output() && !no_output());
+        audio.follow_background(start + 3_000_000);
+        assert!(audio.back.is_none());
+        drop(audio);
+        // SAFETY: serialized under `sdl::TEST_LOCK`; the stream is closed.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        }
+    }
+
+    /// 7.1.4 made for headphones still plays when the player picks another output, which is SDL's.
+    #[test]
+    fn height_channels_play_through_sdl_below() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            let dummy = c"dummy".as_ptr();
+            assert!(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, dummy, SDL_HINT_OVERRIDE));
+            assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+        }
+        let mut audio = Audio::new(Shared::new(Arc::new(|| {}), 4), 0, "Speakers".into());
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 12 }, 5, 0);
+        (audio.channels, audio.playout) = (12, Some(Arc::new(Mutex::new(playout))));
+        audio.open_sdl();
+        assert!(!audio.stream.is_null() && !audio.no_output_noted);
+        // SAFETY: the stream is open; paused, the device takes nothing of what is counted.
+        unsafe { SDL_PauseAudioStreamDevice(audio.stream) };
+        let mut sink = audio.sink();
+        sink.clear();
+        sink.put(&[0.0; 240 * 12]);
+        assert_eq!(sink.queued(), 240 * 12 * 4, "counted as the playout's own");
+        drop(sink);
+        drop(audio);
+        // SAFETY: serialized under `sdl::TEST_LOCK`; the stream is closed.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        }
+
+        let mut frame = [0.0; 12];
+        (frame[2], frame[10]) = (0.5, 1.0);
+        let back_left = std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(fold_heights(&frame), [0.0, 0.0, 0.5, 0.0, back_left, 0.0, 0.0, 0.0]);
+        assert_eq!(fold_heights(&[-1.0; 12]), [-1.0; 8], "loud above and below");
+    }
+
+    /// A headset connected to two devices plays the other one only while nothing here holds it.
+    #[test]
+    fn muted_in_the_background_the_output_is_let_go_and_comes_back_with_the_window() {
+        let _guard = crate::sdl::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: serialized under `sdl::TEST_LOCK`.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            let dummy = c"dummy".as_ptr();
+            assert!(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, dummy, SDL_HINT_OVERRIDE));
+            assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+        }
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        // A named output is SDL's on every system.
+        let mut audio = Audio::new(shared.clone(), 0, "Headset".into());
+        let playout = Playout::new(AudioDecoder::Pcm { channels: 2 }, 5, 0);
+        (audio.channels, audio.playout) = (2, Some(Arc::new(Mutex::new(playout))));
+        audio.open_sdl();
+        let packet = vec![0u8; 240 * 2 * 2];
+        let external = |audio: &Audio| lock(audio.playout.as_ref().unwrap()).is_external_routed();
+
+        // Another window for a moment: the headset does not start anew.
+        shared.output_unused_us.store(1, Ordering::Release);
+        audio.follow_background(LET_GO_US);
+        audio.play(Some(&packet));
+        assert!(!audio.stream.is_null() && !external(&audio));
+
+        audio.follow_background(1 + LET_GO_US);
+        audio.play(Some(&packet));
+        assert!(audio.stream.is_null() && audio.callback.is_null());
+        // A device that comes or goes, or another output picked meanwhile, does not open it.
+        shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+        *lock(&shared.audio_output_picked) = Some("Speakers".into());
+        let late = shared.counters.audio_underruns.load(Ordering::Relaxed);
+        for _ in 0..50 {
+            audio.play(Some(&packet));
+            assert!(audio.stream.is_null());
+        }
+        assert_eq!(shared.counters.audio_underruns.load(Ordering::Relaxed), late);
+        assert_eq!(audio.output_device, "Speakers");
+
+        shared.output_unused_us.store(0, Ordering::Release);
+        audio.play(Some(&packet));
+        assert!(!audio.stream.is_null() && !external(&audio), "the first packet plays again");
+        // Never without an output as far as the player is told.
+        assert!(!audio.no_output_noted);
+        assert!(!shared.counters.audio_no_output.load(Ordering::Relaxed));
+        drop(audio);
+        // SAFETY: serialized under `sdl::TEST_LOCK`; the stream is closed.
+        unsafe {
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        }
     }
 
     /// A hung SDL output left behind would hang the next start and the end of the app with it.

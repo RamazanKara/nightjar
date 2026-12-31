@@ -163,6 +163,49 @@ fn a_manual_pc_recheck_uses_the_answer_even_when_the_worker_beats_the_next_frame
 }
 
 #[test]
+fn only_hdr_turned_on_by_hand_switches_the_screen() {
+    let by_hand = config::Settings {
+        hdr: true,
+        ..Default::default()
+    };
+    assert!(win_renderer::may_switch_screen_hdr(&by_hand, false));
+    assert!(
+        !win_renderer::may_switch_screen_hdr(&by_hand, true),
+        "Auto, and HDR turned on before 8.0.2, which the settings cannot tell apart"
+    );
+    let kept = config::Settings {
+        hdr_screen_switch: false,
+        ..by_hand
+    };
+    assert!(!win_renderer::may_switch_screen_hdr(&kept, false));
+    assert!(
+        !win_renderer::may_switch_screen_hdr(&Default::default(), false),
+        "SDR"
+    );
+}
+
+#[test]
+fn a_refused_screen_starts_no_hdr_stream_while_it_goes_back() {
+    assert!(win_renderer::start_takes_hdr(false, true));
+    assert!(!win_renderer::start_takes_hdr(false, false));
+    assert!(!win_renderer::start_takes_hdr(true, true));
+}
+
+#[test]
+fn a_refused_hdr_start_says_its_reason_first() {
+    let shown =
+        |failure| launch::refusal_text("HDR output unavailable", "On battery. Plug in.", failure);
+    assert_eq!(
+        shown(ui::Failure::NoHdr),
+        "On battery. Plug in.\n\nHDR output unavailable"
+    );
+    assert_eq!(
+        shown(ui::Failure::Start),
+        "HDR output unavailable\n\nOn battery. Plug in."
+    );
+}
+
+#[test]
 fn windows_only_uses_scrgb_swapchain_for_hdr_10bit_sdr_and_ai_on_hdr_display() {
     let default = config::Settings::default();
     // PyroWave, 4:4:4 and shader upscaling in 8-bit SDR stay on 8-bit BGRA.

@@ -26,6 +26,13 @@ public final class StreamHealth {
     /** A run of late samples longer than this is no transition and votes in full. */
     public static final int BURST_LONG_RUN = 10;
 
+    /**
+     * Slow decoding beside late frames says nothing about the decoder: the pictures a burst brings together wait for
+     * one another. Next to late seconds DECODER needs this many slow seconds, and three quarters of all: a decoder that
+     * can't keep up is slow without a burst too.
+     */
+    public static final int DECODER_MIN_SLOW = 10;
+
     private static int runVotes(int run) {
         return run > BURST_LONG_RUN ? run : Math.min(run, BURST_RUN_VOTES);
     }
@@ -218,7 +225,10 @@ public final class StreamHealth {
         boolean hostIncludesSend = false;
         // Burst votes per run of late samples (lateSamples keeps every late sample).
         int burstVotes = 0, run = 0;
-        for (Sample s : samples) {
+        int slowBesideBursts = 0;
+        Sample[] ticks = samples.toArray(new Sample[0]);
+        for (int at = 0; at < ticks.length; at++) {
+            Sample s = ticks[at];
             if (!s.fresh || !Float.isFinite(s.budgetMs)) continue;
             valid++;
             if (valid(s.lossPercent)) loss = Math.max(loss, s.lossPercent);
@@ -229,7 +239,12 @@ public final class StreamHealth {
             }
             if (valid(s.displayP95Ms)) display = Math.max(display, s.displayP95Ms);
             if (networkEvidence(s)) votes[Finding.NETWORK.ordinal()]++;
-            if (valid(s.decodeMs) && s.decodeMs >= s.budgetMs) votes[Finding.DECODER.ordinal()]++;
+            if (valid(s.decodeMs) && s.decodeMs >= s.budgetMs) {
+                // The decoder's window and the late frames' one end apart, and a frame waits for its timing report:
+                // the seconds beside a burst can carry its trace too.
+                if (late(ticks, at - 1) || late(ticks, at) || late(ticks, at + 1)) slowBesideBursts++;
+                else votes[Finding.DECODER.ordinal()]++;
+            }
             // The PC's steps overlap: a long way through them is delay. It falls behind only when pictures are missing too.
             boolean keptUp = valid(s.receivedFps) && s.receivedFps * s.budgetMs >= 950;
             if (!keptUp && valid(s.hostP95Ms) && s.hostP95Ms >= s.budgetMs * 1.25f) votes[Finding.HOST.ordinal()]++;
@@ -249,6 +264,8 @@ public final class StreamHealth {
             }
         }
         burstVotes += runVotes(run);
+        int slow = votes[Finding.DECODER.ordinal()] + slowBesideBursts;
+        if (slow >= DECODER_MIN_SLOW && slow * 4 >= valid * 3) votes[Finding.DECODER.ordinal()] = slow;
         int bursts = Math.max(BURST_MIN_VOTES, (valid + 2) / 3);
         List<Finding> findings = new ArrayList<>();
         if (valid >= 3) for (Finding finding : Finding.values()) {
@@ -261,6 +278,10 @@ public final class StreamHealth {
         boolean recent = !samples.isEmpty() && samples.getLast().fresh && nowMs - samples.getLast().atMs <= 2500;
         return new Report(findings, valid, recent, loss, decode, host, display, stallCount, stallPeriodMs,
                 hostIncludesSend, votes[Finding.BURSTS.ordinal()], channelScan);
+    }
+
+    private static boolean late(Sample[] ticks, int at) {
+        return at >= 0 && at < ticks.length && ticks[at].lateFrames > 0;
     }
 
     private static boolean valid(float value) { return Float.isFinite(value) && value >= 0; }

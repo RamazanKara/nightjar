@@ -103,8 +103,16 @@ final class MediaCodecCodecSelector {
 
         boolean preferHdr10Plus = requestedHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 prefs.hdrFormat != HdrFormatChoice.HDR10 &&
-                HdrPolicy.hasHdr10Plus(HdrPolicy.displayHdrTypes(outputDisplay));
+                HdrPolicy.hasHdr10Plus(r.displayHdrTypes());
         selectHevcAndAv1Decoders(prefs, requestedHdr, false, preferHdr10Plus);
+        // Many decoders before Android 10, and some since, name only Main10 and show HDR10 all the same. Auto can't
+        // know which; a player who turned HDR on gets it. From Moonlight V+ (Yundi339 and qiin2333, GPL-3.0),
+        // commit df405b64 (#802).
+        if (requestedHdr && prefs.hdrChosen && !isHevcMain10Hdr10Supported() && !isAv1Main10Supported()) {
+            hdrOnMain10 = true;
+            selectHevcAndAv1Decoders(prefs, true, true, false);
+            LimeLog.info("No decoder names HDR10: HDR is on, so Main10 is enough");
+        }
         if (requestedHdr) {
             r.dolbyVisionDecoder = MediaCodecHelper.findDolbyVisionDecoder(
                     MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt);
@@ -337,7 +345,7 @@ final class MediaCodecCodecSelector {
     }
 
     private int getDecoderVideoFormats(MediaCodecInfo decoder, String mime, boolean hdr, boolean sdr10, boolean yuv444) {
-        return DecoderSelection.decoderVideoFormats(decoder, mime, hdr, sdr10, yuv444, r.prefs);
+        return DecoderSelection.decoderVideoFormats(decoder, mime, hdr, sdr10 || hdr && hdrOnMain10, yuv444, r.prefs);
     }
 
     boolean isPyroWaveSupported() {
@@ -553,7 +561,7 @@ final class MediaCodecCodecSelector {
 
     boolean packedHdrAvailable() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
-        return HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(r.outputDisplay));
+        return HdrPolicy.hasHdr10(r.displayHdrTypes());
     }
 
     /** Whether the PC is taken to send HDR until it reports otherwise: not for 10-bit SDR. */
@@ -588,6 +596,10 @@ final class MediaCodecCodecSelector {
                 HdrFormatPolicy.DrawnSurface.PQ_ONLY;
     }
 
+    private boolean hdrOnMain10;
+    // A PC with a list of HDR formats puts HDR10+ data into its HDR10 streams.
+    boolean hostSendsHdr10Plus;
+
     int pickHdrFormat(int hostHdrFormats, int videoFormats, boolean packed444, boolean frameWarpListed) {
         VulkanRendererBridge.setAppContext(r.context);
         r.vulkanHelper.vulkanHdrLimit = HdrFormatPolicy.DrawnLimit.NONE;
@@ -600,8 +612,9 @@ final class MediaCodecCodecSelector {
         pyroWaveHlgLostSaid.set(false);
         // "HDR format" narrows what is asked for; the DESCRIBE and ANNOUNCE rules stay the host's.
         hostHdrFormats = HdrFormatPolicy.masked(hostHdrFormats, r.prefs.hdrFormat);
+        hostSendsHdr10Plus = hostHdrFormats != 0;
         if (hostHdrFormats == 0) return 0;
-        int[] displayTypes = HdrPolicy.displayHdrTypes(r.outputDisplay);
+        int[] displayTypes = r.displayHdrTypes();
         // With "Full color range" on, Dolby Vision 8.1 stays full range from a PC that offers it
         // (hdrFormatRequest), then 8.1 alone where the stream will be HEVC Main10: a forced AV1 still
         // offers HEVC as a fallback, but the PC sends AV1, which cannot carry 8.1. Elsewhere a Dolby

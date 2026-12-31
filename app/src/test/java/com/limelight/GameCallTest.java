@@ -11,6 +11,7 @@ import static org.robolectric.Shadows.shadowOf;
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.os.Looper;
 import android.preference.PreferenceManager;
@@ -19,6 +20,7 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.widget.TextView;
 
+import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.input.driver.UsbDriverService;
 import com.limelight.nvstream.http.TestHosts;
 import com.limelight.ui.StreamMenu;
@@ -131,6 +133,64 @@ public class GameCallTest {
         assertPaused(false, game);
         assertEquals(View.GONE, notice(game).getVisibility());
         assertFalse(game.messages.notes().contains(said));
+    }
+
+    /** Without audio focus, which would pause the player's music: only the kinds of sound that play are looked at. */
+    @Test
+    public void theGameIsQuieterWhileTheAssistantOrNavigationSpeaks() {
+        plays();
+        Game game = stream();
+        game.audioRenderer = new AndroidAudioRenderer(game, false);
+        for (int speech : new int[] {AudioAttributes.USAGE_ASSISTANT, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE}) {
+            plays(AudioAttributes.USAGE_GAME, speech);
+            assertEquals(0.2f, game.audioRenderer.getLocalVolume(), 0.001f);
+            assertPaused(false, game);
+            game.menuActions.setLocalStreamVolume(50);
+            assertEquals("the slider counts meanwhile", 0.1f, game.audioRenderer.getLocalVolume(), 0.001f);
+            game.menuActions.setLocalStreamVolume(100);
+            plays(AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_NOTIFICATION, AudioAttributes.USAGE_MEDIA);
+            assertEquals("a tone and music change nothing", 1f, game.audioRenderer.getLocalVolume(), 0f);
+        }
+        assertTrue(game.messages.notes().contains(game.getString(R.string.spoken_over_stream)));
+        assertNull("other apps' music plays on", shadowOf(audio).getLastAudioFocusRequest());
+    }
+
+    /** Android says nothing when the last player of all goes away, and a stream that ends takes the watch with it. */
+    @Test
+    public void theGameNeverStaysQuiet() {
+        plays();
+        Game game = stream();
+        game.audioRenderer = new AndroidAudioRenderer(game, false);
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals(0.2f, game.audioRenderer.getLocalVolume(), 0.001f);
+        shadowOf(audio).setActivePlaybackConfigurationsFor(new ArrayList<>(), false);
+        shadowOf(Looper.getMainLooper()).idleFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(1f, game.audioRenderer.getLocalVolume(), 0f);
+
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals(0.2f, game.lifecycle.streamVolume(), 0.001f);
+        game.streamConnection.stopConnection();
+        assertEquals("whole again with the stream's end", 1f, game.lifecycle.streamVolume(), 0f);
+        plays();
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals("nobody watches any more", 1f, game.lifecycle.streamVolume(), 0f);
+    }
+
+    @Test
+    public void keepPlayingAlsoLeavesTheSoundUpUnderTheAssistant() {
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication()).edit()
+                .putString("list_during_calls", "keep").commit();
+        Game game = stream();
+        game.audioRenderer = new AndroidAudioRenderer(game, false);
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals(1f, game.audioRenderer.getLocalVolume(), 0f);
+    }
+
+    private void plays(int... usages) {
+        List<AudioAttributes> players = new ArrayList<>();
+        for (int usage : usages) players.add(new AudioAttributes.Builder().setUsage(usage).build());
+        shadowOf(audio).setActivePlaybackConfigurationsFor(players, true);
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     @Test

@@ -1466,6 +1466,18 @@ fn swap_macos_modifiers_defaults_off_and_overrides() {
 }
 
 #[test]
+fn scroll_speed_defaults_to_unchanged_and_overrides() {
+    assert_eq!(Settings::default().scroll_speed, 100);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.scroll_speed, 100, "an older file scrolls as before");
+    let slow: Settings = serde_json::from_str(r#"{"scroll_speed": 30}"#).unwrap();
+    assert_eq!(slow.scroll_speed, 30);
+    let mut ov = Overrides::default();
+    ov.capture(&slow, &["scroll_speed"]);
+    assert_eq!(ov.apply(&Settings::default()).scroll_speed, 30);
+}
+
+#[test]
 fn shift_wheel_vertical_defaults_off_and_overrides() {
     assert!(!Settings::default().shift_wheel_vertical);
     let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
@@ -1788,15 +1800,15 @@ fn the_remote_is_nightjars_own_by_default_and_the_old_mouse_switch_carries_over(
 #[test]
 fn nightjar_roots_switches_survive_an_app_without_them() {
     let new = Settings::default();
-    assert!(new.webos_root_tune && !new.webos_game_mode);
+    assert!(new.webos_root_tune && new.webos_game_mode);
     let older: Settings = serde_json::from_str("{}").unwrap();
-    assert!(older.webos_root_tune && !older.webos_game_mode);
-    let changed = r#"{"webos_root_tune": false, "webos_game_mode": true}"#;
+    assert!(older.webos_root_tune && older.webos_game_mode);
+    let changed = r#"{"webos_root_tune": false, "webos_game_mode": false}"#;
     let mut kept: Settings = serde_json::from_str(changed).unwrap();
     kept.fps = 90;
     let saved = serde_json::to_value(&kept).unwrap();
     assert_eq!(saved["webos_root_tune"], serde_json::json!(false));
-    assert_eq!(saved["webos_game_mode"], serde_json::json!(true));
+    assert_eq!(saved["webos_game_mode"], serde_json::json!(false));
     // One TV has one of each, whatever PC or game plays.
     for key in ["webos_root_tune", "webos_game_mode"] {
         assert!(!DESKTOP_OVERRIDE_KEYS.contains(&key), "{key}");

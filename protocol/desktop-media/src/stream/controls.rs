@@ -460,6 +460,7 @@ impl Streaming {
         } else if !self.settings.background_controllers {
             pads.stop_rumble();
             self.session.input(|q| pads.release(q));
+            pads.leave_out_triggers();
         } else {
             pads.clear_local_chords(self.curtain_down());
         }
@@ -1640,6 +1641,7 @@ impl Streaming {
         // Split screen: these controllers played on under a menu the other side's drove.
         if !self.split_pads_play() && !self.audio_only() {
             self.session.input(|q| pads.release(q));
+            pads.leave_out_triggers();
         }
         // The launch curtain's buttons keep the pointer until it lifts (`follow_curtain`), and
         // nested overlays (built-in PC virtual keyboard, MCP agent banner, or pre-menu released
@@ -1862,6 +1864,14 @@ impl Streaming {
         (self.overlay_size != self.overlay_size_kept).then(|| {
             self.overlay_size_kept = self.overlay_size;
             self.overlay_size
+        })
+    }
+
+    /// The values the user chose for Compact in the Control Center since the settings last kept them.
+    pub fn take_compact_metrics_change(&mut self) -> Option<u32> {
+        (self.compact_metrics != self.compact_metrics_kept).then(|| {
+            self.compact_metrics_kept = self.compact_metrics;
+            self.compact_metrics
         })
     }
 

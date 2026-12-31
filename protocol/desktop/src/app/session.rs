@@ -1013,8 +1013,11 @@ impl App {
                 nightjar_policy::touch_modes::StreamOrientation::Rotate,
             );
         }
-        // A player who just left a stream, maybe with a controller, is still there.
-        self.screen_awake.active(Instant::now());
+        // A player who just left a stream, maybe with a controller, is still there, unless the
+        // screen went off for want of input.
+        if !self.stream_screen.ended() {
+            self.screen_awake.active(Instant::now());
+        }
         // The ones that reached their PC are done with; another PC's stays beside this one.
         self.abr_stops.retain(|(_, stop)| !stop.finished());
         self.abr_stops.extend(stop.map(|stop| (stopped_host, stop)));
@@ -1518,6 +1521,11 @@ impl App {
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
         );
+        self.stream_screen.step(
+            streaming.settings.screen_timeout_minutes,
+            Instant::now(),
+            || self.pads.in_hand() || self.split.as_ref().is_some_and(|s| s.others_in_hand()),
+        );
         let direct_pad_us = streaming.direct_motion.last_pad_activity_us();
         // The launch curtain's ring turns as the menu animates; PC keyboard, radial wheel, and MCP
         // agent banner also drive interactive local UI.
@@ -1651,9 +1659,23 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
+        // Games use both stick clicks too, so only where the player asked for it.
+        if self.pads.take_stick_clicks()
+            && cfg!(target_os = "ios")
+            && (self.streaming.as_ref())
+                .is_some_and(|(s, _)| s.settings.floating_button_stick_clicks)
+        {
+            self.turn_floating_button("L3+R3");
+        }
+        if self.pads.take_home_press() {
+            crate::ios_bridge::go_home();
+        }
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
+        if streaming.menu_visible {
+            streaming.floating_button_turned = false;
+        }
         if renderer_lost && streaming.exit.is_none() {
             streaming.note_render_device_lost(crate::render_device::lost_reason().into());
         }
@@ -1711,6 +1733,7 @@ impl App {
                         streaming.toggle_onscreen_controls(&self.pads);
                     }
                 }
+                FingerTapAction::FloatingButton => self.turn_floating_button("finger tap"),
                 FingerTapAction::RightClick => {
                     if let Some((streaming, _)) = self.streaming.as_mut() {
                         streaming.right_click(window, self.renderer);
@@ -2461,6 +2484,10 @@ impl App {
         let kind = SDL_EventType(unsafe { event.r#type });
         self.note_render_device(kind);
         self.note_display_colors(kind);
+        #[cfg(windows)]
+        if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
+            self.hdr_switch.screen_changed();
+        }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
             return;
@@ -3099,6 +3126,20 @@ impl App {
             streaming.set_virtual_keyboard_open(self.window, false);
             streaming.needs_redraw = true;
         }
+    }
+
+    /// Hides the floating Control Center button where it shows, and shows it where it is hidden.
+    fn turn_floating_button(&mut self, by: &str) {
+        let Some((streaming, _)) = self.streaming.as_mut() else {
+            return;
+        };
+        streaming.floating_button_turned = !streaming.floating_button_turned;
+        streaming.needs_redraw = true;
+        let on = streaming.floating_button_enabled();
+        eprintln!(
+            "nightjar: floating button turned {} by {by}",
+            if on { "on" } else { "off" }
+        );
     }
 
     fn toggle_pc_keyboard(&mut self) {

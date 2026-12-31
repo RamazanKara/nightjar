@@ -16,9 +16,9 @@ use net::{OpenError, Transport, Url, api_host, download_host, open};
 
 const NIGHTJAR_LATEST_URL: &str =
     "https://api.github.com/repos/RamazanKara/nightjar/releases/latest";
-/// Beta releases: the newest ten, pre-releases among them.
+/// Beta releases: the newest 30, pre-releases among them.
 const NIGHTJAR_RELEASES_URL: &str =
-    "https://api.github.com/repos/RamazanKara/nightjar/releases?per_page=10";
+    "https://api.github.com/repos/RamazanKara/nightjar/releases?per_page=30";
 const RUBYLIGHT_LATEST_URL: &str =
     "https://api.github.com/repos/RamazanKara/Rubylight/releases/latest";
 const MAX_RELEASE_BYTES: u64 = 4 << 20;
@@ -110,14 +110,15 @@ pub(crate) fn fetch_latest_with(
 }
 
 /// Beta releases on Android: the newest Nightjar release, pre-releases included, that has the APK
-/// (`root`: the root one) and its checksums ([`Release::newest`]).
+/// (`root`: the root one) and its checksums ([`Release::newest`]). When none of the list has them,
+/// the latest full release.
 pub fn fetch_newest_android(net: &dyn Transport, root: bool) -> Result<Release, UpdateError> {
     let text = fetch_releases_text(net, NIGHTJAR_RELEASES_URL, api_host)?;
     let releases = Release::parse_list(&text).map_err(UpdateError::Malformed)?;
-    Release::newest(releases, false, |release| {
+    let newest = Release::newest(releases, false, |release| {
         release.apk_asset(root).is_some() && release.checksum_asset().is_some()
-    })
-    .ok_or_else(|| UpdateError::Malformed("no release for this device".into()))
+    });
+    newest.map_or_else(|| fetch_latest(net, UpdateTarget::Nightjar), Ok)
 }
 
 fn fetch_releases_text(
