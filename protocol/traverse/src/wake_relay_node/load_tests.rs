@@ -82,3 +82,26 @@ fn a_relay_is_as_light_on_the_router_as_the_host_and_gets_quiet_like_it() {
     }
     relay.stop();
 }
+
+/// The relay's lines of the table (`host::load_tests::load_table`).
+#[test]
+#[ignore = "a measurement"]
+fn relay_load_table() {
+    let net = Net::new(1);
+    let relay = start(&net);
+    let node = &relay.shared.node;
+    wait_until(node, 4 * MINUTE);
+    for minute in 0..4 {
+        let load = node
+            .traffic()
+            .between(minute * MINUTE, (minute + 1) * MINUTE);
+        println!("relay, 4 devices, minute {}: {load:?}", minute + 1);
+    }
+    let most = |kept| node.traffic().most_ports(0, kept);
+    println!(
+        "  most ports held: {} and {}",
+        most(2 * MINUTE),
+        most(5 * MINUTE)
+    );
+    relay.stop();
+}
