@@ -904,6 +904,7 @@ pub(super) fn draw_controls_sections(
             },
         );
     }
+    super::tv::rooted_rows(ui, s, rows);
     if rows.commands_offered {
         rows.group(en("Commands"));
         let command_field = |ui: &mut Ui, id: Id, value: &mut String| {

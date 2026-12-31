@@ -264,6 +264,8 @@ pub struct Running {
     pub recovery: Option<Backoff>,
     /// The game runs in another Steam account than this TV's, in the PC's words.
     pub steam_account_kept: Option<String>,
+    /// What Nightjar Root does with the TV while this stream runs.
+    pub rooted: crate::rooted::Stream,
 }
 
 /// The session's clock, which the retry budget outlives streams on.
@@ -1584,6 +1586,7 @@ fn connect(
         server_commands,
         one_byte_commands,
         recovery: None,
+        rooted: Default::default(),
     })
 }
 
@@ -1664,7 +1667,8 @@ fn stop_on_gate(
 
 impl Running {
     /// All exit paths release any accepted correction before stopping control.
-    fn stop_media(self) {
+    fn stop_media(mut self) {
+        self.rooted.ending();
         if self.media.stop_phase_lock() {
             let _ = self
                 .session
@@ -1673,7 +1677,9 @@ impl Running {
                 ));
         }
         self.session.stop();
+        self.rooted.before_unload();
         self.media.unload();
+        self.rooted.unloaded();
     }
 
     pub fn can_quit_game(&self, latest: Option<&ServerInfo>) -> bool {

@@ -3,8 +3,9 @@
 //! keyboard options, microphone, network tuning, updates and diagnostics). The TV's own decoder
 //! and panel take care of the picture, so these would change nothing there.
 
-use super::tr;
+use super::*;
 use crate::config::{AudioChannels, OverlayMode};
+use crate::platform_hooks::TvRoot;
 
 /// Row ids (a row's first settings key, or its action id) that a TV does not draw.
 const HIDDEN: &[&str] = &[
@@ -238,6 +239,53 @@ const APPLE_TV_ONLY: &[&str] = &["siri_remote_use"];
 
 pub(super) fn is_apple_tv_only(id: &str) -> bool {
     APPLE_TV_ONLY.contains(&id)
+}
+
+/// Rows only Nightjar Root draws, the app for rooted LG TVs. Every other app keeps their values and
+/// does nothing with them.
+const ROOTED_ONLY: &[&str] = &["webos_root_tune", "webos_game_mode"];
+
+pub(super) fn is_rooted_only(id: &str) -> bool {
+    ROOTED_ONLY.contains(&id)
+}
+
+/// Whether this is Nightjar Root.
+pub(super) fn is_rooted_app() -> bool {
+    (crate::platform_hooks::hooks().tv_root)() != TvRoot::NotThisApp
+}
+
+/// Nightjar Root's own group. Without root it says once what is missing and stays, so that the
+/// switches are where the player looks for them.
+pub(super) fn rooted_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
+    rows.group(en("Rooted TV"));
+    if (crate::platform_hooks::hooks().tv_root)() == TvRoot::Refused {
+        rows.note(
+            tr("Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.").to_owned(),
+            *ON_SURFACE_VARIANT,
+        );
+    }
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["webos_root_tune"],
+        en("Larger receive buffer and memory protection"),
+        en(
+            "Gives high bitrates more room, so a burst is less likely to lose packets, and makes it less likely that the TV closes Nightjar when its memory runs low. The larger buffer stays until the TV restarts.",
+        ),
+        |ui, s| toggle(ui, &mut s.webos_root_tune),
+    );
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["webos_game_mode"],
+        en("TV game mode"),
+        en(
+            "Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.",
+        ),
+        |ui, s| toggle(ui, &mut s.webos_game_mode),
+    );
 }
 
 pub(super) fn hides(id: &str) -> bool {

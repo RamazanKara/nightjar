@@ -635,14 +635,16 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), and the graphics card and renderer beside Android's own
-/// Advanced main rows.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 5] = [
+/// after a change to or from Own Space), the graphics card and renderer beside Android's own
+/// Advanced main rows, and the two of Nightjar Root, which is there for them.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
     "siri_remote_use",
     "window_mode",
     "restart_nightjar",
     "graphics_card",
     "renderer",
+    "webos_root_tune",
+    "webos_game_mode",
 ];
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
@@ -1161,6 +1163,7 @@ impl Rows<'_> {
                 && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
             && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
+            && (super::tv::is_rooted_app() || !super::tv::is_rooted_only(id))
             && (self.ios
                 || !super::ios::is_ios_only(id)
                 || super::tv::shares_with_ios(self.apple_tv, id)

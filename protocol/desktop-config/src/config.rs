@@ -134,6 +134,8 @@ pub struct Settings {
     /// Display phase lock (Android's `checkbox_phase_lock`): send display-latch timing reports
     /// (`0x5530`) to compatible hosts so captures land right before scanout.
     pub phase_lock: bool,
+    /// Nightjar Root only, the app for rooted LG TVs: Game picture and sound while a stream runs.
+    pub webos_game_mode: bool,
     /// The performance overlay is on (Android's `checkbox_enable_perf_overlay`), showing
     /// `overlay_mode` in the `overlay_position` corner. The stream menu and its shortcut change
     /// these and keep them.
@@ -304,6 +306,9 @@ pub struct Settings {
     /// up to the offer (8192 at most). Fewer, larger packets save CPU and interrupts at high
     /// bitrates; every hop must carry 9000-byte frames. Off by default.
     pub jumbo_frames: bool,
+    /// Nightjar Root only: a larger receive buffer and protection from the TV's memory killer.
+    /// Nothing else reads it, so it can be on by default everywhere.
+    pub webos_root_tune: bool,
     /// Keep Wi-Fi awake (Android's `checkbox_wifi_keepawake`): on Wi-Fi with a Rubylight PC that
     /// offers it, asks the host to send tiny 4-byte keep-awake datagrams during silent video gaps
     /// so aggressive Wi-Fi power saving does not batch frames into stutters. Off by default.

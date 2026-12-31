@@ -240,6 +240,8 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     ],
     &[
         &["overlay", "overlay_mode"],
+        &["webos_root_tune"],
+        &["webos_game_mode"],
         &["client_command_start"],
         &["client_command_end"],
         &["client_command_wait"],

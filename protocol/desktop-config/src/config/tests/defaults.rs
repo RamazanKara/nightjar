@@ -1783,6 +1783,26 @@ fn the_remote_is_nightjars_own_by_default_and_the_old_mouse_switch_carries_over(
     assert!(DESKTOP_OVERRIDE_KEYS.contains(&"siri_remote_use"));
 }
 
+/// Nightjar Root's two switches. Every app keeps what is saved, so settings that go through one
+/// without them (a backup, a TV that goes back to Nightjar) come out as they went in.
+#[test]
+fn nightjar_roots_switches_survive_an_app_without_them() {
+    let new = Settings::default();
+    assert!(new.webos_root_tune && !new.webos_game_mode);
+    let older: Settings = serde_json::from_str("{}").unwrap();
+    assert!(older.webos_root_tune && !older.webos_game_mode);
+    let changed = r#"{"webos_root_tune": false, "webos_game_mode": true}"#;
+    let mut kept: Settings = serde_json::from_str(changed).unwrap();
+    kept.fps = 90;
+    let saved = serde_json::to_value(&kept).unwrap();
+    assert_eq!(saved["webos_root_tune"], serde_json::json!(false));
+    assert_eq!(saved["webos_game_mode"], serde_json::json!(true));
+    // One TV has one of each, whatever PC or game plays.
+    for key in ["webos_root_tune", "webos_game_mode"] {
+        assert!(!DESKTOP_OVERRIDE_KEYS.contains(&key), "{key}");
+    }
+}
+
 #[test]
 fn an_apple_tv_shows_recent_games_unless_it_is_turned_off() {
     let tv = cfg!(target_os = "tvos");

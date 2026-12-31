@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 210;
+pub const DESKTOP_SETTING_COUNT: usize = 212;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -1226,6 +1226,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     ("vsync", &["vsync", "screen tearing", "input lag", "torn picture"]),
     ("frame_pacing", &["input lag", "stutter", "judder", "lowest latency"]),
+    (
+        "webos_game_mode",
+        &["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"],
+    ),
     ("overlay", &["fps counter", "ping", "stats", "latency", "frame time"]),
     ("overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     ("overlay_panel_opacity", &["solid overlay", "transparent overlay", "game shines through"]),
@@ -1280,6 +1284,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("client_command_wait", &["wait for command"]),
     ("client_roaming", &["mesh wifi", "switch wifi", "access point"]),
     ("jumbo_frames", &["mtu", "packet size"]),
+    ("webos_root_tune", &["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]),
     ("wifi_keepawake", &["wifi drops", "lag spikes", "power saving"]),
     (
         "internet_play",

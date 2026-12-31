@@ -176,6 +176,10 @@ pub enum Command {
     },
     /// Give back the USB devices Nightjar left shared in usbipd-win when it stopped (Windows).
     GiveUsbDevicesBack,
+    /// Restore saved webOS TV Game Mode settings after an interruption (explicit user choice).
+    RestoreWebosGameMode,
+    /// Discard a stale webOS TV Game Mode restore snapshot without writing TV settings.
+    DiscardWebosGameModeRestore,
     /// Name a PC on this device only; empty brings back the PC's own name.
     Rename {
         host: u64,
@@ -838,6 +842,9 @@ pub enum Dialog {
     ConfirmUsbGiveBack {
         count: usize,
     },
+    /// Rooted LG webOS TVs: a saved TV Game Mode snapshot needs explicit confirmation before
+    /// restoring (for example when TV game mode is off or recovery is uncertain).
+    ConfirmWebosGameModeRestore,
     /// Once after an update: frame pacing was Low latency when Balanced became the default.
     BalancedPacing,
     /// How to pair, for a PC that is not paired yet.
