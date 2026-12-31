@@ -352,6 +352,22 @@ fn holds(ui: &egui::Ui, response: &egui::Response) -> bool {
 }
 
 impl Gui {
+    /// The stream overlay's zoom on the current window while the Control Center is closed.
+    pub(crate) fn overlay_zoom(window: *mut SDL_Window, ui_zoom: u32) -> f32 {
+        use nightjar_desktop_ui::ui::viewport_scale;
+        let percent = if ui_zoom != 0 {
+            viewport_scale::zoom_percent(ui_zoom, None, 1.0)
+        } else {
+            let height = screen::monitor_size(window).map(|size| size.y);
+            viewport_scale::zoom_percent(ui_zoom, height, screen::system_scale(window))
+        };
+        let percent = viewport_scale::fitted(percent, || {
+            let scale = Scale::of(window);
+            Some(scale.point(scale.size.x, scale.size.y).to_vec2())
+        });
+        percent as f32 / 100.0
+    }
+
     /// Sizes the stream overlay pass for the current window: at `center` percent while the Control
     /// Center is open, which has a size of its own and scales neither the stream nor the launcher,
     /// otherwise at `ui_zoom` (including Auto for the active display mode).
@@ -361,20 +377,10 @@ impl Gui {
         ui_zoom: u32,
         center: Option<f32>,
     ) -> f32 {
-        use nightjar_desktop_ui::ui::viewport_scale;
-        let percent = center.unwrap_or_else(|| {
-            let percent = if ui_zoom != 0 {
-                viewport_scale::zoom_percent(ui_zoom, None, 1.0)
-            } else {
-                let height = screen::monitor_size(window).map(|size| size.y);
-                viewport_scale::zoom_percent(ui_zoom, height, screen::system_scale(window))
-            };
-            viewport_scale::fitted(percent, || {
-                let scale = Scale::of(window);
-                Some(scale.point(scale.size.x, scale.size.y).to_vec2())
-            }) as f32
-        });
-        let zoom = percent / 100.0;
+        let zoom = center.map_or_else(
+            || Self::overlay_zoom(window, ui_zoom),
+            |percent| percent / 100.0,
+        );
         if (self.ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
             self.ctx.set_zoom_factor(zoom);
         }

@@ -603,7 +603,7 @@ pub(crate) struct StreamOverlay {
     /// Launcher UI zoom and Control Center scale in percent (0 = Auto), synced from launcher settings.
     pub(crate) ui_zoom: u32,
     pub(crate) control_center_scale: u32,
-    /// Optional draggable translucent ruby orb that opens the Control Center on click.
+    /// Optional draggable translucent orb that opens the Control Center on click.
     pub(crate) floating_orb: ui::stream_hud::FloatingOrbState,
     /// The magnifier's lens. It stays from stream to stream: a reconnect finds it open.
     pub(crate) magnifier: magnifier::StreamMagnifier,
@@ -1841,6 +1841,11 @@ pub(crate) fn draw_overlay(
             .map(|touch| nightjar_policy::overlay::Center::on(&on, scale, touch));
         ui::control_center::set_close(&gui.ctx, center.is_some_and(|center| center.close));
         let zoom = gui.follow_overlay_zoom(window, overlay.ui_zoom, center.map(|c| c.zoom));
+        // The round button stays as large as it is over the stream, and where it is.
+        overlay.floating_orb.scale = match center {
+            Some(_) => crate::gui::Gui::overlay_zoom(window, overlay.ui_zoom) / zoom.max(0.1),
+            None => 1.0,
+        };
         overlay.stats_on = Some(on);
         overlay.zoom_key = Some(zoom_key);
         overlay.cached_zoom_factor = Some(zoom);

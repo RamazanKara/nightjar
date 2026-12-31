@@ -445,7 +445,7 @@ fn stage(
             }
             // Beside the surfaces as everything else: a press on it closes them again.
             if let Some(button) = state.button {
-                super::stream_hud::paint_orb(ui.painter(), button.center(), true);
+                super::stream_hud::paint_orb(ui.painter(), button, true);
             }
             let arrival = transition::Arrival::start(ui, along, vec2(0.0, rise));
             draw(ui, state, &mut shown);
