@@ -5029,7 +5029,7 @@ android_key = "checkbox_phase_lock"
 key = "webos_game_mode"
 search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
 rust_type = "bool"
-default_expr = "false"
+default_expr = "true"
 scope = "global"
 override_allowed = false
 

@@ -428,7 +428,7 @@ pub(super) fn default_settings() -> Settings {
         frame_pacing: FramePacing::STANDARD,
         fractional_vsync: true,
         phase_lock: true,
-        webos_game_mode: false,
+        webos_game_mode: true,
         overlay: false,
         overlay_mode: OverlayMode::Compact,
         overlay_position: OverlayCorner::TopLeft,
