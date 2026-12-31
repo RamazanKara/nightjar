@@ -1,0 +1,9 @@
+• Your first game in three steps, and a clear reason when no picture comes
+• Pair again: a PC you set up again comes back with a new PIN and its settings
+• USB devices with one press: Set up USB devices in the PC’s menu
+• Look (Stick): small swipes aim in more games
+• Screen during a stream: it may go off when nobody plays
+• Dolby Vision on more TVs, and HDR on more devices
+• Smoother TVs from the first second
+• A second controller stays connected
+Needs Rubylight 8.3.1 on the PC for some of it

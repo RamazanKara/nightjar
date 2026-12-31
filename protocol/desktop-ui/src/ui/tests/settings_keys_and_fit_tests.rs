@@ -992,7 +992,12 @@ fn waking_shows_the_pc_and_cancel_stops_it() {
         .find(|(t, ..)| t == "Retry")
         .expect("Retry rect")
         .1;
-    assert!(!shows(&f, "OK") && shows(&f, "Details"));
+    assert!(!shows(&f, "OK"));
+    assert!(
+        !shows(&f, "Details") && f.drawn.iter().any(|t| t.contains("Living Room NUC")),
+        "all of it stands on the page: {:?}",
+        f.drawn
+    );
     let close = f
         .ctx
         .read_response(Id::unique("error-close"))

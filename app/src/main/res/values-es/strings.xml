@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Activa el PC e inicia su aplicación de transmisión.\nUsa la misma red y vuelve a intentarlo.</string>
     <string name="pair_pc_ingame">Detén la transmisión del PC y vuelve a vincular.</string>
     <string name="pair_pairing_title">Vincular con el PC</string>
-    <string name="pair_pairing_help">En el PC, abre la interfaz web de la aplicación de transmisión y busca la solicitud de vinculación.</string>
     <string name="pair_incorrect_pin">PIN rechazado. Vuelve a iniciar la vinculación e introduce el nuevo PIN en el PC.</string>
     <string name="pair_fail">El PC terminó la vinculación, por ejemplo porque el PIN no se introdujo a tiempo. Vuelve a iniciar la vinculación e introduce el nuevo PIN en el PC.</string>
     <string name="pair_already_in_progress">Hay otra solicitud de vinculación pendiente. Complétala en el PC o espera a que caduque y vuelve a intentarlo.</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">El administrador del dispositivo ha bloqueado el acceso USB.</string>
     <string name="unable_to_pin_shortcut">Tu lanzador no puede añadir accesos directos.</string>
     <string name="video_decoder_init_failed">No se pudo iniciar el vídeo en este dispositivo.</string>
-    <string name="no_video_received_error">El PC ha respondido, pero no ha llegado vídeo. Probablemente un cortafuegos bloquea la transmisión.</string>
-    <string name="no_frame_received_error">No se recibió ninguna imagen completa del PC.</string>
+    <string name="no_video_received_error">El PC ha respondido, pero no ha llegado vídeo. Probablemente un cortafuegos bloquea la transmisión.\nPermite la aplicación de transmisión en el cortafuegos del PC e inténtalo de nuevo.</string>
+    <string name="no_frame_received_error">No se recibió ninguna imagen completa del PC.\nLa red pierde datos. Conecta este dispositivo o el PC por cable, o acércate al router.</string>
     <string name="early_termination_error">El PC muestra un vídeo protegido, que no se puede transmitir. Ciérralo en el PC y vuelve a iniciar la transmisión.</string>
     <string name="early_stop_error">El PC terminó la transmisión antes de la primera imagen.\nPuede que el juego se haya cerrado. Vuelve a iniciarlo.</string>
     <string name="host_failure_reason">El PC informó: %1$s</string>
-    <string name="frame_conversion_error">El PC no pudo preparar el vídeo.</string>
+    <string name="frame_conversion_error">El PC no pudo preparar el vídeo.\nInténtalo de nuevo. Si sigue pasando, reinicia el PC y actualiza su controlador gráfico.</string>
     <string name="check_ports_msg">Puertos que debes permitir en el cortafuegos del PC y redirigir en el router si juegas por Internet:</string>
     <string name="conn_establishing_title">Conectando</string>
     <string name="conn_establishing_msg">Iniciando conexión</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">Iniciando</string>
     <string name="conn_error_title">No se pudo conectar</string>
     <string name="conn_terminated_title">Transmisión finalizada</string>
-    <string name="ip_hint">Dirección IP o nombre (incluido Tailscale)</string>
+    <string name="ip_hint">Dirección o nombre del PC</string>
     <string name="searching_pc">Buscando PC…</string>
     <string name="yes">Sí</string>
     <string name="lost_connection">Se ha perdido la conexión con el PC</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">¿Cerrar el juego en el PC?\nSe pierde el progreso no guardado del juego en ejecución.</string>
     <string name="title_add_pc">Añadir PC</string>
     <string name="msg_add_pc">Conectando con el PC…</string>
-    <string name="addpc_fail">Nightjar no ha podido conectar con la aplicación de transmisión del PC.</string>
+    <string name="addpc_fail">Ningún PC respondió en esta dirección.\nCompruébala, y que el PC esté encendido y su aplicación de transmisión en ejecución.</string>
     <string name="addpc_success">PC añadido</string>
     <string name="addpc_unknown_host">Nightjar no ha encontrado un PC en esta dirección.</string>
     <string name="addpc_enter_ip">Introduce una dirección IP o un nombre de PC</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">Recomendado</string>
     <string name="settings_section_simple_summary">Fluidez, imagen, sonido y controles</string>
     <string name="summary_simple_hdr">Activa brillos más intensos y colores más vivos en pantallas HDR. Auto activa HDR solo si tu pantalla, decodificador y PC lo admiten.</string>
-    <string name="home_setup_title">Configurado para este dispositivo y %1$s</string>
-    <string name="home_setup_codec_auto">el códec se elige al iniciar la transmisión</string>
+    <string name="home_setup_title">Todo está listo</string>
     <string name="home_setup_dismiss">Descartar</string>
     <string name="help_loading_error">No se puede abrir la ayuda sin WebView ni un navegador.</string>
     <string name="summary_hdr_shield_firmware_update">Actualiza el firmware de tu NVIDIA SHIELD Android TV para activar HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Paquete de activación enviado a %1$s</string>
     <string name="widget_config_title">Configurar widget de PC</string>
     <string name="widget_config_empty">Vincula primero un PC en Nightjar antes de añadir este widget.</string>
-    <string name="pc_list_not_seen_hint">¿No ves tu PC? Comprueba que ambos dispositivos estén en la misma red o elige Añadir PC.</string>
     <string name="widget_config_prompt">Elige un PC vinculado para fijar en tu pantalla de inicio:</string>
     <string name="widget_quick_app_none">Reanudar juego en curso o abrir biblioteca</string>
     <string name="widget_config_pick_app_title">Elegir acción de inicio rápido</string>
@@ -1118,7 +1115,7 @@
     <string name="low_latency_release_fast_vsync">V-Sync rápido</string>
     <string name="low_latency_release_immediate">Inmediato</string>
     <string name="tag_unused_fast_vsync_rate">Requiere la misma tasa en la transmisión y la pantalla</string>
-    <string name="stream_ended_by_pc_error">El PC ha detenido la transmisión.\n%1$s</string>
+    <string name="stream_ended_by_pc_error">El PC ha finalizado la transmisión de forma inesperada.\nComprueba la aplicación de transmisión del PC (%1$s).</string>
     <string name="library_unpaired">%1$s ya no reconoce este dispositivo. Vuelve a vincularlo para ver sus juegos.</string>
     <string name="backup_restore_not_saved">No se pudieron guardar algunos ajustes en este dispositivo, así que la restauración está incompleta. Libera espacio y vuelve a restaurar la copia de seguridad.</string>
     <string name="applist_quit_other_device_confirm">Otro dispositivo tiene abierto este juego.\n¿Cerrarlo en el PC? Se perderá el progreso no guardado.</string>

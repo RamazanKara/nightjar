@@ -258,18 +258,38 @@ fn a_window_has_the_hdr_of_its_display_from_its_creation_on() {
     }
 }
 
+// nightjar#534: Windows switches a screen's HDR, and SDL is silent where its last report for the
+// window already said the same. Holds on a screen in HDR and on one in SDR.
+#[cfg(windows)]
 #[test]
-fn on_windows_hdr_is_offered_only_where_a_stream_can_start() {
-    for (window_hdr, own, another, offered, case) in [
-        (false, false, false, false, "HDR off everywhere"),
-        (true, true, false, true, "HDR on here"),
-        (false, true, false, false, "HDR on here, no brighter than Windows' SDR white"),
-        (false, false, true, true, "HDR on another monitor: move the window"),
-        (false, true, true, true, "no headroom here, HDR on another monitor"),
-        (true, false, false, false, "moved off a monitor whose HDR is off since"),
-        (true, false, true, true, "moved off a monitor with HDR on"),
-    ] {
-        assert_eq!(windows_display_hdr_for(window_hdr, (own, another)), offered, "{case}");
+fn a_window_that_follows_its_screen_reads_it_again_with_each_change_and_ends_as_sdl_had_it() {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: a hidden window made, used and destroyed on this thread.
+    unsafe {
+        assert!(SDL_InitSubSystem(SDL_INIT_VIDEO), "{}", error());
+        let window = SDL_CreateWindow(c"HDR follow".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        assert!(!window.is_null(), "{}", error());
+        crate::stream::Streaming::watch_moves(window);
+        let made = window_light(window);
+        let stale = Some((3.0, 7.0));
+        renderer::set_window_hdr(window, stale);
+        reread_displays(window);
+        assert_eq!(window_light(window), (3.0, 7.0), "no HDR stream: nothing is read or written");
+        follow_screen_hdr(window);
+        let followed = window_light(window);
+        assert_ne!(followed, (3.0, 7.0), "the screen's own");
+        renderer::set_window_hdr(window, stale);
+        reread_displays(window);
+        assert_eq!(window_light(window), followed, "read again, and cleared where the screen is in SDR");
+        renderer::set_window_hdr(window, stale);
+        hdr::LAST_MONITOR.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert!(SDL_SetWindowPosition(window, 40, 50) && SDL_SyncWindow(window), "{}", error());
+        assert_eq!(window_light(window), followed, "read again on another monitor");
+        unfollow_screen_hdr(window);
+        assert_eq!(window_light(window), made);
+        assert!(!renderer::window_hdr_set_by_nightjar(), "nothing of Nightjar's stays");
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
 }
 

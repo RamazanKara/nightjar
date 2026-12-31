@@ -12,18 +12,22 @@ import android.widget.LinearLayout;
 public final class StageActions extends LinearLayout {
     private boolean under, fill;
     private int gap;
-    private int circle, icon, between;
-    private boolean separate;
+    private int circle, icon, between, drop;
+    private boolean separate, below;
 
-    void center(int circle, int icon, int between) {
+    /** A round Play in the middle. {@code below} puts the others in a row under it, {@code drop} pixels down: its word stands between. */
+    void center(int circle, int icon, int between, boolean below, int drop) {
         this.circle = circle;
         this.icon = icon;
         this.between = between;
+        this.below = below;
+        this.drop = drop;
     }
 
     private void measureCenter(int width) {
         int count = quiet();
-        separate = circle + count * (icon + between) > width;
+        // The side with more of them decides: Play stands in the middle.
+        separate = count > 0 && (below || circle + 2 * ((count + 1) / 2) * (icon + between) > width);
         int cell = makeExact(icon);
         getChildAt(0).measure(makeExact(circle), makeExact(circle));
         for (int i = 1; i < getChildCount(); i++) {
@@ -32,7 +36,7 @@ public final class StageActions extends LinearLayout {
         }
         int per = Math.max(1, (width + between) / (icon + between));
         int rows = separate ? (count + per - 1) / per : 0;
-        setMeasuredDimension(width, circle + rows * (icon + between));
+        setMeasuredDimension(width, circle + (rows == 0 ? 0 : drop + rows * (icon + between) - between));
     }
 
     private static int makeExact(int px) { return MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY); }
@@ -41,7 +45,6 @@ public final class StageActions extends LinearLayout {
         int count = quiet(), step = icon + between, per = Math.max(1, (width + between) / step);
         int before = count / 2;
         int middle = (width - circle) / 2;
-        if (!separate && count > 0) middle = Math.min(middle, width - circle - (count - before) * step);
         put(getChildAt(0), middle, 0, width);
         int n = 0;
         for (int i = 1; i < getChildCount(); i++) {
@@ -50,7 +53,7 @@ public final class StageActions extends LinearLayout {
             if (separate) {
                 int row = n / per;
                 int first = (width - Math.min(per, count - row * per) * step + between) / 2;
-                put(button, first + n % per * step, circle + between + row * step, width);
+                put(button, first + n % per * step, circle + drop + row * step, width);
             } else {
                 int x = n < before ? middle - (before - n) * step : middle + circle + between + (n - before) * step;
                 put(button, x, (circle - icon) / 2, width);
@@ -61,6 +64,11 @@ public final class StageActions extends LinearLayout {
 
     public StageActions(Context context, AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    /** Whether the quiet ones stand in a row of their own under a round Play. */
+    boolean separate() {
+        return separate;
     }
 
     /** {@code fill}: both rows are as wide as the room, a phone's. */
@@ -95,7 +103,8 @@ public final class StageActions extends LinearLayout {
         for (int i = 1; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child.getVisibility() == GONE) continue;
-            child.measure(MeasureSpec.makeMeasureSpec(cell, fill ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), free);
+            // GameStage gave them only the words the whole row has room for, and "Quit game" needs more than its even share of it.
+            child.measure(MeasureSpec.makeMeasureSpec(fill ? cell : room, fill ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), free);
             wide += child.getMeasuredWidth() + gap;
             high = Math.max(high, child.getMeasuredHeight());
         }

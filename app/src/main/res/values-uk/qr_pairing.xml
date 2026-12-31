@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Сканувати QR-код</string>
-    <string name="addpc_scan_code">Сканувати код сполучення</string>
     <string name="addpc_qr_hint">Покажіть QR-код сполучення на сторінці «Пристрої» ПК і відскануйте його, щоб додати ПК і виконати сполучення одразу.</string>
     <string name="addpc_qr_invalid">На ПК потрібно показати новий код сполучення.</string>
     <string name="addpc_link_ended">Android перезапустив цей екран до завершення. Якщо ПК немає у вашому списку, відкрийте посилання ще раз або відскануйте новий QR-код.</string>

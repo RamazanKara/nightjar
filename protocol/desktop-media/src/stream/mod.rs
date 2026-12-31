@@ -298,7 +298,7 @@ pub use connect::env_flag;
 use connect::*;
 pub use connect::{
     Attempts, CONNECT_TIMEOUT, ConnectFailed, Connecting, LEAVE_WAIT, connect_timeout_text,
-    end_all_before, host_ended_stream, idle_auto_rate, jumbo_untested_text, offers_714, termination_text,
+    end_all_before, end_text, idle_auto_rate, jumbo_untested_text, offers_714,
 };
 pub use frame_warp::frame_warp_notice;
 use negotiate::*;
@@ -680,6 +680,9 @@ pub struct Streaming {
     spatial_sound: spatial_sound::Live,
     /// Join requests and guests of this device's game, on a PC that offers them.
     pub guests: guests::Guests,
+    /// The number in Steam's store of the game that runs, None while none does. No answer at all
+    /// from a PC that doesn't say it.
+    running_game: Option<Option<u32>>,
     /// Suspend game and Resume game, on a PC that announced Quick Suspend (0x554B).
     pub quick_suspend: quick_suspend::QuickSuspend,
     /// The launch curtain over the picture while the game starts; None without one.
@@ -836,6 +839,8 @@ pub struct Streaming {
     behind: stats::Behind,
     started: Instant,
     first_frame: bool,
+    /// When the first whole picture of the PC's was seen to be here, shown or not.
+    picture_came: Option<Instant>,
     /// Pictures in a row the presenter could not show.
     unshown: render::Unshown,
     /// Nobody sees the window: nothing is drawn.

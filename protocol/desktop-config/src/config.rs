@@ -260,6 +260,9 @@ pub struct Settings {
     /// Linux: the Steam and Quick Access buttons stay with this device's Steam and never reach the
     /// PC. `NIGHTJAR_LOCAL_STEAM_BUTTONS` wins over it.
     pub local_steam_buttons: bool,
+    /// Started through Steam: Steam uses the streamed game's controller layout instead of
+    /// Nightjar's (`nightjar_policy::steam_layout`).
+    pub steam_game_layout: bool,
     /// Whether Nightjar reads a Steam Controller (2026) itself ([`SteamControllerDirect`]); for the
     /// whole app. `NIGHTJAR_SC26_HID` wins over it.
     pub steam_controller_direct: SteamControllerDirect,
@@ -463,6 +466,8 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// The first game said how to get to the Control Center and out: no other one does.
+    pub menu_hint_shown: bool,
     /// macOS: "Don't show this again" was chosen on the Steam Controller's Input Monitoring help, so
     /// it no longer opens by itself. Settings → Controller still shows it and turns it back on. No
     /// setting, as `settings_more_open`.

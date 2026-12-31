@@ -53,6 +53,7 @@ public final class AdaptiveLayout {
     /** Of the folding screen through this window, flat or half open; null on every other one. */
     private FoldingFeature crease;
     private Runnable creaseObserver;
+    private final java.util.List<Runnable> foldMoved = new java.util.ArrayList<>();
     private Consumer<WindowInsetsCompat> insetsObserver;
 
     private AdaptiveLayout(Activity activity, View root, boolean handleSystemInsets) {
@@ -81,6 +82,7 @@ public final class AdaptiveLayout {
             }
             update();
             if (creaseObserver != null && !java.util.Objects.equals(was, crease)) creaseObserver.run();
+            for (Runnable moved : new java.util.ArrayList<>(foldMoved)) moved.run();
         };
         if (activity instanceof LifecycleOwner) {
             Lifecycle lifecycle = ((LifecycleOwner) activity).getLifecycle();
@@ -275,8 +277,10 @@ public final class AdaptiveLayout {
         // A screen with glass runs edge to edge: its host lays the chrome and lists out in the safe area.
         GlassHost glass = root instanceof android.view.ViewGroup && ((android.view.ViewGroup) root).getChildAt(0) instanceof GlassHost
                 ? (GlassHost) ((android.view.ViewGroup) root).getChildAt(0) : null;
-        if (glass != null && fold == null) {
+        if (glass != null) {
+            // The page paints both halves of a half-open screen and keeps what matters off the fold itself.
             root.setPadding(0, 0, 0, 0);
+            glass.setHinge(fold == null || width == 0 || height == 0 ? null : hingeIn(width, height));
             glass.setSafeArea(insets.left, insets.top, insets.right, insets.bottom);
             return;
         }
@@ -287,16 +291,47 @@ public final class AdaptiveLayout {
         }
         Rect available = new Rect(insets.left + margin, insets.top + margin,
                 width - insets.right - margin, height - insets.bottom - margin);
+        Rect hinge = hingeInRoot();
+        if (streaming) streamHinge = hinge;
+        Rect pane = usablePane(available, hinge, fold.getOrientation() == FoldingFeature.Orientation.VERTICAL,
+                ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
+        setRootPadding(pane.left, pane.top, width - pane.right, height - pane.bottom);
+    }
+
+    private Rect hingeInRoot() {
         int[] origin = new int[2];
         int[] windowOrigin = new int[2];
         root.getLocationOnScreen(origin);
         activity.getWindow().getDecorView().getLocationOnScreen(windowOrigin);
         Rect hinge = new Rect(fold.getBounds());
         hinge.offset(windowOrigin[0] - origin[0], windowOrigin[1] - origin[1]);
-        if (streaming) streamHinge = hinge;
-        Rect pane = usablePane(available, hinge, fold.getOrientation() == FoldingFeature.Orientation.VERTICAL,
-                ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
-        setRootPadding(pane.left, pane.top, width - pane.right, height - pane.bottom);
+        return hinge;
+    }
+
+    /** The fold where it divides the page, or null where it only touches an edge: a window beside or over the fold is one page. */
+    private Rect hingeIn(int width, int height) {
+        Rect hinge = hingeInRoot();
+        boolean book = fold.getOrientation() == FoldingFeature.Orientation.VERTICAL;
+        int from = book ? hinge.left : hinge.top, to = book ? hinge.right : hinge.bottom, all = book ? width : height;
+        // A half too narrow for a page is no half.
+        int least = Math.round(HALF_LEAST_DP * root.getResources().getDisplayMetrics().density);
+        return from < least || all - to < least ? null : hinge;
+    }
+
+    private static final int HALF_LEAST_DP = 200;
+
+    /** The half of a half-open screen in which this page's dialogs and menus stand ({@link FoldHalf}); null on a flat one. */
+    Rect half() {
+        int width = root.getWidth(), height = root.getHeight();
+        Rect hinge = fold == null || width == 0 || height == 0 ? null : hingeIn(width, height);
+        return hinge == null ? null
+                : FoldHalf.of(hinge, width, height, ViewCompat.getLayoutDirection(root) == ViewCompat.LAYOUT_DIRECTION_RTL);
+    }
+
+    /** Runs {@code moved} whenever the screen folds or opens flat, until it is taken off again. */
+    void onFold(Runnable moved, boolean on) {
+        foldMoved.remove(moved);
+        if (on) foldMoved.add(moved);
     }
 
     private boolean fitsFullWidth(StreamWindow stream, Insets cutout) {

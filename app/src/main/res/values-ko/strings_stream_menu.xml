@@ -38,8 +38,8 @@
     <string name="stream_choice_not_selected">선택 안 됨</string>
     <string name="stream_web_ui_leaves">브라우저를 열면 스트림에서 나가며, 게임은 PC에서 계속 실행됩니다.</string>
     <string name="stream_menu_hint">제어 센터 열기: %1$s</string>
-    <string name="stream_menu_hint_swipe">화면 가장자리에서 뒤로 스와이프</string>
-    <string name="stream_menu_hint_buttons">하단에서 위로 스와이프한 후 뒤로 탭</string>
+    <string name="stream_menu_hint_swipe">화면 가장자리에서 안쪽으로 두 번 스와이프</string>
+    <string name="stream_menu_hint_buttons">상단에서 아래로 스와이프한 후 뒤로 탭</string>
     <string name="stream_menu_hint_back">뒤로 누르기</string>
     <string name="stream_menu_hint_controller">컨트롤러에서 %1$s 누르기</string>
     <string name="stream_menu_hint_keyboard">%1$s 누르기</string>
@@ -178,4 +178,5 @@
     <string name="summary_control_center_favorites">최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다.</string>
     <string name="stream_privacy_curtain_dismissed">PC에서 해제되었습니다.</string>
     <string name="stream_privacy_curtain_unconfirmed">가림 여부 미확인</string>
+    <string name="stream_menu_hint_first">메뉴 열기 또는 나가기: %1$s</string>
 </resources>

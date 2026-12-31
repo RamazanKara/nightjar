@@ -1,5 +1,5 @@
-//! Discovery on first run: what the search is doing, the scan beside it, and each PC as it is found.
-//! Adding a PC by its address and the instructions stay in reach the whole time.
+//! Discovery on first run: what a PC needs to show up here, the scan beside it, and each PC as it is
+//! found. Adding a PC by its address or code and the instructions stay in reach the whole time.
 
 mod radar;
 
@@ -14,10 +14,24 @@ use std::sync::Arc;
 const MOST_FOUND: usize = 3;
 /// The widest the words run.
 const WORDS_MOST: f32 = 560.0;
-/// A sentence instead of a heading (macOS and iOS explain a permission) is set smaller.
+/// A sentence instead of a heading (macOS explains a permission) is set smaller.
 const SENTENCE_CHARS: usize = 60;
-/// Under the heading, over the actions, and between two actions, which each keep a ring of their own.
+/// Under the heading: to one line of advice, or to the steps, which stand a gap apart.
 const HEAD_TO_HINT: f32 = 8.0;
+const HEAD_TO_STEPS: f32 = space::L;
+const STEPS_GAP: f32 = space::M;
+/// From a step's number to its words.
+const NUMBER_TO_WORDS: f32 = space::M;
+/// Under this height a wide window (a phone held sideways, a TV with large text) has no room for the words
+/// beside the scan: it gets small, at the end of their heading, and they take the page's width.
+const TIGHT: f32 = 460.0;
+const TIGHT_STEP: f32 = 36.0;
+/// Over the words: where the scan's middle is and where they start, in its steps.
+const SCAN_DOWN: f32 = 2.0;
+const SCAN_OVER: f32 = SCAN_DOWN + 1.3;
+/// The smallest that scan gets where the words need its room.
+const LEAST_STEP: f32 = 19.0;
+/// Over the actions, and between two of them, which each keep a ring of their own.
 const WORDS_TO_ACTIONS: f32 = 24.0;
 const ACTIONS_GAP: f32 = 12.0;
 /// Between the actions and the PCs found, and between their heading and the cards.
@@ -53,20 +67,119 @@ fn settle_repaint_delay(
         .then(|| SEARCH_SETTLED_AFTER - elapsed)
 }
 
-/// The button to the page [`help::LOCAL_NETWORK_IOS`] describes.
+/// The button to the system's page with the Local Network permission.
 pub(super) const OPEN_APP_SETTINGS: &str = en("Open system settings");
+
+/// Where the PC's app comes from: set off in the words, since it has to be typed on the PC.
+const SITE: &str = "rubylight.de";
+
+/// One paragraph under the page's heading, with its number where it is a step.
+struct Line {
+    number: Option<usize>,
+    words: &'static str,
+    ink: Color32,
+}
+
+impl Line {
+    fn advice(words: &'static str) -> Self {
+        Self {
+            number: None,
+            words,
+            ink: *ON_SURFACE_VARIANT,
+        }
+    }
+
+    /// In rows about as long as each other, so no last word stands on a row of its own.
+    fn lay(&self, ui: &Ui, width: f32) -> Arc<egui::Galley> {
+        let set = |rows, width| self.set(ui, rows, width);
+        stage::balanced(ui, self.words, usize::MAX, width, set)
+    }
+
+    fn set(&self, ui: &Ui, rows: usize, width: f32) -> Arc<egui::Galley> {
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = width;
+        job.wrap.max_rows = rows;
+        let mut push = |words: &str, font, color| {
+            let format = egui::TextFormat {
+                font_id: font,
+                color,
+                ..Default::default()
+            };
+            job.append(words, 0.0, format);
+        };
+        match self.words.split_once(SITE) {
+            Some((before, after)) => {
+                push(before, regular(text::BODY), self.ink);
+                push(SITE, semibold(text::BODY), *ON_SURFACE);
+                push(after, regular(text::BODY), self.ink);
+            }
+            None => push(self.words, regular(text::BODY), self.ink),
+        }
+        ui.painter().layout_job(job)
+    }
+}
+
+/// A line where it stands: its number's circle and its words, from the top of the lines.
+struct Laid {
+    number: Option<(usize, Rect)>,
+    at: Vec2,
+    words: Arc<egui::Galley>,
+    ink: Color32,
+}
+
+/// The lines under each other, and their height with the gap over them. A step's number stands beside
+/// the middle of its first row.
+fn lay_lines(ui: &Ui, lines: &[Line], plan: &Plan) -> (Vec<Laid>, f32) {
+    let mut y = 0.0;
+    let mut laid = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        y += match (n, line.number) {
+            (0, None) => HEAD_TO_HINT,
+            (0, Some(_)) => HEAD_TO_STEPS,
+            _ => plan.steps_gap,
+        };
+        let left = line.number.map_or(0.0, |_| help::NUMBER + NUMBER_TO_WORDS);
+        let words = line.lay(ui, plan.width - left);
+        let row = words.rows.first().map_or(0.0, |row| row.height());
+        let down = line
+            .number
+            .map_or(0.0, |_| ((help::NUMBER - row) / 2.0).max(0.0));
+        let number = line.number.map(|number| {
+            let top = y + ((row - help::NUMBER) / 2.0).max(0.0);
+            (
+                number,
+                Rect::from_min_size(pos2(0.0, top), Vec2::splat(help::NUMBER)),
+            )
+        });
+        let height = (down + words.size().y).max(number.map_or(0.0, |(_, rect)| rect.bottom() - y));
+        laid.push(Laid {
+            number,
+            at: vec2(left, y + down),
+            words,
+            ink: line.ink,
+        });
+        y += height;
+    }
+    (laid, y)
+}
 
 /// Where the page's parts go in this window, before anything is scrolled.
 struct Plan {
     scan: Place,
-    /// Where the words start, and the widest they get.
+    /// Where the words start, and the widest they and their heading get.
     left: f32,
     width: f32,
+    heading: f32,
     /// The room for the actions beside each other, which may run past the words up to the scan's bird.
     across: f32,
+    /// Between two steps, and from the words to the actions.
+    steps_gap: f32,
+    to_actions: f32,
     /// The words end here with their actions, unless they need more room under `top`.
     foot: f32,
     top: f32,
+    /// How far the words may move up where they need more room than that: the scan over them gives way.
+    spare: f32,
 }
 
 impl Plan {
@@ -85,16 +198,40 @@ impl Plan {
             let center = if low {
                 pos2(page.right() - step, top + step)
             } else {
-                pos2(page.center().x, top + 0.6 * step + 1.4 * step)
+                pos2(page.center().x, top + SCAN_DOWN * step)
             };
-            let foot = if low { top } else { center.y + 1.3 * step };
+            let foot = if low { top } else { top + SCAN_OVER * step };
             return Self {
                 scan: Place { center, step },
                 left: page.left(),
                 width: page.width().min(WORDS_MOST),
+                heading: page.width().min(WORDS_MOST),
                 across: page.width(),
+                steps_gap: STEPS_GAP,
+                to_actions: WORDS_TO_ACTIONS,
                 foot,
                 top: foot,
+                spare: if low {
+                    0.0
+                } else {
+                    SCAN_OVER * (step - LEAST_STEP)
+                },
+            };
+        }
+        if height < TIGHT {
+            let step = TIGHT_STEP;
+            let center = pos2(page.right() - step, top + 0.7 * step);
+            return Self {
+                scan: Place { center, step },
+                left: page.left(),
+                width: page.width(),
+                heading: center.x - step - space::M - page.left(),
+                across: page.width(),
+                steps_gap: space::S,
+                to_actions: space::L,
+                foot: top,
+                top,
+                spare: 0.0,
             };
         }
         let form = Form::of(ctx);
@@ -115,14 +252,36 @@ impl Plan {
         };
         let words = (page.width() * share).min(WORDS_MOST);
         let bird = scan.center.x - scan.step - space::M;
+        let across = words.max(bird - page.left());
+        // Without height to give away the words run on up to the bird, so the actions stay in sight.
+        let width = if form.is_low() {
+            across.min(WORDS_MOST)
+        } else {
+            words
+        };
         Self {
             scan,
             left: page.left(),
-            width: words,
-            across: words.max(bird - page.left()),
+            width,
+            heading: width,
+            across,
+            steps_gap: STEPS_GAP,
+            to_actions: WORDS_TO_ACTIONS,
             foot: screen.top() + foot,
             top,
+            spare: 0.0,
         }
+    }
+
+    /// The scan over the words gets smaller where words so high would not end over `end`.
+    fn make_room(&mut self, words: f32, end: f32) {
+        let up = (self.top + words - end).clamp(0.0, self.spare);
+        let step = up / SCAN_OVER;
+        self.scan.step -= step;
+        self.scan.center.y -= SCAN_DOWN * step;
+        self.top -= up;
+        self.foot -= up;
+        self.spare -= up;
     }
 }
 
@@ -159,20 +318,30 @@ impl Action {
 }
 
 /// The actions of the page: each one's place from the start of the first row, wrapped at `room`. On a
-/// phone those that do not fit beside each other take the page's width, one under the other.
+/// phone those that do not all fit beside each other take the page's width: the solid one and those
+/// with long words a row of their own, two others half a row each.
 pub(super) fn rows(ui: &Ui, actions: &[Action], room: f32) -> Vec<Rect> {
     let mut at = Pos2::ZERO;
     let gaps = ACTIONS_GAP * actions.len().saturating_sub(1) as f32;
     let asked: f32 = actions.iter().map(|a| a.face().width(ui)).sum();
     if Form::of(ui.ctx()) == Form::Phone && asked + gaps > room {
-        return actions
-            .iter()
-            .map(|action| {
-                let rect = Rect::from_min_size(at, vec2(room, action.size.height));
-                at.y = rect.bottom() + ACTIONS_GAP;
-                rect
-            })
-            .collect();
+        let half = ((room - ACTIONS_GAP) / 2.0).floor();
+        let shares = |a: &Action| a.tone != Tone::Primary && a.face().width(ui) <= half;
+        let mut places = Vec::new();
+        let mut rest = actions;
+        while let [first, more @ ..] = rest {
+            let two = shares(first) && more.first().is_some_and(shares);
+            let width = if two { half } else { room };
+            places.push(Rect::from_min_size(at, vec2(width, first.size.height)));
+            rest = more;
+            if two {
+                let beside = pos2(room - half, at.y);
+                places.push(Rect::from_min_size(beside, vec2(half, more[0].size.height)));
+                rest = &more[1..];
+            }
+            at.y += first.size.height + ACTIONS_GAP;
+        }
+        return places;
     }
     actions
         .iter()
@@ -180,6 +349,10 @@ pub(super) fn rows(ui: &Ui, actions: &[Action], room: f32) -> Vec<Rect> {
             let size = vec2(action.face().width(ui).min(room), action.size.height);
             if at.x > 0.0 && at.x + size.x > room {
                 at = pos2(0.0, at.y + action.size.height + ACTIONS_GAP);
+                // Without a fill it has its words on the edge the others start at.
+                if action.tone == Tone::Bare {
+                    at.x -= action.size.pad;
+                }
             }
             let rect = Rect::from_min_size(at, size);
             at.x = rect.right() + ACTIONS_GAP;
@@ -188,11 +361,20 @@ pub(super) fn rows(ui: &Ui, actions: &[Action], room: f32) -> Vec<Rect> {
         .collect()
 }
 
-/// Add by address, search again once the search has ended, open the system's settings page of this
-/// app where a permission is missing, or open instructions in Nightjar. Add PC steps down once there is a
-/// PC to pair with.
-fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> {
-    let (id, tone, size) = if found {
+/// Scan the code the PC shows, where this device has a `camera`, or add the PC by its address; search
+/// again once the search has ended, open the system's page with a missing permission, or open
+/// instructions in Nightjar. The first steps down once there is a PC to pair with.
+fn first_run_actions(found: bool, retry: bool, permission: bool, camera: bool) -> Vec<Action> {
+    let scan = (camera && !found).then(|| Action {
+        count: None,
+        icon: Some(Icon::Camera),
+        words: tr("Scan QR code"),
+        tone: Tone::Primary,
+        size: Size::PLAY,
+        id: Id::unique(SCAN),
+        key: SCAN,
+    });
+    let (id, tone, size) = if found || scan.is_some() {
         ("first-run-add-small", Tone::Quiet, Size::STAGE)
     } else {
         ("first-run-add", Tone::Primary, Size::PLAY)
@@ -233,11 +415,14 @@ fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> 
         id: Id::unique("first-run-help"),
         key: "how-to-connect",
     };
-    [Some(add), again, settings, Some(help)]
+    [scan, Some(add), again, settings, Some(help)]
         .into_iter()
         .flatten()
         .collect()
 }
+
+/// The page's first button on a device with a camera.
+const SCAN: &str = "first-run-scan";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum FirstRun {
@@ -302,11 +487,9 @@ impl Launcher {
             ctx.request_repaint_after(delay);
         }
         let card = from_moonlight::Card::of(ui, self);
-        let plan = Plan::new(ui, card.is_some());
-        let scroll = vec2(0.0, -self.page_scrolled);
+        let mut plan = Plan::new(ui, card.is_some());
         let (words, searching) = self.search_words(view, elapsed);
         let words = words.to_owned();
-        let mut out = Vec::new();
         let visible = self.visible_devices(view.hosts);
         let scan = if searching && !found {
             Scan::Running
@@ -315,14 +498,18 @@ impl Launcher {
                 found: visible.len(),
             }
         };
+        // The rings run to the window's edge, under the bar and the button hints, and behind the words, which
+        // have their room first.
+        let behind = ui.painter().with_clip_rect(ctx.content_rect());
+        let rings = behind.add(egui::Shape::Noop);
+        let mut y = self.first_run_words(ui, view, &mut plan, &words, searching, commands);
         let place = Place {
-            center: plan.scan.center + scroll,
+            center: plan.scan.center - vec2(0.0, self.page_scrolled),
             ..plan.scan
         };
+        let mut out = Vec::new();
         radar::paint(&ctx, &mut out, place, scan);
-        // The rings run to the window's edge, under the bar and the button hints.
-        ui.painter().with_clip_rect(ctx.content_rect()).extend(out);
-        let mut y = self.first_run_words(ui, view, &plan, &words, searching, commands);
+        behind.set(rings, egui::Shape::Vec(out));
         // Over the PCs found: it can save them the PIN.
         if let Some(card) = card {
             let at = pos2(plan.left, y + TO_FOUND);
@@ -366,68 +553,95 @@ impl Launcher {
             (reason, false)
         } else if !self.identity_ready {
             (tr("Creating this device’s pairing key…"), true)
-        } else if cfg!(target_os = "macos")
-            && (!view.hosts.discovering
-                || settled_without_results(
-                    view.hosts.discovering,
-                    view.hosts.list.is_empty(),
-                    search_elapsed,
-                ))
+        } else if (self.network.offline && !self.found_shown)
+            || settled_without_results(
+                view.hosts.discovering,
+                view.hosts.list.is_empty(),
+                search_elapsed,
+            )
         {
-            // macOS Local Network TCC: a denied grant searches forever without finding PCs;
-            // name the pane instead of a dead end. Add PC is the way on by hand meanwhile.
-            // `discovering` stands while the browse runs, so a settled empty search
-            // (elapsed past SEARCH_SETTLED_AFTER) shows the guidance too, not only a
-            // search that never started.
+            (tr("No PC found yet"), false)
+        } else if view.hosts.discovering {
+            (tr("Searching for PCs…"), true)
+        } else if cfg!(target_os = "macos") {
+            // Without the Local Network permission the search may not start at all: name the pane
+            // instead of a dead end. Add PC is the way on by hand meanwhile.
             (
                 tr(
                     "Can’t search this network for PCs. On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, then search again — or use Add PC.",
                 ),
                 false,
             )
-        } else if settled_without_results(
-            view.hosts.discovering,
-            view.hosts.list.is_empty(),
-            search_elapsed,
-        ) {
-            // iOS doesn't say that Local Network was refused either: the search only stays empty.
-            // Adding a PC by its address needs the same permission.
-            if cfg!(target_os = "ios") {
-                (tr(help::LOCAL_NETWORK_IOS), false)
-            } else {
-                (tr("Connect to your PC"), false)
-            }
-        } else if view.hosts.discovering {
-            (tr("Searching for PCs…"), true)
         } else {
             (tr("Can’t search this network for PCs"), false)
         }
     }
 
-    /// What to do next, under what the search does.
-    fn search_hint(&self, view: &View<'_>, searching: bool) -> Option<&'static str> {
+    /// Why no PC can show up while it stays like this, where the device knows it itself. Only a phone
+    /// or tablet is asked for mobile data: a computer may have it beside its own network.
+    fn network_trouble(&self) -> Option<&'static str> {
+        if self.network.offline {
+            Some(tr(
+                "This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.",
+            ))
+        } else if self.ios && self.network.cellular {
+            Some(tr(
+                "This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.",
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// What to do next, under what the search does: the way to a first PC in three steps, from the
+    /// first second on, so whoever has nothing on the PC yet does not wait for the search.
+    fn first_run_lines(&self, view: &View<'_>, searching: bool) -> Vec<Line> {
         if self.found_shown {
-            return Some(tr(PAIRING_STEPS[1].1));
+            return vec![Line::advice(tr(
+                "Select Pair. You then enter a PIN on the PC, just this once.",
+            ))];
         }
         if !self.identity_ready || self.identity_error.is_some() {
-            return None;
+            return Vec::new();
         }
-        // On a Mac, iPhone or iPad the heading of an empty search asks for the permission. What the PC
-        // needs stays under it: the permission may be there and the PC's streaming app not.
-        let asks_permission = cfg!(any(target_os = "macos", target_os = "ios"));
-        Some(
-            if searching || (view.hosts.discovering && asks_permission) {
-                tr(PAIRING_STEPS[0].1)
-            } else if view.hosts.discovering {
-                tr(
-                    "No PC found yet. The PC needs a free streaming app, such as Apollo, Rubylight, Sunshine or Vibepollo. Check that it is running and that both devices are on the same network.",
-                )
-            } else {
-                tr(
-                    "Not seen on this network? Check both devices are on the same network, or add the PC by address.",
-                )
-            },
-        )
+        if !view.hosts.discovering && !self.network.offline {
+            return vec![Line::advice(tr(
+                "Not seen on this network? Check both devices are on the same network, or add the PC by address.",
+            ))];
+        }
+        let router = match self.network_trouble() {
+            Some(trouble) => (trouble, *WARN),
+            None => (
+                tr("Connect the PC and this device to the same router, by cable or Wi-Fi."),
+                *ON_SURFACE_VARIANT,
+            ),
+        };
+        let comes = if self.ios {
+            tr("Your PC appears here by itself. Or scan the QR code it shows.")
+        } else {
+            tr("Your PC appears here by itself.")
+        };
+        let mut lines: Vec<Line> = [
+            (tr(GET_THE_APP), *ON_SURFACE_VARIANT),
+            router,
+            (comes, *ON_SURFACE_VARIANT),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, (words, ink))| Line {
+            number: Some(n + 1),
+            words,
+            ink,
+        })
+        .collect();
+        // macOS and iOS never say that Local Network was refused: the search only stays empty, and an
+        // address typed by hand needs the same permission.
+        if !searching && self.network_trouble().is_none() && crate::device::HAS_APP_SETTINGS {
+            lines.push(Line::advice(tr(
+                "Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.",
+            )));
+        }
+        lines
     }
 
     /// The heading, the next step and the actions; where they end.
@@ -435,37 +649,39 @@ impl Launcher {
         &mut self,
         ui: &mut Ui,
         view: &View<'_>,
-        plan: &Plan,
+        plan: &mut Plan,
         words: &str,
         searching: bool,
         commands: &mut Vec<Command>,
     ) -> f32 {
         let (key, heading) = if self.found_shown {
-            ("first-run-title", tr("Connect to your PC"))
+            ("first-run-title", tr("Choose your PC"))
         } else {
             ("first-run-progress", words)
         };
-        let head = if heading.chars().count() > SENTENCE_CHARS {
+        let sentence = heading.chars().count() > SENTENCE_CHARS;
+        let mut head = if sentence {
             let font = bold(text::TITLE);
             ui.painter()
-                .layout(heading.to_owned(), font, *ON_SURFACE, plan.width)
+                .layout(heading.to_owned(), font, *ON_SURFACE, plan.heading)
         } else {
-            stage::title(ui, heading, plan.width)
+            stage::title(ui, heading, plan.heading)
         };
-        let hint = self.search_hint(view, searching).map(|hint| {
-            let font = regular(text::BODY);
-            ui.painter()
-                .layout(hint.to_owned(), font, *ON_SURFACE_VARIANT, plan.width)
-        });
-        // A search that could not start (no network yet, or its port held) or found nothing can start
-        // over: after allowing Nightjar on the network, as the words above ask on Apple's systems, or
-        // after starting the PC's streaming app.
-        let retry = !searching && self.identity_ready && self.identity_error.is_none();
+        let lines = self.first_run_lines(view, searching);
+        let (lines, lines_h) = lay_lines(ui, &lines, plan);
+        // A search that could not start (its port held) or found nothing can start over: after allowing
+        // Nightjar on the network, or after starting the PC's streaming app. Without a network it starts
+        // by itself once there is one.
+        let retry = !searching
+            && !self.network.offline
+            && self.identity_ready
+            && self.identity_error.is_none();
         // Where the words ask for a permission, the system's page for it is one press away.
         let permission = crate::device::HAS_APP_SETTINGS
+            && retry
             && !self.found_shown
-            && words == tr(help::LOCAL_NETWORK_IOS);
-        let mut actions = first_run_actions(self.found_shown, retry, permission);
+            && self.network_trouble().is_none();
+        let mut actions = first_run_actions(self.found_shown, retry, permission, self.ios);
         let hidden = self.hidden_count(view.hosts);
         if hidden > 0 {
             let (icon, words) = self.visibility_toggle();
@@ -481,30 +697,51 @@ impl Launcher {
         }
         let places = rows(ui, &actions, plan.across);
         let actions_h = places.iter().map(|r| r.bottom()).fold(0.0, f32::max);
-        let hint_h = hint
-            .as_ref()
-            .map_or(0.0, |hint| HEAD_TO_HINT + hint.size().y);
-        let height = head.size().y + hint_h + WORDS_TO_ACTIONS + actions_h;
+        let rest = lines_h + plan.to_actions + actions_h;
+        let end = frame::page_rect(ui.ctx()).bottom() - ACTIONS_GAP;
+        // In a low window the heading gets smaller before a step or an action is out of sight.
+        if !sentence && plan.top - plan.spare + head.size().y + rest > end {
+            head = stage::small_title(ui, heading, plan.heading);
+        }
+        let height = head.size().y + rest;
+        if !self.found_shown {
+            plan.make_room(height, end);
+        }
         let mut y = (plan.foot - height).max(plan.top) - self.page_scrolled;
         let head_h = head.size().y;
         let at = pos2(plan.left, y);
         message(ui, key, egui::Role::Heading, at, head, *ON_SURFACE);
         y += head_h;
-        if let Some(hint) = hint {
-            let at = pos2(plan.left, y + HEAD_TO_HINT);
-            let ink = *ON_SURFACE_VARIANT;
-            message(ui, "first-run-hint", egui::Role::Label, at, hint, ink);
+        for (n, line) in lines.into_iter().enumerate() {
+            let top = vec2(plan.left, y);
+            if let Some((number, circle)) = line.number {
+                help::number(ui, circle.translate(top), number);
+            }
+            let key = [
+                "first-run-hint",
+                "first-run-2",
+                "first-run-3",
+                "first-run-4",
+            ][n];
+            let at = (top + line.at).to_pos2();
+            message(ui, key, egui::Role::Label, at, line.words, line.ink);
         }
-        y += hint_h + WORDS_TO_ACTIONS;
+        y += lines_h + plan.to_actions;
+        let first_key = if actions[0].key == SCAN {
+            SCAN
+        } else {
+            "first-run-add"
+        };
         for (action, place) in actions.iter().zip(places) {
             let rect = place.translate(vec2(plan.left, y));
             let response = button_in(ui, rect, action.id, action.face(), true);
-            let first = (action.key == "first-run-add" && !self.found_shown)
+            let first = (action.key == first_key && !self.found_shown)
                 || (action.key == "show-hidden-devices" && hidden == view.hosts.list.len());
             self.focus_item(&response, action.key, first);
             if response.clicked() {
                 self.focused_key = Some(action.key.to_owned());
                 match action.key {
+                    SCAN => commands.push(Command::ScanQr),
                     "first-run-add" => self.add_host_dialog(),
                     "show-hidden-devices" => self.show_hidden_devices = !self.show_hidden_devices,
                     "first-run-search-again" => {
@@ -756,7 +993,7 @@ mod tests {
             };
             let mut output = ctx.run_ui(input, |ui| {
                 let settings = |permission| {
-                    let actions = first_run_actions(false, true, permission);
+                    let actions = first_run_actions(false, true, permission, true);
                     actions
                         .iter()
                         .position(|a| a.key == "first-run-app-settings")
@@ -764,7 +1001,7 @@ mod tests {
                 assert_eq!(settings(false), None);
                 assert!(settings(true).is_some(), "the permission's button");
                 let room = ui.max_rect().width();
-                let places = rows(ui, &first_run_actions(false, true, true), room);
+                let places = rows(ui, &first_run_actions(false, true, true, true), room);
                 for (n, place) in places.iter().enumerate() {
                     assert!(
                         place.left() >= 0.0 && place.right() <= room + 0.5,
@@ -778,5 +1015,36 @@ mod tests {
             });
             output.textures_delta.clear();
         }
+    }
+
+    /// Whatever starts a row beside the scan stands on the words' edge: a button with its fill, and the
+    /// help, which has none, with its words.
+    #[test]
+    fn every_row_of_actions_starts_at_one_edge() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1024.0, 700.0))),
+            ..Default::default()
+        };
+        let mut alone = 0;
+        let mut output = ctx.run_ui(input, |ui| {
+            for room in (300..900).step_by(20) {
+                let actions = first_run_actions(false, true, true, true);
+                let places = rows(ui, &actions, room as f32);
+                let mut above = f32::NEG_INFINITY;
+                for (action, place) in actions.iter().zip(&places) {
+                    if place.top() > above {
+                        let bare = action.tone == Tone::Bare;
+                        let edge = if bare { action.size.pad } else { 0.0 };
+                        assert_eq!(place.left() + edge, 0.0, "{room}: {places:?}");
+                        alone += usize::from(bare);
+                    }
+                    above = place.top();
+                }
+            }
+        });
+        output.textures_delta.clear();
+        assert!(alone > 0, "the help starts a row in some of these widths");
     }
 }

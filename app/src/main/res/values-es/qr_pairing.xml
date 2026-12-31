@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Escanear código QR</string>
-    <string name="addpc_scan_code">Escanear un código de vinculación</string>
     <string name="addpc_qr_hint">Muestra el código QR de vinculación en la página «Dispositivos» del PC y escanéalo para añadir el PC y vincularlo a la vez.</string>
     <string name="addpc_qr_invalid">El PC debe mostrar un nuevo código de emparejamiento.</string>
     <string name="addpc_link_ended">Android reinició esta pantalla antes de terminar. Si el PC no está en tu lista, vuelve a abrir el enlace o escanea un código QR nuevo.</string>

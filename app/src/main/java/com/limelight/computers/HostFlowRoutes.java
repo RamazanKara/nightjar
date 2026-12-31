@@ -64,9 +64,7 @@ final class HostFlowRoutes {
 
     /** A pre-pairing capability selects local instructions only. Never open a URL supplied by an unpaired PC. */
     static int pairingGuide(ComputerDetails computer) {
-        if (computer.caps.has(HostCapabilities.Feature.PAIRING_GUIDE)) return R.string.pair_guide_devices;
-        if (computer.caps.has(HostCapabilities.Feature.WEB_UI)) return R.string.pair_pairing_help;
-        return R.string.pair_guide_generic;
+        return computer.caps.has(HostCapabilities.Feature.PAIRING_GUIDE) ? R.string.pair_guide_devices : R.string.pair_guide_generic;
     }
 
     private static String pairingDeviceName() {

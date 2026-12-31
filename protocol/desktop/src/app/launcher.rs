@@ -434,7 +434,7 @@ impl App {
         }
         #[cfg(windows)]
         {
-            self.calibration_display_hdr = self.window_shows_hdr();
+            self.calibration_display_hdr = sdl::window_monitor_hdr(self.window);
             let switchable = sdl::screen_hdr_switchable(self.window);
             if self.launcher.hdr_switchable != switchable {
                 self.launcher.hdr_switchable = switchable;
@@ -1536,6 +1536,7 @@ impl App {
             self.work.retry_renderers(Instant::now());
         }
         self.follow_steam_overlay();
+        self.follow_steam_layout();
         state_changed |= self.repeat_navigation();
         let had_dialog = !matches!(self.launcher.dialog, Dialog::None);
         if let Some(scanned) = ios_bridge::take_qr_scan_result() {
@@ -2275,13 +2276,7 @@ impl App {
                 host_id: c.host_id,
                 app_id: c.plan().app.id,
                 notice: launch_notice.clone(),
-                hint: {
-                    let plan = c.plan();
-                    let role = plan.app.role(plan.small_stream_input_only);
-                    (plan.audio_only.is_none())
-                        .then(|| self.connecting_hint(&c.settings, role))
-                        .flatten()
-                },
+                hint: self.connecting_hint(c),
             })
             .or_else(|| {
                 self.probe.as_ref().and_then(|probe| {

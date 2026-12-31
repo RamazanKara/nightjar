@@ -1063,9 +1063,15 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.message(title, body);
                 }
             }
-            // The value of `UIApplicationOpenSettingsURLString`: Nightjar's own page in Settings.
+            // iPhone and iPad: the value of `UIApplicationOpenSettingsURLString`, Nightjar's own page
+            // in Settings. A Mac: Privacy & Security, whose list has Local Network.
             Command::OpenAppSettings => {
-                if let Err(e) = sdl::open_url("app-settings:") {
+                let page = if cfg!(target_os = "macos") {
+                    "x-apple.systempreferences:com.apple.preference.security"
+                } else {
+                    "app-settings:"
+                };
+                if let Err(e) = sdl::open_url(page) {
                     eprintln!("nightjar: could not open the system's settings: {e}");
                     self.launcher.toast(e);
                 }

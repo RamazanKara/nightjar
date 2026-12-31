@@ -33,6 +33,8 @@
     <declare-styleable name="ShellFrame">
         <!-- The page has a stage: its art goes on behind the bar of a wide window. -->
         <attr name="shellOverStage" format="boolean" />
+        <!-- On a half-open screen the page puts its stage in one half and the rest in the other; any other page keeps to one half. -->
+        <attr name="shellSplits" format="boolean" />
         <!-- What a phone has at the top of this page beside Search: the PC picker, or below the top level the way back. -->
         <attr name="shellPhoneTop" format="enum">
             <enum name="none" value="0" />

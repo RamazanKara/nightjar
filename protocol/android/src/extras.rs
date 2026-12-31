@@ -45,6 +45,17 @@ pub(crate) fn motion_cover(host_features: i32) -> bool {
     host_features & HOST_FEATURE_MOTION_COVER != 0
 }
 
+/// `HostCapabilities.NATIVE_FAILURE_REASON`: the host keeps why a stream failed. Java leaves it out
+/// for an automatic reconnect, which has a time limit of its own.
+pub(crate) const HOST_FEATURE_FAILURE_REASON: i32 = 64;
+
+/// How long the engine waits for the PC's first video.
+pub(crate) fn first_video_wait(host_features: i32) -> std::time::Duration {
+    let keeps_why = host_features & HOST_FEATURE_FAILURE_REASON != 0;
+    let ms = nightjar_policy::launch::first_video_wait_ms(keeps_why, false);
+    std::time::Duration::from_millis(ms.into())
+}
+
 /// `LI_ERR_UNSUPPORTED`: the Java side falls back (touch to mouse, for example).
 pub const LI_ERR_UNSUPPORTED: i32 = -5501;
 

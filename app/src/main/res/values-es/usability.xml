@@ -2,7 +2,7 @@
 <resources>
     <string name="startup_connection_failed">No se ha podido conectar con el PC. Comprueba que su aplicación de transmisión esté en ejecución, que ambos dispositivos puedan comunicarse y que el cortafuegos del PC permita la transmisión. Después, vuelve a intentarlo.</string>
     <string name="startup_permission_denied">El PC ha denegado esta solicitud. En la interfaz web del PC, activa este dispositivo y permite ver o abrir aplicaciones.</string>
-    <string name="startup_host_error">El PC no ha podido iniciar esta transmisión.\n\nError %1$d</string>
+    <string name="startup_host_error">El PC no ha podido iniciar esta transmisión.\nComprueba la aplicación de transmisión del PC (error %1$d).</string>
     <string name="startup_invalid_host">El PC ha devuelto una versión de servidor no válida. Actualiza o reinicia su aplicación de transmisión y vuelve a intentarlo.</string>
     <string name="startup_virtual_display_unavailable">Este PC no tiene pantalla virtual, así que transmite su propia pantalla.</string>
     <string name="startup_not_paired">Este dispositivo ya no está vinculado. Vuelve a la lista de PC y vincúlalo de nuevo.</string>
@@ -27,5 +27,5 @@
     <string name="pc_accessibility_actions">Acciones del PC</string>
     <string name="app_details">Nombre: %1$s\nAdmite HDR: %2$s\nID de la aplicación: %3$d</string>
     <string name="app_hdr_unknown">Desconocido</string>
-    <string name="startup_stream_blocked">El PC ha respondido, pero la transmisión no ha podido conectarse. Probablemente la bloquea un cortafuegos.</string>
+    <string name="startup_stream_blocked">El PC ha respondido, pero la transmisión no ha podido conectarse. Probablemente la bloquea un cortafuegos.\nPermite la aplicación de transmisión en el cortafuegos del PC e inténtalo de nuevo.</string>
 </resources>

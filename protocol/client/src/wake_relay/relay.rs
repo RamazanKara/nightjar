@@ -310,8 +310,8 @@ fn test_assignment() -> RelayAssignment {
         epoch: 2,
         secret: "ab".repeat(32),
         macs: vec!["10:7B:44:00:00:01".into()],
-        broadcasts: vec!["192.168.4.255".into()],
-        address: Some("192.168.4.20".into()),
+        broadcasts: vec!["192.168.6.255".into()],
+        address: Some("192.168.6.20".into()),
         http_port: 47989,
         devices: vec!["cd".repeat(32)],
         refresh_seconds: 300,
@@ -334,10 +334,10 @@ mod tests {
 
     #[test]
     fn interfaces_take_their_prefix_from_the_netmask() {
-        let ip = Ipv4Addr::new(192, 168, 4, 10);
+        let ip = Ipv4Addr::new(192, 168, 6, 10);
         let lan = interface_of(ip, Ipv4Addr::new(255, 255, 255, 0)).unwrap();
         assert_eq!((lan.ip, lan.prefix), (ip, 24));
-        assert_eq!(lan.broadcast(), Some(Ipv4Addr::new(192, 168, 4, 255)));
+        assert_eq!(lan.broadcast(), Some(Ipv4Addr::new(192, 168, 6, 255)));
         assert!(interface_of(Ipv4Addr::LOCALHOST, Ipv4Addr::new(255, 0, 0, 0)).is_none());
         assert!(interface_of(ip, Ipv4Addr::new(255, 0, 255, 0)).is_none());
     }
@@ -345,7 +345,7 @@ mod tests {
     #[test]
     fn only_lan_ipv4_and_names_are_asked() {
         for here in [
-            "192.168.4.20",
+            "192.168.6.20",
             "10.1.2.3",
             "172.16.0.9",
             "169.254.1.1",

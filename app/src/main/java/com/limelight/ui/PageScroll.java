@@ -17,6 +17,11 @@ import java.util.function.IntConsumer;
  */
 public final class PageScroll extends ScrollView {
     private int over, under, first;
+    private boolean pane;
+    /** What stays in view while the page gets another height, and how far under its head it stood; until the player scrolls. */
+    private View held;
+    private int heldAt;
+    private boolean fromStart, placing;
     private final int reach;
     private IntConsumer listener;
 
@@ -37,6 +42,67 @@ public final class PageScroll extends ScrollView {
         this.under = under;
     }
 
+    /** In one half of a folded screen the page ends where the scroll does, and fades at the top, where no bar covers it. */
+    public void setPane(boolean pane) {
+        if (this.pane == pane) return;
+        this.pane = pane;
+        setVerticalFadingEdgeEnabled(pane);
+        setFadingEdgeLength(Math.round(16 * getResources().getDisplayMetrics().density));
+        clip();
+    }
+
+    /** How far under the page's head this part of it stands. */
+    public int under(View part) {
+        return in(part).top - getScrollY() - over;
+    }
+
+    private Rect in(View part) {
+        Rect at = new Rect(0, 0, part.getWidth(), part.getHeight());
+        offsetDescendantRectToMyCoords(part, at);
+        return at;
+    }
+
+    /**
+     * The page is getting another height or place. The control with the focus comes into view again, and without one {@code row}, which
+     * stood {@code at} pixels under the head. A page that was at its start scrolls no further than it takes to show the row.
+     */
+    public void hold(View row, int at, boolean fromStart) {
+        held = row;
+        heldAt = at;
+        this.fromStart = fromStart;
+    }
+
+    private void showHeld() {
+        View focused = findFocus();
+        if (focused != null && focused != this) scrollBy(0, computeScrollDeltaToGetChildRectOnScreen(in(focused)));
+        else if (!fromStart) scrollTo(0, Math.max(0, Math.min(in(held).top - heldAt - over, most())));
+        else {
+            scrollTo(0, 0);
+            scrollBy(0, computeScrollDeltaToGetChildRectOnScreen(in(held)));
+        }
+    }
+
+    private void clip() {
+        setClipBounds(pane ? new Rect(0, 0, getWidth(), getHeight()) : null);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        // Android scrolls to the focus here. That is not the player's scroll, and one still on its way would leave what the layout shows.
+        placing = held != null;
+        setSmoothScrollingEnabled(false);
+        super.onSizeChanged(w, h, oldw, oldh);
+        setSmoothScrollingEnabled(!Motion.reduced(getContext()));
+        placing = false;
+        clip();
+    }
+
+    /** The foot stands under the frame's bar: a fade there would lie as a band over the page. */
+    @Override
+    protected float getBottomFadingEdgeStrength() {
+        return pane ? 0f : super.getBottomFadingEdgeStrength();
+    }
+
     /** The page's first part, the stage, ends here: its controls are shown with everything over them. */
     public void setFirst(int pixels) {
         first = pixels;
@@ -54,7 +120,10 @@ public final class PageScroll extends ScrollView {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        placing = held != null && held.getRootView() == getRootView();
         super.onLayout(changed, l, t, r, b);
+        if (placing) showHeld();
+        placing = false;
         // It had the focus while nothing in sight could be pressed. What has come into sight since takes it over.
         if (isFocused()) requestFocus(FOCUS_DOWN);
         // Android makes a scroll focusable whatever its layout says: around words that all show, a stop with a grey box (nightjar#448).
@@ -64,6 +133,7 @@ public final class PageScroll extends ScrollView {
     @Override
     protected void onScrollChanged(int l, int t, int oldl, int oldt) {
         super.onScrollChanged(l, t, oldl, oldt);
+        if (!placing) held = null;
         if (listener != null) listener.accept(Math.max(0, t));
     }
 

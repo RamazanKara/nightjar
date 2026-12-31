@@ -12,7 +12,7 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class QrCodesTest {
-    private static final String LINK = "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=4821&pass=a%26b%3Dc%20d"
+    private static final String LINK = "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=4821&pass=a%26b%3Dc%20d"
             + "&id=0123ABCD&fp=" + "ab".repeat(32) + "&name=Wohnzimmer-PC%20%C3%A4";
 
     /** A camera-like luminance plane: padded rows, and a last row that ends at the picture's width. */

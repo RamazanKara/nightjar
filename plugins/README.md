@@ -44,6 +44,22 @@ The [schema](schema.json) gives editors the exact choices and a hint for each fi
 
 Other language keys are `es`, `fr`, `it`, `ja`, `ko`, `pl`, `pt_br`, `ru`, `tr`, `uk`, `vi`, `zh_hans` and `zh_hant`. Player choices for the library, contrast, OLED, motion and sound take priority. Older readers ignore unknown fields. The submission check is stricter so a typo cannot ship by accident.
 
+## What Nightjar does for every screen
+
+You choose the parts. Nightjar places them by the width and height the page really has, never by the name of the device. Every look keeps these rules, so you cannot break them and need no extra fields:
+
+- **One edge.** The picture, the title, the rows, their headings and the buttons share one margin on the left and one on the right. The bar uses the same two lines.
+- **One grid.** Home, All games and Search use the same columns. A cover keeps its size when a screen gets wider and more columns appear. The first row of games shows whole under the stage wherever there is room for both. A `wide` picture at the end of the line begins where a cover under it does. On a game's page the picture, the third fact box and the second column begin at the same place.
+- **Whole covers.** Printed names stay on the cover. In a `square` or `wide` frame a tall cover stands whole in front of a soft copy of itself.
+- **Names end at a word.** Under a small cover a name has two lines, under a larger one it has one. All names in a row are equally high, also in German and with letters at 200%.
+- **Play first.** Play is on the first screen without scrolling, down to the small outside screen of a flip phone. On narrow pages it is as wide as the page and within reach of a thumb. A `line` stage stands right above the destinations there.
+- **Foldables.** Opened, a stage puts its picture next to the words. Half open, the stage has one half and the games have the other. Nothing stands on the fold, and dialogs keep to one half. Folding, turning or splitting the screen keeps the game you were at.
+- **One way with the keys.** Up leads from any game to Play and on to the navigation, Down comes back to the same game. Left and Right stay in their row.
+- **The game you are at.** On a `center` stage the artwork is the ground of the whole page, so it turns to the game the player stops at. The other stages keep the game to continue. Small artwork is never blown up: it fades into its own colours.
+- **Clear edges.** Nothing you can press is under the status bar, the taskbar, the navigation buttons or the camera.
+
+A look feels at home everywhere when it has one clear idea and few parts. Check it on `phone` and `tablet` first. Most ideas that need a field for one device get better with one part less.
+
 ## Optional local check
 
 Only the local check needs Python 3, the packages listed below and the [Rust toolchain](https://rustup.rs/). In a terminal at the repository root, run these commands with your id. To try the look while editing, start the desktop app with `nightjar --plugin client/plugins/my-look`.

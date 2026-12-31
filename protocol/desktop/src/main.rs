@@ -57,6 +57,7 @@ mod private_networks;
 mod queued_event;
 mod self_update;
 mod startup;
+mod steam_layout;
 mod top_shelf;
 mod tray;
 #[cfg(any(target_os = "tvos", test))]
@@ -136,6 +137,7 @@ struct App {
     /// Whether the computer is locked, watched from a stream's start (`begin_attempt`) until none
     /// plays or comes back: meanwhile the streams' microphones and playback are muted.
     lock_watch: stream::session_lock::LockWatch,
+    steam_layout: steam_layout::SteamLayout,
     overlay: StreamOverlay,
     pending_power_handed: std::collections::HashMap<u64, hosts::Handed>,
     /// The request that turns the PC's automatic bitrate off after the last stream, while it may
@@ -294,7 +296,7 @@ struct App {
     // Linux & macOS (Unix): Windows manages calibration swapchain switching in `win_renderer.rs`.
     #[cfg(unix)]
     hdr_calibration_swapchain: UnixHdrCalibrationSwapchain,
-    /// Windows: the window's display shows HDR (`App::window_shows_hdr`), kept for the calibration
+    /// Windows: the window's display shows HDR (`sdl::window_monitor_hdr`), kept for the calibration
     /// page, which asks each frame. Settings, the way to it, and display events refresh it.
     #[cfg(windows)]
     calibration_display_hdr: bool,
@@ -749,7 +751,7 @@ fn default_screenshot_dir(store: &Store) -> PathBuf {
 
 #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 fn main() {
-    if private_networks::check_requested() {
+    if private_networks::check_requested() || steam_layout::guard_requested() {
         return;
     }
     // Before any thread starts and anything loads Vulkan: the loader sees the bundled driver only.
@@ -1069,6 +1071,7 @@ fn init_app_inner(
     };
     if !second_screen::this_process() && !store.is_read_only() && !cfg!(feature = "demo-library") {
         nightjar_desktop_media::client_commands::run_pending_notes(&store);
+        steam_layout::mend(store.dir());
     }
     let identity_store =
         nightjar_core::hosts::IdentityStore::open(store.dir()).with_read_only(store.is_read_only());
@@ -1481,6 +1484,7 @@ fn init_app_inner(
         streaming: None,
         loop_times: LoopTimes::default(),
         lock_watch: Default::default(),
+        steam_layout: Default::default(),
         overlay: StreamOverlay::default(),
         pending_power_handed: std::collections::HashMap::new(),
         abr_stops: Vec::new(),

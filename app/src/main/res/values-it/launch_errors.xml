@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="startup_host_message">Il PC non è riuscito ad avviare lo stream.\n\n%1$s (errore %2$d)</string>
+    <string name="startup_host_message">Il PC non ha potuto avviare questa trasmissione.\nIl PC ha segnalato: %1$s (errore %2$d)</string>
     <string name="startup_launch_cancelled">Avvio annullato.</string>
     <string name="startup_confirmation_timed_out">Non hai confermato in tempo. Avvialo di nuovo.</string>
     <string name="startup_confirmation_rejected">La sessione del PC è cambiata prima della conferma. Avvialo di nuovo.</string>
@@ -9,6 +9,9 @@
     <string name="decoder_setup_rejected">Impossibile avviare il video su questo dispositivo.\n\n%1$s · %2$s · %3$d × %4$d · %5$d fps\n%6$s</string>
     <string name="decoder_setup_none">Questo dispositivo non può riprodurre questo video.\n\n%1$s</string>
     <string name="pyrowave_link_notice">PyroWave a %1$d × %2$d e %3$d fps richiede %4$d Mbps su una connessione che ne supporta %5$d Mbps.</string>
-    <string name="startup_not_started">Lo stream non è riuscito a partire.\n\nErrore %1$s</string>
+    <string name="startup_not_started">Non è stato possibile avviare la trasmissione.\nVerifica che Nightjar e l’app di streaming sul PC siano aggiornati (errore %1$s).</string>
     <string name="startup_audio_failed">L’audio non è riuscito a partire su questo dispositivo. Controlla l’uscita audio, poi riprova.</string>
+    <string name="no_picture_blocked">Il PC ha risposto, ma un firewall o il router blocca lo stream.\nConsenti l’app di streaming nel firewall del PC, poi riprova.</string>
+    <string name="no_picture_pc_failed">Il PC non è riuscito a inviare alcuna immagine.\nRiprova. Se succede ancora, riavvia il PC e aggiorna il suo driver grafico.</string>
+    <string name="no_picture_lost">Il PC non segnala errori, ma qui non arriva alcuna immagine.\nPotrebbe bloccarla una VPN o il router. Prova senza la VPN o su un’altra rete.</string>
 </resources>

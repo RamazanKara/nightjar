@@ -25,10 +25,12 @@
             </LinearLayout>
             <LinearLayout android:id="@+id/pairing_cinema_steps" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:layout_marginTop="@dimen/nj_space_l">
-                <TextView android:id="@+id/pairing_cinema_where" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurface" />
+                <!-- The message the PC puts up; then, quieter, the page behind it for whoever missed it. -->
                 <TextView android:id="@+id/pairing_cinema_enter" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurface" />
+                <TextView android:id="@+id/pairing_cinema_where" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/nj_space_s"
+                    android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
             <!-- Only on a phone with a camera. Its words start where the text above does. -->
             <com.limelight.ui.GlassButton android:id="@+id/pairing_cinema_scan" style="@style/Widget.Nightjar.Glass.Link"

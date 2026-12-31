@@ -97,6 +97,7 @@ public final class NavigationDialogBuilder extends MaterialAlertDialogBuilder {
         // Builds the views now: the buttons exist, and their bar can be laid out for capsules.
         dialog.create();
         styleButtons(dialog);
+        FoldHalf.keep(dialog);
         DialogInterface.OnKeyListener custom = keyListener;
         // One filter per dialog: a pad that sends DPAD keys and a hat must not move its focus twice. The
         // dialog is short-lived, so it has no focus-loss reset (the listener has no hook for it).

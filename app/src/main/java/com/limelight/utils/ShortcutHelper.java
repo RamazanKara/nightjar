@@ -226,7 +226,8 @@ public class ShortcutHelper {
         if (newlyPaired) {
             // Avoid hammering the channel API for each computer poll because it will throttle us
             tvChannelHelper.createTvChannel(computer);
-            tvChannelHelper.requestChannelOnHomeScreen(computer);
+            // Games stand in it only when the player lets their names out: no question about an empty channel.
+            if (GamesOutside.allowed(context)) tvChannelHelper.requestChannelOnHomeScreen(computer);
         }
     }
 

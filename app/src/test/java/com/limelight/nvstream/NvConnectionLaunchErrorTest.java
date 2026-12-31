@@ -69,7 +69,9 @@ public class NvConnectionLaunchErrorTest {
         NvConnectionRecoveryTest.FakeHost.resumeFailure = new HostHttpResponseException(403, "Device disabled");
         Result result = launch(Confirmation.UNEXPECTED);
         assertEquals(R.string.startup_permission_denied, result.messageId);
-        assertEquals(List.of(context.getString(R.string.startup_permission_denied) + "\n\nDevice disabled"),
+        // The PC names the switch that is off, so its words stand on the page and not under Details.
+        assertEquals(List.of(context.getString(R.string.startup_permission_denied) + "\n"
+                        + context.getString(R.string.host_failure_reason, "Device disabled")),
                 result.messages);
     }
 

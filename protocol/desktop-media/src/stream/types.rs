@@ -277,6 +277,14 @@ impl LaunchPlan {
         self.record.stream_layers(&self.app, Some(&self.info))
     }
 
+    /// How long the engine waits for the PC's first video
+    /// ([`nightjar_policy::launch::first_video_wait_ms`]).
+    pub fn first_video_wait(&self) -> Duration {
+        let keeps_why = self.info.capabilities.keeps_failure_reason();
+        let ms = nightjar_policy::launch::first_video_wait_ms(keeps_why, self.recovery.is_some());
+        Duration::from_millis(ms.into())
+    }
+
     /// The HTTP port the PC names itself, which its stream's ports are counted from: a router may
     /// forward another one to it.
     pub fn http_port(&self) -> u16 {
@@ -344,6 +352,8 @@ pub struct Facts {
     /// The host follows the game's start for a launch curtain (0x5548), as this launch asked.
     pub launch_curtain: bool,
     pub guests_changed: bool,
+    /// The host says which of Steam's games runs (0x555D), as this launch asked.
+    pub running_game: bool,
     pub clock_sync: bool,
     /// Negotiated capture-start video header extension (`x-ss-video.captureTiming:1` /
     /// `x-ml-video.captureTiming:1`) for Vibepollo & Rubylight capture-to-display latency.

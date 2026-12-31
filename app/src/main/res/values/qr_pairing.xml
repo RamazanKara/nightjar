@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">Scan QR code</string>
-    <string name="addpc_scan_code">Scan a pairing code</string>
     <string name="addpc_qr_hint">Show the pairing QR code on the PC’s Devices page and scan it to add and pair the PC at once.</string>
     <string name="addpc_qr_invalid">The PC needs to show a new pairing code.</string>
     <string name="addpc_link_ended">Android restarted this screen before it was done. If the PC is not on your list, open the link again or scan a new QR code.</string>

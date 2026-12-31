@@ -90,7 +90,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     });
     private PairingWatch pairingWatch;
     private Button pairingBanner;
-    /** What the automatic settings will use, after the first pairing ({@link SetupCard}); gone for nearly everyone. */
+    /** Says after the first pairing that everything is ready ({@link SetupCard}); gone for nearly everyone. */
     private View setupCard;
     /** Whether the card's PC was among the hosts when the card was last worked out: a poll asks again only when that changed. */
     private boolean setupCardHostThere;
@@ -384,12 +384,37 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 search.restore(state, findViewById(R.id.home_search));
             });
         }
+        KeptHome.Page kept = KeptHome.of(this).take(KeptHome.Page.class);
+        if (kept != null && state != null) takeOver(kept);
         feed.bind();
+    }
+
+    /** The page this one replaces had its games: they are there from the first frame, at the same place. */
+    private void takeOver(KeptHome.Page kept) {
+        settled = true;
+        atStart = kept.atStart;
+        feed.start(kept.hosts);
+        openCovers(kept.uniqueId);
+        if (shelves != null) shelves.setHero(kept.heroKey);
+        else adapter.setHero(kept.heroKey);
+        // Who had chosen something gets it back below: Play must not take the focus first.
+        if (kept.place != null) focusPending = false;
+        apply(kept.snapshot, kept.model, false, true);
+        loading.setVisibility(View.GONE);
+        focus.returnTo(kept.place);
+    }
+
+    private void keep() {
+        if (!isChangingConfigurations() || model.isEmpty() || feed == null || feed.uniqueId() == null) return;
+        ShelfAdapter.Item hero = shelves != null ? shelves.heroItem() : adapter.heroItem();
+        KeptHome.of(this).put(new KeptHome.Page(model, shownSnapshot, feed.hosts(), feed.uniqueId(), hero == null ? null : hero.key, focus.place(), atStart));
+        KeptHome.holdPcs(this);
     }
 
     @Override
     protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle out) {
         super.onSaveInstanceState(out);
+        keep();
         if (search != null) search.save(out);
         out.putString(EXTRA_WORK_PC, workPc);
     }
@@ -560,6 +585,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (source == null) return;
         InputSource.remember(source);
         if (hints != null) hints.onInput(source, vendor);
+        if (chrome != null) chrome.fitHints();
     }
 
     @Override
@@ -590,6 +616,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         View top = chrome == null ? null : chrome.topRow();
         if (destinations != null && destinations.downFromHeader(event, top)) return true;
         if (passCard(event)) return true;
+        if (focus != null && focus.steer(event)) return true;
         // Up from the top of the page goes to the current destination, whatever the focus search would pick. A phone has its
         // destinations at the foot: there it stays in the page's top row.
         if (chrome != null && chrome.form() != GlassForm.PHONE) {
@@ -610,9 +637,9 @@ public class ConsoleHomeActivity extends LibraryActivity {
     }
 
     /**
-     * The card over the list, a stream tip or the set-up card, takes its turn on the way up and down: under the stage where that is
-     * the list's first row, over it on a TV, and over the first row without a stage. Its buttons are at the card's far end, where a
-     * focus search from the left columns never looks. Down from it goes back to where Up came from.
+     * The card over the list, a stream tip or the set-up card, takes its turn on the way up and down: between the stage and the games
+     * where the stage is over them, over the stage on a TV, and over the first row where no stage is. Its buttons are at the card's
+     * far end, where a focus search from the left columns never looks. Down from it goes back to where Up came from.
      */
     private boolean passCard(KeyEvent event) {
         boolean up = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP;
@@ -622,11 +649,11 @@ public class ConsoleHomeActivity extends LibraryActivity {
         View card = chrome == null ? null : chrome.card();
         View entry = card == null ? null : chrome.cardEntry();
         if (entry == null) return false;
-        boolean underStage = focus.hasStageRow();
+        boolean underStage = focus.isCardUnderStage(), beside = focus.stageAt() == HomeFocusManager.StageAt.BESIDE;
         if (card.hasFocus()) {
             View line = chrome.nextInCard(up);
             if (line != null) return line.requestFocus();
-            return up ? upFromCard(event, card, underStage) : downFromCard(underStage);
+            return up ? upFromCard(event, card, underStage) : downFromCard();
         }
         if (up && empty.hasFocus() && recovery.firstAction().isFocused() && !recovery.canScrollVertically(-1)) {
             return entry.requestFocus();
@@ -642,8 +669,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         // Asked after the search: that brings a stage in which had scrolled away.
         boolean toStage = isIn(findViewById(R.id.home_stage), next);
         boolean passes;
-        if (underStage) passes = up ? !onStage && toStage : onStage && !toStage && isIn(list, next);
-        else passes = up && !toStage && !isIn(list, next);
+        if (underStage) passes = up ? !onStage && toStage : onStage && !toStage;
+        else passes = up && !isIn(list, next) && (beside ? !onStage : !toStage);
         if (!passes) return false;
         // The first row may have scrolled the card under the bar: its button brings it back when it gets the focus.
         chrome.setCardReachable(true);
@@ -658,7 +685,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         return chrome.form() != GlassForm.PHONE && ShellFocus.upToCurrentTab(this, event, card, chrome.topRow());
     }
 
-    private boolean downFromCard(boolean underStage) {
+    private boolean downFromCard() {
         if (empty.isShown()) return recovery.firstAction().requestFocus();
         View back = setupCardCameFrom == null ? null : setupCardCameFrom.get();
         setupCardCameFrom = null;
@@ -666,7 +693,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (back != null && back.isAttachedToWindow() && (isIn(list, back) || isIn(findViewById(R.id.home_stage), back)) && back.requestFocus()) {
             return true;
         }
-        return !underStage && focus.focusPlay() || list.requestFocus();
+        return isTelevision() && focus.focusPlay() || list.requestFocus();
     }
 
     private static boolean isIn(View parent, View view) {
@@ -831,8 +858,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (chrome != null) chrome.fitSetupCard();
         if (text == null) return;
         ((TextView) setupCard.findViewById(R.id.home_setup_title)).setText(text.title);
-        ((TextView) setupCard.findViewById(R.id.home_setup_values)).setText(text.values);
-        setupCard.findViewById(R.id.home_setup_text).setContentDescription(text.title + ". " + text.values);
+        ((TextView) setupCard.findViewById(R.id.home_setup_line)).setText(text.line);
+        setupCard.findViewById(R.id.home_setup_text).setContentDescription(text.title + ". " + text.line);
     }
 
     private String setupCardHost() {
@@ -864,16 +891,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             }
             return;
         }
-        if (currentRepository() == null && covers == null) {
-            covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
-            covers.setArtListener(focus::onArt);
-            if (searchEnv != null) searchEnv.covers = covers;
-            if (shelves != null) {
-                shelves.setCovers(covers);
-            } else {
-                adapter.setCovers(covers);
-            }
-        }
+        if (currentRepository() == null) openCovers(uniqueId);
         final List<ComputerDetails> hosts = feed.hosts();
         final boolean refresh = needsRefresh(hosts, feed.waiting());
         final int mine = ++generation;
@@ -905,49 +923,59 @@ public class ConsoleHomeActivity extends LibraryActivity {
         });
     }
 
+    private void openCovers(String uniqueId) {
+        if (covers != null) return;
+        covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
+        covers.setArtListener(focus::onArt);
+        if (searchEnv != null) searchEnv.covers = covers;
+        if (shelves != null) shelves.setCovers(covers);
+        else adapter.setCovers(covers);
+    }
+
     private void show(int mine, ConsoleSnapshot snapshot, HomeModel model, boolean noHosts, boolean done) {
         runOnUiThread(() -> {
-            if (mine != generation || !shown || isFinishing() || isDestroyed()) {
-                return;
-            }
-            shownSnapshot = snapshot;
-            clips.offerRecent();
-            this.model = model;
-            rateTargetReady();
-            if (capsule != null) {
-                capsule.show(model);
-                capsule.showSplitScreen(findViewById(R.id.home_split));
-            }
-            destinations.refresh();
-            focus.submitKeepingFocus(model);
-            chrome.onContent();
-            if (search != null) search.onModel();
-            // Keep loading visible while Home is empty and still waiting for hosts or settling, so it never flashes blank black,
-            // or while background reachability checks for saved paired PCs are still in flight (with cached greyed apps already rendered).
-            boolean waitingEmpty = model.isEmpty() && ((noHosts && feed.waiting()) || !settled);
-            if (waitingEmpty || feed.waiting() || feed.rechecking()) {
-                loading.setVisibility(View.VISIBLE);
-            } else if (done) {
-                loading.setVisibility(View.GONE);
-            }
-            boolean hadFocus = list.hasFocus() || empty.hasFocus();
-            boolean searching = search != null && search.isOpen();
-            boolean showEmpty = !waitingEmpty && bindRecovery(noHosts, done);
-            boolean stateChanged = (empty.getVisibility() == View.VISIBLE) != showEmpty;
-            empty.setVisibility(showEmpty ? (searching ? View.INVISIBLE : View.VISIBLE) : View.GONE);
-            list.setVisibility(showEmpty || searching ? View.INVISIBLE : View.VISIBLE);
-            if (stateChanged && !searching && !destinations.showingWork()) {
-                com.limelight.ui.Motion.arrive(showEmpty ? empty : list);
-            }
-            if (showEmpty) {
-                if (ambience != null) ambience.clear();
-                if (hints != null) hints.onFocus(null, null);
-            }
-            if (hadFocus && !list.hasFocus() && !empty.hasFocus()) focusPending = true;
-            if (!searching && !destinations.showingWork() && !destinations.tabs().hasFocus()
-                    && !empty.hasFocus()) focusFirstCard(showEmpty);
-            if (showEmpty || !model.isEmpty()) AppStart.homeUsable(this, model.library.size());
+            if (mine == generation && shown && !isFinishing() && !isDestroyed()) apply(snapshot, model, noHosts, done);
         });
+    }
+
+    private void apply(ConsoleSnapshot snapshot, HomeModel model, boolean noHosts, boolean done) {
+        shownSnapshot = snapshot;
+        clips.offerRecent();
+        this.model = model;
+        rateTargetReady();
+        if (capsule != null) {
+            capsule.show(model);
+            capsule.showSplitScreen(findViewById(R.id.home_split));
+        }
+        destinations.refresh();
+        focus.submitKeepingFocus(model);
+        chrome.onContent();
+        if (search != null) search.onModel();
+        // Keep loading visible while Home is empty and still waiting for hosts or settling, so it never flashes blank black,
+        // or while background reachability checks for saved paired PCs are still in flight (with cached greyed apps already rendered).
+        boolean waitingEmpty = model.isEmpty() && ((noHosts && feed.waiting()) || !settled);
+        if (waitingEmpty || feed.waiting() || feed.rechecking()) {
+            loading.setVisibility(View.VISIBLE);
+        } else if (done) {
+            loading.setVisibility(View.GONE);
+        }
+        boolean hadFocus = list.hasFocus() || empty.hasFocus();
+        boolean searching = search != null && search.isOpen();
+        boolean showEmpty = !waitingEmpty && bindRecovery(noHosts, done);
+        boolean stateChanged = (empty.getVisibility() == View.VISIBLE) != showEmpty;
+        empty.setVisibility(showEmpty ? (searching ? View.INVISIBLE : View.VISIBLE) : View.GONE);
+        list.setVisibility(showEmpty || searching ? View.INVISIBLE : View.VISIBLE);
+        if (stateChanged && !searching && !destinations.showingWork()) {
+            com.limelight.ui.Motion.arrive(showEmpty ? empty : list);
+        }
+        if (showEmpty) {
+            if (ambience != null) ambience.clear();
+            if (hints != null) hints.onFocus(null, null);
+        }
+        if (hadFocus && !list.hasFocus() && !empty.hasFocus()) focusPending = true;
+        if (!searching && !destinations.showingWork() && !destinations.tabs().hasFocus()
+                && !empty.hasFocus()) focusFirstCard(showEmpty);
+        if (showEmpty || !model.isEmpty()) AppStart.homeUsable(this, model.library.size());
     }
 
     /** A single empty PC gets a way forward. Multiple PCs and cached games keep their own cards. */

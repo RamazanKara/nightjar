@@ -3,15 +3,19 @@
 mod api;
 mod colors;
 mod parts;
+mod place;
 mod read;
 mod resolve;
 mod state;
 
 #[cfg(test)]
+mod place_tests;
+#[cfg(test)]
 mod tests;
 
 pub use api::*;
 pub use parts::*;
+pub use place::*;
 pub use read::{Card, Chip, Palette, Plugin, Reason, read};
 pub use resolve::resolve;
 

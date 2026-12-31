@@ -152,17 +152,25 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private final PageMetrics metrics;
     private final Listener listener;
     private HomeHero hero;
+    /** The stage turns to the game the player is at. */
+    private final boolean turns;
     /** The game on the stage, kept across a refresh. */
     private String heroKey;
     /** The game that led the page at the last refresh. */
     private String heroLead;
     private HomeStage stage;
-    private int stageLeft, stageTop, stageRight, barFoot;
+    private int stageLeft, stageTop, stageRight, barFoot, room;
+    /** The list's side padding, which the stage runs over. */
+    private int listLeft, listRight;
+    /** The stage while it stands in its own half of a folded screen instead of in the list, else null. */
+    private HomeStage apart;
     private int rowHeight;
     private Function<View, View> aboveFirst;
 
     ConsoleHomeAdapter(Context context, CoverLoaders covers, Function<String, ComputerDetails> hosts, Listener listener) {
         env = new ShelfAdapter.Env(context, covers, hosts, listener);
+        turns = HomeHero.follows(context);
+        if (turns) env.rest = this::turn;
         this.listener = listener;
         metrics = PageMetrics.of(context);
         env.focus = (shelf, item, card) -> {
@@ -184,13 +192,57 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         this.withStage = withStage;
     }
 
-    /** Where the stage stands under the frame's bar and inside the window's insets, in pixels. */
-    void placeStage(int left, int windowTop, int right, int barFoot) {
+    /** Where the stage stands under the frame's bar and inside the window's insets, and the page's height under that bar, in pixels. */
+    void placeStage(int left, int windowTop, int right, int barFoot, int room, int listLeft, int listRight) {
         stageLeft = left;
         stageTop = windowTop;
         stageRight = right;
         this.barFoot = barFoot;
-        if (stage != null) stage.view.place(left, windowTop, right, barFoot, follow());
+        this.room = room;
+        this.listLeft = listLeft;
+        this.listRight = listRight;
+        if (stage != null && stage != apart) place(stage.view);
+    }
+
+    private void place(GameStage view) {
+        ConsoleHomeListAdapter.runOver(view, listLeft, listRight);
+        view.place(stageLeft, stageTop, stageRight, barFoot, follow());
+        view.setRoom(room, 0);
+    }
+
+    /** The stage goes to its own half of a folded screen, or with null back to the start of the list. */
+    void setApart(HomeStage apart) {
+        if (this.apart == apart) return;
+        this.apart = apart;
+        stage = apart;
+        boolean row = !shelves.isEmpty() && shelves.get(0).type == STAGE;
+        if (row && apart != null) shelves.remove(0);
+        else if (!row && apart == null && withStage && hero != null) shelves.add(0, front());
+        showApart(false);
+        notifyDataSetChanged();
+    }
+
+    private void showApart(boolean animate) {
+        if (apart == null) return;
+        if (hero == null) apart.clear();
+        else apart.show(hero.shown(heroKey), true, animate);
+    }
+
+    /** What its PC says has changed: the stage in its own half is written again. False while it is a row of the list. */
+    boolean refreshApart() {
+        showApart(false);
+        return apart != null;
+    }
+
+    /** Whether the list starts with the stage. */
+    boolean hasStageRow() {
+        return withStage && hero != null && apart == null;
+    }
+
+    private Shelf front() {
+        Shelf front = new Shelf(HomeHero.SHELF, hero.shown(heroKey).title, new ArrayList<>());
+        front.type = STAGE;
+        return front;
     }
 
     /** What stands between the stage and the first heading's target: a phone's page breathes, a wide one's heading joins the art. */
@@ -205,16 +257,31 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         for (ShelfHolder holder : attached) holder.itemView.setMinimumHeight(holder.stage == null ? pixels : 0);
     }
 
+    /** The stage turns to the game the player rests at. */
+    void turn(HomeModel.GameCard game) {
+        if (hero == null || !withStage || hero.shown(heroKey).key.equals(game.key)) return;
+        hero.turn(game);
+        heroKey = game.key;
+        if (hasStageRow()) shelves.set(0, front());
+        if (stage != null) stage.show(game, true, true);
+    }
+
+    /** The stage starts with this game again, if it is still one to continue. */
+    void setHero(String key) {
+        heroKey = key;
+    }
+
     /** The game on the stage row, or null without one. */
     ShelfAdapter.Item heroItem() {
         if (hero == null || !withStage) return null;
-        HomeModel.GameCard card = hero.games.get(hero.indexOf(heroKey));
+        HomeModel.GameCard card = hero.shown(heroKey);
         return new ShelfAdapter.Item(card.key, card, null);
     }
 
     /** The stage row's Play, when it is laid out. */
     View heroPlay(RecyclerView list) {
         if (heroItem() == null) return null;
+        if (apart != null) return apart.view.play();
         RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(0);
         return holder instanceof ShelfHolder && ((ShelfHolder) holder).stage != null ? ((ShelfHolder) holder).stage.view.play() : null;
     }
@@ -237,8 +304,19 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     void setCardScale(float scale) {
         cardScale = scale;
         int inset = env.context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        env.cardWidthPx = metrics.px(metrics.cover * scale * PluginLibrary.width(env.context)) + 2 * inset;
-        setCoverHeight(ShelfAdapter.coverHeight(env.context, television, env.cardWidthPx));
+        setCardWidth(metrics.px(metrics.cover * scale) + 2 * inset, 1, 0);
+    }
+
+    /** A cover with its own space on both sides; its height follows. */
+    void setCardWidth(int px, int nameLines, int widerCards) {
+        if (nameLines != env.nameLines || widerCards != env.widerCards) {
+            env.nameLines = nameLines;
+            env.widerCards = widerCards;
+            notifyDataSetChanged();
+        }
+        if (px == env.cardWidthPx) return;
+        env.cardWidthPx = px;
+        setCoverHeight(ShelfAdapter.coverHeight(env.context, television, px));
     }
 
     /** A row per store, the games apart from the apps, or the library as one row ({@link HomeModel#rows(HomeView.Group)}). */
@@ -270,15 +348,13 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         shelves.clear();
         hero = HomeHero.pick(model, group);
         if (hero != null) {
-            HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
-            heroKey = shown.key;
+            String key = hero.shownAfterRefresh(heroKey, heroLead);
+            if (turns) hero.turn(HomeHero.find(model, key));
+            heroKey = hero.shown(key).key;
             heroLead = hero.games.get(0).key;
-            if (withStage) {
-                Shelf front = new Shelf(HomeHero.SHELF, shown.title, new ArrayList<>());
-                front.type = STAGE;
-                shelves.add(front);
-            }
+            if (hasStageRow()) shelves.add(front());
         }
+        showApart(false);
         com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(env.context);
         if (plugin != null && !PluginViews.grouped(env.context)) {
             org.json.JSONArray order = plugin.home.optJSONArray("rows");
@@ -541,7 +617,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     /** The stage starts at the window's top, behind the bar; every other row under it, with room for its heading's ring. */
     @Override
     public int topOf(int position) {
-        if (position == 0 && withStage && hero != null || barFoot == 0) return 0;
+        if (position == 0 && hasStageRow() || barFoot == 0) return 0;
         android.content.res.Resources res = env.context.getResources();
         return barFoot + res.getDimensionPixelSize(R.dimen.glass_ring_gap) + res.getDimensionPixelSize(R.dimen.glass_ring_width);
     }
@@ -608,7 +684,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             GameStage view = new GameStage(parent.getContext());
             view.setId(R.id.home_stage);
             view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            view.place(stageLeft, stageTop, stageRight, barFoot, follow());
+            place(view);
             return new ShelfHolder(view, new HomeStage(view, listener, () -> env.covers, env.hosts));
         }
         return new ShelfHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.console_shelf, parent, false));
@@ -619,9 +695,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         Shelf shelf = shelves.get(position);
         if (holder.stage != null) {
             stage = holder.stage;
-            stage.view.place(stageLeft, stageTop, stageRight, barFoot, follow());
+            place(stage.view);
             holder.key = shelf.key;
-            HomeModel.GameCard shown = hero.games.get(hero.indexOf(heroKey));
+            HomeModel.GameCard shown = hero.shown(heroKey);
             HomeModel.GameCard before = stage.game();
             stage.show(shown, true, before != null && !before.key.equals(shown.key));
             return;
@@ -707,6 +783,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             view = row.findViewById(R.id.shelf_view);
             // The cover above stands where a ring around the button would be.
             ((com.limelight.ui.GlassIconButton) view).setRingInside();
+            PluginLibrary.endHead(view);
             // Moving down into a shelf announces it by its name.
             title.setLabelFor(R.id.shelf_cards);
             adapter = new ShelfAdapter(env);
@@ -728,6 +805,31 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             cards.setRecycledViewPool(pool);
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
+            if (turns) cards.addOnScrollListener(new Swiped());
+        }
+
+        /** A finger moves a shelf, not the focus: the game it brings to the shelf's start is the one the player is at. */
+        private final class Swiped extends RecyclerView.OnScrollListener {
+            private boolean dragged;
+
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView list, int state) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) dragged = true;
+                if (state != RecyclerView.SCROLL_STATE_IDLE || !dragged) return;
+                dragged = false;
+                ShelfAdapter.Item item = adapter.itemAt(atStart(list));
+                if (item != null && item.game != null) turn(item.game);
+            }
+
+            /** The first whole cover, or where a phone has room for less than two the one nearest to the start. */
+            private int atStart(RecyclerView list) {
+                int whole = layout.findFirstCompletelyVisibleItemPosition(), first = layout.findFirstVisibleItemPosition();
+                View card = whole >= 0 ? null : layout.findViewByPosition(first);
+                if (card == null) return whole;
+                int start = layout.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? list.getWidth() - list.getPaddingRight() - card.getRight()
+                        : card.getLeft() - list.getPaddingLeft();
+                return -start > card.getWidth() / 2 ? first + 1 : first;
+            }
         }
 
         /** The heading: its count, the chevron when it opens all of its games, and at the first one how Home is laid out. */

@@ -183,7 +183,19 @@ public class AllGamesActivity extends LibraryActivity {
         frame.install(search);
         String query = state != null ? state.getString(STATE_QUERY) : getIntent().getStringExtra(EXTRA_QUERY);
         if (query != null) search.open(findViewById(R.id.home_search), query);
+        KeptHome.Library kept = KeptHome.of(this).take(KeptHome.Library.class);
+        if (kept != null && state != null) {
+            // The page this one replaces had its games: they are there from the first frame.
+            feed.start(kept.hosts);
+            openCovers(kept.uniqueId);
+            show(generation, kept.model, kept.model.sorted(view), true);
+        }
         feed.bind();
+    }
+
+    private void openCovers(String uniqueId) {
+        covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
+        env.covers = covers;
     }
 
     /** The keys of the cover in focus, for a remote and a pad; a phone's page says what its covers do. */
@@ -374,6 +386,10 @@ public class AllGamesActivity extends LibraryActivity {
     @Override
     protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out);
+        if (isChangingConfigurations() && loaded && !unsortedModel.isEmpty() && feed.uniqueId() != null) {
+            KeptHome.of(this).put(new KeptHome.Library(unsortedModel, feed.hosts(), feed.uniqueId()));
+            KeptHome.holdPcs(this);
+        }
         out.putString(EXTRA_FILTER, filter);
         out.putString(STATE_FOCUSED, focusedKey);
         factFilter.save(out);
@@ -431,10 +447,7 @@ public class AllGamesActivity extends LibraryActivity {
     @Override
     void loadLibrary(String uniqueId) {
         if (uniqueId == null) return;
-        if (currentRepository() == null && covers == null) {
-            covers = new CoverLoaders(this, uniqueId, COVER_WIDTH_DP);
-            env.covers = covers;
-        }
+        if (currentRepository() == null && covers == null) openCovers(uniqueId);
         final List<ComputerDetails> hosts = feed.hosts();
         final boolean refresh = needsRefresh(hosts, false);
         final int mine = ++generation;

@@ -774,10 +774,6 @@ impl App {
                     )
                 })
             }
-            handheld::HdrRefusal::ReopenHere => tr(
-                "HDR is on for this display, but Nightjar only sees that when it opens there. Close Nightjar here, open it again, then start the stream.",
-            )
-            .to_owned(),
             handheld::HdrRefusal::MoveWindow => tr(
                 "Move this window to the display with HDR on, then start the stream again.",
             )
@@ -1376,7 +1372,7 @@ impl App {
             || (settings.hdr && kms_planes && kms_display_hdr(self.window));
         // The renderer's report stays when the window moves off a screen with HDR on.
         #[cfg(windows)]
-        let hdr_output = hdr_output && (!settings.hdr || self.start_shows_hdr());
+        let hdr_output = hdr_output && (!settings.hdr || self.start_shows_hdr(true));
         #[cfg(windows)]
         let may_come = self.hdr_switch.refusal().is_none();
         #[cfg(not(windows))]

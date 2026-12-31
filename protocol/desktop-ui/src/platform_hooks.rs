@@ -123,6 +123,8 @@ pub struct PlatformHooks {
     pub gpu_pair: fn() -> Option<(String, String)>,
     /// Windows, or Linux with PipeWire: "Sound output delay" can change something.
     pub sound_period: fn() -> bool,
+    /// A computer where Steam started Nightjar, so Steam's controller layouts reach it.
+    pub launched_in_steam: fn() -> bool,
     /// Linux: this computer has an AMD graphics chip, which "AMD low-latency decode" is for.
     pub amd_graphics: fn() -> bool,
     /// The same without a system battery, so "AMD stable clocks" can work.
@@ -180,6 +182,10 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     #[cfg(not(test))]
     sound_period: || cfg!(windows),
     #[cfg(test)]
+    launched_in_steam: || IN_STEAM_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    launched_in_steam: || false,
+    #[cfg(test)]
     amd_graphics: || AMD_FOR_TEST.with(Cell::get) != AmdForTest::None,
     #[cfg(not(test))]
     amd_graphics: || false,
@@ -233,6 +239,7 @@ thread_local! {
     static PYROWAVE_PROBE_STARTED_FOR_TEST: Cell<bool> = const { Cell::new(false) };
     static SOUND_PERIOD_FOR_TEST: Cell<bool> =
         const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
+    static IN_STEAM_FOR_TEST: Cell<bool> = const { Cell::new(false) };
     static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
     static TV_ROOT_FOR_TEST: Cell<TvRoot> = const { Cell::new(TvRoot::NotThisApp) };
@@ -248,6 +255,12 @@ pub(crate) fn set_tv_root_for_test(root: TvRoot) {
 #[cfg(test)]
 pub(crate) fn offer_sound_period_for_test(offered: bool) {
     SOUND_PERIOD_FOR_TEST.with(|cell| cell.set(offered));
+}
+
+/// Starts Nightjar through Steam for this test's thread, or without it.
+#[cfg(test)]
+pub(crate) fn start_in_steam_for_test(in_steam: bool) {
+    IN_STEAM_FOR_TEST.with(|cell| cell.set(in_steam));
 }
 
 /// The computer a test runs on, as the settings for AMD graphics see it.

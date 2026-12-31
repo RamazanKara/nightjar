@@ -262,6 +262,16 @@ pub(crate) fn foot(ctx: &Context) -> f32 {
     }
 }
 
+/// What a page counts on at its foot: a phone's destinations, else a line of button hints whether they show or not, so
+/// nothing moves when a controller is picked up.
+pub(super) fn planned_foot(ctx: &Context) -> f32 {
+    if has_bottom_bar(ctx) {
+        foot(ctx)
+    } else {
+        hints_foot(ctx)
+    }
+}
+
 /// What the button hints take of the window's bottom.
 fn hints_foot(ctx: &Context) -> f32 {
     HINTS_H - HINTS_AT + safe_area::safe_area(ctx).bottom.max(HINTS_AT)
@@ -282,13 +292,45 @@ pub(super) fn trial_room(ctx: &Context, room: f32) {
     }
 }
 
+fn dock_id() -> Id {
+    Id::unique("frame-dock")
+}
+
+/// Says how high the stage is that Home has over a phone's destinations, 0 for none. It counts as the page's foot while
+/// Home is drawn.
+pub(super) fn set_dock(ctx: &Context, height: f32) {
+    let moved = (dock(ctx) - height).abs() > 0.5;
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(dock_id(), (pass, height)));
+    if moved {
+        ctx.request_discard("the stage over the destinations changed its height");
+    }
+}
+
+/// Another page than Home has the whole foot, from its first picture on.
+pub(super) fn clear_dock(ctx: &Context) {
+    ctx.data_mut(|d| d.remove_temp::<(u64, f32)>(dock_id()));
+}
+
+pub(super) fn dock(ctx: &Context) -> f32 {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(u64, f32)>(dock_id()))
+        .filter(|(drawn, _)| drawn + 1 >= pass)
+        .map_or(0.0, |(_, height)| height)
+}
+
+/// Whether `rect` is on the stage over the destinations. It stands still, so the page does not scroll to it.
+pub(crate) fn in_dock(ctx: &Context, rect: Rect) -> bool {
+    dock(ctx) > 0.0 && rect.center().y >= page_rect(ctx).bottom()
+}
+
 /// Bottom inset for scrolling pages and notices. A trial has its own measured
 /// height, separate from the permanent navigation used to size a grid.
 pub(crate) fn page_foot(ctx: &Context) -> f32 {
     let room = ctx
         .data(|d| d.get_temp::<f32>(Id::unique("look-footer")))
         .unwrap_or_default();
-    foot(ctx).max(room)
+    foot(ctx).max(room) + dock(ctx)
 }
 
 /// The part of the window a page scrolls in: all of it but what is fixed at the foot.

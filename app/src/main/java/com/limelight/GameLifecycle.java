@@ -423,6 +423,8 @@ final class GameLifecycle {
         }
 
         if (!hasFocus) {
+            // Android's own words about its full screen stand over the first game: the line waits until they are read.
+            game.overlays.dismissStreamMenuHint(false);
             game.radialWheel.dismiss(true);
             game.touchInput.cancelTouchInput();
             game.keyboardInput.releaseKeyboardInput();
@@ -460,6 +462,7 @@ final class GameLifecycle {
             game.screenHold.noteInput();
             if (game.connected && game.streamMenu == null) {
                 game.videoOutput.hideSystemUi(150);
+                game.streamConnection.sayWayOut();
                 if (game.grabbedInput) {
                     game.keyboardInput.rearmMetaKeyCaptureIfEnabled();
                 }

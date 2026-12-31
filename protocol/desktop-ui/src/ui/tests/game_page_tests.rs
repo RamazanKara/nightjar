@@ -579,7 +579,7 @@ fn an_app_grid_fills_its_rows_and_names_its_covers() {
         assert!(shows(&f, name), "{name}: {:?}", f.drawn);
     }
     let first = focused_rect(&f);
-    let words = crate::ui::covers::Caption::NAME.height();
+    let words = crate::ui::covers::Caption::name(grid.width).height();
     let height = cover_height(grid.width) + words;
     assert_eq!(
         first.size(),

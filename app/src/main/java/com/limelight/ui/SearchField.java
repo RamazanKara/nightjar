@@ -36,7 +36,7 @@ public final class SearchField {
         boolean toResults();
     }
 
-    private static final int WIDTH_DP = 640, UNDER_BAR_DP = 8;
+    private static final int WIDTH_DP = 640, PAGE_WIDE_DP = 840, UNDER_BAR_DP = 8;
     private final ComponentActivity activity;
     private final PageMetrics metrics;
     private final Page page;
@@ -115,8 +115,10 @@ public final class SearchField {
         from = metrics.phone() ? top - target : top + metrics.px(UNDER_BAR_DP);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) bar.getLayoutParams();
         params.gravity = Gravity.TOP | Gravity.START;
-        params.width = metrics.phone() ? ViewGroup.LayoutParams.MATCH_PARENT : Math.min(metrics.px(WIDTH_DP),
-                activity.getResources().getDisplayMetrics().widthPixels - left - right - 2 * margin);
+        int page = activity.getResources().getDisplayMetrics().widthPixels - left - right - 2 * margin;
+        // On an opened foldable a look's field ends where the covers under it end.
+        boolean whole = metrics.phone() || page <= metrics.px(PAGE_WIDE_DP) && PluginContext.of(bar.getContext()) != null;
+        params.width = whole ? ViewGroup.LayoutParams.MATCH_PARENT : Math.min(metrics.px(WIDTH_DP), page);
         params.setMargins(left + margin, from, right + margin, 0);
         bar.setLayoutParams(params);
     }

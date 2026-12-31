@@ -79,7 +79,7 @@ final class HomeSearch {
     private final ViewTreeObserver.OnGlobalLayoutListener keyboard = this::fitKeyboard;
     private String activeQuickFilter = HomeModel.FILTER_ALL;
     private String query = "";
-    private int left, right, bottom;
+    private int left, right, bottom, top;
 
     HomeSearch(ComponentActivity activity, ShelfAdapter.Env env, Supplier<HomeModel> model, Runnable onOpen, Runnable onClose) {
         this.activity = activity;
@@ -197,8 +197,17 @@ final class HomeSearch {
         this.left = left + metrics.marginPx();
         this.right = right + metrics.marginPx();
         this.bottom = bottom;
+        this.top = top;
         field.place(left, top, right);
         place();
+    }
+
+    /** Held like a book, the page behind keeps the half its stage is in: a search covers only the other one. */
+    void cover(int left, int right) {
+        ViewGroup.MarginLayoutParams at = (ViewGroup.MarginLayoutParams) sky.getLayoutParams();
+        if (at.leftMargin == left && at.rightMargin == right) return;
+        at.setMargins(left, 0, right, 0);
+        sky.setLayoutParams(at);
     }
 
     /** The chips stand under the field and the covers under them. */
@@ -237,7 +246,7 @@ final class HomeSearch {
         Object focusedKey = focused == null ? null : focused.getTag();
         View restore = null;
         quickFilters.removeAllViews();
-        LayoutInflater inflater = LayoutInflater.from(activity);
+        LayoutInflater inflater = LayoutInflater.from(quickFilters.getContext());
         int limit = Math.min(m.filters.size(), QUICK_FILTERS);
         boolean chosen = false;
         for (int i = 0; i < limit; i++) {
@@ -282,12 +291,14 @@ final class HomeSearch {
     private void fitColumns() {
         int width = results.getWidth() > 0 ? results.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
         width -= results.getPaddingLeft() + results.getPaddingRight();
-        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(results.getContext(), PluginLibrary.width(results.getContext())));
+        int room = PluginPlace.roomHeight(activity.findViewById(R.id.glass_host), top);
+        int columns = PluginLibrary.columns(results.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
         int slot = width / columns;
         if (grid.getSpanCount() == columns && env.cardWidthPx == slot) return;
         grid.setSpanCount(columns);
         ShelfAdapter.keepRows(results, ShelfAdapter.COVER_GAME, columns);
         env.cardWidthPx = slot;
+        env.nameLines = PluginLibrary.nameLines(results.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
         env.coverHeightPx = ShelfAdapter.coverHeight(results.getContext(), false, slot);
         adapter.notifyDataSetChanged();
     }

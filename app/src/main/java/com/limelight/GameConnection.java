@@ -34,6 +34,7 @@ import com.limelight.binding.video.FramePacingPolicy;
 import com.limelight.binding.video.RefreshSwitchMonitor;
 import com.limelight.console.GameClips;
 import com.limelight.console.OpenPlay;
+import com.limelight.console.SetupCard;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
@@ -275,17 +276,26 @@ final class GameConnection {
     // the button settings are read, which the first screen is built ahead of.
     // On a TV it says first, at every start, that no controller is connected: in time to fetch one.
     void showMenuHint(ConnectingScreen screen) {
-        if (screen == null || game.streamRecovery.isReconnect()
-                || DualScreen.isSecond(game.getIntent())
-                || game.app.getRole() == NvApp.Role.INPUT_ONLY || game.app.isControlAction()) {
-            return;
-        }
+        if (screen == null || game.streamRecovery.isReconnect() || !leavesByMenu()) return;
         String controller = missesController(game.overlays.hasController())
                 ? game.getString(R.string.stream_no_controller) : "";
         // Back cancels the start while this screen is up: the line says where it is for.
         String menu = StreamMenuHint.seen(game) ? ""
                 : game.getString(R.string.stream_menu_hint_connecting, game.overlays.streamMenuHintText());
         screen.showMenuHint(controller + (controller.isEmpty() || menu.isEmpty() ? "" : "\n") + menu);
+    }
+
+    /** A game's picture in the main window: there the menu is the way out. */
+    boolean leavesByMenu() {
+        return !DualScreen.isSecond(game.getIntent())
+                && game.app.getRole() != NvApp.Role.INPUT_ONLY && !game.app.isControlAction();
+    }
+
+    /** Over the first game, how to get to the menu and out: once connected, and again when what stood over it is gone. */
+    void sayWayOut() {
+        if (!game.connected || !StreamMenuHint.due(game)) return;
+        game.bitrateHandler.removeCallbacks(game.showStreamMenuHint);
+        game.bitrateHandler.postDelayed(game.showStreamMenuHint, 1500);
     }
 
     /** Whether someone on the sofa has only the remote for a game: no controller, nor touch controls in its place. */
@@ -703,6 +713,8 @@ final class GameConnection {
             dropConnectingCover();
             game.connected = true;
             GameClips.streamStarted();
+            // It says how to start a game: they have.
+            SetupCard.dismiss(game);
             if (game.getIntent().getBooleanExtra(SplitScreen.EXTRA_OPEN_SETUP, false)) {
                 game.getIntent().removeExtra(SplitScreen.EXTRA_OPEN_SETUP);
                 game.menuActions.showSplitScreen();
@@ -830,10 +842,7 @@ final class GameConnection {
             UiHelper.notifyStreamConnected(game);
             game.videoOutput.hideSystemUi(1000);
             game.callNotice.refresh();
-            if (!game.prefConfig.disableWarnings && !StreamMenuHint.seen(game)) {
-                game.bitrateHandler.removeCallbacks(game.showStreamMenuHint);
-                game.bitrateHandler.postDelayed(game.showStreamMenuHint, 1500);
-            }
+            sayWayOut();
         });
         // The saved PC key and display name belong to this device. Only the live host
         // knows whether this stream may publish a game shortcut or TV card.

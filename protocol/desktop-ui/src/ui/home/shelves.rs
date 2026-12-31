@@ -68,17 +68,23 @@ pub(super) fn shelf_gap(ctx: &egui::Context, under_stage: bool) -> f32 {
     gap - HEAD_RISE
 }
 
+/// Between the covers of a shelf.
+pub(super) fn gap() -> f32 {
+    crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round())
+}
+
 /// Covers `width` wide side by side from the page's start side, running off the window at both ends. Only
 /// what is on screen, its neighbours (where the focus goes next) and `pinned` ones are drawn. Returns the
-/// room it took.
+/// room it took, and which cover stands first at the start side.
 pub(super) fn row_of_covers(
     ui: &mut Ui,
     id: Id,
     count: usize,
     size: Vec2,
+    gap: f32,
     pinned: &[usize],
     mut draw: impl FnMut(&mut Ui, usize),
-) -> Rect {
+) -> (Rect, usize) {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let page = ui.available_rect_before_wrap();
@@ -87,8 +93,6 @@ pub(super) fn row_of_covers(
         pos2(screen.left(), page.top()),
         pos2(screen.right(), page.top() + size.y),
     );
-    let gap =
-        crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round());
     let step = size.x + gap;
     let length = left + right + (count as f32 * step - gap).max(0.0);
     let jump_id = id.with("jump");
@@ -141,7 +145,16 @@ pub(super) fn row_of_covers(
             ctx.request_repaint();
         }
     }
-    row
+    // A few points under the edge are still whole to the eye. A phone can have room for less than two: there it is the
+    // nearest to the start.
+    let whole = ((offset - 4.0) / step).ceil().max(0.0);
+    let shows = left + whole * step + size.x - offset <= row.width() + 4.0;
+    let first = if shows {
+        whole
+    } else {
+        (offset / step).round()
+    };
+    (row, (first as usize).min(count.saturating_sub(1)))
 }
 
 /// The button that pages a shelf for a mouse, whose wheel moves the page: at the edge the covers run off,

@@ -212,7 +212,8 @@ final class NvConnectionLaunch {
         int kind = NightjarSessionJni.classifyLaunchFailure(false, e.getErrorCode(), reason);
         if (kind == 1 || kind == 2) {
             String text = context.getString(R.string.startup_permission_denied);
-            return new LaunchFailure(R.string.startup_permission_denied, kind == 2 ? text + "\n\n" + reason : text);
+            return new LaunchFailure(R.string.startup_permission_denied, kind == 1 ? text
+                    : NightjarSessionJni.withPcWords(text, context.getString(R.string.host_failure_reason, reason)));
         }
         if (kind == NightjarSessionJni.LAUNCH_APP_MISSING) {
             return new LaunchFailure(R.string.startup_app_missing,

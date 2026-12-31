@@ -826,7 +826,12 @@ public class NvConnection {
     public boolean hasEndedSession(boolean recoveryFollows) {
         return NvConnectionActions.hasEndedSession(this, recoveryFollows ? endedSessionWaitMs : 0);
     }
+    /** What the PC says went wrong there: empty where nothing did or it doesn't keep it, null where it does not answer. */
     public String hostFailureReason() { return NvConnectionActions.hostFailureReason(this); }
+    /** Whether {@link #hostFailureReason} would know: an empty one from such a PC means that nothing went wrong there. */
+    public boolean keepsFailureReason() {
+        return (hostDetails.caps.nativeFeatures() & HostCapabilities.NATIVE_FAILURE_REASON) != 0;
+    }
     public int startFoundationAbr(int maxKbps) throws IOException { return NvConnectionActions.startFoundationAbr(this, maxKbps); }
     public void stopFoundationAbr() throws IOException { NvConnectionActions.stopFoundationAbr(this); }
     public JSONObject sendFoundationAbrFeedback(JSONObject feedback) throws IOException { return NvConnectionActions.sendFoundationAbrFeedback(this, feedback); }

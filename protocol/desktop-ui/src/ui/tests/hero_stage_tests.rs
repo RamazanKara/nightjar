@@ -1366,7 +1366,8 @@ fn a_tv_shows_the_last_two_rows_whole() {
         let what = format!("all games {all_games}, search {search}: {above:?} {last:?} {page:?}");
         assert!(above.bottom() < last.top(), "{what}");
         assert!(
-            last.height() >= cover_height(last.width()) + Caption::NAME.height() - 1.0,
+            last.height()
+                >= cover_height(last.width()) + Caption::name(last.width()).height() - 1.0,
             "the last cover still has its name after the heading scrolls away: {what}"
         );
         assert!(above.top() >= frame::room_top(&f.ctx), "{what}");

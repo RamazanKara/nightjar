@@ -187,6 +187,17 @@ public class GameTvDisplayCompatibilityTest {
         assertNotNull("back when auto keepalive re-engages", dot(game));
     }
 
+    /** Home's card says to choose a game to play it: they have. */
+    @Test
+    public void theFirstStreamPutsTheEverythingIsReadyCardAway() {
+        Application app = RuntimeEnvironment.getApplication();
+        com.limelight.console.SetupCard.show(app, "tower");
+        Game game = connecting();
+        assertTrue("a start that fails leaves it", app.getSharedPreferences("home_setup_card", 0).contains("host"));
+        start(game);
+        assertFalse(app.getSharedPreferences("home_setup_card", 0).contains("host"));
+    }
+
     @Test
     public void inPictureInPictureThereIsNoDot() {
         Game game = connecting();

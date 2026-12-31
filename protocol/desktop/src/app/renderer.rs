@@ -1664,6 +1664,8 @@ impl App {
                 SDL_EVENT_RENDER_DEVICE_LOST.0,
             );
         }
+        // An HDR stream comes back on it, and the loss can have changed the window's HDR state.
+        sdl::refollow_screen_hdr(self.window);
         let made = sdl::remake_renderer(self.window, linear, &kind, Duration::from_secs(10));
         if made.is_null() {
             no_renderer(&format!(
@@ -2010,7 +2012,8 @@ mod device_loss_tests {
     /// Flushed afterwards, a second loss while the renderers are made would go unnoticed.
     #[test]
     fn only_the_lost_devices_events_are_dropped() {
-        let source = include_str!("renderer.rs");
+        // Windows may check the file out with its own line ends.
+        let source = include_str!("renderer.rs").replace("\r\n", "\n");
         for (from, make) in [
             ("target_os = \"linux\")]\n    pub(crate) fn recover_renderer(", "self.rebuild_renderer("),
             ("cfg(windows)]\n    pub(crate) fn recover_renderer(", "sdl::remake_renderer("),
@@ -2022,6 +2025,16 @@ mod device_loss_tests {
             assert!(flush < recover.find(make).unwrap());
             assert!(flush < recover.find("work.recover_renderers(").unwrap());
         }
+    }
+
+    /// nightjar#534: SDL's renderer reads the window's HDR state as it is made, and a stream that
+    /// comes back does not pass `switch_for_stream`.
+    #[test]
+    fn a_renderer_made_after_a_loss_has_the_screens_hdr() {
+        let source = include_str!("renderer.rs").replace("\r\n", "\n");
+        let recover = &source[source.find("cfg(windows)]\n    pub(crate) fn recover_renderer(").unwrap()..];
+        let follow = recover.find("sdl::refollow_screen_hdr(").unwrap();
+        assert!(follow < recover.find("sdl::remake_renderer(").unwrap());
     }
 
     #[test]

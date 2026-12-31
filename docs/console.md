@@ -45,7 +45,7 @@ Phones, tablets and TVs keep their usual look until you change it.
 
 **A PC's own list** has a **Layout** and a **Card size** too, on Android in its options, the last button beside the PC's name: **Grid** for covers or **List** for a line per game, and small, medium or large covers. One choice counts for every PC, whatever streaming software it runs, and is separate from Home's. Until you choose a layout, a PC with up to six games shows them as a list and one with more as a grid. Small covers are the same setting as **Settings → App → Compact game grid**.
 
-**After the first pairing.** On Android, **Set up for this device** shows the resolution, frame rate, starting bitrate and HDR choice for the paired PC while you use Auto. Nightjar chooses the codec when you start playing. Open **Settings → Quick settings** to adjust the picture or sound. Video codecs are under **Expert**. On desktop, iPhone, iPad and Apple TV, **Everything is ready** invites you to choose a game. It goes away after the first stream.
+**After the first pairing.** **Everything is ready** invites you to choose a game, on Home. Nightjar has already picked the resolution, frame rate, picture quality and HDR choice for the device and the PC. It shows while you use Auto and goes away after the first stream or when you close it. Open **Settings → Quick settings** to adjust the picture or sound. Video codecs are under **Expert**.
 
 **Collections.** When a PC names collections (Steam collections, Playnite categories; Rubylight 3.7 or newer), **Group by** offers **Collection**: a row per collection by name, a game in several in each, then **No collection**. All games has a chip for each. Nothing needs setting up on the PC, and with no collections the option does not appear.
 

@@ -8,7 +8,19 @@
     <string name="pc_menu_settings">Налаштувати для цього ПК</string>
     <string name="pc_menu_resume_game">Продовжити %1$s</string>
     <string name="pc_menu_quit_game">Закрити %1$s</string>
-    <string name="discovery_still_looking">ПК ще не знайдено. На ПК потрібен безкоштовний застосунок для трансляції, наприклад Apollo, Rubylight, Sunshine або Vibepollo. Перевірте, що його запущено й обидва пристрої в одній мережі.</string>
     <string name="pc_settings_wake_needs_mac">Підключіться, поки ПК увімкнено, а потім перевірте на ньому Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Підключіться, поки ПК увімкнено, щоб Nightjar дізнався його адресу для пробудження.</string>
+    <string name="first_run_none">ПК ще не знайдено</string>
+    <string name="first_run_step_app">На ПК з іграми відкрийте rubylight.de і встановіть Rubylight. Це безкоштовно. Apollo, Sunshine та Vibepollo теж підійдуть.</string>
+    <string name="first_run_step_router">Підключіть ПК і цей пристрій до одного роутера, кабелем або через Wi-Fi.</string>
+    <string name="first_run_step_appears">Ваш ПК сам з’явиться тут.</string>
+    <string name="first_run_step_scan">Ваш ПК сам з’явиться тут. Або відскануйте QR-код на його екрані.</string>
+    <string name="first_run_choose">Виберіть ПК</string>
+    <string name="first_run_pair">Натисніть «Сполучити». Потім введіть PIN-код на ПК, лише один раз.</string>
+    <string name="first_run_offline">Цей пристрій не підключено до мережі. Підключіть його до того самого роутера, що й ПК, кабелем або через Wi-Fi.</string>
+    <string name="first_run_mobile_data">Цей пристрій використовує лише мобільні дані. Підключіть його до Wi-Fi роутера, до якого підключено ПК.</string>
+    <string name="first_run_vpn">Увімкнено VPN, і він може приховувати ПК. Призупиніть його, доки ПК не з’явиться.</string>
+    <string name="first_run_wifi_settings">Налаштування Wi-Fi</string>
+    <string name="first_run_vpn_settings">Налаштування VPN</string>
+    <string name="home_setup_line">Виберіть гру, щоб почати. Nightjar уже підібрав налаштування для цього пристрою та %1$s, тож нічого змінювати не потрібно.</string>
 </resources>

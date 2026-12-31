@@ -2,9 +2,10 @@
 
 use super::*;
 
-const WHERE: &str = "On the PC, open the streaming app and look for the pairing request.";
-const DEVICES: &str = "On the PC, open the streaming app’s console and select Devices.";
-const ENTER_PIN: &str = "Choose this device and enter the PIN above.";
+const WHERE: &str = "No message? Open the streaming app’s web page there and select PIN.";
+const DEVICES: &str = "No message? Open the streaming app there and select Devices.";
+const ENTER_PIN: &str =
+    "On the PC, a message about this device has appeared. Click it and enter the PIN above.";
 const WHY: &str = crate::hosts::PAIR_OTP_PIN_WRONG;
 
 /// The panel waiting for the PC with `pin` to type there, past its fade-in.
@@ -87,7 +88,7 @@ fn controller_can_read_the_last_help_step_and_reopening_starts_at_the_first() {
     for _ in 0..3 {
         pad_press(&mut f, Key::ArrowDown);
     }
-    let last = at(&f, tr(PAIRING_STEPS[2].1));
+    let last = at(&f, tr(PC_MISSING.1));
     let done = at(&f, tr("Got it"));
     assert!(
         last.top() > title.top() && last.bottom() < done.top(),
@@ -387,7 +388,7 @@ fn a_wrong_pin_retries_the_same_pc_and_only_its_success_names_the_arrival() {
     let id = f.hosts.list[0].id;
     assert!(!f.l.pairing_finished(id, Err(crate::hosts::PAIR_PIN_WRONG.into())));
     f.settle();
-    assert!(shows(&f, "Pairing with Studio failed") && shows(&f, "PIN rejected."));
+    assert!(shows(&f, "Pairing with Studio failed") && shows(&f, crate::hosts::PAIR_PIN_WRONG));
     assert!(!shows(&f, ENTER_PIN));
     assert!(matches!(f.press(Key::Enter).as_slice(), [Command::Pair(target)] if *target == id));
     f.l.ask(Dialog::Pairing {
@@ -523,6 +524,8 @@ fn retrying_discovery_keeps_found_pcs_and_closing_help_returns_to_the_action() {
     );
     assert!(matches!(commands.as_slice(), [Command::SearchAgain]));
     f.hosts.discovering = true;
+    // Its network gone for a moment does not make a PC that was found one that was not.
+    f.l.network.offline = true;
     f.settle();
     assert!(shows(&f, "Searching for PCs…") && !shows(&f, "Search again"));
     assert!(shows(&f, "Pair") && shows(&f, "Studio"));
@@ -739,13 +742,13 @@ fn the_pin_stands_in_big_even_digits_between_the_pcs_name_and_where_it_goes() {
         (middle - f.size.x / 2.0).abs() < 1.5 && (inner.center().x - middle).abs() < 1.5,
         "the panel in the window's middle, the PIN in the panel's: {middle}"
     );
-    let (line, enter, waiting, cancel) = (
-        at(&f, WHERE),
+    let (line, page, waiting, cancel) = (
         at(&f, ENTER_PIN),
+        at(&f, WHERE),
         at(&f, "Waiting for the PC\u{2026}"),
         at(&f, "Cancel"),
     );
-    for (what, rect) in [("the PC's name", title), ("where", line), ("then", enter)] {
+    for (what, rect) in [("the PC's name", title), ("where", line), ("else", page)] {
         assert!(
             (rect.left() - inner.left()).abs() < 1.5,
             "{what} starts at the panel's start: {rect:?}"
@@ -756,8 +759,14 @@ fn the_pin_stands_in_big_even_digits_between_the_pcs_name_and_where_it_goes() {
         "{title:?} {digits:?} {line:?}"
     );
     assert!(
-        line.bottom() <= enter.top() && enter.bottom() < cancel.top(),
-        "{line:?} {enter:?} {cancel:?}"
+        line.bottom() <= page.top() && page.bottom() < cancel.top(),
+        "{line:?} {page:?} {cancel:?}"
+    );
+    assert_eq!(own_inks(&f, ENTER_PIN), vec![Color32::from(ON_SURFACE)]);
+    assert_eq!(
+        own_inks(&f, WHERE),
+        vec![Color32::from(ON_SURFACE_VARIANT)],
+        "quieter: only for whoever missed the message"
     );
     assert!(
         (waiting.center().y - cancel.center().y).abs() < 1.5 && waiting.right() < cancel.left(),
@@ -807,14 +816,11 @@ fn a_pairing_with_no_pin_to_show_waits_with_the_pcs_name_alone() {
 }
 
 #[test]
-fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
+fn a_failed_pairing_says_what_to_do_in_the_error_colour() {
     let (mut f, id) = failed(false);
-    let (title, why) = (
-        at(&f, "Pairing with Studio failed"),
-        at(&f, "PIN rejected."),
-    );
+    let (title, why) = (at(&f, "Pairing with Studio failed"), at(&f, WHY));
     assert_eq!(
-        own_inks(&f, "PIN rejected."),
+        own_inks(&f, WHY),
         vec![Color32::from(ERROR)],
         "the app's own message, in the error colour"
     );
@@ -829,8 +835,7 @@ fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
         .expect("Close in title")
         .rect;
     assert!(why.bottom() <= retry.top() && close.right() > title.right());
-    let advice = WHY.split_once(". ").unwrap().1;
-    assert!(shows(&f, "Details") && !shows(&f, advice));
+    assert!(!shows(&f, "Details"), "nothing is kept back");
     // Try again has the focus.
     let ring = focused(&f);
     assert!(ring.contains(retry.center()), "{ring:?} {retry:?}");
@@ -839,11 +844,17 @@ fn a_failed_pairing_keeps_its_advice_under_the_reason_in_the_error_colour() {
         vec![glass::on_play()],
         "the words of a primary button"
     );
+    // A report of the PC's waits under Details, which the keys reach.
+    f.l.pair_failed(id, "The PC refused.\n\nIts whole report.", false);
+    for _ in 0..4 {
+        f.settle();
+    }
+    assert!(shows(&f, "The PC refused.") && !shows(&f, "Its whole report."));
     f.press(Key::ArrowUp);
     assert!(focus_shows(&f, "Details"));
     f.press(Key::Enter);
     f.settle();
-    assert!(shows(&f, advice) && focus_shows(&f, "Hide details"));
+    assert!(shows(&f, "Its whole report.") && focus_shows(&f, "Hide details"));
     f.press(Key::ArrowDown);
     assert!(focus_shows(&f, "Try again"));
     let commands = f.press(Key::Enter);
@@ -870,7 +881,7 @@ fn try_again_keeps_white_words_on_ruby_by_day() {
     );
     assert_eq!(own_inks(&f, "Try again"), vec![ob::RUBY_ON_FILL]);
     assert_eq!(
-        own_inks(&f, "PIN rejected."),
+        own_inks(&f, WHY),
         vec![ob::DAY_ERROR],
         "and the reason in the day's error colour"
     );

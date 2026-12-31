@@ -562,6 +562,62 @@ pub fn renderer_sdr_white(gamescope: bool, output_pq: bool) -> Option<f32> {
     (!gamescope && !output_pq).then_some(1.0)
 }
 
+/// The light of a screen Windows shows HDR on, as an HDR stream draws for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenLevels {
+    /// The white Windows shows SDR with, in scRGB units (80 nits each).
+    pub white: f32,
+    /// The brightest the picture is drawn, in nits.
+    pub peak: f32,
+    /// The screen named no peak above its SDR white, so [`Self::ASSUMED_PEAK_NITS`] stands in.
+    pub assumed: bool,
+}
+
+impl ScreenLevels {
+    /// What HDR10 pictures are commonly mastered for, and what a host takes for an unknown screen:
+    /// they pass as they are, and the screen does with its highlights what it can.
+    pub const ASSUMED_PEAK_NITS: f32 = 1000.0;
+
+    /// From what Windows reports: the screen's peak in nits and its SDR white in scRGB units. Some
+    /// screens name no peak, and the SDR brightness slider can go above the one they name. SDL
+    /// takes both for a screen without HDR (`WIN_GetHDRProperties`: a headroom above 1 is HDR).
+    pub fn read(peak: f32, white: f32) -> Self {
+        let white = if white.is_finite() { white.max(1.0) } else { 1.0 };
+        let named = Self { white, peak, assumed: false };
+        // The headroom SDL works out, not `peak > white * 80`: rounding can leave that one at 1.
+        if named.headroom().is_finite() && named.headroom() > 1.0 {
+            return named;
+        }
+        // Above any white, or SDL's renderer would not draw HDR.
+        Self { white, peak: Self::ASSUMED_PEAK_NITS.max(white * 160.0), assumed: true }
+    }
+
+    /// As SDL has it.
+    pub fn headroom(&self) -> f32 {
+        self.peak / 80.0 / self.white
+    }
+}
+
+/// What to do about a window's HDR state on Windows ([`follow_screen`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Follow {
+    Keep,
+    Set(ScreenLevels),
+    Clear,
+}
+
+/// `sdl_says`: SDL itself reports HDR for the window on this very screen, and its levels stay.
+/// `has_hdr`: the window has HDR, set by Nightjar or reported by SDL for this or an earlier screen.
+/// `screen`: what Windows says of the window's screen, None while it shows SDR.
+pub fn follow_screen(sdl_says: bool, has_hdr: bool, screen: Option<ScreenLevels>) -> Follow {
+    match screen {
+        Some(_) if sdl_says => Follow::Keep,
+        Some(levels) => Follow::Set(levels),
+        None if has_hdr => Follow::Clear,
+        None => Follow::Keep,
+    }
+}
+
 /// What the log adds to a window's HDR report: the SDR white and headroom the compositor gave SDL
 /// for the window (`white` in scRGB units), and the SDR white its renderer draws with (`drawn`).
 pub fn describe_levels(white: f32, headroom: f32, drawn: Option<f32>) -> String {
@@ -612,9 +668,6 @@ pub enum HdrRefusal {
     RendererSdr,
     /// The swapchain is ready and a display has HDR on, and this window has no HDR: another display's.
     MoveWindow,
-    /// Windows: this window's own monitor shows HDR, and SDL has not said so since the window was
-    /// moved there. A window opened there has it (`window_place::create`).
-    ReopenHere,
 }
 
 impl HdrRefusal {
@@ -624,16 +677,11 @@ impl HdrRefusal {
             Self::TurnHdrOn => "no display has HDR on",
             Self::RendererSdr => "the renderer has no HDR",
             Self::MoveWindow => "another display has HDR on",
-            Self::ReopenHere => "HDR is on here, unseen since the window moved",
         }
     }
 }
 
-/// `unseen_here`: Windows says HDR is on where the window is, SDL's flag for the window does not.
-pub fn hdr_refusal(swapchain_hdr: bool, display_hdr: bool, unseen_here: bool) -> HdrRefusal {
-    if unseen_here {
-        return HdrRefusal::ReopenHere;
-    }
+pub fn hdr_refusal(swapchain_hdr: bool, display_hdr: bool) -> HdrRefusal {
     match (swapchain_hdr, display_hdr) {
         (_, false) => HdrRefusal::TurnHdrOn,
         (false, true) => HdrRefusal::RendererSdr,

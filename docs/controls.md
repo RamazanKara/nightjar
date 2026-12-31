@@ -10,7 +10,7 @@ Hosts with per-device permissions must grant this device each input type it uses
 
 ## The Control Center
 
-The Control Center opens over a running stream. On Android, open it with **Back** (swipe back from the screen edge with gesture navigation), **Ctrl+Alt+Shift+Tab** on a keyboard, **Start+Back+LB+RB** on a controller, released together (USB-driver controllers too), or by holding the controller's **Guide** for a second (**Hold Guide to open the Control Center**; a short press still goes to the PC). The first stream shows a one-line hint naming the ways this device has; tap it to close it. On Windows and Linux, open it with **Ctrl+Alt+Shift+Tab**, **Start+Back** or a held **Guide**; on macOS the key is **Control+Option+Shift+Tab** (see [Nightjar for Windows and Linux](#nightjar-for-windows-and-linux)).
+The Control Center opens over a running stream. On Android, open it with **Back** (swipe back twice from the screen edge with gesture navigation, the first swipe only brings Android’s bars; with three buttons swipe down from the top and tap Back), **Ctrl+Alt+Shift+Tab** on a keyboard, **Start+Back+LB+RB** on a controller, released together (USB-driver controllers too), or by holding the controller's **Guide** for a second (**Hold Guide to open the Control Center**; a short press still goes to the PC). On Windows and Linux, open it with **Ctrl+Alt+Shift+Tab**, **Start+Back** or a held **Guide**; on macOS the key is **Control+Option+Shift+Tab** (see [Nightjar for Windows and Linux](#nightjar-for-windows-and-linux)). The first game says once, in one line, how to open it and leave with what you are using: controller, keyboard, remote or touch. On iPhone and iPad, touch has the round button over the stream instead.
 
 Choose **More → Quick → Edit Control Center** during a stream or **Settings → Controller → Control Center → Edit Control Center**. Select a numbered place to replace or remove its action. Choosing an action that already has a number swaps the two places. **Add** fills an empty place, up to seven actions. **Compact** groups the buttons in a small panel. **Reset** brings back the automatic row and layout. More and the ways out stay available. An action the current PC or device cannot use stays saved and reappears when available.
 
@@ -192,6 +192,17 @@ KERNEL=="hidraw*", ENV{DEVPATH}=="*/0003:28DE:1305.*/hidraw/*", ATTRS{bInterface
 ```
 
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw --action=change` (or replug the controller or puck). Without access, Nightjar shows a notice naming the `/dev/hidraw*` device instead of silently leaving the controller in lizard mode.
+
+#### Your Steam layout for each game
+
+When you start Nightjar through Steam, Steam uses one controller layout for all of Nightjar. With **Settings → Controller → More settings → Use the game's Steam controller layout** on, Steam on this device uses your layout for the game you stream: back buttons, trackpads, gyro and menus as you set them up for that game. When the game changes on the PC, the layout follows. It works on Linux, Windows and macOS, with a Steam Deck's controls and every controller that Steam handles there. The setting shows only when Steam started Nightjar, and it can differ for each PC and game.
+
+- **The layout needs gamepad buttons, or keys and the mouse.** Some games have layouts for their own actions, such as "Jump" or "Open map". Only a game on this device can read those. Nightjar notices such a layout, goes back to the one for Nightjar and says so. In Steam, choose a layout with gamepad buttons for the game, for example from the templates, and the next stream uses it. Nightjar from the Flatpak can't look into every layout and takes such a one as it is: if a game's buttons do nothing there, choose another layout or turn the setting off for that game.
+- **Which games.** Games from the Steam store. A Rubylight PC says which one runs, also after you start another one from its desktop. An older Rubylight doesn't: there Nightjar goes by the game you picked in its library. With other hosts the layout for Nightjar stays. Games you added to Steam by hand keep the layout for Nightjar. If you gave a streamed game its own entry in your Steam library, for example with the Decky plugin, this setting uses the game's layout there too. Turn it off for that game to use the layout you made for the entry.
+- **When Nightjar's own layout is back.** As soon as you leave the stream, switch to another window, open Steam's menu in Game Mode or quit, also when Nightjar crashes or is ended by force. In the Control Center the game's layout stays on.
+- **On a desktop, Steam's overlay** over the stream may not take the controller while the game's layout is on. Use the mouse there.
+- **One mapping, not two.** If you also have a layout for the same game in Steam on the PC, both apply one after the other. Keep gyro and back buttons in one of them: either here, or on the PC with **Motion controls** on and nothing on the gyro and the back buttons here.
+- Split screen with two games keeps the layout for Nightjar, and so does a controller that Nightjar reads itself. So does the Flatpak beside the Steam of Debian's own package, whose folder it can't see.
 
 #### GameSir G7 Pro 8K
 

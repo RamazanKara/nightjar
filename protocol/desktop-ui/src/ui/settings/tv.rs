@@ -69,6 +69,7 @@ const HIDDEN: &[&str] = &[
     "control_center_scale",
     "background_controllers",
     "local_steam_buttons",
+    "steam_game_layout",
     "steam_controller_direct",
     "disable_ui_gamepad",
     // The webOS app has no Hold Start wheel.

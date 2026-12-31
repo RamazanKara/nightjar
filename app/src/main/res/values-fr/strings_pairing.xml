@@ -7,13 +7,18 @@
     <string name="pair_otp_invalid_pin">Saisissez le code PIN à quatre chiffres fourni par le PC.</string>
     <string name="pair_otp_invalid_passphrase">Saisissez la phrase secrète du PC (au moins quatre caractères).</string>
     <string name="guide_title">Se connecter à votre PC</string>
-    <string name="guide_text">Installez et lancez sur le PC une application de streaming compatible Moonlight. Choisissez le PC dans Nightjar et saisissez le code PIN dans l’application du PC.</string>
     <string name="guide_done">OK</string>
     <string name="guide_troubleshooting">Aide</string>
-    <string name="pair_guide_devices">Sur le PC, ouvrez la console de l’application de streaming et sélectionnez « Appareils ».</string>
-    <string name="pair_guide_generic">Sur le PC, ouvrez l’application de streaming et cherchez la demande d’association.</string>
-    <string name="pair_guide_enter">Choisissez cet appareil et saisissez le code PIN ci-dessus.</string>
+    <string name="pair_guide_devices">Pas de message ? Ouvrez-y l’application de streaming et sélectionnez « Appareils ».</string>
+    <string name="pair_guide_generic">Pas de message ? Ouvrez-y la page web de l’application de streaming et sélectionnez « PIN ».</string>
+    <string name="pair_guide_enter">Un message concernant cet appareil est apparu sur le PC. Cliquez dessus et saisissez le code PIN ci-dessus.</string>
     <string name="pair_success_named">Association avec %1$s réussie</string>
-    <string name="discovery_start">Lancez l’application de streaming sur le PC et connectez les deux appareils au même réseau.</string>
-    <string name="pair_guide_enter_named">Sélectionnez %1$s et saisissez le code PIN ci-dessus.</string>
+    <string name="pair_guide_enter_named">Un message concernant %1$s est apparu sur le PC. Cliquez dessus et saisissez le code PIN ci-dessus.</string>
+    <string name="guide_app">Installer l’application du PC</string>
+    <string name="guide_pair">Choisissez votre PC, puis « Associer ». Nightjar affiche un code PIN ; saisissez-le sur le PC.</string>
+    <string name="guide_missing">Votre PC n’apparaît pas ?</string>
+    <string name="guide_missing_text">Évitez le Wi-Fi invité et mettez tout VPN en pause. Ou choisissez « Ajouter un PC » et saisissez l’adresse du PC, que Rubylight affiche sur le PC.</string>
+    <string name="addpc_either">Rubylight affiche sur le PC un code QR et l’adresse. L’un ou l’autre convient.</string>
+    <string name="addpc_type_address">Saisir l’adresse du PC</string>
+    <string name="addpc_example">Ex. : 192.168.1.20 ou GAMING-PC</string>
 </resources>

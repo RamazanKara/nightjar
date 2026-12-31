@@ -6,20 +6,28 @@ use super::*;
 use nightjar_policy::http::{PairingRequest, valid_pairing_pin};
 use rubylight_native_api::usb::UsbHostState;
 
-/// The in-app guide and Help use the same host-independent instructions.
+/// What the PC needs first. The first run, its guide and Help say the same.
+pub(super) const GET_THE_APP: &str = en(
+    "On the PC with your games, open rubylight.de and install Rubylight. It’s free. Apollo, Sunshine and Vibepollo work too.",
+);
+
+/// From nothing to a game. Help shows all three, the in-app guide what comes before a game.
 pub(super) const PAIRING_STEPS: [(&str, &str); 3] = [
-    (
-        en("Find your PC"),
-        en(
-            "Install a free streaming app on the PC, such as Apollo, Rubylight, Sunshine or Vibepollo, and start it. If the PC doesn’t show under PCs, add it by its address.",
-        ),
-    ),
+    (en("Get the PC app"), GET_THE_APP),
     (
         en("Pair"),
-        en("Select the PC, choose Pair, then enter the PIN in the PC’s streaming app."),
+        en("Choose your PC and select Pair. Nightjar shows a PIN; enter it on the PC."),
     ),
     (en("Play"), en("Open the PC’s library and choose a game.")),
 ];
+
+/// For a PC that has the app and still doesn't show up.
+pub(super) const PC_MISSING: (&str, &str) = (
+    en("PC not here?"),
+    en(
+        "Stay off guest Wi-Fi and pause any VPN. Or choose Add PC and type the PC’s address, which Rubylight shows on the PC.",
+    ),
+);
 
 /// What a PC's options list can hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -137,8 +137,7 @@ final class NvConnectionActions {
             connection = conn.http;
         }
         try {
-            String reason = connection.probePairedComputer().hostLastFailure;
-            return reason == null || reason.isEmpty() ? null : reason;
+            return connection.probePairedComputer().hostLastFailure;
         } catch (IOException | XmlPullParserException e) {
             LimeLog.warning("The host's failure reason could not be read: " + e);
             return null;

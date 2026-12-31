@@ -5462,6 +5462,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "steam_game_layout"
+search = ["steam input", "controller layout", "controller profile", "remote play", "back buttons"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "steam_controller_direct"
 search = ["steam input", "back grips", "trackpads", "double input"]
 rust_type = "SteamControllerDirect"
@@ -6050,6 +6058,13 @@ override_allowed = false
 
 [[desktop_setting]]
 key = "control_center_opened"
+rust_type = "bool"
+default_expr = "false"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
+key = "menu_hint_shown"
 rust_type = "bool"
 default_expr = "false"
 scope = "ui_state"

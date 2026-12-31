@@ -116,6 +116,26 @@ public class HelpTopicsActivityTest {
         assertTrue(text(R.string.help_pairing_body, "en", true).startsWith("Select the PC"));
     }
 
+    /** "Connect a PC" began with "any Moonlight-compatible streaming app" and named no place to get one, and the controls were one block. */
+    @Test
+    public void everyLanguageSaysWhereToGetThePcAppAndKeepsItsParagraphsShort() {
+        File[] locales = new File("src/main/res").listFiles((dir, name) ->
+                name.matches("values(-[a-z]{2}(-r[A-Z]{2})?)?") && new File(dir, name + "/strings_help.xml").isFile());
+        assertNotNull(locales);
+        for (File dir : locales) {
+            String locale = dir.getName().equals("values") ? "en" : dir.getName().substring(7).replace("-r", "-");
+            for (boolean tv : new boolean[] {false, true}) {
+                String connect = text(R.string.help_connect_body, locale, tv);
+                assertTrue(locale + ": " + connect, connect.split("\n\n")[0].contains("rubylight.de"));
+                assertEquals(locale, 3, connect.split("\n\n").length);
+                assertEquals(locale, 3, text(R.string.help_pairing_body, locale, tv).split("\n\n").length);
+            }
+            assertEquals(locale, 4, text(R.string.help_controls_body, locale, false).split("\n\n").length);
+        }
+        assertTrue("the firewall is the first thing to look at when no picture comes",
+                text(R.string.help_problems_body, "en", false).startsWith("Black picture or no video: allow the streaming app in the PC’s firewall"));
+    }
+
     /** A blurry picture, slow controls on a TV and a dead controller had no entry, and No sound did not name the Control Center. */
     @Test
     public void everyLanguageHelpsWithAStreamThatRunsButIsWrong() {

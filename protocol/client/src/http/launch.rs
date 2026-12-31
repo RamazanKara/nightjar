@@ -93,6 +93,9 @@ pub struct LaunchRequest {
     /// state (`rlLaunchCurtain=1`, control message 0x5548), so the client can cover the PC's
     /// desktop and launchers until the game is in front. Only a stream with a picture asks.
     pub launch_curtain: bool,
+    /// Asks a Rubylight host which Steam game the stream shows (`rlRunningGame=1`, control message
+    /// 0x555D). Like a rate change, no host offers it before the launch.
+    pub running_game: bool,
     /// Only a new, eligible Auto launch may use a check on this path.
     pub auto_rate: Option<nightjar_policy::rate_check::AutoRate>,
     /// Opts this stream into Couch Party Audio control sync (`rlPartyAudio=1`, `0x554C`) when
@@ -180,6 +183,7 @@ impl Default for LaunchRequest {
             pause_and_play: None,
             session_switch: false,
             clipboard_sync: false,
+            running_game: false,
             launch_curtain: false,
             auto_rate: None,
             party_audio: false,
@@ -649,6 +653,12 @@ impl LaunchRequest {
         }
         if self.rate_change {
             q.push_str(&format!("&{}=1", rate_change::LAUNCH_PARAMETER));
+        }
+        if self.running_game && self.role == AppRole::Stream {
+            q.push_str(&format!(
+                "&{}=1",
+                rubylight_protocol::running_game::LAUNCH_PARAMETER
+            ));
         }
         if self.launch_curtain && self.role == AppRole::Stream && caps.has(Feature::LaunchCurtain) {
             q.push_str(&format!(

@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">請喚醒電腦並啟動其串流應用程式。\n使用同一個網路，然後重試。</string>
     <string name="pair_pc_ingame">請停止電腦的串流，然後重新配對。</string>
     <string name="pair_pairing_title">與電腦配對</string>
-    <string name="pair_pairing_help">在電腦上開啟串流應用程式的網頁介面，找出配對要求。</string>
     <string name="pair_incorrect_pin">PIN 碼遭拒。請重新配對並在電腦上輸入新的 PIN 碼。</string>
     <string name="pair_fail">電腦結束了配對，例如因為沒有及時輸入 PIN 碼。請重新開始配對，並在電腦上輸入新的 PIN 碼。</string>
     <string name="pair_already_in_progress">另一個配對要求正在等待處理。請在電腦上完成配對，或等候要求逾時後再試。</string>
@@ -57,12 +56,12 @@
     <string name="error_usb_prohibited">你的裝置管理員已封鎖 USB 存取權。</string>
     <string name="unable_to_pin_shortcut">你的啟動器無法新增捷徑。</string>
     <string name="video_decoder_init_failed">此裝置無法開始播放影片。</string>
-    <string name="no_video_received_error">電腦已回應，但沒有收到影像。可能是防火牆封鎖了串流。</string>
-    <string name="no_frame_received_error">未收到來自電腦的完整畫面。</string>
+    <string name="no_video_received_error">電腦已回應，但沒有收到影像。可能是防火牆封鎖了串流。\n請在電腦的防火牆中允許串流應用程式，然後再試一次。</string>
+    <string name="no_frame_received_error">未收到來自電腦的完整畫面。\n網路正在遺失資料。請用網路線連接這部裝置或電腦，或靠近路由器。</string>
     <string name="early_termination_error">電腦正在顯示受保護的影片，無法串流。請在電腦上關閉它，然後重新開始串流。</string>
     <string name="early_stop_error">電腦在顯示第一個畫面之前就結束了串流。\n遊戲可能已關閉。請重新啟動遊戲。</string>
     <string name="host_failure_reason">電腦回報：%1$s</string>
-    <string name="frame_conversion_error">電腦無法準備影片。</string>
+    <string name="frame_conversion_error">電腦無法準備影片。\n請再試一次。如果問題持續發生，請重新啟動電腦並更新圖形驅動程式。</string>
     <string name="check_ports_msg">需要在電腦防火牆中允許的連接埠（透過網際網路遊玩時還需在路由器上轉送）：</string>
     <string name="conn_establishing_title">正在連線</string>
     <string name="conn_establishing_msg">正在啟動連線</string>
@@ -70,7 +69,7 @@
     <string name="conn_starting">正在啟動</string>
     <string name="conn_error_title">無法連線</string>
     <string name="conn_terminated_title">串流已結束</string>
-    <string name="ip_hint">IP 位址或名稱（含 Tailscale）</string>
+    <string name="ip_hint">電腦的位址或名稱</string>
     <string name="searching_pc">正在搜尋電腦…</string>
     <string name="yes">是</string>
     <string name="lost_connection">與電腦的連線中斷</string>
@@ -111,7 +110,7 @@
     <string name="applist_quit_confirmation">要結束電腦上的遊戲嗎？\n執行中遊戲未儲存的進度將會遺失。</string>
     <string name="title_add_pc">新增電腦</string>
     <string name="msg_add_pc">正在連線至電腦…</string>
-    <string name="addpc_fail">Nightjar 無法連線到電腦上的串流應用程式。</string>
+    <string name="addpc_fail">此位址沒有電腦回應。\n請檢查位址，並確認電腦已開機且其串流應用程式正在執行。</string>
     <string name="addpc_success">已新增電腦</string>
     <string name="addpc_unknown_host">Nightjar 在這個位址找不到電腦。</string>
     <string name="addpc_enter_ip">請輸入 IP 位址或電腦名稱</string>
@@ -514,8 +513,7 @@
     <string name="settings_section_simple">推薦</string>
     <string name="settings_section_simple_summary">流暢度、畫面、聲音和操控</string>
     <string name="summary_simple_hdr">在 HDR 顯示器上呈現更明亮的亮部與更豐富的色彩。「自動」只在螢幕、解碼器與電腦皆支援時開啟 HDR。</string>
-    <string name="home_setup_title">已配合此裝置和 %1$s 完成設定</string>
-    <string name="home_setup_codec_auto">串流開始時選擇編解碼器</string>
+    <string name="home_setup_title">一切就緒</string>
     <string name="home_setup_dismiss">關閉</string>
     <string name="help_loading_error">沒有 WebView 或瀏覽器，無法開啟說明。</string>
     <string name="summary_hdr_shield_firmware_update">更新 NVIDIA SHIELD Android TV 上的韌體以啟用 HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">已向 %1$s 傳送喚醒封包</string>
     <string name="widget_config_title">設定電腦小工具</string>
     <string name="widget_config_empty">新增此小工具前，請先在 Nightjar 中配對一台電腦。</string>
-    <string name="pc_list_not_seen_hint">找不到電腦？請確認兩台裝置都在同一個網路，或選擇「新增電腦」。</string>
     <string name="widget_config_prompt">選擇要釘選到主畫面的已配對電腦：</string>
     <string name="widget_quick_app_none">繼續執行中的遊戲或開啟遊戲庫</string>
     <string name="widget_config_pick_app_title">選擇快速啟動動作</string>
@@ -1116,7 +1113,7 @@
     <string name="low_latency_release_fast_vsync">快速 V-Sync</string>
     <string name="low_latency_release_immediate">立即</string>
     <string name="tag_unused_fast_vsync_rate">需要串流影格率與螢幕更新率一致</string>
-    <string name="stream_ended_by_pc_error">電腦已停止串流。\n%1$s</string>
+    <string name="stream_ended_by_pc_error">電腦意外結束串流。\n請檢查電腦上的串流應用程式（%1$s）。</string>
     <string name="library_unpaired">%1$s 不再識別此裝置。請重新配對以查看其遊戲。</string>
     <string name="backup_restore_not_saved">部分設定無法儲存到此裝置，因此還原不完整。請釋出儲存空間，然後重新還原備份。</string>
     <string name="applist_quit_other_device_confirm">另一台裝置已開啟此遊戲。\n要在電腦上結束嗎？未儲存的進度將會遺失。</string>

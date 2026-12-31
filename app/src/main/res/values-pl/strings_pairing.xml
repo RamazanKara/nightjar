@@ -7,13 +7,18 @@
     <string name="pair_otp_invalid_pin">Wpisz czterocyfrowy kod PIN z komputera.</string>
     <string name="pair_otp_invalid_passphrase">Wpisz hasło komputera (co najmniej cztery znaki).</string>
     <string name="guide_title">Połącz się z komputerem</string>
-    <string name="guide_text">Zainstaluj i uruchom na komputerze aplikację do strumieniowania zgodną z Moonlight. Wybierz komputer w Nightjar i wpisz PIN w aplikacji na komputerze.</string>
     <string name="guide_done">OK</string>
     <string name="guide_troubleshooting">Pomoc</string>
-    <string name="pair_guide_devices">Na komputerze otwórz interfejs WWW aplikacji do strumieniowania i wybierz „Urządzenia”.</string>
-    <string name="pair_guide_generic">Na komputerze otwórz aplikację do strumieniowania i znajdź prośbę o sparowanie.</string>
-    <string name="pair_guide_enter">Wybierz to urządzenie i wpisz widoczny powyżej PIN.</string>
+    <string name="pair_guide_devices">Nie ma komunikatu? Otwórz tam aplikację do strumieniowania i wybierz „Urządzenia”.</string>
+    <string name="pair_guide_generic">Nie ma komunikatu? Otwórz tam stronę WWW aplikacji do strumieniowania i wybierz „PIN”.</string>
+    <string name="pair_guide_enter">Na komputerze pojawił się komunikat o tym urządzeniu. Kliknij go i wpisz widoczny powyżej PIN.</string>
     <string name="pair_success_named">Sparowano z %1$s</string>
-    <string name="discovery_start">Uruchom aplikację do strumieniowania na komputerze i połącz oba urządzenia z tą samą siecią.</string>
-    <string name="pair_guide_enter_named">Wybierz %1$s i wpisz widoczny powyżej PIN.</string>
+    <string name="pair_guide_enter_named">Na komputerze pojawił się komunikat o urządzeniu %1$s. Kliknij go i wpisz widoczny powyżej PIN.</string>
+    <string name="guide_app">Zainstaluj aplikację na komputerze</string>
+    <string name="guide_pair">Wybierz swój komputer, a potem „Sparuj”. Nightjar pokaże PIN; wpisz go na komputerze.</string>
+    <string name="guide_missing">Nie widać komputera?</string>
+    <string name="guide_missing_text">Nie używaj sieci Wi-Fi dla gości i wstrzymaj VPN. Albo wybierz „Dodaj komputer” i wpisz adres komputera, który Rubylight pokazuje na komputerze.</string>
+    <string name="addpc_either">Rubylight pokazuje na komputerze kod QR i adres. Wystarczy jedno z nich.</string>
+    <string name="addpc_type_address">Wpisz adres komputera</string>
+    <string name="addpc_example">Np. 192.168.1.20 lub GAMING-PC</string>
 </resources>

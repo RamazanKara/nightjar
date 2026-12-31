@@ -345,6 +345,7 @@ impl Streaming {
             connecting.plan.display_name.clone(),
         );
         let guests_changed = facts.guests_changed;
+        let running_game = facts.running_game.then_some(None);
         let mut streaming = Self {
             remote_pointer,
             remote_keys,
@@ -517,6 +518,7 @@ impl Streaming {
             host_audio: Default::default(),
             spatial_sound,
             guests: guests::Guests::new(guests_changed),
+            running_game,
             quick_suspend,
             curtain,
             pending_command: None,
@@ -614,6 +616,7 @@ impl Streaming {
             behind: stats::Behind::default(),
             started: Instant::now(),
             first_frame: false,
+            picture_came: None,
             unshown: render::Unshown::default(),
             unseen: render::Unseen::default(),
             surface_line: render::SurfaceLine::default(),

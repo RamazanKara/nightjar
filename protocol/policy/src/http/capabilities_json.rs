@@ -138,6 +138,7 @@ impl Evidence {
             "hdrDynamicControl".into(),
             Value::from(self.hdr_dynamic_control),
         );
+        map.insert("failureReason".into(), Value::from(self.failure_reason));
         map.insert(
             "internetPlayVersion".into(),
             Value::from(self.internet_play_version),
@@ -459,6 +460,7 @@ impl Evidence {
                 .get("hdrDynamicControl")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            failure_reason: opt_bool("failureReason")?,
             internet_play_version: opt_i32("internetPlayVersion", -1)?,
             away_wake_relay_version: opt_i32("awayWakeRelayVersion", -1)?,
             usb_offered: opt_bool("usbOffered")?,

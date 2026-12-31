@@ -163,9 +163,9 @@ public class HostWebUiPinningTest {
 
     @Test
     public void webUiUrlValidationAllowsOnlyHttpsWithHost() {
-        assertTrue(HostWebUiActivity.isAllowedWebUiUrl("https://192.168.4.10:47990/"));
+        assertTrue(HostWebUiActivity.isAllowedWebUiUrl("https://192.168.6.10:47990/"));
         assertTrue(HostWebUiActivity.isAllowedWebUiUrl("https://[fe80::1]:47990/"));
-        assertFalse(HostWebUiActivity.isAllowedWebUiUrl("http://192.168.4.10:47990/"));
+        assertFalse(HostWebUiActivity.isAllowedWebUiUrl("http://192.168.6.10:47990/"));
         assertFalse(HostWebUiActivity.isAllowedWebUiUrl("file:///etc/passwd"));
         assertFalse(HostWebUiActivity.isAllowedWebUiUrl("javascript:alert(1)"));
         assertFalse(HostWebUiActivity.isAllowedWebUiUrl(""));
@@ -174,20 +174,20 @@ public class HostWebUiPinningTest {
 
     @Test
     public void sameOriginAndHostMatchingRulesEnforceStrictScoping() {
-        String initial = "https://192.168.4.10:47990/";
-        assertTrue(HostWebUiActivity.isSameHostOrigin(initial, "https://192.168.4.10:47990/config"));
+        String initial = "https://192.168.6.10:47990/";
+        assertTrue(HostWebUiActivity.isSameHostOrigin(initial, "https://192.168.6.10:47990/config"));
         assertTrue(HostWebUiActivity.isSameHostOrigin("https://MyHost.local/", "https://myhost.local:443/api"));
         assertTrue(HostWebUiActivity.isSameHostOrigin("https://[fe80::1]:47990/", "https://[FE80::1]:47990/apps"));
 
-        assertFalse(HostWebUiActivity.isSameHostOrigin(initial, "https://192.168.4.10:8443/"));
+        assertFalse(HostWebUiActivity.isSameHostOrigin(initial, "https://192.168.6.10:8443/"));
         assertFalse(HostWebUiActivity.isSameHostOrigin(initial, "https://evil.example:47990/"));
-        assertFalse(HostWebUiActivity.isSameHostOrigin(initial, "http://192.168.4.10:47990/"));
+        assertFalse(HostWebUiActivity.isSameHostOrigin(initial, "http://192.168.6.10:47990/"));
         assertFalse(HostWebUiActivity.isSameHostOrigin(initial, null));
 
-        assertTrue(HostWebUiActivity.isSameHostName(initial, "192.168.4.10"));
+        assertTrue(HostWebUiActivity.isSameHostName(initial, "192.168.6.10"));
         assertTrue(HostWebUiActivity.isSameHostName("https://[fe80::1]:47990/", "fe80::1"));
         assertTrue(HostWebUiActivity.isSameHostName("https://[fe80::1]:47990/", "[FE80::1]"));
-        assertFalse(HostWebUiActivity.isSameHostName(initial, "192.168.4.11"));
+        assertFalse(HostWebUiActivity.isSameHostName(initial, "192.168.6.11"));
         assertFalse(HostWebUiActivity.isSameHostName(initial, ""));
         assertFalse(HostWebUiActivity.isSameHostName(initial, null));
     }
@@ -196,11 +196,11 @@ public class HostWebUiPinningTest {
     public void crossOriginSslErrorAlwaysCancelsEvenWithMatchingCert() throws Exception {
         X509Certificate pairedHostCert = generateSelfSignedCert("paired-host", 505L);
         byte[] pinnedSha256 = HostWebUiActivity.sha256FingerprintFromDer(pairedHostCert.getEncoded());
-        String initialUrl = "https://192.168.4.10:47990/";
+        String initialUrl = "https://192.168.6.10:47990/";
 
         RecordingSslErrorHandler sameOrigin = new RecordingSslErrorHandler();
         assertTrue(HostWebUiActivity.handlePinnedSslError(
-                initialUrl, "https://192.168.4.10:47990/api/settings", pinnedSha256, pairedHostCert, sameOrigin));
+                initialUrl, "https://192.168.6.10:47990/api/settings", pinnedSha256, pairedHostCert, sameOrigin));
         assertEquals(1, sameOrigin.proceedCount);
         assertEquals(0, sameOrigin.cancelCount);
 
@@ -212,7 +212,7 @@ public class HostWebUiPinningTest {
 
         RecordingSslErrorHandler otherPort = new RecordingSslErrorHandler();
         assertFalse(HostWebUiActivity.handlePinnedSslError(
-                initialUrl, "https://192.168.4.10:47991/", pinnedSha256, pairedHostCert, otherPort));
+                initialUrl, "https://192.168.6.10:47991/", pinnedSha256, pairedHostCert, otherPort));
         assertEquals(0, otherPort.proceedCount);
         assertEquals(1, otherPort.cancelCount);
 
@@ -227,7 +227,7 @@ public class HostWebUiPinningTest {
     public void missingServerCertFailsClosedBeforeLoadingWebView() {
         Intent intent = HostWebUiActivity.createIntent(
                 RuntimeEnvironment.getApplication(),
-                "https://192.168.4.10:47990/", "Desk PC", (byte[]) null);
+                "https://192.168.6.10:47990/", "Desk PC", (byte[]) null);
         HostWebUiActivity activity = Robolectric.buildActivity(HostWebUiActivity.class, intent)
                 .create().start().resume().get();
         WebView webView = activity.findViewById(R.id.webui_webview);
@@ -262,7 +262,7 @@ public class HostWebUiPinningTest {
         assertNull(HostWebUiActivity.sha256FingerprintFromHex("abcd"));
         assertNull(HostWebUiActivity.sha256FingerprintFromHex(consoleHex.substring(0, 63) + "z"));
 
-        String initialUrl = "https://192.168.4.10:47990/";
+        String initialUrl = "https://192.168.6.10:47990/";
 
         // Rubylight host serving console.pem on 47990 matches console_cert_sha256.
         RecordingSslErrorHandler allowConsole = new RecordingSslErrorHandler();
@@ -303,7 +303,7 @@ public class HostWebUiPinningTest {
     public void consoleCertOnlyIntentLoadsWebViewAndExternalBrowserFallbackWorksOnOlderHostMismatch() throws Exception {
         X509Certificate identityCert = generateSelfSignedCert("older-rubylight-identity", 701L);
         X509Certificate consoleCert = generateSelfSignedCert("older-rubylight-console", 702L);
-        String url = "https://192.168.4.10:47990/";
+        String url = "https://192.168.6.10:47990/";
 
         // Console pin alone is sufficient to load the WebView without failing closed.
         String consoleHex = toHex(HostWebUiActivity.sha256FingerprintFromDer(consoleCert.getEncoded()));

@@ -304,7 +304,8 @@ fn every_cover_has_its_games_name_under_it() {
     let first = slot(&f);
     assert_eq!(
         first.height(),
-        super::covers::cover_height(first.width()) + super::covers::Caption::NAME.height(),
+        super::covers::cover_height(first.width())
+            + super::covers::Caption::name(first.width()).height(),
         "a 2:3 cover and its name"
     );
     assert_eq!(count(&f, "Game 01"), 1, "not focused: {:?}", f.drawn);

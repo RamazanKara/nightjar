@@ -270,7 +270,7 @@ fn windows_only_uses_scrgb_swapchain_for_hdr_10bit_sdr_and_ai_on_hdr_display() {
             }
         }
     }
-    // AI enhancement, 10-bit SDR and the calibration page go by the display as it is now.
+    // AI enhancement and 10-bit SDR go by the display as it is now.
     for (case, window_hdr, monitor_hdr, scrgb) in [
         (
             "HDR off, or switched off since the start",
@@ -293,7 +293,7 @@ fn windows_only_uses_scrgb_swapchain_for_hdr_10bit_sdr_and_ai_on_hdr_display() {
         ),
     ] {
         let display_hdr = win_renderer::windows_display_hdr(window_hdr, || monitor_hdr);
-        assert_eq!(display_hdr, scrgb, "calibration: {case}");
+        assert_eq!(display_hdr, scrgb, "{case}");
         for hybrid in [false, true] {
             let sdr10_scrgb =
                 win_renderer::windows_sdr10_uses_scrgb(display_hdr, hybrid && !display_hdr, None);

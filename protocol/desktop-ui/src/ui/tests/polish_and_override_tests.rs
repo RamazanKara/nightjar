@@ -735,7 +735,7 @@ fn a_link_from_outside_pairs_only_when_pair_is_chosen() {
         "names the PC"
     );
     assert!(
-        f.drawn.iter().any(|t| t == "Address: 192.168.4.2:47989"),
+        f.drawn.iter().any(|t| t == "Address: 192.168.6.2:47989"),
         "and its address, on a line that says so"
     );
     assert!(
@@ -890,7 +890,7 @@ fn a_link_that_hides_its_name_is_shown_plainly() {
         "{:?}",
         f.drawn
     );
-    assert!(f.drawn.iter().any(|t| t == "Address: 192.168.4.2:47989"));
+    assert!(f.drawn.iter().any(|t| t == "Address: 192.168.6.2:47989"));
 }
 
 #[test]

@@ -23,7 +23,7 @@ public class PairingLinkTest {
         StringBuilder fp = new StringBuilder();
         for (int index = 0; index < 32; index++) fp.append(String.format("%02x", index * 8));
         FP = fp.toString();
-        GOOD = "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=4821&pass=a%26b%3Dc%20d&id=0123ABCD&fp=" + FP
+        GOOD = "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=4821&pass=a%26b%3Dc%20d&id=0123ABCD&fp=" + FP
                 + "&name=Wohnzimmer-PC%20%C3%A4";
     }
 
@@ -32,7 +32,7 @@ public class PairingLinkTest {
         PairingLink link = PairingLink.parse("  " + GOOD + "\n");
         assertNotNull(link);
         assertEquals(GOOD, link.text);
-        assertEquals("192.168.4.2", link.host);
+        assertEquals("192.168.6.2", link.host);
         assertEquals(47989, link.port);
         assertEquals("4821", link.otp);
         assertEquals("a&b=c d", link.passphrase);
@@ -90,8 +90,8 @@ public class PairingLinkTest {
                 {"port=47989", "port=+80"},
                 {"port=47989", "port=4٩"},
                 {"port=47989&", ""},
-                {"host=192.168.4.2&", ""},
-                {"host=192.168.4.2", "host="},
+                {"host=192.168.6.2&", ""},
+                {"host=192.168.6.2", "host="},
                 {"rubylight://", "https://"},
                 {"pair?", "Pair?"},
                 {"pass=a%26b", "pass=a%2"},
@@ -114,8 +114,8 @@ public class PairingLinkTest {
         }
         assertNull(PairingLink.parse("rubylight://pair?v=1&host"));
         assertNull(PairingLink.parse(null));
-        assertNull(PairingLink.parse("192.168.4.2"));
-        assertFalse(PairingLink.looksLikeLink("192.168.4.2:47989"));
+        assertNull(PairingLink.parse("192.168.6.2"));
+        assertFalse(PairingLink.looksLikeLink("192.168.6.2:47989"));
         // Meant as a link even when it is not a valid one, so Add PC does not read it as an address.
         assertTrue(PairingLink.looksLikeLink("rubylight://pair?v=9"));
     }
@@ -153,13 +153,13 @@ public class PairingLinkTest {
     @Test
     public void aHostIsOnlyAnAddress() {
         String base = "rubylight://pair?v=1&port=47989&otp=1234&fp=" + FP + "&host=";
-        for (String host : new String[] {"192.168.4.2", "pc.local", "my_pc-1", "%5B::1%5D", "::1", "%5Bfe80::1%25eth0%5D"}) {
+        for (String host : new String[] {"192.168.6.2", "pc.local", "my_pc-1", "%5B::1%5D", "::1", "%5Bfe80::1%25eth0%5D"}) {
             assertNotNull(host, PairingLink.parse(base + host));
         }
         for (String host : new String[] {"a%2Fb", "a%20b", "a%0Ab", "a%40b", "a%3Fb", "a%23b", "a%5Cb",
                 "bank.example%E2%80%AEcod", "pc%D0%B0", "a".repeat(256),
                 // Decoded by a URL parser, these name somewhere else than the dialog shows.
-                "192.168.4.2%252Eevil.example", "192.168.4.2%252eevil.example", "pc%2540evil.example", "pc.local%25",
+                "192.168.6.2%252Eevil.example", "192.168.6.2%252eevil.example", "pc%2540evil.example", "pc.local%25",
                 "%5Bpc.local%252Eevil.example%5D", "pc.local:80%252Eevil.example", "%5Bfe80::1%25%5D",
                 "%5Bfe80::1%2525%252Eevil.example%5D", "%5B%5D", "%5Bpc%5D", "%5B::1", "::1%5D", "pc.local:47989"}) {
             assertNull(host, PairingLink.parse(base + host));
@@ -168,7 +168,7 @@ public class PairingLinkTest {
 
     @Test
     public void whatAConfirmationShowsIsPlain() {
-        String base = "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=1234&fp=" + FP + "&name=";
+        String base = "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=1234&fp=" + FP + "&name=";
         assertEquals("Wohnzimmer-PC ä", PairingLink.parse(GOOD).shownName());
         assertEquals("Deskcod", PairingLink.parse(base + "%20Desk%E2%80%AEcod%0A%E2%80%8B%EF%BB%BF%20").shownName());
         assertEquals("", PairingLink.parse(base + "%E2%80%AE%E2%80%8B").shownName());
@@ -179,14 +179,14 @@ public class PairingLinkTest {
             assertEquals(Integer.toHexString(hidden), "Desktop", PairingLink.parse(base + "Desk" + encoded + "top").shownName());
         }
         // A name padded to look like the address line stays a name.
-        assertEquals("Gaming PC 192.168.4.2:47989",
-                PairingLink.parse(base + "Gaming%20PC%20%20%20%20%20%20192.168.4.2:47989").shownName());
+        assertEquals("Gaming PC 192.168.6.2:47989",
+                PairingLink.parse(base + "Gaming%20PC%20%20%20%20%20%20192.168.6.2:47989").shownName());
         assertEquals("Gaming PC x",
                 PairingLink.parse(base + "Gaming%C2%A0%E2%80%83%09%E3%80%80PC%E2%80%8B%20%E2%80%8B%20x").shownName());
         assertEquals("a".repeat(63) + " ", PairingLink.parse(base + "a".repeat(63) + "%20%20b").shownName());
         assertEquals(64, PairingLink.parse(base + "a".repeat(10) + "%20" + "b".repeat(100)).shownName().length());
         assertEquals("ä".repeat(64), PairingLink.parse(base + "%C3%A4".repeat(65)).shownName());
-        assertEquals("192.168.4.2:47989", PairingLink.parse(GOOD).shownAddress());
+        assertEquals("192.168.6.2:47989", PairingLink.parse(GOOD).shownAddress());
         String v6 = "rubylight://pair?v=1&port=47989&otp=1234&fp=" + FP + "&host=";
         assertEquals("[fe80::1]:47989", PairingLink.parse(v6 + "fe80::1").shownAddress());
         assertEquals("[fe80::1]:47989", PairingLink.parse(v6 + "%5Bfe80::1%5D").shownAddress());

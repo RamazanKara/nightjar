@@ -9,7 +9,6 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.nvstream.http.ComputerDetails;
-import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.SimpleProfile;
 
 import java.util.concurrent.ExecutionException;
@@ -18,13 +17,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * Home's set-up card: after the first pairing it says what the automatic settings will use for this device and that
- * PC (resolution, frame rate, bitrate, HDR and the codec), so "is it set up right?" has an answer without opening
- * Settings. There is nothing to press but its close button, and once closed it never returns.
+ * Home's set-up card: after the first pairing it says that everything is ready, so the player chooses a game instead
+ * of looking through Settings. There is nothing to press but its close button, and once closed it never returns. The
+ * first stream closes it too: by then they know how to start one. The shared app has the same card (home/actions.rs).
  *
- * <p>The card speaks for Recommended's Auto only: while the stream's settings are the player's own (Custom) it does
- * not show. Auto leaves the codec to the stream, which negotiates the best one both ends decode when it starts
- * (nightjar-policy's simple_profile), so before a stream ran there is no codec to name and the card says so.
+ * <p>It speaks for Recommended's Auto only: while the stream's settings are the player's own (Custom) it does not show.
  */
 public final class SetupCard {
     /** State, not settings: it is no part of a backup of preferences, a profile or a reset. */
@@ -37,11 +34,11 @@ public final class SetupCard {
     /** What the card says. */
     public static final class Text {
         public final String title;
-        public final String values;
+        public final String line;
 
-        Text(String title, String values) {
+        Text(String title, String line) {
             this.title = title;
-            this.values = values;
+            this.line = line;
         }
     }
 
@@ -158,35 +155,15 @@ public final class SetupCard {
         return state(context).getString(HOST, null);
     }
 
-    /** The card was closed: it does not come back. */
-    static void dismiss(Context context) {
+    /** The card was closed, or a stream runs: it does not come back. */
+    public static void dismiss(Context context) {
         state(context).edit().remove(HOST).putBoolean(SEEN, true).apply();
     }
 
     /** What the card says for {@code host}, or null while the stream's settings are not Recommended's Auto. */
     static Text text(Context context, ComputerDetails host) {
         if (!SimpleProfile.allAuto(context)) return null;
-        PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context, host.uuid, host.caps, null, 0, null);
-        return new Text(context.getString(R.string.home_setup_title, host.displayName()),
-                // HDR as the stream starts with it: the switch, with this PC's own value over it.
-                values(context, config.width, config.height, config.fps, config.bitrate, config.enableHdr, config.videoFormat));
-    }
-
-    /** "2560×1440 · 120 FPS · 60 Mbps · HDR · codec chosen when the stream starts": the values a stream to the PC starts with. */
-    static String values(Context context, int width, int height, int fps, int bitrateKbps, boolean hdr,
-                         PreferenceConfiguration.FormatOption format) {
-        return StreamProfileSummary.values(context, width, height, fps, bitrateKbps)
-                + " · " + (hdr ? "HDR" : "SDR")
-                + " · " + codec(context, format);
-    }
-
-    private static String codec(Context context, PreferenceConfiguration.FormatOption format) {
-        switch (format) {
-            case FORCE_AV1: return "AV1";
-            case FORCE_HEVC: return "HEVC";
-            case FORCE_H264: return "H.264";
-            case FORCE_PYROWAVE: return "PyroWave";
-            default: return context.getString(R.string.home_setup_codec_auto);
-        }
+        return new Text(context.getString(R.string.home_setup_title),
+                context.getString(R.string.home_setup_line, host.displayName()));
     }
 }

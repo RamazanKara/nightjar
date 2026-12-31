@@ -258,12 +258,10 @@ public class UsbSetupFlowTest {
             ui.refused("The driver did not start.");
             assertEquals("The driver did not start.", message(latestDialog()));
             ui.timedOut();
-            // One sentence, with the rest behind Details.
+            // Where to look is on the page at once, not behind Details.
             AlertDialog late = latestDialog();
-            String whole = screen.getString(R.string.usb_setup_timeout);
-            assertTrue(message(late), whole.startsWith(message(late)));
-            late.findViewById(R.id.conn_error_details).performClick();
-            assertEquals(whole, message(late));
+            assertEquals(screen.getString(R.string.usb_setup_timeout), message(late));
+            assertNull(late.findViewById(R.id.conn_error_details));
         }
     }
 

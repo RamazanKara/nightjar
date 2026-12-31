@@ -27,7 +27,7 @@ Discovery does not cross guest networks, VLANs or VPNs. Add the PC by its addres
 ## PIN flow
 
 1. In Nightjar, select your PC and choose **Pair**. Leave the four digits on screen.
-2. Open the host on the PC. In Rubylight, a request such as **Bedroom TV wants to connect** replaces the QR code. If you see a banner, choose **Review in Devices**. You can also open **Devices → Pair a device → Use PIN**. Other hosts may put pairing in their settings.
+2. On the PC, click the message about the new device. Rubylight and most other hosts show one. Without a message, open the host yourself. In Rubylight, a request such as **Bedroom TV wants to connect** replaces the QR code. If you see a banner, choose **Review in Devices**. You can also open **Devices → Pair a device → Use PIN**. Other hosts have a **PIN** page in their web UI.
 3. Check that the request is from your device. Enter the PIN you see in Nightjar and choose **Approve** (**Pair device** on older hosts). If several devices are waiting, select the right request first.
 4. Wait for Nightjar to confirm the pairing, then open the PC's library. If a game is already running, use **Resume** to return to it.
 

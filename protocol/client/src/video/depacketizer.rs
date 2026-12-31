@@ -3,6 +3,7 @@
 //! `VideoDepacketizer.c` and Nightjar's `android_depacketizer.c` (PyroWave record envelopes).
 //! Modified 2026-12-30 for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to record the first whole frame skipped during startup and to go on after wrong numbers.
+//! Modified 2026-12-31 to put parameter sets that run over a packet's edge together again.
 
 mod annexb;
 mod pyrowave;
@@ -92,6 +93,10 @@ pub(super) struct Depacketizer {
     /// The SEI ranges a key frame's first packet holds back, kept for its capacity.
     held: Vec<Range<usize>>,
 
+    /// The first packet of a key frame ended within its headers. The frame keeps them as they
+    /// came, for [`Self::finish_split_headers`]. Set anew by each frame's first packet.
+    split_headers: bool,
+
     /// Packets of the frame in progress processed ahead of its last block
     /// ([`Self::queue_ahead`]), and the state from before the first of them.
     ahead: usize,
@@ -179,6 +184,7 @@ impl Depacketizer {
             pyro_last_block_ended: false,
             pyro_header_buf: Vec::new(),
             held: Vec::new(),
+            split_headers: false,
             ahead: 0,
             rewind_to: Rewind::default(),
         }
@@ -428,6 +434,7 @@ impl Depacketizer {
             self.decoding_frame = true;
             self.frame_type = FrameType::P;
             self.frame_after_invalidation = false;
+            self.split_headers = false;
             self.first_packet_receive_time_us = receive_time_us;
 
             // Some Sunshine versions send no PTS; synthesize one from the receive time.
@@ -553,14 +560,16 @@ impl Depacketizer {
 
         if self.codec != Codec::Opaque {
             if first_packet && self.is_idr_frame_start(data, cur) {
-                self.process_avc_hevc_payload_slow(data, cur, sei);
+                self.process_avc_hevc_payload_slow(data, cur, sei, last_packet);
             } else {
-                // Intel's H.264 Media Foundation encoder prepends a PPS to each P-frame.
+                // Intel's H.264 encoders prepend their PPS to each P-frame, one or several.
                 if first_packet && self.is_picture_parameter_set_nal(data, cur) {
                     if !sei.is_empty() {
                         self.queue_fragment(&data[sei]);
                     }
-                    Self::skip_to_next_nal_or_end(data, &mut cur);
+                    while self.is_picture_parameter_set_nal(data, cur) {
+                        Self::skip_to_next_nal_or_end(data, &mut cur);
+                    }
                 } else {
                     cur.length += cur.offset - sei.start;
                     cur.offset = sei.start;
@@ -583,9 +592,7 @@ impl Depacketizer {
         if last_packet {
             self.decoding_frame = false;
             self.next_frame_number = frame_index.wrapping_add(1);
-            if !first_packet && self.codec != Codec::Opaque {
-                self.finish_split_key_prefix();
-            }
+            self.finish_split_headers();
 
             if self.waiting_for_idr_frame || self.waiting_for_ref_inval_frame {
                 if self.waiting_for_idr_frame {
@@ -787,7 +794,7 @@ impl Depacketizer {
             }
             sei.end = cur.offset;
             if self.is_idr_frame_start(&gf.data, cur) {
-                self.process_avc_hevc_payload_slow(&gf.data, cur, sei);
+                self.process_avc_hevc_payload_slow(&gf.data, cur, sei, true);
             } else {
                 let mut had_pps = false;
                 if self.is_picture_parameter_set_nal(&gf.data, cur) {
@@ -795,7 +802,9 @@ impl Depacketizer {
                     if !sei.is_empty() {
                         self.queue_fragment(&gf.data[sei]);
                     }
-                    Self::skip_to_next_nal_or_end(&gf.data, &mut cur);
+                    while self.is_picture_parameter_set_nal(&gf.data, cur) {
+                        Self::skip_to_next_nal_or_end(&gf.data, &mut cur);
+                    }
                 } else {
                     cur.length += cur.offset - sei.start;
                     cur.offset = sei.start;
