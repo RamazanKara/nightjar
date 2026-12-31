@@ -3490,6 +3490,7 @@
 ["Remote use", "リモコンの用途"]
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "ストリーム中の Siri Remote の動作です。デフォルトは Nightjar だけを操作し、PC には何も送りません。マウスはクリックパッドで PC のポインターを動かします。テレビリモコンモードは方向、選択、戻る、再生を PC のアプリに送ります。"]
 ["TV remote mode", "テレビリモコンモード"]
+["Mouse mode. Press Play/Pause three times to switch back.", "マウスモード。再生/一時停止を3回押すと元に戻ります。"]
 ["Host processing", "ホストの処理"]
 ["Host to network", "ホストからネットワーク"]
 ["Display wait", "表示待ち"]

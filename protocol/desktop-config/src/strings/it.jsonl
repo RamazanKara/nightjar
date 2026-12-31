@@ -3490,6 +3490,7 @@
 ["Remote use", "Uso del telecomando"]
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Cosa fa il Siri Remote durante uno streaming. Predefinito controlla solo Nightjar e non invia nulla al PC. Mouse muove il puntatore del PC con il clickpad. Telecomando TV invia direzioni, Seleziona, Indietro e Riproduci all’app sul PC."]
 ["TV remote mode", "Telecomando TV"]
+["Mouse mode. Press Play/Pause three times to switch back.", "Modalità mouse. Premi Play/Pausa tre volte per tornare indietro."]
 ["Host processing", "Elaborazione host"]
 ["Host to network", "Dall’host alla rete"]
 ["Display wait", "Attesa display"]
