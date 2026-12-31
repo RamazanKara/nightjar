@@ -280,6 +280,7 @@ def main():
         shutil.copy2(ROOT / "LICENSE.txt", notices / "Nightjar-GPL-3.0.txt")
         shutil.copy2(ROOT / "CONTRIBUTORS.md", notices)
         shutil.copy2(DESKTOP / "assets/Figtree-OFL.txt", notices)
+        shutil.copy2(DESKTOP / "assets/EguiFonts-LICENSES.txt", notices)
         # sonora (BSD-3-Clause): the microphone's noise suppression and automatic gain.
         shutil.copy2(DESKTOP / "assets/NOTICE-SONORA.txt", notices)
         shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)

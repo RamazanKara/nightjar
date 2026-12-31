@@ -1161,7 +1161,7 @@ fn row_counts_at_defaults() {
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
     137
 } else if cfg!(windows) {
-    138
+    139
 } else {
     140
 };

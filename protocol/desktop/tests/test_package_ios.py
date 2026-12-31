@@ -452,6 +452,16 @@ class IosPackagingTests(unittest.TestCase):
             self.assertEqual(text, (DESKTOP / "assets/NOTICE-DECODERS.txt").read_text(encoding="utf-8"))
             for author in ("The ChromiumOS Authors", "Internet Security Research Group", "Cisco Systems", "Ralf Biedert"):
                 self.assertIn(author, text)
+            self.assertTrue((notices / "EguiFonts-LICENSES.txt").is_file())
+
+    def test_the_licences_of_eguis_fonts_are_those_of_the_locked_version(self):
+        """A new version can bring other fonts: compare its fonts/ folder with the text, then name it there."""
+        text = (DESKTOP / "assets/EguiFonts-LICENSES.txt").read_text(encoding="utf-8")
+        lock = (DESKTOP.parent / "Cargo.lock").read_text(encoding="utf-8")
+        version = lock.split('name = "epaint_default_fonts"\nversion = "', 1)[1].split('"', 1)[0]
+        self.assertIn(f"epaint_default_fonts {version}\n", text)
+        for font in ("Hack-Regular.ttf", "NotoEmoji-Regular.ttf", "Ubuntu-Light.ttf", "egui-icons.ttf"):
+            self.assertIn(font, text)
 
     def test_apple_tv_device_metadata_and_signer_platform(self):
         spec = package_ios.PLATFORMS["tvos"]

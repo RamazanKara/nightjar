@@ -761,6 +761,7 @@ def copy_licenses(notices, prefix):
     shutil.copy2(ROOT / "LICENSE.txt", notices / "Nightjar-GPL-3.0.txt")
     shutil.copy2(ROOT / "CONTRIBUTORS.md", notices)
     shutil.copy2(DESKTOP / "assets/Figtree-OFL.txt", notices)
+    shutil.copy2(DESKTOP / "assets/EguiFonts-LICENSES.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-SONORA.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
     shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)

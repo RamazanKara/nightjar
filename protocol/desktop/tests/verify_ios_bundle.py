@@ -484,6 +484,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
     for notice in (
         "Nightjar-GPL-3.0.txt",
         "Figtree-OFL.txt",
+        "EguiFonts-LICENSES.txt",
         "PluginFonts-OFL.txt",
         "NOTICE-SONORA.txt",
         "NOTICE-DECODERS.txt",
