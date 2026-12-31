@@ -44,7 +44,6 @@ class TextTest(unittest.TestCase):
     def test_a_candidates_text_promises_no_package_that_a_newer_one_replaces(self):
         body = apple.with_text("Notes", "8.3.1-rc.4", [])
         self.assertIn("the 8.3.1-rc.4 download follows here once its tests have passed, unless a newer beta comes first.", body)
-        self.assertNotIn("follows", apple.with_text(body, "8.3.1-rc.4", ["mac", "ios", "tvos"]))
         # plan compares this text with what published releases say.
         self.assertIn("follows here as soon as it is built and tested.", apple.with_text("Notes", VERSION, []))
 
@@ -72,12 +71,12 @@ class VerdictTest(unittest.TestCase):
 
 
 class PlanTest(unittest.TestCase):
-    def plan(self, *assets, tested="", tag="v8.0.3", results=("passed", "passed"), wait=False, draft=False, body="", busy=None):
+    def plan(self, *assets, tested="", tag="v8.0.3", results=("passed", "passed"), wait=False, draft=False, body="", tried=None):
         found = dict(tagName=tag, isDraft=draft, body=body, assets=[name if isinstance(name, dict) else dict(name=name) for name in assets])
         with tempfile.TemporaryDirectory() as folder, \
              mock.patch.object(apple, "release", return_value=found), \
              mock.patch.object(apple, "tests", **(dict(side_effect=results) if isinstance(results, type) else dict(return_value=dict(zip(apple.WORKFLOWS, results))))) as tests, \
-             mock.patch.object(apple, "release_at_work", return_value=busy), \
+             mock.patch.object(apple, "tried", return_value=tried), \
              mock.patch.dict(os.environ, GITHUB_OUTPUT=f"{folder}/out"), contextlib.redirect_stdout(io.StringIO()):
             apple.plan(types.SimpleNamespace(tag="", wait_for_tests=wait, tested=tested))
             self.tested = tests.call_args
@@ -85,7 +84,7 @@ class PlanTest(unittest.TestCase):
 
     def test_only_what_the_release_lacks_is_built(self):
         self.assertEqual(self.plan(DMG), dict(tag="v8.0.3", version="8.0.3", mac="false", ios="true", tvos="true",
-                                             repair="false", replace="true", cask="true"))
+                                             repair="false", cask="true"))
         self.assertEqual(self.tested.args, ("v8.0.3", False, ""))
         full = self.plan(DMG, IPA, TV)
         self.assertEqual((full["mac"], full["cask"], self.tested), ("false", "true", None))
@@ -119,27 +118,16 @@ class PlanTest(unittest.TestCase):
 
     def test_failed_tests_leave_a_candidate_without_packages_and_nothing_red(self):
         for results in (("failed", "passed"), ("waiting", "failed")):
-            result = self.plan(tag="v8.0.3-rc.4", results=results, wait=True)
-            self.assertEqual([result[job] for job in ("mac", "ios", "tvos", "replace")], ["false"] * 4)
+            self.assertEqual(self.plan(tag="v8.0.3-rc.4", results=results, wait=True)["mac"], "false")
         # Whoever starts it by hand is told.
         with self.assertRaisesRegex(SystemExit, "did not pass"):
             self.plan(tag="v8.0.3-rc.4", results=("failed", "passed"))
 
-    def test_a_candidate_waits_for_a_full_release_at_work(self):
-        busy = self.plan(tag="v8.0.4-rc.4", wait=True, busy="https://example.org/release")
-        self.assertEqual([busy[job] for job in ("mac", "ios", "tvos", "replace")], ["false"] * 4)
-        with self.assertRaisesRegex(SystemExit, "needs the Macs first"):
-            self.plan(tag="v8.0.4-rc.4", busy="https://example.org/release")
-        free = self.plan(tag="v8.0.4-rc.4", wait=True)
-        self.assertEqual([free[job] for job in ("mac", "ios", "tvos", "replace")], ["true"] * 4)
-        # No other run ever holds up a full release.
-        self.assertEqual(self.plan(wait=True, busy="https://example.org/release")["mac"], "true")
-
-    def test_a_run_takes_macs_from_candidates_only_when_it_replaces_them(self):
-        self.assertEqual(self.plan(DMG, IPA, TV)["replace"], "false")
-        # A release has deleted its candidates, so their builds end while its own tests still run.
-        self.assertEqual(self.plan(results=("waiting", "passed"), wait=True)["replace"], "true")
-        self.assertEqual(self.plan(tag="v8.0.3-rc.4", results=("waiting", "passed"), wait=True)["replace"], "false")
+    def test_a_candidate_gets_one_try_without_a_person(self):
+        self.assertEqual(self.plan(tag="v8.0.3-rc.4", wait=True)["mac"], "true")
+        self.assertEqual(self.plan(tag="v8.0.3-rc.4", wait=True, tried="https://example.org/run")["mac"], "false")
+        self.assertEqual(self.plan(tag="v8.0.3-rc.4", tried="https://example.org/run")["mac"], "true")
+        self.assertEqual(self.plan(wait=True, tried="https://example.org/run")["mac"], "true")
 
     def test_a_foreign_tag_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "no release tag"):
@@ -205,128 +193,51 @@ class PublishTest(unittest.TestCase):
 
 
 class CandidateTest(unittest.TestCase):
-    """The full release 8.3.0 is out; 8.3.1 is the next one."""
+    TAG = "v8.3.1-rc.4"
 
-    def setUp(self):
-        self.calls, self.runs, self.jobs, self.releases = [], {}, {}, []
-        patches = (mock.patch.object(apple, "gh", side_effect=self.gh),
-                   mock.patch.dict(os.environ, GITHUB_REPOSITORY="RamazanKara/nightjar"),
-                   contextlib.redirect_stdout(io.StringIO()))
-        for patch in patches:
-            patch.__enter__()
-            self.addCleanup(patch.__exit__, None, None, None)
+    def tried(self, title=f"Apple packages for {TAG}", number=2, attempt=1, conclusion="failure", mac="failure"):
+        def api(path):
+            if path.endswith("/runs/2/jobs?per_page=100"):
+                return dict(jobs=[dict(name="plan", conclusion="success"), dict(name="mac", conclusion=mac)])
+            self.assertIn("/workflows/release-apple.yml/runs?", path)
+            return dict(workflow_runs=[dict(id=number, display_title=title, run_attempt=attempt, conclusion=conclusion, html_url="page")])
 
-    def gh(self, *args):
-        path = args[1].removeprefix("repos/RamazanKara/nightjar/")
-        if args[0] == "api" and "/runs?" in path:
-            return json.dumps(dict(workflow_runs=self.runs.get(path.split("/")[2], [])))
-        if args[0] == "api" and "/jobs?" in path:
-            return json.dumps(dict(jobs=[dict(name=name, status=status) for name, status in self.jobs[int(path.split("/")[2])].items()]))
-        if args[0] == "api" and path.startswith("releases?"):
-            return json.dumps(self.releases)
-        self.calls.append(args)
-        return ""
+        with mock.patch.object(apple, "api", side_effect=api), \
+             mock.patch.dict(os.environ, GITHUB_REPOSITORY="RamazanKara/nightjar", GITHUB_RUN_ID="1"):
+            return apple.tried(self.TAG)
 
-    def at_work(self, number, title, workflow="release-apple.yml", status="in_progress", **jobs):
-        self.runs.setdefault(workflow, []).append(dict(id=number, display_title=title, status=status, html_url=f"run {number}"))
-        self.jobs[number] = dict(plan="completed", **jobs)
+    def test_only_a_run_that_needed_a_mac_was_a_try(self):
+        self.assertEqual(self.tried(), "page")
+        self.assertEqual(self.tried(conclusion="cancelled", mac="cancelled"), "page")
+        # retry-apple-runner.yml has just started it again.
+        self.assertEqual(self.tried(attempt=2, conclusion=None, mac=None), "page")
+        self.assertIsNone(self.tried(mac="skipped"))
+        self.assertIsNone(self.tried(conclusion="success"))
+        self.assertIsNone(self.tried(conclusion=None, mac=None))
+        self.assertIsNone(self.tried(title="Apple packages for v8.3.1-rc.40"))
+        self.assertIsNone(self.tried(number=1))
 
-    def cancelled(self, tag, builds="true"):
-        self.calls.clear()
-        apple.replace(types.SimpleNamespace(tag=tag, builds=builds))
-        self.assertTrue(all(call[:3] == ("api", "-X", "POST") and call[3].endswith("/cancel") for call in self.calls))
-        return [int(call[3].split("/")[-2]) for call in self.calls]
-
-    def test_newer_versions_come_later(self):
-        tags = ["v8.3.0", "v8.3.1-rc.2", "v8.3.1-rc.10", "v8.3.1", "v8.10.0-rc.1"]
-        self.assertEqual(sorted(reversed(tags), key=apple.key), tags)
-
-    def test_a_newer_candidate_replaces_an_older_build(self):
-        self.at_work(1, "Apple packages for v8.3.1-rc.9", mac="in_progress", ios="completed", tvos="queued")
-        self.at_work(2, "Apple packages for v8.3.1-rc.8", status="pending")
-        self.at_work(3, "Apple packages for v8.3.1-rc.10", mac="queued")
-        self.at_work(4, "Apple packages for v8.3.1-rc.11", mac="queued")
-        self.at_work(5, "Apple packages for v8.3.0", mac="in_progress")
-        self.at_work(6, "Apple packages for the latest release", mac="in_progress")
-        self.at_work(7, "Apple packages after the Mac tests of 0123456789", mac="in_progress")
-        self.at_work(8, "Build the Apple packages of main", mac="in_progress")
-        self.at_work(9, "Apple packages for v8.3.1-rc.7", status="completed", mac="completed")
-        self.assertEqual(self.cancelled("v8.3.1-rc.10"), [1, 2])
-
-    def test_a_run_that_publishes_ends_in_order(self):
-        self.at_work(1, "Apple packages for v8.3.1-rc.9", mac="completed", ios="completed", tvos="completed", publish="in_progress")
-        self.at_work(2, "Apple packages for v8.3.1-rc.8", mac="completed", ios="completed", tvos="completed", publish="queued")
-        self.assertEqual(self.cancelled("v8.3.1-rc.10"), [])
-        self.assertEqual(self.cancelled("v8.3.1"), [])
-
-    def test_a_full_release_takes_the_macs_from_every_candidate_once_it_builds(self):
-        self.at_work(1, "Apple packages for v8.3.1-rc.9", mac="in_progress")
-        self.at_work(2, "Apple packages for v8.3.2-rc.1", mac="in_progress")
-        self.assertEqual(self.cancelled("v8.3.1"), [1, 2])
-        self.assertEqual(self.cancelled("v8.3.1", builds="false"), [1])
-
-    def test_a_run_that_ended_meanwhile_does_not_stop_the_others(self):
-        self.at_work(1, "Apple packages for v8.3.1-rc.8", mac="queued")
-        self.at_work(2, "Apple packages for v8.3.1-rc.9", mac="queued")
-        ended, answer = [], self.gh
-
+    def main(self, tag, answer, failing="release not found"):
+        """Publishes with a release that disappears after `answer`."""
         def gh(*args):
-            if args[1] == "-X" and not ended:
-                ended.append(args)
-                raise subprocess.CalledProcessError(1, args, stderr="Cannot cancel a workflow run that is completed")
-            return answer(*args)
+            if args[:2] == ("release", "view") and answer:
+                return answer.pop()
+            raise subprocess.CalledProcessError(1, ["gh", *args], stderr=failing)
 
-        with mock.patch.object(apple, "gh", side_effect=gh):
-            self.assertEqual(self.cancelled("v8.3.1-rc.10"), [2])
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(apple, "gh", side_effect=gh), \
+             mock.patch("sys.argv", ["", "publish", "--tag", tag, "--dir", folder]), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            Path(folder, apple.packages(tag[1:])["mac"][0]).write_text("image")
+            apple.main()
+            return out.getvalue()
 
-    def test_a_full_release_is_at_work_while_it_needs_a_mac(self):
-        self.at_work(1, "Apple packages for v8.3.1-rc.9", mac="in_progress")
-        self.at_work(2, "Build the Apple packages of main", mac="in_progress")
-        self.at_work(3, "Retry v8.3.1-rc.9", "retry-apple-runner.yml")
-        # The run that starts a candidate is still going by then, and the one of a Mac test needs no Mac itself.
-        self.at_work(4, "Apple packages after the Mac tests of 0123456789", mac="completed", ios="completed", candidate="in_progress")
-        self.assertIsNone(apple.release_at_work())
-        self.at_work(5, "Apple packages for v8.3.0", mac="completed", ios="queued")
-        self.assertEqual(apple.release_at_work(), "run 5")
-
-    def test_a_full_release_that_gets_another_try_is_at_work(self):
-        for title in ("Retry v8.3.0", "Retry the latest release"):
-            self.runs.clear()
-            self.at_work(1, title, "retry-apple-runner.yml")
-            self.assertEqual(apple.release_at_work(), "run 1", title)
-
-    def started(self, *releases):
-        self.calls.clear()
-        self.releases = [dict(tag_name=tag, draft=tag.startswith("draft"), body=body, assets=[
-            dict(name=name, state="uploaded") for name in assets]) for tag, assets, body in releases]
-        apple.candidate(None)
-        return [call for call in self.calls]
-
-    def test_the_newest_candidate_gets_a_run_while_it_lacks_a_package(self):
-        version = "8.3.1-rc.10"
-        names = [name for name, _ in apple.packages(version).values()]
-        full, older = ("v8.3.0", [], None), ("v8.3.1-rc.9", [], None)
-        start = [("workflow", "run", "release-apple.yml", "--ref", "main", "-f", "tag=v8.3.1-rc.10", "-f", "wait_for_tests=true")]
-        self.assertEqual(self.started(older, ("v8.3.1-rc.10", [], None), full), start)
-        self.assertEqual(self.started(older, ("v8.3.1-rc.10", names[:2], None), full), start)
-        done = apple.with_text("Notes", version, ["mac", "ios", "tvos"])
-        self.assertEqual(self.started(older, ("v8.3.1-rc.10", names, done), full), [])
-        # Its packages are there, but not the text that names them.
-        self.assertEqual(self.started(("v8.3.1-rc.10", names, apple.with_text("Notes", version, [])), full), start)
-
-    def test_a_candidate_that_a_full_release_replaced_gets_none(self):
-        self.assertEqual(self.started(("v8.3.0-rc.7", [], None), ("v8.3.0", [], None)), [])
-        self.assertEqual(self.started(), [])
-
-    def test_a_candidate_that_is_gone_ends_quietly(self):
-        gone = subprocess.CalledProcessError(1, ["gh"], stderr="release not found")
-        with mock.patch.object(apple, "gh", side_effect=gone), tempfile.TemporaryDirectory() as folder, \
-             mock.patch.dict(os.environ, GITHUB_OUTPUT=f"{folder}/out"):
-            apple.publish(types.SimpleNamespace(tag="v8.3.0-rc.7", dir=Path(folder)))
-            apple.plan(types.SimpleNamespace(tag="v8.3.0-rc.7", wait_for_tests=True, tested=""))
-            self.assertIn("tag=\nversion=\nmac=false\nios=false\ntvos=false\n", Path(folder, "out").read_text())
+    def test_a_candidate_that_a_full_release_deleted_ends_quietly(self):
+        there = json.dumps(dict(tagName=self.TAG, isPrerelease=True, body="Notes", assets=[]))
+        self.assertIn("is gone", self.main(self.TAG, []))
+        self.assertIn("is gone", self.main(self.TAG, [there]))
+        for tag, answer, failing in (("v8.3.1", [], "release not found"), (self.TAG, [], "HTTP 502"), (self.TAG, [there, there], "HTTP 502")):
             with self.assertRaises(subprocess.CalledProcessError):
-                apple.publish(types.SimpleNamespace(tag="v8.3.0", dir=Path(folder)))
+                self.main(tag, answer, failing)
 
 
 class TestedCommitTest(unittest.TestCase):

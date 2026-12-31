@@ -1,24 +1,18 @@
 name: Release Apple
-# scripts/apple_release.py and retry-apple-runner.yml find a candidate's runs by the tag at the end of this name.
-run-name: >-
-  ${{ inputs.build_only && 'Build the Apple packages of main' ||
-  github.event_name == 'repository_dispatch' && format('Apple packages after the Mac tests of {0}', github.event.client_payload.sha) ||
-  format('Apple packages for {0}', inputs.tag || 'the latest release') }}
+# scripts/apple_release.py finds a candidate's earlier runs by this name. The others keep GitHub's own.
+run-name: ${{ inputs.tag && !inputs.build_only && format('Apple packages for {0}', inputs.tag) || '' }}
 
 # Adds the Mac, iPhone, iPad and Apple TV packages to a release that is already out, so that nobody
-# waits for a Mac runner. release.yml starts this for a stable tag and for a release candidate. It builds only what
-# the release still lacks, and only once the Mac tests of the same code passed in RamazanKara/Rubylight; if they are
-# still running, Rubylight's nightjar-apple.yml starts it again when they end: that run looks after the latest full
-# release, and then starts one for the newest candidate. A failed Mac test stops these packages only.
-#
-# Macs are scarce, and a full release comes first: a candidate doesn't start while one is building, and is started
-# again after it. A full release that builds cancels every candidate's build, a newer candidate the older ones'. A run
-# that is publishing always ends in order. A candidate whose tests failed gets no packages and turns nothing red.
+# waits for a Mac runner. release.yml starts this for a stable tag and for a release candidate. It builds only what the release still
+# lacks, and only once the Mac tests of the same code passed in RamazanKara/Rubylight; if they are still
+# running, Rubylight's nightjar-apple.yml starts it again when they end. A failed Mac test stops these packages only.
+# Candidates have a group of their own: one builds at a time, and only the newest one waits. Each gets one try without
+# a person, once its tests have passed. A full release neither waits for them nor stops them.
 # scripts/apple_release.py decides and publishes; the workflow and its scripts come from main, the
 # app from the tag. Nightjar for Mac offers an update, and Homebrew gets it, once its disk image is there.
 #
-# By hand: with a tag it builds what that release lacks. When nothing is missing it only brings the Homebrew tap
-# up to date. With build_only it builds main and publishes nothing.
+# By hand: with a tag it builds what that release lacks. When nothing is missing it only brings the Homebrew tap up to date. With build_only
+# it builds main and publishes nothing.
 
 on:
   workflow_dispatch:
@@ -42,9 +36,9 @@ permissions:
   contents: read
 
 # One group for each release or tested commit: GitHub keeps a single waiting run in a group, and a Mac run of
-# other code must not push out the one a release waits for. Publishing has a group of its own below.
+# other code must not push out the one a release waits for. That is what candidates want, so they share one. Publishing has a group of its own below.
 concurrency:
-  group: release-apple-${{ inputs.tag || github.event.client_payload.sha || 'latest' }}${{ inputs.build_only && '-build' || '' }}
+  group: release-apple-${{ contains(inputs.tag, '-rc.') && 'candidate' || inputs.tag || github.event.client_payload.sha || 'latest' }}${{ inputs.build_only && '-build' || '' }}
   cancel-in-progress: false
 
 defaults:
@@ -52,12 +46,28 @@ defaults:
     shell: bash # -e -o pipefail
 
 jobs:
+  candidate:
+    # The Mac tests that ended may be those the newest candidate waits for: its own run looks.
+    if: github.event_name == 'repository_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # lists the releases
+      actions: write # starts this workflow
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release list --exclude-drafts --json tagName --jq '[.[].tagName | select(contains("-rc."))][0] // empty')
+          if [ -n "$tag" ]; then gh workflow run release-apple.yml --ref main -f "tag=$tag" -f wait_for_tests=true; fi
+
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write # `gh release view` of a draft
-      actions: read # whether a full release is building
+      actions: read # a candidate's earlier runs
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       ref: ${{ steps.plan.outputs.tag || github.sha }}
@@ -66,7 +76,6 @@ jobs:
       ios: ${{ steps.plan.outputs.ios }}
       tvos: ${{ steps.plan.outputs.tvos }}
       repair: ${{ steps.plan.outputs.repair }}
-      replace: ${{ steps.plan.outputs.replace }}
       cask: ${{ steps.plan.outputs.cask }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -90,25 +99,6 @@ jobs:
           flags=()
           if [ "$WAIT" = true ]; then flags+=(--wait-for-tests); fi
           python3 scripts/apple_release.py plan --tag "$TAG" --tested "$TESTED" "${flags[@]}"
-
-  replace:
-    # Beside the builds, which don't wait for it: it only frees Macs.
-    needs: plan
-    if: needs.plan.outputs.replace == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write # cancels the runs of replaced candidates
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.plan.outputs.tag }}
-      BUILDS: ${{ needs.plan.outputs.mac == 'true' || needs.plan.outputs.ios == 'true' || needs.plan.outputs.tvos == 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - run: python3 scripts/apple_release.py replace --tag "$TAG" --builds "$BUILDS"
 
   mac:
     # The Mac desktop client: protocol/desktop/package-macos.py builds the release Nightjar.app
@@ -395,34 +385,14 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          TAG: ${{ inputs.tag }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do
             case "$result" in
               success | skipped) ;;
-              *) exec gh workflow run retry-apple-runner.yml -R "$GITHUB_REPOSITORY" --ref main -f "run=$GITHUB_RUN_ID" -f "tag=$TAG" ;;
+              *) exec gh workflow run retry-apple-runner.yml -R "$GITHUB_REPOSITORY" --ref main -f "run=$GITHUB_RUN_ID" ;;
             esac
           done
-
-  candidate:
-    # The newest candidate's packages get a run of their own once this one needs no Mac any more: its tests may have
-    # ended just now, or it gave way to this release. Also when this release could not be built.
-    needs: [plan, mac, ios, tvos, publish]
-    if: ${{ !cancelled() && !inputs.build_only && !contains(inputs.tag, '-') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write # starts this workflow
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - run: python3 scripts/apple_release.py candidate
 
   homebrew:
     # Also when nothing was missing: that is how a tap that stayed behind catches up.

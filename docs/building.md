@@ -222,12 +222,7 @@ Use only trusted Nightjar builds as signing inputs. Before signing, `scripts/win
 
 The Mac, iPhone, iPad and Apple TV packages follow into the published release, so that no release waits for a Mac runner. [`release-apple.yml`](../.github/workflows/release-apple.yml) starts after a stable release and after each release candidate. It builds only what the release lacks, and only once the Mac tests of the same code passed in Rubylight (`nightjar-macos.yml`, `nightjar-ios.yml`). While they still run it ends, and starts again when they end. When they failed, it turns red and only these packages are missing: fix the cause on main and release the fix. It looks after the latest release and the newest candidate only; for an older one start it by hand.
 
-**Release candidates** come second, because Macs are scarce:
-
-- A candidate doesn't start while a full release is building. That release's run starts the newest candidate's when it is done (job `candidate`), and so does every Mac test run of main that ends.
-- A full release that builds cancels every candidate's build, and a candidate that builds cancels the older ones' (job `replace`). A run that is publishing ends in order.
-- When a candidate's tests failed, or a newer push to main cancelled them, it stays without these packages and the run only warns. The next candidate gets its own.
-- Nightjar offers a beta on a Mac, iPhone, iPad or Apple TV only once that device's package is there. AltStore's source and the Homebrew cask stay with full releases.
+**Release candidates** build one at a time, and only the newest one waits. A full release runs beside them. Each candidate gets one try once its tests have passed. If its tests failed, or a newer push to main cancelled them, the run only warns; if a package failed, start it by hand. A candidate that a full release has deleted meanwhile ends quietly. Nightjar offers a beta on a Mac, iPhone, iPad or Apple TV only once that device's package is there. AltStore's source and the Homebrew cask stay with full releases.
 
 - **`mac`** builds the Apple Silicon slice (with `--pyrowave-metal`) and the Intel one with `protocol/desktop/package-macos.py --zip` on one Apple Silicon Mac, starts and checks the first, inspects the second, and merges them with `protocol/desktop/package-macos-universal.py` into one `.dmg` with `Nightjar.app` and an `Applications` shortcut.
 - **`ios`** and then **`tvos`** build the `.ipa` files with `protocol/desktop/package-ios.py --ipa` and check them with `protocol/desktop/tests/verify_ios_bundle.py`.

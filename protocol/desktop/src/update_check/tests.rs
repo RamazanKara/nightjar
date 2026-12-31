@@ -133,6 +133,7 @@ fn beta_releases_offer_the_newest_version_with_this_copys_package() {
         CopyKind::Installed,
         CopyKind::MacApp(PathBuf::from("/Applications/Nightjar.app")),
         CopyKind::Sideloaded("ios"),
+        CopyKind::Sideloaded("macos"),
     ];
     for copy in &copies {
         let pick = |entries: &[String], current: &str| {

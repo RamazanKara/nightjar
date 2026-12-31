@@ -1,6 +1,4 @@
 name: Retry unavailable Apple release runners
-# Ends with a candidate's tag: without one a candidate gives way to this run (scripts/apple_release.py).
-run-name: Retry ${{ inputs.tag || 'the latest release' }}
 
 # release-apple.yml starts this at its end when a job got no Mac. A workflow_run trigger would miss
 # the runs that matter most: GitHub sends no such event for a run that release.yml started with GITHUB_TOKEN.
@@ -11,10 +9,6 @@ on:
         description: ID of the Release Apple run
         type: string
         required: true
-      tag:
-        description: The tag that run was started with, if any
-        type: string
-        default: ''
 
 # Read only GitHub's run metadata. Never check out the run's ref or load its artifacts.
 permissions:
@@ -55,8 +49,7 @@ jobs:
           # already. Only retry when every unsuccessful job was waiting for a runner.
           result = api(f"{path}/jobs?per_page=100")
           jobs = result["jobs"]
-          # What release-apple.yml does for candidates never costs a release its next try.
-          failed = [j for j in jobs if j["conclusion"] not in ("success", "skipped") and j["name"] not in ("replace", "candidate")]
+          failed = [j for j in jobs if j["conclusion"] not in ("success", "skipped")]
           if not failed or len(jobs) != result["total_count"]:
               raise SystemExit(0)
           for job in failed:
@@ -67,21 +60,6 @@ jobs:
               if not any(a["message"].startswith("The job was not acquired by Runner of type hosted")
                          for a in annotations):
                   raise SystemExit(0)
-
-          # A candidate never takes a Mac from what came after it, nor from a full release that is still building.
-          def replaced_by(other):
-              newer = other["id"] > run["id"]
-              if (other["id"] == run["id"] or not other["display_title"].startswith("Apple packages")
-                      or not newer and (other["status"] == "completed" or "-rc." in other["display_title"])):
-                  return False
-              macs = [j for j in api(f"actions/runs/{other['id']}/jobs?per_page=100")["jobs"] if j["name"] in ("mac", "ios", "tvos")]
-              return any(j["conclusion"] != "skipped" if newer else j["status"] != "completed" for j in macs)
-
-          if "-rc." in run["display_title"]:
-              for other in api("actions/workflows/release-apple.yml/runs?per_page=100")["workflow_runs"]:
-                  if replaced_by(other):
-                      print(f"::notice::{other['html_url']} took the place of {run['html_url']}")
-                      raise SystemExit(0)
 
           # Don't race a maintainer's rerun.
           current = api(path)
