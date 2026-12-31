@@ -1047,4 +1047,6 @@ fn a_tunnel_never_connects_from_a_port_kept_for_a_tailnet_device() {
     assert!(crate::peers::is_tunnelled(source));
     assert!(!crate::peers::on_tailnet(pairing_peer(source).ip()));
     drop(mark);
+    // The host may still read what the connection sent just before it closed.
+    assert!(crate::peers::is_tunnelled(source));
 }
