@@ -473,7 +473,8 @@ final class GameVideoOutput {
 
     /**
      * Starts, moves or ends the layer over the video: kept for the whole stream on the TVs of
-     * {@link #keepsLayerOverVideo}, elsewhere while the CompositorWatch asks for it. It sits in the window that
+     * {@link #keepsLayerOverVideo}, from before the connection starts, because the first pictures show before
+     * the stream counts as connected; elsewhere while the CompositorWatch asks for it. It sits in the window that
      * holds the video (an external display's while the video is there). Paused, in picture-in-picture, input only
      * or after the stream it is gone.
      */
@@ -510,7 +511,7 @@ final class GameVideoOutput {
                 ? com.limelight.ui.CompositorHeartbeat.INTERVAL_MS
                 : com.limelight.ui.CompositorHeartbeat.STREAM_INTERVAL_MS;
         boolean show = holder != null && keepalive && refresh.refreshHeartbeat == null
-                && game.connected && activeWindow && !game.isDestroyed()
+                && (game.connected || steady && game.connecting) && activeWindow && !game.isDestroyed()
                 && (game.app == null || game.app.getRole() != NvApp.Role.INPUT_ONLY);
         if (compositorHeartbeat != null
                 && (!show || !compositorHeartbeat.matchesStreamTarget(holder, surfaceView, preferView, intervalMs))) {

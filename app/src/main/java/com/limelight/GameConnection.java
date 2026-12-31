@@ -913,6 +913,7 @@ final class GameConnection {
             }
             game.attemptedConnection = true;
             game.connecting = true;
+            game.videoOutput.updateCompositorHeartbeat();
             LimeLog.info("Stream starting");
             UiHelper.notifyStreamConnecting(game);
             game.decoderRenderer.setRenderTarget(game.videoSurface, game.renderView.getWidth(), game.renderView.getHeight());
