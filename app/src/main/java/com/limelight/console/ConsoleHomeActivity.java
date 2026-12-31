@@ -585,6 +585,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (source == null) return;
         InputSource.remember(source);
         if (hints != null) hints.onInput(source, vendor);
+        if (chrome != null) chrome.fitHints();
     }
 
     @Override

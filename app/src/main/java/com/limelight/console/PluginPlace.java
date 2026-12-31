@@ -77,18 +77,18 @@ final class PluginPlace {
 
     /**
      * The places for a page whose content is {@code width} by {@code height} pixels between its margins and bars. {@code cover} is the
-     * player's size of a cover.
+     * player's size of a cover, {@code hints} what the button hints take of the page's foot.
      */
-    static PluginPlace of(PluginContext look, boolean game, int width, int height, float cover, Part part) {
+    static PluginPlace of(PluginContext look, boolean game, int width, int height, int hints, float cover, Part part) {
         PageMetrics m = PageMetrics.of(look);
         float unit = unit(m);
         JSONObject page = game ? look.game : look.home;
-        String key = System.identityHashCode(page) + ":" + width + "x" + height + "@" + unit + ":" + cover + game + part
+        String key = System.identityHashCode(page) + ":" + width + "x" + height + "-" + hints + "@" + unit + ":" + cover + game + part
                 + look.getResources().getConfiguration().fontScale + m.form;
         PluginPlace known = KNOWN.get(key);
         if (known != null) return known;
         try {
-            JSONObject room = new JSONObject().put("width", width / unit).put("height", height / unit)
+            JSONObject room = new JSONObject().put("width", width / unit).put("height", height / unit).put("hints", hints / unit)
                     .put("text", look.getResources().getConfiguration().fontScale).put("cover", cover)
                     .put("gap", 2 * look.getResources().getDimension(R.dimen.cover_inset) / unit)
                     .put("aside", game ? Math.max(GamePage.aside(look, m, width), m.px(GameAbout.BETWEEN_TILES)) / unit : 0)

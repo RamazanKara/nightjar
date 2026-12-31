@@ -61,7 +61,7 @@ final class PluginLibrary {
         PluginContext look = PluginContext.of(context);
         if (look == null) return null;
         int inset = context.getResources().getDimensionPixelSize(com.limelight.R.dimen.cover_inset);
-        return PluginPlace.of(look, false, Math.max(1, width - 2 * inset), height, scale, part);
+        return PluginPlace.of(look, false, Math.max(1, width - 2 * inset), height, 0, scale, part);
     }
 
     static int height(Context context, int width) {

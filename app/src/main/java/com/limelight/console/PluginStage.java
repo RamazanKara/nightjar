@@ -228,10 +228,10 @@ final class PluginStage {
      * Places everything in {@code height} pixels under {@code bar} and says where the stage ends. {@code alone}: the stage fills them,
      * for its half of a folded screen.
      */
-    int measure(int width, int left, int right, int bar, int height, boolean alone) {
+    int measure(int width, int left, int right, int bar, int height, int hints, boolean alone) {
         int start = left + stage.side(width);
         int room = Math.max(1, width - start - right - stage.side(width));
-        PluginPlace p = PluginPlace.of(look, detail, room, height, detail ? 1f : PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE);
+        PluginPlace p = PluginPlace.of(look, detail, room, height, hints, detail ? 1f : PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE);
         int x = start + p.pad, inner = Math.max(1, room - p.pad * 2), y = bar + p.top + p.pad;
         // What the words, the picture and Play may take of the first screen.
         int screen = height - p.top - p.foot - 2 * p.pad;

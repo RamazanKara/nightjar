@@ -53,6 +53,7 @@ fn room(ctx: &egui::Context, over: f32, cover: f32, game: bool, part: Part) -> R
         cover,
         gap: covers::cover_gap(Form::of(ctx)),
         aside: 0.0,
+        hints: 0.0,
         tv: Form::of(ctx) == Form::Tv,
         game,
         part,

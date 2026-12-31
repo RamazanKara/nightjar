@@ -203,7 +203,7 @@ final class HomeFocusManager {
             fitColumns(host.list().getWidth());
             return;
         }
-        PluginPlace place = PluginPlace.of(look, false, content, room, host.view().coverScale(activity), part);
+        PluginPlace place = PluginPlace.of(look, false, content, room, 0, host.view().coverScale(activity), part);
         int slot = place.shelf + 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
         // Whole columns end at the margin: the pixels that rounding left over go to the first covers. A narrow page's shelf runs on.
         int spare = content + slot - place.shelf - place.columns * slot;

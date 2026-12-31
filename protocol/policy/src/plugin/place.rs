@@ -19,6 +19,8 @@ pub struct Room {
     pub gap: f32,
     /// Between the two columns under a game's stage; 0 where they stand under each other.
     pub aside: f32,
+    /// What the button hints take of a page's foot while keys are in use: Home's first row ends over them.
+    pub hints: f32,
     pub tv: bool,
     pub game: bool,
     pub part: Part,
@@ -33,6 +35,7 @@ impl Default for Room {
             cover: 1.0,
             gap: 16.0,
             aside: 0.0,
+            hints: 0.0,
             tv: false,
             game: false,
             part: Part::Whole,
@@ -138,6 +141,7 @@ impl Room {
             cover: within(self.cover, 0.25, 4.0),
             gap: within(self.gap, 0.0, 32.0),
             aside: within(self.aside, 0.0, width * 0.5),
+            hints: within(self.hints, 0.0, 200.0),
             ..*self
         }
     }
@@ -335,7 +339,11 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     } else {
         72.0
     };
-    let under = if room.alone() { 0.0 } else { cells.row + next };
+    let under = if room.alone() {
+        0.0
+    } else {
+        cells.row + room.hints.max(next)
+    };
     // What the first row leaves. A page with room to spare still keeps the stage to its share.
     let share = match page.stage {
         _ if room.alone() => 1.0,

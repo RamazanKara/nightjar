@@ -252,15 +252,17 @@ public final class GameStage extends ViewGroup {
     }
 
     /** The page's height between its bars, in pixels, and whether the stage has it to itself. */
-    private int roomHeight, paneFoot;
+    private int roomHeight, paneFoot, overLine;
 
     /**
      * How high the page is between the bar and what stands at its foot. {@code paneFoot} is where the stage's half of a folded screen
      * ends, from the window's top: the stage fills it; 0 for a flat page.
      */
     void setRoom(int height, int paneFoot) {
-        if (roomHeight == height && this.paneFoot == paneFoot) return;
+        int line = HomeHints.overLine(metrics);
+        if (roomHeight == height && this.paneFoot == paneFoot && overLine == line) return;
         roomHeight = height;
+        overLine = line;
         this.paneFoot = paneFoot;
         requestLayout();
     }
@@ -296,7 +298,7 @@ public final class GameStage extends ViewGroup {
         int width = MeasureSpec.getSize(widthSpec);
         if (plugin != null) {
             int room = roomHeight > 0 ? roomHeight : PluginPlace.windowHeight(getContext()) - barFoot;
-            stageFoot = plugin.measure(width, insetLeft, insetRight, barFoot + over, paneFoot > 0 ? paneFoot - barFoot - over : room - over, paneFoot > 0);
+            stageFoot = plugin.measure(width, insetLeft, insetRight, barFoot + over, paneFoot > 0 ? paneFoot - barFoot - over : room - over, overLine, paneFoot > 0);
             setMeasuredDimension(width, stageFoot);
             return;
         }

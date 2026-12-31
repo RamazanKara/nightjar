@@ -72,6 +72,9 @@ final class HomeChrome {
     private final int underRing;
     /** What a look's rows keep free over a TV's button hints beyond that, as the end of a shelf does. */
     private final int overHints;
+    /** What the page keeps free for the hints of a pad or a keyboard, 0 for touch, and whether it ever did: only then are a look's rows looked at. */
+    private int overLine;
+    private boolean hinted;
     private boolean placed;
     private HomeSearch search;
 
@@ -143,7 +146,9 @@ final class HomeChrome {
             }
 
             @Override public void onScrollStateChanged(RecyclerView view, int state) {
-                if (fixedStage != null && state == RecyclerView.SCROLL_STATE_IDLE) fadeHeadings();
+                if (state != RecyclerView.SCROLL_STATE_IDLE) return;
+                if (fixedStage != null) fadeHeadings();
+                else endOverHints();
             }
         });
         list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -220,7 +225,7 @@ final class HomeChrome {
         com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(list.getContext());
         if (look == null || fold != null || fixedStage != null || !metrics.phone()) return false;
         int width = PluginPlace.windowWidth(activity) - left - right - 2 * metrics.marginPx();
-        return PluginPlace.of(look, false, Math.max(1, width), PluginPlace.roomHeight(frame, top), 1f, PluginPlace.Part.WHOLE).dock;
+        return PluginPlace.of(look, false, Math.max(1, width), PluginPlace.roomHeight(frame, top), 0, 1f, PluginPlace.Part.WHOLE).dock;
     }
 
     /**
@@ -326,6 +331,7 @@ final class HomeChrome {
         // In half a screen the list starts at the fold itself.
         int from = pageLeft == left ? left : 0, to = pageRight == right ? right : 0;
         int room = PluginPlace.roomHeight(frame, pageTop);
+        overLine = HomeHints.overLine(metrics);
         // Nothing covers the top of a list that has the stage over it or beside it.
         page.placeStage(left, frame.windowTop(), right, television || split() ? 0 : top, room, from + side, to + side);
         // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
@@ -455,6 +461,7 @@ final class HomeChrome {
         View start = rows == null ? null : rows.findViewByPosition(0);
         boolean empty = list.getChildCount() == 0 || list.getVisibility() != View.VISIBLE || destinations.showingWork();
         if (fixedStage != null) fadeHeadings();
+        else endOverHints();
         if (fixedStage == null) {
             // In half a screen nothing scrolls under the bar.
             frame.setScroll(empty || fold != null ? 0 : start == null ? Integer.MAX_VALUE
@@ -495,6 +502,34 @@ final class HomeChrome {
             float shown = 1f + (float) over / metrics.px(HEADING_FADE_DP);
             if (list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) shown = shown >= .5f ? 1f : 0f;
             line.setAlpha(Math.max(HEADING_GONE, Math.min(1f, shown)));
+        }
+    }
+
+    /** The hints came with a key or went with a touch: the first row ends over them, or has the whole page again. */
+    void fitHints() {
+        if (!placed || overLine == HomeHints.overLine(metrics)) return;
+        placeList();
+        followList();
+    }
+
+    /** What comes after a look's first row shows whole over the hints or stays away until the page scrolls to it, as over a TV's. */
+    private void endOverHints() {
+        boolean keys = overLine > 0 && com.limelight.ui.PluginContext.of(list.getContext()) != null;
+        if (!(hinted |= keys)) return;
+        Rect at = new Rect();
+        int end = list.getHeight() - list.getPaddingBottom(), first = Integer.MAX_VALUE;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View row = list.getChildAt(i), cover = row.findViewById(shelves ? R.id.shelf_cards : R.id.console_cover_frame);
+            View words = row.findViewById(shelves ? R.id.shelf_title : cover == null ? R.id.section_title : R.id.console_title);
+            if (words == null) continue;
+            int foot = words.isShown() ? in(words, at).bottom : 0;
+            if (cover != null) {
+                foot = Math.max(foot, in(cover, at).bottom);
+                first = Math.min(first, at.top);
+            }
+            float shown = !keys || cover != null && at.top == first ? 1f : 1f + (float) (end - foot) / metrics.px(HEADING_FADE_DP);
+            if (list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) shown = shown >= .5f ? 1f : 0f;
+            row.setAlpha(Math.max(HEADING_GONE, Math.min(1f, shown)));
         }
     }
 
