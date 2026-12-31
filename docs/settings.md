@@ -77,7 +77,7 @@ Tier: Main rows show when a section opens; More rows fold behind the section's l
 
 | Setting / preference key | Tier | Default | Choices and units | When to change or use |
 | --- | --- | --- | --- | --- |
-| Stick dead zone<br>`seekbar_deadzone` | More | 7% | -30%–20%; step 1% | Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top. |
+| Stick dead zone<br>`seekbar_deadzone` | More | 7% | -30%–20%; step 1% | Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top. A Look (Stick) touch zone does not use this; it has its own **Skip the game's dead zone**, 0–40%. |
 | Stick outer dead zone<br>`seekbar_stick_outer_deadzone` | More | 0% | 0%–50%; step 1% | Reaches full stick deflection before the physical edge. Raise it if a stick falls short of full speed at the rim; it reduces room for fine outer aim, so leave it at 0 otherwise. |
 | Trigger dead zone<br>`seekbar_trigger_deadzone` | More | 2% | 0%–30%; step 1% | Raise if a resting trigger presses by itself; lower so light presses register. 0% sends every press. Games can add their own deadzone on top. |
 | Calibrate analog sticks<br>`controller_stick_calibration` | More | No stored default | Action | Samples analog stick rest center and full-circle outer range per connected controller to eliminate drift and restore full deflection before deadzone math runs. Saved per controller; reset anytime if you replace or recalibrate a pad. |

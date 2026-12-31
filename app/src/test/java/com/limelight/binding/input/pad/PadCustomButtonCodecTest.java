@@ -251,12 +251,20 @@ public class PadCustomButtonCodecTest {
         assertEquals(before.replace(",0.08,", ",0.90,"), layout.serialize());
     }
 
+    /** A Look (Stick) zone from 8.3: whatever its unused deadzone says, it reads as before and skips the same 10 %. */
     @Test public void savedLooksWithoutAChoiceStayAsTheyAre() {
-        for (float deadzone : new float[]{0, .08f, .20f, .40f}) {
-            PadTouchZone zone = saved(PadTouchZone.Kind.LOOK_STICK, deadzone, PadTouchZone.DEFAULT_GAME_DEADZONE, false);
-            assertEquals(deadzone, zone.deadzone, .001f);
-            assertEquals(10, zone.gameDeadzonePercent);
+        for (boolean json : new boolean[]{false, true}) {
+            for (int percent = 0; percent <= 40; percent++) {
+                PadTouchZone zone = saved(PadTouchZone.Kind.LOOK_STICK, percent / 100f, PadTouchZone.DEFAULT_GAME_DEADZONE, json);
+                assertEquals(percent / 100f, zone.deadzone, .001f);
+                assertEquals(10, zone.gameDeadzonePercent);
+            }
         }
+        PadLayout layout = new PadLayout();
+        layout.addTouchZone(new PadTouchZone("look", PadTouchZone.Kind.LOOK_STICK, 0, 0, 1, 1));
+        PadTouchZone negative = PadLayout.parse(layout.serialize().replace(",0.08,", ",-0.20,")).touchZone("look");
+        assertEquals("8.3 read a negative one as 0 as well", 0, negative.deadzone, 0);
+        assertEquals(10, negative.gameDeadzonePercent);
     }
 
     @Test public void polishFieldsRoundTripThroughWireAndJson() {
