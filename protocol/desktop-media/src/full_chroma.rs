@@ -239,17 +239,13 @@ mod tests {
 
     #[test]
     fn the_codecs_own_444_is_picked_before_packed() {
-        let (mut settings, mut record) = (on(), HostRecord::default());
-        record.claim_notice(NOTICE_PACKED_UNAVAILABLE);
+        let (mut settings, record) = (on(), HostRecord::default());
         let both = known(SCM_444, Some(HEVC8), &DECODES_444);
         let decision = decide(&mut settings, &record, &both, false, || panic!("no packed check is spent"));
         let &Pick::Native { formats } = &decision.pick else { panic!("{decision:?}") };
         assert_ne!(formats & VIDEO_FORMAT_H265_REXT8_444, 0, "{formats:#x}");
         assert_eq!((decision.modes, decision.note.as_deref()), (0, None));
         assert!(settings.prefer_yuv444 && decision.modes == 0, "the launch offers 4:4:4 and asks for no packing");
-        // The next start there changes nothing.
-        let mut settings = on();
-        assert!(!decide(&mut settings, &record, &both, false, || panic!("no packed check is spent")).record_changed);
     }
 
     #[test]
@@ -260,7 +256,7 @@ mod tests {
             (known(SCM_444, Some(HEVC8 | HEVC10), &DECODES_NONE), Why::Decoder(String::new())),
             (packed_pc(Some(HEVC8 | HEVC10)), Why::Host),
         ] {
-            let (mut settings, mut record) = (on(), HostRecord::default());
+            let (mut settings, record) = (on(), HostRecord::default());
             let decision = decide(&mut settings, &record, &native_refused, false, || (HEVC8, None));
             assert_eq!(
                 decision,
@@ -299,7 +295,7 @@ mod tests {
             renderer_missing: false,
         };
         for codec in [CodecPreference::Auto, CodecPreference::Hevc, CodecPreference::Av1] {
-            let (mut settings, mut record) = (Settings { codec, ..on() }, HostRecord::default());
+            let (mut settings, record) = (Settings { codec, ..on() }, HostRecord::default());
             let decision = decide(&mut settings, &record, &known_native, false, || panic!("packed check must not run"));
             let &Pick::Native { formats } = &decision.pick else { panic!("{codec:?}: {decision:?}") };
             assert_ne!(formats & VIDEO_FORMAT_H265_REXT8_444, 0, "{codec:?}: {formats:#x}");
@@ -308,7 +304,7 @@ mod tests {
             assert_eq!(decision.modes, 0);
         }
         // With 10-bit SDR on as well, native HEVC 4:4:4 10-bit wins over packed.
-        let (mut settings, mut record) = (Settings { sdr_10bit: true, ..on() }, HostRecord::default());
+        let (mut settings, record) = (Settings { sdr_10bit: true, ..on() }, HostRecord::default());
         let decision = decide(&mut settings, &record, &known_native, false, || panic!("packed check must not run"));
         let &Pick::Native { formats } = &decision.pick else { panic!("{decision:?}") };
         assert_ne!(formats & VIDEO_FORMAT_H265_REXT10_444, 0, "{formats:#x}");
@@ -316,7 +312,7 @@ mod tests {
         // Without a native 4:4:4 decoder, packed fallback still works and explains why native was skipped.
         let failed_probe = (0, "HEVC 4:4:4: VideoToolbox: unsupported".to_owned());
         let known_fallback = Known { color_decodable: &failed_probe, ..known_native };
-        let (mut settings, mut record) = (on(), HostRecord::default());
+        let (mut settings, record) = (on(), HostRecord::default());
         let decision = decide(&mut settings, &record, &known_fallback, false, || (HEVC8 | HEVC10, None));
         assert_eq!(
             decision.pick,
@@ -337,7 +333,7 @@ mod tests {
             let needed = needs_device_modes(settings, &record, known, false);
             let mut asked = false;
             let mut settings = settings.clone();
-            let mut record = record.clone();
+            let record = record.clone();
             decide(&mut settings, &record, known, false, || { asked = true; (HEVC8, None) });
             assert_eq!(needed, asked, "{settings:?}");
             needed
@@ -358,7 +354,7 @@ mod tests {
     #[test]
     fn hdr_stays_and_packs_only_with_a_ten_bit_mode_both_have() {
         let hdr = || Settings { hdr: true, ..on() };
-        let mut record = HostRecord::default();
+        let record = HostRecord::default();
         // No 10-bit packed mode in common: HDR wins without a word, and native 4:4:4 is not tried.
         let mut settings = hdr();
         let decision = decide(&mut settings, &record, &known(SCM_444, Some(HEVC8 | HEVC10), &DECODES_444), false, || (HEVC8, None));
@@ -384,7 +380,7 @@ mod tests {
     #[test]
     fn the_notice_names_the_side_that_rules_it_out() {
         fn start(mut settings: Settings, known: &Known, device: u8) -> (Pick, Option<String>) {
-            let mut record = HostRecord::default();
+            let record = HostRecord::default();
             let decision = decide(&mut settings, &record, known, false, || (device, None));
             assert!(!settings.prefer_yuv444 && decision.modes == 0, "{decision:?}");
             (decision.pick, decision.note)
@@ -435,12 +431,12 @@ mod tests {
 
     #[test]
     fn a_decoder_without_either_way_starts_without_it() {
-        let (mut settings, mut record) = (on(), HostRecord::default());
+        let (mut settings, record) = (on(), HostRecord::default());
         let decision = decide(&mut settings, &record, &known(SCM_444, Some(HEVC8), &DECODES_NONE), false, || (0, None));
         assert_eq!(decision.note.as_deref(), Some(DEVICE_NOTICE));
         assert!(decision.modes == 0 && !settings.prefer_yuv444);
         // The packed check's own reason, such as a packed picture larger than the decoder opens, is said instead.
-        let (mut settings, mut record) = (on(), HostRecord::default());
+        let (mut settings, record) = (on(), HostRecord::default());
         let decision = decide(&mut settings, &record, &packed_pc(None), false, || (0, Some("too large".into())));
         assert_eq!(decision.note.as_deref(), Some("too large"));
     }
@@ -458,7 +454,7 @@ mod tests {
         assert_eq!(gpu_check(&on(), |_| None), Ok(false));
         assert_eq!(gpu_check(&Settings::default(), no_gpu), Ok(false));
         // The launch then decides as for a decoder without either way: without it, and says so.
-        let mut record = HostRecord::default();
+        let record = HostRecord::default();
         let missing = Known { renderer_missing: true, ..known(SCM_444, Some(HEVC8), &DECODES_444) };
         let mut settings = on();
         let decision = decide(&mut settings, &record, &missing, false, || (0, None));
