@@ -1160,12 +1160,9 @@ impl App {
             }
         };
         #[cfg(target_os = "ios")]
-        if let Some(why) = self
-            .open_play
-            .run
-            .as_ref()
-            .and_then(|run| crate::open_play::shortcut_refusal(run, host, &app, resume, self.full_chroma_off))
-        {
+        if let Some(why) = self.open_play.run.as_ref().and_then(|run| {
+            crate::open_play::shortcut_refusal(run, host, &app, resume, self.full_chroma_off)
+        }) {
             self.open_play_stop(why);
             return;
         }
@@ -1412,8 +1409,8 @@ impl App {
         let kms_auto = hdr_auto && kms::active();
         // Auto can outlive a TV or mode change. Also keep streams needing the shader renderer
         // playable on Apple TV, where only the plain Metal renderer presents HDR.
-        let tv_sdr = cfg!(target_os = "tvos")
-            && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
+        let tv_sdr =
+            cfg!(target_os = "tvos") && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
         match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, kms_auto || tv_sdr) {
             handheld::HdrStream::Refuse => {
                 let why = sdl::output_decision().and_then(Result::err).map_or(
@@ -1449,7 +1446,10 @@ impl App {
                 eprintln!("nightjar: HDR asked for, streaming in SDR: {why}");
                 settings.hdr = false;
                 self.hdr_note = Some(if tv_sdr {
-                    trf("HDR is off for this stream. {}", &[&tr("HDR output unavailable")])
+                    trf(
+                        "HDR is off for this stream. {}",
+                        &[&tr("HDR output unavailable")],
+                    )
                 } else if gamescope {
                     tr(HDR_OFF_NOTE).to_owned()
                 } else {
@@ -1647,26 +1647,25 @@ impl App {
             );
             return;
         }
-        let Some(host) = self.hosts.get_mut(host_id) else {
+        let Some(host) = self.hosts.get(host_id) else {
             self.pending_client_commands = None;
             return;
         };
-        let chroma =
-            full_chroma::decide(&mut settings, &mut host.record, &known, refused_now, || {
-                if packed_without_gpu {
-                    eprintln!("nightjar: full chroma: no GPU renderer for its shader pass");
-                    return (0, None);
+        let chroma = full_chroma::decide(&mut settings, &host.record, &known, refused_now, || {
+            if packed_without_gpu {
+                eprintln!("nightjar: full chroma: no GPU renderer for its shader pass");
+                return (0, None);
+            }
+            let modes = match packed_cached {
+                Some(Ok(modes)) => modes,
+                Some(Err(reason)) => {
+                    eprintln!("nightjar: full chroma: no decoder passed the check: {reason}");
+                    0
                 }
-                let modes = match packed_cached {
-                    Some(Ok(modes)) => modes,
-                    Some(Err(reason)) => {
-                        eprintln!("nightjar: full chroma: no decoder passed the check: {reason}");
-                        0
-                    }
-                    None => 0,
-                };
-                packed_modes_that_fit(hardware, modes, size)
-            });
+                None => 0,
+            };
+            packed_modes_that_fit(hardware, modes, size)
+        });
         if renewed {
             self.save_hosts();
         }
@@ -1913,9 +1912,7 @@ fn client_commands_for_launch(
     Arc::new(
         nightjar_desktop_media::client_commands::ClientCommandSide::new(
             nightjar_desktop_media::client_commands::ClientCommandRun::new(
-                commands,
-                layer,
-                config_dir,
+                commands, layer, config_dir,
             ),
         ),
     )
