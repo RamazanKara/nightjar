@@ -135,6 +135,13 @@ def check_top_shelf_links(binary):
                 )
 
 
+def check_extension_entry(binary):
+    """A widget that starts at its own main crashes at launch, though it builds, signs and installs."""
+    symbols = subprocess.check_output(["nm", "-u", str(binary)], text=True).split()
+    if "_NSExtensionMain" not in symbols:
+        raise ValueError(f"{binary.name} does not start at _NSExtensionMain")
+
+
 def check_vtool(binary, *, platform, max_minos):
     """Verifies Mach-O platform and deployment target ceiling."""
     text = subprocess.check_output(["vtool", "-show-build", str(binary)], text=True)
@@ -438,6 +445,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         widget = plistlib.loads((bundle / "Info.plist").read_bytes())
         check_widget_info(info, widget)
         check_binary(bundle / widget["CFBundleExecutable"], platform=platform, arch=arch, max_minos=max_minos)
+        check_extension_entry(bundle / widget["CFBundleExecutable"])
         storyboardc = app / f"{info['UILaunchStoryboardName']}.storyboardc"
         if not storyboardc.is_dir():
             raise ValueError(f"{app} is missing compiled launch storyboard {storyboardc.name}")

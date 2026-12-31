@@ -664,11 +664,20 @@ def build_widget(app, info, sdk, arch):
         "-D", "NIGHTJAR_WIDGET", "-module-name", "NightjarPlay",
         "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "ActivityKit",
         "-Xlinker", "-weak_framework", "-Xlinker", "ActivityKit",
+        # The system's entry point sets the extension up before @main runs. Without it WidgetKit traps at launch.
+        "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
         str(DESKTOP_MEDIA / "src/ios_bridge/Activity.swift"),
         str(DESKTOP / "packaging/ios/NightjarWidget.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "ios", simulator, deploy)
+    check_extension_entry(binary)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def check_extension_entry(binary):
+    """A widget that starts at its own main crashes at launch, though it builds, signs and installs."""
+    if "_NSExtensionMain" not in output("nm", "-u", binary).split():
+        raise RuntimeError(f"{binary.name} does not start at _NSExtensionMain")
 
 
 def write_app_group(path, info):

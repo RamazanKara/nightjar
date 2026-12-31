@@ -412,6 +412,7 @@ class ProvisioningTests(unittest.TestCase):
                   mock.patch.object(verify_ios_bundle, "check_info_plist"),
                   mock.patch.object(verify_ios_bundle, "check_widget_info"),
                   mock.patch.object(verify_ios_bundle, "check_binary"),
+                  mock.patch.object(verify_ios_bundle, "check_extension_entry") as entry,
                   mock.patch.object(verify_ios_bundle, "check_tvos_extensions", return_value=None),
                   mock.patch.object(verify_ios_bundle, "signed_entitlements", return_value={}),
                   mock.patch.object(verify_ios_bundle.subprocess, "run", return_value=mock.Mock(stderr="")),
@@ -419,6 +420,7 @@ class ProvisioningTests(unittest.TestCase):
                 for platform in ("device", "tvos"):
                     with self.subTest(platform=platform), self.assertRaisesRegex(ValueError, "Nightjar.app lacks"):
                         verify_ios_bundle.verify_app(app, platform=platform, arch="arm64", resigned=True)
+                entry.assert_called_once_with(widget / "nightjar")
 
     def test_static_tv_still_requires_resigned_app_profile(self):
         self.verify("tvos", top_shelf=False)
@@ -537,6 +539,7 @@ class IosPackagingTests(unittest.TestCase):
                 app = Path(work)
                 with mock.patch.object(package_ios.subprocess, "run") as run, \
                         mock.patch.object(package_ios, "output", return_value="/SDK"), \
+                        mock.patch.object(package_ios, "check_extension_entry") as entry, \
                         mock.patch.object(package_ios, "check_binary") as check:
                     package_ios.build_widget(app, info, sdk, arch)
                 bundle = app / "PlugIns/NightjarWidget.appex"
@@ -546,6 +549,9 @@ class IosPackagingTests(unittest.TestCase):
                 self.assertIn(f"{arch}-apple-ios16.0" + ("-simulator" if sim else ""), command)
                 self.assertIn("-application-extension", command)
                 self.assertIn("NIGHTJAR_WIDGET", command)
+                self.assertEqual(command[command.index("-e") - 1:command.index("-e") + 3],
+                                 ["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
+                entry.assert_called_once_with(bundle / "NightjarWidget")
                 self.assertTrue(all(Path(item).is_file() for item in command if item.endswith(".swift")))
                 check.assert_called_once_with(bundle / "NightjarWidget", arch, "ios", sim, "16.0")
                 self.assertEqual(sign, ["codesign", "--force", "--sign", "-", str(bundle)])
@@ -665,6 +671,15 @@ class IosPackagingTests(unittest.TestCase):
             path.write_text(json.dumps(metadata))
             with self.assertRaisesRegex(ValueError, "Unexpected"):
                 verify_ios_bundle.check_shortcuts(app)
+
+    def test_the_widget_has_to_start_at_the_systems_entry_point(self):
+        for listing, starts in (("_NSExtensionMain\n_swift_release\n", True), ("_swift_release\n", False)):
+            with self.subTest(starts=starts), \
+                    mock.patch.object(package_ios, "output", return_value=listing), \
+                    mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=listing):
+                for module, error in ((package_ios, RuntimeError), (verify_ios_bundle, ValueError)):
+                    with contextlib.nullcontext() if starts else self.assertRaisesRegex(error, "_NSExtensionMain"):
+                        module.check_extension_entry(Path("NightjarWidget"))
 
     def test_activitykit_is_optional_on_ios_16_0(self):
         for command in ("LC_LOAD_WEAK_DYLIB", "LC_LOAD_DYLIB", None):
