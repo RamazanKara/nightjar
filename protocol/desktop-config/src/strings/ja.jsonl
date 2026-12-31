@@ -1452,7 +1452,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "{} を終了できませんでした。PC の電源が入っていて、このネットワークにつながっていることを確認してから、もう一度お試しください。"]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "PIN が時間内に入力されなかったなどの理由で、PC がペアリングを終了しました。もう一度ペアリングを始め、新しい PIN を PC に入力してください。"]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "PC が識別情報の確認に失敗したため、ペアリングは行われませんでした。このネットワーク上の別のデバイスが PC になりすましている可能性があります。信頼できるネットワークでのみペアリングしてください。"]
-["This PC no longer offers the safe way to pair. Update Rubylight there.", "この PC では安全なペアリング方法を利用できなくなっています。PC の Rubylight を更新してください。"]
+["Update Rubylight on this PC. It no longer offers the safe way to pair.", "この PC の Rubylight を更新してください。安全なペアリング方法を利用できなくなっています。"]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "このゲームは別のデバイスが起動したため、そのデバイスか PC からのみ終了できます。"]
 ["Skip this version", "このバージョンをスキップ"]
 ["Can’t connect to this PC", "この PC に接続できません"]

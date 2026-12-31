@@ -455,7 +455,7 @@
     <string name="scut_unreadable">Не удаётся прочитать этот ярлык. Запустите игру из списка ПК.</string>
     <string name="scut_which_pc">Какой ПК?</string>
     <string name="pair_unverified">ПК не прошёл проверку подлинности, поэтому сопряжение не выполнено. Возможно, другое устройство в этой сети выдаёт себя за ваш ПК: выполняйте сопряжение только в доверенной сети.</string>
-    <string name="pair_older_way">Этот ПК больше не предлагает безопасный способ сопряжения. Обновите на нём Rubylight.</string>
+    <string name="pair_older_way">Обновите Rubylight на этом ПК. Он больше не предлагает безопасный способ сопряжения.</string>
     <string name="conn_stage_finding">Поиск ПК</string>
     <string name="conn_stage_setup">Подготовка трансляции</string>
     <string name="conn_stage_stream">Запуск трансляции</string>

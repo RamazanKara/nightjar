@@ -455,7 +455,7 @@
     <string name="scut_unreadable">Impossibile leggere questa scorciatoia. Avvia il gioco dai tuoi PC.</string>
     <string name="scut_which_pc">Quale PC?</string>
     <string name="pair_unverified">Il PC non ha superato il controllo d’identità, quindi non è stato accoppiato nulla. Un altro dispositivo su questa rete potrebbe fingersi il tuo PC: accoppia solo su una rete di cui ti fidi.</string>
-    <string name="pair_older_way">Questo PC non offre più l’accoppiamento sicuro. Aggiorna Rubylight sul PC.</string>
+    <string name="pair_older_way">Aggiorna Rubylight su questo PC. Non offre più l’accoppiamento sicuro.</string>
     <string name="conn_stage_finding">Ricerca del PC</string>
     <string name="conn_stage_setup">Configurazione dello stream</string>
     <string name="conn_stage_stream">Avvio dello stream</string>

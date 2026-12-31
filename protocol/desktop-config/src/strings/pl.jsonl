@@ -1452,7 +1452,7 @@
 ["Couldn’t quit {}. Check that the PC is on and on this network, then try again.", "Nie udało się zamknąć {}. Sprawdź, czy komputer jest włączony i w tej sieci, a potem spróbuj ponownie."]
 ["The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.", "Komputer zakończył parowanie, na przykład dlatego, że kod PIN nie został wpisany na czas. Rozpocznij parowanie ponownie i wpisz nowy kod PIN na komputerze."]
 ["The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.", "Komputer nie przeszedł weryfikacji tożsamości, więc nic nie zostało sparowane. Inne urządzenie w tej sieci może podszywać się pod twój komputer: paruj tylko w zaufanej sieci."]
-["This PC no longer offers the safe way to pair. Update Rubylight there.", "Ten komputer nie oferuje już bezpiecznego sposobu parowania. Zaktualizuj na nim Rubylight."]
+["Update Rubylight on this PC. It no longer offers the safe way to pair.", "Zaktualizuj Rubylight na tym komputerze. Nie oferuje on już bezpiecznego sposobu parowania."]
 ["Another device started this game, so it can only be quit from that device or on the PC.", "Tę grę uruchomiło inne urządzenie, więc można ją zamknąć tylko z tamtego urządzenia lub na komputerze."]
 ["Skip this version", "Pomiń tę wersję"]
 ["Can’t connect to this PC", "Nie można połączyć się z tym komputerem"]

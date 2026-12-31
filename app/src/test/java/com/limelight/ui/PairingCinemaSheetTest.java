@@ -307,6 +307,18 @@ public class PairingCinemaSheetTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port-notnight-xhdpi")
+    public void showDetailsReadsLikeEveryOtherQuietButton() {
+        try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
+            AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", "The PIN was wrong. Code 403", () -> { });
+            idle();
+            TextView details = dialog.findViewById(R.id.conn_error_details);
+            assertEquals(MaterialColors.getColor(details, com.google.android.material.R.attr.colorOnSurface), details.getCurrentTextColor());
+            dialog.dismiss();
+        }
+    }
+
+    @Test
     public void aFailureWithNothingToTryAgainOnlyCloses() {
         try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
             AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", "The PC is offline.", null);
