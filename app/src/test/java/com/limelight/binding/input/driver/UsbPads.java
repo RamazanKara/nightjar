@@ -232,6 +232,8 @@ public final class UsbPads {
         static final AtomicInteger controlsEnded = new AtomicInteger();
         static final AtomicBoolean controlHeld = new AtomicBoolean();
         static volatile boolean claimSucceeds;
+        // One of Android's drivers runs the pad: only a forced claim takes it.
+        static volatile boolean drivenByAndroid;
         // Optional gate to hold claimInterface() while testing detach during start.
         static volatile CountDownLatch claimGate;
         static final AtomicBoolean claimHeld = new AtomicBoolean();
@@ -279,6 +281,7 @@ public final class UsbPads {
             claimHeld.set(false);
             outputHeld.set(false);
             claimSucceeds = true;
+            drivenByAndroid = false;
             inputReadMs = 4;
             outputWriteMs = 0;
             outputResult = OUTPUT_NORMAL;
@@ -335,7 +338,7 @@ public final class UsbPads {
                 }
             }
             claims.incrementAndGet();
-            return claimSucceeds;
+            return claimSucceeds && (force || !drivenByAndroid);
         }
 
         @Implementation

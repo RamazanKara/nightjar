@@ -105,6 +105,16 @@ impl Physical {
         press.map(|press| press.answered = true).is_some()
     }
 
+    /// Whether `button` was pressed after `since`. True as well when its press was not seen.
+    fn pressed_since(&self, button: u32, since: u64) -> bool {
+        let mut presses = self
+            .presses
+            .iter()
+            .filter(|p| p.button == button)
+            .peekable();
+        presses.peek().is_none() || presses.any(|press| press.down_at > since)
+    }
+
     /// Whether something was pressed shortly before `at` that Steam's gamepad hasn't shown: Steam
     /// may have turned that into another button.
     fn unanswered_near(&self, at: u64) -> bool {
@@ -176,10 +186,18 @@ impl Grips {
         }
     }
 
-    /// What Steam's gamepad holds when input goes to the PC again.
-    pub(super) fn resume(&mut self, steam_held: u32) {
+    /// Input goes to the PC again at `now`: what Steam's gamepad holds. What went down on the Deck
+    /// since the last [`Self::pause`] was not pressed for the game either.
+    pub(super) fn resume(&mut self, steam_held: u32, now: u64) {
         self.steam_held = steam_held;
         self.onsets.clear();
+        self.paused_until = Some(now);
+    }
+
+    /// Whether the Deck's own `button` was pressed for the game.
+    pub(super) fn pressed_here(&self, physical: &Physical, button: u32) -> bool {
+        self.paused_until
+            .is_none_or(|until| physical.pressed_since(button, until))
     }
 
     /// The grips held on the Deck at `at`.
@@ -830,7 +848,7 @@ mod tests {
         assert_eq!(deck.pass(300), 0);
         assert_eq!(deck.l4_is(), Route::Grip(None));
         // Held on through the pause: it wasn't pressed for the game.
-        deck.grips.resume(0);
+        deck.grips.resume(0, deck.now);
         deck.grips.deck(PADDLE2, &deck.physical, deck.now);
         assert_eq!(deck.pass(300), 0);
         deck.grip(0);
@@ -850,7 +868,7 @@ mod tests {
         deck.pass(20);
         deck.grips.pause(deck.now);
         deck.pass(1);
-        deck.grips.resume(A);
+        deck.grips.resume(A, deck.now);
         deck.grips.deck(PADDLE2, &deck.physical, deck.now);
         assert_eq!(deck.pass(300), 0);
         deck.grip(0);
@@ -865,7 +883,7 @@ mod tests {
         deck.own(0);
         deck.pass(300);
         deck.grips.pause(deck.now);
-        deck.grips.resume(0);
+        deck.grips.resume(0, deck.now);
         deck.pass(20);
         assert_eq!(deck.mapped_press(A, 8), 0);
     }

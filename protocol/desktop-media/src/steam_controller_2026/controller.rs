@@ -13,6 +13,7 @@ use rubylight_protocol::steam_controller::{
 };
 use sdl3_sys::everything::*;
 
+use crate::gamepad::pad::TriggerElsewhere;
 use crate::gamepad_types::{BUTTON_MAP, MAX_PADS, Mapping, PadSettings, invert};
 use crate::usb_arbitration::PadIdentity;
 
@@ -58,9 +59,12 @@ pub(crate) struct Sc26Controller {
     pub(super) prev_local_axes: [i16; 4],
     pub(super) local_pad_contacts: [Option<LocalPadContact>; 2],
     pub(super) prev_local_pad_clicks: u32,
-    /// Trackpad clicks from a local menu and buttons held when leaving the wheel.
+    /// Buttons held while the reports were not the PC's (Nightjar's or Steam's menu, another
+    /// window), trackpad clicks from a local menu and buttons held when leaving the wheel.
     /// Full HID reports repeat them until physically released.
     pub(super) suppressed_buttons: u32,
+    /// The left and right trigger as Steam's menu, another window or Nightjar's menu left them.
+    pub(super) suppressed_triggers: [TriggerElsewhere; 2],
     pub(crate) chord: Sc26ChordState,
     /// How long the controller has sent no state report (synchronous mode; the worker counts for
     /// its own handles).
@@ -563,6 +567,7 @@ impl Sc26Controller {
     pub(super) fn release_local_pointer(&mut self, local_pointer: &mut Vec<Sc26PointerEvent>) {
         self.local_pad_contacts = [None; 2];
         self.suppressed_buttons = 0;
+        self.suppressed_triggers = Default::default();
         if self.prev_local_pad_clicks != 0 {
             self.prev_local_pad_clicks = 0;
             if local_pointer.last() != Some(&Sc26PointerEvent::Cancel) {
@@ -594,6 +599,41 @@ impl Sc26Controller {
                     primary,
                     down: false,
                 });
+            }
+        }
+    }
+
+    /// The PC gets the reports again: a button held now was not pressed for it, and counts as up
+    /// until it is let go. Fingers resting on a grip or stick are no press.
+    pub(super) fn leave_out_held(&mut self) {
+        self.suppressed_buttons |= self.last_input.buttons & !sc26_hid::TOUCH_ONLY_FLAGS;
+        self.last_input.buttons &= !self.suppressed_buttons;
+    }
+
+    /// The same for the triggers. One that still counts as up stays so.
+    pub(super) fn leave_out_held_triggers(&mut self) {
+        let input = &mut self.last_input;
+        for (elsewhere, value) in self
+            .suppressed_triggers
+            .iter_mut()
+            .zip([&mut input.left_trigger, &mut input.right_trigger])
+        {
+            if !elsewhere.is_held() {
+                *elsewhere = TriggerElsewhere::left_at(*value);
+            }
+            *value = 0;
+        }
+    }
+
+    fn leave_out_triggers(&mut self) {
+        let input = &mut self.last_input;
+        for (elsewhere, value) in self
+            .suppressed_triggers
+            .iter_mut()
+            .zip([&mut input.left_trigger, &mut input.right_trigger])
+        {
+            if !elsewhere.passes(*value) {
+                *value = 0;
             }
         }
     }
@@ -765,6 +805,8 @@ impl Sc26Controller {
             live_decoded.buttons &= !super::sdl_button_bit_to_moonlight(self.chord.radial_held);
         }
         self.last_input = live_decoded;
+        self.leave_out_triggers();
+        let live_decoded = self.last_input;
         if !self.refused && self.announced {
             let touches = self
                 .trackpads

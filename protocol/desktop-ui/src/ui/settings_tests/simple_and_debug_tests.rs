@@ -1160,11 +1160,11 @@ fn row_counts_at_defaults() {
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
 /// "Screen during a stream" show on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    138
+    139
 } else if cfg!(windows) {
-    140
-} else {
     141
+} else {
+    142
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
@@ -1699,6 +1699,16 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         for (query, key, eligible) in [
             ("Max brightness in HDR", "hdr_max_brightness", ios),
             ("HDR white level", "hdr_white_nits", ios),
+            (
+                "Home button shows the Home Screen",
+                "home_button_home_screen",
+                ios,
+            ),
+            (
+                "L3+R3 for the floating button",
+                "floating_button_stick_clicks",
+                ios,
+            ),
             (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",

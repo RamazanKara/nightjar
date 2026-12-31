@@ -806,7 +806,7 @@ impl DeckImu {
                 held |= trigger;
             }
         }
-        self.grips.borrow_mut().resume(held);
+        self.grips.borrow_mut().resume(held, now_us());
     }
 
     /// A button of Steam's virtual gamepad, with the time of its SDL event.
@@ -853,7 +853,11 @@ impl DeckImu {
         };
         for (at, buttons) in transitions {
             grips.deck(buttons, &physical, at);
-            touchpad = buttons & button::TOUCHPAD;
+            touchpad = if grips.pressed_here(&physical, grips::RIGHT_PAD_CLICK) {
+                buttons & button::TOUCHPAD
+            } else {
+                0
+            };
             note(grips.sent() | touchpad);
         }
         grips.settle(&mut physical, now_us);

@@ -1466,6 +1466,18 @@ fn swap_macos_modifiers_defaults_off_and_overrides() {
 }
 
 #[test]
+fn scroll_speed_defaults_to_unchanged_and_overrides() {
+    assert_eq!(Settings::default().scroll_speed, 100);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.scroll_speed, 100, "an older file scrolls as before");
+    let slow: Settings = serde_json::from_str(r#"{"scroll_speed": 30}"#).unwrap();
+    assert_eq!(slow.scroll_speed, 30);
+    let mut ov = Overrides::default();
+    ov.capture(&slow, &["scroll_speed"]);
+    assert_eq!(ov.apply(&Settings::default()).scroll_speed, 30);
+}
+
+#[test]
 fn shift_wheel_vertical_defaults_off_and_overrides() {
     assert!(!Settings::default().shift_wheel_vertical);
     let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
@@ -1747,18 +1759,60 @@ fn turn_off_native_reaches_the_effective_override() {
 }
 
 #[test]
-fn siri_remote_pointer_defaults_off_and_round_trips() {
-    assert!(!Settings::default().siri_remote_pointer);
-    let old: Settings = serde_json::from_str("{}").unwrap();
-    assert!(!old.siri_remote_pointer, "an older file gets it off");
-    let on: Settings = serde_json::from_str(r#"{"siri_remote_pointer": true}"#).unwrap();
-    assert!(on.siri_remote_pointer);
-    let saved = serde_json::to_value(&on).unwrap();
-    assert_eq!(saved["siri_remote_pointer"], serde_json::json!(true));
-    assert!(
-        !DESKTOP_OVERRIDE_KEYS.contains(&"siri_remote_pointer"),
-        "global"
-    );
+fn the_remote_is_nightjars_own_by_default_and_the_old_mouse_switch_carries_over() {
+    use nightjar_policy::siri_remote::Use;
+    let read = |json: &str| -> Settings { serde_json::from_str(json).unwrap() };
+    assert_eq!(Settings::default().siri_remote_use, Use::Default);
+    assert_eq!(read("{}").siri_remote_use, Use::Default);
+    for (kind, key) in [
+        (Use::Default, "default"),
+        (Use::Mouse, "mouse"),
+        (Use::TvRemote, "tv_remote"),
+    ] {
+        let saved = serde_json::to_value(Settings {
+            siri_remote_use: kind,
+            ..Settings::default()
+        })
+        .unwrap();
+        assert_eq!(saved["siri_remote_use"], key);
+        assert_eq!(read(&saved.to_string()).siri_remote_use, kind);
+    }
+    for (old, kind) in [
+        (r#"{"siri_remote_pointer": true}"#, Use::Mouse),
+        (r#"{"siri_remote_pointer": false}"#, Use::Default),
+        (
+            r#"{"siri_remote_pointer": true, "siri_remote_use": "tv_remote"}"#,
+            Use::TvRemote,
+        ),
+    ] {
+        let old_layer: Overrides = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            old_layer.apply(&Settings::default()).siri_remote_use,
+            kind,
+            "{old}"
+        );
+    }
+    assert!(DESKTOP_OVERRIDE_KEYS.contains(&"siri_remote_use"));
+}
+
+/// Nightjar Root's two switches. Every app keeps what is saved, so settings that go through one
+/// without them (a backup, a TV that goes back to Nightjar) come out as they went in.
+#[test]
+fn nightjar_roots_switches_survive_an_app_without_them() {
+    let new = Settings::default();
+    assert!(new.webos_root_tune && !new.webos_game_mode);
+    let older: Settings = serde_json::from_str("{}").unwrap();
+    assert!(older.webos_root_tune && !older.webos_game_mode);
+    let changed = r#"{"webos_root_tune": false, "webos_game_mode": true}"#;
+    let mut kept: Settings = serde_json::from_str(changed).unwrap();
+    kept.fps = 90;
+    let saved = serde_json::to_value(&kept).unwrap();
+    assert_eq!(saved["webos_root_tune"], serde_json::json!(false));
+    assert_eq!(saved["webos_game_mode"], serde_json::json!(true));
+    // One TV has one of each, whatever PC or game plays.
+    for key in ["webos_root_tune", "webos_game_mode"] {
+        assert!(!DESKTOP_OVERRIDE_KEYS.contains(&key), "{key}");
+    }
 }
 
 #[test]

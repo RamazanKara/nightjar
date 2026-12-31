@@ -1308,3 +1308,16 @@ fn the_windows_real_size_decides_on_the_large_interface_sizes() {
         SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
     }
 }
+
+/// A swipe on the Siri Remote pressed keys of the open PC keyboard, or closed it.
+#[test]
+fn a_finger_on_a_trackpad_or_the_remote_is_none_on_the_screen() {
+    for os in ["macos", "tvos"] {
+        assert!(is_pad(os, SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE), "{os}");
+        assert!(is_pad(os, SDL_TOUCH_DEVICE_INDIRECT_RELATIVE), "{os}");
+        assert!(!is_pad(os, SDL_TOUCH_DEVICE_DIRECT), "{os}");
+    }
+    for os in ["ios", "windows", "linux"] {
+        assert!(!is_pad(os, SDL_TOUCH_DEVICE_INDIRECT_RELATIVE), "{os}");
+    }
+}

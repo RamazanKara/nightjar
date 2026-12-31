@@ -460,6 +460,7 @@ impl Streaming {
         } else if !self.settings.background_controllers {
             pads.stop_rumble();
             self.session.input(|q| pads.release(q));
+            pads.leave_out_triggers();
         } else {
             pads.clear_local_chords(self.curtain_down());
         }
@@ -828,6 +829,8 @@ impl Streaming {
 
     pub(super) fn raise_all_keys_with_pad_mask(&mut self, active_pads_mask: u16) {
         self.close_remote_pointer();
+        // Its arrows go up with the other keys.
+        self.remote_keys.forget();
         self.release_shortcut();
         self.lone_modifier = None;
         if cfg!(target_os = "tvos") && std::mem::take(&mut self.physical_left_in_mouse_down) {
@@ -1638,6 +1641,7 @@ impl Streaming {
         // Split screen: these controllers played on under a menu the other side's drove.
         if !self.split_pads_play() && !self.audio_only() {
             self.session.input(|q| pads.release(q));
+            pads.leave_out_triggers();
         }
         // The launch curtain's buttons keep the pointer until it lifts (`follow_curtain`), and
         // nested overlays (built-in PC virtual keyboard, MCP agent banner, or pre-menu released

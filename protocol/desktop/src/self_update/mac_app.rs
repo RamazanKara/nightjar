@@ -81,7 +81,7 @@ pub(super) fn copy(exe: &Path, replaceable: impl Fn(&Path) -> bool) -> CopyKind 
         Some(bundle) if bundle.is_absolute() && !translocated(bundle) && replaceable(bundle) => {
             CopyKind::MacApp(bundle.to_path_buf())
         }
-        _ => CopyKind::Portable,
+        _ => CopyKind::Sideloaded("macos"),
     }
 }
 

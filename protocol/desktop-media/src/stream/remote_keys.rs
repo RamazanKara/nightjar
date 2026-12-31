@@ -1,0 +1,703 @@
+//! The Siri Remote as arrow keys on the PC, for an app laid out for a TV.
+
+use super::Streaming;
+use super::text_field::REMOTE_BUTTON;
+use crate::gamepad::Gamepads;
+use nightjar_policy::siri_remote::Use;
+use sdl3_sys::everything::*;
+use std::time::{Duration, Instant};
+
+/// How long a button is held before it is no short press any more.
+const HOLD: Duration = Duration::from_millis(500);
+
+/// What `tvos-remote-swipe.patch` puts in the raw code of an arrow made by a swipe.
+pub(super) const SWIPE: u16 = 1;
+
+/// The same patch's mark on the release of a button the system took: Siri or tvOS's Control Center
+/// came up, or the app left the screen.
+const REMOTE_CANCELED: u16 = 3;
+
+/// Windows' codes for what the buttons send. The space bar stands for Play/Pause, as Windows
+/// and Chrome keep the real media key for themselves.
+const ENTER: u16 = 0x0D;
+const ESCAPE: u16 = 0x1B;
+const SPACE: u16 = 0x20;
+const F5: u16 = 0x74;
+const LEFT_SHIFT: u16 = 0xA0;
+/// A small step of the finger to the left and to the right: keys no keyboard has.
+const F15: u16 = 0x7E;
+const F16: u16 = 0x7F;
+
+/// How far a finger goes, in widths of the clickpad, before it counts as sliding, and what makes
+/// one step then.
+/// UIKit names a swipe while the finger still moves; until then nobody knows which it is, so a
+/// movement younger than `SWIPE_TIME` does not slide. A finger that goes less than `REST` in that
+/// time rests, and its next movement is a new one.
+const SWIPE_TIME: Duration = Duration::from_millis(250);
+const REST: f32 = 0.015;
+const SLIDE_START: f32 = 0.05;
+const SLIDE_STEP: f32 = 0.01;
+/// The most steps one motion event sends.
+const SLIDE_MOST: i32 = 16;
+
+#[derive(Default)]
+pub(super) struct RemoteKeys {
+    on: bool,
+    /// Select, Back or Play/Pause, when it went down, while it has done nothing yet.
+    pending: Option<(SDL_Scancode, Instant)>,
+    /// The arrows that are down on the PC.
+    arrows: Vec<u16>,
+    /// A mouse or a controller moved the PC's pointer after the remote's last press.
+    pub(super) pointer_moved: bool,
+    /// The mouse movements counted so far.
+    motions: u64,
+    slide: Slide,
+}
+
+/// A finger that moves sideways over the clickpad, for an app's progress bar.
+#[derive(Default)]
+struct Slide {
+    finger: Option<(SDL_TouchID, SDL_FingerID)>,
+    /// How far this movement went.
+    x: f32,
+    y: f32,
+    /// When it left the place the finger rested at.
+    since: Option<Instant>,
+    /// The part of it that tells whether the finger rests by now.
+    part: Option<Part>,
+    sliding: bool,
+}
+
+/// `SWIPE_TIME` of a movement, from `start` on.
+#[derive(Clone, Copy)]
+struct Part {
+    start: Instant,
+    last: Instant,
+    x: f32,
+    y: f32,
+}
+
+impl Slide {
+    /// The steps this event makes, to the right when positive.
+    fn handle(&mut self, finger: SDL_TouchFingerEvent, now: Instant) -> i32 {
+        let id = (finger.touchID, finger.fingerID);
+        let down = self.finger == Some(id);
+        match finger.r#type {
+            SDL_EVENT_FINGER_DOWN if self.finger.is_none() => {
+                *self = Self {
+                    finger: Some(id),
+                    ..Self::default()
+                };
+            }
+            SDL_EVENT_FINGER_UP | SDL_EVENT_FINGER_CANCELED if down => {
+                *self = Self::default();
+            }
+            SDL_EVENT_FINGER_MOTION if down && finger.dx.is_finite() && finger.dy.is_finite() => {
+                if !self.sliding {
+                    self.follow_rest(finger.dx, finger.dy, now);
+                }
+                self.x += finger.dx;
+                self.y += finger.dy;
+                if !self.sliding {
+                    if self
+                        .since
+                        .is_none_or(|since| now.duration_since(since) < SWIPE_TIME)
+                        || self.x.abs() < SLIDE_START
+                        || self.x.abs() < 2.0 * self.y.abs()
+                    {
+                        return 0;
+                    }
+                    self.sliding = true;
+                    self.x = SLIDE_STEP.copysign(self.x);
+                }
+                let steps = (self.x / SLIDE_STEP) as i32;
+                self.x -= steps as f32 * SLIDE_STEP;
+                return steps.clamp(-SLIDE_MOST, SLIDE_MOST);
+            }
+            _ => {}
+        }
+        0
+    }
+
+    /// Finds when the finger left its rest. A thumb that rests on the clickpad still trembles, and
+    /// tvOS reports nothing at all while it lies quite still.
+    fn follow_rest(&mut self, dx: f32, dy: f32, now: Instant) {
+        let mut part = self.part.unwrap_or(Part {
+            start: now,
+            last: now,
+            x: 0.0,
+            y: 0.0,
+        });
+        if now.duration_since(part.start) >= SWIPE_TIME {
+            if part.x.hypot(part.y) < REST || now.duration_since(part.last) >= SWIPE_TIME {
+                (self.x, self.y, self.since) = (0.0, 0.0, None);
+            }
+            (part.start, part.x, part.y) = (now, 0.0, 0.0);
+        }
+        part.last = now;
+        part.x += dx;
+        part.y += dy;
+        if part.x.hypot(part.y) >= REST {
+            self.since.get_or_insert(now);
+        }
+        self.part = Some(part);
+    }
+
+    /// A click moves the finger a little, and a swipe is one: that contact slides no more.
+    fn stop(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Press {
+    /// This arrow goes down or up on the PC, which repeats it while it is down.
+    Arrow(u16, bool),
+    /// This key goes to the PC, down and up.
+    Tap(u16),
+    /// This arrow goes to the PC with Shift, so that the app can tell a swipe from a press.
+    Swipe(u16),
+    Nothing,
+}
+
+#[derive(Debug, PartialEq)]
+enum Held {
+    /// Play/Pause: the app reads its page anew.
+    Refresh,
+    /// Select: Nightjar's Control Center.
+    ControlCenter,
+    /// Back: tvOS goes to its Home Screen, and the PC hears nothing of it.
+    Home,
+}
+
+impl RemoteKeys {
+    /// "Remote use" decides, for all apps or one of them. Only an Apple TV has the remote,
+    /// whatever a settings file from elsewhere says.
+    pub(super) fn start(apple_tv: bool, saved: Use) -> Self {
+        Self {
+            on: apple_tv && saved == Use::TvRemote,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn on(&self) -> bool {
+        self.on
+    }
+
+    /// Select, Back and Play/Pause act as they are let go, since a hold means something else.
+    /// `held` says which keys are down on the PC: one a paired keyboard holds stays that keyboard's.
+    pub(super) fn press(
+        &mut self,
+        key: SDL_Scancode,
+        down: bool,
+        raw: u16,
+        now: Instant,
+        held: impl Fn(u16) -> bool,
+    ) -> Press {
+        if raw == SWIPE {
+            // UIKit may still call a movement a swipe that slides already.
+            return match arrow(key) {
+                Some(arrow) if down && !self.slide.sliding => {
+                    self.slide.stop();
+                    Press::Swipe(arrow)
+                }
+                _ => Press::Nothing,
+            };
+        }
+        if !matches!(raw, REMOTE_BUTTON | REMOTE_CANCELED) {
+            return Press::Nothing;
+        }
+        self.slide.stop();
+        if let Some(arrow) = arrow(key) {
+            if down {
+                if held(arrow) {
+                    return Press::Nothing;
+                }
+                self.arrows.push(arrow);
+            } else if let Some(at) = self.arrows.iter().position(|held| *held == arrow) {
+                self.arrows.remove(at);
+            } else {
+                return Press::Nothing;
+            }
+            return Press::Arrow(arrow, down);
+        }
+        let tap = match key {
+            SDL_SCANCODE_RETURN => ENTER,
+            SDL_SCANCODE_ESCAPE => ESCAPE,
+            SDL_SCANCODE_PAUSE => SPACE,
+            _ => return Press::Nothing,
+        };
+        if down {
+            self.pending = Some((key, now));
+            Press::Nothing
+        } else if self.pending.take_if(|(held, _)| *held == key).is_some() && raw != REMOTE_CANCELED
+        {
+            Press::Tap(tap)
+        } else {
+            Press::Nothing
+        }
+    }
+
+    /// What a button held long enough does, once for each press.
+    fn held(&mut self, now: Instant) -> Option<Held> {
+        let (key, _) = self
+            .pending
+            .take_if(|(_, since)| now.duration_since(*since) >= HOLD)?;
+        Some(match key {
+            SDL_SCANCODE_PAUSE => Held::Refresh,
+            SDL_SCANCODE_ESCAPE => Held::Home,
+            _ => Held::ControlCenter,
+        })
+    }
+
+    /// `motions` counts the mouse's movements, also those the event filter sent and kept from the
+    /// main loop.
+    pub(super) fn follow_mouse(&mut self, motions: u64) {
+        self.pointer_moved |= motions > self.motions;
+        self.motions = self.motions.max(motions);
+    }
+
+    /// What was pressed so far does nothing more. The arrows still down on the PC.
+    pub(super) fn forget(&mut self) -> Vec<u16> {
+        self.pending = None;
+        self.slide.stop();
+        std::mem::take(&mut self.arrows)
+    }
+}
+
+/// Windows' code for an arrow.
+fn arrow(key: SDL_Scancode) -> Option<u16> {
+    Some(match key {
+        SDL_SCANCODE_LEFT => 0x25,
+        SDL_SCANCODE_UP => 0x26,
+        SDL_SCANCODE_RIGHT => 0x27,
+        SDL_SCANCODE_DOWN => 0x28,
+        _ => return None,
+    })
+}
+
+/// A key for [`Streaming::send_pc_keys`]: the key, down, the modifiers and the flags.
+type KeyEvent = (u16, bool, u8, u8);
+
+/// `key`, down and up; nothing while it is `held`, as its release would let go of that one.
+fn tap(key: u16, held: impl Fn(u16) -> bool) -> Vec<KeyEvent> {
+    if held(key) {
+        return Vec::new();
+    }
+    vec![(key, true, 0, 0), (key, false, 0, 0)]
+}
+
+/// `arrow` with Shift, which stays down where it is `held`.
+fn swipe(arrow: u16, held: impl Fn(u16) -> bool) -> Vec<KeyEvent> {
+    use nightjar_core::input::packets::modifier::SHIFT;
+    if held(arrow) {
+        return Vec::new();
+    }
+    let mut events = vec![(arrow, true, SHIFT, 0), (arrow, false, SHIFT, 0)];
+    if !held(LEFT_SHIFT) {
+        events.insert(0, (LEFT_SHIFT, true, SHIFT, 0));
+        events.push((LEFT_SHIFT, false, 0, 0));
+    }
+    events
+}
+
+impl Streaming {
+    /// Whether the remote's keys are the PC's now. Without the PC's input, under Nightjar's own
+    /// overlays and tvOS's keyboard, and as a mouse, the remote does what it does by default.
+    fn remote_keys_go_out(&self) -> bool {
+        self.remote_keys.on()
+            && !self.remote_pointer_on()
+            && self.takes_input()
+            && self.captured
+            && self.focused
+            && !self.menu_visible
+            && !self.text_field.active()
+            && !self.virtual_keyboard_visible
+            && !self.radial_wheel_visible
+            && self.shortcut_sheet.is_none()
+            && !self.overlay_capture.any_open()
+            && !self.split_input_held()
+            && !self.quick_suspend.paused()
+    }
+
+    /// Takes a button or a swipe for the PC; false leaves it to Nightjar.
+    pub(super) fn remote_press(&mut self, k: &SDL_KeyboardEvent) -> bool {
+        if !self.remote_keys.on() {
+            return false;
+        }
+        if !self.remote_keys_go_out() {
+            self.leave_remote_keys();
+            return false;
+        }
+        let press = {
+            // As `pc_key_held`, beside the borrow of `remote_keys`.
+            let (down, sent) = (&self.keys_down, &self.direct_motion);
+            let held = |key: u16| down.contains(&key) || sent.is_sent_key_down(key);
+            self.remote_keys
+                .press(k.scancode, k.down, k.raw, Instant::now(), held)
+        };
+        match press {
+            // `raise_all_keys` may have let go of it already.
+            Press::Arrow(arrow, false) if !self.keys_down.contains(&arrow) => {}
+            Press::Arrow(arrow, down) => self.send_pc_keys(&[(arrow, down, 0, 0)]),
+            Press::Tap(key) => self.remote_tap(key),
+            Press::Swipe(arrow) => self.send_pc_keys(&swipe(arrow, |key| self.pc_key_held(key))),
+            Press::Nothing => {}
+        }
+        if k.down {
+            self.remote_keys.pointer_moved = false;
+        }
+        true
+    }
+
+    /// Whether `key` is down on the PC. The event filter sends a paired keyboard's keys ahead of
+    /// the main loop.
+    fn pc_key_held(&self, key: u16) -> bool {
+        self.keys_down.contains(&key) || self.direct_motion.is_sent_key_down(key)
+    }
+
+    fn remote_tap(&mut self, key: u16) {
+        self.send_pc_keys(&tap(key, |key| self.pc_key_held(key)));
+    }
+
+    /// The remote is Nightjar's again: an arrow that is still held goes up on the PC now, as its
+    /// own release may come to a menu or to tvOS's keyboard.
+    fn leave_remote_keys(&mut self) {
+        for arrow in self.remote_keys.forget() {
+            if self.keys_down.contains(&arrow) {
+                self.send_pc_keys(&[(arrow, false, 0, 0)]);
+            }
+        }
+    }
+
+    /// Sends the small steps of a finger that slides over the clickpad.
+    pub(super) fn remote_slide(&mut self, event: &SDL_Event) {
+        if !self.remote_keys.on()
+            || !crate::siri_remote::indirect_touch(event)
+            || !self.remote_keys_go_out()
+        {
+            return;
+        }
+        // SAFETY: indirect_touch checks the SDL event variant.
+        let finger = unsafe { event.tfinger };
+        let steps = self.remote_keys.slide.handle(finger, Instant::now());
+        if steps == 0 {
+            return;
+        }
+        let key = if steps < 0 { F15 } else { F16 };
+        let step = tap(key, |key| self.pc_key_held(key));
+        self.send_pc_keys(&step.repeat(steps.unsigned_abs() as usize));
+    }
+
+    /// Whether the PC's resting pointer stays off the picture: until a mouse or a controller
+    /// moves it.
+    fn remote_hides_pointer(&self) -> bool {
+        self.remote_keys.on() && !self.remote_pointer_on() && !self.remote_keys.pointer_moved
+    }
+
+    /// Acts on a button that is still held, and hides or shows the PC's pointer. tvOS's display
+    /// link starts a pass at least ten times a second, so this needs no wake of its own.
+    pub fn service_remote_keys(&mut self, window: *mut SDL_Window, pads: &mut Gamepads) {
+        self.remote_keys
+            .follow_mouse(self.direct_motion.mouse_motions());
+        if self.cursor.remote_hides(self.remote_hides_pointer()) {
+            self.needs_redraw = true;
+        }
+        if !self.remote_keys_go_out() {
+            return self.leave_remote_keys();
+        }
+        match self.remote_keys.held(Instant::now()) {
+            Some(Held::Refresh) => self.remote_tap(F5),
+            Some(Held::ControlCenter) => self.toggle_menu(window, pads),
+            Some(Held::Home) | None => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_apple_tv_set_to_it_takes_the_remote() {
+        for (apple_tv, saved, on) in [
+            (true, Use::TvRemote, true),
+            (true, Use::Default, false),
+            (true, Use::Mouse, false),
+            (false, Use::TvRemote, false),
+        ] {
+            assert_eq!(RemoteKeys::start(apple_tv, saved).on(), on, "{saved:?}");
+        }
+    }
+
+    const BUTTON: u16 = REMOTE_BUTTON;
+
+    /// No key is down on the PC.
+    fn none(_: u16) -> bool {
+        false
+    }
+
+    #[test]
+    fn a_press_the_system_takes_does_nothing_but_let_go() {
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let t = Instant::now();
+        for key in [SDL_SCANCODE_RETURN, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_PAUSE] {
+            keys.press(key, true, BUTTON, t, none);
+            assert_eq!(
+                keys.press(key, false, REMOTE_CANCELED, t, none),
+                Press::Nothing
+            );
+            assert_eq!(keys.held(t + HOLD), None);
+        }
+        keys.press(SDL_SCANCODE_UP, true, BUTTON, t, none);
+        assert_eq!(
+            keys.press(SDL_SCANCODE_UP, false, REMOTE_CANCELED, t, none),
+            Press::Arrow(0x26, false)
+        );
+    }
+
+    #[test]
+    fn a_key_a_paired_keyboard_holds_stays_down() {
+        assert_eq!(swipe(0x25, none).len(), 4);
+        let with_shift = swipe(0x25, |key| key == LEFT_SHIFT);
+        assert!(with_shift.iter().all(|(key, ..)| *key == 0x25));
+        assert_eq!(with_shift.len(), 2);
+        assert!(swipe(0x25, |key| key == 0x25).is_empty());
+        assert_eq!(tap(ENTER, none).len(), 2);
+        assert!(tap(ENTER, |key| key == ENTER).is_empty());
+
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let now = Instant::now();
+        for down in [true, false] {
+            assert_eq!(
+                keys.press(SDL_SCANCODE_LEFT, down, BUTTON, now, |key| key == 0x25),
+                Press::Nothing
+            );
+        }
+    }
+
+    #[test]
+    fn the_mouse_brings_the_pointer_back_until_the_next_press() {
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        keys.follow_mouse(0);
+        assert!(!keys.pointer_moved);
+        keys.follow_mouse(3);
+        assert!(keys.pointer_moved);
+        keys.pointer_moved = false;
+        keys.follow_mouse(3);
+        // A press counted between the two reads.
+        keys.follow_mouse(2);
+        keys.follow_mouse(3);
+        assert!(!keys.pointer_moved);
+    }
+
+    #[test]
+    fn one_movement_is_a_swipe_or_a_slide() {
+        let t = Instant::now();
+        let late = t + SWIPE_TIME;
+        let moved = |dx| finger(SDL_EVENT_FINGER_MOTION, dx, 0.0);
+        // A flick: nothing before UIKit names it, nothing after.
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        keys.slide
+            .handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        assert_eq!(keys.slide.handle(moved(0.3), t + SWIPE_TIME / 2), 0);
+        assert_eq!(
+            keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, t, none),
+            Press::Swipe(0x27)
+        );
+        assert_eq!(keys.slide.handle(moved(0.3), late), 0);
+        // A slide that UIKit names a swipe later on goes on as a slide.
+        keys.slide.stop();
+        keys.slide
+            .handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        for at in [t, t + SWIPE_TIME / 2] {
+            assert_eq!(keys.slide.handle(moved(0.1), at), 0);
+        }
+        assert_eq!(keys.slide.handle(moved(0.1), late), 1);
+        assert_eq!(
+            keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, late, none),
+            Press::Nothing
+        );
+        assert_eq!(keys.slide.handle(moved(0.025), late), 2);
+    }
+
+    /// A thumb rests on the clickpad most of the time: that is no part of its next movement.
+    #[test]
+    fn a_rest_before_a_flick_or_a_slide_does_not_count() {
+        let ms = |ms| Duration::from_millis(ms);
+        let moved = |dx| finger(SDL_EVENT_FINGER_MOTION, dx, 0.0);
+        for trembling in [false, true] {
+            let mut keys = RemoteKeys::start(true, Use::TvRemote);
+            let mut t = Instant::now();
+            keys.slide
+                .handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+            // It settles, then rests for two seconds.
+            assert_eq!(keys.slide.handle(moved(0.03), t), 0);
+            for i in 0..200 {
+                t += ms(10);
+                if trembling {
+                    let dx = if i % 2 == 0 { 0.004 } else { -0.004 };
+                    assert_eq!(keys.slide.handle(moved(dx), t), 0);
+                }
+            }
+            // The flick, which UIKit names after a while.
+            for _ in 0..10 {
+                t += ms(10);
+                assert_eq!(keys.slide.handle(moved(0.04), t), 0, "{trembling}");
+            }
+            assert_eq!(
+                keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, t, none),
+                Press::Swipe(0x27)
+            );
+
+            // The same rest, then a slow slide: a tenth of the clickpad in a second.
+            keys.slide
+                .handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+            assert_eq!(keys.slide.handle(moved(0.03), t), 0);
+            t += ms(2000);
+            let mut steps = 0;
+            for i in 0..100 {
+                t += ms(10);
+                let now = keys.slide.handle(moved(0.001), t);
+                assert!(i >= 25 || now == 0, "no step in the first quarter second");
+                steps += now;
+            }
+            assert!((4..=6).contains(&steps), "{steps}");
+        }
+    }
+
+    #[test]
+    fn arrows_go_down_and_up_and_none_stays_down() {
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let now = Instant::now();
+        for (key, code) in [
+            (SDL_SCANCODE_LEFT, 0x25),
+            (SDL_SCANCODE_UP, 0x26),
+            (SDL_SCANCODE_RIGHT, 0x27),
+            (SDL_SCANCODE_DOWN, 0x28),
+        ] {
+            assert_eq!(
+                keys.press(key, true, BUTTON, now, none),
+                Press::Arrow(code, true)
+            );
+            assert_eq!(
+                keys.press(key, false, BUTTON, now, none),
+                Press::Arrow(code, false)
+            );
+            assert_eq!(keys.press(key, false, BUTTON, now, none), Press::Nothing);
+        }
+        assert!(keys.forget().is_empty());
+        // Something opened over the stream with an arrow held: it is let go once.
+        keys.press(SDL_SCANCODE_UP, true, BUTTON, now, none);
+        assert_eq!(keys.forget(), [0x26]);
+        assert!(keys.forget().is_empty());
+        assert_eq!(
+            keys.press(SDL_SCANCODE_UP, false, BUTTON, now, none),
+            Press::Nothing
+        );
+        assert_eq!(
+            keys.press(SDL_SCANCODE_A, true, BUTTON, now, none),
+            Press::Nothing
+        );
+    }
+
+    #[test]
+    fn a_short_press_does_one_thing_and_a_held_one_another() {
+        let t = Instant::now();
+        for (key, tap, long) in [
+            (SDL_SCANCODE_RETURN, ENTER, Held::ControlCenter),
+            (SDL_SCANCODE_ESCAPE, ESCAPE, Held::Home),
+            (SDL_SCANCODE_PAUSE, SPACE, Held::Refresh),
+        ] {
+            let mut keys = RemoteKeys::start(true, Use::TvRemote);
+            assert_eq!(keys.press(key, true, BUTTON, t, none), Press::Nothing);
+            assert_eq!(keys.held(t + HOLD / 2), None);
+            assert_eq!(keys.press(key, false, BUTTON, t, none), Press::Tap(tap));
+            assert_eq!(keys.held(t + HOLD), None, "it was let go");
+
+            assert_eq!(keys.press(key, true, BUTTON, t, none), Press::Nothing);
+            assert_eq!(keys.held(t + HOLD), Some(long));
+            assert_eq!(keys.held(t + HOLD * 2), None, "once for each press");
+            assert_eq!(keys.press(key, false, BUTTON, t, none), Press::Nothing);
+
+            // The press that closed the Control Center is not one for the PC.
+            keys.press(key, true, BUTTON, t, none);
+            keys.forget();
+            assert_eq!(keys.press(key, false, BUTTON, t, none), Press::Nothing);
+        }
+    }
+
+    #[test]
+    fn a_swipe_is_one_arrow_of_its_own_kind() {
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let t = Instant::now();
+        for (key, code) in [
+            (SDL_SCANCODE_LEFT, 0x25),
+            (SDL_SCANCODE_UP, 0x26),
+            (SDL_SCANCODE_RIGHT, 0x27),
+            (SDL_SCANCODE_DOWN, 0x28),
+        ] {
+            assert_eq!(keys.press(key, true, SWIPE, t, none), Press::Swipe(code));
+            assert_eq!(keys.press(key, false, SWIPE, t, none), Press::Nothing);
+        }
+    }
+
+    #[test]
+    fn letting_go_of_one_button_leaves_the_other_waiting() {
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let t = Instant::now();
+        keys.press(SDL_SCANCODE_RETURN, true, BUTTON, t, none);
+        keys.press(SDL_SCANCODE_PAUSE, true, BUTTON, t, none);
+        assert_eq!(
+            keys.press(SDL_SCANCODE_RETURN, false, BUTTON, t, none),
+            Press::Nothing
+        );
+        assert_eq!(
+            keys.press(SDL_SCANCODE_PAUSE, false, BUTTON, t, none),
+            Press::Tap(SPACE)
+        );
+    }
+
+    fn finger(kind: SDL_EventType, dx: f32, dy: f32) -> SDL_TouchFingerEvent {
+        SDL_TouchFingerEvent {
+            r#type: kind,
+            touchID: SDL_TouchID(1),
+            fingerID: SDL_FingerID(2),
+            dx,
+            dy,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_finger_slides_in_small_steps_once_it_means_it() {
+        let mut slide = Slide::default();
+        let t = Instant::now();
+        let late = t + SWIPE_TIME;
+        let moved = |dx, dy| finger(SDL_EVENT_FINGER_MOTION, dx, dy);
+        assert_eq!(slide.handle(moved(0.5, 0.0), late), 0, "no finger is down");
+        slide.handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        for at in [t, t + SWIPE_TIME / 2] {
+            assert_eq!(slide.handle(moved(0.02, 0.0), at), 0, "too soon");
+        }
+        assert_eq!(slide.handle(moved(0.005, 0.0), late), 0, "too short");
+        assert_eq!(slide.handle(moved(0.01, 0.0), late), 1);
+        assert_eq!(slide.handle(moved(0.025, 0.0), late), 2);
+        assert_eq!(
+            slide.handle(moved(0.0075, 0.0), late),
+            1,
+            "the rest is kept"
+        );
+        assert_eq!(slide.handle(moved(-0.025, 0.0), late), -2);
+        assert_eq!(slide.handle(moved(0.9, 0.0), late), SLIDE_MOST);
+        slide.stop();
+        assert_eq!(slide.handle(moved(0.5, 0.0), late), 0, "a click ends it");
+
+        slide.handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        for at in [t, t + SWIPE_TIME / 2, late] {
+            assert_eq!(slide.handle(moved(0.1, 0.2), at), 0, "a swipe down");
+        }
+        slide.handle(finger(SDL_EVENT_FINGER_UP, 0.0, 0.0), t);
+        assert_eq!(slide.handle(moved(0.5, 0.0), late), 0);
+    }
+}

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::pads_view::{PadBrand, PadEntry};
+use crate::platform_hooks::TvRoot;
 use std::sync::Mutex;
 
 type Raw = Arc<Mutex<(u32, [i16; 6])>>;
@@ -162,11 +163,13 @@ fn without_a_controller_the_button_waits_for_one() {
     assert!(!f.l.controllers_captured());
 }
 
-/// "Remote as mouse" is an Apple TV's own row: there whatever controller is or isn't connected and
-/// with controllers off, on no other device (a webOS TV included) and on no PC's page.
+/// "Remote use" is an Apple TV's own row, over the controller's picture: there whatever controller
+/// is or isn't connected and with controllers off, on no other device (a webOS TV included). A
+/// PC's and a game's page have it too.
 #[test]
-fn only_an_apple_tv_has_the_remote_as_mouse_row() {
-    let row = "siri_remote_pointer";
+fn only_an_apple_tv_has_the_remote_use_row() {
+    use nightjar_policy::siri_remote::Use;
+    let row = "siri_remote_use";
     for controllers in [true, false] {
         let mut f = settings_read_with(Settings {
             controllers,
@@ -180,36 +183,48 @@ fn only_an_apple_tv_has_the_remote_as_mouse_row() {
             assert!(!setting_keys(&f).contains(&row), "tv: {tv}");
         }
         f.l.apple_tv = true;
+        f.l.settings_view.more = [false; crate::ui::settings::SECTION_COUNT];
         in_section(&mut f, "Controller");
-        open_folds(&mut f);
-        assert!(
-            setting_keys(&f).contains(&row),
+        assert_eq!(
+            setting_keys(&f).iter().filter(|key| **key == row).count(),
+            1,
             "controllers: {controllers}: {:?}",
             setting_keys(&f)
         );
-        let bounds = f
-            .access
-            .as_ref()
-            .expect("AccessKit is on")
-            .nodes
-            .iter()
-            .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some("Remote as mouse"))
-            .map(|(_, n)| n.bounds().expect("laid out"))
-            .expect("the row's switch");
-        let at = egui::pos2(
-            ((bounds.x0 + bounds.x1) / 2.0) as f32,
-            ((bounds.y0 + bounds.y1) / 2.0) as f32,
-        );
-        f.click_at(at, egui::PointerButton::Primary);
-        assert!(
-            f.l.settings.siri_remote_pointer,
-            "the row saves the default"
-        );
+        assert_eq!(setting_keys(&f)[0], row, "over everything else");
+        click_combo(&mut f, "Remote use");
+        click_text(&mut f, "TV remote mode");
+        assert_eq!(f.l.settings.siri_remote_use, Use::TvRemote);
 
-        f.l.go(Screen::HostSettings(0));
-        f.settle();
-        assert!(!setting_keys(&f).contains(&row), "a global setting");
+        let id = f.hosts.list[0].id;
+        f.l.open_app_settings(id, &f.hosts.list[0], game(7));
+        in_section(&mut f, "Controller");
+        assert!(setting_keys(&f).contains(&row), "a game's own page");
+        click_combo(&mut f, "Remote use");
+        click_text(&mut f, "Mouse");
+        assert_eq!(f.l.edit_settings.siri_remote_use, Use::Mouse);
+        assert!(f.l.edit_overrides.has(&[row]));
+        assert_eq!(f.l.settings.siri_remote_use, Use::TvRemote, "only there");
     }
+}
+
+/// Opens the choice of the row `label`.
+fn click_combo(f: &mut Frames, label: &str) {
+    let bounds = f
+        .access
+        .as_ref()
+        .expect("AccessKit is on")
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == egui::Role::ComboBox && n.label() == Some(label))
+        .map(|(_, n)| n.bounds().expect("laid out"))
+        .expect("the row's choice");
+    let at = egui::pos2(
+        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+    f.click_at(at, egui::PointerButton::Primary);
+    f.settle();
 }
 
 #[test]
@@ -240,4 +255,93 @@ fn only_apple_tv_offers_top_shelf_sharing_on_a_tv() {
         open_folds(&mut f);
         assert_eq!(setting_keys(&f).contains(&"games_outside"), apple_tv);
     }
+}
+
+const ROOTED: [(&str, &str); 2] = [
+    (
+        "webos_root_tune",
+        "Larger receive buffer and memory protection",
+    ),
+    ("webos_game_mode", "TV game mode"),
+];
+
+/// The settings of a TV app whose access to root is `root`, with every row of `section` listed.
+fn tv_section(root: TvRoot, section: &'static str) -> Frames {
+    crate::platform_hooks::set_tv_root_for_test(root);
+    let mut f = settings_read_with(Settings::default());
+    f.l.tv = true;
+    in_section(&mut f, section);
+    f
+}
+
+/// The two switches for rooted TVs belong to Nightjar Root. The ordinary TV app, computers and an
+/// Apple TV have no row for them, not even when one was changed in a file or is searched for.
+#[test]
+fn only_nightjar_root_has_the_rows_for_a_rooted_tv() {
+    let shown = |f: &Frames| ROOTED.map(|(row, _)| setting_keys(f).contains(&row));
+    for (tv, apple_tv) in [(false, false), (true, false), (true, true)] {
+        let mut f = settings_read_with(Settings {
+            webos_root_tune: false,
+            webos_game_mode: true,
+            ..Settings::default()
+        });
+        (f.l.tv, f.l.apple_tv) = (tv, apple_tv);
+        in_section(&mut f, "Streaming");
+        open_folds(&mut f);
+        assert_eq!(shown(&f), [false; 2], "tv={tv} apple_tv={apple_tv}");
+        f.l.settings_view.query = "TV game mode".into();
+        f.settle();
+        assert_eq!(
+            shown(&f),
+            [false; 2],
+            "searched, tv={tv} apple_tv={apple_tv}"
+        );
+    }
+    // They wait behind no "More" there, and turn the two settings on and off.
+    let mut f = tv_section(TvRoot::Granted, "Streaming");
+    assert_eq!(shown(&f), [true; 2], "{:?}", setting_keys(&f));
+    for (_, label) in ROOTED {
+        let bounds = f
+            .access
+            .as_ref()
+            .expect("AccessKit is on")
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some(label))
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .expect("the row's switch");
+        let at = egui::pos2(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        f.click_at(at, egui::PointerButton::Primary);
+    }
+    assert!(!f.l.settings.webos_root_tune, "on by default, now off");
+    assert!(f.l.settings.webos_game_mode, "off by default, now on");
+    // One TV, one answer: a PC's own page has none of it.
+    f.l.go(Screen::HostSettings(0));
+    f.settle();
+    assert_eq!(shown(&f), [false; 2]);
+}
+
+/// Without root the two switches stay where they are, and what is missing is said once.
+#[test]
+fn a_tv_without_root_says_so_once_beside_the_switches() {
+    let said = |f: &Frames| {
+        f.placed
+            .iter()
+            .filter(|(text, ..)| text.contains("Homebrew Channel"))
+            .count()
+    };
+    for (root, times) in [
+        (TvRoot::Asking, 0),
+        (TvRoot::Granted, 0),
+        (TvRoot::Refused, 1),
+    ] {
+        let f = tv_section(root, "Streaming");
+        assert_eq!(said(&f), times, "{root:?}");
+        assert!(setting_keys(&f).contains(&"webos_game_mode"), "{root:?}");
+    }
+    let f = tv_section(TvRoot::Refused, "Audio");
+    assert_eq!(said(&f), 0, "only where the switches are");
 }

@@ -359,7 +359,6 @@ mod ios_main {
     use super::*;
     use std::cell::RefCell;
     use std::ffi::{c_char, c_int, c_void};
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
     use crate::one_pass::OnePass;
@@ -407,10 +406,19 @@ mod ios_main {
         need_suspend: AtomicBool,
         need_resume: AtomicBool,
         need_low_mem: AtomicBool,
-        events: Mutex<Vec<queued_event::QueuedEvent>>,
+        events: queued_event::Inbox,
     }
 
     impl IosState {
+        /// Input the event filter counted and nobody will handle holds no later input back. A pass
+        /// that has the app now leaves it to the next one.
+        fn release_dropped(&self) {
+            if let Ok(app) = self.app.try_borrow() {
+                self.events
+                    .release_dropped(|event| app.split_release(event));
+            }
+        }
+
         fn suspend_if_pending(&self) {
             crate::one_pass::suspend_if_pending(&self.app, &self.need_suspend, |app| {
                 let window = app.window;
@@ -487,7 +495,7 @@ mod ios_main {
                     need_suspend: AtomicBool::new(false),
                     need_resume: AtomicBool::new(false),
                     need_low_mem: AtomicBool::new(false),
-                    events: Mutex::new(Vec::new()),
+                    events: queued_event::Inbox::new(cfg!(target_os = "tvos")),
                 });
                 let state = Box::into_raw(state);
                 STATE.store(state, Ordering::Release);
@@ -555,9 +563,8 @@ mod ios_main {
                 SDL_APP_CONTINUE
             }
             SDL_EVENT_DID_ENTER_FOREGROUND => {
-                if let Ok(mut events) = state.events.lock() {
-                    events.retain(queued_event::QueuedEvent::survives_background);
-                }
+                state.events.foreground();
+                state.release_dropped();
                 state.backgrounded.store(false, Ordering::SeqCst);
                 state.need_resume.store(true, Ordering::SeqCst);
                 SDL_APP_CONTINUE
@@ -583,16 +590,11 @@ mod ios_main {
                 SDL_APP_SUCCESS
             }
             _ => {
-                // No passes drain the queue while suspended. Avoid accumulating
-                // stale trackpad swipes and controller samples until wake.
-                #[cfg(target_os = "tvos")]
-                if state.backgrounded.load(Ordering::SeqCst) && queued_event::discard_tv_sample(&ev)
-                {
-                    return SDL_APP_CONTINUE;
-                }
-                if let Ok(mut q) = state.events.lock() {
-                    // SAFETY: SDL delivers it now; nothing has pumped since.
-                    q.push(unsafe { queued_event::QueuedEvent::new(&ev) });
+                let background = state.backgrounded.load(Ordering::SeqCst);
+                // SAFETY: SDL delivers it now; nothing has pumped since.
+                unsafe { state.events.deliver(&ev, background) };
+                if background {
+                    state.release_dropped();
                 }
                 SDL_APP_CONTINUE
             }
@@ -610,6 +612,7 @@ mod ios_main {
             // Never submit Metal / GPU commands while iOS has backgrounded the app.
             return SDL_APP_CONTINUE;
         }
+        state.release_dropped();
         let Ok(mut app) = state.app.try_borrow_mut() else {
             // Something in a pass ran the main run loop, a system dialog for instance, and that
             // started this one inside it.
@@ -637,16 +640,7 @@ mod ios_main {
                 app.pending_ios_events.shrink_to_fit();
             }
         }
-        if let Ok(mut q) = state.events.lock()
-            && !q.is_empty()
-        {
-            if app.pending_ios_events.is_empty() {
-                std::mem::swap(&mut app.pending_ios_events, &mut *q);
-            } else {
-                // A stream can end before polling the earlier batch.
-                app.pending_ios_events.append(&mut q);
-            }
-        }
+        state.events.take(&mut app.pending_ios_events);
         // A stream can end before its event poll, and a reconnect can fail in this pass.
         // Discard their page links before either transition can make the launcher ready.
         if app.apple_page_link_blocked() {

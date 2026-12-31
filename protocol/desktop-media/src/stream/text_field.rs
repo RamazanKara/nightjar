@@ -67,7 +67,13 @@ pub fn props(notice: &TextInputNotice) -> Props {
 
 /// What `tvos-remote-keys.patch` puts in the raw code of the Siri Remote's buttons. What tvOS's
 /// keyboard types comes from the same keyboard, with none.
-const REMOTE_BUTTON: u16 = 2;
+pub(super) const REMOTE_BUTTON: u16 = 2;
+
+/// Whether a key of SDL's global keyboard is for tvOS's keyboard: all of them while it is up, and
+/// what it typed itself also after. Done closes it before its Return arrives.
+pub fn is_tv_typing(raw: u16, active: bool) -> bool {
+    active || raw == 0
+}
 
 /// What a key does while tvOS's keyboard is up.
 #[derive(Debug, PartialEq)]
@@ -873,6 +879,15 @@ mod tests {
         ] {
             assert_eq!(typed(key, down, raw), does, "{} {down} {raw}", key.0);
         }
+    }
+
+    #[test]
+    fn done_reaches_the_pc_after_the_keyboard_closed() {
+        assert!(is_tv_typing(0, false));
+        assert!(is_tv_typing(REMOTE_BUTTON, true));
+        assert!(!is_tv_typing(REMOTE_BUTTON, false));
+        assert!(!is_tv_typing(crate::stream::remote_keys::SWIPE, false));
+        assert_eq!(typed(SDL_SCANCODE_RETURN, true, 0), Typed::Key(0x0D));
     }
 
     #[test]

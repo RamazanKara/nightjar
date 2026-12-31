@@ -429,8 +429,10 @@ impl App {
                 | SDL_EVENT_RENDER_DEVICE_RESET
                 | SDL_EVENT_RENDER_DEVICE_LOST
         ) {
-            self.gui.handle(event, Scale::of(self.window));
-            streaming.needs_redraw = true;
+            if !gui::beside_the_screen(event) {
+                self.gui.handle(event, Scale::of(self.window));
+                streaming.needs_redraw = true;
+            }
             return true;
         }
         false

@@ -197,6 +197,12 @@ const NOTCHED_WHEELS: bool = !cfg!(any(
     target_os = "tvos"
 ));
 
+/// Whether touchpad contacts go to the PC. An Apple TV's only touchpad is its remote, and a Mac's
+/// backup may have the setting on.
+fn takes_contacts(setting: bool, apple_tv: bool) -> bool {
+    setting && !apple_tv
+}
+
 impl super::Streaming {
     #[cfg(target_os = "macos")]
     fn swipes_refused(&mut self) {
@@ -240,7 +246,7 @@ impl super::Streaming {
                 self.swipes_refused();
             }
         }
-        if !self.settings.native_touchpad {
+        if !takes_contacts(self.settings.native_touchpad, cfg!(target_os = "tvos")) {
             if let Some(transport) = self.touchpad.transport.take() {
                 let outs = self.touchpad.gesture.cancel(&mut self.touchpad.tracker);
                 if !outs.is_empty() {
@@ -1010,6 +1016,13 @@ mod tests {
             button: Some(false),
             contacts,
         }
+    }
+
+    #[test]
+    fn an_apple_tvs_remote_is_no_touchpad_of_the_pc() {
+        assert!(takes_contacts(true, false));
+        assert!(!takes_contacts(true, true));
+        assert!(!takes_contacts(false, false));
     }
 
     #[test]
