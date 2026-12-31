@@ -271,7 +271,7 @@ pub(super) fn rooted_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
         &["webos_root_tune"],
         en("Larger receive buffer and memory protection"),
         en(
-            "Gives high bitrates more room, so fewer packets are lost, and keeps the TV from closing Nightjar when its memory runs low. The larger buffer stays until the TV restarts.",
+            "Gives high bitrates more room, so a burst is less likely to lose packets, and makes it less likely that the TV closes Nightjar when its memory runs low. The larger buffer stays until the TV restarts.",
         ),
         |ui, s| toggle(ui, &mut s.webos_root_tune),
     );

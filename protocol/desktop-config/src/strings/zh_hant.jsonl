@@ -3781,7 +3781,7 @@
 ["Keep current", "保留目前設定"]
 ["Rooted TV", "已 root 的電視"]
 ["Larger receive buffer and memory protection", "更大的接收緩衝區與記憶體保護"]
-["Gives high bitrates more room, so fewer packets are lost, and keeps the TV from closing Nightjar when its memory runs low. The larger buffer stays until the TV restarts.", "為高位元率保留更多空間，減少封包遺失，並防止電視在記憶體不足時關閉 Nightjar。更大的緩衝區會保留到電視重新啟動。"]
+["Gives high bitrates more room, so a burst is less likely to lose packets, and makes it less likely that the TV closes Nightjar when its memory runs low. The larger buffer stays until the TV restarts.", "為高位元率保留更多空間，資料突增時較不容易遺失封包，也降低電視在記憶體不足時關閉 Nightjar 的可能。更大的緩衝區會保留到電視重新啟動。"]
 ["Switches the TV to its Game picture and sound while you stream, and turns off motion smoothing and noise reduction for less delay. Your own TV settings come back when the stream ends.", "串流時將電視切換到遊戲畫面與聲音，並關閉動態平滑與雜訊抑制以減少延遲。串流結束後會恢復您自己的電視設定。"]
 ["Homebrew Channel with root access was not found on this TV, so these two do nothing. Everything else works as usual.", "在這台電視上找不到具有 root 權限的 Homebrew Channel，因此這兩項不起作用。其他功能一切如常。"]
 ["An interrupted stream left the TV in Game mode. Restore puts back your own picture and sound settings that are still changed. Keep current leaves the TV as it is now.", "一次中斷的串流讓電視停留在遊戲模式。「還原」會恢復仍處於變更狀態的畫面與聲音設定。「保留目前設定」會讓電視維持現狀。"]
