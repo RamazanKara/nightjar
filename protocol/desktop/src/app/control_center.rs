@@ -820,6 +820,9 @@ fn drawer(
                 match &menu.page {
                     Page::Confirm(exit) => done.leave = Some(Leave::Exit(*exit)),
                     Page::ConfirmDisconnect => done.leave = Some(Leave::Disconnect),
+                    Page::ConfirmSettings => {
+                        done.act = Some(Act::Card(Chosen::Tile(center::SETTINGS)));
+                    }
                     _ => done.act = Some(Act::InstallUpdate),
                 }
                 menu.change(ctx, Page::Grid);
@@ -912,9 +915,7 @@ fn drawer(
             });
             match opened {
                 Some(center::Opened::Module(module)) => menu.select(ctx, module),
-                Some(center::Opened::Settings) => {
-                    done.act = Some(Act::Card(Chosen::Tile(center::SETTINGS)));
-                }
+                Some(center::Opened::Settings) => next = Some(Page::ConfirmSettings),
                 None => {}
             }
             shown

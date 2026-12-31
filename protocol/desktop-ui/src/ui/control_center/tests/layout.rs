@@ -255,6 +255,7 @@ fn the_tuning_line_fits_every_screen_in_every_language() {
     none(flaws);
 }
 
+                Page::ConfirmSettings,
 #[test]
 fn the_questions_fit_every_screen_in_every_language() {
     let mut flaws = Vec::new();

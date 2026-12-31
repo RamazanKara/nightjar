@@ -284,7 +284,10 @@ impl Controls<'_> {
                 }
                 chosen.map_or(Choice::Stay, Choice::of)
             }
-            Page::Confirm(_) | Page::ConfirmDisconnect | Page::ConfirmUpdateHost { .. } => {
+            Page::Confirm(_)
+            | Page::ConfirmDisconnect
+            | Page::ConfirmSettings
+            | Page::ConfirmUpdateHost { .. } => {
                 unreachable!("answered by the drawer")
             }
             Page::Shortcuts => match stream_menu::shortcuts_page_for_platform(

@@ -62,6 +62,8 @@ pub enum Page {
     Confirm(HostExit),
     /// Asks before Disconnect run from a controller button, so a stray press never ends the stream.
     ConfirmDisconnect,
+    /// Asks before the way to Nightjar's settings, which leaves the stream.
+    ConfirmSettings,
     /// Asks before triggering an in-app host update from the Control Center (ends stream & restarts host).
     ConfirmUpdateHost {
         version: String,
@@ -80,6 +82,7 @@ impl Page {
             Page::Editor(_) => tr("New shortcut"),
             Page::Confirm(exit) => tr(exit.label()),
             Page::ConfirmDisconnect => tr("Leave"),
+            Page::ConfirmSettings => tr("Settings"),
             Page::ConfirmUpdateHost { .. } => tr("Update host"),
         }
     }
@@ -911,6 +914,11 @@ impl Page {
             Page::ConfirmDisconnect => (
                 tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open.")
                     .into(),
+            Page::ConfirmSettings => (
+                tr("Ends the stream. The game keeps running on the PC.").into(),
+                tr("Leave"),
+                Icon::Leave,
+            ),
                 tr("Leave"),
                 Icon::Leave,
             ),

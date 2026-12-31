@@ -653,6 +653,9 @@ fn every_way_out_asks_first() {
         assert_eq!(quit.yes, tr("Quit game"));
         assert_eq!(quit.text, tr(exit.confirm()));
     }
+    let settings = asked(&Page::ConfirmSettings, true);
+    assert_eq!(settings.yes, tr("Leave"));
+    assert!(settings.text.contains("The game keeps running"));
     let update = asked(&update, false);
     assert_eq!(update.yes, tr("Update"));
     assert!(update.text.contains("7.0.1"));
