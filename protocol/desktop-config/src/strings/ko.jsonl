@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "이 기기가 네트워크에 연결되어 있지 않습니다. 케이블이나 Wi-Fi로 PC와 같은 공유기에 연결하세요."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "그래도 보이지 않나요? 시스템 설정의 개인정보 보호 및 보안 › 로컬 네트워크에서 Nightjar를 허용하세요."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "이 기기는 모바일 데이터만 사용하고 있습니다. PC가 사용하는 공유기의 Wi-Fi에 연결하세요."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "PC에 이 기기에 대한 메시지가 나타났습니다. 메시지를 클릭하고 위 PIN을 입력하세요."]
+["No message? Open the streaming app there and select Devices.", "메시지가 없나요? PC에서 스트리밍 앱을 열고 ‘기기’를 선택하세요."]
+["No message? Open the streaming app’s web page there and select PIN.", "메시지가 없나요? PC에서 스트리밍 앱의 웹페이지를 열고 ‘PIN’을 선택하세요."]

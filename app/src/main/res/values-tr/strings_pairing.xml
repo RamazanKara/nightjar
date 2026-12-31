@@ -10,12 +10,12 @@
     <string name="guide_text">Bilgisayarınıza Moonlight uyumlu bir yayın uygulaması yükleyip başlatın. Nightjar’da bilgisayarı seçip PIN’i bilgisayardaki uygulamaya girin.</string>
     <string name="guide_done">Anladım</string>
     <string name="guide_troubleshooting">Yardım</string>
-    <string name="pair_guide_devices">Bilgisayarda yayın uygulamasının web arayüzünü açıp “Cihazlar” seçeneğini belirleyin.</string>
-    <string name="pair_guide_generic">Bilgisayarda yayın uygulamasını açıp eşleştirme isteğini bulun.</string>
-    <string name="pair_guide_enter">Bu cihazı seçip yukarıdaki PIN’i girin.</string>
+    <string name="pair_guide_devices">Mesaj yok mu? Orada yayın uygulamasını açıp “Cihazlar” seçeneğini belirleyin.</string>
+    <string name="pair_guide_generic">Mesaj yok mu? Orada yayın uygulamasının web sayfasını açıp “PIN” seçeneğini belirleyin.</string>
+    <string name="pair_guide_enter">Bilgisayarda bu cihazla ilgili bir mesaj belirdi. Mesaja tıklayıp yukarıdaki PIN’i girin.</string>
     <string name="pair_success_named">%1$s ile eşleştirildi</string>
     <string name="discovery_start">Bilgisayarınızda yayın uygulamasını başlatın ve iki cihazı aynı ağa bağlayın.</string>
-    <string name="pair_guide_enter_named">%1$s cihazını seçip yukarıdaki PIN’i girin.</string>
+    <string name="pair_guide_enter_named">Bilgisayarda %1$s ile ilgili bir mesaj belirdi. Mesaja tıklayıp yukarıdaki PIN’i girin.</string>
     <string name="guide_app">Bilgisayar uygulamasını kurun</string>
     <string name="guide_pair">Bilgisayarınızı seçip “Eşleştir”e basın. Nightjar bir PIN gösterir; onu bilgisayarda girin.</string>
     <string name="guide_missing">Bilgisayar görünmüyor mu?</string>

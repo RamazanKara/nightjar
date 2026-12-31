@@ -10,12 +10,12 @@
     <string name="guide_text">Установите и запустите на ПК совместимое с Moonlight приложение для трансляции. Выберите ПК в Nightjar и введите PIN-код в приложении на ПК.</string>
     <string name="guide_done">ОК</string>
     <string name="guide_troubleshooting">Справка</string>
-    <string name="pair_guide_devices">На ПК откройте консоль приложения для трансляции и выберите «Устройства».</string>
-    <string name="pair_guide_generic">На ПК откройте приложение для трансляции и найдите запрос на сопряжение.</string>
-    <string name="pair_guide_enter">Выберите это устройство и введите PIN-код выше.</string>
+    <string name="pair_guide_devices">Сообщения нет? Откройте там приложение для трансляции и выберите «Устройства».</string>
+    <string name="pair_guide_generic">Сообщения нет? Откройте там веб-страницу приложения для трансляции и выберите «PIN».</string>
+    <string name="pair_guide_enter">На ПК появилось сообщение об этом устройстве. Нажмите на него и введите PIN-код выше.</string>
     <string name="pair_success_named">Выполнено сопряжение с %1$s</string>
     <string name="discovery_start">Запустите приложение для трансляции на ПК и подключите оба устройства к одной сети.</string>
-    <string name="pair_guide_enter_named">Выберите %1$s и введите PIN-код выше.</string>
+    <string name="pair_guide_enter_named">На ПК появилось сообщение об устройстве %1$s. Нажмите на него и введите PIN-код выше.</string>
     <string name="guide_app">Установите приложение на ПК</string>
     <string name="guide_pair">Выберите ПК и нажмите «Выполнить сопряжение». Nightjar покажет PIN-код; введите его на ПК.</string>
     <string name="guide_missing">ПК не появился?</string>

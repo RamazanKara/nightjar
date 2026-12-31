@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "Bu cihaz bir ağa bağlı değil. Kabloyla veya Wi-Fi ile bilgisayarla aynı yönlendiriciye bağlayın."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "Hâlâ görünmüyor mu? Sistem ayarlarında Gizlilik ve Güvenlik › Yerel Ağ altında Nightjar’a izin verin."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "Bu cihaz yalnızca mobil veri kullanıyor. Bilgisayarınızın kullandığı yönlendiricinin Wi-Fi ağına bağlayın."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "Bilgisayarda bu cihazla ilgili bir mesaj belirdi. Mesaja tıklayıp yukarıdaki PIN’i girin."]
+["No message? Open the streaming app there and select Devices.", "Mesaj yok mu? Orada yayın uygulamasını açıp “Cihazlar” seçeneğini belirleyin."]
+["No message? Open the streaming app’s web page there and select PIN.", "Mesaj yok mu? Orada yayın uygulamasının web sayfasını açıp “PIN” seçeneğini belirleyin."]

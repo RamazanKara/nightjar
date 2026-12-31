@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "Thiết bị này chưa vào mạng nào. Hãy kết nối nó với cùng router với PC, bằng cáp hoặc Wi-Fi."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "Vẫn chưa thấy? Hãy cho phép Nightjar trong cài đặt hệ thống, tại Quyền riêng tư & Bảo mật › Mạng cục bộ."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "Thiết bị này chỉ dùng dữ liệu di động. Hãy kết nối nó với Wi-Fi của router mà PC của bạn dùng."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "Trên PC vừa hiện một thông báo về thiết bị này. Hãy nhấp vào đó và nhập mã PIN ở trên."]
+["No message? Open the streaming app there and select Devices.", "Không thấy thông báo? Hãy mở ứng dụng stream trên đó rồi chọn “Thiết bị”."]
+["No message? Open the streaming app’s web page there and select PIN.", "Không thấy thông báo? Hãy mở trang web của ứng dụng stream trên đó rồi chọn “PIN”."]

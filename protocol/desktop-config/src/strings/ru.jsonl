@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "Это устройство не подключено к сети. Подключите его к тому же роутеру, что и ПК, кабелем или по Wi-Fi."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "ПК так и не появился? Разрешите Nightjar в настройках системы: Конфиденциальность и безопасность › Локальная сеть."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "Это устройство использует только мобильный интернет. Подключите его к Wi-Fi роутера, к которому подключён ПК."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "На ПК появилось сообщение об этом устройстве. Нажмите на него и введите PIN-код выше."]
+["No message? Open the streaming app there and select Devices.", "Сообщения нет? Откройте там приложение для трансляции и выберите «Устройства»."]
+["No message? Open the streaming app’s web page there and select PIN.", "Сообщения нет? Откройте там веб-страницу приложения для трансляции и выберите «PIN»."]

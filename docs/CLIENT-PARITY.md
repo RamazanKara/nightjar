@@ -31,7 +31,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Launch at sign-in | No | Yes | Yes | Run value on Windows; a launch agent on a Mac; XDG autostart on Linux (a removed package leaves the per-user entry, which `TryExec` makes the desktop skip), the Background portal in a Flatpak. A start at sign-in waits up to a minute for the network. Android has no sign-in start. |
 | "Continue" with the last game on the app icon's long press | Yes | No | No | An Android launcher feature. |
 | First page: what a first stream needs, step by step, and why no PC shows | Yes | Yes | Yes | It names a missing network, mobile data only (phones and tablets) and, on Android, a VPN. |
-| PIN and one-time PIN pairing | Yes | Yes | Yes | |
+| PIN and one-time PIN pairing | Yes | Yes | Yes | The PIN’s page says where it goes on the PC. |
 | Approve a new device from a paired one | Yes | Yes | Yes | On a Rubylight host, for a device with Approve new devices or Host control. Home shows who waits; Pair another device is always in the PC's options, dimmed with the reason without the permission. |
 | QR pairing | Yes | Yes | Yes | Android scans the code; the desktop pastes the host's pairing link. |
 | Open a pairing link from a browser, a QR reader or the host console | Yes | Yes | Yes | Asks with the PC and its address first. On the desktop a link goes to the open window; the Windows installer and the Linux packages register the `rubylight:` scheme. |

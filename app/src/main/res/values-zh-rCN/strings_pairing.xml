@@ -10,12 +10,12 @@
     <string name="guide_text">在电脑上安装并启动兼容 Moonlight 的串流应用。在 Nightjar 中选择这台电脑，然后在电脑上的应用中输入 PIN 码。</string>
     <string name="guide_done">知道了</string>
     <string name="guide_troubleshooting">帮助</string>
-    <string name="pair_guide_devices">在电脑上打开串流应用的网页界面，选择“设备”。</string>
-    <string name="pair_guide_generic">在电脑上打开串流应用，找到配对请求。</string>
-    <string name="pair_guide_enter">选择此设备并输入上方的 PIN 码。</string>
+    <string name="pair_guide_devices">没有消息？请在电脑上打开串流应用，选择“设备”。</string>
+    <string name="pair_guide_generic">没有消息？请在电脑上打开串流应用的网页，选择“PIN”。</string>
+    <string name="pair_guide_enter">电脑上出现了有关此设备的消息。点击它并输入上方的 PIN 码。</string>
     <string name="pair_success_named">已与 %1$s 配对</string>
     <string name="discovery_start">在电脑上启动串流应用，并将两台设备连接到同一网络。</string>
-    <string name="pair_guide_enter_named">选择 %1$s 并输入上方的 PIN 码。</string>
+    <string name="pair_guide_enter_named">电脑上出现了有关 %1$s 的消息。点击它并输入上方的 PIN 码。</string>
     <string name="guide_app">安装电脑端应用</string>
     <string name="guide_pair">选择你的电脑，再选择“配对”。Nightjar 会显示 PIN 码，请在电脑上输入。</string>
     <string name="guide_missing">没有看到电脑？</string>

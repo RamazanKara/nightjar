@@ -10,12 +10,12 @@
     <string name="guide_text">PC에 Moonlight 호환 스트리밍 앱을 설치하고 실행하세요. Nightjar에서 PC를 선택하고 PC 앱에 PIN을 입력하세요.</string>
     <string name="guide_done">확인</string>
     <string name="guide_troubleshooting">도움말</string>
-    <string name="pair_guide_devices">PC에서 스트리밍 앱의 웹 UI를 열고 ‘기기’를 선택하세요.</string>
-    <string name="pair_guide_generic">PC에서 스트리밍 앱을 열고 페어링 요청을 찾으세요.</string>
-    <string name="pair_guide_enter">이 기기를 선택하고 위 PIN을 입력하세요.</string>
+    <string name="pair_guide_devices">메시지가 없나요? PC에서 스트리밍 앱을 열고 ‘기기’를 선택하세요.</string>
+    <string name="pair_guide_generic">메시지가 없나요? PC에서 스트리밍 앱의 웹페이지를 열고 ‘PIN’을 선택하세요.</string>
+    <string name="pair_guide_enter">PC에 이 기기에 대한 메시지가 나타났습니다. 메시지를 클릭하고 위 PIN을 입력하세요.</string>
     <string name="pair_success_named">%1$s 페어링 완료</string>
     <string name="discovery_start">PC에서 스트리밍 앱을 실행하고 두 기기를 같은 네트워크에 연결하세요.</string>
-    <string name="pair_guide_enter_named">%1$s 항목을 선택하고 위 PIN을 입력하세요.</string>
+    <string name="pair_guide_enter_named">PC에 ‘%1$s’에 대한 메시지가 나타났습니다. 메시지를 클릭하고 위 PIN을 입력하세요.</string>
     <string name="guide_app">PC 앱 설치</string>
     <string name="guide_pair">PC를 고른 다음 ‘페어링’을 선택하세요. Nightjar에 표시된 PIN을 PC에 입력하세요.</string>
     <string name="guide_missing">PC가 보이지 않나요?</string>

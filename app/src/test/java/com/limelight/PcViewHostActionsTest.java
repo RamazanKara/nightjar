@@ -62,7 +62,7 @@ public class PcViewHostActionsTest {
             String web = TestHosts.serverInfo("apollo-http-serverinfo.xml");
             String[] replies = {web.replace("</root>", "<PairingGuide>1</PairingGuide></root>"), web,
                     "<root status_code=\"200\"><PairStatus>0</PairStatus><PairingGuide>2</PairingGuide></root>"};
-            int[] guides = {R.string.pair_guide_devices, R.string.pair_pairing_help, R.string.pair_guide_generic};
+            int[] guides = {R.string.pair_guide_devices, R.string.pair_guide_generic, R.string.pair_guide_generic};
             for (int i = 0; i < guides.length; i++) {
                 ShadowBuild.setModel(i == 0 ? "Pocket 2" : i == 1 ? "" : "bad\nname");
                 pc.caps = TestHosts.caps(replies[i]);

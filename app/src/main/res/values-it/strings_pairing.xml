@@ -10,12 +10,12 @@
     <string name="guide_text">Installa e avvia sul PC un’app di streaming compatibile con Moonlight. Seleziona il PC in Nightjar e inserisci il PIN nell’app sul PC.</string>
     <string name="guide_done">Ho capito</string>
     <string name="guide_troubleshooting">Aiuto</string>
-    <string name="pair_guide_devices">Sul PC, apri la console dell’app di streaming e scegli «Dispositivi».</string>
-    <string name="pair_guide_generic">Sul PC, apri l’app di streaming e cerca la richiesta di accoppiamento.</string>
-    <string name="pair_guide_enter">Scegli questo dispositivo e inserisci il PIN qui sopra.</string>
+    <string name="pair_guide_devices">Nessun messaggio? Apri lì l’app di streaming e scegli «Dispositivi».</string>
+    <string name="pair_guide_generic">Nessun messaggio? Apri lì la pagina web dell’app di streaming e scegli «PIN».</string>
+    <string name="pair_guide_enter">Sul PC è apparso un messaggio su questo dispositivo. Fai clic sul messaggio e inserisci il PIN qui sopra.</string>
     <string name="pair_success_named">Accoppiato con %1$s</string>
     <string name="discovery_start">Avvia l’app di streaming sul PC e connetti entrambi i dispositivi alla stessa rete.</string>
-    <string name="pair_guide_enter_named">Scegli %1$s e inserisci il PIN qui sopra.</string>
+    <string name="pair_guide_enter_named">Sul PC è apparso un messaggio su %1$s. Fai clic sul messaggio e inserisci il PIN qui sopra.</string>
     <string name="guide_app">Installa l’app per il PC</string>
     <string name="guide_pair">Scegli il tuo PC e poi «Accoppia». Nightjar mostra un PIN; inseriscilo sul PC.</string>
     <string name="guide_missing">Il PC non appare?</string>

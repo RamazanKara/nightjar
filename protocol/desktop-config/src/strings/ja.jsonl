@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "このデバイスはネットワークに接続されていません。ケーブルまたは Wi-Fi で、PC と同じルーターに接続してください。"]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "表示されない場合は、システム設定の「プライバシーとセキュリティ › ローカルネットワーク」で Nightjar を許可してください。"]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "このデバイスはモバイルデータ通信のみを使用しています。PC が使っているルーターの Wi-Fi に接続してください。"]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "PC にこのデバイスについてのメッセージが表示されました。クリックして、上の PIN を入力します。"]
+["No message? Open the streaming app there and select Devices.", "メッセージがない場合は、PC でストリーミングアプリを開き、「デバイス」を選択します。"]
+["No message? Open the streaming app’s web page there and select PIN.", "メッセージがない場合は、PC でストリーミングアプリのウェブページを開き、「PIN」を選択します。"]

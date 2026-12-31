@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "Цей пристрій не підключено до мережі. Підключіть його до того самого роутера, що й ПК, кабелем або через Wi-Fi."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "Досі нічого? Дозвольте Nightjar у налаштуваннях системи: Приватність і безпека › Локальна мережа."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "Цей пристрій використовує лише мобільні дані. Підключіть його до Wi-Fi роутера, до якого підключено ПК."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "На ПК з’явилося повідомлення про цей пристрій. Натисніть його та введіть PIN-код, показаний вище."]
+["No message? Open the streaming app there and select Devices.", "Повідомлення немає? Відкрийте там застосунок для трансляції та виберіть «Пристрої»."]
+["No message? Open the streaming app’s web page there and select PIN.", "Повідомлення немає? Відкрийте там вебсторінку застосунку для трансляції та виберіть «PIN»."]

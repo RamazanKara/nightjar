@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "Questo dispositivo non è collegato a nessuna rete. Collegalo allo stesso router del PC, via cavo o Wi-Fi."]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "Ancora niente? Consenti Nightjar in Privacy e sicurezza › Rete locale, nelle impostazioni di sistema."]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "Questo dispositivo usa solo i dati mobili. Collegalo al Wi-Fi del router usato dal PC."]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "Sul PC è apparso un messaggio su questo dispositivo. Fai clic sul messaggio e inserisci il PIN qui sopra."]
+["No message? Open the streaming app there and select Devices.", "Nessun messaggio? Apri lì l’app di streaming e scegli «Dispositivi»."]
+["No message? Open the streaming app’s web page there and select PIN.", "Nessun messaggio? Apri lì la pagina web dell’app di streaming e scegli «PIN»."]

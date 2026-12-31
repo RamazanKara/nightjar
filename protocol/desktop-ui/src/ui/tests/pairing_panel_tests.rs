@@ -2,9 +2,10 @@
 
 use super::*;
 
-const WHERE: &str = "On the PC, open the streaming app and look for the pairing request.";
-const DEVICES: &str = "On the PC, open the streaming app’s console and select Devices.";
-const ENTER_PIN: &str = "Choose this device and enter the PIN above.";
+const WHERE: &str = "No message? Open the streaming app’s web page there and select PIN.";
+const DEVICES: &str = "No message? Open the streaming app there and select Devices.";
+const ENTER_PIN: &str =
+    "On the PC, a message about this device has appeared. Click it and enter the PIN above.";
 const WHY: &str = crate::hosts::PAIR_OTP_PIN_WRONG;
 
 /// The panel waiting for the PC with `pin` to type there, past its fade-in.
@@ -739,13 +740,13 @@ fn the_pin_stands_in_big_even_digits_between_the_pcs_name_and_where_it_goes() {
         (middle - f.size.x / 2.0).abs() < 1.5 && (inner.center().x - middle).abs() < 1.5,
         "the panel in the window's middle, the PIN in the panel's: {middle}"
     );
-    let (line, enter, waiting, cancel) = (
-        at(&f, WHERE),
+    let (line, page, waiting, cancel) = (
         at(&f, ENTER_PIN),
+        at(&f, WHERE),
         at(&f, "Waiting for the PC\u{2026}"),
         at(&f, "Cancel"),
     );
-    for (what, rect) in [("the PC's name", title), ("where", line), ("then", enter)] {
+    for (what, rect) in [("the PC's name", title), ("where", line), ("else", page)] {
         assert!(
             (rect.left() - inner.left()).abs() < 1.5,
             "{what} starts at the panel's start: {rect:?}"
@@ -756,8 +757,14 @@ fn the_pin_stands_in_big_even_digits_between_the_pcs_name_and_where_it_goes() {
         "{title:?} {digits:?} {line:?}"
     );
     assert!(
-        line.bottom() <= enter.top() && enter.bottom() < cancel.top(),
-        "{line:?} {enter:?} {cancel:?}"
+        line.bottom() <= page.top() && page.bottom() < cancel.top(),
+        "{line:?} {page:?} {cancel:?}"
+    );
+    assert_eq!(own_inks(&f, ENTER_PIN), vec![Color32::from(ON_SURFACE)]);
+    assert_eq!(
+        own_inks(&f, WHERE),
+        vec![Color32::from(ON_SURFACE_VARIANT)],
+        "quieter: only for whoever missed the message"
     );
     assert!(
         (waiting.center().y - cancel.center().y).abs() < 1.5 && waiting.right() < cancel.left(),

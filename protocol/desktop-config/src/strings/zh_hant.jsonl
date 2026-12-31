@@ -3864,3 +3864,6 @@
 ["This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.", "這部裝置未連上網路。請用網路線或 Wi-Fi 將它連上電腦所用的路由器。"]
 ["Still nothing? Allow Nightjar under Privacy & Security › Local Network in the system settings.", "仍然沒有出現？請在系統設定的「隱私權與安全性 › 本機網路」中允許 Nightjar。"]
 ["This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.", "這部裝置僅使用行動數據。請將它連上電腦所用路由器的 Wi-Fi。"]
+["On the PC, a message about this device has appeared. Click it and enter the PIN above.", "電腦上出現了有關這部裝置的訊息。點擊它，然後輸入上方的 PIN 碼。"]
+["No message? Open the streaming app there and select Devices.", "沒有訊息？請在電腦上開啟串流應用程式，選取「裝置」。"]
+["No message? Open the streaming app’s web page there and select PIN.", "沒有訊息？請在電腦上開啟串流應用程式的網頁，選取「PIN」。"]
