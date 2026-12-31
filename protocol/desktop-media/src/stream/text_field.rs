@@ -122,12 +122,13 @@ fn typed_before(notice: &TextInputNotice) -> String {
 /// What a stream asks of a host that offers notices: raises and lowers. `place`: also where the
 /// field is. A PC asks a browser about the text fields of its pages only for a device that wants
 /// this, so an Apple TV asks too, though its keyboard is full screen. `tv`: also the text in the
-/// field, which that keyboard covers; the PC sends it only where its own setting allows that.
+/// field, which that keyboard covers; the PC sends it only where its own setting allows that. And
+/// which field it is, as the player leaves that keyboard to reach the next one.
 pub fn request(place: bool, tv: bool, capabilities: &HostCapabilities) -> TextInputRequest {
     TextInputRequest {
         notices: true,
         surrounding_text: tv,
-        element_ids: false,
+        element_ids: tv,
         field_rect: place
             && capabilities
                 .evidence()
@@ -148,6 +149,8 @@ pub struct TextField {
     key_typed: bool,
     /// [`Self::put_away`] closed the keyboard: the field the host still has does not bring it back.
     away: bool,
+    /// The field the host last named, 0 where it names none.
+    element: u32,
     /// A mouse or a real keyboard was used last, not a finger, a pen, a controller or a remote.
     at_desk: bool,
     /// The field no keyboard opened for by itself: its element id, 0 when unknown.
@@ -229,10 +232,12 @@ impl TextField {
     /// `playing`: a controller is in use for the game, see [`Self::keeps_closed`].
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice(&mut self, notice: &TextInputNotice, playing: bool) {
-        if self.away && notice.kind == NoticeKind::Update {
+        let other = notice.element != 0 && notice.element != self.element;
+        if self.away && notice.kind == NoticeKind::Update && !other {
             return;
         }
         self.away = false;
+        self.element = notice.element;
         if self.keeps_closed(notice, playing) {
             return;
         }
@@ -849,8 +854,9 @@ mod tests {
         assert!(field.text.is_empty());
 
         let asked = request(true, true, &HostCapabilities::UNKNOWN);
-        assert!(asked.surrounding_text && asked.max_text > 0);
-        assert!(!request(true, false, &HostCapabilities::UNKNOWN).surrounding_text);
+        assert!(asked.surrounding_text && asked.max_text > 0 && asked.element_ids);
+        let asked = request(true, false, &HostCapabilities::UNKNOWN);
+        assert!(!asked.surrounding_text && !asked.element_ids);
     }
 
     #[test]
@@ -909,6 +915,28 @@ mod tests {
             field.focused.map(|p| p.kind.0),
             Some(SDL_TEXTINPUT_TYPE_NUMBER.0)
         );
+    }
+
+    /// Done in a user name and on to the password: the host only updates, as the focus went from
+    /// field to field.
+    #[test]
+    fn a_keyboard_left_on_the_tv_opens_for_the_next_field() {
+        let in_element = |kind, input, element| TextInputNotice {
+            element,
+            ..notice(kind, input)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, InputType::Text, 5), false);
+        field.started = field.focused;
+        field.left(true);
+        field.left(false);
+        field.notice(&in_element(NoticeKind::Update, InputType::Text, 5), false);
+        assert!(!field.is_focused(), "the field the player is done with");
+        field.notice(
+            &in_element(NoticeKind::Update, InputType::Password, 7),
+            false,
+        );
+        assert!(field.is_focused(), "the next one");
     }
 
     #[test]

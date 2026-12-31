@@ -272,8 +272,8 @@ impl VsyncEstimator {
     /// Consecutive late ticks before assuming the learned period is slightly fast and re-engaging
     /// positive PLL tracking so `anchor_ns` can never permanently disconnect from hardware VSync.
     const LATE_STREAK_REENGAGE: u8 = 3;
-    /// Consecutive locked ticks whose median recent chord deviates >4% from `ui_period_ns` before
-    /// concluding the compositor switched refresh rate and dropping lock.
+    /// Consecutive locked ticks with too wide a phase spread before concluding the compositor
+    /// switched refresh rate and dropping lock.
     const RATE_CHANGE_STREAK: u8 = 4;
 
     pub fn new(target_rate_x100: u32) -> Self {
@@ -487,7 +487,7 @@ impl VsyncEstimator {
             return TickOutcome::Lost;
         }
         if self.record_recent_and_check_rate(now_ns) {
-            // Sustained >4% median chord shift indicates the compositor switched refresh rate
+            // A sustained wide phase spread means the compositor switched refresh rate
             // (e.g. 60 ↔ 50 Hz or 60 ↔ 120 Hz): drop lock cleanly and re-acquire.
             self.reset_startup(now_ns);
             return TickOutcome::Lost;
