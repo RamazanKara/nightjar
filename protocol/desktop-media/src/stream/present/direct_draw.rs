@@ -310,8 +310,16 @@ impl VideoTexture {
         // Only a picture that lands on the output one texel to one pixel is drawn here: the pass
         // filters the picture's colour codes where SDL filters the converted, linear picture, so a
         // scaled picture would come out dark or bright by the scale (issue 120). It goes through
-        // the video texture instead, which `render_flip` draws with SDL.
-        if !super::super::direct_planes::draws_one_to_one(destination, self.size()) {
+        // the video texture instead, which `render_flip` draws with SDL. But while SDL would tone map
+        // for another headroom than the screen's, which costs an HDR picture all its highlights or
+        // cuts them off, the pass draws a scaled one too.
+        // SAFETY: The live renderer and texture of the presenting thread.
+        let sdl_maps_wrong = !crate::sdl::sdl_has_the_headroom(renderer)
+            && unsafe { super::super::direct_planes::Look::of(renderer, texture) }.texture_headroom
+                > 1.0;
+        if !sdl_maps_wrong
+            && !super::super::direct_planes::draws_one_to_one(destination, self.size())
+        {
             if !std::mem::replace(&mut self.direct_planes_scaled_said, true) {
                 eprintln!(
                     "nightjar: {what} pictures are drawn through the video texture: the display does not place them one texel to one pixel, the only way the plane pass draws them exactly (scaling their colour codes instead of the converted picture shifts the levels)"

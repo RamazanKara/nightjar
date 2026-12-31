@@ -328,6 +328,50 @@ fn a_window_that_follows_its_screen_reads_it_again_with_each_change_and_ends_as_
     }
 }
 
+// The renderer read the light of a screen in HDR, then HDR went off (or the screen's SDR white is
+// another), and SDL is silent: the menu stayed as bright as before until the stream ended.
+#[cfg(windows)]
+#[test]
+fn sdl_draws_at_the_white_the_window_has_now() {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: a hidden window and its renderer made, used and destroyed on this thread.
+    unsafe {
+        assert!(SDL_InitSubSystem(SDL_INIT_VIDEO), "{}", error());
+        let window = SDL_CreateWindow(c"HDR white".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        assert!(!window.is_null(), "{}", error());
+        crate::stream::Streaming::watch_moves(window);
+        renderer::set_window_hdr(window, Some((7.5, 5.0)));
+        let renderer = create_renderer_with(window, true, false);
+        assert!(!renderer.is_null() && renderer_linear(renderer), "{}", error());
+        let white = || {
+            assert!(SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255) && SDL_RenderClear(renderer));
+            let read = SDL_RenderReadPixels(renderer, std::ptr::null());
+            // As they stand in the back buffer: SDL would divide by the white it read.
+            SDL_SetFloatProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1.0);
+            SDL_SetStringProperty(SDL_GetSurfaceProperties(read), SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING, c"none".as_ptr());
+            let floats = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA128_FLOAT);
+            assert!(!floats.is_null(), "{}", error());
+            let white = *(*floats).pixels.cast::<f32>();
+            SDL_DestroySurface(read);
+            SDL_DestroySurface(floats);
+            white
+        };
+        assert!((white() - 7.5).abs() < 0.01 && sdl_has_the_headroom(renderer), "as SDL read it: {}", white());
+        follow_screen_hdr(window);
+        let (now, headroom) = window_light(window);
+        assert_ne!(now, 7.5, "the screen's own");
+        assert!((white() - now).abs() < 0.01, "{} for {now}", white());
+        assert!((drawn_white(renderer) - now).abs() < 0.01);
+        assert!(!sdl_has_the_headroom(renderer));
+        assert_eq!(hdr_available(renderer), headroom > 1.0);
+        unfollow_screen_hdr(window);
+        assert!((white() - window_light(window).0).abs() < 0.01, "after the stream");
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+}
+
 // nightjar#132: SDL kept the screen awake from the first window until Nightjar quit.
 #[test]
 fn the_screen_is_kept_awake_only_while_streaming() {

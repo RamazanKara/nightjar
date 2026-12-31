@@ -851,6 +851,77 @@ fn the_plane_pass_shifts_a_warped_picture_in_whole_pixels() {
     assert!(direct_draw::unix_direct_warp(&WarpDraw::default(), (1280, 720)).is_identity());
 }
 
+/// Software decoding while the SDR brightness slider stands above the peak the screen names: SDL
+/// has no headroom there, and its draw of a scaled picture brought all highlights down to SDR white.
+#[cfg(windows)]
+#[test]
+fn a_scaled_software_picture_keeps_its_highlights_where_sdl_has_no_headroom() {
+    let _sdl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: a hidden window, its renderer and a picture made and used on this thread.
+    unsafe {
+        assert!(SDL_InitSubSystem(SDL_INIT_VIDEO));
+        SDL_SetHint(SDL_HINT_RENDER_DIRECT3D_THREADSAFE, c"1".as_ptr());
+        let window = SDL_CreateWindow(c"HDR picture".as_ptr(), 64, 64, SDL_WINDOW_HIDDEN);
+        let renderer = crate::sdl::create_renderer_with(window, true, false);
+        assert!(!renderer.is_null() && crate::sdl::renderer_linear(renderer));
+        // As `sdl::refollow_screen_hdr` leaves a screen of 400 nits with SDR white at 480: drawn up
+        // to 1000 nits, while SDL's own headroom stays 1.
+        let props = SDL_GetRendererProperties(renderer);
+        let read = SDL_GetFloatProperty(props, SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0);
+        SDL_SetRenderColorScale(renderer, 6.0 / read);
+        SDL_SetFloatProperty(props, SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT, 1000.0 / 480.0);
+        SDL_SetNumberProperty(props, SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN, 1);
+        let mut video = VideoTexture {
+            hdr_mode: Some(true),
+            hdr_stream: true,
+            hdr_frame: true,
+            hdr_metadata: Some(nightjar_core::control::HdrMetadata {
+                max_display_luminance: 1000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        // Grey of 800 nits: PQ 0.7274, in 10-bit limited codes.
+        let luma = [701_u16; 32 * 32];
+        let chroma = [512_u16; 16 * 16];
+        let info = FrameInfo {
+            width: 32,
+            height: 32,
+            kind: media::FRAME_YUV420P10,
+            data: [luma.as_ptr() as *mut u8, chroma.as_ptr() as *mut u8, chroma.as_ptr() as *mut u8],
+            linesize: [64, 32, 32],
+            ..frame(TRC_PQ, 9, 1)
+        };
+        let layout = media::PlanarLayout::of(&info).expect("10-bit planes");
+        let white = crate::sdl::drawn_white(renderer);
+        assert!((white - 6.0).abs() < 0.01);
+        assert!(video.upload_planar(renderer, &info, layout, white), "{:?}", video.failure);
+        let whole = SDL_FRect { x: 0.0, y: 0.0, w: 64.0, h: 64.0 };
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        if !video.draw_direct(renderer, &whole, video.texture) {
+            video.materialize_planes();
+            video.draw(renderer, &whole);
+        }
+        let surface = SDL_RenderReadPixels(renderer, std::ptr::null());
+        // As they stand in the back buffer: SDL would divide by the white it read.
+        let read = SDL_GetSurfaceProperties(surface);
+        SDL_SetFloatProperty(read, SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1.0);
+        SDL_SetStringProperty(read, SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING, c"none".as_ptr());
+        let floats = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA128_FLOAT);
+        assert!(!floats.is_null(), "{}", crate::sdl::error());
+        let middle = (*floats).pixels.cast::<u8>().add(32 * (*floats).pitch as usize + 32 * 16);
+        let nits = 80.0 * *middle.cast::<f32>();
+        assert!((nits - 800.0).abs() < 25.0, "{nits} nits");
+        SDL_DestroySurface(surface);
+        SDL_DestroySurface(floats);
+        video.destroy();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+}
+
 #[test]
 fn a_10_bit_sdr_stream_keeps_the_sdr_white_until_the_host_says_hdr() {
     // The bug: every 10-bit picture without the host's HDR mode took the display's SDR white

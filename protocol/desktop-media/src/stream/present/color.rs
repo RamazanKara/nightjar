@@ -410,21 +410,18 @@ pub(super) fn hdr_white_level_for(reported: f32, apple: bool, edr_white: f32) ->
 /// # Safety
 /// `renderer` must be a live `SDL_Renderer` owned by the presenting thread.
 pub(in crate::stream) unsafe fn hdr_white_level(renderer: *mut SDL_Renderer) -> f32 {
+    let reported = crate::sdl::drawn_white(renderer);
+    #[cfg(target_os = "ios")]
     // SAFETY: Caller guarantees `renderer` is live on the presenting thread.
-    let (reported, edr_white) = unsafe {
-        let properties = SDL_GetRendererProperties(renderer);
-        let reported =
-            SDL_GetFloatProperty(properties, SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT, 1.0);
-        #[cfg(target_os = "ios")]
-        let edr_white = SDL_GetFloatProperty(
-            properties,
+    let edr_white = unsafe {
+        SDL_GetFloatProperty(
+            SDL_GetRendererProperties(renderer),
             HDR_WHITE_PROPERTY.as_ptr(),
             MACOS_PQ_SDR_WHITE_LEVEL,
-        );
-        #[cfg(not(target_os = "ios"))]
-        let edr_white = MACOS_PQ_SDR_WHITE_LEVEL;
-        (reported, edr_white)
+        )
     };
+    #[cfg(not(target_os = "ios"))]
+    let edr_white = MACOS_PQ_SDR_WHITE_LEVEL;
     hdr_white_level_for(
         reported,
         cfg!(any(
