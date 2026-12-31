@@ -579,7 +579,8 @@ impl Streaming {
         };
         // A hide from the PC waiting out its delay, a held shortcut's release, the launch
         // curtain's quiet watch, an idle overlay fallback, the 250 Hz controller-mouse tick,
-        // and the end of automatic mouse mode's recentring window wake the loop when due.
+        // the end of automatic mouse mode's recentring window and a held button of the Siri Remote
+        // wake the loop when due.
         let now = Instant::now();
         let overlay_wake = self
             .overlay_redraw_at
@@ -599,6 +600,7 @@ impl Streaming {
             self.lens.due_in(now).filter(|_| late_commit.is_none()),
             controller_mouse_wake,
             self.mouse_update_in(),
+            self.remote_keys.hold_in(now),
         ]
         .into_iter()
         .flatten()

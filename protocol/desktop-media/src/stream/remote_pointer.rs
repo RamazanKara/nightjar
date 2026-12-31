@@ -279,7 +279,6 @@ impl Streaming {
         if !cfg!(target_os = "tvos") {
             return false;
         }
-        self.remote_slide(event);
         let select = siri_remote::pointer_select(event);
         let Some(capture) = self.remote_pointer.capture.as_ref() else {
             return select;

@@ -34,10 +34,13 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | **Select** | Enter |
 | **Select**, held half a second | Opens the Control Center |
 | **Back** | Esc |
+| **Back**, held | Nothing: tvOS goes to its Home Screen |
 | **Play/Pause** | Space |
 | **Play/Pause**, held half a second | F5 |
 
-The PC’s resting mouse pointer is not drawn in this mode.
+**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them.
+
+The PC’s resting mouse pointer is not drawn in this mode until a mouse or a controller moves it. While tvOS’s keyboard is open, the remote types on it. While a game’s launch screen covers the PC, **Back** cancels, **Select** shows the PC’s screen once there is one, and **Play/Pause** opens the Control Center.
 
 ### Siri Remote as a mouse
 

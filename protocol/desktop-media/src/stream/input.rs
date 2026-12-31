@@ -394,6 +394,7 @@ impl Streaming {
         renderer: *mut SDL_Renderer,
         pads: &mut Gamepads,
     ) {
+        self.remote_slide(event);
         if self.handle_remote_pointer_event(event, window, renderer)
             || remote_touch_mouse_event(cfg!(target_os = "tvos"), event)
         {
@@ -562,6 +563,9 @@ impl Streaming {
                         && matches!(m.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID)
                     {
                         return;
+                    }
+                    if pointer_goes_out(self.captured, self.focused) {
+                        self.remote_pointer_moved(true);
                     }
                     if !self.captured && !crate::handheld::gamescope() && !SDL_CursorVisible() {
                         SDL_ShowCursor();
@@ -1402,31 +1406,25 @@ impl Streaming {
         // SDL reports Siri Remote buttons as global keyboard events. Keep them local even
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
-            let press = if self.remote_keys_go_out() {
-                self.remote_keys
-                    .press(k.scancode, k.down, k.raw, std::time::Instant::now())
-            } else {
-                self.remote_keys.forget();
-                if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
-                    self.toggle_menu(window, pads);
-                } else if self.text_field.active() {
-                    // What tvOS's keyboard types also comes as this keyboard's keys.
-                    match text_field::typed(k.scancode, k.down, k.raw) {
-                        text_field::Typed::Key(key) if self.captured && self.focused => {
-                            self.send_pc_keys(&[(key, true, 0, 0), (key, false, 0, 0)]);
-                        }
-                        text_field::Typed::Close => self.text_field.put_away(),
-                        _ => {}
-                    }
-                }
+            if self.remote_press(k) {
                 return;
-            };
-            match press {
-                remote_keys::Press::Key => {}
-                remote_keys::Press::Tap(key) => return self.remote_tap(key),
-                remote_keys::Press::Swipe(arrow) => return self.remote_swipe(arrow),
-                remote_keys::Press::Nothing => return,
             }
+            if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
+                self.toggle_menu(window, pads);
+            } else if self.text_field.active() {
+                // What tvOS's keyboard types also comes as this keyboard's keys.
+                match text_field::typed(k.scancode, k.down, k.raw) {
+                    text_field::Typed::Key(key) if self.captured && self.focused => {
+                        self.send_pc_keys(&[(key, true, 0, 0), (key, false, 0, 0)]);
+                    }
+                    text_field::Typed::Close => self.text_field.put_away(),
+                    _ => {}
+                }
+            } else if self.remote_keys.on() && k.down && k.raw == text_field::REMOTE_BUTTON {
+                // Select and Back on the launch curtain, while it is down.
+                self.curtain_press(launch_curtain::key_press(k.scancode), pads);
+            }
+            return;
         }
         let swap_macos = self.swap_macos_modifiers();
         if k.repeat {

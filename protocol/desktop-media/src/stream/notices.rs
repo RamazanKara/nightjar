@@ -477,6 +477,9 @@ impl Streaming {
             self.controller_mouse_next_tick = pads.mouse_next_tick_in(now).map(|due| now + due);
         }
         let moved = pads.take_mouse_moves();
+        if self.controller_mouse_active && moved != (0, 0) {
+            self.remote_pointer_moved(true);
+        }
         self.note_stick_moves(self.controller_mouse_active.then_some(moved));
     }
 

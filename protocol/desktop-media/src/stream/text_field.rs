@@ -67,7 +67,7 @@ pub fn props(notice: &TextInputNotice) -> Props {
 
 /// What `tvos-remote-keys.patch` puts in the raw code of the Siri Remote's buttons. What tvOS's
 /// keyboard types comes from the same keyboard, with none.
-const REMOTE_BUTTON: u16 = 2;
+pub(super) const REMOTE_BUTTON: u16 = 2;
 
 /// What a key does while tvOS's keyboard is up.
 #[derive(Debug, PartialEq)]
