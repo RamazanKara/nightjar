@@ -3842,6 +3842,4 @@
 ["Unpaired on this device", "このデバイスでペアリングを解除しました"]
 ["Games can’t see your controller, because Windows on the PC has no driver for Xbox One and Xbox Series controllers or didn’t load it. The gamepad driver on the PC is too old for the type that needs none. Run the setup of the streaming app on the PC again and select the gamepad driver.", "ゲームからコントローラーが見えません。PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないか、読み込まれていないためです。PC のゲームパッドドライバーは古く、ドライバー不要の種類に対応していません。PCでストリーミングアプリのセットアップをもう一度実行し、ゲームパッドドライバーを選択してください。"]
 ["Games can’t see a controller of yours. Windows shows them at most four Xbox controllers, and four are already in use. Disconnect one of them first.", "ゲームから見えないコントローラーが1台あります。Windowsがゲームに見せるXboxコントローラーは最大4台で、すでに4台が使われています。先にそのうち1台を切断してください。"]
-["L3+R3 for the floating button", "L3+R3 でフローティングボタン"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "ストリーム中に両方のスティックを同時に押すと、フローティングコントロールセンターボタンの表示と非表示を切り替えます。両スティックの同時押しを使うゲームではオフのままにしてください。押した操作はゲームにも届き、長押しすると PC のソファメニューが開くことがあります。"]
 ["Video stopped, so this stream uses a simpler picture. The next one uses your settings again.", "映像が止まったため、このストリームは簡素な画質で表示しています。次回は元の設定に戻ります。"]
