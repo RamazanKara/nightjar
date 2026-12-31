@@ -901,6 +901,9 @@ impl Streaming {
         let device_gyro = !physical_pad_has_gyro && !self.menu_visible && self.sends_controllers();
         let host_touch = self.facts.touch;
         let rumble_allowed = self.rumble_allowed();
+        self.mobile.scroll_run_on = self.scroll_run_on();
+        self.mobile
+            .heed_other_input(self.direct_motion.human_press_epoch(), self.focused);
         let settings = &self.settings;
         let mobile = &mut self.mobile;
         self.session.input(|q| {
@@ -921,11 +924,13 @@ impl Streaming {
 
     /// Manually opens the system on-screen keyboard for stream text input.
     pub fn open_screen_keyboard(&mut self, window: *mut SDL_Window) {
+        self.mobile.touch_sm.stop_scroll();
         self.text_field.open_manual(window);
     }
 
     /// Toggles the system on-screen keyboard open or closed for stream text input.
     pub fn toggle_screen_keyboard(&mut self, window: *mut SDL_Window) {
+        self.mobile.touch_sm.stop_scroll();
         self.text_field.toggle_manual(window);
     }
 

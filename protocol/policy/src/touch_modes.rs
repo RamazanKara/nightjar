@@ -134,6 +134,10 @@ pub struct TouchConfig {
     pub four_finger_tap: FingerTapAction,
     /// True when the connected host accepts native multi-touch contacts (`HostCapabilities`).
     pub host_supports_multi_touch: bool,
+    /// Points one notch scrolls on the PC, for how far a flicked scroll runs on
+    /// ([`WINDOWS_POINTS_PER_NOTCH`] where the PC does not say). None: it ends with the fingers,
+    /// as in a game that holds the pointer and may switch weapons with the wheel.
+    pub scroll_run_on: Option<f32>,
 }
 
 impl Default for TouchConfig {
@@ -145,6 +149,7 @@ impl Default for TouchConfig {
             three_finger_tap: FingerTapAction::ControlCenter,
             four_finger_tap: FingerTapAction::Keyboard,
             host_supports_multi_touch: false,
+            scroll_run_on: Some(WINDOWS_POINTS_PER_NOTCH),
         }
     }
 }
@@ -223,9 +228,11 @@ const MOMENTUM_STOP_SPEED: f32 = 0.04;
 const FLICK_FRESHNESS_MS: u64 = 80;
 /// Notches a two-finger scroll turns for one point of finger travel.
 const SCROLL_NOTCHES_PER_PT: f32 = 0.04;
-/// How a flicked scroll slows down: what a list on iPhone and iPad keeps of its speed each
-/// millisecond (`UIScrollView.DecelerationRate.normal`).
-const SCROLL_KEPT_PER_MS: f32 = 0.998;
+/// What a page in a browser on Windows scrolls for one notch.
+pub const WINDOWS_POINTS_PER_NOTCH: f32 = 100.0;
+/// What a list on iPhone and iPad keeps of its speed each millisecond
+/// (`UIScrollView.DecelerationRate.normal`).
+const LIST_KEPT_PER_MS: f32 = 0.998;
 /// Shortest time a scroll's speed is measured over.
 const SCROLL_SAMPLE_MS: u64 = 4;
 /// Slowest scroll that runs on, in points of finger travel per ms.
@@ -243,6 +250,8 @@ pub struct TouchStateMachine {
     last_single_tap_pos: (f32, f32),
     tap_drag_active: bool,
     direct_button_held: bool,
+    /// This gesture's first finger stopped a scroll that ran on, and presses nothing.
+    stops_scroll: bool,
     // Two-finger scroll / pinch tracking.
     pinch_initial_dist_pt: Option<f32>,
     pinch_initial_scale: f32,
@@ -285,6 +294,7 @@ impl TouchStateMachine {
             last_single_tap_pos: (0.0, 0.0),
             tap_drag_active: false,
             direct_button_held: false,
+            stops_scroll: false,
             pinch_initial_dist_pt: None,
             pinch_initial_scale: 1.0,
             pinch_engaged: false,
@@ -361,12 +371,20 @@ impl TouchStateMachine {
         self.last_single_tap_ms = None;
         self.last_single_tap_pos = (0.0, 0.0);
         self.direct_button_held = false;
+        self.stops_scroll = false;
         self.pinch_initial_dist_pt = None;
         self.pinch_engaged = false;
         self.vel_x = 0.0;
         self.vel_y = 0.0;
+        self.stop_scroll();
+    }
+
+    /// Ends a scroll that runs on, and forgets its speed.
+    pub fn stop_scroll(&mut self) {
         self.scroll_x = 0.0;
         self.scroll_y = 0.0;
+        self.scroll_travel = (0.0, 0.0);
+        self.last_scroll_ms = 0;
     }
 
     /// Advances flick momentum and releases pending click pulses.
@@ -428,9 +446,7 @@ impl TouchStateMachine {
         let dt_ms = now_ms.saturating_sub(self.last_scroll_ms);
         if dt_ms > FLICK_FRESHNESS_MS {
             // The first move after a rest has no time to measure its speed over.
-            self.scroll_x = 0.0;
-            self.scroll_y = 0.0;
-            self.scroll_travel = (0.0, 0.0);
+            self.stop_scroll();
             self.last_scroll_ms = now_ms;
             return;
         }
@@ -445,21 +461,26 @@ impl TouchStateMachine {
         self.last_scroll_ms = now_ms;
     }
 
-    /// A flicked two-finger scroll runs on, and slows down like a list on this device.
+    /// A flicked two-finger scroll runs on from the speed it had, and ends where a list on this
+    /// device would. A finger's point scrolls more than one there, so it slows down sooner.
     fn tick_scroll(&mut self, dt_ms: u64, config: &TouchConfig, out: &mut Vec<TouchAction>) {
-        if self.scroll_x.hypot(self.scroll_y) < SCROLL_STOP_SPEED
-            || matches!(
-                Self::effective_mode(config),
-                TouchMode::Off | TouchMode::MultiTouch
-            )
-        {
-            self.scroll_x = 0.0;
-            self.scroll_y = 0.0;
+        let points_per_notch = config.scroll_run_on.filter(|_| {
+            self.scroll_x.hypot(self.scroll_y) >= SCROLL_STOP_SPEED
+                && !matches!(
+                    Self::effective_mode(config),
+                    TouchMode::Off | TouchMode::MultiTouch
+                )
+        });
+        let Some(points_per_notch) = points_per_notch else {
+            self.stop_scroll();
             return;
-        }
-        let kept = SCROLL_KEPT_PER_MS.powf(dt_ms as f32);
+        };
+        // Both fingers scroll.
+        let points_per_pt = (2.0 * SCROLL_NOTCHES_PER_PT * points_per_notch).max(1.0);
+        let slowing = LIST_KEPT_PER_MS.ln() * points_per_pt;
+        let kept = (slowing * dt_ms as f32).exp();
         // The way gone while slowing down, whatever the time between two ticks.
-        let ms = (kept - 1.0) / SCROLL_KEPT_PER_MS.ln();
+        let ms = (kept - 1.0) / slowing;
         out.push(TouchAction::Scroll {
             dx: -self.scroll_x * ms * SCROLL_NOTCHES_PER_PT,
             dy: self.scroll_y * ms * SCROLL_NOTCHES_PER_PT,
@@ -493,13 +514,13 @@ impl TouchStateMachine {
         if self.fingers.is_empty() {
             self.peak_fingers = 0;
             self.gesture_start_ms = now_ms;
-            // A touch that stops a scroll running on is no tap.
-            self.gesture_moved = self.scroll_x != 0.0 || self.scroll_y != 0.0;
+            // A touch that stops a scroll running on is no tap, and presses nothing.
+            self.stops_scroll = self.scroll_x != 0.0 || self.scroll_y != 0.0;
+            self.gesture_moved = self.stops_scroll;
             self.pinch_initial_dist_pt = None;
             self.pinch_engaged = false;
         }
-        self.scroll_x = 0.0;
-        self.scroll_y = 0.0;
+        self.stop_scroll();
 
         // Remove stale contact with same id if OS dropped an up event.
         self.fingers.retain(|f| f.id != id);
@@ -518,6 +539,7 @@ impl TouchStateMachine {
         let mode = Self::effective_mode(config);
         if self.fingers.len() == 1 {
             match mode {
+                _ if self.stops_scroll => {}
                 TouchMode::Touchpad => {
                     if let Some(prev_ms) = self.last_single_tap_ms
                         && now_ms.saturating_sub(prev_ms) <= DOUBLE_TAP_WINDOW_MS
@@ -623,6 +645,8 @@ impl TouchStateMachine {
                     self.vel_x = self.vel_x * 0.6 + ivx * 0.4;
                     self.vel_y = self.vel_y * 0.6 + ivy * 0.4;
                 }
+                // The finger that stopped a scroll points at nothing.
+                TouchMode::Direct if self.stops_scroll => {}
                 TouchMode::Direct => {
                     let (vx, vy) = self.apply_zoom_inverse(viewport.to_video_norm(wx, wy));
                     out.push(TouchAction::AbsoluteMouse { nx: vx, ny: vy });
@@ -640,8 +664,7 @@ impl TouchStateMachine {
                     self.gesture_moved = true;
                 }
                 if self.pinch_engaged {
-                    self.scroll_x = 0.0;
-                    self.scroll_y = 0.0;
+                    self.stop_scroll();
                     let next_scale = (self.pinch_initial_scale * (cur_dist / init_dist))
                         .clamp(MIN_ZOOM, MAX_ZOOM);
                     self.zoom_scale = next_scale;
@@ -703,8 +726,7 @@ impl TouchStateMachine {
 
         // Either finger may lift first; the scroll runs on once both are up (`tick`).
         if canceled || now_ms.saturating_sub(self.last_scroll_ms) > FLICK_FRESHNESS_MS {
-            self.scroll_x = 0.0;
-            self.scroll_y = 0.0;
+            self.stop_scroll();
         }
 
         if self.fingers.is_empty() {
@@ -772,6 +794,7 @@ impl TouchStateMachine {
             let single_tap = was_quick_tap && self.peak_fingers == 1 && mode != TouchMode::Off;
             self.peak_fingers = 0;
             self.gesture_moved = false;
+            self.stops_scroll = false;
             return single_tap;
         }
         false
@@ -1263,6 +1286,94 @@ mod tests {
             }
             sm.tick(lift + 100, 16, &cfg, vp, &mut out);
             assert!(out.is_empty(), "{lift} {canceled} {touch}: {out:?}");
+        }
+    }
+
+    /// A flick lifted at 348 ms that has run on for one tick.
+    fn running_on(cfg: &TouchConfig, vp: VideoViewport) -> TouchStateMachine {
+        let mut sm = two_finger_flick(cfg, vp, 30);
+        let mut out = Vec::new();
+        sm.finger_up(2, 0.6, 0.5, 340, false, cfg, &mut out);
+        sm.finger_up(1, 0.4, 0.5, 348, false, cfg, &mut out);
+        out.clear();
+        sm.tick(364, 16, cfg, vp, &mut out);
+        assert!(scrolled(&out) < 0.0, "{cfg:?}");
+        sm
+    }
+
+    #[test]
+    fn a_touch_that_stops_a_scroll_presses_nothing_even_when_it_drags() {
+        let vp = VideoViewport::default();
+        for mode in [
+            TouchMode::Direct,
+            TouchMode::MultiTouch,
+            TouchMode::Trackpad,
+            TouchMode::Touchpad,
+            TouchMode::LocalCursor,
+        ] {
+            let cfg = TouchConfig {
+                mode,
+                ..TouchConfig::default()
+            };
+            let direct = TouchStateMachine::effective_mode(&cfg) == TouchMode::Direct;
+            let mut sm = running_on(&cfg, vp);
+            let mut out = Vec::new();
+            sm.finger_down(3, 0.5, 0.5, 370, &cfg, vp, &mut out);
+            sm.finger_move(3, 0.5, 0.7, 400, &cfg, vp, &mut out);
+            assert!(!sm.finger_up(3, 0.5, 0.7, 420, false, &cfg, &mut out));
+            let press = |a: &TouchAction| matches!(a, TouchAction::MouseButton { .. });
+            assert!(!out.iter().any(press), "{mode:?}: {out:?}");
+            assert!(!direct || out.is_empty(), "{mode:?}: {out:?}");
+            // The next touch is an ordinary one again.
+            sm.finger_down(4, 0.5, 0.5, 900, &cfg, vp, &mut out);
+            sm.finger_up(4, 0.5, 0.5, 950, false, &cfg, &mut out);
+            assert!(out.iter().any(press), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn a_stopped_scroll_leaves_no_speed_and_a_game_gets_none() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig::default();
+        let mut out = Vec::new();
+        let mut sm = running_on(&cfg, vp);
+        sm.stop_scroll();
+        sm.tick(380, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+        // A new gesture starts from nothing, however soon it comes.
+        let mut sm = two_finger_flick(&cfg, vp, 30);
+        sm.stop_scroll();
+        assert_eq!((sm.scroll_travel, sm.last_scroll_ms), ((0.0, 0.0), 0));
+        // The game takes the pointer while the scroll runs on.
+        let held = TouchConfig {
+            scroll_run_on: None,
+            ..cfg
+        };
+        let mut sm = running_on(&cfg, vp);
+        sm.tick(380, 16, &held, vp, &mut out);
+        sm.tick(396, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    fn a_flick_runs_on_no_further_than_a_page_on_the_device() {
+        let vp = VideoViewport::default();
+        for points_per_notch in [WINDOWS_POINTS_PER_NOTCH, 30.0] {
+            let cfg = TouchConfig {
+                scroll_run_on: Some(points_per_notch),
+                ..TouchConfig::default()
+            };
+            let mut sm = two_finger_flick(&cfg, vp, 30);
+            let mut out = Vec::new();
+            sm.finger_up(2, 0.6, 0.5, 340, false, &cfg, &mut out);
+            sm.finger_up(1, 0.4, 0.5, 348, false, &cfg, &mut out);
+            out.clear();
+            for tick in 1..=300 {
+                sm.tick(348 + tick * 16, 16, &cfg, vp, &mut out);
+            }
+            let page = 0.75 / -LIST_KEPT_PER_MS.ln(); // 6 points every 8 ms.
+            let way = -scrolled(&out) * points_per_notch;
+            assert!((0.9..=1.01).contains(&(way / page)), "{way} of {page}");
         }
     }
 }
