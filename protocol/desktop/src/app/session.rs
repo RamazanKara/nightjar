@@ -3739,7 +3739,7 @@ impl App {
         {
             self.overlay.input = source;
         }
-        if self.finger_beside_pc_keyboard(event, kind) {
+        if gui::beside_the_screen(event) || self.finger_beside_pc_keyboard(event, kind) {
             return true;
         }
         self.gui.handle(event, Scale::of(self.window));
