@@ -214,6 +214,13 @@ impl HostCapabilities {
             .filter(|target| !target.separate)
     }
 
+    /// Whether what this device sees running on the PC is its desktop, which has no game to quit.
+    pub fn runs_desktop(&self) -> bool {
+        self.evidence
+            .as_ref()
+            .is_some_and(|e| e.paired && e.game_is_desktop)
+    }
+
     /// Capture the game shown on Home before the request can wait in a queue.
     /// A missing target on a supporting host is never an unscoped Quit.
     pub fn confirmed_quit(

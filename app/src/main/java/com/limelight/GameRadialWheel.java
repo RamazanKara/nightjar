@@ -291,7 +291,7 @@ final class GameRadialWheel implements ControllerHandler.RadialWheelHost {
             }
             boolean micMuted = game.conn != null && game.conn.isMicrophoneMuted();
             view.setHoldButton(game.prefConfig != null && game.prefConfig.radialWheelUsesGuide());
-            view.showPlaces(own, available, micMuted, game.menuActions.quitsOnLeave());
+            view.showPlaces(own, available, micMuted, game.menuActions.asksToQuitOnLeave());
             view.setSelectedSector(state.selectedSector());
             view.setVisibility(View.VISIBLE);
             view.bringToFront();

@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use nightjar_policy::http::{Error, Feature, HostCapabilities};
+use nightjar_policy::launch::Leaving;
 use rubylight_native_api::capabilities::Capabilities;
 use rubylight_native_api::error::ErrorCode;
 use rubylight_native_api::feature;
@@ -64,6 +65,9 @@ pub enum HostExit {
     QuitApp,
 }
 
+/// What leaving the PC's desktop does: no game runs there to quit or lose.
+pub const PROGRAMS_KEEP_RUNNING: &str = en("Your open programs keep running on the PC.");
+
 /// The launch reply either identifies a game, predates targeted Quit or denies Quit.
 pub type QuitTarget = Result<Option<GameTarget>, Error>;
 
@@ -95,6 +99,11 @@ impl HostExit {
         }
     }
 
+    /// The PC's desktop has no game to quit: Leave, and the PC's screen and sound back, are its ways out.
+    pub fn offered(self, leaving: Leaving) -> bool {
+        leaving != Leaving::Desktop || self == HostExit::End
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             HostExit::End => en("Leave and restore PC"),
@@ -102,8 +111,11 @@ impl HostExit {
         }
     }
 
-    pub fn confirm(self) -> &'static str {
+    pub fn confirm(self, leaving: Leaving) -> &'static str {
         match self {
+            HostExit::End if leaving == Leaving::Desktop => en(
+                "Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.",
+            ),
             HostExit::End => en(
                 "Leave and restore the PC?\nThe PC gets its screen and sound back. The game keeps running there.",
             ),

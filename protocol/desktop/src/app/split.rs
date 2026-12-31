@@ -1626,9 +1626,9 @@ impl App {
         let Some((s, _)) = self.streaming.as_ref() else {
             return;
         };
-        let disconnect_quits = self.disconnect_quits(s);
+        let leaving = self.leaving(s);
         let update = self.host_update_offer(s);
-        self.overlay.disconnect_quits = disconnect_quits;
+        self.overlay.leaving = leaving;
         self.overlay.host_update_version = update;
     }
 

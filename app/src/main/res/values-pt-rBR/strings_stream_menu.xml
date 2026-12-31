@@ -178,4 +178,6 @@
     <string name="summary_control_center_favorites">Escolha até sete ações e um layout compacto. As ações indisponíveis ficam salvas para a próxima transmissão.</string>
     <string name="stream_privacy_curtain_dismissed">Desativada no PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Cobertura não confirmada</string>
+    <string name="stream_programs_keep_running">Seus programas abertos continuam em execução no PC.</string>
+    <string name="stream_end_session_desktop_confirm">Sair e restaurar o PC?\nO PC recupera a tela e o som. Seus programas abertos continuam em execução nele.</string>
 </resources>

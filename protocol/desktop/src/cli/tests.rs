@@ -562,6 +562,7 @@ fn app(id: i32, uuid: &str, name: &str) -> App {
         uuid: uuid.into(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: AppControl::None,
         monitor_resume: false,
     }
@@ -1071,6 +1072,7 @@ fn a_joined_game_goes_to_the_second_screen_by_its_id() {
         uuid: uuid.into(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control,
         monitor_resume: false,
     };

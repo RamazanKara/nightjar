@@ -3776,3 +3776,7 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短」可讓聲音提早約 5 毫秒。如果聲音有爆音，請選擇「一般」。「自動」會選擇適合此系統的方式。從下一次串流開始套用。"]
 ["Beta releases", "測試版"]
 ["Get new versions sooner, about every day. They can have bugs.", "更早取得新版本，大約每天一個。可能會有錯誤。"]
+["Your open programs keep running on the PC.", "你開啟的程式仍在電腦上執行。"]
+["Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.", "離開並還原電腦？\n電腦會恢復原本的螢幕和聲音，你開啟的程式仍在電腦上執行。"]
+["End session", "結束工作階段"]
+["End the session on the PC?", "要結束電腦上的工作階段嗎？"]

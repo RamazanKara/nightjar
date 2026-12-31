@@ -4,6 +4,7 @@ package com.limelight.computers;
 import android.app.Activity;
 import android.widget.Toast;
 
+import androidx.annotation.StringRes;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 
@@ -37,6 +38,18 @@ public final class GameAction {
         runningId = pc.runningGameId;
         runningUuid = pc.runningGameUuid;
         quitTarget = pc.caps.gameQuitTarget();
+    }
+
+    /** The words for quitting what the PC runs: no game closes when that is its desktop. */
+    @StringRes
+    public static int quitLabel(ComputerDetails pc) {
+        return pc != null && pc.runsDesktop() ? R.string.pc_menu_end_session : R.string.applist_menu_quit;
+    }
+
+    /** What is asked before {@link #quitLabel}. */
+    @StringRes
+    public static int quitQuestion(ComputerDetails pc) {
+        return pc != null && pc.runsDesktop() ? R.string.pc_menu_end_session_confirm : R.string.applist_quit_confirmation;
     }
 
     /** A number alone is not enough on hosts that reuse it. A stable identity also survives a custom title. */
@@ -136,7 +149,8 @@ public final class GameAction {
                 if (quit) ServerHelper.doQuit(activity, current, game, binder, null);
                 else ServerHelper.doStart(activity, game, current, binder, source);
             };
-            if (quit) UiHelper.displayQuitConfirmationDialog(activity, dispatch, null);
+            ComputerDetails asked = host.get();
+            if (quit) UiHelper.displayQuitConfirmationDialog(activity, quitQuestion(asked), quitLabel(asked), dispatch, null);
             else dispatch.run();
         };
     }

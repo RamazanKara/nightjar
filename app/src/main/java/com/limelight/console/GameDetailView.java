@@ -164,7 +164,7 @@ final class GameDetailView {
         if (focused == play || focused == check) hints.onFocus(((TextView) focused).length() > 0 ? ((TextView) focused).getText() : focused.getContentDescription(), more);
         else if (focused == favourite) hints.onFocus(text(R.string.console_favourite_description), more);
         else if (focused == update) hints.onFocus(text(R.string.game_update_now), more);
-        else if (focused == end) hints.onFocus(text(R.string.applist_menu_quit), more);
+        else if (focused == end) hints.onFocus(end.getContentDescription(), more);
         else if (focused == options) hints.onFocus(more, null);
         else hints.onFocus(rows.opens(focused) ? text(R.string.console_hint_open) : null, null);
     }
@@ -262,6 +262,8 @@ final class GameDetailView {
         renderUpdate(m);
         end.setVisibility(offersEnd(m) ? View.VISIBLE : View.GONE);
         end.setEnabled(offersEnd(m));
+        String quit = text(com.limelight.computers.GameAction.quitLabel(computer));
+        if (!quit.contentEquals(end.getContentDescription())) stage.setActionWord(end, quit, quit);
         favourite.setEnabled(true);
         options.setEnabled(true);
         renderFavourite(activity.favouriteCache);
@@ -463,7 +465,7 @@ final class GameDetailView {
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         if (offersEnd(m)) {
-            labels.add(text(R.string.applist_menu_quit));
+            labels.add(end.getContentDescription());
             actions.add(end::performClick);
         }
         if (configurable(m)) {

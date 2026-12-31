@@ -239,21 +239,37 @@ fn the_host_can_block_an_action_with_a_reason() {
     );
 }
 
+/// The desktop has no game to quit: Leave, and giving the PC its screen and sound back, are left.
+#[test]
+fn the_desktop_offers_no_way_to_quit_a_game() {
+    let offered = |leaving| {
+        [HostExit::End, HostExit::CloseGame, HostExit::QuitApp]
+            .into_iter()
+            .filter(|exit| exit.offered(leaving))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(Leaving::Desktop), [HostExit::End]);
+    assert_eq!(offered(Leaving::Game).len(), 3);
+    assert_eq!(offered(Leaving::QuitsGame).len(), 3);
+}
+
 #[test]
 fn what_each_exit_keeps_is_said_before_it_runs() {
-    assert!(HostExit::End.confirm().contains("The game keeps running"));
+    let end = HostExit::End.confirm(Leaving::Game);
+    assert!(end.contains("The game keeps running"));
     // Unlike Disconnect, which leaves the PC as the stream had it: End gives it back.
-    assert!(
-        HostExit::End
-            .confirm()
-            .contains("gets its screen and sound back")
-    );
+    assert!(end.contains("gets its screen and sound back"));
+    // The PC's desktop has no game to speak of.
+    let desktop = HostExit::End.confirm(Leaving::Desktop);
+    assert!(desktop.contains("gets its screen and sound back") && !desktop.contains("game"));
+    assert!(!PROGRAMS_KEEP_RUNNING.contains("game"));
     assert!(
         HostExit::CloseGame
-            .confirm()
+            .confirm(Leaving::Game)
             .contains("Unsaved progress will be lost")
     );
-    assert!(HostExit::QuitApp.confirm().contains("Quit the game"));
+    let quit = HostExit::QuitApp.confirm(Leaving::Game);
+    assert!(quit.contains("Quit the game"));
     assert_eq!(HostExit::End.label(), "Leave and restore PC");
 }
 
@@ -1013,7 +1029,7 @@ fn an_open_quit_confirmation_closes_when_the_latest_read_denies_it() {
     ));
     let ctx = egui::Context::default();
     let mut frame = ctx.run_ui(Default::default(), |ui| {
-        crate::session_ui::show(ui, &mut page, &[], Hints::default(), &foreground(), false);
+        crate::session_ui::show(ui, &mut page, &[], Hints::default(), &foreground(), Leaving::Game);
     });
     frame.textures_delta.clear();
     assert!(counters.actions.lock().unwrap().is_empty());
@@ -1056,7 +1072,7 @@ fn the_escape_key_is_shown_on_the_way_back_to_the_controls() {
         };
         let mut output = ctx.run_ui(input, |ui| {
             egui::Window::new("Session and graphics").show(ui.ctx(), |ui| {
-                crate::session_ui::show(ui, &mut page, &lines, hints, &foreground(), false);
+                crate::session_ui::show(ui, &mut page, &lines, hints, &foreground(), Leaving::Game);
             });
         });
         output.textures_delta.clear();
@@ -1138,7 +1154,7 @@ fn bench_menu_frame() {
                     .vscroll(true)
                     .default_width(440.0)
                     .show(ui.ctx(), |ui| {
-                        crate::session_ui::show(ui, &mut page, &lines, hints, &foreground(), false);
+                        crate::session_ui::show(ui, &mut page, &lines, hints, &foreground(), Leaving::Game);
                     });
             });
             let meshes = ctx.tessellate(std::mem::take(&mut output.shapes), 1.0);
@@ -1310,7 +1326,7 @@ fn session_overlay_screenshots() {
                             &facts,
                             Hints::default(),
                             &Ok(None),
-                            false,
+                            Leaving::Game,
                         );
                     },
                     |_| {},

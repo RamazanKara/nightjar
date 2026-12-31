@@ -3776,3 +3776,7 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "「短い」は音声が約 5 ms 早く届きます。音が途切れてプツプツする場合は「標準」が有効です。「自動」はこのシステムに合うほうを選びます。次のストリームから適用されます。"]
 ["Beta releases", "ベータ版"]
 ["Get new versions sooner, about every day. They can have bugs.", "新しいバージョンをいち早く、ほぼ毎日受け取れます。不具合が含まれることがあります。"]
+["Your open programs keep running on the PC.", "開いているプログラムは PC で実行されたままです。"]
+["Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.", "離れて PC を元に戻しますか？\nPCの画面と音声は元に戻ります。開いているプログラムはPCで実行されたままです。"]
+["End session", "セッションを終了"]
+["End the session on the PC?", "PC 上のセッションを終了しますか?"]

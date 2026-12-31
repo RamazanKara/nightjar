@@ -110,6 +110,11 @@ public final class StreamMenu {
         public GameQuitTarget gameQuitTarget = GameQuitTarget.LEGACY;
         /** Computed for this connection, including the game preference and secondary display policy. */
         public boolean disconnectQuits;
+        /** The stream shows the PC's desktop, as its host says: no game runs, so Leave is its one way out. */
+        public boolean leavesDesktop() {
+            return role == NvApp.Role.STREAM && gameQuitTarget.isDesktop();
+        }
+
         /** The streamed app's name for the line under the title; null leaves only the PC's name. */
         public String appName;
         /** The game's cover for the header; null leaves it out. */
@@ -798,7 +803,7 @@ public final class StreamMenu {
             // Undo and Done stand where the ways out do; Back returns to the row that has those.
             dock.setPrimary(null);
         } else {
-            addFooter(offered, model == null ? FALLBACK_FOOTER : model.footer, labels, o.disconnectQuits);
+            addFooter(offered, model == null ? FALLBACK_FOOTER : model.footer, labels, o);
         }
         dock.fitLine();
         if (target == Page.MAIN && at == At.ROW && model != null && o.mediaStream()) rows.putIfAbsent(Item.OVERLAY_PAGE, dock.line().pill.facts);
@@ -942,16 +947,17 @@ public final class StreamMenu {
     /**
      * Under every page: Return to stream, then the ways out in the model's order and in its words ({@link #FALLBACK_FOOTER},
      * in this client's words, when it failed); the last that ends something is the one red control. A way out only
-     * Android offers, a remote monitor's, keeps its own words.
+     * Android offers, a remote monitor's, keeps its own words. Leaving the PC's desktop is the red one with Leave's own mark.
      */
-    private void addFooter(List<Entry> offered, List<String> footer, Map<String, String> labels, boolean disconnectQuits) {
+    private void addFooter(List<Entry> offered, List<String> footer, Map<String, String> labels, Options o) {
+        boolean disconnectQuits = o.disconnectQuits;
         String back = labels != null ? StreamMenuCatalog.label(activity, labels, StreamMenuModel.CLOSE)
                 : activity.getString(R.string.stream_menu_return);
         rows.put(Item.CLOSE, dock.setPrimary(back));
         Entry red = null;
         for (Entry entry : offered) {
             if (entry.section == Section.SESSION && entry.destructive && footer.contains(StreamMenuCatalog.id(entry.item))
-                    && (!disconnectQuits || entry.item == Item.DISCONNECT)) red = entry;
+                    && (!disconnectQuits && !o.leavesDesktop() || entry.item == Item.DISCONNECT)) red = entry;
         }
         for (Entry entry : offered) {
             if (entry.section != Section.SESSION || !footer.contains(StreamMenuCatalog.id(entry.item))) continue;
@@ -969,7 +975,8 @@ public final class StreamMenu {
             String name = !(disconnectQuits && entry.item == Item.DISCONNECT)
                     && labels != null && labels.containsKey(StreamMenuCatalog.id(entry.item))
                     ? StreamMenuCatalog.label(activity, labels, StreamMenuCatalog.id(entry.item)) : activity.getString(entry.label);
-            int icon = entry == red ? R.drawable.ic_glass_power : entry.item == Item.DISCONNECT ? R.drawable.ic_stream_leave : entry.icon;
+            int icon = entry.item == Item.DISCONNECT && !disconnectQuits ? R.drawable.ic_stream_leave
+                    : entry == red ? R.drawable.ic_glass_power : entry.icon;
             MaterialButton button = dock.addExit(icon, name, entry == red,
                     StreamMenuCatalog.footerHotkey(model == null ? null : model.buttons, entry.item));
             // A page a level down that lists the same way out keeps its own row under this name.

@@ -215,6 +215,11 @@ public class ComputerDetails {
         return hasPermission(PERMISSION_LAUNCH) && caps.gameQuitTarget().canQuit();
     }
 
+    /** Whether the PC says that what it runs is its desktop: quitting it only ends the session. */
+    public boolean runsDesktop() {
+        return hasRunningGame() && caps.gameQuitTarget().isDesktop();
+    }
+
     public boolean canReadClipboard() {
         return permission != -1 && hasPermission(PERMISSION_CLIPBOARD_READ) &&
                 hasPermission(PERMISSION_VIEW | PERMISSION_LAUNCH);

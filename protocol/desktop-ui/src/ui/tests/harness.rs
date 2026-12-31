@@ -369,6 +369,7 @@ pub(super) fn game(id: i32) -> nightjar_policy::http::App {
         uuid: String::new(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: nightjar_policy::http::AppControl::None,
         monitor_resume: false,
     }

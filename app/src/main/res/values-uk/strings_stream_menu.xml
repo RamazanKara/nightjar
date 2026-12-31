@@ -178,4 +178,6 @@
     <string name="summary_control_center_favorites">Виберіть до семи дій і компактний вигляд. Недоступні дії збережуться для наступної трансляції.</string>
     <string name="stream_privacy_curtain_dismissed">Знято на ПК.</string>
     <string name="stream_privacy_curtain_unconfirmed">Приховання не підтверджено</string>
+    <string name="stream_programs_keep_running">Відкриті програми продовжать працювати на ПК.</string>
+    <string name="stream_end_session_desktop_confirm">Вийти й відновити ПК?\nПК поверне собі екран і звук. Відкриті програми продовжать працювати на ньому.</string>
 </resources>

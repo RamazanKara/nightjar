@@ -470,6 +470,7 @@ public class NvHTTP implements AutoCloseable {
         app.setAppUuid(o.optString("uuid", ""));
         if (!o.isNull("host_index")) app.setHostIndex(String.valueOf(o.getInt("host_index")));
         app.setArtVersion(o.optString("art_version", ""));
+        app.setDesktop(o.optBoolean("desktop", false));
         app.setMonitorResume(o.optBoolean("monitor_resume", false));
         return app;
     }

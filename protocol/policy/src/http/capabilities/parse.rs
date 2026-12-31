@@ -262,6 +262,7 @@ impl Evidence {
                 "GuestLaunchVersion" => e.guest_launch_version = unsigned(&text, 0xFFFF) as i32,
                 "currentgameuuid" => e.current_game_uuid = true,
                 "GameQuitTarget" => e.game_quit_target = Some(text),
+                "GameIsDesktop" => e.game_is_desktop = text == "1",
                 _ => {}
             }
         }

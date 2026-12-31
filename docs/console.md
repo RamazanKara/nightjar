@@ -57,7 +57,7 @@ Phones, tablets and TVs keep their usual look until you change it.
 
 Choose a cover for the game’s artwork, PC, play time and available clips. Choose **Play** or **Resume** to start. Open **Stream settings** to check the resolution, frame rate, bitrate and profile, or make a change for this game.
 
-**Starting a different game.** If the PC is already running a game, Nightjar names both games before it closes anything. If another device is playing, the question can name that device too. **Cancel** leaves the first game alone. **Quit game** closes it and starts the one you chose. Save your progress first. An automatic start never grants permission to close a game.
+**Starting a different game.** If the PC is already running a game, Nightjar names both games before it closes anything. If another device is playing, the question can name that device too. **Cancel** leaves the first game alone. **Quit game** closes it and starts the one you chose. Save your progress first. An automatic start never grants permission to close a game. Over the PC's desktop a game starts without a question, unless another device streams that desktop.
 
 **Pause and play** keeps the first game in memory and starts the next one. On the PC, choose **Settings → Games → App behavior → Pause games → Allow from devices**. Leave the first stream so the game is idle, with nobody playing or watching it. The PC must support pausing that game, allow this device to pause it and have enough free memory for both. When you quit the second game, open the first and choose **Resume game**. If the PC can no longer keep both, Nightjar stops the switch without closing the first game.
 
@@ -178,7 +178,7 @@ The device needs the **Can join co-op games** permission in the host's web UI. A
 
 Open the [Control Center](controls.md#the-control-center) during a stream. The first page shows the actions available now. **Quality** on Android and **Picture** elsewhere open bitrate controls on compatible PCs. **More → PC → Session and graphics** shows what this PC offers.
 
-- **Session.** **Leave** stops this stream. **Leave and restore PC** also gives the PC its screen and sound back. Both keep the game open unless a rule closes it. **Quit game** asks to close the game and requires permission and confirmation.
+- **Session.** **Leave** stops this stream. **Leave and restore PC** also gives the PC its screen and sound back. Both keep the game open unless a rule closes it. **Quit game** asks to close the game and requires permission and confirmation. The PC's desktop has no **Quit game**.
 - **Connection.** The host, codec, resolution, frame rate and bitrate, and your link: Wi-Fi generation, band and speed, Ethernet or mobile data, with the round-trip time.
 - **Graphics settings.** On a supported Radeon PC, you can see driver features such as Anti-Lag and Radeon Chill.
 
@@ -297,7 +297,7 @@ PCs and games have a menu that opens by the card, never covering the window or d
 
 The menu stays inside the window, flipping above or to the left where it would not fit. The item that selecting the card does is marked **Enter**. **Escape** (the controller's **B**) closes it and gives focus back to the card, and a click outside closes it too.
 
-A PC's menu: **Resume**, **Open library** or **Pair**, **Pair with one-time PIN**, **Wake up**, **Check again**, **Customize for this PC**, **Microphone only**, **Files**, **Pair another device** and, while a game runs, **Quit game**. **Manage PC** leads to **Rename**, **View details**, **Update the PC's streaming app**, **Unpair** and **Remove PC**; **Power** leads to **Sleep PC**, **Hibernate PC**, **Restart PC** and **Shut down PC**. Each appears under the same conditions as on Android. **Join co-op** and **Shared folders** are on the PC's details page. **Ctrl+N** on the PCs page adds a PC by address. Rename, Unpair and Remove behave as on Android; Unpair needs the PC online, and this device keeps its pairing until the PC confirms.
+A PC's menu: **Resume**, **Open library** or **Pair**, **Pair with one-time PIN**, **Wake up**, **Check again**, **Customize for this PC**, **Microphone only**, **Files**, **Pair another device** and, while a game runs, **Quit game** (**End session** for the PC's desktop). **Manage PC** leads to **Rename**, **View details**, **Update the PC's streaming app**, **Unpair** and **Remove PC**; **Power** leads to **Sleep PC**, **Hibernate PC**, **Restart PC** and **Shut down PC**. Each appears under the same conditions as on Android. **Join co-op** and **Shared folders** are on the PC's details page. **Ctrl+N** on the PCs page adds a PC by address. Rename, Unpair and Remove behave as on Android; Unpair needs the PC online, and this device keeps its pairing until the PC confirms.
 
 A game's menu on Home and All games: **Game details**, **Add to favourites** or **Remove from favourites** (**Delete** on a favourite), **Hide game** or **Show game**, **Game settings** and **Open library**. **Game settings** needs the PC's app list, so it appears once that list has loaded. A favourite whose PC is away with no saved library still has its menu. On a PC's library page: **Play** or **Resume**, and **Game settings**.
 

@@ -32,7 +32,7 @@ struct Menu {
 }
 
 impl Menu {
-    fn new(disconnect_quits: bool) -> Self {
+    fn new(leaving: Leaving) -> Self {
         theme::own_palette();
         shortcuts::isolate_thread_hotkeys_for_test();
         let ctx = egui::Context::default();
@@ -65,7 +65,7 @@ impl Menu {
             &Gates::default(),
         );
         let mut overlay = StreamOverlay::default();
-        overlay.disconnect_quits = disconnect_quits;
+        overlay.leaving = leaving;
         let mut menu = Self {
             ctx,
             overlay,
@@ -98,7 +98,7 @@ impl Menu {
         self.asked += usize::from(overlay.menu.asks());
         let mut output = self.ctx.run_ui(input, |ui| {
             let frame = center::Frame {
-                title: overlay.menu.title(overlay.disconnect_quits),
+                title: overlay.menu.title(overlay.leaving),
                 line: "Demo",
                 telemetry_dot: None,
                 surface: surface(ui.ctx()),
@@ -121,7 +121,7 @@ impl Menu {
                 settings,
                 can_undo: self.scaling != 0,
                 swap: self.swap,
-                disconnect_quits: overlay.disconnect_quits,
+                leaving: overlay.leaving,
             };
             let mut choice = Choice::Stay;
             let done = drawer(
@@ -338,7 +338,7 @@ impl Menu {
 
 #[test]
 fn more_is_one_level_down_and_returns_to_its_opener() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     for label in [
         "Microphone",
         "Overlay",
@@ -378,7 +378,7 @@ fn more_is_one_level_down_and_returns_to_its_opener() {
 /// screen's other side is another PC under the menu that stays open where it was: that one is asked too.
 #[test]
 fn each_side_of_split_screen_is_asked_for_its_own_controls() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     assert_eq!(menu.asked, 1);
     menu.click("More");
     menu.click("PC");
@@ -401,7 +401,7 @@ fn each_side_of_split_screen_is_asked_for_its_own_controls() {
 
 #[test]
 fn keyboard_pointer_and_accessibility_reach_both_clipboard_directions() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.focus("Return to stream");
     menu.key(Key::Tab, Modifiers::CTRL);
     assert_eq!(menu.overlay.menu.center.tab, Module::Quick);
@@ -443,7 +443,7 @@ fn keyboard_pointer_and_accessibility_reach_both_clipboard_directions() {
 
 #[test]
 fn controller_commands_cancel_back_and_restore_the_chosen_row() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
     assert_eq!(menu.overlay.menu.page, Page::Commands);
     assert_eq!(menu.node("Back").1.label(), Some("Back, B"));
@@ -477,8 +477,8 @@ fn controller_commands_cancel_back_and_restore_the_chosen_row() {
 /// a way out, and the controller's buttons for one wait until the page is left.
 #[test]
 fn a_sub_page_has_no_way_out_beside_what_it_asks() {
-    for auto_quit in [false, true] {
-        let mut menu = Menu::new(auto_quit);
+    for leaving in [Leaving::Game, Leaving::QuitsGame, Leaving::Desktop] {
+        let mut menu = Menu::new(leaving);
         let leaves = |menu: &mut Menu| {
             for label in ["Leave", "Quit game"] {
                 assert!(
@@ -536,7 +536,7 @@ fn a_sub_page_has_no_way_out_beside_what_it_asks() {
 
 #[test]
 fn clicking_shortcuts_then_escape_or_back_restores_the_card() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("More");
     menu.click("Quick");
     menu.click("Shortcuts");
@@ -551,18 +551,27 @@ fn clicking_shortcuts_then_escape_or_back_restores_the_card() {
     assert!(menu.actions.is_empty() && menu.exits.is_empty());
 }
 
+/// The PC's desktop has no game to quit: Leave is the one way out, and it is direct.
+#[test]
+fn the_desktop_is_left_by_leave_alone() {
+    let mut menu = Menu::new(Leaving::Desktop);
+    assert!(menu.shows("Leave") && !menu.shows("Quit game"));
+    menu.click("Leave");
+    assert_eq!(menu.exits, [Leave::Disconnect]);
+}
+
 #[test]
 fn ordinary_disconnect_is_direct_but_quit_requires_an_explicit_confirmation() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("Leave");
     assert_eq!(menu.exits, [Leave::Disconnect]);
     // A press too many returns to the game, as it does on the row.
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("Quit game");
     menu.focus("Return to stream");
     menu.key(Key::Enter, Modifiers::NONE);
     assert_eq!(menu.exits, [Leave::Close]);
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("Quit game");
     menu.click("Cancel");
     assert!(menu.exits.is_empty());
@@ -578,7 +587,7 @@ fn ordinary_disconnect_is_direct_but_quit_requires_an_explicit_confirmation() {
 
 #[test]
 fn quitting_cannot_be_confirmed_after_the_session_withdraws_that_action() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("Quit game");
     menu.key(Key::ArrowRight, Modifiers::NONE);
     menu.focus("Quit game");
@@ -595,8 +604,9 @@ fn quitting_cannot_be_confirmed_after_the_session_withdraws_that_action() {
 
 #[test]
 fn controller_disconnect_and_quit_on_leave_never_bypass_the_question() {
-    for auto_quit in [false, true] {
-        let mut menu = Menu::new(auto_quit);
+    for leaving in [Leaving::Game, Leaving::QuitsGame] {
+        let auto_quit = leaving == Leaving::QuitsGame;
+        let mut menu = Menu::new(leaving);
         let way_out = if auto_quit { "Quit game" } else { "Leave" };
         if auto_quit {
             assert!(menu.shows("Quit game") && !menu.shows("Leave"));
@@ -611,7 +621,7 @@ fn controller_disconnect_and_quit_on_leave_never_bypass_the_question() {
             assert!(menu.exits.is_empty());
         }
         menu.button(SDL_GAMEPAD_BUTTON_NORTH);
-        assert_eq!(menu.overlay.menu.title(auto_quit), way_out);
+        assert_eq!(menu.overlay.menu.title(leaving), way_out);
         assert!(menu.shows("Cancel"));
         menu.button(SDL_GAMEPAD_BUTTON_EAST);
         assert_eq!(menu.overlay.menu.page, Page::Grid);
@@ -636,7 +646,7 @@ fn controller_disconnect_and_quit_on_leave_never_bypass_the_question() {
 /// The question comes back to the page it was asked on, with the focus where it was.
 #[test]
 fn a_question_asked_on_a_module_returns_to_it() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.key(Key::Tab, Modifiers::CTRL);
     menu.key(Key::Tab, Modifiers::CTRL);
     menu.key(Key::Tab, Modifiers::CTRL);
@@ -652,7 +662,7 @@ fn a_question_asked_on_a_module_returns_to_it() {
 
 #[test]
 fn a_controller_trigger_steps_groups_and_a_hotkey_selects_the_clipboard_card() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     // One step for each pull, however long it is held: on the row from group to group.
     for (value, label) in [
         (20000, "Picture"),
@@ -690,7 +700,7 @@ fn a_controller_trigger_steps_groups_and_a_hotkey_selects_the_clipboard_card() {
 /// never runs what it is assigned to on the row.
 #[test]
 fn the_picture_is_tuned_on_its_line_and_undone_with_one_button() {
-    let mut menu = Menu::new(false);
+    let mut menu = Menu::new(Leaving::Game);
     menu.click("Picture");
     assert_eq!(menu.overlay.menu.center.view(), center::View::Tune);
     menu.click("Fill");

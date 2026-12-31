@@ -555,6 +555,7 @@ pub(crate) fn connect(
         }
         Ok(Some(mut launched)) => {
             *lock(&shared.game_target) = (launched.targeted_quit, launched.game_target.take());
+            shared.desktop.store(launched.desktop, Ordering::Relaxed);
             // Shown once the stream runs; an automatic reconnect does not show it again.
             if let Some(warning) = launched.warning.take().filter(|_| !auto_reconnect) {
                 shared.notify(crate::stream::pipeline::Notice::LaunchWarning(warning));

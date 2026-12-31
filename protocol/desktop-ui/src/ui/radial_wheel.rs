@@ -15,6 +15,7 @@ use egui::{
     Color32, Context, Id, Order, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use nightjar_policy::input_glyphs::{self, Glyph, Hint, Source, Style};
+use nightjar_policy::launch::Leaving;
 use nightjar_policy::radial_wheel::{
     DISCONNECT_COUNTDOWN_MS, Phase, Place, RadialWheelState, SECTOR_COUNT, Sector,
     place_from_vector,
@@ -82,7 +83,7 @@ pub struct WheelToggles {
     pub controller_mouse_active: bool,
     pub controller_mouse_available: bool,
     pub screenshot_available: bool,
-    pub disconnect_quits: bool,
+    pub leaving: Leaving,
     pub virtual_keyboard_visible: bool,
     pub stats_overlay_visible: bool,
     pub dvr_available: bool,
@@ -326,7 +327,7 @@ pub fn sector_label(sector: Sector, toggles: WheelToggles) -> &'static str {
                 tr(en("Mute mic"))
             }
         }
-        Sector::Disconnect if toggles.disconnect_quits => tr(en("Quit game")),
+        Sector::Disconnect if toggles.leaving == Leaving::QuitsGame => tr(en("Quit game")),
         Sector::Disconnect => tr(en("Leave")),
     }
 }
@@ -1372,7 +1373,7 @@ mod tests {
     #[test]
     fn a_quit_on_leave_countdown_names_the_game_and_unavailable_actions_are_dimmed() {
         let toggles = WheelToggles {
-            disconnect_quits: true,
+            leaving: Leaving::QuitsGame,
             ..WheelToggles::default()
         };
         let exit = shown(Seat::Action(Sector::Disconnect), toggles, |_| true);
@@ -1486,7 +1487,7 @@ mod tests {
                     controller_mouse_active: false,
                     controller_mouse_available: true,
                     screenshot_available: true,
-                    disconnect_quits: false,
+                    leaving: Leaving::Game,
                     virtual_keyboard_visible: false,
                     stats_overlay_visible: true,
                     dvr_available: true,

@@ -199,4 +199,6 @@
     <string name="stream_privacy_curtain_count">Monitors covered %1$d/%2$d</string>
     <string name="stream_privacy_curtain_dismissed">Dismissed on the PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Coverage unconfirmed</string>
+    <string name="stream_programs_keep_running">Your open programs keep running on the PC.</string>
+    <string name="stream_end_session_desktop_confirm">Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.</string>
 </resources>

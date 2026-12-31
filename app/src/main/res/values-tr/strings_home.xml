@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">Henüz bilgisayar bulunamadı. Bilgisayarda Apollo, Rubylight, Sunshine veya Vibepollo gibi ücretsiz bir yayın uygulaması gerekir. Uygulamanın çalıştığını ve iki cihazın aynı ağda olduğunu kontrol edin.</string>
     <string name="pc_settings_wake_needs_mac">Bilgisayar açıkken bağlanın, ardından bilgisayarda Wake-on-LAN ayarlarını kontrol edin.</string>
     <string name="host_wake_needs_mac">Nightjar’ın uyandırma adresini alabilmesi için bilgisayar açıkken bağlanın.</string>
+    <string name="pc_menu_end_session">Oturumu sonlandır</string>
+    <string name="pc_menu_end_session_confirm">PC\'deki oturum sonlandırılsın mı?\nAçık programlarınız bilgisayarda çalışmaya devam eder.</string>
 </resources>

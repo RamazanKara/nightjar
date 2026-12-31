@@ -153,9 +153,9 @@ public final class HostMenu {
         power(details, caps, webUi);
         if (running && details.canQuitGame()) {
             sheet.addDivider();
-            choose(sheet.addDestructiveAction(R.drawable.ic_stop, runningGame != null
+            choose(sheet.addDestructiveAction(R.drawable.ic_stop, runningGame != null && !details.runsDesktop()
                     ? activity.getString(R.string.pc_menu_quit_game, runningGame)
-                    : activity.getString(R.string.applist_menu_quit)), QUIT);
+                    : activity.getString(GameAction.quitLabel(details))), QUIT);
         }
     }
 

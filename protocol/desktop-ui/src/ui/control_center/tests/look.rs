@@ -103,17 +103,25 @@ fn every_word_keeps_its_contrast_over_a_white_game() {
     theme::own_palette();
 }
 
-/// The one red thing on the row ends the game, and it is written in danger's ink.
+/// The one red thing on the row ends the game, and it is written in danger's ink. Over the PC's desktop,
+/// which has no game to quit, it is Leave.
 #[test]
-fn quit_game_alone_stands_in_dangers_tone() {
-    let ctx = context();
-    let mut demo = Demo::new();
-    let red: Vec<String> = texts(&demo.settle(&ctx))
-        .into_iter()
-        .filter(|(_, ink)| *ink == *theme::ERROR || *ink == *theme::ON_ERROR_CONTAINER)
-        .map(|(text, _)| text)
-        .collect();
-    assert_eq!(red, ["Quit game"]);
+fn one_way_out_alone_stands_in_dangers_tone() {
+    for (leaving, way_out) in [
+        (Leaving::Game, "Quit game"),
+        (Leaving::QuitsGame, "Quit game"),
+        (Leaving::Desktop, "Leave"),
+    ] {
+        let ctx = context();
+        let mut demo = Demo::new();
+        demo.leaving = leaving;
+        let red: Vec<String> = texts(&demo.settle(&ctx))
+            .into_iter()
+            .filter(|(_, ink)| *ink == *theme::ERROR || *ink == *theme::ON_ERROR_CONTAINER)
+            .map(|(text, _)| text)
+            .collect();
+        assert_eq!(red, [way_out], "{leaving:?}");
+    }
 }
 
 /// The focus is an outline of at least 3:1 against what is there without it, on every surface.

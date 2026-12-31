@@ -173,6 +173,7 @@ pub(crate) fn snapshot(caps: &HostCapabilities) -> Value {
         "targeted_quit": caps.targeted_quit(),
         "game_quit_target": target.as_ref().map(ToString::to_string),
         "game_quit_app_id": target.map(|target| target.app_id),
+        "game_is_desktop": caps.runs_desktop(),
         "offers_rtx_hdr": caps.offers_enhancement(RTX_HDR),
         "offers_rtx_video": caps.offers_enhancement(RTX_VIDEO),
         "one_byte_server_commands": caps.one_byte_server_commands(),

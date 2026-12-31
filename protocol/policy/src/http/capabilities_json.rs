@@ -42,6 +42,9 @@ impl Evidence {
         if let Some(target) = &self.game_quit_target {
             map.insert("gameQuitTarget".into(), Value::from(target.clone()));
         }
+        if self.game_is_desktop {
+            map.insert("gameIsDesktop".into(), Value::from(true));
+        }
         map.insert(
             "cursorShapeVersion".into(),
             Value::from(self.cursor_shape_version),
@@ -417,6 +420,7 @@ impl Evidence {
                 .get("gameQuitTarget")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            game_is_desktop: opt_bool("gameIsDesktop")?,
             cursor_shape_version: opt_i32("cursorShapeVersion", -1)?,
             frame_warp_version: opt_i32("frameWarpVersion", -1)?,
             frame_warp_protocol: opt_i32("frameWarpProtocol", -1)?,

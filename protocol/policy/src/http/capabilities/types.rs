@@ -427,6 +427,8 @@ pub struct Evidence {
     pub current_game_uuid: bool,
     /// Absent on older hosts. A paired host advertises "none" while idle.
     pub game_quit_target: Option<String>,
+    /// What `currentgame` names is the PC's desktop (`GameIsDesktop`). False on older hosts.
+    pub game_is_desktop: bool,
     pub cursor_shape_version: i32,
     /// `FrameWarpVersion`: listed only by hosts before 7.0.
     pub frame_warp_version: i32,

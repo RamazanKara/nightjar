@@ -227,6 +227,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
                 "session_url": launched.rtsp_session_url,
                 "stream_address": launched.stream_address,
                 "targeted_quit": launched.targeted_quit,
+                "game_is_desktop": launched.desktop,
                 // Only a foreground game can also match the PC's current app for End session.
                 "game_quit_app_id": launched.game_target.as_ref().filter(|t| !t.separate).map(|t| t.app_id),
                 "game_quit_target": launched.game_target.map(|target| target.to_string()),

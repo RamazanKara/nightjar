@@ -127,7 +127,8 @@ final class GameDetailRows {
             line(profile, inUse);
             profile.setContentDescription(join(text(R.string.detail_active_profile), inUse));
         }
-        boolean quits = offersQuitOnLeave(m, computer);
+        // As the library's menu has it: the PC's desktop has no game to quit, but a choice made before can be turned off.
+        boolean quits = offersQuitOnLeave(m, computer) && (!activity.listedDesktop || quitsOnLeave(m));
         show(quitOnLeave, quits);
         if (quits) drawQuitOnLeave();
         pc = computer;
@@ -175,8 +176,12 @@ final class GameDetailRows {
         activity.createShortcut(pc);
     }
 
+    private boolean quitsOnLeave(GameDetailModel m) {
+        return AppQuitOnLeave.isEnabled(activity, activity.hostUuid, m.source.appUuid, activity.listedUuid, m.appId);
+    }
+
     private void drawQuitOnLeave() {
-        boolean on = AppQuitOnLeave.isEnabled(activity, activity.hostUuid, game.source.appUuid, activity.listedUuid, game.appId);
+        boolean on = quitsOnLeave(game);
         control(quitOnLeave).setChecked(on);
         String line = text(on ? R.string.library_quit_on_leave_on : R.string.library_quit_on_leave_off);
         line(quitOnLeave, line);

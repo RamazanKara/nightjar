@@ -143,6 +143,19 @@ fn control_center_screenshots() {
             }
         }
     }
+    // The PC's desktop: Leave is the one way out, beside a game's two.
+    for (at, place) in [("desktop", DESK), ("tv", TV), ("phone", PHONE)] {
+        for leaving in [Leaving::Game, Leaving::Desktop] {
+            for asked in [false, true] {
+                let view = if asked { "question" } else { "row" };
+                let name = format!("leaving-{at}-{leaving:?}-{view}").to_lowercase();
+                shoot(&dir, &name, place, Night, true, |demo, _| {
+                    demo.leaving = leaving;
+                    demo.asked = asked.then_some(Page::ConfirmDisconnect);
+                });
+            }
+        }
+    }
     // What a stream in trouble adds.
     for (at, place, lang) in [
         ("handheld", DECK, En),

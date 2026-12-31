@@ -3776,3 +3776,7 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "«Короткая» даёт звук примерно на 5 мс раньше. «Обычная» помогает, если он трещит. «Автоматически» выбирает подходящее для этой системы. Применяется со следующей трансляции."]
 ["Beta releases", "Бета-версии"]
 ["Get new versions sooner, about every day. They can have bugs.", "Новые версии приходят раньше, примерно каждый день. В них могут быть ошибки."]
+["Your open programs keep running on the PC.", "Открытые программы продолжат работать на ПК."]
+["Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.", "Уйти и восстановить ПК?\nПК вернёт себе экран и звук. Открытые программы продолжат работать на нём."]
+["End session", "Завершить сеанс"]
+["End the session on the PC?", "Завершить сеанс на ПК?"]

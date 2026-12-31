@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">尚未找到電腦。電腦上需要安裝免費的串流應用程式，例如 Apollo、Rubylight、Sunshine 或 Vibepollo。請確認應用程式正在執行，且兩部裝置在同一個網路。</string>
     <string name="pc_settings_wake_needs_mac">請在電腦開機時連線一次，然後檢查電腦上的 Wake-on-LAN 設定。</string>
     <string name="host_wake_needs_mac">在電腦開機時連線，讓 Nightjar 取得喚醒位址。</string>
+    <string name="pc_menu_end_session">結束工作階段</string>
+    <string name="pc_menu_end_session_confirm">要結束電腦上的工作階段嗎？\n你開啟的程式仍在電腦上執行。</string>
 </resources>

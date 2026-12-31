@@ -134,7 +134,10 @@ impl HostOption {
         };
         MenuRow {
             icon: self.icon(),
-            label: self.label(),
+            label: match self {
+                Self::QuitApp => host.quit_label(),
+                _ => self.label(),
+            },
             hint: (Some(self) == enter && self.blocked(host).is_none()).then_some(en("Enter")),
             destructive: self.destructive(),
             blocked: self.blocked(host),

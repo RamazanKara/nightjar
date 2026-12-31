@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">尚未找到电脑。电脑上需要安装免费的串流应用，例如 Apollo、Rubylight、Sunshine 或 Vibepollo。请确认应用正在运行，且两台设备在同一网络中。</string>
     <string name="pc_settings_wake_needs_mac">在电脑开机时连接，然后检查电脑上的网络唤醒设置。</string>
     <string name="host_wake_needs_mac">在电脑开机时连接，以便 Nightjar 获取唤醒地址。</string>
+    <string name="pc_menu_end_session">结束会话</string>
+    <string name="pc_menu_end_session_confirm">要结束电脑上的会话吗？\n你打开的程序仍在电脑上运行。</string>
 </resources>

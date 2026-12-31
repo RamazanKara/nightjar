@@ -232,6 +232,8 @@ pub struct Running {
     /// The PC's answer for this exact launch. A guest has no target on a supporting host.
     game_target: Option<GameTarget>,
     targeted_quit: bool,
+    /// The stream shows the PC's desktop: there is no game to quit.
+    pub desktop: bool,
     pub session: Session,
     pub uuid: String,
     pub app_name: String,
@@ -1557,6 +1559,7 @@ fn connect(
         session_id,
         game_target: launched.game_target,
         targeted_quit: launched.targeted_quit,
+        desktop: launched.desktop,
         steam_account_kept: launched
             .warning
             .filter(|warning| {

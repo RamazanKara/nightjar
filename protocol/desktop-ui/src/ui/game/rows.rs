@@ -354,14 +354,16 @@ impl Launcher {
                 act: RowAct::Profile { decided },
             });
         }
-        if let Some(app) = classic
+        if let Some((app, on)) =
+            classic.map(|app| (app, host.record.quits_on_leave(&app.uuid, app.id)))
             && launch::offers_quit_on_leave(
                 host.paired(),
                 policy_control(app.control),
                 policy_role(app.role(false)),
+                app.desktop,
+                on,
             )
         {
-            let on = host.record.quits_on_leave(&app.uuid, app.id);
             rows.push(GameRow {
                 key: "quit-on-leave".into(),
                 label: tr("Quit game when I leave").to_owned(),

@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">PC がまだ見つかりません。PC には Apollo、Rubylight、Sunshine、Vibepollo などの無料のストリーミングアプリが必要です。アプリが起動していて、両方のデバイスが同じネットワークにあるか確認してください。</string>
     <string name="pc_settings_wake_needs_mac">PC の電源を入れて接続し、PC の Wake-on-LAN 設定を確認してください。</string>
     <string name="host_wake_needs_mac">PC の電源が入っているときに接続すると、Nightjar がウェイク用のアドレスを取得できます。</string>
+    <string name="pc_menu_end_session">セッションを終了</string>
+    <string name="pc_menu_end_session_confirm">PC 上のセッションを終了しますか?\n開いているプログラムは PC で実行されたままです。</string>
 </resources>

@@ -141,6 +141,8 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     String stableId;
     /** The UUID a start from the PC's app list knows {@link #model}'s game by, or "": a native library entry has none. */
     String listedUuid = "";
+    /** The PC's app list says that this page is of its desktop, which has no game to quit. */
+    boolean listedDesktop;
     /** {@link #model}'s entry in the PC's app list, read with it off the UI thread, or null: its library has the game or no list does. */
     NvApp listedApp;
     /** {@link #model} comes from a finished read of the PC, not from what was saved or a poll's redraw of it. */
@@ -649,8 +651,9 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     private void show(int mine, ComputerDetails computer, boolean online, boolean nativeHost, ConsoleSnapshot snapshot,
                       boolean control, boolean done, boolean live, int starVersion, Boolean starred, int hideVersion) {
         GameDetailModel next = modelOf(snapshot, computer, online, nativeHost, control);
-        String listed = next.source == null ? ""
-                : new com.limelight.nativeapi.CachedAppListSource(getCacheDir()).uuidOf(computer, next.source.installId, next.appId);
+        com.limelight.nativeapi.CachedAppListSource appList = new com.limelight.nativeapi.CachedAppListSource(getCacheDir());
+        String listed = next.source == null ? "" : appList.uuidOf(computer, next.source.installId, next.appId);
+        boolean desktop = next.source != null && appList.isDesktop(computer, next.source.installId);
         NvApp inList = next.source == null
                 ? GameShortcut.listed(this, computer, shortcutApp(next)) : null;
         runOnUiThread(() -> {
@@ -662,6 +665,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             model = next;
             similarHost = snapshot.host(hostUuid);
             listedUuid = listed;
+            listedDesktop = desktop;
             listedApp = inList;
             com.limelight.preferences.AppStreamSettings.adoptIdOnly(this, hostUuid, listed, next.appId);
             com.limelight.preferences.AppQuitOnLeave.adoptIdOnly(this, hostUuid, listed, next.appId);
@@ -1164,8 +1168,8 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         NvApp app = model.app();
         int message = model.playingElsewhere ? R.string.applist_quit_other_device_confirm
                 : model.endAction == GameDetailModel.EndAction.CLOSE_GAME
-                ? R.string.stream_close_game_confirm : R.string.applist_quit_confirmation;
-        int action = R.string.applist_menu_quit;
+                && !computer.runsDesktop() ? R.string.stream_close_game_confirm : GameAction.quitQuestion(computer);
+        int action = GameAction.quitLabel(computer);
         UiHelper.showDialog(this, new com.limelight.ui.NavigationDialogBuilder(this).startOnCancel()
                 .setMessage(message)
                 .setPositiveButton(action, (dialog, which) -> {

@@ -750,6 +750,8 @@ pub struct Launched {
     pub game_target: Option<rubylight_native_api::session::GameTarget>,
     /// If true and the host did not issue a target, Quit is unavailable.
     pub targeted_quit: bool,
+    /// The stream shows the PC's desktop (`GameIsDesktop`): there is no game to quit.
+    pub desktop: bool,
     /// The HTTPS peer for this attempt. Resolving the name again can switch routes before RTSP.
     pub stream_address: Option<String>,
     /// `sessionUrl0`: the RTSP URL (rtsp:// or rtspenc://); missing on old GFE.
@@ -793,6 +795,7 @@ fn parse_launch_for(
             .filter(|_| targeted_quit)
             .and_then(|value| rubylight_native_api::session::GameTarget::parse(&value)),
         targeted_quit,
+        desktop: root.find_text("GameIsDesktop").as_deref() == Some("1"),
         stream_address: None,
         rtsp_session_url: root.find_text("sessionUrl0"),
         warning: super::launch_warning::parse(text, &root),

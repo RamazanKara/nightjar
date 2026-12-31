@@ -1,6 +1,7 @@
 //! A running stream: its start once connected, the second screen, its frames and events, and its end.
 
 use super::*;
+use nightjar_policy::launch::Leaving;
 
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
@@ -291,7 +292,7 @@ impl App {
         let manual_bitrate = connecting.plan().bitrate_before_manual.is_some();
         let mut streaming = Streaming::new(connecting, session, facts, display, locked);
         streaming.clear_pending_warps();
-        self.overlay.disconnect_quits = self.disconnect_quits(&streaming);
+        self.overlay.leaving = self.leaving(&streaming);
         self.overlay.forget_pc();
         self.overlay.radial_wheel = nightjar_policy::radial_wheel::RadialWheelState::new();
         self.overlay.screenshot_after_menu = false;
@@ -805,6 +806,11 @@ impl App {
             true,
             second_screen::this_process(),
         )
+    }
+
+    /// What the Control Center and the wheel call Leave for this stream.
+    pub(crate) fn leaving(&self, streaming: &Streaming) -> Leaving {
+        Leaving::of(streaming.shows_desktop(), self.disconnect_quits(streaming))
     }
 
     pub(crate) fn end_stream(&mut self, exit: Exit) {

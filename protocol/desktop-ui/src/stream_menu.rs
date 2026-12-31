@@ -11,6 +11,7 @@ use crate::ui::control_center_cards as cards;
 use egui::{Response, RichText, Ui, vec2};
 use nightjar_policy::control_center::{Dock, Gates, Module};
 use nightjar_policy::http::HostPlatform;
+use nightjar_policy::launch::Leaving;
 use nightjar_policy::shortcuts::{self as format, Shortcut, Shortcuts};
 use nightjar_policy::stream_menu::{self as model, Cell, Hotkey, Offer};
 
@@ -708,12 +709,13 @@ pub const MORE: &str = "more";
 
 /// The Control Center's row for what `dock` offers: at the left of Return to stream what is switched while
 /// playing, at its right the picture, the clipboard, More and the ways out. `back` returns to the stream too.
-/// When the launch already requests a quit, Leave does it, and there is one way out.
+/// When the launch already requests a quit, Leave does it, and there is one way out. The PC's desktop
+/// has no game to quit, so Leave is its one way out too.
 pub fn row<'a>(
     ctx: &egui::Context,
     dock: &Dock,
     now: &'a Now,
-    disconnect_quits: bool,
+    leaving: Leaving,
     back: Option<&'a str>,
     saved: &str,
 ) -> Row<'a> {
@@ -816,7 +818,7 @@ pub fn row<'a>(
     right.extend(
         dock.footer
             .iter()
-            .filter_map(|id| way_out(id, disconnect_quits))
+            .filter_map(|id| way_out(id, leaving))
             .map(|item| {
                 // The button the user gave it stands for the keyboard's chord, as on a card.
                 let cap = cap(item.id);
@@ -835,14 +837,13 @@ pub fn row<'a>(
 }
 
 /// The tile of a way out of the stream.
-fn way_out(id: &str, disconnect_quits: bool) -> Option<Item<'static>> {
+fn way_out(id: &str, leaving: Leaving) -> Option<Item<'static>> {
     Some(match leave(id)? {
         Leave::Close => return None,
         Leave::Disconnect => {
-            let (icon, label) = if disconnect_quits {
-                (Icon::Power, tr("Quit game"))
-            } else {
-                (Icon::Leave, tr("Leave"))
+            let (icon, label) = match leaving {
+                Leaving::QuitsGame => (Icon::Power, tr("Quit game")),
+                Leaving::Game | Leaving::Desktop => (Icon::Leave, tr("Leave")),
             };
             Item {
                 keys: crate::shortcuts::chord_for(
@@ -850,11 +851,14 @@ fn way_out(id: &str, disconnect_quits: bool) -> Option<Item<'static>> {
                     crate::shortcuts::Action::Disconnect,
                 )
                 .map(crate::shortcuts::Chord::text),
-                danger: disconnect_quits,
+                // The one way out is as easy to find as Quit game is beside Leave.
+                danger: leaving != Leaving::Game,
                 ..Item::new("disconnect", icon, label)
             }
         }
-        Leave::Exit(HostExit::CloseGame | HostExit::QuitApp) if disconnect_quits => return None,
+        Leave::Exit(HostExit::CloseGame | HostExit::QuitApp) if leaving != Leaving::Game => {
+            return None;
+        }
         Leave::Exit(exit) => Item {
             danger: true,
             ..Item::new(exit_id(exit), Icon::Power, tr(exit.label()))
@@ -891,13 +895,22 @@ impl Question {
 impl Page {
     /// The question this page is, in the words the Session and graphics page uses for a way out; None for a
     /// page that asks nothing. Leaving says what happens on the PC, where it ends the game too.
-    pub fn question(&self, disconnect_quits: bool) -> Option<Question> {
+    pub fn question(&self, leaving: Leaving) -> Option<Question> {
         let (text, yes, icon) = match self {
-            Page::Confirm(exit) => (tr(exit.confirm()).into(), tr(exit.label()), Icon::Power),
-            Page::ConfirmDisconnect if disconnect_quits => (
+            Page::Confirm(exit) => (
+                tr(exit.confirm(leaving)).into(),
+                tr(exit.label()),
+                Icon::Power,
+            ),
+            Page::ConfirmDisconnect if leaving == Leaving::QuitsGame => (
                 tr("This game is set to quit when you leave. Unsaved progress will be lost.").into(),
                 tr("Quit game"),
                 Icon::Power,
+            ),
+            Page::ConfirmDisconnect if leaving == Leaving::Desktop => (
+                tr(crate::session_page::PROGRAMS_KEEP_RUNNING).into(),
+                tr("Leave"),
+                Icon::Leave,
             ),
             Page::ConfirmDisconnect => (
                 tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open.")

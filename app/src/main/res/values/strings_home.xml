@@ -14,4 +14,6 @@
     <string name="pc_menu_quit_game">Quit %1$s</string>
     <string name="pc_settings_wake_needs_mac">Connect while the PC is on, then check Wake-on-LAN on the PC.</string>
     <string name="host_wake_needs_mac">Connect while the PC is on so Nightjar can learn its wake address.</string>
+    <string name="pc_menu_end_session">End session</string>
+    <string name="pc_menu_end_session_confirm">End the session on the PC?\nYour open programs keep running on the PC.</string>
 </resources>

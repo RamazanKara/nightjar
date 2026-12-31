@@ -4,13 +4,16 @@
 //! the session sit apart in the error colour.
 
 use crate::strings::{en, tr, trf};
+use nightjar_policy::launch::Leaving;
 use rubylight_native_api::radeon::{Kind, Value};
 use rubylight_native_api::session::State as SessionState;
 
 use crate::glyphs::Icon;
 use crate::menu_style;
 use crate::radeon::{Mode, Row};
-use crate::session_page::{ExitState, Hints, HostExit, Page, QuitTarget, State, exit_failure_text};
+use crate::session_page::{
+    ExitState, Hints, HostExit, PROGRAMS_KEEP_RUNNING, Page, QuitTarget, State, exit_failure_text,
+};
 use crate::theme;
 use crate::ui::{Face, Icon as Line, Size, Tone, button_in};
 
@@ -52,8 +55,9 @@ pub fn session_text(state: &State) -> String {
     }
 }
 
-fn describe(exit: HostExit) -> &'static str {
+fn describe(exit: HostExit, leaving: Leaving) -> &'static str {
     match exit {
+        HostExit::End if leaving == Leaving::Desktop => PROGRAMS_KEEP_RUNNING,
         HostExit::End => en("Ends the stream. The game keeps running on the PC."),
         HostExit::CloseGame => en("Ends the stream and closes the game."),
         HostExit::QuitApp => en("Quits the game on the PC."),
@@ -67,7 +71,7 @@ pub fn show(
     lines: &[(&'static str, String)],
     hints: Hints,
     target: &QuitTarget,
-    disconnect_quits: bool,
+    leaving: Leaving,
 ) -> Outcome {
     let ctx = ui.ctx().clone();
     let state = page.state_shared();
@@ -83,7 +87,8 @@ pub fn show(
     }
     ui.add_space(theme::space::S);
 
-    let actions = state.actions(hints, target);
+    let mut actions = state.actions(hints, target);
+    actions.retain(|entry| entry.exit.offered(leaving));
     if let Some(exit) = page.confirming {
         if !actions
             .iter()
@@ -92,7 +97,7 @@ pub fn show(
             page.confirming = None;
             return Outcome::Stay;
         }
-        menu_style::question(ui, tr(exit.confirm()));
+        menu_style::question(ui, tr(exit.confirm(leaving)));
         let width = ((ui.available_width() - menu_style::TILE_GAP) / 2.0).floor();
         ui.add_enabled_ui(!working, |ui| {
             ui.horizontal(|ui| {
@@ -136,12 +141,16 @@ pub fn show(
             {
                 outcome = Outcome::HostMenu;
             }
-            if !disconnect_quits && menu_style::explained(
+            let stays = match leaving {
+                Leaving::Desktop => PROGRAMS_KEEP_RUNNING,
+                _ => en("Leave the stream. The game keeps running and the session stays suspended on the PC."),
+            };
+            if leaving != Leaving::QuitsGame && menu_style::explained(
                 ui,
                 Icon::Leave,
                 tr("Leave"),
-                tr("Leave the stream. The game keeps running and the session stays suspended on the PC."),
-                false,
+                tr(stays),
+                leaving == Leaving::Desktop,
             )
             .clicked()
             {
@@ -150,7 +159,7 @@ pub fn show(
         });
         for entry in actions {
             let enabled = !working && entry.blocked.is_none();
-            let detail = tr(entry.blocked.unwrap_or_else(|| describe(entry.exit)));
+            let detail = tr(entry.blocked.unwrap_or_else(|| describe(entry.exit, leaving)));
             let label = tr(entry.exit.label());
             if ui
                 .add_enabled_ui(enabled, |ui| {

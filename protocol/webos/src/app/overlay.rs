@@ -529,7 +529,7 @@ impl<'a> App<'a> {
         let mut favorites_changed = false;
         let mut row_chosen: Option<&'static str> = None;
         let settings_asked = self.overlay.settings_asked;
-        let disconnect_quits = self.disconnect_quits();
+        let leaving = self.leaving();
         let audio_switches = self.overlay.host_audio.switches();
         let audio_problem = self.overlay.host_audio.problem();
         let mut audio_set: Option<(&'static str, bool)> = None;
@@ -600,9 +600,9 @@ impl<'a> App<'a> {
             ..Default::default()
         };
         let question = match page {
-            MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(disconnect_quits),
+            MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(leaving),
             MenuPage::ConfirmDisconnect => {
-                stream_menu::Page::ConfirmDisconnect.question(disconnect_quits)
+                stream_menu::Page::ConfirmDisconnect.question(leaving)
             }
             _ => None,
         };
@@ -627,7 +627,7 @@ impl<'a> App<'a> {
                 shown
             }
             center::View::Row if page == MenuPage::Grid => {
-                let mut row = stream_menu::row(ctx, &dock, &now, disconnect_quits, back, favorites);
+                let mut row = stream_menu::row(ctx, &dock, &now, leaving, back, favorites);
                 (row.notice, row.vitals) = (notice, vitals);
                 center::row(ctx, center, &frame, &row)
             }

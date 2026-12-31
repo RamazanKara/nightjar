@@ -4,6 +4,7 @@
 //! Control Center (`control_center.rs` hosts it).
 
 use super::*;
+use nightjar_policy::launch::Leaving;
 
 pub(super) const NATIVE_NOTE: &str = crate::strings::en(
     "Your graphics chip now decodes the video directly. If the picture looks wrong, open the Control Center and turn this off.",
@@ -585,8 +586,9 @@ pub(crate) struct StreamOverlay {
     pub(crate) session_page_requested: bool,
     pub(crate) pending_exit: Option<page_hosts::PendingExit>,
     pub(crate) session_snapshot: page_hosts::SessionSnapshot,
-    /// The launch option for this game, including CLI and secondary display policy.
-    pub(crate) disconnect_quits: bool,
+    /// What Leave leaves: the PC's desktop, or a game that the launch option (the CLI's and the secondary
+    /// display's policy included) quits too.
+    pub(crate) leaving: Leaving,
     /// The held buttons while the menu is open, for its show/hide combo (`menu_combo::Gate`).
     pub(crate) menu_gate: nightjar_policy::controller::menu_combo::Gate,
     /// The game's cover from the launcher's PC, while the launch curtain is down.
@@ -2060,7 +2062,7 @@ pub(crate) fn draw_overlay(
             let lines = page_hosts::connection_lines(s, &overlay.session_link);
             let hints = overlay.session_snapshot.hints(s.host_id);
             let target = s.quit_target();
-            let disconnect_quits = overlay.disconnect_quits;
+            let leaving = overlay.leaving;
             let mut outcome = session_ui::Outcome::Stay;
             if let Some(mut page) = overlay.session_page.take() {
                 control_center::show_page(
@@ -2073,7 +2075,7 @@ pub(crate) fn draw_overlay(
                     &title,
                     |ui| {
                         outcome =
-                            session_ui::show(ui, &mut page, &lines, hints, &target, disconnect_quits);
+                            session_ui::show(ui, &mut page, &lines, hints, &target, leaving);
                     },
                 );
                 overlay.session_page = Some(page);
@@ -2333,7 +2335,7 @@ pub(crate) fn draw_overlay(
                 controller_mouse_active: pads.mouse_active(),
                 controller_mouse_available: s.controller_mouse_offered(pads),
                 screenshot_available: control_center::screenshot_available(s),
-                disconnect_quits: overlay.disconnect_quits,
+                leaving: overlay.leaving,
                 virtual_keyboard_visible: overlay.pc_keyboard.visible,
                 stats_overlay_visible: s.overlay_visible,
                 dvr_available: s.dvr_menu().is_some_and(|entries| entries[0].enabled),

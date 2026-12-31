@@ -526,7 +526,7 @@ fn frame(
 
 /// The row's tiles for a stream that offers `available`: the ones at the left of Return to stream, and the
 /// ones at its right.
-fn row_of(available: &Available, disconnect_quits: bool) -> [Vec<Item<'static>>; 2] {
+fn row_of(available: &Available, leaving: Leaving) -> [Vec<Item<'static>>; 2] {
     let ctx = egui::Context::default();
     let now = Box::leak(Box::new(Now {
         sound: Some((false, "80%".into())),
@@ -537,7 +537,7 @@ fn row_of(available: &Available, disconnect_quits: bool) -> [Vec<Item<'static>>;
         &ctx,
         &test_dock(available, 0),
         now,
-        disconnect_quits,
+        leaving,
         None,
         "",
     );
@@ -555,7 +555,7 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
         pc_keyboard: true,
         ..everything()
     };
-    let [left, right] = row_of(&available, false);
+    let [left, right] = row_of(&available, Leaving::Game);
     assert_eq!(
         ids(&left),
         [
@@ -575,7 +575,7 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
         let ctx = egui::Context::default();
         let bare = test_dock(&Available::default(), 0);
         let now = Now::default();
-        let row = row(&ctx, &bare, &now, false, None, "");
+        let row = row(&ctx, &bare, &now, Leaving::Game, None, "");
         [ids(&row.left), ids(&row.right)]
     };
     assert_eq!(left, ["overlay"]);
@@ -586,7 +586,7 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
 /// way out on the row.
 #[test]
 fn the_ways_out_say_what_they_end() {
-    let [_, right] = row_of(&everything(), false);
+    let [_, right] = row_of(&everything(), Leaving::Game);
     let find = |id: &str| right.iter().find(|item| item.id == id);
     // This PC closes the game by a command of its own, which takes the place of the classic one.
     let (leave, quit) = (find("disconnect").unwrap(), find("close_game").unwrap());
@@ -616,13 +616,21 @@ fn quitting_on_disconnect_shows_one_clear_exit() {
             exits,
             ..everything()
         };
-        let [_, right] = row_of(&available, true);
+        let [_, right] = row_of(&available, Leaving::QuitsGame);
         let out: Vec<_> = right
             .iter()
             .filter(|item| row_leave(item.id).is_some())
             .map(|item| (item.id, item.label, item.danger))
             .collect();
         assert_eq!(out, [("disconnect", tr("Quit game"), true)]);
+        // The PC's desktop has one way out too: Leave, as easy to find as Quit game, with its own icon.
+        let [_, right] = row_of(&available, Leaving::Desktop);
+        let out: Vec<_> = right
+            .iter()
+            .filter(|item| row_leave(item.id).is_some())
+            .map(|item| (item.id, item.label, item.danger, item.icon == Icon::Leave))
+            .collect();
+        assert_eq!(out, [("disconnect", tr("Leave"), true, true)]);
     }
 }
 
@@ -632,25 +640,28 @@ fn every_way_out_asks_first() {
     let update = Page::ConfirmUpdateHost {
         version: "7.0.1".into(),
     };
-    let asked = |page: &Page, quits: bool| page.question(quits).expect("it asks");
-    let leave = asked(&Page::ConfirmDisconnect, false);
+    let asked = |page: &Page, leaving: Leaving| page.question(leaving).expect("it asks");
+    let leave = asked(&Page::ConfirmDisconnect, Leaving::Game);
     assert_eq!(leave.yes, tr("Leave"));
     assert!(leave.text.contains("won’t quit the game"));
-    let quits = asked(&Page::ConfirmDisconnect, true);
+    let quits = asked(&Page::ConfirmDisconnect, Leaving::QuitsGame);
     assert_eq!(quits.yes, tr("Quit game"));
     assert!(quits.text.contains("Unsaved progress will be lost"));
+    let desktop = asked(&Page::ConfirmDisconnect, Leaving::Desktop);
+    assert_eq!(desktop.yes, tr("Leave"));
+    assert!(!desktop.text.contains("game") && !desktop.text.contains("lost"));
     for exit in [HostExit::CloseGame, HostExit::QuitApp] {
-        let quit = asked(&Page::Confirm(exit), false);
+        let quit = asked(&Page::Confirm(exit), Leaving::Game);
         assert_eq!(quit.yes, tr("Quit game"));
-        assert_eq!(quit.text, tr(exit.confirm()));
+        assert_eq!(quit.text, tr(exit.confirm(Leaving::Game)));
     }
-    let update = asked(&update, false);
+    let update = asked(&update, Leaving::Game);
     assert_eq!(update.yes, tr("Update"));
     assert!(update.text.contains("7.0.1"));
     assert_eq!(Page::Confirm(HostExit::CloseGame).title(), tr("Quit game"));
     // A page is no question.
     for page in [Page::Grid, Page::Shortcuts, Page::Commands] {
-        assert_eq!(page.question(false), None);
+        assert_eq!(page.question(Leaving::Game), None);
     }
 }
 
@@ -1007,7 +1018,7 @@ fn pins_follow_live_offers_without_moving_the_exits() {
             },
             0,
         );
-        let row = row(&ctx, &dock, &now, false, None, saved);
+        let row = row(&ctx, &dock, &now, Leaving::Game, None, saved);
         assert!(row.compact);
         let mut tiles = ids(&row.left);
         tiles.extend(ids(&row.right));

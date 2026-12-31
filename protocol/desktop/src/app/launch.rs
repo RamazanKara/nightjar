@@ -2001,6 +2001,7 @@ pub(crate) fn audio_only_app(direction: stream::AudioOnly) -> nightjar_core::htt
         uuid: String::new(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: nightjar_core::http::AppControl::None,
         monitor_resume: false,
     }

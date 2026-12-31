@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">Nenhum PC encontrado ainda. O PC precisa de um app de transmissão gratuito, como Apollo, Rubylight, Sunshine ou Vibepollo. Verifique se ele está em execução e se os dois dispositivos estão na mesma rede.</string>
     <string name="pc_settings_wake_needs_mac">Conecte-se com o PC ligado e verifique o Wake-on-LAN no PC.</string>
     <string name="host_wake_needs_mac">Conecte-se com o PC ligado para que o Nightjar possa obter o endereço de ativação.</string>
+    <string name="pc_menu_end_session">Encerrar sessão</string>
+    <string name="pc_menu_end_session_confirm">Encerrar a sessão no PC?\nSeus programas abertos continuam em execução no PC.</string>
 </resources>

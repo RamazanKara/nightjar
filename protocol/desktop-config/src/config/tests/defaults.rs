@@ -1161,6 +1161,7 @@ fn a_games_controller_remaps_are_kept_beside_its_settings() {
         uuid: uuid.into(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control,
         monitor_resume: false,
     };

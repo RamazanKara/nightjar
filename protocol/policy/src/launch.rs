@@ -38,9 +38,39 @@ pub fn resumes_on_pc_tap(quick_resume: bool, game_running: bool) -> bool {
 }
 
 /// Quit on leave is offered for a game stream this device may quit; actions and other roles end
-/// differently.
-pub fn offers_quit_on_leave(can_launch: bool, control: Control, role: Role) -> bool {
-    can_launch && control == Control::None && role == Role::Stream
+/// differently. The PC's desktop has no game to quit: there it stays only where it was `chosen`
+/// before, so that it can be turned off.
+pub fn offers_quit_on_leave(
+    can_launch: bool,
+    control: Control,
+    role: Role,
+    desktop: bool,
+    chosen: bool,
+) -> bool {
+    can_launch && control == Control::None && role == Role::Stream && (!desktop || chosen)
+}
+
+/// What the player leaves with Leave, which decides its words and its colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaving {
+    /// The game keeps running on the PC.
+    #[default]
+    Game,
+    /// The game is set to quit too: Leave is Quit game, and asks first.
+    QuitsGame,
+    /// The PC's desktop. No game runs, so Leave is the one way out and nothing is lost by it.
+    Desktop,
+}
+
+impl Leaving {
+    /// `quits`: this leave also quits what the PC runs ([`quits_on_leave`]).
+    pub fn of(desktop: bool, quits: bool) -> Self {
+        match (desktop, quits) {
+            (true, _) => Self::Desktop,
+            (false, true) => Self::QuitsGame,
+            (false, false) => Self::Game,
+        }
+    }
 }
 
 // moonlight-common-c's ML_ERROR_* termination codes and Nightjar's CLIENT_ERROR_DECODER.
@@ -257,9 +287,15 @@ impl Subject for Traced {
                 Ok(resumes_on_pc_tap(flag(args, 0)?, flag(args, 1)?).into())
             }
             (Traced::Launch, "offers_quit_on_leave") => {
-                let a = Args::new(args, 3)?;
-                let control = control(a.text(1)?)?;
-                Ok(offers_quit_on_leave(flag(args, 0)?, control, role(a.text(2)?)?).into())
+                let a = Args::new(args, 5)?;
+                Ok(offers_quit_on_leave(
+                    flag(args, 0)?,
+                    control(a.text(1)?)?,
+                    role(a.text(2)?)?,
+                    flag(args, 3)?,
+                    flag(args, 4)?,
+                )
+                .into())
             }
             (Traced::Exit, "quits_on_leave") => {
                 let a = Args::new(args, 4)?;

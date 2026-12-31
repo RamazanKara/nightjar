@@ -255,7 +255,7 @@ impl Launcher {
                             .iter()
                             .enumerate()
                             .map(|(n, a)| {
-                                a.row(
+                                let row = a.row(
                                     keys && n == 0 && *a != GameAction::Library,
                                     keys && *a == GameAction::Unstar
                                         && matches!(
@@ -265,7 +265,14 @@ impl Launcher {
                                                 ..
                                             }
                                         ),
-                                )
+                                );
+                                match a {
+                                    GameAction::End => MenuRow {
+                                        label: host.quit_label(),
+                                        ..row
+                                    },
+                                    _ => row,
+                                }
                             })
                             .collect();
                         let target = match game {

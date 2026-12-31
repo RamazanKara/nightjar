@@ -233,8 +233,9 @@ final class StreamMenuCatalog {
 
     /** Leave is always available, including when the host could not identify the game to quit. */
     private static Entry disconnect(Section section, Options o) {
-        return o.disconnectQuits
-                ? new Entry(section, Item.DISCONNECT, R.string.stream_leave_and_quit, R.drawable.ic_stop, null, true)
+        if (o.disconnectQuits) return new Entry(section, Item.DISCONNECT, R.string.stream_leave_and_quit, R.drawable.ic_stop, null, true);
+        // The one way out is as easy to find as Quit game is beside Leave.
+        return o.leavesDesktop() ? new Entry(section, Item.DISCONNECT, R.string.stream_disconnect, R.drawable.ic_close, null, true)
                 : action(section, Item.DISCONNECT, R.string.stream_disconnect, R.drawable.ic_close);
     }
 
@@ -255,7 +256,7 @@ final class StreamMenuCatalog {
         if (nativeHost && o.nativeRestorePc && o.gameQuitTarget.canRestorePc()) {
             entries.add(new Entry(section, Item.END_HOST_SESSION, R.string.stream_end_session, R.drawable.ic_stop, null, true));
         }
-        if (section == Section.NATIVE_SESSION && o.disconnectQuits) return;
+        if (o.leavesDesktop() || section == Section.NATIVE_SESSION && o.disconnectQuits) return;
         entries.add(nativeHost && o.nativeHostControl
                 ? new Entry(section, Item.CLOSE_GAME, R.string.stream_close_game, R.drawable.ic_stop, null, true)
                 : new Entry(section, Item.QUIT_GAME, R.string.stream_quit_game, R.drawable.ic_stop, null, true));

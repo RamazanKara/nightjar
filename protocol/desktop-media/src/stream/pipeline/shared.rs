@@ -265,6 +265,8 @@ pub struct Shared {
     pub host_client: Mutex<Option<Arc<nightjar_core::http::HostClient>>>,
     /// The launch reply identifies this stream's game, even after a Home poll finds another.
     pub game_target: Mutex<(bool, Option<GameTarget>)>,
+    /// The launch reply says that this stream shows the PC's desktop, not a game.
+    pub desktop: std::sync::atomic::AtomicBool,
     pub frames: Mutex<VecDeque<Decoded>>,
     pub frame_sizes: FrameSizes,
     /// The pacer's queue (`Pacer::with_backlog`), reachable from the decoder thread for `evict_oldest`.
@@ -377,6 +379,7 @@ impl Shared {
             decode_window: Mutex::new(DecodeWindow::default()),
             host_client: Mutex::new(None),
             game_target: Mutex::new((true, None)),
+            desktop: std::sync::atomic::AtomicBool::new(false),
             frames: Mutex::new(VecDeque::new()),
             frame_sizes: FrameSizes::default(),
             pacer_backlog: Default::default(),

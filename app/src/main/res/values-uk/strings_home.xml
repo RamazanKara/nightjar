@@ -11,4 +11,6 @@
     <string name="discovery_still_looking">ПК ще не знайдено. На ПК потрібен безкоштовний застосунок для трансляції, наприклад Apollo, Rubylight, Sunshine або Vibepollo. Перевірте, що його запущено й обидва пристрої в одній мережі.</string>
     <string name="pc_settings_wake_needs_mac">Підключіться, поки ПК увімкнено, а потім перевірте на ньому Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Підключіться, поки ПК увімкнено, щоб Nightjar дізнався його адресу для пробудження.</string>
+    <string name="pc_menu_end_session">Завершити сеанс</string>
+    <string name="pc_menu_end_session_confirm">Завершити сеанс на ПК?\nВідкриті програми продовжать працювати на ПК.</string>
 </resources>

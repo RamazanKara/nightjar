@@ -178,4 +178,6 @@
     <string name="summary_control_center_favorites">Choisissez jusqu’à sept actions et une disposition compacte. Les actions indisponibles restent enregistrées pour la prochaine diffusion.</string>
     <string name="stream_privacy_curtain_dismissed">Désactivé sur le PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Masquage non confirmé</string>
+    <string name="stream_programs_keep_running">Vos programmes ouverts continuent de tourner sur le PC.</string>
+    <string name="stream_end_session_desktop_confirm">Quitter et restaurer le PC ?\nLe PC retrouve son affichage et son audio. Vos programmes ouverts continuent de tourner dessus.</string>
 </resources>

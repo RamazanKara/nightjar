@@ -4,6 +4,17 @@ use super::*;
 
 /// A poll can change both games while the player reads a replacement question.
 /// Keep only a local fingerprint of what was on screen when the prompt opened.
+/// The question that ends a session which only shows the PC's desktop: title, body, button and the
+/// title when it fails. No game closes, so no progress is lost.
+fn end_session_words() -> (String, String, &'static str, &'static str) {
+    (
+        tr("End the session on the PC?").to_owned(),
+        tr(crate::session_page::PROGRAMS_KEEP_RUNNING).to_owned(),
+        en("End session"),
+        tr("Could not end the session"),
+    )
+}
+
 fn quit_target<'a>(
     ui: &Ui,
     view: &'a View<'_>,
@@ -605,19 +616,24 @@ impl Launcher {
             }
             Dialog::ConfirmClose { host, name } => {
                 let (host, name) = (*host, name.clone());
+                let desktop = view.hosts.get(host).is_some_and(Host::runs_desktop);
                 modal(ctx, "confirm-close", |ui| {
                     let target = quit_target(ui, view, host, None);
                     fit_width(ui, 440.0);
-                    dialog_title(ui, tr("Quit the game on the PC?"));
-                    ui.label(
-                        RichText::new(trf(
-                            "{} quits on the PC. Unsaved progress is lost.",
-                            &[&name],
-                        ))
-                        .color(ON_SURFACE_VARIANT),
-                    );
+                    let (title, body, quit, failed) = if desktop {
+                        end_session_words()
+                    } else {
+                        (
+                            tr("Quit the game on the PC?").to_owned(),
+                            trf("{} quits on the PC. Unsaved progress is lost.", &[&name]),
+                            en("Quit game"),
+                            tr("Could not quit the game"),
+                        )
+                    };
+                    dialog_title(ui, title);
+                    ui.label(RichText::new(body).color(ON_SURFACE_VARIANT));
                     dialog_buttons(ui, |ui| {
-                        let r = danger_button(ui, "Quit game");
+                        let r = danger_button(ui, quit);
                         if r.clicked() {
                             let checked = target.and_then(|pc| {
                                 if !Source::of(pc).host_control {
@@ -636,7 +652,7 @@ impl Launcher {
                                 Ok(()) => commands.push(Command::CloseGame(host)),
                                 Err(why) => {
                                     flow.next =
-                                        Some(action_failed(tr("Could not quit the game"), why))
+                                        Some(action_failed(failed, why))
                                 }
                             }
                             close = true;
@@ -662,6 +678,7 @@ impl Launcher {
             } => {
                 let (host, start, running, resume, named) =
                     (*host, start.clone(), running.clone(), *resume, *named);
+                let desktop = view.hosts.get(host).is_some_and(Host::runs_desktop);
                 modal(ctx, "confirm-quit", |ui| {
                     let target = quit_target(ui, view, host, start.as_ref().map(|(id, _)| *id))
                         .and_then(|pc| {
@@ -676,17 +693,23 @@ impl Launcher {
                             }
                         });
                     fit_width(ui, 440.0);
-                    let title = match &start {
-                        Some((_, name)) => trf("Quit {} and start {}?", &[&running, &name]),
-                        None => trf("Quit {}?", &[&running]),
+                    let (title, body, quit, failed) = if desktop && start.is_none() {
+                        end_session_words()
+                    } else {
+                        (
+                            match &start {
+                                Some((_, name)) => trf("Quit {} and start {}?", &[&running, &name]),
+                                None => trf("Quit {}?", &[&running]),
+                            },
+                            tr("Unsaved progress in the running game is lost.").to_owned(),
+                            en("Quit game"),
+                            tr("Could not quit the game"),
+                        )
                     };
                     dialog_title(ui, title);
-                    ui.label(
-                        RichText::new(tr("Unsaved progress in the running game is lost."))
-                            .color(ON_SURFACE_VARIANT),
-                    );
+                    ui.label(RichText::new(body).color(ON_SURFACE_VARIANT));
                     dialog_buttons(ui, |ui| {
-                        let r = danger_button(ui, "Quit game");
+                        let r = danger_button(ui, quit);
                         // The question starts on the safe choice (Resume, else Cancel), never on the
                         // button that closes the game.
                         if r.clicked() {
@@ -697,7 +720,7 @@ impl Launcher {
                                 }),
                                 Err(why) => {
                                     flow.next =
-                                        Some(action_failed(tr("Could not quit the game"), why))
+                                        Some(action_failed(failed, why))
                                 }
                             }
                             close = true;

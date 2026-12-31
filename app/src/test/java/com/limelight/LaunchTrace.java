@@ -27,9 +27,9 @@ final class LaunchTrace {
         return LaunchPolicy.resumesOnPcTap(quickResume, gameRunning);
     }
 
-    static boolean offersQuitOnLeave(boolean canLaunch, String control, String role) {
+    static boolean offersQuitOnLeave(boolean canLaunch, String control, String role, boolean desktop, boolean chosen) {
         return LaunchPolicy.offersQuitOnLeave(canLaunch,
-                NvApp.Control.valueOf(control.toUpperCase(Locale.ROOT)), role(role));
+                NvApp.Control.valueOf(control.toUpperCase(Locale.ROOT)), role(role), desktop, chosen);
     }
 
     static boolean quitsOnLeave(boolean quitOnLeaveChosen, String role, boolean connected, boolean secondScreen) {

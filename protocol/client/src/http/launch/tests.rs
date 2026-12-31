@@ -13,7 +13,9 @@ fn targeted_quit_is_negotiated_and_separate_streams_keep_their_own_scope() {
         };
         let field = format!("<GameQuitTarget>{identity}</GameQuitTarget>");
         let accepted = reply(&field, true);
-        assert!(accepted.targeted_quit);
+        assert!(accepted.targeted_quit && !accepted.desktop);
+        // A guest of the desktop hears it too, without a target to quit.
+        assert!(reply("<GameIsDesktop>1</GameIsDesktop>", true).desktop);
         assert_eq!(accepted.game_target.unwrap().to_string(), identity);
         for omitted in [
             "",
@@ -830,6 +832,7 @@ fn launch_replies() {
         Some(Launched {
             game_target: None,
             targeted_quit: false,
+            desktop: false,
             stream_address: None,
             rtsp_session_url: Some("rtspenc://10.0.0.2:48010".into()),
             warning: None,

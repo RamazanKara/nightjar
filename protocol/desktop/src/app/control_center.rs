@@ -9,6 +9,7 @@
 use super::*;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_policy::control_center::{Dock, Gates, Live, Module, Surface};
+use nightjar_policy::launch::Leaving;
 use nightjar_policy::stream_menu::Hotkey;
 use stream_menu::{Chosen, Leave, Page};
 
@@ -40,8 +41,8 @@ pub(crate) struct Navigation {
 }
 
 impl Navigation {
-    fn title(&self, disconnect_quits: bool) -> &'static str {
-        if self.page == Page::ConfirmDisconnect && disconnect_quits {
+    fn title(&self, leaving: Leaving) -> &'static str {
+        if self.page == Page::ConfirmDisconnect && leaving == Leaving::QuitsGame {
             tr("Quit game")
         } else {
             self.page.title()
@@ -519,7 +520,7 @@ pub(crate) fn show(
         (heading, telemetry, dot)
     } else {
         (
-            overlay.menu.title(overlay.disconnect_quits).to_owned(),
+            overlay.menu.title(overlay.leaving).to_owned(),
             title.to_owned(),
             None,
         )
@@ -563,7 +564,7 @@ pub(crate) fn show(
         settings: &settings,
         can_undo: edits.any_left(s, &overlay.frame_generation),
         swap,
-        disconnect_quits: overlay.disconnect_quits,
+        leaving: overlay.leaving,
     };
     let mut host = pages::Host {
         ctx,
@@ -747,7 +748,7 @@ struct Around<'a> {
     settings: &'a [(&'static str, &'static str)],
     can_undo: bool,
     swap: bool,
-    disconnect_quits: bool,
+    leaving: Leaving,
 }
 
 /// What the drawer asks its caller to draw.
@@ -790,7 +791,7 @@ fn drawer(
 ) -> Done {
     menu.hotkeys.clear();
     menu.hotkeys.extend(dock.buttons.keys().copied());
-    let quits = around.disconnect_quits;
+    let leaving = around.leaving;
     let back = glyphs::spoken(&frame.input.back(around.swap));
     let back = (!back.is_empty()).then_some(back.as_str());
     // Both a queued shortcut and an open question can outlive the permission for that exit.
@@ -807,7 +808,7 @@ fn drawer(
         ctx.request_repaint();
         return done;
     }
-    if let Some(question) = menu.page.question(quits) {
+    if let Some(question) = menu.page.question(leaving) {
         let (shown, answer) = center::question(ctx, &mut menu.center, frame, &question.ask(back));
         done.side = shown.side;
         match answer {
@@ -851,7 +852,7 @@ fn drawer(
     let mut next = None;
     let shown = match menu.center.view() {
         center::View::Row if on_module => {
-            let mut row = stream_menu::row(ctx, dock, &around.now, quits, back, &around.favorites);
+            let mut row = stream_menu::row(ctx, dock, &around.now, leaving, back, &around.favorites);
             if let Some((card, coverage)) = &around.curtain
                 && let Some(pin) = row
                     .left
@@ -940,7 +941,7 @@ fn drawer(
         Some(center::Press::Item(stream_menu::PICTURE)) => menu.tune(ctx),
         Some(center::Press::Item(stream_menu::MORE)) => menu.center.go(ctx, center::View::More),
         Some(center::Press::Item(id)) => match stream_menu::row_leave(id) {
-            Some(way) => asked = Some((way, quits)),
+            Some(way) => asked = Some((way, leaving == Leaving::QuitsGame)),
             None => done.act = Some(Act::Card(Chosen::Tile(id))),
         },
         None => {}

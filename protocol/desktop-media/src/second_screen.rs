@@ -479,7 +479,7 @@ mod tests {
     }
 
     fn app(name: &str, id: i32, uuid: &str, control: AppControl) -> App {
-        App { name: name.into(), id, hdr_supported: false, uuid: uuid.into(), host_index: None, art_version: String::new(), control, monitor_resume: false }
+        App { name: name.into(), id, hdr_supported: false, uuid: uuid.into(), host_index: None, art_version: String::new(), desktop: false, control, monitor_resume: false }
     }
 
     #[test]

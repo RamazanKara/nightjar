@@ -3776,3 +3776,7 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Court avance le son d’environ 5 ms. Normal aide s’il grésille. Automatique choisit ce qui convient à ce système. S’applique au prochain stream."]
 ["Beta releases", "Versions bêta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Recevez les nouvelles versions plus tôt, presque chaque jour. Elles peuvent contenir des bugs."]
+["Your open programs keep running on the PC.", "Vos programmes ouverts continuent de tourner sur le PC."]
+["Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.", "Quitter et restaurer le PC ?\nLe PC retrouve son affichage et son audio. Vos programmes ouverts continuent de tourner dessus."]
+["End session", "Arrêter la session"]
+["End the session on the PC?", "Arrêter la session sur le PC ?"]

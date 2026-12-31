@@ -12,4 +12,6 @@
     <string name="discovery_still_looking">Noch kein PC gefunden. Der PC braucht eine kostenlose Streaming-App wie Apollo, Rubylight, Sunshine oder Vibepollo. Prüfe, ob sie läuft und beide Geräte im selben Netzwerk sind.</string>
     <string name="pc_settings_wake_needs_mac">Verbinde dich bei eingeschaltetem PC und prüfe dann Wake-on-LAN am PC.</string>
     <string name="host_wake_needs_mac">Verbinde dich bei eingeschaltetem PC, damit Nightjar die Adresse zum Aufwecken speichern kann.</string>
+    <string name="pc_menu_end_session">Sitzung beenden</string>
+    <string name="pc_menu_end_session_confirm">Sitzung auf dem PC beenden?\nDeine geöffneten Programme laufen auf dem PC weiter.</string>
 </resources>

@@ -183,6 +183,17 @@ public class GameActionRefreshTest {
         }
     }
 
+    @Test public void aDesktopLeftRunningOffersToEndItsSession() {
+        try (var controller = library()) {
+            Feed feed = running(controller.get());
+            feed.pc.caps = com.limelight.nvstream.http.TestHosts.desktopTarget("2.b4ee41d4-887d-4c70-8b78-ff9b54b7af35.0");
+            feed.answer(LIBRARY);
+            Dialog sheet = openGameSheet(feed.grid, "Racing Game");
+            assertNull(sheetRow(sheet, feed.screen.getString(R.string.applist_menu_quit)));
+            assertNotNull(sheetRow(sheet, feed.screen.getString(R.string.pc_menu_end_session)));
+        }
+    }
+
     @Test public void unchangedQuitReachesTheNamedGame() {
         try (var controller = library()) {
             Feed feed = running(controller.get());

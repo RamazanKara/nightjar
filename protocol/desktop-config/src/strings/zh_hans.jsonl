@@ -3776,3 +3776,7 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "“短”可让声音提前约 5 毫秒。如果声音有爆音，请选择“正常”。“自动”会选择适合此系统的方式。从下一次串流开始生效。"]
 ["Beta releases", "测试版"]
 ["Get new versions sooner, about every day. They can have bugs.", "更早获得新版本，大约每天一个。可能存在错误。"]
+["Your open programs keep running on the PC.", "你打开的程序仍在电脑上运行。"]
+["Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.", "离开并恢复电脑？\n电脑会恢复自己的屏幕和声音，你打开的程序仍在电脑上运行。"]
+["End session", "结束会话"]
+["End the session on the PC?", "要结束电脑上的会话吗？"]

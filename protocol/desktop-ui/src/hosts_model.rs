@@ -670,6 +670,24 @@ impl Host {
         })
     }
 
+    /// Whether the PC says that what it runs is its desktop: quitting it only ends the session.
+    pub fn runs_desktop(&self) -> bool {
+        self.running_app().is_some()
+            && self
+                .info
+                .as_ref()
+                .is_some_and(|info| info.capabilities.runs_desktop())
+    }
+
+    /// The words for quitting what the PC runs: no game closes when that is its desktop.
+    pub fn quit_label(&self) -> &'static str {
+        if self.runs_desktop() {
+            en("End session")
+        } else {
+            en("Quit game")
+        }
+    }
+
     pub fn sleep_option(&self) -> Option<Result<(), &'static str>> {
         match nightjar_policy::hosts::sleep_option(
             self.reach == Reach::Online,
@@ -976,6 +994,7 @@ pub fn running_app_unlisted(host: &Host, app_id: i32) -> App {
             .unwrap_or_default(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: AppControl::None,
         monitor_resume: false,
     }

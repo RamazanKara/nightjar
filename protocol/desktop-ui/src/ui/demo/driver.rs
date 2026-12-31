@@ -6,6 +6,7 @@ use super::super::files::Page as FilesPage;
 use super::super::{Command, Dialog};
 use super::*;
 use crate::hosts::Waker;
+use nightjar_policy::launch::Leaving;
 
 /// A page of the stream menu the demo shows, and over what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -508,7 +509,7 @@ impl Launcher {
                 };
                 let row = center::Row {
                     vitals,
-                    ..stream_menu::row(&ctx, &dock, &now, false, Some("B"), "")
+                    ..stream_menu::row(&ctx, &dock, &now, Leaving::Game, Some("B"), "")
                 };
                 center::row(&ctx, &mut state, &frame, &row);
             }
@@ -560,7 +561,7 @@ impl Launcher {
             }
             DemoMenu::Confirm => {
                 let page = stream_menu::Page::Confirm(HostExit::QuitApp);
-                if let Some(question) = page.question(false) {
+                if let Some(question) = page.question(Leaving::Game) {
                     center::question(&ctx, &mut state, &frame, &question.ask(Some("B")));
                 }
             }

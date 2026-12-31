@@ -1314,6 +1314,7 @@ fn a_launch_waits_for_an_app_list_being_read_again_instead_of_dropping() {
         uuid: String::new(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: nightjar_core::http::AppControl::None,
         monitor_resume: false,
     };

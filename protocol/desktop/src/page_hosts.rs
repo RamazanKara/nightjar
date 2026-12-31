@@ -24,6 +24,7 @@ use nightjar_desktop_ui::host_page::{RemoteAccess, RemoteProbe};
 use nightjar_desktop_ui::session_page::{self, Hints, HostExit};
 use nightjar_desktop_ui::ui;
 use nightjar_desktop_ui::ui::files::FileHost;
+use nightjar_policy::launch::Leaving;
 
 use crate::hosts::{Host, client_for};
 
@@ -550,14 +551,16 @@ pub fn game_exits(streaming: &stream::Streaming, snapshot: &SessionSnapshot) -> 
         return Vec::new();
     }
     let target = streaming.quit_target();
-    if !streaming.session_page_available() {
-        return if HostExit::QuitApp.applies_to(&target) {
-            vec![HostExit::QuitApp]
-        } else {
-            Vec::new()
-        };
-    }
-    snapshot.exits(streaming.host_id, &target)
+    let mut exits = if streaming.session_page_available() {
+        snapshot.exits(streaming.host_id, &target)
+    } else if HostExit::QuitApp.applies_to(&target) {
+        vec![HostExit::QuitApp]
+    } else {
+        Vec::new()
+    };
+    let leaving = Leaving::of(streaming.shows_desktop(), false);
+    exits.retain(|exit| exit.offered(leaving));
+    exits
 }
 
 /// The connection facts shown under the Session page's actions.

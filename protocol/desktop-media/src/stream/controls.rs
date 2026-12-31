@@ -1666,6 +1666,11 @@ impl Streaming {
         !target.0 || target.1.is_some()
     }
 
+    /// Whether the stream shows the PC's desktop, as its host says: there is no game to quit.
+    pub fn shows_desktop(&self) -> bool {
+        self.facts.role == AppRole::Stream && self.shared.desktop.load(Ordering::Relaxed)
+    }
+
     /// Only an older PC without targeted Quit uses an unscoped request.
     pub fn quit_target(
         &self,

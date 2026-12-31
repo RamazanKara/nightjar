@@ -11,6 +11,7 @@ use nightjar_desktop_ui::session_page::HostExit;
 use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
 use nightjar_desktop_ui::ui::{ConnectingView, Dialog, Failure, settings_line};
 use nightjar_policy::http::{AppRole, Feature};
+use nightjar_policy::launch::Leaving;
 use rubylight_native_api::session::ActionId;
 
 use crate::logf;
@@ -335,12 +336,21 @@ impl<'a> App<'a> {
                 })
     }
 
+    /// What the Control Center calls Leave for this stream.
+    pub(super) fn leaving(&self) -> Leaving {
+        let desktop = self.running.as_ref().is_some_and(|running| {
+            running.role == AppRole::Stream && running.desktop
+        });
+        Leaving::of(desktop, self.disconnect_quits())
+    }
+
     /// The player leaves the stream, with Disconnect in the Control Center or with the quit combo:
     /// Nightjar asks first when that would also quit the game. `answer` is the player's to that
     /// question. All of them come through here, so none can skip it.
     pub(super) fn menu_disconnect(&mut self, answer: Option<bool>) {
         let quits = self.disconnect_quits();
-        match disconnect_step(quits, self.overlay.open, answer) {
+        let asks = self.leaving() == Leaving::QuitsGame;
+        match disconnect_step(asks, self.overlay.open, answer) {
             DisconnectStep::Leave => self.leave_stream(quits),
             DisconnectStep::Show { page, open_menu } => {
                 if open_menu {
@@ -836,7 +846,7 @@ impl<'a> App<'a> {
             return Vec::new();
         }
         let target = running.quit_target();
-        match host {
+        let mut exits = match host {
             Some(h) if h.native_api() => nightjar_desktop_ui::session_page::stream_exits(
                 h.native.session_hints(h.info.as_ref()),
                 h.native.session.as_ref(),
@@ -844,7 +854,10 @@ impl<'a> App<'a> {
             ),
             _ if HostExit::QuitApp.applies_to(&target) => vec![HostExit::QuitApp],
             _ => Vec::new(),
-        }
+        };
+        let leaving = self.leaving();
+        exits.retain(|exit| exit.offered(leaving));
+        exits
     }
 
     /// A native session action (End session, Close game) on a worker, registered under

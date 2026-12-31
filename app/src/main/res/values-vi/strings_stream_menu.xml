@@ -178,4 +178,6 @@
     <string name="summary_control_center_favorites">Chọn tối đa bảy thao tác và bố cục thu gọn. Các thao tác chưa dùng được vẫn được lưu cho lần phát tiếp theo.</string>
     <string name="stream_privacy_curtain_dismissed">Đã đóng trên PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Chưa xác nhận che phủ</string>
+    <string name="stream_programs_keep_running">Các chương trình đang mở vẫn tiếp tục chạy trên PC.</string>
+    <string name="stream_end_session_desktop_confirm">Rời đi và khôi phục PC?\nPC lấy lại màn hình và âm thanh. Các chương trình đang mở vẫn tiếp tục chạy trên đó.</string>
 </resources>

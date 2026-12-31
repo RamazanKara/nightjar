@@ -758,6 +758,7 @@ fn a_classic_app_list_is_saved_without_its_control_tiles_and_goes_with_the_libra
         uuid: uuid.into(),
         host_index: None,
         art_version: if id == 1 { "v2".into() } else { String::new() },
+        desktop: false,
         control,
         monitor_resume: false,
     };
