@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Bilgisayardaki oyundan çıkılsın mı?\nÇalışan oyundaki kaydedilmemiş ilerleme kaybolur.</string>
     <string name="title_add_pc">Bilgisayar ekle</string>
     <string name="msg_add_pc">Bilgisayara bağlanılıyor…</string>
-    <string name="addpc_fail">Nightjar bilgisayarındaki yayın uygulamasına ulaşamadı.</string>
+    <string name="addpc_fail">Bu adreste yanıt veren bir bilgisayar yok.\nAdresi, bilgisayarın açık olduğunu ve yayın uygulamasının çalıştığını kontrol edin.</string>
     <string name="addpc_success">Bilgisayar eklendi</string>
     <string name="addpc_unknown_host">Nightjar bu adreste bilgisayar bulamadı.</string>
     <string name="addpc_enter_ip">Bir IP adresi veya bilgisayar adı girin</string>

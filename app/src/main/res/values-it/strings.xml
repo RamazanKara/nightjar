@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Chiudere il gioco sul PC?\nI progressi non salvati del gioco in esecuzione vanno persi.</string>
     <string name="title_add_pc">Aggiungi PC</string>
     <string name="msg_add_pc">Connessione al PC…</string>
-    <string name="addpc_fail">Nightjar non ha raggiunto l’app di streaming sul PC.</string>
+    <string name="addpc_fail">Nessun PC ha risposto a questo indirizzo.\nControllalo e verifica che il PC sia acceso e la sua app di streaming in esecuzione.</string>
     <string name="addpc_success">PC aggiunto</string>
     <string name="addpc_unknown_host">Nightjar non ha trovato un PC a questo indirizzo.</string>
     <string name="addpc_enter_ip">Inserisci un indirizzo IP o il nome del PC</string>

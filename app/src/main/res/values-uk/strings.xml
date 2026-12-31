@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Закрити гру на ПК?\nНезбережений прогрес у запущеній грі буде втрачено.</string>
     <string name="title_add_pc">Додати ПК</string>
     <string name="msg_add_pc">Підключення до ПК…</string>
-    <string name="addpc_fail">Nightjar не вдалося зв’язатися з програмою трансляції на ПК.</string>
+    <string name="addpc_fail">За цією адресою не відповів жоден ПК.\nПеревірте адресу, а також чи ПК увімкнено й чи працює на ньому застосунок для трансляції.</string>
     <string name="addpc_success">ПК додано</string>
     <string name="addpc_unknown_host">Nightjar не знайшов ПК за цією адресою.</string>
     <string name="addpc_enter_ip">Введіть IP-адресу або ім’я ПК</string>

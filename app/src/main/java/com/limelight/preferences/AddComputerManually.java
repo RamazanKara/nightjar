@@ -579,7 +579,8 @@ public class AddComputerManually extends NightjarActivity {
             String dialogText;
             // A blocked test is one more thing to check: on a home network it says nothing about the PC.
             boolean blocked = portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0;
-            dialogText = getResources().getString(R.string.addpc_fail)
+            // A scanned code has the PC's own address in it: nothing to check there.
+            dialogText = getResources().getString(link != null ? R.string.pair_connection_fix : R.string.addpc_fail)
                     + (blocked ? "\n\n" + getResources().getString(R.string.nettest_text_blocked) : "");
             forAttempt(attempt, () -> addFailed(getString(R.string.conn_error_title), dialogText));
         }

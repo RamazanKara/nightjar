@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Quitter le jeu sur le PC ?\nLa progression non enregistrée du jeu en cours est perdue.</string>
     <string name="title_add_pc">Ajouter un PC</string>
     <string name="msg_add_pc">Connexion au PC…</string>
-    <string name="addpc_fail">Nightjar n’a pas pu joindre l’application de diffusion sur votre PC.</string>
+    <string name="addpc_fail">Aucun PC n’a répondu à cette adresse.\nVérifiez-la, et que le PC est allumé et que son application de streaming fonctionne.</string>
     <string name="addpc_success">PC ajouté</string>
     <string name="addpc_unknown_host">Nightjar n’a trouvé aucun PC à cette adresse.</string>
     <string name="addpc_enter_ip">Saisissez une adresse IP ou un nom de PC</string>

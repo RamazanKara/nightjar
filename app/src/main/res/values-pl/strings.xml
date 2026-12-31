@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Zamknąć grę na komputerze?\nNiezapisany postęp w uruchomionej grze zostanie utracony.</string>
     <string name="title_add_pc">Dodaj komputer</string>
     <string name="msg_add_pc">Łączenie z komputerem…</string>
-    <string name="addpc_fail">Nightjar nie mógł połączyć się z aplikacją do przesyłania obrazu na komputerze.</string>
+    <string name="addpc_fail">Pod tym adresem nie odpowiedział żaden komputer.\nSprawdź adres oraz czy komputer jest włączony i czy jego aplikacja do strumieniowania działa.</string>
     <string name="addpc_success">Komputer dodany</string>
     <string name="addpc_unknown_host">Nightjar nie znalazł komputera pod tym adresem.</string>
     <string name="addpc_enter_ip">Wpisz adres IP lub nazwę komputera</string>

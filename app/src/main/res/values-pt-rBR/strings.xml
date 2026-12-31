@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Encerrar o jogo no PC?\nO progresso não salvo no jogo em execução será perdido.</string>
     <string name="title_add_pc">Adicionar PC</string>
     <string name="msg_add_pc">Conectando ao PC…</string>
-    <string name="addpc_fail">O Nightjar não conseguiu acessar o app de transmissão no PC.</string>
+    <string name="addpc_fail">Nenhum PC respondeu neste endereço.\nConfira o endereço e se o PC está ligado e com o app de transmissão em execução.</string>
     <string name="addpc_success">PC adicionado</string>
     <string name="addpc_unknown_host">O Nightjar não encontrou um PC neste endereço.</string>
     <string name="addpc_enter_ip">Insira um endereço IP ou nome do PC</string>

@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Thoát trò chơi trên PC?\nTiến trình chưa lưu trong trò chơi đang chạy sẽ bị mất.</string>
     <string name="title_add_pc">Thêm PC</string>
     <string name="msg_add_pc">Đang kết nối với PC…</string>
-    <string name="addpc_fail">Nightjar không kết nối được với ứng dụng phát trên PC.</string>
+    <string name="addpc_fail">Không có PC nào trả lời ở địa chỉ này.\nHãy kiểm tra địa chỉ, và PC đang bật cùng ứng dụng stream của nó đang chạy.</string>
     <string name="addpc_success">Đã thêm PC</string>
     <string name="addpc_unknown_host">Nightjar không tìm thấy PC ở địa chỉ này.</string>
     <string name="addpc_enter_ip">Nhập địa chỉ IP hoặc tên PC</string>

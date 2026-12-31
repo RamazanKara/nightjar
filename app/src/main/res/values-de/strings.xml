@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">Spiel auf dem PC beenden?\nNicht gespeicherter Fortschritt im laufenden Spiel geht verloren.</string>
     <string name="title_add_pc">PC hinzufügen</string>
     <string name="msg_add_pc">Verbinde mit PC…</string>
-    <string name="addpc_fail">Nightjar konnte die Streaming-App auf dem PC nicht erreichen.</string>
+    <string name="addpc_fail">Unter dieser Adresse hat kein PC geantwortet.\nPrüfe sie und ob der PC eingeschaltet ist und seine Streaming-App läuft.</string>
     <string name="addpc_success">PC hinzugefügt</string>
     <string name="addpc_unknown_host">Nightjar hat unter dieser Adresse keinen PC gefunden.</string>
     <string name="addpc_enter_ip">Gib eine IP-Adresse oder einen PC-Namen ein</string>

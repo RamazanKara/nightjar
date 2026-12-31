@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">PC에서 게임을 종료할까요?\n실행 중인 게임의 저장하지 않은 진행 상황이 사라집니다.</string>
     <string name="title_add_pc">PC 추가</string>
     <string name="msg_add_pc">PC에 연결 중…</string>
-    <string name="addpc_fail">Nightjar가 PC의 스트리밍 앱에 연결할 수 없습니다.</string>
+    <string name="addpc_fail">이 주소에서 응답한 PC가 없습니다.\n주소를 확인하고, PC가 켜져 있고 스트리밍 앱이 실행 중인지 확인하세요.</string>
     <string name="addpc_success">PC를 추가했습니다</string>
     <string name="addpc_unknown_host">Nightjar가 이 주소에서 PC를 찾지 못했습니다.</string>
     <string name="addpc_enter_ip">IP 주소 또는 PC 이름 입력</string>

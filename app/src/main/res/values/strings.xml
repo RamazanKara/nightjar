@@ -154,7 +154,7 @@
     <!-- Add computer manually activity -->
     <string name="title_add_pc">Add PC</string>
     <string name="msg_add_pc">Connecting to the PC…</string>
-    <string name="addpc_fail">Nightjar couldn’t reach the streaming app on your PC.</string>
+    <string name="addpc_fail">No PC answered at this address.\nCheck it, and that the PC is on and its streaming app is running.</string>
     <string name="addpc_success">PC added</string>
     <string name="addpc_unknown_host">Nightjar couldn’t find a PC at this address.</string>
     <string name="addpc_enter_ip">Enter an IP address or PC name</string>

@@ -110,7 +110,7 @@
     <string name="applist_quit_confirmation">要結束電腦上的遊戲嗎？\n執行中遊戲未儲存的進度將會遺失。</string>
     <string name="title_add_pc">新增電腦</string>
     <string name="msg_add_pc">正在連線至電腦…</string>
-    <string name="addpc_fail">Nightjar 無法連線到電腦上的串流應用程式。</string>
+    <string name="addpc_fail">此位址沒有電腦回應。\n請檢查位址，並確認電腦已開機且其串流應用程式正在執行。</string>
     <string name="addpc_success">已新增電腦</string>
     <string name="addpc_unknown_host">Nightjar 在這個位址找不到電腦。</string>
     <string name="addpc_enter_ip">請輸入 IP 位址或電腦名稱</string>
