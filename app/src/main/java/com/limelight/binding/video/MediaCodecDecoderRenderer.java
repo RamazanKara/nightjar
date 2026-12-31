@@ -418,6 +418,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean fullColor = packing != null || (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) != 0;
         return check + "  Decoder: " + decoder + " · " + (fullColor ? "4:4:4" : "4:2:0") + '\n';
     }
+    public void keepCompositorLayerFromStart() { compositorWatch.keepFromStart(); }
     public boolean startRememberedCompositorProbe() {
         return compositorWatch.startRememberedProbe(System.nanoTime());
     }

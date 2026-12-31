@@ -659,6 +659,46 @@ fn upstream_jitter_and_overlay_suppress_triggers() {
     }
 }
 
+/// A TV that has the layer from the start (nightjar#379): the watch says what it saw, once, goes on
+/// looking after a decoder restart, and never asks for the layer to go or to come.
+#[test]
+fn a_layer_from_the_start_is_reported_and_never_changed() {
+    for above_refresh in [None, Some(HZ_60)] {
+        for alive in [true, false] {
+            let mut w = CompositorWatch::new();
+            w.keep_from_start();
+            let mut now = 10 * SEC_NS;
+            let mut events = Vec::new();
+            for second in 0..20 {
+                if second == 10 {
+                    w.reset_window();
+                }
+                feed_second(
+                    &mut w,
+                    now,
+                    60,
+                    |_| FRAME_60_NS,
+                    |_| alive.then_some(FRAME_60_NS),
+                );
+                now += SEC_NS;
+                assert_eq!(
+                    w.poll_for_refresh(now, false, false, above_refresh),
+                    CompositorAction::None
+                );
+                events.extend(std::iter::from_fn(|| w.take_event()));
+            }
+            assert!(w.is_locked_on());
+            assert!(!w.is_callback_recovery_locked());
+            let first = if alive { "60/60" } else { "0/60" };
+            assert!(
+                events[0].contains(&format!("on from the start (rendered={first}")),
+                "{events:?}"
+            );
+            assert_eq!(events.len(), if alive { 1 } else { 2 }, "{events:?}");
+        }
+    }
+}
+
 #[test]
 fn reset_window_preserves_locked_on() {
     let mut w = CompositorWatch::new();

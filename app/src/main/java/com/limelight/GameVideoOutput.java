@@ -546,18 +546,21 @@ final class GameVideoOutput {
     }
 
     /**
-     * TCL's TVs with MediaTek's MT5896 chip, such as the C6K, keep the transparent layer from the stream's start
-     * to its end on firmware before MediaTek's composer fix (T653T01 V655, T653T02 V339); fixed firmware and every
-     * other TV keep the watch. While the video is the only layer the display driver can queue empty overlay frames;
-     * the next new layer, whatever it is, waits until that queue is worked off, and the picture stands still with
-     * it. An unreadable or unrecognised version keeps the layer. Other makers' TVs with the chip bring their own
-     * display software.
+     * TVs with MediaTek's own display software keep the transparent layer from the stream's start to its end: those
+     * whose hardware says {@code mt5896}, such as TCL's C6K, and newer ones that say {@code mtktv}, from several
+     * makers (nightjar#379). While the video is the only layer the display driver can queue empty overlay frames; the
+     * next new layer, whatever it is, waits until that queue is worked off, and the picture stands still with it. So
+     * this layer must not be a late one. TCL's versions with MediaTek's fix are known (T653T01 V655, T653T02 V339):
+     * those keep the watch. An unreadable or unrecognised version keeps the layer, as does every other maker's.
+     *
+     * <p>Any second layer can cost these TVs up to a refresh of delay, so MediaTek's other TV chips (mt58.., mt9...)
+     * wait until the watch finds that they need it. Its sticks and boxes (mt8...), phones and tablets (mt6...) are
+     * no such TVs.
      */
     boolean keepsLayerOverVideo() {
-        if (!"mt5896".equalsIgnoreCase(Build.HARDWARE) || !"TCL".equalsIgnoreCase(Build.MANUFACTURER)
-                || !isTelevision() || !"auto".equals(compositorDebugMode())) {
-            return false;
-        }
+        boolean mediaTek = "mt5896".equalsIgnoreCase(Build.HARDWARE) || "mtktv".equalsIgnoreCase(Build.HARDWARE);
+        if (!mediaTek || !isTelevision() || !"auto".equals(compositorDebugMode())) return false;
+        if (!"TCL".equalsIgnoreCase(Build.MANUFACTURER)) return true;
         if (tclSoftwareVersion == null) tclSoftwareVersion = TclTvPolicy.readSoftwareVersion();
         return TclTvPolicy.keepsCompositorLayer(tclSoftwareVersion);
     }
@@ -566,7 +569,8 @@ final class GameVideoOutput {
     String steadyLayerSummary() {
         if (!keepsLayerOverVideo()) return "";
         return "TV display: " + (compositorHeartbeat == null ? "no layer over the video right now"
-                : "layer over the video for the whole stream, " + compositorHeartbeat.describe()) + " (TCL MT5896)";
+                : "layer over the video for the whole stream, " + compositorHeartbeat.describe())
+                + " (" + Build.MANUFACTURER + " " + Build.HARDWARE.toUpperCase(java.util.Locale.ROOT) + ")";
     }
 
     /**

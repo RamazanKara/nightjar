@@ -445,6 +445,7 @@ final class GameVideoRefresh {
                 output.setAutoCompositorKeepalive(true);
             }
         } else {
+            if (output.keepsLayerOverVideo()) game.decoderRenderer.keepCompositorLayerFromStart();
             output.updateCompositorHeartbeat();
         }
         game.bitrateHandler.removeCallbacks(output.pollRefreshSwitch);
@@ -763,8 +764,11 @@ final class GameVideoRefresh {
         }
         boolean overlayVisible = (game.overlays != null && game.overlays.isPerformanceOverlayVisible())
                 || refreshHeartbeat != null;
-        if (!"auto".equals(output.compositorDebugMode()) || output.keepsLayerOverVideo()) {
-            game.decoderRenderer.pollCompositorKeepaliveAction(overlayVisible, true);
+        boolean steady = output.keepsLayerOverVideo();
+        if (steady || !"auto".equals(output.compositorDebugMode())) {
+            // Beside a layer that stays, the watch only says what it sees.
+            game.decoderRenderer.pollCompositorKeepaliveAction(overlayVisible, !steady);
+            logCompositorWatchEvents();
             output.updateCompositorHeartbeat();
             return;
         }
@@ -776,10 +780,7 @@ final class GameVideoRefresh {
             callbackProbeTarget = null;
         }
         int action = game.decoderRenderer.pollCompositorKeepaliveAction(overlayVisible, false);
-        String event;
-        while ((event = game.decoderRenderer.takeCompositorWatchEvent()) != null) {
-            LimeLog.info(event);
-        }
+        logCompositorWatchEvents();
         if (action == com.limelight.binding.video.CompositorWatch.ACTION_PULSE) {
             output.pulseCompositorKeepalive(500L);
         } else if (action == com.limelight.binding.video.CompositorWatch.ACTION_KEEP_ON) {
@@ -806,6 +807,13 @@ final class GameVideoRefresh {
             }
             callbackProbeTarget = null;
             rememberedProbe = false;
+        }
+    }
+
+    private void logCompositorWatchEvents() {
+        String event;
+        while ((event = game.decoderRenderer.takeCompositorWatchEvent()) != null) {
+            LimeLog.info(event);
         }
     }
 
