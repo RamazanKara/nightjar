@@ -861,13 +861,14 @@ impl Lookup {
             .collect()
     }
 
-    /// The addresses that did not answer in time, or with an error, and whether that leaves a
-    /// doubt: they answered before, or the connection may have been gone.
+    /// The addresses that did not answer in time, or with an error, and whether they answered
+    /// before. Those that timed out while no answer to any came are left out when others did
+    /// answer: the connection may have been gone, and that says nothing about them.
     pub(crate) fn failed(&self) -> impl Iterator<Item = (SocketAddr, bool)> {
         self.candidates
             .iter()
-            .filter(|c| c.state == State::Failed)
-            .map(|c| (c.address, c.known || c.lost))
+            .filter(|c| c.state == State::Failed && !(c.lost && self.heard > 0))
+            .map(|c| (c.address, c.known))
     }
 
     /// Whether the connection seems to have been gone for a part of it: as many nodes as are

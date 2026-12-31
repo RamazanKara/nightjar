@@ -127,13 +127,13 @@ impl Directory {
         }
         self.failed
             .retain(|_, failed| now.saturating_sub(failed.at) < FAILED_FOR);
-        for (address, doubt) in lookup.failed() {
+        for (address, answered_before) in lookup.failed() {
             let first = self.failed.entry(address).or_insert(Failed {
                 at: now,
                 twice: false,
             });
             // Lookups that run at once fail at the same moment of the connection.
-            if !doubt || first.at <= lookup.began {
+            if !answered_before || first.at <= lookup.began {
                 *first = Failed {
                     at: now,
                     twice: true,
@@ -273,38 +273,40 @@ mod tests {
     }
 
     /// The nodes closest to a key keep its record: those must not be left alone because the
-    /// connection was gone for a moment, in however many lookups at once.
+    /// connection was gone for a moment, in however many lookups at once or one after the other.
     #[test]
     fn a_connection_that_drops_out_loses_no_nodes() {
         let all: Vec<u8> = (1..=12).chain([200]).collect();
         let far = &all[8..];
         let mut directory = Directory::default();
         run(&mut directory, [0; 20], &all, 0);
-        // Three lookups at once, whose first eight nodes time out until the others answer.
+        // Three lookups at once, whose first eight nodes time out until the others answer, twice.
         let bootstrap = [node(200).address];
-        let mut lookups: Vec<Lookup> = (0..3)
-            .map(|_| directory.lookup([0; 20], &bootstrap, 10_000))
-            .collect();
-        for lookup in &mut lookups {
-            let mut time = 10_000;
-            while !lookup.done() {
-                for (to, tid) in lookup.poll(time) {
-                    if let Some(&byte) = far.iter().find(|&&byte| node(byte).address == to) {
-                        let id = Some(node(byte).id);
-                        assert!(lookup.on_reply(
-                            tid,
-                            to,
-                            &Reply {
-                                id,
-                                ..Reply::default()
-                            }
-                        ));
+        for began in [10_000, 20_000] {
+            let mut lookups: Vec<Lookup> = (0..3)
+                .map(|_| directory.lookup([0; 20], &bootstrap, began))
+                .collect();
+            for lookup in &mut lookups {
+                let mut time = began;
+                while !lookup.done() {
+                    for (to, tid) in lookup.poll(time) {
+                        if let Some(&byte) = far.iter().find(|&&byte| node(byte).address == to) {
+                            let id = Some(node(byte).id);
+                            assert!(lookup.on_reply(
+                                tid,
+                                to,
+                                &Reply {
+                                    id,
+                                    ..Reply::default()
+                                }
+                            ));
+                        }
                     }
+                    time += 500;
                 }
-                time += 500;
+                assert!(lookup.interrupted());
+                directory.learn(lookup, false, time);
             }
-            assert!(lookup.interrupted());
-            directory.learn(lookup, false, time);
         }
         let next = run(&mut directory, [0; 20], &all, 30_000);
         let closest = (1..=8).map(|byte| node(byte).address);
