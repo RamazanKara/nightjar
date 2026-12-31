@@ -86,6 +86,7 @@ impl Panel {
 
     pub fn ahead(
         _host: &Arc<HostClient>,
+        _start: &str,
         _native: Option<&NativeCapabilities>,
         _settings: &Settings,
         _along: &Along,
