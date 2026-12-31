@@ -124,7 +124,8 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 - An imported **Custom GPU driver** stays selected when Android or a task manager ends Nightjar in the middle of a stream.
 - With HDR turned on, a TV on Android 14 or later switches to a mode that shows it, at a lower refresh rate if need be. HDR also starts when only the TV's menu runs without it.
 - More devices play HDR when you turn it on.
-- TVs that need Nightjar's help to keep the picture smooth now get it from the first second of a stream, after it has helped twice. This now also works above the refresh rate the TV reports and after a change of frame rate or frame pacing.
+- **Newer TVs with a MediaTek chip** get Nightjar's help for an even picture from the first second of every stream. Before, it came about six seconds in, and the same game could run smoothly in one stream and unevenly in the next ([#379](https://github.com/RamazanKara/nightjar/issues/379)).
+- Other TVs that need this help get it from the first second too, once it has helped twice. It now also works above the refresh rate the TV reports and after a change of frame rate or frame pacing.
 - HEVC from a PC with an Intel Arc card shows a picture, also if the PC’s Rubylight is older.
 - A second controller you connect while the first one is in use stays connected and keeps its type.
 - Controllers on the USB driver stop vibrating when you open the menu or leave the stream, also with vibration made from sound.
