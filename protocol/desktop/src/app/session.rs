@@ -1651,9 +1651,23 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
+        // Games use both stick clicks too, so only where the player asked for it.
+        if self.pads.take_stick_clicks()
+            && cfg!(target_os = "ios")
+            && (self.streaming.as_ref())
+                .is_some_and(|(s, _)| s.settings.floating_button_stick_clicks)
+        {
+            self.turn_floating_button("L3+R3");
+        }
+        if self.pads.take_home_press() {
+            crate::ios_bridge::go_home();
+        }
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
+        if streaming.menu_visible {
+            streaming.floating_button_turned = false;
+        }
         if renderer_lost && streaming.exit.is_none() {
             streaming.note_render_device_lost(crate::render_device::lost_reason().into());
         }
@@ -1711,6 +1725,7 @@ impl App {
                         streaming.toggle_onscreen_controls(&self.pads);
                     }
                 }
+                FingerTapAction::FloatingButton => self.turn_floating_button("finger tap"),
                 FingerTapAction::RightClick => {
                     if let Some((streaming, _)) = self.streaming.as_mut() {
                         streaming.right_click(window, self.renderer);
@@ -3099,6 +3114,20 @@ impl App {
             streaming.set_virtual_keyboard_open(self.window, false);
             streaming.needs_redraw = true;
         }
+    }
+
+    /// Hides the floating Control Center button where it shows, and shows it where it is hidden.
+    fn turn_floating_button(&mut self, by: &str) {
+        let Some((streaming, _)) = self.streaming.as_mut() else {
+            return;
+        };
+        streaming.floating_button_turned = !streaming.floating_button_turned;
+        streaming.needs_redraw = true;
+        let on = streaming.floating_button_enabled();
+        eprintln!(
+            "nightjar: floating button turned {} by {by}",
+            if on { "on" } else { "off" }
+        );
     }
 
     fn toggle_pc_keyboard(&mut self) {

@@ -84,4 +84,13 @@ public class VideoStatsTest {
         window.decoderTimeMs = 2;
         assertEquals(2, window.getWindowDecoderLatencyMs(false), 0);
     }
+
+    @Test
+    public void aPictureHandedOverBeforeItIsWrittenShowsNoDecodeTimeOrTheRealOne() {
+        assertEquals("not measured: no number", -1, MediaCodecTelemetry.realDecodeMs(0, 0.3f, true, -1), 0);
+        assertEquals("up to when it was written", 3.3f, MediaCodecTelemetry.realDecodeMs(0, 0.3f, true, 3_000_000), 0.001f);
+        assertEquals("the decoder waited for the picture", 2.4f, MediaCodecTelemetry.realDecodeMs(2.4f, 2.9f, true, -1), 0);
+        assertEquals("no output fence", 0.4f, MediaCodecTelemetry.realDecodeMs(0.4f, 0.9f, false, -1), 0);
+        assertEquals(-1, MediaCodecTelemetry.realDecodeMs(-1, -1, true, 3_000_000), 0);
+    }
 }

@@ -35,7 +35,7 @@ public final class UpdateFlow {
     private static java.lang.ref.WeakReference<Activity> waitingManualActivity;
     /** The offer waits behind Android's install permission settings. Ends with the app. */
     private static boolean offerWaits;
-    /** Where a check asks; a test answers instead. */
+    /** Where the Settings action asks; a test answers instead. */
     static Source source = UpdateChecker::fetchLatest;
 
     interface Source {
@@ -43,6 +43,27 @@ public final class UpdateFlow {
     }
 
     private UpdateFlow() {
+    }
+
+    private static final class Answer {
+        final ReleaseInfo release;
+        final boolean beta;
+
+        Answer(ReleaseInfo release, boolean beta) {
+            this.release = release;
+            this.beta = beta;
+        }
+    }
+
+    /** The newest release as the Beta releases switch stands: turned while GitHub answers, it is asked again. */
+    private static Answer ask(UpdatePrefs prefs, long now) throws Exception {
+        while (true) {
+            boolean beta = prefs.isBeta();
+            ReleaseInfo release = source.latest(beta);
+            if (beta != prefs.isBeta()) continue;
+            prefs.recordRelease(release, now, beta);
+            return new Answer(release, beta);
+        }
     }
 
     private static void deliverResult(Activity activity, ReleaseInfo offer, int message) {
@@ -59,18 +80,6 @@ public final class UpdateFlow {
                 Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
             }
         });
-    }
-
-    /** The newest release to offer. Asks again when Beta releases was turned off before the answer came. */
-    private static ReleaseInfo latest(UpdatePrefs prefs) throws Exception {
-        boolean beta = prefs.isBeta();
-        ReleaseInfo release = source.latest(beta);
-        if (beta && !prefs.isBeta()) {
-            beta = false;
-            release = source.latest(false);
-        }
-        prefs.recordRelease(release, System.currentTimeMillis(), beta);
-        return release;
     }
 
     /** Whether the updater exists in this build and install: not from Google Play, not built for a store. */
@@ -97,14 +106,14 @@ public final class UpdateFlow {
         new Thread(() -> {
             ReleaseInfo offer = null;
             int manualMessage = 0;
-            boolean beta = prefs.isBeta();
             try {
                 // Old downloads go once the app is running again, whether or not that install finished.
                 UpdateDownloader.cleanUp(app);
-                ReleaseInfo release = latest(prefs);
-                boolean betaNow = prefs.isBeta();
-                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, betaNow)
-                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), betaNow)) {
+                Answer answer = ask(prefs, now);
+                ReleaseInfo release = answer.release;
+                boolean beta = answer.beta;
+                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, beta)
+                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
                     activity.runOnUiThread(() -> {
                         if (canShow.getAsBoolean() && !activity.isFinishing() && !activity.isDestroyed()) {
                             prefs.clearAwaitedPermission();
@@ -112,7 +121,7 @@ public final class UpdateFlow {
                         }
                     });
                 }
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, betaNow)) {
+                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
                     offer = release;
                 } else {
                     prefs.clearAwaitedPermission();
@@ -121,7 +130,7 @@ public final class UpdateFlow {
             } catch (UpdateException.RateLimited e) {
                 // Asking again soon would only repeat it.
                 LimeLog.info("Update check failed: " + e);
-                prefs.markChecked(now, beta);
+                prefs.markChecked(now, prefs.isBeta());
                 prefs.clearAwaitedPermission();
                 manualMessage = R.string.update_check_failed;
             } catch (Exception e) {
@@ -180,9 +189,9 @@ public final class UpdateFlow {
             ReleaseInfo found = null;
             Activity latest = null;
             try {
-                ReleaseInfo release = latest(prefs);
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, prefs.isBeta())) {
-                    found = release;
+                Answer answer = ask(prefs, System.currentTimeMillis());
+                if (answer.release.isUpdateFor(BuildConfig.VERSION_NAME, answer.beta)) {
+                    found = answer.release;
                 } else {
                     message = R.string.update_up_to_date;
                 }

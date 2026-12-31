@@ -32,10 +32,10 @@ const FILE: &str = "game_mode_restore.json";
 /// the stream started. It has a picture mode of its own, and shares the processing of each mode with
 /// the range it is named after.
 #[derive(Debug, PartialEq, Eq)]
-struct Range {
+pub struct Range {
     name: &'static str,
     game: &'static str,
-    hdr: bool,
+    pub hdr: bool,
 }
 
 const RANGES: [Range; 6] = [
@@ -46,9 +46,11 @@ const RANGES: [Range; 6] = [
     range("dolbyHdr", "dolbyHdrGame", true),
     range("dolbyHdrALLM", "dolbyHdrGame", true),
 ];
+/// Where the TV goes back to once no decoder plays.
+const SDR: &Range = &RANGES[0];
 
 impl Range {
-    fn low_latency(&self) -> bool {
+    pub fn low_latency(&self) -> bool {
         self.name.ends_with("ALLM")
     }
 }
@@ -74,7 +76,8 @@ const GAME_SOUND: &str = "game";
 /// The sound's name in [`GameMode::done`], beside those of ranges and picture modes.
 const SOUND: &str = "sound";
 
-const REFUSED: &str = r#"{"returnValue":false}"#;
+/// What a command prints that found the TV in another range or mode and left it alone.
+const SKIPPED: &str = r#"{"skipped":true}"#;
 
 /// How long a change without an answer may still happen.
 const DOUBT: Duration = Duration::from_secs(30);
@@ -195,10 +198,10 @@ impl Change {
         };
         // webOS sets a picture mode for whatever range is on, and the processing for whatever mode
         // is. The TV may have gone on to another since it was read, or the command comes late, so
-        // it looks itself; a change that no longer fits counts as refused.
+        // it looks itself.
         let only_in = |key: &str, value: &str, settings: Value| {
             Some(format!(
-                "case \"$({})\" in *'\"{key}\"'*'\"{value}\"'*) {} ;;*) echo '{REFUSED}' ;;esac",
+                "case \"$({})\" in *'\"{key}\"'*'\"{value}\"'*) {} ;;*) echo '{SKIPPED}' ;;esac",
                 picture_mode()?,
                 set("picture", settings)?,
             ))
@@ -209,6 +212,30 @@ impl Change {
             }
             Self::Processing { mode, to } => only_in("pictureMode", mode, json!(to)),
             Self::Sound { to } => set("sound", json!({ "soundMode": to })),
+        }
+    }
+}
+
+/// What came of a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    Done,
+    /// The TV said no. Of several settings it may have taken some.
+    Refused,
+    /// Never sent: [`SKIPPED`].
+    Skipped,
+    /// Nobody knows, and it may still happen.
+    Missing,
+}
+
+impl Answer {
+    fn read(answer: Option<Value>) -> Self {
+        let says = |key: &str| answer.as_ref()?.get(key)?.as_bool();
+        match says("returnValue") {
+            Some(true) => Self::Done,
+            Some(false) => Self::Refused,
+            None if says("skipped") == Some(true) => Self::Skipped,
+            None => Self::Missing,
         }
     }
 }
@@ -230,7 +257,13 @@ struct Seen {
     sound: Option<String>,
 }
 
-fn look(tv: &dyn Tv) -> Seen {
+/// The range in an answer to [`picture_mode`].
+fn range_in(answer: &Value) -> Option<&'static Range> {
+    let shown = answer["dimension"]["dynamicRange"].as_str()?;
+    RANGES.iter().find(|range| range.name == shown)
+}
+
+fn read(tv: &dyn Tv) -> Seen {
     let questions = [
         picture_mode(),
         get("picture", &PROCESSING),
@@ -247,12 +280,8 @@ fn look(tv: &dyn Tv) -> Seen {
             .and_then(word)
             .map(str::to_owned)
     };
-    let shown = mode["dimension"]["dynamicRange"].as_str();
     Seen {
-        picture: RANGES
-            .iter()
-            .find(|range| Some(range.name) == shown)
-            .zip(setting(&mode, "pictureMode")),
+        picture: range_in(&mode).zip(setting(&mode, "pictureMode")),
         processing: processing["settings"].is_object().then(|| {
             PROCESSING
                 .iter()
@@ -271,9 +300,9 @@ pub struct GameMode {
     /// what the player picks on the TV after that stays.
     done: BTreeSet<&'static str>,
     doubt_until: Option<Instant>,
+    /// What the TV showed when it was last read.
     shown: Option<&'static Range>,
-    /// Whether something can only go back while the TV shows the range it shows now, so that a
-    /// decoder should wait for it.
+    /// Whether something can only go back while the TV shows that, so that a decoder should wait.
     pub bound: Arc<AtomicBool>,
 }
 
@@ -300,24 +329,27 @@ impl GameMode {
         self.doubt_until.is_some_and(|until| Instant::now() < until)
     }
 
-    /// Turns Game picture and sound on for what the TV shows now. While `hdr` is given and the TV
-    /// shows the other kind of range it changes nothing and returns false: a TV needs a moment to
-    /// follow the decoder into HDR and back. `go_on` is asked before each change.
-    pub fn apply(
-        &mut self,
-        tv: &dyn Tv,
-        hdr: Option<bool>,
-        go_on: &mut dyn FnMut() -> bool,
-    ) -> bool {
-        let mut seen = look(tv);
-        self.shown = seen.picture.as_ref().map(|(range, _)| *range);
-        self.mark();
-        if hdr.is_some() && hdr != self.shown.map(|range| range.hdr) {
-            return false;
+    /// The range the TV shows now. One short question.
+    pub fn range(&self, tv: &dyn Tv) -> Option<&'static Range> {
+        range_in(run_each(tv, &[picture_mode()?]).first()?.as_ref()?)
+    }
+
+    fn look(&mut self, tv: &dyn Tv) -> Seen {
+        let seen = read(tv);
+        if let Some((range, _)) = seen.picture {
+            self.shown = Some(range);
+            self.mark();
         }
+        seen
+    }
+
+    /// Turns Game picture and sound on for what the TV shows now. `go_on` is asked before each
+    /// change.
+    pub fn apply(&mut self, tv: &dyn Tv, go_on: &mut dyn FnMut() -> bool) {
+        let mut seen = self.look(tv);
         // Before the file, too: an original of something that never changed must not get into it.
         if !go_on() {
-            return true;
+            return;
         }
         // The file first. An original it still has from an earlier stream only counts while the TV
         // is as that stream left it.
@@ -346,19 +378,19 @@ impl GameMode {
         }
         if !changes.is_empty() {
             if !self.keep(saved) {
-                return true;
+                return;
             }
             let answers = self.send(tv, &changes);
-            seen = look(tv);
-            self.forget_refused(&changes, &answers, &seen);
+            seen = self.look(tv);
+            self.forget_unchanged(&changes, &answers, &seen);
         }
         // The processing settings are those of the picture mode on the screen: only once that is
         // Game are they the right ones.
         let (Some((range, mode)), Some(processing)) = (seen.picture, seen.processing) else {
-            return true;
+            return;
         };
         if mode != range.game || self.done.contains(range.game) || !go_on() {
-            return true;
+            return;
         }
         self.done.insert(range.game);
         let on: BTreeMap<String, String> = processing
@@ -366,7 +398,7 @@ impl GameMode {
             .filter(|(_, value)| value != OFF)
             .collect();
         if on.is_empty() {
-            return true;
+            return;
         }
         let to = on.keys().map(|key| (key.clone(), OFF.to_owned())).collect();
         let mut saved = self.to_save();
@@ -377,22 +409,11 @@ impl GameMode {
                 to,
             }];
             let answers = self.send(tv, &changes);
-            if answers == [Some(false)] {
-                self.forget_refused(&changes, &answers, &look(tv));
+            if answers != [Answer::Done] {
+                let seen = self.look(tv);
+                self.forget_unchanged(&changes, &answers, &seen);
             }
         }
-        true
-    }
-
-    /// Whether the TV shows a range for low latency now.
-    pub fn low_latency(&self, tv: &dyn Tv) -> bool {
-        let answers = run_each(tv, &[picture_mode().unwrap_or_default()]);
-        let shown = answers[0]
-            .as_ref()
-            .and_then(|answer| answer["dimension"]["dynamicRange"].as_str());
-        RANGES
-            .iter()
-            .any(|range| range.low_latency() && Some(range.name) == shown)
     }
 
     /// What the file has, for a stream to add to. An earlier yes of the player's was not about that.
@@ -403,28 +424,14 @@ impl GameMode {
         }
     }
 
-    /// Takes the originals of refused changes out of the file again: the TV still has them, and
-    /// what the player picks later must not pass for Nightjar's. Of several settings in one change
-    /// the TV may have taken some, so what it shows as changed stays.
-    fn forget_refused(&mut self, changes: &[Change], answers: &[Option<bool>], seen: &Seen) {
+    /// Takes the originals of what did not change out of the file again: the TV still has them, and
+    /// what the player picks later must not pass for Nightjar's.
+    fn forget_unchanged(&mut self, changes: &[Change], answers: &[Answer], seen: &Seen) {
         let mut left = self.saved.clone();
         for (change, answer) in changes.iter().zip(answers) {
-            if *answer != Some(false) {
-                continue;
-            }
-            match change {
-                Change::Mode { range, to } => {
-                    let set = |(now, mode): &(&Range, String)| now.name == *range && mode == to;
-                    if !seen.picture.as_ref().is_some_and(set) {
-                        left.forget(change);
-                    }
-                }
-                Change::Sound { to } => {
-                    if seen.sound.as_ref() != Some(to) {
-                        left.forget(change);
-                    }
-                }
-                Change::Processing { mode, to } => {
+            match (change, answer) {
+                (_, Answer::Done | Answer::Missing) => {}
+                (Change::Processing { mode, to }, Answer::Refused) => {
                     if let (Some((_, now)), Some(processing)) = (&seen.picture, &seen.processing)
                         && now == mode
                     {
@@ -433,6 +440,7 @@ impl GameMode {
                         left.forget(&Change::Processing { mode, to });
                     }
                 }
+                (_, Answer::Refused | Answer::Skipped) => left.forget(change),
             }
         }
         if left != self.saved {
@@ -447,10 +455,11 @@ impl GameMode {
         if !self.owes() {
             return false;
         }
-        let (changes, mut left) = self.plan(&look(tv));
+        let seen = self.look(tv);
+        let (changes, mut left) = self.plan(&seen);
         if !changes.is_empty() {
             for (change, answer) in changes.iter().zip(self.send(tv, &changes)) {
-                if answer == Some(true) {
+                if answer == Answer::Done {
                     left.forget(change);
                 }
             }
@@ -465,7 +474,8 @@ impl GameMode {
     /// what only a stream that shows its range can tell. Forgets the rest.
     pub fn still_owes(&mut self, tv: &dyn Tv) -> bool {
         if self.owes() {
-            let (_, left) = self.plan(&look(tv));
+            let seen = self.look(tv);
+            let (_, left) = self.plan(&seen);
             if left != self.saved {
                 self.keep(left);
             }
@@ -551,37 +561,38 @@ impl GameMode {
         }
     }
 
-    /// In SDR a decoder never has to wait: the TV goes back to that anyway.
+    /// Everything of SDR can wait until the decoder has stopped: its picture mode, and with that the
+    /// processing of Game, where Nightjar left SDR in it. The TV shows any other range only as long
+    /// as the decoder plays.
     fn mark(&self) {
+        let Saved {
+            modes, processing, ..
+        } = &self.saved;
         let bound = self.shown.is_some_and(|range| {
-            self.saved.modes.contains_key(range.name) && range.name != "sdr"
-                || self.saved.processing.contains_key(range.game) && range.hdr
+            let later = range.game == SDR.game && modes.contains_key(SDR.name);
+            range.name != SDR.name
+                && (modes.contains_key(range.name) || processing.contains_key(range.game) && !later)
         });
         self.bound.store(bound, Ordering::Release);
     }
 
-    /// Asks the TV for `changes` and returns whether it took each; `None` where it did not say.
-    fn send(&mut self, tv: &dyn Tv, changes: &[Change]) -> Vec<Option<bool>> {
+    /// Asks the TV for `changes` and returns what came of each.
+    fn send(&mut self, tv: &dyn Tv, changes: &[Change]) -> Vec<Answer> {
         let Some(commands) = changes
             .iter()
             .map(Change::command)
             .collect::<Option<Vec<_>>>()
         else {
-            return vec![Some(false); changes.len()];
+            return vec![Answer::Skipped; changes.len()];
         };
-        let answers: Vec<Option<bool>> = run_each(tv, &commands)
+        let answers: Vec<Answer> = run_each(tv, &commands)
             .into_iter()
-            .map(|answer| answer?.get("returnValue")?.as_bool())
+            .map(Answer::read)
             .collect();
         for (change, answer) in changes.iter().zip(&answers) {
-            let said = match answer {
-                Some(true) => "done",
-                Some(false) => "refused by the TV",
-                None => "no answer",
-            };
-            logf!("game mode: {change:?}: {said}");
+            logf!("game mode: {change:?}: {answer:?}");
         }
-        if answers.contains(&None) {
+        if answers.contains(&Answer::Missing) {
             self.doubt_until = Some(Instant::now() + DOUBT);
         }
         answers
@@ -918,8 +929,8 @@ mod tests {
     use super::fake::{FakeTv, Fate, Folder};
     use super::*;
 
-    fn play(game: &mut GameMode, tv: &FakeTv, hdr: bool) -> bool {
-        game.apply(tv, Some(hdr), &mut || true)
+    fn play(game: &mut GameMode, tv: &FakeTv) {
+        game.apply(tv, &mut || true);
     }
 
     fn processing(tv: &FakeTv, mode: &str, key: &str) -> String {
@@ -928,17 +939,17 @@ mod tests {
 
     #[test]
     fn a_stream_gets_game_mode_and_the_player_everything_back() {
-        for (range, game_mode, hdr) in [
-            ("sdr", "game", false),
-            ("sdrALLM", "game", false),
-            ("hdr", "hdrGame", true),
-            ("hdrALLM", "hdrGame", true),
+        for (range, game_mode) in [
+            ("sdr", "game"),
+            ("sdrALLM", "game"),
+            ("hdr", "hdrGame"),
+            ("hdrALLM", "hdrGame"),
         ] {
             let (folder, tv) = (Folder::new(&format!("back-{range}")), FakeTv::new());
             tv.show(range);
             let before = tv.all();
             let mut game = GameMode::new(&folder.0);
-            assert!(play(&mut game, &tv, hdr));
+            play(&mut game, &tv);
             assert_eq!(tv.now().modes[range], game_mode);
             assert_eq!(tv.now().sound, "game");
             for key in ["noiseReduction", "motionProOLED", "smoothGradation"] {
@@ -968,7 +979,7 @@ mod tests {
                 .for_each(|value| *value = OFF.into());
         }
         let mut game = GameMode::new(&folder.0);
-        assert!(play(&mut game, &tv, false));
+        play(&mut game, &tv);
         assert!(!game.restore(&tv));
         assert_eq!(tv.now().changes, Vec::<Value>::new());
         assert!(!folder.file().exists());
@@ -984,7 +995,7 @@ mod tests {
         tv.now().on_change = Some(Box::new(move || {
             notes.lock().unwrap().push(Saved::load(&file));
         }));
-        assert!(play(&mut GameMode::new(&folder.0), &tv, false));
+        play(&mut GameMode::new(&folder.0), &tv);
         tv.now().on_change = None;
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 3, "picture mode, sound, processing");
@@ -1005,7 +1016,7 @@ mod tests {
         // A folder stands where the new file goes, so it can't be written, for root either.
         std::fs::create_dir(folder.file().with_extension("new")).unwrap();
         let mut game = GameMode::new(&folder.0);
-        assert!(play(&mut game, &tv, false));
+        play(&mut game, &tv);
         assert_eq!(tv.now().changes, Vec::<Value>::new());
         assert!(!game.owes());
     }
@@ -1038,7 +1049,7 @@ mod tests {
                 fates.push(fate);
                 tv.now().fates = fates.into();
                 let mut game = GameMode::new(&folder.0);
-                play(&mut game, &tv, false);
+                play(&mut game, &tv);
                 game.restore(&tv);
                 // A late change comes only after the stream ended, and is looked for that long.
                 tv.catch_up();
@@ -1049,7 +1060,7 @@ mod tests {
                     // Out of reach until the TV shows Game again: the next stream sees to it.
                     assert!(game.saved.modes.is_empty() && game.saved.sound.is_none());
                     assert_eq!(tv.now().modes["sdr"], "cinema");
-                    play(&mut game, &tv, false);
+                    play(&mut game, &tv);
                     assert!(!game.restore(&tv), "{fate:?} at {at}");
                 }
                 assert_eq!(tv.all(), before, "{fate:?} at {at}");
@@ -1069,7 +1080,7 @@ mod tests {
         let (folder, tv) = (Folder::new("silent"), FakeTv::new());
         let before = tv.all();
         let mut game = GameMode::new(&folder.0);
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert!(game.restore(&Silent));
         assert!(!game.restore(&tv));
         assert_eq!(tv.all(), before);
@@ -1079,7 +1090,7 @@ mod tests {
     fn what_the_player_changes_during_the_stream_stays() {
         let (folder, tv) = (Folder::new("own"), FakeTv::new());
         let mut game = GameMode::new(&folder.0);
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         {
             let mut now = tv.now();
             let key = ("game".to_owned(), "noiseReduction".to_owned());
@@ -1087,7 +1098,7 @@ mod tests {
             now.sound = "music".into();
         }
         // The same stream leaves it alone from here on.
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert_eq!(processing(&tv, "game", "noiseReduction"), "high");
         assert_eq!(tv.now().sound, "music");
         assert!(!game.restore(&tv));
@@ -1103,11 +1114,11 @@ mod tests {
     fn processing_out_of_reach_goes_back_after_the_next_stream() {
         let (folder, tv) = (Folder::new("reach"), FakeTv::new());
         let mut game = GameMode::new(&folder.0);
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         tv.now().modes.insert("sdr".into(), "vivid".into());
         assert!(game.restore(&tv), "Game's processing is still off");
         assert_eq!(tv.now().modes["sdr"], "vivid");
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["sdr"], "game");
         assert!(!game.restore(&tv));
         assert_eq!(
@@ -1124,13 +1135,9 @@ mod tests {
         let (folder, tv) = (Folder::new("hdr"), FakeTv::new());
         let before = tv.all();
         let mut game = GameMode::new(&folder.0);
-        play(&mut game, &tv, false);
-        // The decoder shows HDR and the TV has not followed yet.
-        let changes = tv.now().changes.len();
-        assert!(!play(&mut game, &tv, true));
-        assert_eq!(tv.now().changes.len(), changes);
+        play(&mut game, &tv);
         tv.show("hdr");
-        assert!(play(&mut game, &tv, true));
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["hdr"], "hdrGame");
         assert_eq!(processing(&tv, "hdrGame", "smoothGradation"), OFF);
         // The end: HDR goes back while it is on, SDR once the decoder has stopped.
@@ -1148,14 +1155,14 @@ mod tests {
         let (folder, tv) = (Folder::new("behind"), FakeTv::new());
         let before = tv.all();
         tv.show("hdr");
-        play(&mut GameMode::new(&folder.0), &tv, true);
+        play(&mut GameMode::new(&folder.0), &tv);
         tv.restart();
         let mut game = GameMode::new(&folder.0);
         assert!(game.restore(&tv));
         assert_eq!(tv.now().sound, "standard", "the sound has no range");
         assert_eq!(tv.now().modes["hdr"], "hdrGame");
         tv.show("hdr");
-        play(&mut game, &tv, true);
+        play(&mut game, &tv);
         assert!(!game.restore(&tv));
         assert_eq!(tv.all(), before);
     }
@@ -1165,10 +1172,10 @@ mod tests {
     #[test]
     fn a_mode_the_player_picked_since_counts_more_than_the_saved_one() {
         let (folder, tv) = (Folder::new("since"), FakeTv::new());
-        play(&mut GameMode::new(&folder.0), &tv, false);
+        play(&mut GameMode::new(&folder.0), &tv);
         tv.now().modes.insert("sdr".into(), "vivid".into());
         let mut game = GameMode::new(&folder.0);
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["sdr"], "game");
         assert!(!game.restore(&tv));
         assert_eq!(tv.now().modes["sdr"], "vivid");
@@ -1184,11 +1191,11 @@ mod tests {
             tv.now().modes.insert("sdrALLM".into(), own.into());
             let before = tv.all();
             let mut game = GameMode::new(&folder.0);
-            assert!(play(&mut game, &tv, false));
-            assert!(!game.low_latency(&tv));
+            play(&mut game, &tv);
+            assert!(!game.range(&tv).unwrap().low_latency());
             tv.show("sdrALLM");
-            assert!(game.low_latency(&tv));
-            assert!(game.apply(&tv, None, &mut || true));
+            assert!(game.range(&tv).unwrap().low_latency());
+            play(&mut game, &tv);
             assert_eq!(tv.now().modes["sdrALLM"], "game", "{own}");
             assert_eq!(game.bound.load(Ordering::Acquire), own != "game", "{own}");
             // The end: only the mode from before low latency has to wait for its range.
@@ -1206,15 +1213,78 @@ mod tests {
         }
     }
 
+    /// The TV was in the range for low latency, and that in Game, before the stream looked. SDR is
+    /// not in Game, so the processing of Game is out of reach once the decoder stops.
+    #[test]
+    fn the_end_waits_for_processing_that_only_the_range_on_the_screen_can_reach() {
+        for (range, sdr, bound) in [
+            ("sdrALLM", "cinema", true),
+            ("hdrALLM", "cinema", true),
+            ("sdr", "game", false),
+        ] {
+            let (folder, tv) = (Folder::new(&format!("bound-{range}")), FakeTv::new());
+            for (range, mode) in [("sdr", sdr), ("sdrALLM", "game"), ("hdrALLM", "hdrGame")] {
+                tv.now().modes.insert(range.into(), mode.into());
+            }
+            tv.show(range);
+            let before = tv.all();
+            let mut game = GameMode::new(&folder.0);
+            play(&mut game, &tv);
+            assert!(game.saved.modes.is_empty() && !game.saved.processing.is_empty());
+            assert_eq!(game.bound.load(Ordering::Acquire), bound, "{range}");
+            assert!(!game.restore(&tv));
+            assert!(!game.bound.load(Ordering::Acquire), "{range}: all is back");
+            assert_eq!(tv.all(), before, "{range}");
+        }
+    }
+
+    #[test]
+    fn the_end_waits_for_the_range_that_came_while_a_change_was_sent() {
+        let (folder, tv) = (Folder::new("comes"), FakeTv::new());
+        tv.now().modes.insert("hdrALLM".into(), "hdrGame".into());
+        tv.now().follows = Some("hdrALLM");
+        let mut game = GameMode::new(&folder.0);
+        play(&mut game, &tv);
+        assert_eq!(processing(&tv, "hdrGame", "smoothGradation"), OFF);
+        assert!(game.bound.load(Ordering::Acquire));
+        game.restore(&tv);
+        assert_eq!(processing(&tv, "hdrGame", "smoothGradation"), "low");
+        assert!(!game.bound.load(Ordering::Acquire));
+    }
+
+    /// What was never sent is not in the file, or it would lead to a question for nothing, or undo
+    /// what the player sets later.
+    #[test]
+    fn a_command_that_found_another_range_or_mode_leaves_no_trace() {
+        // The picture mode never goes out: the TV went on to a range that is in Game already.
+        let (folder, tv) = (Folder::new("skipped-mode"), FakeTv::new());
+        tv.now().modes.insert("sdrALLM".into(), "game".into());
+        tv.now().follows = Some("sdrALLM");
+        let mut game = GameMode::new(&folder.0);
+        play(&mut game, &tv);
+        assert_eq!(tv.now().modes["sdr"], "cinema");
+        assert!(game.saved.modes.is_empty());
+        // The processing never goes out: the player leaves Game right before it.
+        let (folder, tv) = (Folder::new("skipped-processing"), FakeTv::new());
+        tv.now().sound = GAME_SOUND.into();
+        tv.now().modes.insert("sdr".into(), "game".into());
+        tv.now().modes.insert("sdrALLM".into(), "cinema".into());
+        tv.now().follows = Some("sdrALLM");
+        let mut game = GameMode::new(&folder.0);
+        play(&mut game, &tv);
+        assert_eq!(processing(&tv, "game", "noiseReduction"), "low");
+        assert!(!game.owes() && !folder.file().exists());
+    }
+
     #[test]
     fn a_range_that_changes_right_before_a_command_keeps_its_own_mode() {
         let (folder, tv) = (Folder::new("moves"), FakeTv::new());
         let before = tv.all();
         let mut game = GameMode::new(&folder.0);
         tv.now().follows = Some("sdrALLM");
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["sdrALLM"], "vivid", "not known yet");
-        game.apply(&tv, None, &mut || true);
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["sdrALLM"], "game");
         // And back again, right before the mode of the first range would go into the second.
         tv.now().follows = Some("sdr");
@@ -1232,7 +1302,7 @@ mod tests {
             let (folder, tv) = (Folder::new(&format!("refuses-{refused}")), FakeTv::new());
             tv.now().refuses = vec![refused];
             let mut game = GameMode::new(&folder.0);
-            play(&mut game, &tv, false);
+            play(&mut game, &tv);
             // The player picks by hand what the TV refused before.
             let mut now = tv.now();
             now.refuses.clear();
@@ -1277,8 +1347,8 @@ mod tests {
         tv.show("technicolorHdr");
         let before = tv.all();
         let mut game = GameMode::new(&folder.0);
-        assert!(!play(&mut game, &tv, true));
-        assert!(game.apply(&tv, None, &mut || true));
+        assert!(game.range(&tv).is_none());
+        play(&mut game, &tv);
         assert_eq!(tv.now().sound, "game");
         assert_eq!(tv.now().modes["technicolorHdr"], "technicolorHdrExpert");
         assert!(!game.restore(&tv));
@@ -1290,7 +1360,7 @@ mod tests {
         let (folder, tv) = (Folder::new("ended"), FakeTv::new());
         let mut game = GameMode::new(&folder.0);
         let mut left = 1;
-        game.apply(&tv, Some(false), &mut || {
+        game.apply(&tv, &mut || {
             left -= 1;
             left >= 0
         });
@@ -1310,10 +1380,10 @@ mod tests {
     fn a_change_that_was_called_off_is_made_when_the_stream_goes_on() {
         let (folder, tv) = (Folder::new("off"), FakeTv::new());
         let mut game = GameMode::new(&folder.0);
-        game.apply(&tv, Some(false), &mut || false);
+        game.apply(&tv, &mut || false);
         assert!(tv.now().changes.is_empty());
         assert!(!game.owes() && !folder.file().exists());
-        play(&mut game, &tv, false);
+        play(&mut game, &tv);
         assert_eq!(tv.now().modes["sdr"], "game");
         assert_eq!(tv.now().sound, "game");
     }
@@ -1381,13 +1451,13 @@ mod tests {
             let sent = json!({ "category": "picture", "settings": settings });
             Some(json!({ "dynamicRange": "sdr", "pictureMode": "cinema", "got": sent }))
         };
-        let refused = Some(json!({ "returnValue": false }));
+        let skipped = Some(json!({ "skipped": true }));
         assert_eq!(
             answers,
             [
                 got(json!({ "pictureMode": "cinema" })),
-                refused.clone(),
-                refused,
+                skipped.clone(),
+                skipped,
                 got(json!({ "noiseReduction": "low" })),
             ]
         );

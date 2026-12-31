@@ -77,7 +77,7 @@ final class MediaCodecOverlayReport {
                 " | " + describePacing(r) +
                 describeScreen(r) +
                 " | dropped " + r.frameLatencyStats.describeDrops(r.numFramesOut - total.totalFramesRendered) +
-                " | decode avg " + r.telemetry.getAverageDecoderLatency() + " ms" +
+                " | decode avg " + r.telemetry.averageDecodeText() +
                 " | keyframes " + r.telemetry.keyframesReceived + ", largest " + r.telemetry.largestKeyframeBytes + " B" +
                 (repairs != null ? " | " + repairs.describe() : "") +
                 " | input waits " + r.telemetry.inputStalls.total() + ", worst " + r.telemetry.inputStalls.totalMaxMs() + " ms" +
