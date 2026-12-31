@@ -1,6 +1,9 @@
 //! "Screen during a stream" on a computer (nightjar#526): after the chosen time without input a
 //! stream lets the system turn the screen off, keeps the computer itself awake meanwhile, and takes
 //! the screen back with the next input. The rule is `nightjar_policy::screen_rest`.
+//!
+//! Input takes many ways to the PC, and most never pass the main loop: whoever reads it first calls
+//! [`person_did_something`], and the screen's timer only looks at that one count.
 
 use std::time::Instant;
 
@@ -8,6 +11,55 @@ use nightjar_policy::screen_rest::{ScreenRest, axis_in_use};
 use sdl3_sys::everything::*;
 
 use crate::sdl::keep_screen_awake;
+
+#[cfg(not(test))]
+mod count {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static DONE: AtomicU64 = AtomicU64::new(0);
+
+    pub fn add() {
+        DONE.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn now() -> u64 {
+        DONE.load(Ordering::Relaxed)
+    }
+}
+
+/// Tests run beside each other, so each counts for itself.
+#[cfg(test)]
+mod count {
+    use std::cell::Cell;
+
+    thread_local!(static DONE: Cell<u64> = const { Cell::new(0) });
+
+    pub fn add() {
+        DONE.set(DONE.get() + 1);
+    }
+
+    pub fn now() -> u64 {
+        DONE.get()
+    }
+}
+
+/// A person used something, whichever stream or side of a split screen it plays in: a key, a mouse,
+/// a touch or a controller. Not a motion sensor, nor the drift of a stick at rest.
+pub(crate) fn person_did_something() {
+    count::add();
+}
+
+#[cfg(test)]
+pub(crate) fn done_so_far() -> u64 {
+    count::now()
+}
+
+/// [`person_did_something`] for an event SDL reports, called as the event arrives.
+pub(crate) fn note_event(event: &SDL_Event) {
+    if is_input(event) {
+        person_did_something();
+    }
+}
 
 /// Whether `event` is the player using something: a key, a mouse, a touch, a pen or a controller. A
 /// controller's motion sensor and the drift of a stick at rest are not.
@@ -42,32 +94,22 @@ fn is_input(event: &SDL_Event) -> bool {
 #[derive(Default)]
 pub struct StreamScreen {
     rest: ScreenRest,
-    /// How often the mouse had moved past the main loop at the last [`Self::step`].
-    motion: u64,
+    /// The count of what a person did at the last [`Self::step`].
+    done: u64,
     /// Keeps the computer awake while its screen rests.
     computer: Option<ComputerAwake>,
 }
 
 impl StreamScreen {
-    /// An event of the running stream, whoever takes it.
-    pub fn event(&mut self, event: &SDL_Event, now: Instant) {
-        if is_input(event) {
-            self.rest.input(now);
-        }
-    }
-
-    /// Input that comes as no SDL event.
-    pub fn input(&mut self, now: Instant) {
-        self.rest.input(now);
-    }
-
     /// Lets go of the screen or takes it back, on each turn of a stream's main loop. `minutes` is the
-    /// setting, `motion` counts the mouse moves that went straight to the PC, and `held` says whether
-    /// a controller is held as it is.
-    pub fn step(&mut self, minutes: u32, motion: u64, now: Instant, held: impl FnOnce() -> bool) {
-        if std::mem::replace(&mut self.motion, motion) != motion {
+    /// setting, and `held` says whether a controller is held as it is. One that goes to the PC over
+    /// USB counts as held, as its presses are not seen here.
+    pub fn step(&mut self, minutes: u32, now: Instant, held: impl FnOnce() -> bool) {
+        let done = count::now();
+        if std::mem::replace(&mut self.done, done) != done {
             self.rest.input(now);
         }
+        let held = || held() || crate::usb_arbitration::Registry::global().takes_input();
         // iOS suspends the app with the screen, and on an Apple TV the screensaver may do the same:
         // the stream would end. Both hide the setting; one from a backup must not count either.
         let minutes = if cfg!(any(target_os = "ios", target_os = "tvos")) {
@@ -273,5 +315,25 @@ mod tests {
         ] {
             assert!(!is_input(&event(kind)), "{:#x}", kind.0);
         }
+    }
+
+    /// Whatever reads an input first counts it, and the screen's timer sees it at its next turn.
+    #[test]
+    fn what_a_person_did_holds_the_screen_whoever_read_it() {
+        const MINUTE: std::time::Duration = std::time::Duration::from_secs(60);
+        let start = Instant::now();
+        let mut screen = StreamScreen::default();
+        screen.step(5, start, || false);
+        screen.step(5, start + MINUTE * 4, || false);
+        person_did_something();
+        screen.step(5, start + MINUTE * 6, || false);
+        assert!(!screen.rest.resting(), "used since");
+        note_event(&event(SDL_EVENT_GAMEPAD_SENSOR_UPDATE));
+        note_event(&axis(2_500));
+        screen.step(5, start + MINUTE * 11, || false);
+        assert!(screen.rest.resting(), "a gyro and a drifting stick are nobody");
+        note_event(&event(SDL_EVENT_GAMEPAD_BUTTON_DOWN));
+        screen.step(5, start + MINUTE * 12, || false);
+        assert!(!screen.rest.resting(), "any press takes the screen back");
     }
 }

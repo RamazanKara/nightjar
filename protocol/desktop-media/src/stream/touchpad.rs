@@ -347,6 +347,9 @@ impl super::Streaming {
                 outs.extend(gesture.cancel(tracker));
             } else {
                 for event in events {
+                    if matches!(event, Event::Frame(_)) {
+                        crate::screen_rest::person_did_something();
+                    }
                     match event {
                         Event::Frame(frame) if route == Route::All => {
                             outs.extend(tracker.frame(frame, now))

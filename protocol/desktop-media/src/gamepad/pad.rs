@@ -136,6 +136,12 @@ fn held(any_button: bool, axes: [i16; 6]) -> bool {
 }
 
 impl super::Gamepads {
+    /// Whether the player holds any controller as it is, the Steam Controllers read without SDL
+    /// included.
+    pub fn in_hand(&self) -> bool {
+        self.held() || self.sc26.held()
+    }
+
     /// Whether any controller is held as it is ([`held`]), so its next change is read at the pace of
     /// one in use. The mapping does not matter: the read finds the change before it is mapped.
     pub fn held(&self) -> bool {

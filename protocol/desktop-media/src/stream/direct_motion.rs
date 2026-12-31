@@ -842,6 +842,9 @@ impl<I: InputSink> Shared<I> {
         if !self.raw_now() {
             return;
         }
+        if dx != 0.0 || dy != 0.0 {
+            crate::screen_rest::person_did_something();
+        }
         *lock(&self.other_pointer) = OtherPointer::default();
         let mut pending = lock(&self.raw_pending);
         pending.0 += dx;
@@ -1245,6 +1248,7 @@ unsafe fn route_for_platform<I: InputSink>(
             {
                 return false;
             }
+            crate::screen_rest::note_event(event);
             if apple_tv {
                 shared.track_mouse_motion(m);
             }
@@ -1300,6 +1304,7 @@ unsafe fn route_for_platform<I: InputSink>(
             }
             return true;
         }
+        crate::screen_rest::note_event(event);
         let held = (
             ordered,
             shared
@@ -3018,12 +3023,15 @@ mod split_screen_filter_tests {
         shared.active.store(true, Ordering::Release);
 
         // Zero motion does not spuriously bump preemption epoch or counters.
+        let done = crate::screen_rest::done_so_far();
         shared.raw_moved(0.0, 0.0);
+        assert_eq!(crate::screen_rest::done_so_far(), done);
         assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 0);
         assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 0);
 
         // Non-zero raw motion sent immediately updates both human preemption epoch and sent_direct.
         shared.raw_moved(4.0, -2.0);
+        assert_eq!(crate::screen_rest::done_so_far(), done + 1);
         assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 1);
         assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 1);
 
