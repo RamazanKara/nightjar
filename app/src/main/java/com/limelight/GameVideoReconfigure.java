@@ -62,6 +62,8 @@ final class GameVideoReconfigure {
     // Arm only on a real configuration change. A resumed stream that still has the old shape
     // must never reconnect again just because its decoder starts or a pane is laid out.
     void noteRotationWithoutReconfigure() {
+        // Half of a shared screen follows a turn by itself (GameSplitSide.takeTurn).
+        if (SplitScreen.sharesScreen(game.getIntent())) return;
         rotationPending = !controlsBelow && game.connected && game.foreground && game.hostShapesStream
                 && game.streamOrientation == StreamOrientation.ROTATE && game.externalPresentation == null
                 && !game.prefConfig.dualScreen && !game.inWindow()

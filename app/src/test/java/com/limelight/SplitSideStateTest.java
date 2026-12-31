@@ -51,7 +51,7 @@ import static org.robolectric.Shadows.shadowOf;
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class, shadows = PcViewLifecycleTest.NoNativeMoonBridge.class,
-        instrumentedPackages = "com.limelight.nvstream.jni")
+        instrumentedPackages = "com.limelight.nvstream.jni", qualifiers = "w1920dp-h1080dp-land-mdpi")
 public class SplitSideStateTest {
     private static final int OWN_PAD = 21, OTHER_PAD = 22, NEW_PAD = 23;
     private static final String PLACED = "[[\"keyboard_mouse\",0],[\"pad:21\",0],[\"pad:22\",1]]";
@@ -59,9 +59,15 @@ public class SplitSideStateTest {
     /** A side whose second start is only noted: Robolectric has no screen to make it again on. */
     public static class Side extends GameSplitSide {
         int remade;
+        boolean countStarts;
+        int startedAgain;
         final List<Integer> played = new ArrayList<>();
 
         @Override public void recreate() { remade++; }
+        @Override void startAgain() {
+            if (countStarts) startedAgain++;
+            else super.startAgain();
+        }
         @Override void playForwardedKey(KeyEvent event) { played.add(event.getKeyCode()); }
     }
 
@@ -321,6 +327,45 @@ public class SplitSideStateTest {
         assertFalse("closed since", next.getBooleanExtra(SplitScreen.EXTRA_SELECTOR, true));
         assertFalse("the rate of the share before", next.hasExtra(GameRecovery.EXTRA_RECOVERY_MANUAL_BITRATE));
         assertFalse(next.getBooleanExtra(SplitScreen.EXTRA_ALONE, false));
+    }
+
+    private void turnTo(String qualifiers) {
+        RuntimeEnvironment.setQualifiers(qualifiers);
+        side.onConfigurationChanged(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+    }
+
+    /** The device is turned while both play: each side starts again once in the new shape, and back again (nightjar#545). */
+    @Test public void aTurnedScreenGivesTheSideItsNewShape() {
+        side.countStarts = true;
+        turnTo("+land");
+        assertEquals("nothing turned", 0, side.startedAgain);
+        turnTo("w1080dp-h1920dp-port-mdpi");
+        assertEquals(1, side.startedAgain);
+        Intent retry = retry();
+        drop();
+        side.streamRecovery.handOff(retry);
+        org.junit.Assert.assertArrayEquals(new int[] {1080, 1920},
+                side.getIntent().getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE));
+        assertFalse("its size before", side.getIntent().hasExtra(GameRecovery.EXTRA_RECOVERY_QUALITY_STEP));
+        side.connected = true;
+        turnTo("+port");
+        assertEquals("it has that shape now", 1, side.startedAgain);
+        turnTo("w1920dp-h1080dp-land-mdpi");
+        assertEquals(2, side.startedAgain);
+    }
+
+    /** The Orientation setting turns a whole stream, never the half split screen gave a side. */
+    @Test public void theOrientationSettingLeavesTheHalfAlone() {
+        for (int mode : new int[] {com.limelight.ui.StreamOrientation.PORTRAIT, com.limelight.ui.StreamOrientation.ROTATE}) {
+            side.streamOrientation = mode;
+            side.prefConfig.virtualDisplay = true;
+            side.prefConfig.width = 1600;
+            side.prefConfig.height = 1276;
+            side.videoOutput.startInWindowShape(com.limelight.nvstream.http.TestHosts.fixture("rubylight-serverinfo.xml"), true);
+            assertEquals("1600x1276", side.prefConfig.width + "x" + side.prefConfig.height);
+            assertFalse(side.hostShapesStream);
+        }
     }
 
     @Test public void aReconnectWithNothingChangedKeepsItsBitrate() {

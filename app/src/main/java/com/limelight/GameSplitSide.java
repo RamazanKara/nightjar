@@ -3,7 +3,9 @@ package com.limelight;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
@@ -21,6 +23,8 @@ import androidx.window.embedding.SplitPairFilter;
 import androidx.window.embedding.SplitPairRule;
 import androidx.window.embedding.SplitRule;
 import androidx.window.java.embedding.SplitControllerCallbackAdapter;
+
+import com.limelight.ui.StreamOrientation;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -94,6 +98,7 @@ public abstract class GameSplitSide extends Game {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        followTurn();
         if (tvWindows) {
             GameSplitTvSecond.place(this, getWindow(), false);
             if (spinner != null) GameSplitTvSecond.place(this, spinner.dialog().getWindow(), false);
@@ -105,6 +110,7 @@ public abstract class GameSplitSide extends Game {
 
     @Override
     protected void onDestroy() {
+        bitrateHandler.removeCallbacks(takeTurn);
         splitSelector.dismiss();
         if (halvesFollower != null) halvesFollower.removeSplitListener(halvesChanged);
         super.onDestroy();
@@ -218,7 +224,10 @@ public abstract class GameSplitSide extends Game {
     /** The stream is up: what changed while it was on its way is due. */
     void splitStreamStarted() {
         if (restartDue) bitrateHandler.post(this::startAgain);
-        else applyShare();
+        else {
+            applyShare();
+            followTurn();
+        }
     }
 
     private void applyShare() {
@@ -255,8 +264,33 @@ public abstract class GameSplitSide extends Game {
         startAgain();
     }
 
+    /** The whole screen's stream size in the shape the screen has now; in a window it stays as it was. Null without one. */
+    int[] fullSizeNow() {
+        int[] full = getIntent().getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE);
+        if (full == null || full.length != 2 || inWindow()
+                || getIntent().getIntExtra(GameVideoOutput.EXTRA_OUTPUT_DISPLAY, Display.DEFAULT_DISPLAY) != Display.DEFAULT_DISPLAY) return full;
+        return SplitScreen.turned(full, SplitScreen.upright(this, split.alone() ? getRequestedOrientation()
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+    }
+
+    private final Runnable takeTurn = this::takeTurn;
+
+    /** The screen may have been turned: once it rests, a stream with the other shape starts again in the new one. */
+    private void followTurn() {
+        bitrateHandler.removeCallbacks(takeTurn);
+        bitrateHandler.postDelayed(takeTurn, StreamOrientation.ROTATION_SETTLE_MS);
+    }
+
+    private void takeTurn() {
+        // A stream on its way looks again once it is up.
+        if (!connected || isFinishing()) return;
+        // Alone with Rotate, the stream turns as any other does (GameVideoReconfigure).
+        if (split.alone() && StreamOrientation.followsRotation(streamOrientation, hostShapesStream)) return;
+        if (!Arrays.equals(fullSizeNow(), getIntent().getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE))) startAgain();
+    }
+
     /** Reconnects at what is this side's now, at once or as soon as its stream is up. A reconnect on its way takes it along ({@link #remake}). */
-    private void startAgain() {
+    void startAgain() {
         restartDue = !connected && !connecting;
         if (!restartDue) streamRecovery.reconnectStream();
     }

@@ -1,7 +1,12 @@
 package com.limelight;
 
+import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Point;
 import android.graphics.Rect;
+import android.os.Build;
 
 import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -26,7 +31,7 @@ final class SplitScreen {
     static final String EXTRA_LAYOUT = "nightjar.split.layout";
     /** The first side's share of the bitrate, in percent. */
     static final String EXTRA_SHARE = "nightjar.split.share";
-    /** The whole screen's stream size, {width, height}. */
+    /** The whole screen's stream size, {width, height}, in the shape the screen has: taller than wide where it is upright. */
     static final String EXTRA_FULL_SIZE = "nightjar.split.fullSize";
     /** The whole screen's bitrate in Kbps; 0 is Automatic, each side's at its own frame rate. */
     static final String EXTRA_BITRATE = "nightjar.split.bitrate";
@@ -96,6 +101,40 @@ final class SplitScreen {
 
     static Layout layout(Intent intent) {
         return Layout.from(intent.getStringExtra(EXTRA_LAYOUT));
+    }
+
+    /** Whether {@code side} has half of the screen: a side, and not one left alone. */
+    static boolean sharesScreen(Intent side) {
+        return isSide(side) && !side.getBooleanExtra(EXTRA_ALONE, false);
+    }
+
+    /**
+     * Whether split screen in {@code activity} fills a screen that is upright. While both halves show, Android turns the
+     * screen as it is held, whatever a side asks for; a side alone gets the orientation it asked for, {@code asked} (an
+     * {@code ActivityInfo} constant). A foldable keeps the wide shape on each of its screens, however it is held.
+     */
+    static boolean upright(Activity activity, int asked) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) return false;
+        switch (asked) {
+            case ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
+            case ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
+            case ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+            case ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE:
+                return false;
+            case ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
+                return true;
+            default:
+                Point size = new Point();
+                activity.getWindowManager().getDefaultDisplay().getRealSize(size);
+                return size.y > size.x;
+        }
+    }
+
+    /** {@code size} with its long side down where the screen is {@code upright}, across elsewhere. */
+    static int[] turned(int[] size, boolean upright) {
+        int across = Math.max(size[0], size[1]), down = Math.min(size[0], size[1]);
+        return upright ? new int[] {down, across} : new int[] {across, down};
     }
 
     private static JSONObject ask(JSONObject request) {

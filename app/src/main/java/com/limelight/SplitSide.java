@@ -164,13 +164,16 @@ final class SplitSide implements ServiceConnection {
      */
     void carryTo(Intent next) {
         SplitScreen.Layout layout = SplitScreen.layout(game.getIntent());
-        if (next.getBooleanExtra(SplitScreen.EXTRA_ALONE, false) != alone || SplitScreen.layout(next) != layout
+        int[] full = game.fullSizeNow();
+        if (full != null && !java.util.Arrays.equals(full, next.getIntArrayExtra(SplitScreen.EXTRA_FULL_SIZE))
+                || next.getBooleanExtra(SplitScreen.EXTRA_ALONE, false) != alone || SplitScreen.layout(next) != layout
                 || next.getIntExtra(SplitScreen.EXTRA_SHARE, 50) != share) {
             // What the stream had settled on was for another size or share.
             next.removeExtra(GameRecovery.EXTRA_RECOVERY_MANUAL_BITRATE);
             next.removeExtra(GameRecovery.EXTRA_RECOVERY_AUTO_BITRATE);
             next.removeExtra(GameRecovery.EXTRA_RECOVERY_QUALITY_STEP);
         }
+        if (full != null) next.putExtra(SplitScreen.EXTRA_FULL_SIZE, full);
         next.putExtra(SplitScreen.EXTRA_ALONE, alone).putExtra(SplitScreen.EXTRA_LAYOUT, layout.key)
                 .putExtra(SplitScreen.EXTRA_SHARE, share).putExtra(SplitScreen.EXTRA_PLACED, placedJson)
                 .putExtra(SplitScreen.EXTRA_SELECTOR, selector);
