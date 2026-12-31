@@ -791,6 +791,7 @@ fn pair_again_takes_no_older_way_from_a_pc_that_offered_the_newer_one() {
         ready.recv_timeout(Duration::from_secs(20)).expect("an end");
         said = hosts
             .drain(&egui::Context::default())
+            .0
             .into_iter()
             .find_map(|event| match event {
                 Event::Paired { result, .. } => Some(result),
