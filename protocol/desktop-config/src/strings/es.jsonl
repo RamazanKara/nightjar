@@ -3788,3 +3788,7 @@
 ["Host CPU & GPU", "CPU y GPU del PC"]
 ["What the compact performance overlay shows. More values explain more but cover more of the game.", "Lo que muestra la superposición de rendimiento compacta. Más valores explican más, pero tapan más el juego."]
 ["{} ms decode", "{} ms decod."]
+["Screen during a stream", "Pantalla durante la transmisión"]
+["Always on", "Siempre encendida"]
+["Turn off after {} minutes without input", "Apagar tras {} minutos sin actividad"]
+["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "«Siempre encendida» mantiene la pantalla encendida durante toda la transmisión. Con un tiempo, tras ese rato sin actividad se aplica el tiempo de espera o el salvapantallas de tu sistema, y cualquier entrada vuelve a mantenerla encendida. La transmisión continúa."]

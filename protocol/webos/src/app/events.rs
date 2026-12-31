@@ -43,6 +43,15 @@ pub(super) fn pause_host_polling(background: bool, connecting: bool, running: bo
     background || connecting || running
 }
 
+/// Ends the TV's screensaver, which counts no controller as the player. Asked of webOS off the main
+/// thread, whose answer changes nothing here.
+fn wake_tv_screen() {
+    std::thread::spawn(|| {
+        let _ =
+            crate::locale::ask_webos("luna://com.webos.service.tvpower/power/turnOnScreen", "{}");
+    });
+}
+
 impl<'a> App<'a> {
     pub fn pump(&mut self) {
         while let Ok(event) = self.rx.try_recv() {
@@ -222,13 +231,29 @@ impl<'a> App<'a> {
         let now = Instant::now();
         let streaming = self.streaming();
         if self.was_streaming && !streaming {
-            self.launcher_awake_until = Some(now + LAUNCHER_AWAKE);
+            // Nobody is there when the screensaver could already start.
+            if !self.screen_rest.resting() {
+                self.launcher_awake_until = Some(now + LAUNCHER_AWAKE);
+            }
+            self.screen_rest.ended();
         }
         self.was_streaming = streaming;
         if self.launcher_awake_until.is_some_and(|until| now >= until) {
             self.launcher_awake_until = None;
         }
-        let want_awake = streaming
+        if streaming {
+            let minutes = self.stream_shows.screen_timeout_minutes;
+            let pads = &self.pads;
+            match self.screen_rest.step(minutes, now, || pads.any_held()) {
+                Some(true) => logf!("no input for {minutes} min: the screensaver may start"),
+                Some(false) => {
+                    logf!("input again: the screen stays on");
+                    wake_tv_screen();
+                }
+                None => {}
+            }
+        }
+        let want_awake = (streaming && !self.screen_rest.resting())
             || self.launcher_awake_until.is_some()
             || (!self.background && self.launcher.screen == Screen::HdrCalibration);
         if self.screen_awake_applied != Some(want_awake) {

@@ -152,6 +152,8 @@ const HIDDEN_SECTIONS: &[&str] = &[];
 /// and what this box has no part for: a desktop mouse, a pasteboard, a
 /// microphone, a cellular link, files, and a touch screen for the floating button.
 const APPLE_TV_HIDDEN: &[&str] = &[
+    // tvOS can suspend the app behind its screensaver, which would end the stream.
+    "screen_timeout_minutes",
     // There is no file picker on Apple TV to import a .cube file, or to keep a backup.
     "color_lut",
     "backup_and_sync",

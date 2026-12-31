@@ -1013,8 +1013,11 @@ impl App {
                 nightjar_policy::touch_modes::StreamOrientation::Rotate,
             );
         }
-        // A player who just left a stream, maybe with a controller, is still there.
-        self.screen_awake.active(Instant::now());
+        // A player who just left a stream, maybe with a controller, is still there, unless the
+        // screen went off for want of input.
+        if !self.stream_screen.ended() {
+            self.screen_awake.active(Instant::now());
+        }
         // The ones that reached their PC are done with; another PC's stays beside this one.
         self.abr_stops.retain(|(_, stop)| !stop.finished());
         self.abr_stops.extend(stop.map(|stop| (stopped_host, stop)));
@@ -1517,6 +1520,15 @@ impl App {
             self.overlay.osc_editor.active
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
+        );
+        // The presses are read second, as they are counted first.
+        let input = streaming.human_input_epoch();
+        let moves = input.wrapping_sub(streaming.human_press_epoch());
+        self.stream_screen.step(
+            streaming.settings.screen_timeout_minutes,
+            moves,
+            Instant::now(),
+            || self.pads.held(),
         );
         let direct_pad_us = streaming.direct_motion.last_pad_activity_us();
         // The launch curtain's ring turns as the menu animates; PC keyboard, radial wheel, and MCP
@@ -2460,6 +2472,7 @@ impl App {
         let kind = SDL_EventType(unsafe { event.r#type });
         self.note_render_device(kind);
         self.note_display_colors(kind);
+        self.stream_screen.event(event, Instant::now());
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
             return;
@@ -4017,6 +4030,7 @@ impl App {
         }
         if outcome.user_pointer_active {
             self.screen_awake.active(Instant::now());
+            self.stream_screen.input(Instant::now());
             self.overlay.input = input_source::InputSource::None;
         }
         let Some((streaming, _)) = self.streaming.as_mut() else {

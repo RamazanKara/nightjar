@@ -3788,3 +3788,7 @@
 ["Host CPU & GPU", "主机 CPU 与 GPU"]
 ["What the compact performance overlay shows. More values explain more but cover more of the game.", "精简性能叠加层显示的内容。数值越多越详细，但遮挡的游戏画面也越多。"]
 ["{} ms decode", "解码 {} ms"]
+["Screen during a stream", "串流时的屏幕"]
+["Always on", "始终开启"]
+["Turn off after {} minutes without input", "{} 分钟无操作后关闭"]
+["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "“始终开启”会在整个串流期间保持屏幕开启。选择时间后，如果这么久没有操作，系统自身的屏幕超时或屏保就会生效，有任何操作时又会保持屏幕开启。串流会继续运行。"]

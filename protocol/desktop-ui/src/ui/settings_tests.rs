@@ -2869,7 +2869,11 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
         assert!(
             matches!(
                 key,
-                "host_display" | "virtual_display_scale" | "virtual_display_dpi" | "phase_lock"
+                "host_display"
+                    | "virtual_display_scale"
+                    | "virtual_display_dpi"
+                    | "phase_lock"
+                    | "screen_timeout_minutes"
             ),
             "{key} does nothing on a TV"
         );
@@ -3292,6 +3296,8 @@ mod preview_tests;
 mod profile_values_tests;
 #[path = "settings_tests/scoped_profiles_tests.rs"]
 mod scoped_profiles_tests;
+#[path = "settings_tests/screen_rest_tests.rs"]
+mod screen_rest_tests;
 #[path = "settings_tests/simple_and_debug_tests.rs"]
 mod simple_and_debug_tests;
 

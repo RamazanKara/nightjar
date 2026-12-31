@@ -3788,3 +3788,7 @@
 ["Host CPU & GPU", "호스트 CPU 및 GPU"]
 ["What the compact performance overlay shows. More values explain more but cover more of the game.", "간단한 성능 오버레이에 표시할 항목입니다. 많을수록 자세하지만 게임 화면을 더 가립니다."]
 ["{} ms decode", "디코딩 {} ms"]
+["Screen during a stream", "스트리밍 중 화면"]
+["Always on", "항상 켜짐"]
+["Turn off after {} minutes without input", "{}분 동안 입력이 없으면 끄기"]
+["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "항상 켜짐은 스트리밍하는 동안 화면을 계속 켜 둡니다. 시간을 선택하면 그 시간 동안 입력이 없을 때 시스템 자체의 화면 꺼짐 시간이나 화면 보호기가 적용되고, 입력이 있으면 다시 화면을 켜 둡니다. 스트리밍은 계속됩니다."]

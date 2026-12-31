@@ -237,6 +237,7 @@ settings_fields!(
     plain sound_period,
     plain window_mode,
     plain video_scaling,
+    plain screen_timeout_minutes,
     plain frame_pacing,
     plain overlay_mode,
     plain overlay_position,

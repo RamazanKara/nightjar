@@ -3788,3 +3788,7 @@
 ["Host CPU & GPU", "主機 CPU 與 GPU"]
 ["What the compact performance overlay shows. More values explain more but cover more of the game.", "精簡效能覆蓋層顯示的內容。數值越多越詳細，但遮住的遊戲畫面也越多。"]
 ["{} ms decode", "解碼 {} ms"]
+["Screen during a stream", "串流時的螢幕"]
+["Always on", "一律開啟"]
+["Turn off after {} minutes without input", "{} 分鐘無操作後關閉"]
+["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "「一律開啟」會在整個串流期間保持螢幕開啟。選擇時間後，如果這麼久沒有操作，系統本身的螢幕逾時或螢幕保護程式就會生效，有任何操作時又會保持螢幕開啟。串流會繼續執行。"]

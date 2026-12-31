@@ -3788,3 +3788,7 @@
 ["Host CPU & GPU", "CPU и GPU хоста"]
 ["What the compact performance overlay shows. More values explain more but cover more of the game.", "Что показывает компактный оверлей производительности. Чем больше значений, тем подробнее, но тем сильнее закрыта игра."]
 ["{} ms decode", "декод. {} мс"]
+["Screen during a stream", "Экран во время трансляции"]
+["Always on", "Всегда включён"]
+["Turn off after {} minutes without input", "Выключать через {} минут без ввода"]
+["Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.", "«Всегда включён» не даёт экрану погаснуть всю трансляцию. Если выбрать время, то после такого перерыва без ввода действует тайм-аут экрана или заставка самой системы, а любой ввод снова удерживает экран включённым. Трансляция продолжается."]

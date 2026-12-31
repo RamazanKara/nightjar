@@ -10,6 +10,14 @@ pub(super) fn network_grace_name(seconds: u32) -> String {
     }
 }
 
+pub(super) fn screen_timeout_name(minutes: u32) -> String {
+    if minutes == 0 {
+        tr("Always on").to_owned()
+    } else {
+        trf("Turn off after {} minutes without input", &[&minutes])
+    }
+}
+
 pub(super) fn mobile_bitrate_name(kbps: u32) -> String {
     if kbps == 0 {
         tr("Off").to_owned()
@@ -243,6 +251,9 @@ pub(in crate::ui) fn value_text_for(
         "native_decoding" => tr(s.native_decoding.label()).to_owned(),
         "window_mode" => window_name(s.window_mode).to_owned(),
         "video_scaling" => tr(s.video_scaling.label()).to_owned(),
+        "screen_timeout_minutes" => screen_timeout_name(nightjar_policy::screen_rest::choice_min(
+            s.screen_timeout_minutes,
+        )),
         "host_display" => tr(display_choice_name(display_choice(s, true))).to_owned(),
         "virtual_display_scale" => format!("{}%", s.virtual_display_scale),
         "virtual_display_dpi" => display_scale_name(s.virtual_display_dpi),
@@ -636,10 +647,11 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), and the graphics card and renderer beside Android's own
-/// Advanced main rows.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = [
+/// after a change to or from Own Space), how long a stream holds the screen on, and the graphics
+/// card and renderer beside Android's own Advanced main rows.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 5] = [
     "window_mode",
+    "screen_timeout_minutes",
     "restart_nightjar",
     "graphics_card",
     "renderer",

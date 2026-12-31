@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 211;
+pub const DESKTOP_SETTING_COUNT: usize = 212;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -50,6 +50,8 @@ pub const QUALITY_MIN_SHORT_EDGES: [u32; 5] = [360, 540, 720, 1080, 1440];
 pub const QUALITY_MIN_FPS: [u32; 5] = [30, 45, 60, 90, 120];
 /// Shared network dropout grace period choices in seconds.
 pub const NETWORK_GRACE_CHOICES_S: [u32; 5] = [0, 15, 20, 30, 60];
+/// Minutes without input after which a stream lets go of the screen; 0 keeps it on.
+pub const SCREEN_TIMEOUT_CHOICES_MIN: [u32; 5] = [0, 5, 10, 20, 30];
 /// The PC render resolution range in percent.
 pub const RENDER_SCALE: RangeInclusive<u32> = 50..=200;
 /// The global stick dead zone range in percent.
@@ -1227,6 +1229,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     (
         "video_scaling",
         &["black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"],
+    ),
+    (
+        "screen_timeout_minutes",
+        &["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"],
     ),
     ("vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     ("vsync", &["vsync", "screen tearing", "input lag", "torn picture"]),

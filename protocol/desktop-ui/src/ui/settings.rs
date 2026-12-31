@@ -134,6 +134,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["safe_area_fit"],
         &["flip_screen"],
         &["external_display"],
+        &["screen_timeout_minutes"],
         &["vrr", "vrr_tear_free"],
         &["frame_pacing"],
         &["vsync"],
@@ -415,9 +416,9 @@ pub(super) use choices::{
     PresetCard, Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
     display_choice_name, display_scale_gate, display_scale_name, emulated_controller_name,
     enhancement_name, error_correction_name, fractional_vsync_applies,
-    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_metrics_name, overlay_size_name,
-    preset_current, preset_key, preset_label, preset_section, reset_to_defaults, set_vrr_choice,
-    sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
+    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_metrics_name,
+    overlay_size_name, preset_current, preset_key, preset_label, preset_section, reset_to_defaults,
+    set_vrr_choice, sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };
 #[cfg(test)]
 pub(super) use choices::{preset_value, vrr_choice_where};
@@ -450,8 +451,8 @@ use profile_values::ProfileValues;
 use row::{LayerState, PreviewSlot, settings_row};
 use rows::{
     audio_name, drawable_language_name, gyro_button_name, menu_combo_name, mobile_bitrate_name,
-    network_grace_name, offline, reduce_motion_name, start_screen_name, stream_menu_button,
-    test_pc_choice,
+    network_grace_name, offline, reduce_motion_name, screen_timeout_name, start_screen_name,
+    stream_menu_button, test_pc_choice,
 };
 #[cfg(test)]
 use rows::{stream_menu_button_choice, stream_menu_button_name};

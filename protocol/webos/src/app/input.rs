@@ -285,6 +285,9 @@ impl<'a> App<'a> {
     }
 
     pub fn sdl_event(&mut self, e: &SdlEvent) {
+        if is_input(e) {
+            self.screen_rest.input(Instant::now());
+        }
         let background = background_after(self.background, e);
         if self.background != background {
             self.background = background;
@@ -956,6 +959,31 @@ pub(super) fn controller_lost(last: bool) -> &'static str {
         )
     } else {
         tr("Controller disconnected")
+    }
+}
+
+/// Whether `e` is the player using something: the remote, a key, a mouse or a controller. A
+/// controller's motion sensor and the drift of a stick at rest are not.
+pub(super) fn is_input(e: &SdlEvent) -> bool {
+    match e.kind() {
+        sdl::KEYDOWN
+        | sdl::KEYUP
+        | sdl::MOUSEBUTTONDOWN
+        | sdl::MOUSEBUTTONUP
+        | sdl::MOUSEWHEEL
+        | sdl::CONTROLLERBUTTONDOWN
+        | sdl::CONTROLLERBUTTONUP
+        | sdl::CONTROLLERTOUCHPADDOWN
+        | sdl::CONTROLLERTOUCHPADMOTION
+        | sdl::CONTROLLERTOUCHPADUP => true,
+        sdl::MOUSEMOTION => {
+            let (_, _, xrel, yrel) = e.motion();
+            xrel != 0 || yrel != 0
+        }
+        sdl::CONTROLLERAXISMOTION => {
+            nightjar_policy::screen_rest::axis_in_use(e.controller_axis().1)
+        }
+        _ => false,
     }
 }
 

@@ -932,6 +932,32 @@ pub(super) fn draw_video_sections(
             );
         }
     }
+    // Straight to the display, without a desktop, nothing would turn the screen off.
+    rows.when(!(crate::platform_hooks::hooks().kms_active)());
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["screen_timeout_minutes"],
+        "Screen during a stream",
+        "Always on keeps the screen on for the whole stream. With a time, your system's own screen timeout or screensaver takes over after that long without input, and any input keeps the screen on again. The stream keeps running.",
+        |ui, s| {
+            let current = nightjar_policy::screen_rest::choice_min(s.screen_timeout_minutes);
+            let mut minutes = current;
+            let response = widgets::choice(
+                ui,
+                "screen-timeout",
+                &mut minutes,
+                nightjar_policy::screen_rest::SCREEN_TIMEOUT_CHOICES_MIN,
+                screen_timeout_name,
+            );
+            if minutes != current {
+                s.screen_timeout_minutes = minutes;
+            }
+            response
+        },
+    );
+    rows.always();
     let windowed = crate::platform_hooks::hooks().windowed_stream(s.window_mode);
     let windowed_vrr_fallback = s.vrr && vrr_capable && windowed;
     rows.when(vrr_offered);

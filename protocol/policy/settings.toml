@@ -28,6 +28,7 @@ decode_queue_frames_default = 15
 quality_min_short_edges = [360, 540, 720, 1080, 1440]
 quality_min_fps = [30, 45, 60, 90, 120]
 network_grace_choices_s = [0, 15, 20, 30, 60]
+screen_timeout_choices_min = [0, 5, 10, 20, 30]
 sharp_color_desktop_keys = ["prefer_yuv444"]
 sharp_color_android_keys = ["checkbox_yuv444"]
 removed_auto_bitrate_limit_android_keys = ["list_auto_bitrate_min_kbps", "list_auto_bitrate_max_kbps"]
@@ -4955,6 +4956,14 @@ default_expr = "VideoScaling::Fit"
 scope = "layer"
 override_allowed = true
 android_key = "video_scaling"
+
+[[desktop_setting]]
+key = "screen_timeout_minutes"
+search = ["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"]
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "align_video_top"

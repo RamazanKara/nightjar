@@ -279,7 +279,8 @@ fn a_stream_shows_what_its_pc_chose() {
     let own = HostRecord {
         settings: Some(
             serde_json::from_value(serde_json::json!({
-                "overlay": true, "overlay_panel_opacity": 40, "overlay_size": 130, "hide_connection_warnings": false
+                "overlay": true, "overlay_panel_opacity": 40, "overlay_size": 130, "hide_connection_warnings": false,
+                "screen_timeout_minutes": 10
             }))
             .unwrap(),
         ),
@@ -292,7 +293,8 @@ fn a_stream_shows_what_its_pc_chose() {
             overlay: false,
             overlay_opacity: 80,
             overlay_size: 0,
-            hide_warnings: true
+            hide_warnings: true,
+            screen_timeout_minutes: 0
         }
     );
     assert_eq!(
@@ -301,7 +303,8 @@ fn a_stream_shows_what_its_pc_chose() {
             overlay: true,
             overlay_opacity: 40,
             overlay_size: 130,
-            hide_warnings: false
+            hide_warnings: false,
+            screen_timeout_minutes: 10
         }
     );
 }
@@ -1496,4 +1499,47 @@ fn the_calibration_page_says_why_a_tv_shows_only_the_preview() {
     assert_eq!(notice(true, false), Notice::None);
     assert_eq!(notice(true, true), Notice::TvHdrFailed);
     assert_eq!(notice(false, false), Notice::TvWithoutHdr);
+}
+
+/// nightjar#526: what lets the screensaver of a TV start is that nobody uses anything.
+#[test]
+fn the_remote_and_controllers_hold_the_screen_and_a_controller_lying_there_does_not() {
+    use super::input::is_input;
+    use crate::sdl;
+    let event = |kind: u32| {
+        let mut e = sdl::Event::default();
+        e.bytes[0..4].copy_from_slice(&kind.to_ne_bytes());
+        e
+    };
+    for kind in [
+        sdl::KEYDOWN,
+        sdl::MOUSEBUTTONDOWN,
+        sdl::MOUSEWHEEL,
+        sdl::CONTROLLERBUTTONDOWN,
+        sdl::CONTROLLERTOUCHPADMOTION,
+    ] {
+        assert!(is_input(&event(kind)), "{kind:#x}");
+    }
+    let stick = |value: i16| {
+        let mut e = event(sdl::CONTROLLERAXISMOTION);
+        e.bytes[16..18].copy_from_slice(&value.to_ne_bytes());
+        e
+    };
+    assert!(is_input(&stick(i16::MIN)));
+    assert!(!is_input(&stick(2_500)), "a stick's drift");
+    let pointer = |xrel: i32| {
+        let mut e = event(sdl::MOUSEMOTION);
+        e.bytes[28..32].copy_from_slice(&xrel.to_ne_bytes());
+        e
+    };
+    assert!(is_input(&pointer(3)));
+    assert!(!is_input(&pointer(0)), "a pointer that did not move");
+    for kind in [
+        sdl::USEREVENT,
+        sdl::WINDOWEVENT,
+        sdl::CONTROLLERSENSORUPDATE,
+        sdl::CONTROLLERDEVICEADDED,
+    ] {
+        assert!(!is_input(&event(kind)), "{kind:#x}");
+    }
 }
