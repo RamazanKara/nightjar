@@ -135,6 +135,8 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### iPhone, iPad, Apple TV and Mac
 
+- iPhone Duo: HDR pictures now use all the brightness the screen has at the moment. Before, they stayed at what it had when Nightjar started, so white was darker and highlights were flat.
+- When the PC has no picture to send, the Control Center now reads **Stream struggling** instead of what it measured before, and doesn't offer **Use Auto bitrate**, which can't bring the picture back.
 - On a Mac, a game's DualSense haptics over Bluetooth run on without breaks instead of arriving as separate pulses, as long as the controller's own speaker is silent.
 - Two-finger scrolling on iPhone and iPad runs on after a flick, about as far as a page on the device. A touch, a click or a key stops it. In a game that holds the pointer it ends with your fingers.
 - From Nightjar on a Mac to a Mac, a trackpad scrolls the page as far as your fingers go, instead of three times as far. Needs this version's Rubylight on the other Mac.
@@ -146,6 +148,9 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### Windows, Linux and Steam Deck
 
+- Windows: when you turn HDR off in Windows during an HDR stream, or move Nightjar to another screen first, the menu and the statistics no longer stay too bright until the stream ends.
+- Windows: highlights stay bright with software decoding when Windows' SDR brightness slider is above what the screen says it can show.
+- When the PC has no picture to send, the Control Center now reads **Stream struggling** instead of what it measured before, and doesn't offer **Use Auto bitrate**, which can't bring the picture back.
 - With the Control Center open, the PC's mouse pointer no longer shows as a second one in the picture. That was so on Mac, too.
 - The triggers of an Xbox One or Xbox Series controller on a Windows computer now vibrate when the game on the PC asks for it.
 - Closing Steam's menu with B in Game Mode no longer presses B on the PC. What you hold while Steam has the controller counts once you press it again.
@@ -156,6 +161,7 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### LG TVs
 
+- When the PC has no picture to send, the Control Center now reads **Stream struggling** instead of what it measured before, and doesn't offer **Use Auto bitrate**, which can't bring the picture back.
 - The Magic Remote moves the PC's pointer again on newer LG TVs.
 - With a USB mouse in **Captured** mode, newer LG TVs no longer show their own pointer over the picture when you move it.
 - On LG TVs, controllers rest while the Control Center is open. Back in the game, they go on with what the game wants by then.
