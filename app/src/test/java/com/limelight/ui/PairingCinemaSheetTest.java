@@ -11,6 +11,7 @@ import android.preference.PreferenceManager;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -308,12 +309,15 @@ public class PairingCinemaSheetTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-port-notnight-xhdpi")
-    public void showDetailsReadsLikeEveryOtherQuietButton() {
+    public void showDetailsLooksLikeEveryOtherQuietButton() {
         try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
             AlertDialog dialog = PairingCinemaSheet.showFailure(controller.get(), "Pair with PC", "The PIN was wrong. Code 403", () -> { });
             idle();
             TextView details = dialog.findViewById(R.id.conn_error_details);
             assertEquals(MaterialColors.getColor(details, com.google.android.material.R.attr.colorOnSurface), details.getCurrentTextColor());
+            ViewGroup room = (ViewGroup) details.getParent();
+            assertFalse("its focus ring is drawn around it", room.getClipChildren() || room.getClipToPadding());
+            assertTrue(Math.min(room.getPaddingTop(), room.getPaddingStart()) >= PageMetrics.ringReach(controller.get()));
             dialog.dismiss();
         }
     }
