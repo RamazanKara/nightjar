@@ -201,6 +201,10 @@ pub struct Gamepads {
     sc26_events: Vec<SDL_Event>,
     /// Quick wheel capture for the next live HID poll.
     sc26_radial: WheelCapture,
+    /// The last poll's Steam Controller reports were the stream's.
+    sc26_live: bool,
+    /// Steam, another window or Nightjar's menu had the controllers since the last live poll.
+    sc26_away: bool,
     /// Local menu pointer deltas and pad clicks produced by physical SC26 trackpads outside live
     /// stream input (`nightjar#418`).
     sc26_pointer_events: Vec<crate::steam_controller_2026::Sc26PointerEvent>,
@@ -910,6 +914,7 @@ impl Gamepads {
             mapping,
             raw_buttons: 0,
             raw_axes: [0; 6],
+            triggers_elsewhere: Default::default(),
             usb_id: (vendor, product),
             steam_virtual,
             #[cfg(target_os = "macos")]
@@ -1468,13 +1473,14 @@ impl Gamepads {
                         imu.steam_trigger(a.axis, a.value, a.timestamp);
                     }
                     let before = *pad.raw_axes.get(usize::from(a.axis))?;
-                    if pad::pulls_trigger(a.axis, before, a.value)
+                    let value = pad.trigger_here(a.axis, a.value);
+                    if pad::pulls_trigger(a.axis, before, value)
                         && pad.pass_select_on(rules, std::time::Instant::now())
                     {
                         pad.update_with(pad_settings, forced_ctype);
                         send_state(pad, peers, mask, queue);
                     }
-                    pad.raw_axes[usize::from(a.axis)] = a.value;
+                    pad.raw_axes[usize::from(a.axis)] = value;
                     pad.update_with(pad_settings, forced_ctype);
                     send_state(pad, peers, mask, queue);
                 }

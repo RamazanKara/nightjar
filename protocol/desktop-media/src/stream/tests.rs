@@ -1097,6 +1097,14 @@ fn sc26_live_forwarding_suppressed_while_virtual_keyboard_open_and_restored_on_c
 }
 
 #[test]
+fn a_trigger_pulled_in_a_menu_or_another_window_is_not_the_pcs() {
+    // Nightjar's menu has the controllers, in the background too.
+    assert!(sc26_away(true, true, false) && sc26_away(true, false, true));
+    assert!(sc26_away(false, false, false));
+    assert!(!sc26_away(false, true, false) && !sc26_away(false, false, true));
+}
+
+#[test]
 fn unfocused_local_stream_actions_are_blocked_even_with_background_controllers() {
     use crate::gamepad::Action;
 
