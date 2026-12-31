@@ -275,6 +275,22 @@ fn nobody_answers_and_the_host_gets_quiet_until_somebody_does() {
     host.stop();
 }
 
+/// After a power cut the PC is up before the router: once that is, the record follows soon.
+#[test]
+fn a_host_that_starts_before_the_router_is_found_soon_after() {
+    let net = Net::new(6);
+    net.set_down(true);
+    net.set_nameless(true);
+    let host = start(Some(&net), 1);
+    host.wait_until(80_000);
+    net.set_nameless(false);
+    net.set_down(false);
+    let took = host.took(2 * MINUTE, |state| state.published.is_some(), "0");
+    let took = took.expect("the host never published its record");
+    assert!(took < 40_000, "published after {took} ms");
+    host.stop();
+}
+
 fn number(name: &str, default: Millis) -> Millis {
     std::env::var(name).map_or(default, |value| value.parse().unwrap())
 }

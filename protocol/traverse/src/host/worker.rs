@@ -4,6 +4,9 @@ use super::*;
 use crate::{directory::SPARE, stun};
 
 const STUN_RETRY_MIN: Millis = 5_000;
+/// A PC or a relay often starts before the router does, after a power cut above all: a question
+/// this often weighs nothing, and its record is out soon after the internet is there.
+const STUN_RETRY_MAX: Millis = 30_000;
 const PUBLISH_RETRY_MIN: Millis = 5_000;
 const PUBLISH_RETRY_MAX: Millis = 60_000;
 
@@ -13,7 +16,7 @@ pub(crate) fn stun_retry_delay(ok: bool, failures: u32) -> (Millis, u32) {
     } else {
         let delay = STUN_RETRY_MIN
             .saturating_mul(1 << failures.min(6))
-            .min(STUN_EVERY);
+            .min(STUN_RETRY_MAX);
         (delay, failures.saturating_add(1))
     }
 }

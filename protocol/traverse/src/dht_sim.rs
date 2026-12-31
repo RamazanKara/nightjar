@@ -136,6 +136,8 @@ struct World {
     in_air: Vec<InAir>,
     /// The router lets nothing out.
     down: bool,
+    /// No name resolves.
+    nameless: bool,
 }
 
 pub(crate) struct Net {
@@ -226,6 +228,7 @@ impl Net {
                 next_port: 0,
                 in_air: Vec::new(),
                 down: false,
+                nameless: false,
             }),
         });
         let mut nets = NETS.lock().unwrap();
@@ -260,6 +263,15 @@ impl Net {
     /// Whether the router lets anything out.
     pub(crate) fn set_down(&self, down: bool) {
         self.world.lock().unwrap().down = down;
+    }
+
+    /// Whether no name resolves either, as when the router itself is off.
+    pub(crate) fn set_nameless(&self, nameless: bool) {
+        self.world.lock().unwrap().nameless = nameless;
+    }
+
+    pub(crate) fn is_nameless(&self) -> bool {
+        self.world.lock().unwrap().nameless
     }
 
     /// The `count` nodes closest to `target` go away, and everybody forgets them.

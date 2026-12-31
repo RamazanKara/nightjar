@@ -490,6 +490,15 @@ impl Node {
     }
 
     fn resolve(&self, entry: &str) -> Vec<SocketAddr> {
+        #[cfg(test)]
+        if self
+            .shared
+            .net
+            .as_ref()
+            .is_some_and(|net| net.is_nameless())
+        {
+            return Vec::new();
+        }
         // A dual-stack socket is bound at the unspecified IPv6 address with `IPV6_V6ONLY=0`:
         // it resolves both families (two per family, so one dead address never hides the other).
         // Any other socket resolves only its own family, as before; an IPv4-mapped IPv6 bind
