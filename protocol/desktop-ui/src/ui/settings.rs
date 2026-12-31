@@ -256,6 +256,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["overlay_position"],
         &["overlay_size"],
         &["overlay_panel_opacity"],
+        &["compact_overlay_metrics"],
         &["compact_overlay_device_info"],
         &["floating_stream_button"],
         &["dual_screen"],
@@ -407,12 +408,14 @@ pub(super) fn system_keys_note_for_test() -> &'static str {
 use super::settings_previews::{self, Mark, Picture};
 #[cfg(test)]
 pub(crate) use choices::closest_fullscreen_mode;
-pub use choices::{DISPLAY_CHOICES, FullscreenMode, overlay_size_list, pick_display_choice};
+pub use choices::{
+    DISPLAY_CHOICES, FullscreenMode, overlay_metrics_list, overlay_size_list, pick_display_choice,
+};
 pub(super) use choices::{
     PresetCard, Preview, VrrChoice, apply_preset, codec_name, controller_source, display_choice,
     display_choice_name, display_scale_gate, display_scale_name, emulated_controller_name,
     enhancement_name, error_correction_name, fractional_vsync_applies,
-    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_size_name,
+    fractional_vsync_display_reason, hdr_format_name, host_display_name, overlay_metrics_name, overlay_size_name,
     preset_current, preset_key, preset_label, preset_section, reset_to_defaults, set_vrr_choice,
     sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };

@@ -242,6 +242,7 @@ settings_fields!(
     plain overlay_position,
     plain overlay_size,
     plain overlay_panel_opacity,
+    plain compact_overlay_metrics,
     plain mouse_mode,
     plain mouse_speed,
     plain emulated_controller,

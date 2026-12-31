@@ -296,6 +296,7 @@ pub(in crate::ui) fn value_text_for(
         "overlay_position" => tr(s.overlay_position.label()).to_owned(),
         "overlay_size" => overlay_size_name(s.overlay_size),
         "overlay_panel_opacity" => format!("{}%", s.overlay_panel_opacity),
+        "compact_overlay_metrics" => overlay_metrics_name(s.compact_overlay_metrics),
         "second_screen_width" | "second_screen_height" if s.second_screen_width == 0 => {
             tr("Second screen’s own size").to_owned()
         }
@@ -594,6 +595,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("wake_on_lan", "checkbox_wake_on_lan"),
     ("hide_connection_warnings", "checkbox_disable_warnings"),
     ("stream_tips", "stream_tips"),
+    ("compact_overlay_metrics", "performance_overlay_customize"),
     (
         "compact_overlay_device_info",
         "checkbox_compact_overlay_device_info",

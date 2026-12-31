@@ -107,7 +107,7 @@ pub use library::{
     replacement_text, running_name,
 };
 use nightjar_policy::http::PcPower;
-pub use settings::{DISPLAY_CHOICES, overlay_size_list, pick_display_choice};
+pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
 use widgets::*;
 pub use widgets::{Combo, Tone};
 pub(crate) use widgets::{

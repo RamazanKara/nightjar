@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 210;
+pub const DESKTOP_SETTING_COUNT: usize = 211;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -894,6 +894,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         tier: "more",
         scope: "global",
     },
+    SharedSetting {
+        android_key: "performance_overlay_customize",
+        desktop_key: "compact_overlay_metrics",
+        tier: "more",
+        scope: "global",
+    },
     SharedSetting { android_key: "theme", desktop_key: "theme", tier: "main", scope: "global" },
     SharedSetting {
         android_key: "list_languages",
@@ -1228,6 +1234,17 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("overlay", &["fps counter", "ping", "stats", "latency", "frame time"]),
     ("overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     ("overlay_panel_opacity", &["solid overlay", "transparent overlay", "game shines through"]),
+    (
+        "compact_overlay_metrics",
+        &[
+            "customize performance hud",
+            "decode time",
+            "round trip",
+            "packet loss",
+            "cpu usage",
+            "gpu usage",
+        ],
+    ),
     (
         "mouse_mode",
         &["relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"],

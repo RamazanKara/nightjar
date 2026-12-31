@@ -996,6 +996,16 @@ impl<'a> Combo<'a> {
         self.show(ui, None, add)
     }
 
+    /// [`Self::show_ui`] for a list to choose several options from: a click on one leaves it open.
+    pub fn show_many_ui<R>(
+        self,
+        ui: &mut Ui,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        let outside = egui::PopupCloseBehavior::CloseOnClickOutside;
+        Self(self.0.close_behavior(outside)).show(ui, None, add)
+    }
+
     /// [`Self::show_ui`] with a search over its options: `add` lists those that `words` finds, and closes
     /// the list ([`Ui::close`]) when one is clicked, as a click in the field leaves it open.
     pub fn show_search_ui<R>(

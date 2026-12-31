@@ -419,6 +419,49 @@ pub fn overlay_size_list(
         .response
 }
 
+/// Android's names for the values a one-line overlay can show (`hud_metric_*`).
+fn metric_name(metric: u32) -> &'static str {
+    use nightjar_policy::overlay::{
+        METRIC_BITRATE, METRIC_DECODE, METRIC_HOST_HW, METRIC_RTT_LOSS,
+    };
+    match metric {
+        METRIC_DECODE => tr("Decode time (ms)"),
+        METRIC_BITRATE => tr("Bitrate"),
+        METRIC_RTT_LOSS => tr("RTT & frame loss"),
+        METRIC_HOST_HW => tr("Host CPU & GPU"),
+        // The same in every language.
+        _ => "fps",
+    }
+}
+
+/// The values Compact shows as the settings and the Control Center name them.
+pub(in crate::ui) fn overlay_metrics_name(saved: u32) -> String {
+    let shown = nightjar_policy::overlay::shown_metrics(saved);
+    let names: Vec<&str> = nightjar_policy::overlay::METRICS
+        .into_iter()
+        .filter(|metric| shown & metric != 0)
+        .map(metric_name)
+        .collect();
+    names.join(", ")
+}
+
+/// The `list` of the values Compact shows. It stays open, as more than one may be chosen; the last one
+/// cannot be turned off.
+pub fn overlay_metrics_list(ui: &mut Ui, list: Combo, saved: &mut u32) -> Response {
+    let shown = nightjar_policy::overlay::shown_metrics(*saved);
+    list.selected_text(overlay_metrics_name(shown))
+        .show_many_ui(ui, |ui| {
+            for metric in nightjar_policy::overlay::METRICS {
+                let on = shown & metric != 0;
+                let entry = ui.selectable_label(on, metric_name(metric));
+                if entry.clicked() && shown != metric {
+                    *saved = shown ^ metric;
+                }
+            }
+        })
+        .response
+}
+
 /// An image enhancement's choice: the PC's app setting, on or off.
 pub(in crate::ui) fn enhancement_name(choice: Option<bool>) -> String {
     match choice {

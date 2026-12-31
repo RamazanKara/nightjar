@@ -4300,6 +4300,7 @@ category = "category_streaming"
 tier = "more"
 kind = "action"
 scope = "global"
+desktop_key = "compact_overlay_metrics"
 advice = "Choose Mini, Standard, Detailed or Classic HUD style, toggle individual metrics (FPS, decode time, bitrate, RTT/loss, host CPU/GPU), enable HDR contrast boost, or reset a custom dragged overlay position. Also available live from the Control Center's Overlay and diagnostics page. When Performance overlay and Dual screen mode are both off, the editor is hidden by default. Search leads to Performance overlay. Saved customizations keep the row visible but inactive."
 
 [[android_setting]]
@@ -5049,6 +5050,15 @@ default_expr = "80"
 scope = "layer"
 override_allowed = true
 android_key = "performance_overlay_panel_opacity"
+
+[[desktop_setting]]
+key = "compact_overlay_metrics"
+search = ["customize performance hud", "decode time", "round trip", "packet loss", "cpu usage", "gpu usage"]
+rust_type = "u32"
+default_expr = "nightjar_policy::overlay::COMPACT_METRICS"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_customize"
 
 [[desktop_setting]]
 key = "compact_overlay_device_info"

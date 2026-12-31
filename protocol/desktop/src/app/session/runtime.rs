@@ -518,6 +518,10 @@ pub(super) fn save_stream_settings(
         settings.overlay_size = size;
         discrete_changed = true;
     }
+    if let Some(metrics) = streaming.take_compact_metrics_change() {
+        settings.compact_overlay_metrics = metrics;
+        discrete_changed = true;
+    }
     discrete_changed |= streaming.keep_menu_changes(settings);
     if streaming.menu_visible
         && settings.control_center_favorites != streaming.settings.control_center_favorites

@@ -1863,6 +1863,14 @@ impl Streaming {
         })
     }
 
+    /// The values the user chose for Compact in the Control Center since the settings last kept them.
+    pub fn take_compact_metrics_change(&mut self) -> Option<u32> {
+        (self.compact_metrics != self.compact_metrics_kept).then(|| {
+            self.compact_metrics_kept = self.compact_metrics;
+            self.compact_metrics
+        })
+    }
+
     /// Whether the stream has shown its first picture.
     pub fn has_picture(&self) -> bool {
         self.first_frame

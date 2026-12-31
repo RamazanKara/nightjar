@@ -100,6 +100,7 @@ const HIDDEN: &[&str] = &[
     "jumbo_frames",
     "wifi_keepawake",
     "wake_on_lan",
+    "compact_overlay_metrics",
     "compact_overlay_device_info",
     "floating_stream_button",
     "dual_screen",

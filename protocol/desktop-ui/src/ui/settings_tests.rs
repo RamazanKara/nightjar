@@ -3266,6 +3266,8 @@ fn graphics_card_here() -> bool {
     }
 }
 
+#[path = "settings_tests/compact_metrics_tests.rs"]
+mod compact_metrics_tests;
 #[path = "settings_tests/controller_layers_tests.rs"]
 mod controller_layers_tests;
 #[path = "settings_tests/controller_test_tests.rs"]
