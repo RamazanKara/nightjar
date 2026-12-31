@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">次回は %1$s でプレイ</string>
     <string name="pc_problem_controller_admin">コントローラーを使うには、PC で Rubylight を管理者として起動するか、インストール済みのサービスを使用してください。</string>
     <string name="pc_problem_controller_unavailable">現在、PC でコントローラーを使用できません。再接続してもう一度お試しください。</string>
+    <string name="pc_problem_controller_unseen">PC の Windows が仮想コントローラーをゲームに見せていません。再接続してください。直らない場合は、PC を再起動してください。</string>
+    <string name="pc_problem_xbox_controller_unseen">ゲームからコントローラーが見えません。PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないか、読み込まれていないためです。Windows Server には含まれていません。PC でストリーミングアプリのウェブ UI を開き、「デバイス」でこのデバイスを選択して、「仮想コントローラーの種類」を「Xbox 360（フォーカスなしで動作）」に設定してください。その後、再接続してください。</string>
+    <string name="pc_problem_xbox_stand_in">PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないため、コントローラーは「Xbox 360（フォーカスなしで動作）」として動作します。手前のゲームだけでなく、Xbox コントローラーを読み取るすべての起動中のゲームに入力が届きます。</string>
+    <string name="pc_pad_unseen">ゲームからコントローラーが見えません。PC の Windows に Xbox One と Xbox Series コントローラー用のドライバーがないか、読み込まれていないためです。Windows Server には含まれていません。「Xbox 360（フォーカスなしで動作）」ならドライバーは不要です。</string>
+    <string name="pc_pad_instead">このストリームでは、コントローラーは「Xbox 360（フォーカスなしで動作）」として動作します。今後も使うには、PC でこのデバイスのコントローラーの種類をこれに設定してください。</string>
+    <string name="pc_pad_button">Xbox 360（フォーカスなしで動作）を使う</string>
 </resources>

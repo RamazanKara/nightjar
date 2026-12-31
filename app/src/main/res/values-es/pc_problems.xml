@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">Jugar en %1$s la próxima vez</string>
     <string name="pc_problem_controller_admin">Para usar mandos, inicia Rubylight como administrador en el PC o usa el servicio instalado.</string>
     <string name="pc_problem_controller_unavailable">El PC no puede usar el mando ahora. Vuelve a conectarte e inténtalo de nuevo.</string>
+    <string name="pc_problem_controller_unseen">Windows no muestra tu mando virtual a los juegos del PC. Vuelve a conectar. Si no ayuda, reinicia el PC.</string>
+    <string name="pc_problem_xbox_controller_unseen">Los juegos no ven tu mando porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series o no lo ha cargado. Windows Server no lo incluye. En el PC, abre la interfaz web de la aplicación de transmisión, selecciona este dispositivo en «Dispositivos» y pon «Tipo de mando virtual» en «Xbox 360 (funciona en segundo plano)». Después, vuelve a conectar.</string>
+    <string name="pc_problem_xbox_stand_in">Tu mando juega como Xbox 360 (funciona en segundo plano) porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series. Todos los juegos abiertos que leen mandos de Xbox reciben sus entradas, no solo el que está en primer plano.</string>
+    <string name="pc_pad_unseen">Los juegos no ven tu mando porque Windows no tiene en el PC un controlador para los mandos de Xbox One y Xbox Series o no lo ha cargado. Windows Server no lo incluye. El tipo Xbox 360 (funciona en segundo plano) no lo necesita.</string>
+    <string name="pc_pad_instead">En esta transmisión, tu mando juega como Xbox 360 (funciona en segundo plano). Para mantenerlo, elige en el PC este tipo de mando para este dispositivo.</string>
+    <string name="pc_pad_button">Usar Xbox 360 (funciona en segundo plano)</string>
 </resources>

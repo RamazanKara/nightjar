@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">Jogar em %1$s na próxima vez</string>
     <string name="pc_problem_controller_admin">Para usar controles, inicie o Rubylight como administrador no PC ou use o serviço instalado.</string>
     <string name="pc_problem_controller_unavailable">O PC não pode usar seu controle agora. Reconecte e tente de novo.</string>
+    <string name="pc_problem_controller_unseen">O Windows no PC não mostra seu controle virtual aos jogos. Reconecte. Se não adiantar, reinicie o PC.</string>
+    <string name="pc_problem_xbox_controller_unseen">Os jogos não veem seu controle porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series ou não o carregou. O Windows Server não inclui esse driver. No PC, abra a interface web do app de transmissão, selecione este dispositivo em “Dispositivos” e defina “Tipo de controle virtual” como “Xbox 360 (funciona em segundo plano)”. Depois, reconecte.</string>
+    <string name="pc_problem_xbox_stand_in">Seu controle joga como Xbox 360 (funciona em segundo plano) porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series. Todos os jogos abertos que leem controles Xbox recebem os comandos, não só o que está em primeiro plano.</string>
+    <string name="pc_pad_unseen">Os jogos não veem seu controle porque o Windows no PC não tem um driver para controles Xbox One e Xbox Series ou não o carregou. O Windows Server não inclui esse driver. O tipo Xbox 360 (funciona em segundo plano) não precisa dele.</string>
+    <string name="pc_pad_instead">Nesta transmissão, seu controle joga como Xbox 360 (funciona em segundo plano). Para manter assim, escolha no PC esse tipo de controle para este dispositivo.</string>
+    <string name="pc_pad_button">Usar Xbox 360 (funciona em segundo plano)</string>
 </resources>

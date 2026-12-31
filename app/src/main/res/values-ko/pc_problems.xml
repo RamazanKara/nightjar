@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">다음에는 %1$s에서 플레이</string>
     <string name="pc_problem_controller_admin">컨트롤러를 사용하려면 PC에서 Rubylight를 관리자 권한으로 실행하거나 설치된 서비스를 사용하세요.</string>
     <string name="pc_problem_controller_unavailable">지금은 PC에서 컨트롤러를 사용할 수 없습니다. 다시 연결한 후 시도하세요.</string>
+    <string name="pc_problem_controller_unseen">PC의 Windows가 가상 컨트롤러를 게임에 보여 주지 않습니다. 다시 연결하세요. 그래도 안 되면 PC를 다시 시작하세요.</string>
+    <string name="pc_problem_xbox_controller_unseen">게임이 컨트롤러를 인식하지 못합니다. PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없거나 로드되지 않았기 때문입니다. Windows Server에는 포함되어 있지 않습니다. PC에서 스트리밍 앱의 웹 UI를 열고 ‘기기’에서 이 기기를 선택한 다음 ‘가상 컨트롤러 유형’을 ‘Xbox 360(포커스 없이 작동)’으로 설정하세요. 그런 다음 다시 연결하세요.</string>
+    <string name="pc_problem_xbox_stand_in">PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없어서 컨트롤러가 Xbox 360(포커스 없이 작동) 유형으로 작동합니다. 맨 앞의 게임뿐 아니라 Xbox 컨트롤러를 읽는 모든 열린 게임이 입력을 받습니다.</string>
+    <string name="pc_pad_unseen">게임이 컨트롤러를 인식하지 못합니다. PC의 Windows에 Xbox One 및 Xbox Series 컨트롤러용 드라이버가 없거나 로드되지 않았기 때문입니다. Windows Server에는 포함되어 있지 않습니다. Xbox 360(포커스 없이 작동) 유형에는 드라이버가 필요 없습니다.</string>
+    <string name="pc_pad_instead">이 스트림에서는 컨트롤러가 Xbox 360(포커스 없이 작동) 유형으로 작동합니다. 계속 사용하려면 PC에서 이 기기의 컨트롤러 유형을 이것으로 설정하세요.</string>
+    <string name="pc_pad_button">Xbox 360(포커스 없이 작동) 사용</string>
 </resources>

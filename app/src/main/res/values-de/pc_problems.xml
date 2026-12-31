@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">Nächstes Mal auf %1$s spielen</string>
     <string name="pc_problem_controller_admin">Starte Rubylight auf dem PC als Administrator oder nutze den installierten Dienst, um Controller zu verwenden.</string>
     <string name="pc_problem_controller_unavailable">Der PC kann deinen Controller gerade nicht verwenden. Verbinde dich neu und versuche es noch einmal.</string>
+    <string name="pc_problem_controller_unseen">Windows auf dem PC zeigt deinen virtuellen Controller den Spielen nicht. Verbinde dich neu. Hilft das nicht, starte den PC neu.</string>
+    <string name="pc_problem_xbox_controller_unseen">Spiele sehen deinen Controller nicht, weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat oder ihn nicht geladen hat. Windows Server bringt keinen mit. Öffne am PC die Web-UI der Streaming-App, wähle dieses Gerät unter „Geräte“ aus und stelle „Typ des virtuellen Controllers“ auf „Xbox 360 (funktioniert ohne Fokus)“. Verbinde dich dann neu.</string>
+    <string name="pc_problem_xbox_stand_in">Dein Controller spielt als Xbox 360 (funktioniert ohne Fokus), weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat. Jedes offene Spiel, das Xbox-Controller liest, bekommt seine Eingaben, nicht nur das im Vordergrund.</string>
+    <string name="pc_pad_unseen">Spiele sehen deinen Controller nicht, weil Windows auf dem PC keinen Treiber für Xbox-One- und Xbox-Series-Controller hat oder ihn nicht geladen hat. Windows Server bringt keinen mit. Der Typ Xbox 360 (funktioniert ohne Fokus) braucht keinen.</string>
+    <string name="pc_pad_instead">In diesem Stream spielt dein Controller als Xbox 360 (funktioniert ohne Fokus). Soll das so bleiben, stelle am PC diesen Controllertyp für dieses Gerät ein.</string>
+    <string name="pc_pad_button">Xbox 360 (funktioniert ohne Fokus) verwenden</string>
 </resources>

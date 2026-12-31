@@ -501,14 +501,19 @@ fn colours(problem: HostProblem, remedy: RemedyId, trying: bool) -> DoctorSnapsh
 
 #[test]
 fn a_colour_remedy_is_applied_and_undone_from_the_pcs_own_answers() {
+    let uses = Uses {
+        controller: true,
+        ..PLAYS
+    };
     for (problem, remedy) in [
         (HostProblem::HdrPictureUnlabelled, RemedyId::Hdr10Picture),
         (HostProblem::HdrNeedsRealDisplay, RemedyId::HdrDisplay),
+        (HostProblem::XboxControllerUnseen, RemedyId::XinputPad),
     ] {
         let now = Instant::now();
         let mut doctor = DoctorV2::default();
         doctor.hear(colours(problem, remedy, false), now);
-        let page = doctor.problems(PLAYS, now);
+        let page = doctor.problems(uses, now);
         assert!(!page.reconnect, "a new stream shows the same colours");
         let apply = page.colour[0].press().expect("a button at the text");
         assert_eq!(
@@ -524,7 +529,7 @@ fn a_colour_remedy_is_applied_and_undone_from_the_pcs_own_answers() {
         );
         // The answer to the step says so at once, without another read.
         doctor.hear(colours(problem, remedy, true), now);
-        let undo = doctor.problems(PLAYS, now).colour[0]
+        let undo = doctor.problems(uses, now).colour[0]
             .press()
             .expect("its undo");
         assert_eq!(undo, Press { remedy, undo: true });

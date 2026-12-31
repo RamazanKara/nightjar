@@ -25,4 +25,10 @@
     <string name="pc_colour_button_play_on">Lần sau chơi trên %1$s</string>
     <string name="pc_problem_controller_admin">Để dùng tay cầm, hãy chạy Rubylight với quyền quản trị viên trên PC hoặc dùng dịch vụ đã cài đặt.</string>
     <string name="pc_problem_controller_unavailable">Hiện PC không thể dùng tay cầm của bạn. Hãy kết nối lại và thử lại.</string>
+    <string name="pc_problem_controller_unseen">Windows trên PC không cho trò chơi thấy tay cầm ảo của bạn. Hãy kết nối lại. Nếu vẫn không được, hãy khởi động lại PC.</string>
+    <string name="pc_problem_xbox_controller_unseen">Trò chơi không thấy tay cầm của bạn vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series hoặc chưa nạp nó. Windows Server không có sẵn trình điều khiển này. Trên PC, mở giao diện web của ứng dụng stream, chọn thiết bị này trong “Thiết bị” rồi đặt “Loại tay cầm ảo” thành “Xbox 360 (hoạt động trong nền)”. Sau đó kết nối lại.</string>
+    <string name="pc_problem_xbox_stand_in">Tay cầm của bạn hoạt động như Xbox 360 (hoạt động trong nền) vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series. Mọi trò chơi đang mở có đọc tay cầm Xbox đều nhận thao tác, không chỉ trò chơi ở phía trước.</string>
+    <string name="pc_pad_unseen">Trò chơi không thấy tay cầm của bạn vì Windows trên PC không có trình điều khiển cho tay cầm Xbox One và Xbox Series hoặc chưa nạp nó. Windows Server không có sẵn trình điều khiển này. Loại Xbox 360 (hoạt động trong nền) không cần trình điều khiển đó.</string>
+    <string name="pc_pad_instead">Trong stream này, tay cầm của bạn hoạt động như Xbox 360 (hoạt động trong nền). Để giữ nguyên, hãy đặt loại tay cầm này cho thiết bị này trên PC.</string>
+    <string name="pc_pad_button">Dùng Xbox 360 (hoạt động trong nền)</string>
 </resources>

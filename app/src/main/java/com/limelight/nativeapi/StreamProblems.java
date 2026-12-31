@@ -15,7 +15,8 @@ import java.util.Objects;
  * What the PC says is wrong with the stream right now: no sound, a controller games do not see, a picture that stands
  * still. The shared policy ({@code nightjar_policy::stream_problems}) picks what this device shows of the PC's
  * {@code GET /stream/doctor} answer, so the desktop app shows the same; the texts are here. What it says about the
- * picture's colours comes as lines of their own ({@link Colour}), each with the button for the PC's remedy or its undo.
+ * picture's colours or an Xbox controller games can't see comes as lines of their own ({@link Colour}), each with the
+ * button for the PC's remedy or its undo.
  */
 public final class StreamProblems {
     public static final StreamProblems NONE = new StreamProblems(Collections.emptyList(), false, Collections.emptyList());
@@ -24,7 +25,7 @@ public final class StreamProblems {
     public final List<String> names;
     /** The texts end in a reconnect, so the page offers one. */
     public final boolean reconnect;
-    /** The lines about the picture's colours, after the others. */
+    /** The lines about a controller's type and the picture's colours, after the others. */
     public final List<Colour> colours;
 
     private StreamProblems(List<String> names, boolean reconnect, List<Colour> colours) {
@@ -33,7 +34,7 @@ public final class StreamProblems {
         this.colours = colours;
     }
 
-    /** One line about the picture's colours and what its button sends to the PC. */
+    /** One line about the picture's colours or a controller's type and what its button sends to the PC. */
     public static final class Colour {
         /** The shared policy's name for the line. */
         public final String name;
@@ -67,6 +68,9 @@ public final class StreamProblems {
                 case "play_on_needs_host_control": return R.string.pc_colour_play_on_needs_host_control;
                 case "play_on_is_the_owners": return R.string.pc_colour_play_on_is_the_owners;
                 case "plays_on_hdr_display": return R.string.pc_colour_plays_on_hdr_display;
+                case "xbox_controller_unseen": return R.string.pc_problem_xbox_controller_unseen;
+                case "pad_unseen": return R.string.pc_pad_unseen;
+                case "pad_instead": return R.string.pc_pad_instead;
                 default: return 0;
             }
         }
@@ -83,6 +87,7 @@ public final class StreamProblems {
                 case NativeStreamDoctor.HDR10_PICTURE: return resources.getString(R.string.pc_colour_button_read_as_hdr10);
                 case NativeStreamDoctor.HDR_DISPLAY:
                     return resources.getString(R.string.pc_colour_button_play_on, display == null ? "" : display);
+                case NativeStreamDoctor.XINPUT_PAD: return resources.getString(R.string.pc_pad_button);
                 default: return null;
             }
         }
@@ -153,11 +158,13 @@ public final class StreamProblems {
             case "controller_driver": return R.string.pc_problem_controller_unavailable;
             case "controller_admin": return R.string.pc_problem_controller_admin;
             case "controller_repair": return R.string.pc_problem_controller_driver;
+            case "controller_unseen": return R.string.pc_problem_controller_unseen;
             case "input_not_ready": return R.string.pc_problem_input_not_ready;
             case "input_blocked": return R.string.pc_problem_input_blocked;
             case "input_not_allowed": return R.string.pc_problem_input_not_allowed;
             case "games_on_monitor": return R.string.pc_problem_games_on_monitor;
             case "xbox_controllers_full": return R.string.pc_problem_xbox_controllers_full;
+            case "xbox_stand_in": return R.string.pc_problem_xbox_stand_in;
             default: return 0;
         }
     }
