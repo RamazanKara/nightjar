@@ -115,7 +115,8 @@ final class GameBackground {
         if ((result & 2) != 0) {
             game.messages.alert(R.string.doctor_packets_save_failed, android.widget.Toast.LENGTH_LONG);
         }
-        if ((result & 1) != 0) game.streamRecovery.reconnectStream(false, true);
+        // The reconnect without full chroma (resumePending) brings the new packet size too: the next stream takes it.
+        if ((result & 1) != 0 && packedFailure == null) game.streamRecovery.reconnectStream(false, true);
     }
 
     /**

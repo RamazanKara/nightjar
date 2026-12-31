@@ -127,6 +127,29 @@ public class GameBackgroundTest {
         assertTrue(awaitRecoveryLaunch(game, 1).getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
     }
 
+    // Whichever came first, one new stream leaves full chroma out and takes the new packet size, which the engine holds.
+    @Test public void fullChromaAndANewPacketSizeTogetherReconnectOnceWithoutFullChroma() throws Exception {
+        for (boolean packetFirst : new boolean[] {true, false}) {
+            java.util.List<Long> accepted = new java.util.ArrayList<>();
+            Runnable packet = () -> game.background.packetFinished(9, 1, g -> accepted.add(g));
+            away();
+            if (packetFirst) packet.run();
+            fullChromaFails();
+            if (!packetFirst) packet.run();
+            back();
+            Intent next = awaitRecoveryLaunch(game, 1);
+            assertTrue("packet first: " + packetFirst, next.getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+            assertEquals(java.util.List.of(9L), accepted);
+            ShadowLooper.idleMainLooper(1, TimeUnit.MINUTES);
+            settleHandoff(game);
+            assertNull(shadowOf(game).getNextStartedActivity());
+            if (packetFirst) {
+                close();
+                stream();
+            }
+        }
+    }
+
     @Test public void aStreamThatEndsAwayAfterFullChromaStoppedResumesWithoutIt() {
         away();
         fullChromaFails();
