@@ -1843,6 +1843,16 @@ pub(super) fn effective_controller_identity(
     }
 }
 
+/// The percentage worth showing: iOS gives 0 with no state for a controller that does not say.
+pub(super) fn battery_left(state: SDL_PowerState, percent: i32) -> Option<u8> {
+    let known = matches!(
+        state,
+        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED
+    );
+    let percent = u8::try_from(percent).ok().filter(|left| *left <= 100)?;
+    (known || (state == SDL_POWERSTATE_UNKNOWN && percent > 0)).then_some(percent)
+}
+
 pub(super) fn send_battery(pad: &Pad, state: SDL_PowerState, percent: i32, queue: &mut InputQueue) {
     if pad.refused {
         return;
@@ -1889,6 +1899,17 @@ mod tests {
     use nightjar_core::input::packets::{capability, motion_type};
     use sdl3_sys::everything::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_battery_is_shown_only_when_the_controller_says_how_full_it_is() {
+        use super::battery_left;
+        assert_eq!(battery_left(SDL_POWERSTATE_ON_BATTERY, 0), Some(0));
+        assert_eq!(battery_left(SDL_POWERSTATE_CHARGING, 64), Some(64));
+        assert_eq!(battery_left(SDL_POWERSTATE_UNKNOWN, 80), Some(80));
+        assert_eq!(battery_left(SDL_POWERSTATE_UNKNOWN, 0), None);
+        assert_eq!(battery_left(SDL_POWERSTATE_ON_BATTERY, -1), None);
+        assert_eq!(battery_left(SDL_POWERSTATE_NO_BATTERY, 50), None);
+    }
 
     #[test]
     fn re_enabling_an_already_enabled_sensor_cycles_off_then_on() {

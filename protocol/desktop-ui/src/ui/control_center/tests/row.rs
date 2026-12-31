@@ -131,6 +131,7 @@ fn the_help_for_a_struggling_stream_shows_only_where_it_helps() {
             health,
             can_ease,
             battery: None,
+            pad_battery: None,
         };
         let shown = texts(&demo.settle(&ctx));
         let found = shown.iter().any(|(text, _)| text == "Use Auto bitrate");
@@ -157,6 +158,25 @@ fn without_a_picture_the_stream_struggles_and_no_bitrate_is_offered() {
     }
     let weak = Vitals::new(Health::Poor, &[HostProblem::SoundStopped], None, true);
     assert!(weak.can_ease, "a note takes no help away");
+}
+
+#[test]
+fn the_controllers_battery_stands_beside_the_devices() {
+    let ctx = context();
+    let mut demo = Demo::new();
+    demo.vitals.battery = Some(76);
+    let shown = |demo: &mut Demo| {
+        let shapes = demo.settle(&ctx);
+        let words = |of: &str| texts(&shapes).iter().any(|(text, _)| text == of);
+        (words("64%"), words("76%"))
+    };
+    assert_eq!(
+        shown(&mut demo),
+        (false, true),
+        "a controller that says nothing"
+    );
+    demo.vitals.pad_battery = Some(64);
+    assert_eq!(shown(&mut demo), (true, true));
 }
 
 #[test]
