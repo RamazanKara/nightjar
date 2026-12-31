@@ -534,6 +534,7 @@ pub(in crate::ui) fn setting_row(
         std::mem::take(&mut rows.defer_reset),
         rows.custom_reset.take(),
     );
+    let under = rows.under.take();
     let line = std::mem::take(&mut rows.line);
     let id = keys.first().copied().or(action).unwrap_or_default();
     let scope_keys = super::rows::scope_keys(keys);
@@ -875,9 +876,14 @@ pub(in crate::ui) fn setting_row(
                 }
             };
             let mut reset = false;
+            let otherwise = under.as_ref().map(|main| trf("Otherwise {}", &[main]));
+            let (default, tip) = match (under, &otherwise) {
+                (Some(main), Some(otherwise)) => (main, otherwise.clone()),
+                _ => (default.clone(), trf("Default: {}", &[&default])),
+            };
             let response = settings_row(
                 ui,
-                &row_text(profile_state(None), false),
+                &row_text(profile_state(otherwise), false),
                 reset_w + room,
                 &card,
                 |ui| {
@@ -892,8 +898,7 @@ pub(in crate::ui) fn setting_row(
                     }
                     build_card(settings, preview_changed);
                     if differs {
-                        let button =
-                            text_button(ui, "Reset").on_hover_text(trf("Default: {}", &[&default]));
+                        let button = text_button(ui, "Reset").on_hover_text(tip);
                         rows.actions.push((button.id, value.id));
                         let name = trf("Reset {} to its default, {}", &[&tr(label), &default]);
                         ui.ctx()

@@ -1461,6 +1461,7 @@ impl Launcher {
             held: false,
             defer_reset: false,
             reset_clicked: false,
+            under: None,
             custom_reset: None,
             preview: None,
             preview_override: None,

@@ -231,6 +231,50 @@ fn each_quick_row_saves_what_it_changes_in_one_place() {
     assert_ne!(f.l.settings, main);
 }
 
+/// The four buttons of the Control Center are one setting with a row and a Reset each: Reset goes back to
+/// the main settings' button, and the last one takes the setting out of the profile.
+#[test]
+fn a_buttons_reset_goes_back_to_the_main_settings_one() {
+    use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
+    let mut main = Settings::default();
+    let tile = crate::stream_menu::ASSIGNABLE[0];
+    main.stream_menu_buttons
+        .insert(Hotkey::X, tile.0.to_owned());
+    let mut set = Overrides::default();
+    let mut buttons = main.clone();
+    buttons
+        .stream_menu_buttons
+        .insert(Hotkey::X, NO_TILE.into());
+    buttons
+        .stream_menu_buttons
+        .insert(Hotkey::Y, NO_TILE.into());
+    set.capture(&buttons, &["stream_menu_buttons"]);
+    let set = serde_json::to_string(&set).unwrap();
+    let (mut f, _) = with_quality(main.clone(), &set);
+    in_section(&mut f, "Controller");
+    let otherwise = format!(
+        "Otherwise {} · Changes here are saved in the profile.",
+        tr(tile.1)
+    );
+    assert!(shows(&f, &otherwise), "{otherwise}: {:?}", f.drawn);
+    click_value(&mut f, "X in the Control Center", "Reset");
+    f.settle();
+    let kept = f.l.profiles.entries[0].settings.apply(&main);
+    assert_eq!(
+        kept.stream_menu_buttons.get(&Hotkey::X).map(String::as_str),
+        Some(tile.0)
+    );
+    assert_eq!(
+        kept.stream_menu_buttons.get(&Hotkey::Y).map(String::as_str),
+        Some(NO_TILE)
+    );
+    assert_eq!(f.l.settings, main);
+    click_value(&mut f, "Y in the Control Center", "Reset");
+    f.settle();
+    assert!(f.l.profiles.entries[0].settings.is_empty(), "{}", own(&f));
+    assert_eq!(f.l.settings, main);
+}
+
 #[test]
 fn reset_all_keeps_the_profile_in_use() {
     let (mut f, _) = with_quality(

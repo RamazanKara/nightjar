@@ -862,6 +862,8 @@ pub(in crate::ui) struct Rows<'a> {
     /// the row's own keys (used by Recommended's `simple_*` rows and individual stream buttons).
     pub(super) defer_reset: bool,
     pub(super) reset_clicked: bool,
+    /// The main settings' value under the profile's, for a row of its own Reset (`defer_reset`).
+    pub(super) under: Option<String>,
     /// Per-row default label and changed flag for rows that share one underlying map/setting key.
     pub(super) custom_reset: Option<(&'static str, bool)>,
     /// The next row's preview card, shown on deliberate interaction; search indexes its words too.
@@ -1675,6 +1677,7 @@ mod tests {
                 defer_reset: false,
                 reset_clicked: false,
                 custom_reset: None,
+                under: None,
                 preview: None,
                 preview_override: None,
                 preview_matched: false,
