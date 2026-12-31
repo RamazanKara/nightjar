@@ -509,7 +509,7 @@ public class ComputerManagerLifecycleTest {
             };
             discovery.setListener(null);
             assertEquals(1, added.size());
-            assertEquals("192.168.4.21", added.get(0).localAddress.address);
+            assertEquals("192.168.6.21", added.get(0).localAddress.address);
             assertEquals("2001:db8:0:0:0:0:0:21", added.get(0).ipv6Address.address);
             assertEquals(47989, added.get(0).ipv6Address.port);
             assertFalse(Arrays.asList(MdnsDiscoveryAgent.class.getInterfaces()).isEmpty());

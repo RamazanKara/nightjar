@@ -658,8 +658,8 @@ public class SettingsKeysTest {
 
         com.limelight.nvstream.http.ComputerDetails pc = new com.limelight.nvstream.http.ComputerDetails();
         pc.uuid = "pc";
-        pc.macAddress = "02:7c:16:b4:13:4f";
-        pc.localAddress = new com.limelight.nvstream.http.ComputerDetails.AddressTuple("192.168.4.20", 47989);
+        pc.macAddress = "02:3c:5a:b7:2d:6e";
+        pc.localAddress = new com.limelight.nvstream.http.ComputerDetails.AddressTuple("192.168.6.20", 47989);
         assertThrows(com.limelight.nvstream.wol.WakeOnLanSender.DisabledException.class,
                 () -> com.limelight.nvstream.wol.WakeOnLanSender.sendWolPacket(app, pc));
     }

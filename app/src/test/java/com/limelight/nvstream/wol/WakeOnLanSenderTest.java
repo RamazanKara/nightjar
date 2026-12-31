@@ -26,7 +26,7 @@ public class WakeOnLanSenderTest {
         ComputerDetails computer = new ComputerDetails();
         computer.uuid = "pc";
         computer.macAddress = mac;
-        computer.localAddress = new ComputerDetails.AddressTuple("192.168.4.20", 47989);
+        computer.localAddress = new ComputerDetails.AddressTuple("192.168.6.20", 47989);
         return computer;
     }
 
@@ -74,7 +74,7 @@ public class WakeOnLanSenderTest {
 
     @Test
     public void wakeIncludesPinnedAndLastActiveEndpointsOnTheirOwnPorts() throws Exception {
-        ComputerDetails pc = pc("02:7c:16:b4:13:4f");
+        ComputerDetails pc = pc("02:3c:5a:b7:2d:6e");
         pc.pinnedAddress = new ComputerDetails.AddressTuple("127.0.0.2", 48000);
         pc.activeAddress = new ComputerDetails.AddressTuple("127.0.0.3", 49000);
         WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc, WakeTargets.Targets.NONE,
@@ -100,18 +100,18 @@ public class WakeOnLanSenderTest {
 
     @Test
     public void twoMacsGoToThePcEveryBroadcastAndEveryPortWithOnePayloadEach() throws Exception {
-        WakeTargets.Targets extra = new WakeTargets.Targets(Arrays.asList("02:7c:16:b4:13:4f", "02:e0:4c:68:00:01"),
+        WakeTargets.Targets extra = new WakeTargets.Targets(Arrays.asList("02:3c:5a:b7:2d:6e", "02:e0:4c:68:00:01"),
                 Arrays.asList("10.0.0.255", "192.168.1.255"));
         // Serverinfo's MAC is the first of /wake's, written the other way.
-        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02-7C-16-B4-13-4F"), extra,
+        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02-3C-5A-B7-2D-6E"), extra,
                 addresses("192.168.1.255"), addresses("ff02::1"));
 
         assertEquals(2, plan.payloads.size());
-        assertArrayEquals(WakeOnLanSender.createWolPayload("02:7c:16:b4:13:4f"), plan.payloads.get(0));
+        assertArrayEquals(WakeOnLanSender.createWolPayload("02:3c:5a:b7:2d:6e"), plan.payloads.get(0));
         assertArrayEquals(WakeOnLanSender.createWolPayload("02:e0:4c:68:00:01"), plan.payloads.get(1));
 
         Set<InetSocketAddress> expected = new LinkedHashSet<>();
-        for (String address : new String[] {"192.168.4.20", "255.255.255.255", "192.168.1.255", "10.0.0.255"}) {
+        for (String address : new String[] {"192.168.6.20", "255.255.255.255", "192.168.1.255", "10.0.0.255"}) {
             for (int port : PORTS) expected.add(new InetSocketAddress(InetAddress.getByName(address), port));
         }
         assertEquals(expected, plan.destinations);
@@ -128,10 +128,10 @@ public class WakeOnLanSenderTest {
 
     @Test
     public void aHostWithoutWakeTargetsGetsServerinfosMacOnly() throws Exception {
-        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02:7c:16:b4:13:4f"), WakeTargets.Targets.NONE,
+        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02:3c:5a:b7:2d:6e"), WakeTargets.Targets.NONE,
                 Collections.emptySet(), Collections.emptySet());
         assertEquals(1, plan.payloads.size());
-        assertArrayEquals(WakeOnLanSender.createWolPayload("02:7c:16:b4:13:4f"), plan.payloads.get(0));
+        assertArrayEquals(WakeOnLanSender.createWolPayload("02:3c:5a:b7:2d:6e"), plan.payloads.get(0));
         assertTrue(plan.bestEffort.isEmpty());
         assertTrue(plan.destinations.contains(new InetSocketAddress(InetAddress.getByName("255.255.255.255"), 9)));
 
@@ -148,14 +148,14 @@ public class WakeOnLanSenderTest {
 
     @Test
     public void allNodesFailuresDoNotFailTheWake() throws Exception {
-        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02:7c:16:b4:13:4f"), WakeTargets.Targets.NONE,
+        WakeOnLanSender.Plan plan = WakeOnLanSender.plan(pc("02:3c:5a:b7:2d:6e"), WakeTargets.Targets.NONE,
                 Collections.emptySet(), addresses("ff02::1"));
         try (FakeSocket socket = new FakeSocket(addresses("ff02::1"))) {
             WakeOnLanSender.send(plan, socket);
         }
 
         // Only the best-effort sends went out: the PC was not reached.
-        Set<InetAddress> ipv4 = addresses("192.168.4.20", "255.255.255.255");
+        Set<InetAddress> ipv4 = addresses("192.168.6.20", "255.255.255.255");
         try (FakeSocket socket = new FakeSocket(ipv4)) {
             assertThrows(IOException.class, () -> WakeOnLanSender.send(plan, socket));
         }
@@ -206,7 +206,7 @@ public class WakeOnLanSenderTest {
     @Test
     public void scopedIpv6ResolvedEndpointsAreNotDroppedFromWolPlan() throws Exception {
         String reply = com.limelight.nvstream.jni.NightjarDiscoveryJni.wolPlan(
-                "{\"macs\":[\"02:7c:16:b4:13:4f\"],"
+                "{\"macs\":[\"02:3c:5a:b7:2d:6e\"],"
                         + "\"endpoints\":[{\"addr\":\"fe80::1%wlan0\",\"port\":47989}],"
                         + "\"resolved_endpoints\":[{\"addr\":\"fe80::1%wlan0\",\"port\":47989},{\"addr\":\"fe80::2%3\",\"port\":47989}],"
                         + "\"wake_broadcasts\":[],\"local_broadcasts\":[],\"ipv6_scopes\":[],"

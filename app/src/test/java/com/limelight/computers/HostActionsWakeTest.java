@@ -80,7 +80,7 @@ public class HostActionsWakeTest {
         pc.uuid = uuid;
         pc.name = name;
         pc.state = ComputerDetails.State.OFFLINE;
-        pc.macAddress = "02:7c:16:b4:13:4f";
+        pc.macAddress = "02:3c:5a:b7:2d:6e";
         return pc;
     }
 

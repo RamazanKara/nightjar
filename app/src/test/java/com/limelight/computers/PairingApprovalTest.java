@@ -52,7 +52,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class)
 public class PairingApprovalTest {
-    private static final NativePairing.Request TV = new NativePairing.Request("a1", "TV", "192.168.4.116", 3);
+    private static final NativePairing.Request TV = new NativePairing.Request("a1", "TV", "192.168.6.116", 3);
 
     private static ComputerDetails pc(String uuid) {
         ComputerDetails details = new ComputerDetails();
@@ -342,7 +342,7 @@ public class PairingApprovalTest {
     }
 
     private static PairingWatch.Waiting named(String name) {
-        return new PairingWatch.Waiting(pc("pc"), new NativePairing.Request("a1", name, "192.168.4.116", 3));
+        return new PairingWatch.Waiting(pc("pc"), new NativePairing.Request("a1", name, "192.168.6.116", 3));
     }
 
     @Test
@@ -373,7 +373,7 @@ public class PairingApprovalTest {
             Spanned spanned = (Spanned) from;
             StyleSpan[] bold = spanned.getSpans(0, from.length(), StyleSpan.class);
             assertEquals(1, bold.length);
-            assertEquals("192.168.4.116",
+            assertEquals("192.168.6.116",
                     from.subSequence(spanned.getSpanStart(bold[0]), spanned.getSpanEnd(bold[0])).toString());
             dialog.dismiss();
         }

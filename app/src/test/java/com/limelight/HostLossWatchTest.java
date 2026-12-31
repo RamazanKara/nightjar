@@ -30,30 +30,30 @@ public class HostLossWatchTest {
     @Test public void aClosedServerEndsAfterOneRound() throws Exception {
         List<String> logs = new ArrayList<>();
         HostLossWatch watch = new HostLossWatch(
-                addr -> "192.168.4.1",
+                addr -> "192.168.6.1",
                 () -> true,
                 (handle, host, port, cb) -> {
-                    assertEquals("192.168.4.69", host);
-                    assertEquals("192.168.4.1", cb.gatewayToward());
+                    assertEquals("192.168.6.69", host);
+                    assertEquals("192.168.6.1", cb.gatewayToward());
                     assertFalse(cb.isStopped());
                     cb.log("Host check after the goodbye, 0 ms in: SilentLinkUp: Gone");
                     return HostLossWatch.GOODBYE_GONE;
                 },
-                InetAddress.getByName("192.168.4.69"), 47984);
+                InetAddress.getByName("192.168.6.69"), 47984);
         assertEquals(HostLossWatch.GOODBYE_GONE, watch.afterGoodbye());
     }
 
     @Test public void aHostStillExitingGetsMoreRoundsWithTheTimeWaited() throws Exception {
         AtomicInteger rounds = new AtomicInteger();
         HostLossWatch watch = new HostLossWatch(
-                addr -> "192.168.4.1",
+                addr -> "192.168.6.1",
                 () -> true,
                 (handle, host, port, cb) -> {
                     rounds.incrementAndGet();
-                    assertEquals("192.168.4.1", cb.gatewayToward());
+                    assertEquals("192.168.6.1", cb.gatewayToward());
                     return HostLossWatch.GOODBYE_UNKNOWN;
                 },
-                InetAddress.getByName("192.168.4.69"), 47984);
+                InetAddress.getByName("192.168.6.69"), 47984);
         assertEquals(HostLossWatch.GOODBYE_UNKNOWN, watch.afterGoodbye());
         assertEquals(1, rounds.get());
     }
@@ -61,13 +61,13 @@ public class HostLossWatchTest {
     @Test public void aSilenceIsNeverChecked() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         HostLossWatch watch = new HostLossWatch(
-                addr -> "192.168.4.1",
+                addr -> "192.168.6.1",
                 () -> false,
                 (handle, host, port, cb) -> {
                     calls.incrementAndGet();
                     return HostLossWatch.GOODBYE_GONE;
                 },
-                InetAddress.getByName("192.168.4.69"), 47984);
+                InetAddress.getByName("192.168.6.69"), 47984);
         assertEquals(HostLossWatch.GOODBYE_UNKNOWN, watch.afterGoodbye());
         assertEquals(0, calls.get());
     }
@@ -130,16 +130,16 @@ public class HostLossWatchTest {
     @Test public void theStreamsAddressIsUsedAsIsAndNeverLookedUp() throws Exception {
         List<String> seen = new ArrayList<>();
         HostLossWatch watch = new HostLossWatch(
-                addr -> "192.168.4.1",
+                addr -> "192.168.6.1",
                 () -> true,
                 (handle, host, port, cb) -> {
                     seen.add(host);
                     return HostLossWatch.GOODBYE_GONE;
                 },
-                InetAddress.getByName("192.168.4.69"), 47984);
+                InetAddress.getByName("192.168.6.69"), 47984);
         watch.afterGoodbye();
-        assertEquals(Arrays.asList("192.168.4.69"), seen);
-        assertEquals(InetAddress.getByName("192.168.4.69"), HostLossWatch.parse("192.168.4.69"));
+        assertEquals(Arrays.asList("192.168.6.69"), seen);
+        assertEquals(InetAddress.getByName("192.168.6.69"), HostLossWatch.parse("192.168.6.69"));
         assertEquals(InetAddress.getByName("fe80::1"), HostLossWatch.parse("fe80::1"));
         assertNull("a name would need DNS", HostLossWatch.parse("my-pc.local"));
         assertNull(HostLossWatch.parse("deadbeef"));
@@ -156,13 +156,13 @@ public class HostLossWatchTest {
     }
 
     @Test public void theGatewayCountsOnlyForAPcOnThisLink() throws Exception {
-        List<RouteInfo> wifi = Arrays.asList(route("192.168.4.0", 24, null), route("0.0.0.0", 0, "192.168.4.1"));
-        assertEquals("192.168.4.1", HostLossWatch.gatewayToward(wifi, InetAddress.getByName("192.168.4.69")));
+        List<RouteInfo> wifi = Arrays.asList(route("192.168.6.0", 24, null), route("0.0.0.0", 0, "192.168.6.1"));
+        assertEquals("192.168.6.1", HostLossWatch.gatewayToward(wifi, InetAddress.getByName("192.168.6.69")));
         assertNull("behind a router", HostLossWatch.gatewayToward(wifi, InetAddress.getByName("10.0.0.5")));
         assertNull("a link without a gateway proves nothing",
-                HostLossWatch.gatewayToward(Arrays.asList(route("192.168.4.0", 24, null)), InetAddress.getByName("192.168.4.69")));
+                HostLossWatch.gatewayToward(Arrays.asList(route("192.168.6.0", 24, null)), InetAddress.getByName("192.168.6.69")));
         assertNull("only a route through a router", HostLossWatch.gatewayToward(
-                Arrays.asList(route("192.168.4.0", 24, "192.168.1.1"), route("0.0.0.0", 0, "192.168.1.1")), InetAddress.getByName("192.168.4.69")));
+                Arrays.asList(route("192.168.6.0", 24, "192.168.1.1"), route("0.0.0.0", 0, "192.168.1.1")), InetAddress.getByName("192.168.6.69")));
     }
 
     @Test public void aGonePcEndsWithoutRecoveryOrAnotherLook() {

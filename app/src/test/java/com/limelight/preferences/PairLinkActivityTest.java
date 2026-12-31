@@ -38,7 +38,7 @@ import java.time.Duration;
 @Config(sdk = 33, application = Application.class,
         shadows = com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class)
 public class PairLinkActivityTest {
-    private static final String LINK = "rubylight://pair?v=1&host=192.168.4.2&port=47989&otp=4821&pass=hunter2&fp="
+    private static final String LINK = "rubylight://pair?v=1&host=192.168.6.2&port=47989&otp=4821&pass=hunter2&fp="
             + "00".repeat(32) + "&name=Wohnzimmer";
 
     private static Intent opening(String link) {
@@ -82,7 +82,7 @@ public class PairLinkActivityTest {
             PairLinkActivity activity = controller.get();
             AlertDialog dialog = shownDialog();
             assertTrue(dialog.isShowing());
-            assertEquals("Wohnzimmer\nAddress: 192.168.4.2:47989", message(dialog));
+            assertEquals("Wohnzimmer\nAddress: 192.168.6.2:47989", message(dialog));
             assertEquals(activity.getString(R.string.pcview_menu_pair_pc), dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
             assertTrue("Cancel has the focus", dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isFocused());
             assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).getFilterTouchesWhenObscured());
@@ -184,14 +184,14 @@ public class PairLinkActivityTest {
             controller.newIntent(opening(LINK.replace("Wohnzimmer", "Erste")));
             controller.newIntent(opening(LINK.replace("Wohnzimmer", "Studio")));
             assertTrue(first.isShowing());
-            assertEquals("Wohnzimmer\nAddress: 192.168.4.2:47989", message(shownDialog()));
+            assertEquals("Wohnzimmer\nAddress: 192.168.6.2:47989", message(shownDialog()));
             assertTrue("Pair still means the one on screen", first.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
 
             // Answered, only the newest comes next, and Pair is off again.
             first.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
             AlertDialog second = shownDialog();
             assertNotEquals(first, second);
-            assertEquals("Studio\nAddress: 192.168.4.2:47989", message(second));
+            assertEquals("Studio\nAddress: 192.168.6.2:47989", message(second));
             assertFalse(second.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             second.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
             ShadowLooper.idleMainLooper();
@@ -214,7 +214,7 @@ public class PairLinkActivityTest {
         Intent asks = nextStarted();
         assertEquals(PairLinkActivity.class.getName(), asks.getComponent().getClassName());
         try (var controller = Robolectric.buildActivity(PairLinkActivity.class, asks).setup()) {
-            assertEquals("Wohnzimmer\nAddress: 192.168.4.2:47989", message(shownDialog()));
+            assertEquals("Wohnzimmer\nAddress: 192.168.6.2:47989", message(shownDialog()));
         }
     }
 

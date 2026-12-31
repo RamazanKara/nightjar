@@ -234,7 +234,7 @@ public class ShortcutTrampolineLifecycleTest {
             activity = controller.get();
             computer.uuid = "5d16bcc0-992e-4b09-a76c-9a94243015f8";
             computer.name = "PC";
-            computer.macAddress = "02:7c:16:b4:13:4f";
+            computer.macAddress = "02:3c:5a:b7:2d:6e";
             computer.state = ComputerDetails.State.OFFLINE;
             computer.pairState = PairingManager.PairState.PAIRED;
             ComputerManagerService service = new ComputerManagerService();
