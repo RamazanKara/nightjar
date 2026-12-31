@@ -98,14 +98,82 @@ pub(super) fn text_input_area(
     ([x, y, w, h], cursor)
 }
 
+/// The focused egui field, for Apple TV's keyboard, which covers the app and shows a field of its
+/// own.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Field {
+    /// What it has. Of a password egui tells dots only, one for each character.
+    pub text: String,
+    /// What it is called.
+    title: Option<String>,
+    password: bool,
+}
+
+/// The focused field. Only the tree for screen readers holds it in every frame: `None` without it.
+pub(super) fn field(output: &egui::PlatformOutput) -> Option<Field> {
+    output.ime?;
+    let tree = output.accesskit_update.as_ref()?;
+    let (_, field) = tree.nodes.iter().find(|(id, _)| *id == tree.focus)?;
+    // A number that is edited as text keeps its own role.
+    Some(Field {
+        text: field.value().unwrap_or_default().to_owned(),
+        title: field.label().map(str::to_owned),
+        password: field.role() == egui::accesskit::Role::PasswordInput,
+    })
+}
+
+/// Puts the focused field's cursor behind its text, with nothing selected: Apple TV's keyboard
+/// adds and deletes there.
+pub(super) fn cursor_to_end(ctx: &egui::Context, text: &str) {
+    if let Some(id) = ctx.memory(|memory| memory.focused())
+        && let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id)
+    {
+        let end = egui::text::CCursor::new(text.chars().count());
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(end)));
+        state.store(ctx, id);
+    }
+}
+
+/// Starts text input for a field, whose text and name `tvos-keyboard-text.patch` shows.
+unsafe fn start_field(window: *mut SDL_Window, field: &Field) {
+    // SAFETY: `window` is live, and the strings outlive the calls, which copy them.
+    unsafe {
+        let props = SDL_CreateProperties();
+        if let Ok(text) = std::ffi::CString::new(field.text.as_str()) {
+            SDL_SetStringProperty(props, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+        }
+        let title = match &field.title {
+            Some(title) => title.as_str(),
+            None if field.password => crate::strings::tr("Password"),
+            None => "",
+        };
+        if let Ok(title) = std::ffi::CString::new(title) {
+            SDL_SetStringProperty(props, c"nightjar.textinput.title".as_ptr(), title.as_ptr());
+        }
+        if field.password {
+            SDL_SetNumberProperty(
+                props,
+                SDL_PROP_TEXTINPUT_TYPE_NUMBER,
+                i64::from(SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN.0),
+            );
+        }
+        SDL_StartTextInputWithProperties(window, props);
+        SDL_DestroyProperties(props);
+    }
+}
+
 /// Updates SDL3's text-input candidate rect and starts/stops text input on `window`.
-/// `factor` turns egui points into window coordinates (see [`text_input_area`]).
+/// `factor` turns egui points into window coordinates (see [`text_input_area`]). `field` is
+/// the focused one, on an Apple TV. Returns whether text input started.
 pub(super) unsafe fn sync_platform_text_input(
     window: *mut SDL_Window,
     ime_area: &mut Option<([i32; 4], i32)>,
     ime: Option<egui::output::IMEOutput>,
     factor: f32,
-) {
+    field: Option<&Field>,
+) -> bool {
     let area = ime.map(|ime| {
         let (key, cursor) = text_input_area(ime.rect, ime.cursor_rect, factor);
         let rect = SDL_Rect {
@@ -128,19 +196,93 @@ pub(super) unsafe fn sync_platform_text_input(
             *ime_area = None;
         }
         if wants_text != SDL_TextInputActive(window) {
-            if wants_text {
-                SDL_StartTextInput(window);
-            } else {
-                SDL_StopTextInput(window);
+            match field {
+                Some(field) if wants_text => start_field(window, field),
+                _ if wants_text => {
+                    SDL_StartTextInput(window);
+                }
+                _ => {
+                    SDL_StopTextInput(window);
+                }
             }
+            return wants_text;
         }
     }
+    false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui::{Pos2, Rect, Vec2};
+
+    /// A field, and a number that is edited as text.
+    fn fields(ui: &mut egui::Ui, name: &mut String, rate: &mut i32, password: bool) {
+        let name_field = egui::TextEdit::singleline(name).id(egui::Id::unique("name"));
+        ui.add(name_field.password(password));
+        ui.push_id("rate", |ui| {
+            let rate = ui.add(egui::DragValue::new(rate)).id;
+            ui.data_mut(|data| data.insert_temp(egui::Id::NULL, rate));
+        });
+    }
+
+    fn focus_rate(ctx: &egui::Context) {
+        let rate = ctx.data(|data| data.get_temp::<egui::Id>(egui::Id::NULL));
+        ctx.memory_mut(|memory| memory.request_focus(rate.expect("drawn before")));
+    }
+
+    fn frame(
+        ctx: &egui::Context,
+        name: &mut String,
+        rate: &mut i32,
+        password: bool,
+    ) -> egui::PlatformOutput {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            fields(ui, name, rate, password);
+        });
+        output.textures_delta.clear();
+        output.platform_output.clone()
+    }
+
+    #[test]
+    fn the_focused_fields_text_is_known() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let (mut name, mut rate) = (String::from("living room"), 63);
+        let mut full = |password| field(&frame(&ctx, &mut name, &mut rate, password));
+        let mut step = |password| full(password).map(|field| field.text);
+        assert_eq!(step(false), None, "nothing has the focus");
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("name")));
+        assert_eq!(step(false).as_deref(), Some("living room"));
+        let dots = "\u{2022}".repeat("living room".len());
+        assert_eq!(step(true), Some(dots), "a password stays here");
+        // The number after it, which is edited as text.
+        focus_rate(&ctx);
+        step(false);
+        step(false);
+        assert_eq!(step(false).as_deref(), Some("63"));
+    }
+
+    /// What is typed next goes behind the number, as Apple TV's keyboard shows it, and does not
+    /// replace it.
+    #[test]
+    fn typing_goes_on_behind_the_text() {
+        let ctx = egui::Context::default();
+        let (mut name, mut rate) = (String::new(), 63);
+        frame(&ctx, &mut name, &mut rate, false);
+        focus_rate(&ctx);
+        for _ in 0..3 {
+            frame(&ctx, &mut name, &mut rate, false);
+        }
+        cursor_to_end(&ctx, "63");
+        let input = egui::RawInput {
+            events: vec![Event::Text("5".into())],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| fields(ui, &mut name, &mut rate, false));
+        output.textures_delta.clear();
+        assert_eq!(rate, 635);
+    }
 
     /// The candidate rect scales by the whole factor (zoom and the display scale over the
     /// pixel density), not by the zoom alone: at 200 % display scale, 1.5 zoom (factor 3 on a

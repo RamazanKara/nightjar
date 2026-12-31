@@ -139,6 +139,8 @@
 ["Enter the PIN and passphrase created on the PC.", "Digite o PIN e a senha criados no PC."]
 ["PIN", "PIN"]
 ["Passphrase", "Senha"]
+["Password", "Senha"]
+["Email", "E-mail"]
 ["Enter four PIN digits and a passphrase of at least four characters.", "Digite quatro dígitos de PIN e uma senha de pelo menos quatro caracteres."]
 ["Add a PC", "Adicionar um PC"]
 ["Add a PC (on the PCs page)", "Adicionar um PC (na página de PCs)"]

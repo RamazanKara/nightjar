@@ -65,6 +65,16 @@ pub fn props(notice: &TextInputNotice) -> Props {
     }
 }
 
+/// What a field is for, over Apple TV's keyboard, which covers the page. The host tells the kind
+/// of a field only: one for a name is plain text.
+fn title(props: Props) -> Option<&'static str> {
+    match props.kind {
+        SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN => Some(crate::strings::tr("Password")),
+        SDL_TEXTINPUT_TYPE_TEXT_EMAIL => Some(crate::strings::tr("Email")),
+        _ => None,
+    }
+}
+
 /// What `tvos-remote-keys.patch` puts in the raw code of the Siri Remote's buttons. What tvOS's
 /// keyboard types comes from the same keyboard, with none.
 pub(super) const REMOTE_BUTTON: u16 = 2;
@@ -90,10 +100,13 @@ pub enum Typed {
 pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
     const BACKSPACE: u16 = 0x08;
     const ENTER: u16 = 0x0D;
+    const DELETE: u16 = 0x2E;
     match key {
         _ if !down => Typed::Nothing,
         SDL_SCANCODE_ESCAPE => Typed::Close,
         SDL_SCANCODE_BACKSPACE if raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
+        // With Backspace, for all of a password (`tvos-keyboard-text.patch`).
+        SDL_SCANCODE_DELETE if raw != REMOTE_BUTTON => Typed::Key(DELETE),
         SDL_SCANCODE_RETURN if raw != REMOTE_BUTTON => Typed::Key(ENTER),
         _ => Typed::Nothing,
     }
@@ -163,6 +176,12 @@ pub struct TextField {
     refused: Option<u32>,
     /// Apple TV: the keyboard was seen up since it was started.
     seen: bool,
+    /// Apple TV: the field the keyboard was started for, as [`Self::element`].
+    opened_for: u32,
+    /// Apple TV: when the last keyboard began to leave the screen.
+    leaving: Option<Instant>,
+    /// Apple TV: the player left the keyboard with the focus in another field already.
+    next: bool,
     /// iPhone Duo: when the host lowered the field the keyboard is still up for.
     lowered: Option<(Props, Instant)>,
     #[cfg(any(target_os = "ios", test))]
@@ -205,6 +224,10 @@ impl Closing {
             || now.duration_since(self.since) >= Self::LATEST
     }
 }
+
+/// How long tvOS's keyboard takes to leave the screen. Asked for another one before that, tvOS gives
+/// the field the focus and shows nothing, and the remote types on a keyboard that is not there.
+const TV_LEAVES: Duration = Duration::from_millis(1000);
 
 /// How long after it was asked to open iPhone Duo's keyboard should be up, and how often to ask again.
 const UP: (Duration, u8) = (Duration::from_millis(900), 2);
@@ -367,7 +390,19 @@ impl TextField {
             let wanted = self
                 .wanted(menu_visible, SDL_HasScreenKeyboardSupport())
                 .or_else(|| self.held(menu_visible));
-            if wanted == self.started {
+            if wanted == self.started && !self.next {
+                return;
+            }
+            if cfg!(target_os = "tvos") && self.leaves_first(Instant::now()) {
+                if !SDL_StopTextInput(window) {
+                    eprintln!(
+                        "nightjar: text field: could not stop text input: {}",
+                        sdl_error()
+                    );
+                }
+                return;
+            }
+            if cfg!(target_os = "tvos") && self.leaving.is_some_and(|at| at.elapsed() < TV_LEAVES) {
                 return;
             }
             if self.closing.as_mut().is_some_and(|closing| {
@@ -423,6 +458,9 @@ impl TextField {
             {
                 // `tvos-keyboard-text.patch` reads it.
                 SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+                if let Some(Ok(title)) = title(props).map(std::ffi::CString::new) {
+                    SDL_SetStringProperty(id, c"nightjar.textinput.title".as_ptr(), title.as_ptr());
+                }
             }
             let started = SDL_StartTextInputWithProperties(window, id);
             SDL_DestroyProperties(id);
@@ -430,6 +468,7 @@ impl TextField {
                 self.started = Some(props);
                 self.key_typed = false;
                 self.seen = false;
+                self.opened_for = self.element;
                 if crate::ios_bridge::known_foldable() {
                     let tries = self.opened.map_or(0, |(_, tries)| tries);
                     self.opened = Some((Instant::now(), tries));
@@ -448,14 +487,37 @@ impl TextField {
         self.started.is_some()
     }
 
+    /// Apple TV: whether a field has the focus and its keyboard opens as soon as the last is gone.
+    pub(super) fn next_waits(&self) -> bool {
+        self.focused.is_some()
+            && self.started.is_none()
+            && self.leaving.is_some_and(|at| at.elapsed() < TV_LEAVES)
+    }
+
+    /// Apple TV: whether a keyboard has to close now, before anything else. The next one waits
+    /// [`TV_LEAVES`] from here.
+    fn leaves_first(&mut self, now: Instant) -> bool {
+        self.next = false;
+        let up = self.started.take().is_some();
+        if up {
+            self.leaving = Some(now);
+        }
+        up
+    }
+
     /// tvOS closes its keyboard at Back and Done without a word to SDL: once it was up and SDL's
-    /// field is no longer `editing`, the player is done with it.
+    /// field is no longer `editing`, the player is done with it. Not with the next field, where the
+    /// PC told of that one first.
     #[cfg_attr(not(target_os = "tvos"), allow(dead_code))]
     pub fn left(&mut self, editing: bool) {
         if editing {
             self.seen = true;
         } else if std::mem::take(&mut self.seen) {
-            self.put_away();
+            if self.focused.is_some() && self.element != self.opened_for {
+                self.next = true;
+            } else {
+                self.put_away();
+            }
         }
     }
 
@@ -506,6 +568,7 @@ impl TextField {
         self.dismiss_ios();
         self.closing = None;
         self.opened = None;
+        self.next = false;
         self.away = true;
     }
 
@@ -870,6 +933,7 @@ mod tests {
         for (key, down, raw, does) in [
             (SDL_SCANCODE_BACKSPACE, true, 0, Typed::Key(0x08)),
             (SDL_SCANCODE_BACKSPACE, false, 0, Typed::Nothing),
+            (SDL_SCANCODE_DELETE, true, 0, Typed::Key(0x2E)),
             (SDL_SCANCODE_RETURN, true, 0, Typed::Key(0x0D)),
             (SDL_SCANCODE_RETURN, true, REMOTE_BUTTON, Typed::Nothing),
             (SDL_SCANCODE_LEFT, true, REMOTE_BUTTON, Typed::Nothing),
@@ -942,7 +1006,7 @@ mod tests {
         };
         let mut field = TextField::default();
         field.notice(&in_element(NoticeKind::Raise, InputType::Text, 5), false);
-        field.started = field.focused;
+        (field.started, field.opened_for) = (field.focused, field.element);
         field.left(true);
         field.left(false);
         field.notice(&in_element(NoticeKind::Update, InputType::Text, 5), false);
@@ -952,6 +1016,45 @@ mod tests {
             false,
         );
         assert!(field.is_focused(), "the next one");
+    }
+
+    #[test]
+    fn a_password_and_an_address_are_named_over_the_keyboard() {
+        let title = |kind| title(props(&notice(NoticeKind::Raise, kind)));
+        assert_eq!(title(InputType::Password), Some("Password"));
+        assert_eq!(title(InputType::Email), Some("Email"));
+        assert_eq!(title(InputType::Text), None);
+    }
+
+    /// The same with the PC faster than tvOS: its keyboard still counts as up as the password has
+    /// the focus.
+    #[test]
+    fn a_keyboard_left_after_the_next_field_had_the_focus_opens_again() {
+        let in_element = |kind, element| TextInputNotice {
+            element,
+            ..notice(kind, InputType::Text)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, 5), false);
+        (field.started, field.opened_for) = (field.focused, 5);
+        field.left(true);
+        field.notice(&in_element(NoticeKind::Update, 7), false);
+        field.left(false);
+        assert!(
+            field.is_focused() && field.next,
+            "the next field is not left"
+        );
+        let now = Instant::now();
+        assert!(!field.next_waits());
+        assert!(field.leaves_first(now), "the last keyboard goes first");
+        assert!(field.next_waits(), "no Enter for the page now");
+        assert!(!field.leaves_first(now + TV_LEAVES), "once");
+        assert_eq!((field.leaving, field.started), (Some(now), None));
+        // Left in the field it was opened for, it stays closed.
+        (field.started, field.opened_for) = (field.focused, 7);
+        field.left(true);
+        field.left(false);
+        assert!(!field.is_focused() && !field.next);
     }
 
     #[test]
