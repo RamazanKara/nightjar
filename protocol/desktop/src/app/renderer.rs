@@ -2010,7 +2010,8 @@ mod device_loss_tests {
     /// Flushed afterwards, a second loss while the renderers are made would go unnoticed.
     #[test]
     fn only_the_lost_devices_events_are_dropped() {
-        let source = include_str!("renderer.rs");
+        // Windows may check the file out with its own line ends.
+        let source = include_str!("renderer.rs").replace("\r\n", "\n");
         for (from, make) in [
             ("target_os = \"linux\")]\n    pub(crate) fn recover_renderer(", "self.rebuild_renderer("),
             ("cfg(windows)]\n    pub(crate) fn recover_renderer(", "sdl::remake_renderer("),
