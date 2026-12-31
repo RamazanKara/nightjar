@@ -677,7 +677,7 @@ final class MediaCodecVulkanHelper {
 
     void configureVulkanHdr10Plus() {
         // Hosts without dynamic metadata control can still send HDR10+ in HDR10-only mode.
-        boolean supported = HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay),
+        boolean supported = HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(),
                 r.getStreamTransfer());
         r.vulkanHdr10Plus = supported && r.prefs.hdrFormat != HdrFormatChoice.HDR10;
         r.vulkanHdr10PlusNoted = null;
@@ -843,7 +843,7 @@ final class MediaCodecVulkanHelper {
     }
 
     boolean screenHasHdr10Plus() {
-        return HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay),
+        return HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(),
                 MediaFormat.COLOR_TRANSFER_ST2084);
     }
 

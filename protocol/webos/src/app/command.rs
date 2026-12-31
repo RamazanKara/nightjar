@@ -323,7 +323,8 @@ impl<'a> App<'a> {
                     self.launch(spec.host, spec.app, spec.intent);
                 }
             }
-            Command::RetryLaunch => {
+            // A TV shows HDR or streams in SDR by itself: its cards never offer the second.
+            Command::RetryLaunch | Command::RetryLaunchInSdr => {
                 if let Some(spec) = self.failed.take() {
                     self.launch(spec.host, spec.app, spec.intent);
                 }

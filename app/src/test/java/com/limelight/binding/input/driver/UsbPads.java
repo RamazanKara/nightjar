@@ -257,6 +257,8 @@ public final class UsbPads {
         static volatile int outputsAtRelease = -1;
         static volatile int outputsAtClose = -1;
         static volatile byte[] inputReport;
+        // Answers a read from the last output, null for none; without it every read gets inputReport.
+        static volatile java.util.function.UnaryOperator<byte[]> answer;
         public static final AtomicInteger claims = new AtomicInteger(), releases = new AtomicInteger(), closes = new AtomicInteger();
         static final AtomicBoolean readInProgress = new AtomicBoolean();
         static final AtomicInteger readsStarted = new AtomicInteger();
@@ -293,6 +295,7 @@ public final class UsbPads {
             outputsAtRelease = -1;
             outputsAtClose = -1;
             inputReport = null;
+            answer = null;
             claims.set(0);
             releases.set(0);
             closes.set(0);
@@ -422,7 +425,8 @@ public final class UsbPads {
                 if (interrupted) Thread.currentThread().interrupt();
             }
             if (out) return length;
-            byte[] report = inputReport;
+            java.util.function.UnaryOperator<byte[]> answers = answer;
+            byte[] report = answers != null ? answers.apply(outputs.get(outputs.size() - 1)) : inputReport;
             if (report == null) return -1;
             int size = Math.min(report.length, length);
             System.arraycopy(report, 0, buffer, offset, size);

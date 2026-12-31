@@ -24,6 +24,8 @@ pub mod gamepad;
 #[cfg(windows)]
 pub mod gpu_adapters;
 pub mod handheld;
+#[cfg(any(windows, test))]
+pub mod hdr_switch;
 pub mod ios_bridge;
 pub mod keymap;
 pub mod kms;

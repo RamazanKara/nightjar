@@ -254,6 +254,11 @@ public class RefreshSwitchMonitorTest {
 
     /** As above, at a size of its own: a TV's modes need not all be one resolution. */
     public static Display.Mode mode(int id, int width, int height, float hz, float... alternatives) {
+        return mode(id, width, height, hz, new int[] {Display.HdrCapabilities.HDR_TYPE_HDR10}, alternatives);
+    }
+
+    /** As above, with the kinds of HDR this mode shows. */
+    public static Display.Mode mode(int id, int width, int height, float hz, int[] hdrTypes, float... alternatives) {
         Constructor<?> best = null;
         int bestScore = -1;
         for (Constructor<?> candidate : Display.Mode.class.getDeclaredConstructors()) {
@@ -280,7 +285,7 @@ public class RefreshSwitchMonitorTest {
             else if (types[i] == float.class) args[i] = hz;
             else if (types[i] == boolean.class) args[i] = false;
             else if (types[i] == float[].class) args[i] = alternatives;
-            else if (types[i] == int[].class) args[i] = new int[] {Display.HdrCapabilities.HDR_TYPE_HDR10};
+            else if (types[i] == int[].class) args[i] = hdrTypes;
             else throw new AssertionError("Unexpected Display.Mode constructor parameter " + types[i]);
         }
         try {

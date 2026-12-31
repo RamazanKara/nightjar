@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_list_during_calls">Aramalar sırasında</string>
-    <string name="summary_list_during_calls">“Oynamaya devam et”, sesli sohbet gibi diğer uygulamalardaki aramalarda oyun sesini ve mikrofonu açık tutar, ancak Android mikrofonu yalnızca aramaya verebilir. Telefon araması her zaman ikisini de duraklatır.</string>
+    <string name="summary_list_during_calls">“Oynamaya devam et”, sesli sohbet gibi diğer uygulamalardaki aramalarda oyun sesini ve mikrofonu açık tutar, ancak Android mikrofonu yalnızca aramaya verebilir. Telefon araması her zaman ikisini de duraklatır. “Oynamaya devam et” seçili değilse asistan veya navigasyon uygulaması konuşurken de oyun sesi kısılır.</string>
     <string name="during_calls_pause">Sesi ve mikrofonu duraklat</string>
     <string name="during_calls_keep">Oynamaya devam et</string>
     <string name="call_paused_stream">Oyun sesi ve mikrofon arama süresince duraklatıldı</string>
+    <string name="spoken_over_stream">Asistan veya navigasyon konuşurken oyun sesi kısılır. Bunu ses ayarlarındaki “Aramalar sırasında” seçeneğinden kapatabilirsiniz.</string>
 </resources>

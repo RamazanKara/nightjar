@@ -261,7 +261,7 @@ final class GameMenuActions {
         game.lifecycle.silenceControllerSpeaker();
         com.limelight.binding.audio.AndroidAudioRenderer audio = game.audioRenderer;
         if (audio != null) {
-            audio.setLocalVolume(clamped / 100f);
+            audio.setLocalVolume(game.lifecycle.streamVolume());
             audio.setLocalMuted(game.localStreamMuted);
         }
     }
